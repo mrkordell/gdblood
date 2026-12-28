@@ -481,6 +481,13 @@ static void mock_variant_call(
         assert(argc == 1);
         mock_list_append(self->data.list, args[0]);
         mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "append_array") == 0) {
+        const mock_variant_t *more = NULL;
+        memcpy(&more, args[0], sizeof(more));
+        for (int64_t i = 0; i < more->data.list->count; ++i) {
+            mock_list_append(self->data.list, &more->data.list->items[i]);
+        }
+        mock_variant_new_nil(r_return);
     } else if (strcmp(method, "resize") == 0) {
         const mock_variant_t *size = NULL;
         memcpy(&size, args[0], sizeof(size));
@@ -488,7 +495,8 @@ static void mock_variant_call(
         self->data.list->byte_count = size->data.i64;
         mock_variant_new_nil(r_return);
     } else if (strcmp(method, "size") == 0) {
-        int64_t n = self->type == GDEXTENSION_VARIANT_TYPE_ARRAY ? self->data.list->count : self->data.list->byte_count;
+        int64_t n = self->type == GDEXTENSION_VARIANT_TYPE_ARRAY ? self->data.list->count
+            : self->type == GDEXTENSION_VARIANT_TYPE_DICTIONARY ? self->data.list->count / 2 : self->data.list->byte_count;
         mock_var_alloc(r_return, GDEXTENSION_VARIANT_TYPE_INT)->data.i64 = n;
     } else if (strcmp(method, "to_int32_array") == 0 || strcmp(method, "to_byte_array") == 0) {
         int32_t t = method[3] == 'i' ? GDEXTENSION_VARIANT_TYPE_PACKED_INT32_ARRAY
@@ -519,11 +527,15 @@ static void mock_variant_get(
     memcpy(&self, p_self, sizeof(self));
     memcpy(&key, p_key, sizeof(key));
     *r_valid = 0;
-    // A dictionary is a list of keys and values in turn, and only integer keys are looked up.
+    // A dictionary is a list of keys and values in turn, and integer and text keys are looked up.
     for (int64_t i = 0; self && self->type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && i < self->data.list->count; i += 2) {
         const mock_variant_t *found = NULL;
         memcpy(&found, &self->data.list->items[i], sizeof(found));
-        if (found->type == GDEXTENSION_VARIANT_TYPE_INT && found->data.i64 == key->data.i64) {
+        if (found->type != key->type) {
+            continue;
+        }
+        if (found->type == GDEXTENSION_VARIANT_TYPE_INT ? found->data.i64 == key->data.i64
+            : found->type == GDEXTENSION_VARIANT_TYPE_STRING && strcmp(found->data.str, key->data.str) == 0) {
             *r_valid = 1;
             mock_variant_new_copy(r_ret, &self->data.list->items[i + 1]);
             return;
@@ -601,8 +613,9 @@ static GDExtensionTypeFromVariantConstructorFunc mock_get_to_type(GDExtensionVar
 }
 
 static uintptr_t g_next_object = 0x1000;
+static const char *g_constructed_class;
 static GDExtensionObjectPtr mock_construct_object3(GDExtensionConstStringNamePtr cls) {
-    (void)cls;
+    memcpy(&g_constructed_class, cls, sizeof(g_constructed_class));
     return (GDExtensionObjectPtr)g_next_object;
 }
 static int g_godot_lacks_methods = 0;
@@ -615,6 +628,7 @@ static GDExtensionMethodBindPtr mock_get_method_bind(
     return g_godot_lacks_methods ? NULL : (GDExtensionMethodBindPtr)(uintptr_t)(0x2000 + (uintptr_t)(hash & 0xff));
 }
 static char g_registered_class[64];
+static char g_listing[256];  // The classes that Godot asks for a list of properties.
 static void mock_register_class6(
     GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls,
     GDExtensionConstStringNamePtr parent, const GDExtensionClassCreationInfo6 *info) {
@@ -623,13 +637,46 @@ static void mock_register_class6(
     memcpy(&name, cls, sizeof(name));
     snprintf(g_registered_class, sizeof(g_registered_class), "%s", name);
     g_register_class_calls++;
+    if (info->get_property_list_func) {
+        snprintf(g_listing + strlen(g_listing), sizeof(g_listing) - strlen(g_listing), "%s ", name);
+    }
     g_last_create_fn = info->create_instance_func;
     g_last_class_info = *info;
 }
+// What Godot would hand back with a call of each registered method. Names are interned.
+#define MOCK_METHOD_COUNT 64
+typedef struct {
+    const char *class_name;
+    const char *name;
+    void *userdata;
+} mock_method_t;
+static mock_method_t g_methods[MOCK_METHOD_COUNT];
+static int g_method_count;
+
+static void *method_of(const char *class_name, const char *name) {
+    for (int i = 0; i < g_method_count; ++i) {
+        if (strcmp(g_methods[i].class_name, class_name) == 0 && strcmp(g_methods[i].name, name) == 0) {
+            return g_methods[i].userdata;
+        }
+    }
+    assert(!"no such method");
+    return NULL;
+}
+
 static void mock_register_method(
     GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls,
     const GDExtensionClassMethodInfo *info) {
-    (void)lib; (void)cls;
+    (void)lib;
+    mock_method_t method = {NULL, NULL, info->method_userdata};
+    memcpy(&method.class_name, cls, sizeof(method.class_name));
+    memcpy(&method.name, info->name, sizeof(method.name));
+    int place = 0;
+    while (place < g_method_count && (g_methods[place].name != method.name || g_methods[place].class_name != method.class_name)) {
+        ++place;
+    }
+    assert(place < MOCK_METHOD_COUNT);
+    g_methods[place] = method;
+    g_method_count += place == g_method_count;
     g_last_method_ptrcall_fn = info->ptrcall_func;
     g_last_method_call_fn = info->call_func;
     g_last_default_arg_count = info->default_argument_count;
@@ -648,34 +695,49 @@ static void mock_register_signal(
 static int g_reloading = 0;
 static void mock_object_set_instance_binding(
     GDExtensionObjectPtr obj, void *token, void *binding, const GDExtensionInstanceBindingCallbacks *callbacks);
+static char g_unregistered[256];
+static const char *g_last_instance_class;
+static GDExtensionObjectPtr g_last_object;
 static void mock_unregister_class(GDExtensionClassLibraryPtr lib, GDExtensionConstStringNamePtr cls) {
-    (void)lib; (void)cls;
+    (void)lib;
     g_registered_class[0] = 0;
+    const char *name = NULL;
+    memcpy(&name, cls, sizeof(name));
+    snprintf(g_unregistered + strlen(g_unregistered), sizeof(g_unregistered) - strlen(g_unregistered), "%s ", name);
     // In a reload Godot frees the struct of each open object of the class, and keeps the object.
-    if (g_reloading) {
+    if (g_reloading && name == g_last_instance_class) {
         g_last_class_info.free_instance_func(g_last_class_info.class_userdata, g_last_instance);
-        mock_object_set_instance_binding((GDExtensionObjectPtr)(uintptr_t)MOCK_NODE, NULL, NULL, NULL);
+        mock_object_set_instance_binding(g_last_object, NULL, NULL, NULL);
     }
 }
 static void mock_object_set_instance(
     GDExtensionObjectPtr obj, GDExtensionConstStringNamePtr cls, GDExtensionClassInstancePtr inst) {
-    (void)obj; (void)cls;
+    g_last_object = obj;
+    memcpy(&g_last_instance_class, cls, sizeof(g_last_instance_class));
     g_last_instance = inst;
 }
-static void *g_bound_object = NULL;
-static void *g_bound_instance = NULL;
+static struct { void *object, *instance; } g_bindings[4];
 static void mock_object_set_instance_binding(
     GDExtensionObjectPtr obj, void *token, void *binding, const GDExtensionInstanceBindingCallbacks *callbacks) {
     (void)token;
     assert(callbacks || !binding);
-    g_bound_object = obj;
-    g_bound_instance = binding;
+    int place = 0;
+    while (g_bindings[place].object && g_bindings[place].object != obj) {
+        assert(++place < 4);
+    }
+    g_bindings[place].object = obj;
+    g_bindings[place].instance = binding;
 }
 static void *mock_object_get_instance_binding(
     GDExtensionObjectPtr obj, void *token, const GDExtensionInstanceBindingCallbacks *callbacks) {
     (void)token;
     assert(!callbacks);  // With callbacks Godot would create a binding.
-    return obj == g_bound_object ? g_bound_instance : NULL;
+    for (int place = 0; place < 4; ++place) {
+        if (g_bindings[place].object == obj) {
+            return g_bindings[place].instance;
+        }
+    }
+    return NULL;
 }
 static void mock_object_destroy(GDExtensionObjectPtr obj) {
     (void)obj;
@@ -922,7 +984,8 @@ int32_t gdblood_open_build(
     (void)get_proc_address; (void)library; (void)r_initialization; (void)report;
     return GDBLOOD_BUILD_IS_THIS;
 }
-uint8_t gdblood_can_reload(void) { return 1; }
+static uint8_t g_can_reload = 1;
+uint8_t gdblood_can_reload(void) { return g_can_reload; }
 
 int32_t blood_cdylib_last_trap(void) { return g_trapped; }
 const char *blood_last_trap_msg(void) { return g_trap_message; }
@@ -957,6 +1020,13 @@ static int all_member_calls(void) {
     return all;
 }
 
+// What Godot hands back with a call of the member.
+static void *tag(int member) {
+    char name[16];
+    snprintf(name, sizeof(name), "member_%d", member);
+    return method_of("Adder", name);
+}
+
 static void (*g_in_call)(void);
 
 #ifndef GDBLOOD_MOCK_TEST
@@ -964,9 +1034,15 @@ static void (*g_in_call)(void);
 #endif
 void (*g_test_race)(int step);
 
+static uint8_t g_is_family;
+static int64_t dispatch_family(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell);
+
 int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell) {
     assert(event == GDBLOOD_EVENT_DESCRIBE || event == GDBLOOD_EVENT_EXPLAIN || object == gdblood_sys_frame_object());
     g_trapped = 0;
+    if (g_is_family) {
+        return dispatch_family(event, class_id, member, instance, object, cell);
+    }
     switch (event) {
         case GDBLOOD_EVENT_LOAD:
             // Some runs only ask for the names.
@@ -981,8 +1057,12 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(gdblood_sys_register_blood_class(2, (const uint8_t *)"Timer", 5, (const uint8_t *)"Node", 4, 1) == 0);
             g_name_taken = 0;
             assert(g_register_class_calls == registered);
-            gdblood_sys_method_spec_begin((const uint8_t *)"Adder", 5, (const uint8_t *)"add", 3, 1, 1, 0, 2);
-            assert(gdblood_sys_method_spec_commit() == 0);
+            for (int i = 1; i < MEMBER_COUNT; ++i) {
+                char name[16];
+                snprintf(name, sizeof(name), "member_%d", i);
+                gdblood_sys_method_spec_begin((const uint8_t *)"Adder", 5, (const uint8_t *)name, strlen(name), i, 1, 0, 2);
+                assert(gdblood_sys_method_spec_commit() == 0);
+            }
             gdblood_sys_listen_notifications(1, 3);
             return 0;
         case GDBLOOD_EVENT_CREATE:
@@ -1340,6 +1420,12 @@ static void test_many_objects(void *class_tag) {
             seen[block][index / 8] |= (uint8_t)(1 << index % 8);
         }
         assert(gdblood_sys_live_instances() == live + MANY_OBJECTS && g_boxes_made - g_boxes_freed < 45000);
+        // All of them are known as ours, also those made last.
+        const int told = g_member_calls[MEMBER_NOTIFIED];
+        for (int i = 0; i < MANY_OBJECTS; ++i) {
+            g_last_class_info.notification_func(instances[i], 13, 0);
+        }
+        assert(g_member_calls[MEMBER_NOTIFIED] == told + MANY_OBJECTS);
         // Every third first, so that all boxes have room for a while.
         for (int step = 0; step < 3; ++step) {
             for (int i = step; i < MANY_OBJECTS; i += 3) {
@@ -1414,7 +1500,7 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(g_resource_references[0] == 2);  // The saved state holds the resource now.
     // A call that another thread still makes finds the code, and nothing to run it on.
     g_seen_handle = 0;
-    EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, old_instance, typed, &sum));
+    EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn(tag(MEMBER_ADD), old_instance, typed, &sum));
     assert(g_seen_handle == 0 && gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 0);
 
     memset(init, 0, sizeof(*init));
@@ -1425,11 +1511,11 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(instance && instance != old_instance && g_restored == 0);
     // The state is back before the first call.
     int warnings = g_warnings;
-    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, instance, typed, &sum));
+    EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn(tag(MEMBER_ADD), instance, typed, &sum));
     assert(g_restored == 1234 && g_seen_handle == 77 && sum == 42);
     assert(g_warnings == warnings + 1);
     assert(gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 77);
-    EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, old_instance, typed, &sum));
+    EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn(tag(MEMBER_ADD), old_instance, typed, &sum));
     assert(g_resource_references[0] == 1);  // This build kept none.
     g_last_class_info.free_instance_func(class_tag, instance);
     assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0 && gdblood_sys_live_variant_boxes() == 0);
@@ -1537,7 +1623,7 @@ static void call_while_destroying(void) {
 static void test_calls_while_a_trap_is_cleaned_up(void) {
     int variants = g_live_variants, strings = g_live_strings;
     g_on_variant_destroy = call_while_destroying;
-    EXPECT_RUNS(MEMBER_STAGE_AND_TRAP, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_STAGE_AND_TRAP, g_last_instance, NULL, NULL));
+    EXPECT_RUNS(MEMBER_STAGE_AND_TRAP, 1, g_last_method_ptrcall_fn(tag(MEMBER_STAGE_AND_TRAP), g_last_instance, NULL, NULL));
     // Again for what is left in a stage, which holds the value itself.
     for (int stage = 0; stage < 2; ++stage) {
         if (stage == 0) {
@@ -1879,7 +1965,7 @@ static void call_in_race(void) {
 }
 
 static void test_calls_in_every_order(void *class_tag) {
-    void *member = (void *)(intptr_t)MEMBER_RUN;
+    void *member = tag(MEMBER_RUN);
     const uint64_t wanted[] = {MOCK_NODE, 0x3000};
     g_in_call = call_in_race;
     for (int w = 0; w < 2; ++w)
@@ -1901,7 +1987,7 @@ static void test_calls_in_every_order(void *class_tag) {
 
 static void test_calls_on_itself(void *class_tag) {
     int free_events = g_free_events;
-    void *member = (void *)(intptr_t)MEMBER_RUN;
+    void *member = tag(MEMBER_RUN);
     assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
     g_in_call = call_self;
     EXPECT_RUNS(MEMBER_RUN, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL));
@@ -1926,13 +2012,500 @@ static void test_calls_on_itself(void *class_tag) {
     g_free_events = free_events;
 }
 
+// Three classes that extend each other, and one that Godot refused. Each writes down what it is asked to do.
+enum { ENEMY = 3, BOSS, LAST_BOSS, FAMILY_END };
+enum {
+    FAMILY_HURT = 1,  // A virtual of Enemy, which Boss replaces.
+    FAMILY_READY,     // Of both.
+    FAMILY_NOTIFIED,  // Of both.
+    FAMILY_PROCESS,   // Of Enemy.
+    FAMILY_FAIL,      // Of Enemy. Traps in an edit.
+    FAMILY_ROAR,      // Of Boss.
+    FAMILY_COUNT,     // Of Enemy, without an object.
+    FAMILY_HOOKS,     // Of both: this and the next ones answer Godot's questions.
+};
+static const char *const g_family_names[FAMILY_END] = {[ENEMY] = "Enemy", [BOSS] = "Boss", [LAST_BOSS] = "LastBoss"};
+static char g_told[256];
+static _Atomic int g_virtuals_asked;
+static GDExtensionClassCreationInfo6 g_enemy_info;
+static int64_t g_family_fails_at;    // The class whose struct cannot be made.
+static int64_t g_family_frees_at;    // The class that frees the object when it is notified.
+static uint8_t g_family_is_smaller;  // Godot refuses LastBoss.
+static uint64_t g_family_cells[4][FAMILY_END];  // Of the objects 0x1000 to 0x3000.
+
+#define EXPECT_TOLD(text, call) do { \
+        g_told[0] = 0; \
+        call; \
+        if (strcmp(g_told, text) != 0) { fprintf(stderr, "told: %s\n", g_told); } \
+        assert(strcmp(g_told, text) == 0); \
+    } while (0)
+
+static void tell(const char *what, int64_t class_id, int64_t member) {
+    const size_t used = strlen(g_told);
+    char number[24] = "";
+    if (member) {
+        snprintf(number, sizeof(number), ".%lld", (long long)member);
+    }
+    snprintf(g_told + used, sizeof(g_told) - used, "%s %s%s, ", what, g_family_names[class_id], number);
+}
+
+static uint64_t state_as(uint64_t object, int64_t class_id) {
+    return gdblood_sys_object_state(object, (const uint8_t *)g_family_names[class_id], strlen(g_family_names[class_id]));
+}
+
+static void register_member(int64_t class_id, const char *name, int64_t member) {
+    const char *class_name = g_family_names[class_id];
+    gdblood_sys_method_spec_begin(
+        (const uint8_t *)class_name, strlen(class_name), (const uint8_t *)name, strlen(name), member, 1, 0, 2);
+    assert(gdblood_sys_method_spec_commit() == 0);
+}
+
+static uint8_t register_class(int64_t class_id, const char *name, const char *parent) {
+    return gdblood_sys_register_blood_class(
+        class_id, (const uint8_t *)name, strlen(name), (const uint8_t *)parent, strlen(parent), 1);
+}
+
+static void load_family(void) {
+    const uint8_t *hurt = (const uint8_t *)"hurt", *roar = (const uint8_t *)"roar";
+    if (!register_class(ENEMY, "Enemy", "Node2D")) {
+        // This run only asks for the names.
+        register_class(BOSS, "Boss", "Enemy");
+        register_class(LAST_BOSS, "LastBoss", "Boss");
+        return;
+    }
+    g_enemy_info = g_last_class_info;
+    for (int hook = 0; hook < GDBLOOD_HOOK_COUNT; ++hook) {
+        gdblood_sys_listen_hook(ENEMY, hook, FAMILY_HOOKS + hook);
+        gdblood_sys_listen_hook(BOSS, hook, FAMILY_HOOKS + hook);
+    }
+    register_member(ENEMY, "count", INT64_C(0x4000000000000000) + ((int64_t)ENEMY << 32) + FAMILY_COUNT);
+    gdblood_sys_register_property(
+        (const uint8_t *)"Enemy", 5, (const uint8_t *)"health", 6, 2, NULL, 0, 0, NULL, 0, 0, NULL, 0, NULL, 0);
+    register_member(ENEMY, "hurt", FAMILY_HURT);
+    register_member(ENEMY, "fail", FAMILY_FAIL);
+    register_member(ENEMY, "get_health", -2);
+    assert(gdblood_sys_declare_virtual(ENEMY, FAMILY_HURT, hurt, 4));
+    assert(!gdblood_sys_declare_virtual(ENEMY, FAMILY_FAIL, hurt, 4));
+    assert(!gdblood_sys_override_virtual(ENEMY, FAMILY_HURT, hurt, 4));  // Nothing above has one.
+    gdblood_sys_listen_notifications(ENEMY, FAMILY_NOTIFIED);
+
+    assert(register_class(BOSS, "Boss", "Enemy"));
+    register_member(BOSS, "roar", FAMILY_ROAR);
+    assert(gdblood_sys_declare_virtual(BOSS, FAMILY_ROAR, roar, 4));
+    assert(gdblood_sys_override_virtual(BOSS, FAMILY_HURT, hurt, 4));
+    assert(!gdblood_sys_override_virtual(BOSS, FAMILY_HURT, (const uint8_t *)"heal", 4));
+    gdblood_sys_listen_notifications(BOSS, FAMILY_NOTIFIED);
+
+    g_name_taken = g_family_is_smaller;
+    assert(register_class(LAST_BOSS, "LastBoss", "Boss") == !g_family_is_smaller);
+    g_name_taken = 0;
+    // Class 2 was refused, so nothing can extend it.
+    const int errors = g_error_reports;
+    assert(!register_class(FAMILY_END, "Clock", "Timer") && g_error_reports == errors + 1);
+    assert(strstr(g_last_error, "`Timer`, which it extends, was refused"));
+}
+
+static void *make_of_class(int64_t class_id) {
+    g_last_class_info.create_instance_func((void *)(intptr_t)class_id, 0);
+    return g_last_instance;
+}
+
+static void push_text(const char *text) {
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)text, strlen(text));
+}
+
+static void push_property(const char *name, int64_t hint) {
+    push_text("name"); push_text(name);
+    push_text("class_name"); push_text("");
+    push_text("type"); gdblood_sys_value_push_i64(2);
+    push_text("hint"); gdblood_sys_value_push_i64(hint);
+    push_text("hint_string"); push_text("");
+    push_text("usage"); gdblood_sys_value_push_i64(6);
+    gdblood_sys_value_push_dictionary(6);
+}
+
+// Both classes have the property "rage", and only Enemy has "speed".
+static void answer_question(int64_t class_id, int hook) {
+    char name[32] = "";
+    if (hook != GDBLOOD_HOOK_PROPERTY_LIST && hook != GDBLOOD_HOOK_TO_STRING && hook != GDBLOOD_HOOK_VALIDATE_PROPERTY) {
+        void *box = gdblood_sys_frame_arg_box(0, GDEXTENSION_VARIANT_TYPE_NIL);
+        gdblood_sys_variant_to_utf8_copy(box, (uint8_t *)name, sizeof(name) - 1);
+        gdblood_sys_variant_box_free(box);
+    }
+    const uint8_t has = strcmp(name, "rage") == 0 || (class_id == ENEMY && strcmp(name, "speed") == 0);
+    switch (hook) {
+        case GDBLOOD_HOOK_GET:
+        case GDBLOOD_HOOK_GET_REVERT:
+            if (has) {
+                gdblood_sys_value_push_i64(class_id);
+            }
+            gdblood_sys_value_push_array(has);
+            break;
+        case GDBLOOD_HOOK_SET:
+        case GDBLOOD_HOOK_CAN_REVERT:
+            gdblood_sys_value_push_bool(has);
+            break;
+        case GDBLOOD_HOOK_PROPERTY_LIST:
+            push_property(class_id == ENEMY ? "speed" : "rage", 0);
+            gdblood_sys_value_push_array(1);
+            break;
+        case GDBLOOD_HOOK_VALIDATE_PROPERTY: {
+            void *property = gdblood_sys_frame_arg_box(0, GDEXTENSION_VARIANT_TYPE_NIL);
+            gdblood_variant_t key;
+            gdblood_sys_string_set_variant(&key, (const uint8_t *)"hint", 4);
+            void *hint = gdblood_sys_variant_key_box(property, &key);
+            push_property("rage", gdblood_sys_variant_to_i64(hint) * 10 + class_id);
+            gdblood_sys_variant_box_free(hint);
+            gdblood_sys_variant_box_free(property);
+            mock_variant_destroy(&key);
+            break;
+        }
+        default:
+            push_text(g_family_names[class_id]);
+    }
+    gdblood_sys_frame_return_value(GDEXTENSION_VARIANT_TYPE_NIL);
+}
+
+static int64_t dispatch_family(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell) {
+    const uint64_t box = 100 + (uint64_t)class_id;
+    uint64_t *cells = g_family_cells[object >> 12 & 3];
+    switch (event) {
+        case GDBLOOD_EVENT_LOAD:
+            load_family();
+            return 0;
+        case GDBLOOD_EVENT_CREATE:
+            tell("make", class_id, 0);
+            // The structs of the classes above are there already.
+            for (int64_t other = ENEMY; other < FAMILY_END; ++other) {
+                assert(state_as(object, other) == (other < class_id ? 100 + (uint64_t)other : 0));
+                assert(other >= class_id || gdblood_sys_object_cell() == cells[other]);
+            }
+            cells[class_id] = cell;
+            return class_id == g_family_fails_at ? 0 : (int64_t)box;
+        case GDBLOOD_EVENT_FREE:
+            assert(instance == box && cell == cells[class_id]);
+            tell("free", class_id, 0);
+            if (gdblood_sys_state_is_moving()) {
+                gdblood_sys_value_push_i64(class_id * 11);
+                gdblood_sys_state_save();
+            }
+            return 0;
+        case GDBLOOD_EVENT_RESTORE: {
+            void *saved = gdblood_sys_state_saved_box();
+            assert(instance == box && gdblood_sys_variant_to_i64(saved) == class_id * 11);
+            gdblood_sys_variant_box_free(saved);
+            tell("restore", class_id, 0);
+            return 0;
+        }
+        case GDBLOOD_EVENT_RECOVER:
+            assert(instance == box && cell == cells[class_id]);
+            tell("recover", class_id, 0);
+            return 0;
+        case GDBLOOD_EVENT_FIND_VIRTUAL: {
+            const void *name = gdblood_sys_frame_virtual_name();
+            g_virtuals_asked++;
+            if (class_id != LAST_BOSS && gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)"_ready", 6)) {
+                return FAMILY_READY;
+            }
+            return class_id == ENEMY && gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)"_process", 8)
+                ? FAMILY_PROCESS : 0;
+        }
+        case GDBLOOD_EVENT_CALL:
+            tell("call", class_id, member);
+            if (member == FAMILY_COUNT) {
+                assert(instance == 0 && object == 0);
+                return 0;
+            }
+            assert(instance == box && cell == cells[class_id]);
+            if (member >= FAMILY_HOOKS) {
+                answer_question(class_id, (int)(member - FAMILY_HOOKS));
+                return 0;
+            }
+            if (member == FAMILY_FAIL) {
+                gdblood_sys_state_hold(instance, object, 0);
+                g_trapped = 1;
+            } else if (member == FAMILY_NOTIFIED && class_id == g_family_frees_at) {
+                // Its records go to another object right away.
+                g_last_class_info.free_instance_func(g_last_class_info.class_userdata, g_last_instance);
+                g_next_object = 0x1000;
+                make_of_class(LAST_BOSS);
+            }
+            return 0;
+        default:
+            return 0;
+    }
+}
+
+static void call_method(const char *class_name, const char *name, void *instance) {
+    g_last_method_ptrcall_fn(method_of(class_name, name), instance, NULL, NULL);
+}
+
+static void *find_process(void *result) {
+    gdblood_string_name_t process = {{0}};
+    gdblood_sys_string_name_new_utf8(&process, (const uint8_t *)"_process", 8);
+    *(void **)result = g_last_class_info.get_virtual_call_data_func((void *)(intptr_t)LAST_BOSS, &process, 1);
+    gdblood_sys_string_name_destroy(&process);
+    return NULL;
+}
+
+static void test_inherited_virtuals(void *enemy, void *last_boss) {
+    // Threads that make the first objects of a class get the same tag.
+    pthread_t threads[8];
+    void *found[8];
+    for (int i = 0; i < 8; ++i) {
+        assert(pthread_create(&threads[i], NULL, find_process, &found[i]) == 0);
+    }
+    for (int i = 0; i < 8; ++i) {
+        assert(pthread_join(threads[i], NULL) == 0);
+        assert(found[i] && found[i] == found[0]);
+    }
+    EXPECT_TOLD("call Enemy.4, ", g_last_class_info.call_virtual_with_data_func(last_boss, NULL, found[0], NULL, NULL));
+
+    gdblood_string_name_t name = {{0}};
+    gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)"_ready", 6);
+    void *of_enemy = g_last_class_info.get_virtual_call_data_func((void *)(intptr_t)ENEMY, &name, 1);
+    void *of_last_boss = g_last_class_info.get_virtual_call_data_func((void *)(intptr_t)LAST_BOSS, &name, 1);
+    gdblood_sys_string_name_destroy(&name);
+    EXPECT_TOLD("call Enemy.2, ", g_last_class_info.call_virtual_with_data_func(enemy, NULL, of_enemy, NULL, NULL));
+    EXPECT_TOLD("call Boss.2, ", g_last_class_info.call_virtual_with_data_func(last_boss, NULL, of_last_boss, NULL, NULL));
+    gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)"_input", 6);
+    // Every class of the object is asked for the first object, and none for the next.
+    int asked = g_virtuals_asked;
+    assert(!g_last_class_info.get_virtual_call_data_func((void *)(intptr_t)LAST_BOSS, &name, 1) && g_virtuals_asked == asked + 3);
+    assert(!g_last_class_info.get_virtual_call_data_func((void *)(intptr_t)LAST_BOSS, &name, 1) && g_virtuals_asked == asked + 3);
+    assert(!g_last_class_info.get_virtual_call_data_func((void *)(intptr_t)LAST_BOSS, &name, 2) && g_virtuals_asked == asked + 6);
+    gdblood_sys_string_name_destroy(&name);
+}
+
+static void test_inherited_methods(void *enemy, void *boss, void *last_boss) {
+    // A call through the parent's method runs the version of the object's class.
+    EXPECT_TOLD("call Enemy.1, ", call_method("Enemy", "hurt", enemy));
+    EXPECT_TOLD("call Boss.1, ", call_method("Enemy", "hurt", boss));
+    EXPECT_TOLD("call Boss.1, ", call_method("Enemy", "hurt", last_boss));
+    EXPECT_TOLD("call Boss.6, ", call_method("Boss", "roar", last_boss));
+    EXPECT_TOLD("call Enemy.-2, ", call_method("Enemy", "get_health", last_boss));
+    EXPECT_TOLD("call Enemy.7, ", call_method("Enemy", "count", NULL));
+    // An object without the class is refused, even though a virtual of it would be at the same place.
+    gdblood_variant_t result;
+    GDExtensionCallError error;
+    EXPECT_TOLD("", g_last_method_call_fn(method_of("Boss", "roar"), enemy, NULL, 0, &result, &error));
+    assert(error.error == GDEXTENSION_CALL_ERROR_INVALID_METHOD);
+
+    // A trap in a parent's method ends the edit of the parent's struct, and names the object.
+    const int errors = g_error_reports;
+    EXPECT_TOLD("call Enemy.5, recover Enemy, ", call_method("Enemy", "fail", last_boss));
+    assert(g_error_reports == errors + 1 && strstr(g_last_error, "from before it: LastBoss#12288, in its part from `Enemy`"));
+    EXPECT_TOLD("call Enemy.5, recover Enemy, ", call_method("Enemy", "fail", enemy));
+    assert(strstr(g_last_error, "from before it: Enemy#") && !strstr(g_last_error, "in its part"));
+}
+
+// Godot allows a class of another extension to extend one of ours, and calls our methods with its instances.
+static void test_foreign_child(void) {
+    void *memory[2] = {&memory, NULL};
+    // Some extensions use a number, which is no address at all.
+    void *foreign[] = {memory, (void *)(uintptr_t)7, (void *)UINTPTR_MAX};
+    const int errors = g_error_reports;
+    gdblood_string_name_t name = {{0}};
+    gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)"rage", 4);
+    for (int i = 0; i < 3; ++i) {
+        gdblood_variant_t value;
+        uint32_t count = 1;
+        mock_variant_new_nil(&value);
+        EXPECT_TOLD("", call_method("Enemy", "hurt", foreign[i]));
+        EXPECT_TOLD("", g_last_class_info.notification_func(foreign[i], 13, 0));
+        EXPECT_TOLD("", assert(!g_last_class_info.get_func(foreign[i], &name, &value)));
+        EXPECT_TOLD("", assert(!g_enemy_info.get_property_list_func(foreign[i], &count) && count == 0));
+        mock_variant_destroy(&value);
+    }
+    gdblood_sys_string_name_destroy(&name);
+    assert(g_error_reports == errors + 1 && strstr(g_last_error, "a class of another extension extends a Blood class"));
+}
+
+// Godot asks the object's own class. The one above is asked if that has no answer.
+static void test_inherited_questions(void *last_boss) {
+    const char *const names[] = {"rage", "speed", "health", "other"};
+    // What is asked, and which class answers: both, only Enemy, a declared property, nobody.
+    const char *const gets[] = {"call Boss.8, ", "call Boss.8, call Enemy.8, ", "", "call Boss.8, call Enemy.8, "};
+    const char *const sets[] = {"call Boss.9, ", "call Boss.9, call Enemy.9, ", "", "call Boss.9, call Enemy.9, "};
+    const char *const can_reverts[] =
+        {"call Boss.12, ", "call Boss.12, call Enemy.12, ", "call Boss.12, call Enemy.12, ", "call Boss.12, call Enemy.12, "};
+    const char *const reverts[] =
+        {"call Boss.13, ", "call Boss.13, call Enemy.13, ", "call Boss.13, call Enemy.13, ", "call Boss.13, call Enemy.13, "};
+    const int64_t answers[] = {BOSS, ENEMY, 0, 0};
+    const GDExtensionClassCreationInfo6 *info = &g_last_class_info;
+    for (int i = 0; i < 4; ++i) {
+        gdblood_string_name_t name = {{0}};
+        gdblood_variant_t value;
+        GDExtensionBool found = 0;
+        gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)names[i], strlen(names[i]));
+        mock_variant_new_nil(&value);
+        EXPECT_TOLD(gets[i], found = info->get_func(last_boss, &name, &value));
+        assert(found == (answers[i] != 0) && (!found || gdblood_sys_variant_to_i64(&value) == answers[i]));
+        EXPECT_TOLD(sets[i], found = info->set_func(last_boss, &name, &value));
+        assert(found == (answers[i] != 0));
+        EXPECT_TOLD(can_reverts[i], found = info->property_can_revert_func(last_boss, &name));
+        assert(found == (answers[i] != 0));
+        EXPECT_TOLD(reverts[i], found = info->property_get_revert_func(last_boss, &name, &value));
+        assert(found == (answers[i] != 0) && (!found || gdblood_sys_variant_to_i64(&value) == answers[i]));
+        mock_variant_destroy(&value);
+        gdblood_sys_string_name_destroy(&name);
+    }
+
+    void *text = NULL;
+    GDExtensionBool valid = 0;
+    EXPECT_TOLD("call Boss.14, ", info->to_string_func(last_boss, &valid, &text));
+    assert(valid && strcmp((const char *)text, "Boss") == 0);
+    mock_destroy_string(&text);
+
+    // Both can change a description, and the object's own class has the last word.
+    gdblood_string_name_t name = {{0}}, class_name = {{0}};
+    void *hint_string = NULL;
+    gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)"rage", 4);
+    gdblood_sys_string_name_new_utf8(&class_name, (const uint8_t *)"", 0);
+    mock_string_new_utf8(&hint_string, "", 0);
+    GDExtensionPropertyInfo property = {
+        .type = GDEXTENSION_VARIANT_TYPE_INT, .name = &name, .class_name = &class_name, .hint_string = &hint_string};
+    EXPECT_TOLD("call Enemy.11, call Boss.11, ", assert(info->validate_property_func(last_boss, &property)));
+    assert(property.hint == ENEMY * 10 + BOSS);
+    mock_destroy_string(&hint_string);
+    gdblood_sys_string_name_destroy(&class_name);
+    gdblood_sys_string_name_destroy(&name);
+
+    // Godot asks every class that has the callback, with the same instance. Only one has it, and lists each property once.
+    assert(strcmp(g_listing, "Enemy ") == 0);
+    uint32_t count = 0;
+    const GDExtensionPropertyInfo *list = NULL;
+    EXPECT_TOLD("call Boss.10, call Enemy.10, ", list = g_enemy_info.get_property_list_func(last_boss, &count));
+    assert(count == 2);
+    assert(gdblood_sys_string_name_equals_utf8(list[0].name, (const uint8_t *)"rage", 4));
+    assert(gdblood_sys_string_name_equals_utf8(list[1].name, (const uint8_t *)"speed", 5));
+    g_enemy_info.free_property_list_func(last_boss, list, count);
+}
+
+static void test_reload_of_family(GDExtensionInitialization *init) {
+    const uint64_t resource = MOCK_RESOURCE;
+    void *old_instance = make_of_class(LAST_BOSS);
+    g_resource_references[0] = 1;
+    assert(keep(g_family_cells[3][ENEMY], &resource, 1));
+    g_reloading = 1;
+    g_unregistered[0] = 0;
+    EXPECT_TOLD("free LastBoss, free Boss, free Enemy, ", init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE));
+    g_reloading = 0;
+    assert(strcmp(g_unregistered, "LastBoss Boss Enemy ") == 0 && g_resource_references[0] == 2);
+
+    memset(init, 0, sizeof(*init));
+    assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
+    const int errors = g_error_reports;
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(g_error_reports == errors + 1);  // Only for the class that load_family expects to be refused.
+    void *instance;
+    EXPECT_TOLD("make Enemy, make Boss, make LastBoss, ",
+        instance = g_last_class_info.recreate_instance_func((void *)(intptr_t)LAST_BOSS, (void *)0x3000));
+    // Every struct has its own fields back before the first call.
+    EXPECT_TOLD("restore Enemy, restore Boss, restore LastBoss, call Boss.1, ", call_method("Enemy", "hurt", instance));
+    EXPECT_TOLD("", call_method("Enemy", "hurt", old_instance));
+    EXPECT_TOLD("free LastBoss, free Boss, free Enemy, ",
+        g_last_class_info.free_instance_func((void *)(intptr_t)LAST_BOSS, instance));
+    assert(g_resource_references[0] == 1 && g_live_variants == 0 && gdblood_sys_live_variant_boxes() == 0);
+    g_resource_references[0] = 0;
+
+    // A build in which one of the classes is missing says so, with all that it extended.
+    make_of_class(LAST_BOSS);
+    g_reloading = 1;
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    g_reloading = 0;
+    assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
+    g_family_is_smaller = 1;
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(strstr(g_last_error, "no class `LastBoss` that extends `Boss` that extends `Enemy` that extends `Node2D`, but"));
+}
+
+static void test_inheritance(void) {
+    GDExtensionInitialization init;
+    memset(&init, 0, sizeof(init));
+    g_is_family = 1;
+    g_listing[0] = 0;
+    assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, &init) == 1);
+    init.initialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+
+    // Parents first. When one cannot be made, those above it go again.
+    const int destroyed = g_objects_destroyed;
+    g_family_fails_at = LAST_BOSS;
+    EXPECT_TOLD("make Enemy, make Boss, make LastBoss, free Boss, free Enemy, ", make_of_class(LAST_BOSS));
+    assert(g_objects_destroyed == destroyed + 1 && gdblood_sys_live_instances() == 0);
+    g_family_fails_at = 0;
+
+    void *enemy = NULL, *boss = NULL, *last_boss = NULL;
+    g_next_object = 0x1000;
+    EXPECT_TOLD("make Enemy, ", enemy = make_of_class(ENEMY));
+    g_next_object = 0x2000;
+    EXPECT_TOLD("make Enemy, make Boss, ", boss = make_of_class(BOSS));
+    g_next_object = 0x3000;
+    EXPECT_TOLD("make Enemy, make Boss, make LastBoss, ", last_boss = make_of_class(LAST_BOSS));
+    assert(strcmp(g_constructed_class, "Node2D") == 0 && gdblood_sys_live_instances() == 3);
+
+    // Each class has its own struct, and an object is found as any class it belongs to.
+    for (int64_t id = ENEMY; id < FAMILY_END; ++id) {
+        assert(state_as(0x3000, id) == 100 + (uint64_t)id && gdblood_sys_object_cell() == g_family_cells[3][id]);
+        assert(id == LAST_BOSS || g_family_cells[3][id] != g_family_cells[3][id + 1]);
+    }
+    assert(state_as(0x1000, ENEMY) == 103 && !state_as(0x1000, BOSS) && !state_as(0x2000, LAST_BOSS));
+
+    test_inherited_virtuals(enemy, last_boss);
+    test_foreign_child();
+
+    // The parent hears of it first, and last when an object goes.
+    EXPECT_TOLD("call Enemy.3, call Boss.3, ", g_last_class_info.notification_func(last_boss, 13, 0));
+    EXPECT_TOLD("call Boss.3, call Enemy.3, ", g_last_class_info.notification_func(last_boss, 1, 1));
+    test_inherited_methods(enemy, boss, last_boss);
+    test_inherited_questions(last_boss);
+
+    // The object keeps the resources of all its structs.
+    const uint64_t a = MOCK_RESOURCE, b = MOCK_RESOURCE + 0x10;
+    g_resource_references[0] = g_resource_references[1] = 1;
+    assert(state_as(0x3000, ENEMY) && keep(gdblood_sys_object_cell(), &a, 1));
+    assert(state_as(0x3000, BOSS) && keep(gdblood_sys_object_cell(), &b, 1));
+    assert(g_resource_references[0] == 2 && g_resource_references[1] == 2);
+    EXPECT_TOLD("free LastBoss, free Boss, free Enemy, ",
+        g_last_class_info.free_instance_func((void *)(intptr_t)LAST_BOSS, last_boss));
+    assert(g_resource_references[0] == 1 && g_resource_references[1] == 1 && gdblood_sys_live_instances() == 2);
+    g_resource_references[0] = g_resource_references[1] = 0;
+
+    g_last_class_info.free_instance_func((void *)(intptr_t)BOSS, boss);
+    g_last_class_info.free_instance_func((void *)(intptr_t)ENEMY, enemy);
+
+    // A method of any of its classes can free the object, and the others then hear nothing more.
+    static const struct { int64_t frees_at; uint8_t reversed; const char *told; } frees[] = {
+        {ENEMY, 0, "call Enemy.3, free LastBoss, free Boss, free Enemy, make Enemy, make Boss, make LastBoss, "},
+        {BOSS, 1, "call Boss.3, free LastBoss, free Boss, free Enemy, make Enemy, make Boss, make LastBoss, "},
+    };
+    for (int i = 0; i < 2; ++i) {
+        g_next_object = 0x3000;
+        last_boss = make_of_class(LAST_BOSS);
+        g_family_frees_at = frees[i].frees_at;
+        EXPECT_TOLD(frees[i].told, g_last_class_info.notification_func(last_boss, 13, frees[i].reversed));
+        g_family_frees_at = 0;
+        g_last_class_info.free_instance_func((void *)(intptr_t)LAST_BOSS, g_last_instance);
+    }
+    g_next_object = 0x3000;
+    assert(gdblood_sys_live_instances() == 0 && g_live_variants == 0);
+
+    test_reload_of_family(&init);
+    // As in a game, which gives back all that it kept for its classes.
+    g_can_reload = 0;
+    init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    g_can_reload = 1;
+    g_is_family = 0;
+    g_next_object = 0x1000;
+}
+
 static void test_blood_classes(void) {
     GDExtensionInitialization init;
     memset(&init, 0, sizeof(init));
     assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, &init) == 1);
     init.initialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
     void *class_tag = g_last_class_info.class_userdata;
-    void *method_tag = (void *)(intptr_t)MEMBER_ADD;
+    void *method_tag = tag(MEMBER_ADD);
 
     // A struct that cannot be created takes its engine object with it.
     g_create_fails = 1;
@@ -1954,7 +2527,7 @@ static void test_blood_classes(void) {
     gdblood_sys_string_name_new_utf8(&ready, (const uint8_t *)"_ready", 6);
     assert(g_last_class_info.get_virtual_call_data_func(class_tag, &ready, 7) == NULL);
     void *member = g_last_class_info.get_virtual_call_data_func(class_tag, &ready, 42);
-    assert(member == (void *)(intptr_t)MEMBER_READY);
+    assert(member == tag(MEMBER_READY));
     EXPECT_RUNS(MEMBER_READY, 1, g_last_class_info.call_virtual_with_data_func(g_last_instance, &ready, member, NULL, NULL));
     assert(g_seen_handle == 77);
     gdblood_sys_string_name_destroy(&ready);
@@ -1969,7 +2542,7 @@ static void test_blood_classes(void) {
     GDExtensionCallError any_error;
     gdblood_sys_variant_from_i64(&any, 9);
     mock_variant_new_nil(&echoed);
-    EXPECT_RUNS(MEMBER_ECHO, 1, g_last_method_call_fn((void *)(intptr_t)MEMBER_ECHO, g_last_instance, (const GDExtensionConstVariantPtr *)any_args, 1, &echoed, &any_error));
+    EXPECT_RUNS(MEMBER_ECHO, 1, g_last_method_call_fn(tag(MEMBER_ECHO), g_last_instance, (const GDExtensionConstVariantPtr *)any_args, 1, &echoed, &any_error));
     assert(gdblood_sys_variant_to_i64(&echoed) == 9 && gdblood_sys_live_variant_boxes() == 0);
     mock_variant_destroy(&echoed);
     mock_variant_destroy(&any);
@@ -2068,12 +2641,12 @@ static void test_blood_classes(void) {
     // A resource made by a method lives until its result is Godot's, and not past a trap.
     gdblood_variant_t made;
     GDExtensionCallError made_error;
-    EXPECT_RUNS(MEMBER_MAKE, 1, g_last_method_call_fn((void *)(intptr_t)MEMBER_MAKE, g_last_instance, NULL, 0, &made, &made_error));
+    EXPECT_RUNS(MEMBER_MAKE, 1, g_last_method_call_fn(tag(MEMBER_MAKE), g_last_instance, NULL, 0, &made, &made_error));
     assert(gdblood_sys_variant_to_object(&made) == MOCK_RESOURCE && g_resource_references[0] == 1);
     mock_variant_destroy(&made);
     assert(g_resource_references[0] == 0);
     g_trap_next_call = 1;
-    EXPECT_RUNS(MEMBER_MAKE, 1, g_last_method_call_fn((void *)(intptr_t)MEMBER_MAKE, g_last_instance, NULL, 0, &made, &made_error));
+    EXPECT_RUNS(MEMBER_MAKE, 1, g_last_method_call_fn(tag(MEMBER_MAKE), g_last_instance, NULL, 0, &made, &made_error));
     mock_variant_destroy(&made);
     assert(g_resource_references[0] == 0);
     g_trap_next_call = 0;
@@ -2081,7 +2654,7 @@ static void test_blood_classes(void) {
     // A trap leaves nothing staged, and the values of a call further out are still there.
     int variants_before = g_live_variants;
     gdblood_sys_value_push_i64(5);
-    EXPECT_RUNS(MEMBER_STAGE_AND_TRAP, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_STAGE_AND_TRAP, g_last_instance, NULL, NULL));
+    EXPECT_RUNS(MEMBER_STAGE_AND_TRAP, 1, g_last_method_ptrcall_fn(tag(MEMBER_STAGE_AND_TRAP), g_last_instance, NULL, NULL));
     assert(g_live_variants == variants_before + 1 && g_live_strings == 0);
     gdblood_variant_t outer;
     mock_variant_new_nil(&outer);
@@ -2089,7 +2662,7 @@ static void test_blood_classes(void) {
     assert(gdblood_sys_variant_to_i64(&outer) == 5);
     mock_variant_destroy(&outer);
     // A freed object in a result that nobody takes does not spoil the next call.
-    EXPECT_RUNS(MEMBER_RETURN_FREED, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RETURN_FREED, g_last_instance, NULL, NULL));
+    EXPECT_RUNS(MEMBER_RETURN_FREED, 1, g_last_method_ptrcall_fn(tag(MEMBER_RETURN_FREED), g_last_instance, NULL, NULL));
     gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
     assert(gdblood_sys_ptrcall_commit_void() == 1);
 
@@ -2100,7 +2673,9 @@ static void test_blood_classes(void) {
     test_many_objects(class_tag);
     test_reload(&init);
 
+    g_can_reload = 0;
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    g_can_reload = 1;
 }
 
 int main(void) {
@@ -2275,6 +2850,7 @@ int main(void) {
 
     // 17. Classes written in Blood go through one dispatch export.
     test_blood_classes();
+    test_inheritance();
 
     // 18. Methods are found once, and again after the extension starts anew.
     test_many_methods();

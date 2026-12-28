@@ -421,7 +421,10 @@ typedef struct {
     size_t capacity;
 } gdblood_references_t;
 
+// What Godot has as the instance of an object: the record for the object's own class. Each Blood class above that one has
+// a struct and a record of its own, which `parent` leads to.
 typedef struct gdblood_instance {
+    struct gdblood_instance *parent;
     int64_t class_id;
     uint64_t handle;  // Of the box with the Blood struct.
     // Where it is: the number of a gdblood_block_t, and in the lower 16 bits the place in its box.
@@ -431,7 +434,9 @@ typedef struct gdblood_instance {
     // where a trap cannot lose them.
     gdblood_references_t kept;
     _Atomic uint8_t gone;  // Another build took the object over.
-    _Atomic uint8_t waiting;  // The struct is new, and what the last build saved is not in it yet.
+    // The structs are new, and what the last build saved is not in them yet. Only in the record of the object's own class.
+    _Atomic uint8_t waiting;
+    uint8_t is_inherited;  // The object's own class is further down.
     struct gdblood_instance *next;  // In the list of waiting ones, or of free records.
     struct gdblood_instance *previous;  // In the list of waiting ones.
     // The object and its id while this build serves it, for calls it makes on itself. The id is 0 from the moment
@@ -2745,14 +2750,15 @@ static uint8_t gdblood_find_icon(const uint8_t *class_name, size_t class_len, gd
     return gdblood_file_exists(out);
 }
 
-void gdblood_sys_register_class(
+static void gdblood_register_class(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *parent_name, size_t parent_len,
     int64_t class_tag,
     uint8_t is_virtual,
     uint8_t is_abstract,
     uint8_t is_exposed,
-    uint8_t is_runtime) {
+    uint8_t is_runtime,
+    uint8_t lists_properties) {
     if (!g_rt.classdb_register_class6 || !g_rt.string_name_new_utf8 || !class_name || !parent_name) {
         return;
     }
@@ -2771,8 +2777,8 @@ void gdblood_sys_register_class(
     info.get_func = g_rt.get_cb ? gdblood_trampoline_get : NULL;
     info.property_can_revert_func = g_rt.can_revert_cb ? gdblood_trampoline_property_can_revert : NULL;
     info.property_get_revert_func = g_rt.get_revert_cb ? gdblood_trampoline_property_get_revert : NULL;
-    info.get_property_list_func = g_rt.property_list_cb;
-    info.free_property_list_func = g_rt.free_property_list_cb;
+    info.get_property_list_func = lists_properties ? g_rt.property_list_cb : NULL;
+    info.free_property_list_func = lists_properties ? g_rt.free_property_list_cb : NULL;
     info.validate_property_func = g_rt.validate_property_cb;
     info.notification_func = g_rt.notification_cb ? gdblood_trampoline_notification : NULL;
     info.to_string_func = g_rt.to_string_cb ? gdblood_trampoline_to_string : NULL;
@@ -2796,6 +2802,14 @@ void gdblood_sys_register_class(
     gdblood_destroy_string_safe(&icon);
     gdblood_destroy_string_name_safe(&cls_sn);
     gdblood_destroy_string_name_safe(&parent_sn);
+}
+
+void gdblood_sys_register_class(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *parent_name, size_t parent_len,
+    int64_t class_tag, uint8_t is_virtual, uint8_t is_abstract, uint8_t is_exposed, uint8_t is_runtime) {
+    gdblood_register_class(
+        class_name, class_len, parent_name, parent_len, class_tag, is_virtual, is_abstract, is_exposed, is_runtime, 1);
 }
 
 void gdblood_sys_unregister_class(const uint8_t *class_name, size_t class_len) {
@@ -2938,6 +2952,8 @@ void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len) {
     gdblood_sys_string_set_variant(&g_method_stage.default_args[g_method_stage.default_arg_count++], utf8, len);
 }
 
+static void *gdblood_method_userdata(void);
+
 int32_t gdblood_sys_method_spec_commit(void) {
     if (!g_rt.classdb_register_method || !g_rt.string_name_new_utf8) {
         gdblood_clear_spec_stage(&g_method_stage);
@@ -2949,6 +2965,12 @@ int32_t gdblood_sys_method_spec_commit(void) {
             "gdblood_sys_method_spec_commit");
         gdblood_clear_spec_stage(&g_method_stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
+    }
+    void *userdata = gdblood_method_userdata();
+    if (!userdata) {
+        gdblood_report_internal_error("no memory for a method, or its class is unknown", "gdblood_sys_method_spec_commit");
+        gdblood_clear_spec_stage(&g_method_stage);
+        return (int32_t)GDEXTENSION_CALL_ERROR_INVALID_METHOD;
     }
 
     gdblood_string_name_t cls_sn = {{0}};
@@ -3000,7 +3022,7 @@ int32_t gdblood_sys_method_spec_commit(void) {
     GDExtensionClassMethodInfo info;
     memset(&info, 0, sizeof(info));
     info.name = &mth_sn;
-    info.method_userdata = (void *)(intptr_t)g_method_stage.tag;
+    info.method_userdata = userdata;
     info.call_func = gdblood_trampoline_method_call;
     info.ptrcall_func = g_rt.method_ptrcall_cb ? gdblood_trampoline_method_ptrcall : NULL;
     info.method_flags = g_method_stage.flags;
@@ -4228,11 +4250,42 @@ typedef struct gdblood_defaults {
     gdblood_variant_t values[GDBLOOD_MAX_STAGED_ARGS];
 } gdblood_defaults_t;
 
+// A method, as Godot hands it back with each call. Tags are never freed, because another thread may still be in a call
+// when the build is replaced.
+typedef struct gdblood_tag {
+    int64_t class_id;  // Of the class that has the method, which may be above the object's own.
+    int64_t member;    // Negative for a property accessor.
+    uint8_t is_static;  // Has no object.
+    size_t place;      // Its index + 1 among the virtuals of the class, or 0.
+    struct gdblood_tag *next;
+} gdblood_tag_t;
+
+// What a class has for one of Godot's virtuals. Godot asks again for every object, so the answer is kept.
+typedef struct gdblood_answer {
+    gdblood_string_name_t name;
+    uint32_t hash;
+    gdblood_tag_t *tag;  // NULL if neither the class nor one above has the virtual.
+    struct gdblood_answer *next;
+} gdblood_answer_t;
+
+// A method that classes below may replace, and the version that objects of this class run.
 typedef struct {
+    char *name;
+    const gdblood_tag_t *version;
+} gdblood_virtual_t;
+
+typedef struct gdblood_class {
     char *name;
     size_t name_len;
     char *parent;
     size_t parent_len;
+    struct gdblood_class *above;  // The parent, if that is a Blood class.
+    char *ancestry;  // Every class above, up to one of Godot's.
+    _Atomic(gdblood_tag_t *) tags;
+    _Atomic(gdblood_answer_t *) answers;
+    // Those of the class above come first, in the same order. So a place means the same method in every class below.
+    gdblood_virtual_t *virtuals;
+    size_t virtual_count;
     int64_t notification_member;  // 0 unless the class listens to `_notification`.
     // Its blocks with a free cell. New objects take turns through them.
     gdblood_block_t *with_room;
@@ -4257,7 +4310,9 @@ typedef struct {
 
 static gdblood_class_t g_classes[GDBLOOD_MAX_CLASSES];  // Memory that no class uses is never touched.
 static int64_t g_class_count;
+static int64_t g_last_registered;
 static atomic_int_fast64_t g_live_instances;
+static atomic_flag g_tags_lock = ATOMIC_FLAG_INIT;
 
 // Every block, by its number. `g_blocks_lock` also guards the lists of blocks and of free cells. It is
 // held for a few instructions when an object is made or freed, and never while other code runs.
@@ -4269,6 +4324,42 @@ static uint32_t g_free_block_number_count;
 // References on their way to an object, and then those it let go of, until its struct is back in the box and
 // they may be freed.
 static _Thread_local gdblood_references_t g_exchanged;
+
+static gdblood_tag_t *gdblood_find_tag(const gdblood_class_t *cls, int64_t member) {
+    gdblood_tag_t *tag = atomic_load_explicit(&cls->tags, memory_order_acquire);
+    while (tag && tag->member != member) {
+        tag = tag->next;
+    }
+    return tag;
+}
+
+// The one tag of a method. Any thread may want it, since Godot asks for the virtuals of each new object.
+static gdblood_tag_t *gdblood_tag_of(int64_t class_id, int64_t member, uint8_t is_static) {
+    gdblood_class_t *cls = &g_classes[class_id];
+    gdblood_tag_t *tag = gdblood_find_tag(cls, member);
+    if (tag) {
+        return tag;
+    }
+    gdblood_lock(&g_tags_lock);
+    tag = gdblood_find_tag(cls, member);
+    if (!tag && (tag = (gdblood_tag_t *)calloc(1, sizeof(*tag)))) {
+        tag->class_id = class_id;
+        tag->member = member;
+        tag->is_static = is_static;
+        tag->next = atomic_load_explicit(&cls->tags, memory_order_relaxed);
+        atomic_store_explicit(&cls->tags, tag, memory_order_release);
+    }
+    gdblood_unlock(&g_tags_lock);
+    return tag;
+}
+
+// The record of an object for one of its classes, or NULL if it is not of that class.
+static gdblood_instance_t *gdblood_level_of(gdblood_instance_t *instance, int64_t class_id) {
+    while (instance && instance->class_id != class_id) {
+        instance = instance->parent;
+    }
+    return instance;
+}
 
 static void gdblood_references_add(gdblood_references_t *list, gdblood_reference_t reference) {
     if (list->count == list->capacity) {
@@ -4462,6 +4553,13 @@ static atomic_int g_build_phase;
 
 static _Thread_local uint8_t g_is_main_thread;
 
+// The record of an object for its own class, or NULL if it is of no class of this build.
+static gdblood_instance_t *gdblood_record_of(uint64_t object_id) {
+    // Once another build has the object, its record belongs to that build.
+    void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(object_id);
+    return object ? (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+}
+
 // "Enemy#1234", and the node's name after it if there is one. Only the main thread asks for that, because
 // it may be renaming the node.
 static void gdblood_object_label(uint64_t object_id, int64_t class_id, char *label, size_t size) {
@@ -4485,11 +4583,17 @@ static void gdblood_object_label(uint64_t object_id, int64_t class_id, char *lab
     gdblood_destroy_string_name_safe(&name);
 }
 
-// Adds a line about an object to the message of a trap. Without memory for both, the line is logged alone.
+// Adds a line about an object to the message of a trap, which concerned the struct that the object has for
+// `class_id`. Without memory for both, the line is logged alone.
 static char *gdblood_add_outcome(char *message, const char *outcome, uint64_t object_id, int64_t class_id) {
-    char label[256], line[512];
+    char label[256], part[GDBLOOD_MAX_NAME_BYTES + 32] = "", line[640];
+    const gdblood_instance_t *instance = gdblood_record_of(object_id);
+    if (instance && instance->class_id != class_id) {
+        snprintf(part, sizeof(part), ", in its part from `%s`", g_classes[class_id].name);
+        class_id = instance->class_id;
+    }
     gdblood_object_label(object_id, class_id, label, sizeof(label));
-    snprintf(line, sizeof(line), "%s%s", outcome, label);
+    snprintf(line, sizeof(line), "%s%s%s", outcome, label, part);
     const char *before = message ? message : "trap";
     const size_t size = strlen(before) + strlen(line) + 2;
     char *longer = (char *)malloc(size);
@@ -4517,10 +4621,11 @@ static int64_t gdblood_ask_box(int32_t event, int64_t class_id, uint64_t handle)
 // Ends the edit that a trap cut off, so that the object can be used again, and adds to `message`
 // what became of its values. Nothing is left to do for an object that was freed meanwhile.
 static char *gdblood_recover_edit(gdblood_held_t held, char *message) {
-    // Once another build has the object, its record belongs to that build.
-    void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(held.object_id);
-    gdblood_instance_t *instance = object
-        ? (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+    gdblood_instance_t *instance = gdblood_record_of(held.object_id);
+    // A box is for one class, and an object has one struct for each of its classes.
+    while (instance && instance->handle != held.handle) {
+        instance = instance->parent;
+    }
     if (!instance || instance->object_id != held.object_id) {
         return message;
     }
@@ -4647,7 +4752,8 @@ typedef struct {
     int64_t count;
 } gdblood_note_t;
 
-// Object id -> [class name, fields, resources, class it extends]. Filled by the old build and read by the new one.
+// Object id -> [class name, fields, resources, ancestry], and the same for each Blood class above the object's own under
+// "<object id> <class name>". Filled by the old build and read by the new one.
 static gdblood_variant_t g_saved;
 static uint8_t g_has_saved;
 // The key in `g_saved` of the classes that do not run in the editor. No object has the id 0.
@@ -4738,26 +4844,36 @@ static void gdblood_leave_saved_with_engine(void) {
     gdblood_forget_saved();
 }
 
-static uint8_t gdblood_text_equals(const void *variant, const char *text) {
+// The caller frees it. NULL without memory.
+static char *gdblood_text_of(const void *variant) {
     const int64_t len = gdblood_sys_variant_to_utf8_len(variant);
-    char buffer[GDBLOOD_MAX_NAME_BYTES];
-    return len == (int64_t)strlen(text) && len < (int64_t)sizeof(buffer) &&
-        gdblood_sys_variant_to_utf8_copy(variant, (uint8_t *)buffer, (size_t)len) == len &&
-        memcmp(buffer, text, (size_t)len) == 0;
+    char *text = len < 0 ? NULL : (char *)calloc(1, (size_t)len + 1);
+    if (text) {
+        gdblood_sys_variant_to_utf8_copy(variant, (uint8_t *)text, (size_t)len);
+    }
+    return text;
 }
 
-// The class of this build that a saved object had: one with the same name that extends the same class.
+static uint8_t gdblood_text_equals(const void *variant, const char *text) {
+    char *found = gdblood_text_of(variant);
+    const uint8_t equals = found && strcmp(found, text) == 0;
+    free(found);
+    return equals;
+}
+
+// The class of this build that a saved object had: one with the same name that extends the same
+// classes.
 static const gdblood_class_t *gdblood_class_of_saved(const void *entry) {
     void *name = gdblood_sys_variant_index_box(entry, 0);
-    void *parent = gdblood_sys_variant_index_box(entry, 3);
+    void *ancestry = gdblood_sys_variant_index_box(entry, 3);
     const gdblood_class_t *found = NULL;
     for (int64_t i = 1; i <= g_class_count && !found; ++i) {
         if (g_classes[i].name && gdblood_text_equals(name, g_classes[i].name) &&
-            gdblood_text_equals(parent, g_classes[i].parent)) {
+            gdblood_text_equals(ancestry, g_classes[i].ancestry)) {
             found = &g_classes[i];
         }
     }
-    gdblood_sys_variant_box_free(parent);
+    gdblood_sys_variant_box_free(ancestry);
     gdblood_sys_variant_box_free(name);
     return found;
 }
@@ -4769,6 +4885,18 @@ static int64_t gdblood_size_of(gdblood_variant_t *list) {
     return count;
 }
 
+static void gdblood_describe_missing(const void *entry, const char *problem, const char *consequence, char *text, size_t size) {
+    void *name = gdblood_sys_variant_index_box(entry, 0);
+    void *ancestry = gdblood_sys_variant_index_box(entry, 3);
+    char *class_name = gdblood_text_of(name), *above = gdblood_text_of(ancestry);
+    snprintf(text, size, "the new build has no class `%s` that extends `%s`, %s. %s",
+        class_name ? class_name : "", above ? above : "", problem, consequence);
+    free(above);
+    free(class_name);
+    gdblood_sys_variant_box_free(ancestry);
+    gdblood_sys_variant_box_free(name);
+}
+
 // Notes the classes of open objects that this build lacks, or that Godot refused if they should be
 // registered by now. Returns how many objects there are.
 static int64_t gdblood_note_missing_classes(uint8_t registered, const char *consequence) {
@@ -4778,25 +4906,17 @@ static int64_t gdblood_note_missing_classes(uint8_t registered, const char *cons
     int64_t missing = 0;
     for (int64_t i = 0; i < count; ++i) {
         void *key = gdblood_sys_variant_index_box(keys, i);
-        if (gdblood_sys_variant_to_i64(key) == GDBLOOD_SAVED_CLASSES) {
+        // The ancestry of an object's own class covers the classes above, which have a text for a key.
+        if (gdblood_sys_variant_get_type(key) != GDEXTENSION_VARIANT_TYPE_INT || gdblood_sys_variant_to_i64(key) == GDBLOOD_SAVED_CLASSES) {
             gdblood_sys_variant_box_free(key);
             continue;
         }
         void *entry = gdblood_sys_variant_key_box(&g_saved, key);
         const gdblood_class_t *cls = gdblood_class_of_saved(entry);
         if (gdblood_find_object((uint64_t)gdblood_sys_variant_to_i64(key)) && !(cls && (cls->registered || !registered))) {
-            char class_name[GDBLOOD_MAX_NAME_BYTES] = {0};
-            char parent[GDBLOOD_MAX_NAME_BYTES] = {0};
-            void *name = gdblood_sys_variant_index_box(entry, 0);
-            void *parent_name = gdblood_sys_variant_index_box(entry, 3);
-            gdblood_sys_variant_to_utf8_copy(name, (uint8_t *)class_name, sizeof(class_name) - 1);
-            gdblood_sys_variant_to_utf8_copy(parent_name, (uint8_t *)parent, sizeof(parent) - 1);
-            char text[2 * GDBLOOD_MAX_NAME_BYTES + 256];
-            snprintf(text, sizeof(text), "the new build has no class `%s` that extends `%s`, but an object of it is open. %s",
-                class_name, parent, consequence);
+            char text[1024];
+            gdblood_describe_missing(entry, "but an object of it is open", consequence, text, sizeof(text));
             gdblood_note(text);
-            gdblood_sys_variant_box_free(parent_name);
-            gdblood_sys_variant_box_free(name);
             missing++;
         }
         gdblood_sys_variant_box_free(entry);
@@ -4842,15 +4962,9 @@ static int64_t gdblood_note_missing_dormant_classes(void) {
     for (int64_t i = 0; i < count; ++i) {
         void *entry = gdblood_sys_variant_index_box(classes, i);
         if (!gdblood_class_of_saved(entry)) {
-            char class_name[GDBLOOD_MAX_NAME_BYTES] = {0};
-            char parent[GDBLOOD_MAX_NAME_BYTES] = {0};
-            void *name = gdblood_sys_variant_index_box(entry, 0);
-            void *parent_name = gdblood_sys_variant_index_box(entry, 3);
-            gdblood_sys_variant_to_utf8_copy(name, (uint8_t *)class_name, sizeof(class_name) - 1);
-            gdblood_sys_variant_to_utf8_copy(parent_name, (uint8_t *)parent, sizeof(parent) - 1);
-            char text[2 * GDBLOOD_MAX_NAME_BYTES + 256];
-            snprintf(text, sizeof(text), "the new build has no class `%s` that extends `%s`, and Undo may still hold an object of it. "
-                "Save your scenes, then choose Project > Reload Current Project to run the new build", class_name, parent);
+            char text[1024];
+            gdblood_describe_missing(entry, "and Undo may still hold an object of it",
+                "Save your scenes, then choose Project > Reload Current Project to run the new build", text, sizeof(text));
             // An open object of it was found, and is a better thing to tell.
             const size_t same = (size_t)(strchr(text, ',') - text);
             uint8_t is_noted = 0;
@@ -4860,8 +4974,6 @@ static int64_t gdblood_note_missing_dormant_classes(void) {
             if (!is_noted) {
                 gdblood_note(text);
             }
-            gdblood_sys_variant_box_free(parent_name);
-            gdblood_sys_variant_box_free(name);
             missing++;
         }
         gdblood_sys_variant_box_free(entry);
@@ -4899,6 +5011,16 @@ static void gdblood_take_saved_from_engine(void) {
     gdblood_print_notes(1);
 }
 
+static void gdblood_saved_key(gdblood_variant_t *key, const gdblood_instance_t *instance) {
+    if (!instance->is_inherited) {
+        gdblood_sys_variant_from_i64(key, (int64_t)instance->object_id);
+        return;
+    }
+    char text[GDBLOOD_MAX_NAME_BYTES + 32];
+    snprintf(text, sizeof(text), "%lld %s", (long long)instance->object_id, g_classes[instance->class_id].name);
+    gdblood_sys_string_set_variant(key, (const uint8_t *)text, strlen(text));
+}
+
 uint8_t gdblood_sys_state_is_moving(void) {
     return atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES && g_is_main_thread && g_frame &&
         g_frame->event == GDBLOOD_EVENT_FREE && g_frame->instance;
@@ -4915,27 +5037,26 @@ static uint8_t gdblood_is_editor(void) {
     return gdblood_sys_ptrcall_commit_bool();
 }
 
-static void gdblood_keep_saved(int64_t id, const gdblood_variant_t *entry) {
+// Takes `key` over.
+static void gdblood_keep_saved(gdblood_variant_t *key, const gdblood_variant_t *entry) {
     if (!g_has_saved) {
         gdblood_sys_value_push_dictionary(0);
         g_saved = gdblood_value_pop();
         g_has_saved = 1;
     }
-    gdblood_variant_t key;
-    gdblood_sys_variant_from_i64(&key, id);
     GDExtensionBool valid = 0;
-    g_rt.variant_set(&g_saved, &key, entry, &valid);
-    gdblood_destroy_variant_safe(&key);
+    g_rt.variant_set(&g_saved, key, entry, &valid);
+    gdblood_destroy_variant_safe(key);
 }
 
-// Adds an object of this class to what the next build gets. Takes the saved fields, and as many
+// Adds what an object has for this class to what the next build gets, under `key`. Takes that, the saved fields, and as many
 // resources as `resource_count`, from the value stack.
-static void gdblood_save_entry(uint64_t object_id, const gdblood_class_t *cls, int64_t resource_count) {
+static void gdblood_save_entry(gdblood_variant_t *key, const gdblood_class_t *cls, int64_t resource_count) {
     gdblood_sys_value_push_array(resource_count);
-    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
+    gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->ancestry, strlen(cls->ancestry));
     gdblood_sys_value_push_array(4);
     gdblood_variant_t entry = gdblood_value_pop();
-    gdblood_keep_saved((int64_t)object_id, &entry);
+    gdblood_keep_saved(key, &entry);
     gdblood_destroy_variant_safe(&entry);
 }
 
@@ -4947,7 +5068,9 @@ static void gdblood_save_placeholder(const gdblood_variant_t *object) {
             gdblood_sys_value_push_text(
                 GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)g_classes[i].name, g_classes[i].name_len);
             gdblood_sys_value_push_nil();
-            gdblood_save_entry(gdblood_sys_variant_to_object(object), &g_classes[i], 0);
+            gdblood_variant_t key;
+            gdblood_sys_variant_from_i64(&key, (int64_t)gdblood_sys_variant_to_object(object));
+            gdblood_save_entry(&key, &g_classes[i], 0);
         }
     }
     gdblood_sys_variant_box_free(class_name);
@@ -4962,7 +5085,7 @@ static gdblood_variant_t *gdblood_call_with(
     }
     gdblood_string_name_t method = {{0}};
     g_rt.string_name_new_utf8(&method, name, (GDExtensionInt)strlen(name));
-    gdblood_variant_t *result = gdblood_box_new_nil();
+    gdblood_variant_t *result = gdblood_box_new();  // For the call to fill, also if it fails.
     GDExtensionCallError err;
     memset(&err, 0, sizeof(err));
     g_rt.variant_call(object, &method, args, arg_count, result, &err);
@@ -5069,14 +5192,16 @@ static void gdblood_save_dormant_classes(void) {
             gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);
             gdblood_sys_value_push_nil();
             gdblood_sys_value_push_nil();
-            gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->parent, cls->parent_len);
+            gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->ancestry, strlen(cls->ancestry));
             gdblood_sys_value_push_array(4);
             count++;
         }
     }
     gdblood_sys_value_push_array(count);
     gdblood_variant_t classes = gdblood_value_pop();
-    gdblood_keep_saved(GDBLOOD_SAVED_CLASSES, &classes);
+    gdblood_variant_t key;
+    gdblood_sys_variant_from_i64(&key, GDBLOOD_SAVED_CLASSES);
+    gdblood_keep_saved(&key, &classes);
     gdblood_destroy_variant_safe(&classes);
 }
 
@@ -5144,14 +5269,16 @@ void gdblood_sys_state_save(void) {
     for (size_t i = 0; i < count; ++i) {
         g_rt.variant_new_copy(gdblood_value_slot(), &instance->kept.items[i].holder);
     }
-    gdblood_save_entry(instance->object_id, cls, (int64_t)count);
+    gdblood_variant_t key;
+    gdblood_saved_key(&key, instance);
+    gdblood_save_entry(&key, cls, (int64_t)count);
 }
 
 void *gdblood_sys_state_saved_box(void) {
     gdblood_variant_t *fields = NULL;
     if (g_has_saved && g_frame && g_frame->instance) {
         gdblood_variant_t key;
-        gdblood_sys_variant_from_i64(&key, (int64_t)g_frame->instance->object_id);
+        gdblood_saved_key(&key, g_frame->instance);
         gdblood_variant_t *entry = (gdblood_variant_t *)gdblood_sys_variant_key_box(&g_saved, &key);
         if (gdblood_sys_variant_get_type(entry) == GDEXTENSION_VARIANT_TYPE_ARRAY) {
             fields = (gdblood_variant_t *)gdblood_sys_variant_index_box(entry, 1);
@@ -5179,6 +5306,17 @@ static void gdblood_leave_waiting_list(gdblood_instance_t *instance) {
     instance->previous = instance->next = NULL;
 }
 
+// Fills the structs of an object, the highest class first, as they were made. Returns false if that freed the object.
+static uint8_t gdblood_restore(gdblood_instance_t *instance) {
+    if (instance->parent && !gdblood_restore(instance->parent)) {
+        return 0;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_RESTORE, instance->class_id, 0);
+    return frame.instance != NULL;
+}
+
 // Fills the new structs. It waits until every object has one, since they may refer to each other,
 // and runs before the first call that could look at one.
 static void gdblood_restore_waiting(void) {
@@ -5190,10 +5328,7 @@ static void gdblood_restore_waiting(void) {
     while (g_waiting) {
         gdblood_instance_t *instance = g_waiting;
         gdblood_leave_waiting_list(instance);
-        gdblood_frame_t frame = {0};
-        frame.instance = instance;
-        gdblood_run_frame(&frame, GDBLOOD_EVENT_RESTORE, instance->class_id, 0);
-        if (frame.instance) {
+        if (gdblood_restore(instance)) {
             atomic_store(&instance->waiting, 0);
         }
         g_moved_count++;
@@ -5220,10 +5355,76 @@ GDBLOOD_COLD uint8_t gdblood_can_serve_slow(const gdblood_instance_t *instance) 
     return atomic_load(&g_build_phase) != GDBLOOD_BUILD_LEAVES && !atomic_load(&instance->waiting);
 }
 
+// Records of instances. Their memory is used again but never given back, so that a thread still running a method of
+// an object that another thread freed reads a record that names no object, or another one, and not something else.
+// Each block is twice as large as the one before, so there are few, and most records are in the last.
+#define GDBLOOD_FIRST_RECORDS ((size_t)256)
+#define GDBLOOD_RECORD_BLOCKS 32
+
+static atomic_flag g_records_lock = ATOMIC_FLAG_INIT;
+static gdblood_instance_t *g_free_records;
+static _Atomic(gdblood_instance_t *) g_record_blocks[GDBLOOD_RECORD_BLOCKS];
+static atomic_size_t g_record_block_count;
+static size_t g_unused_records;  // At the end of the last block.
+
+static gdblood_instance_t *gdblood_take_unused_record(void) {
+    size_t count = atomic_load_explicit(&g_record_block_count, memory_order_relaxed);
+    if (g_unused_records == 0 && count < GDBLOOD_RECORD_BLOCKS) {
+        gdblood_instance_t *block =
+            (gdblood_instance_t *)calloc(GDBLOOD_FIRST_RECORDS << count, sizeof(gdblood_instance_t));
+        if (block) {
+            g_unused_records = GDBLOOD_FIRST_RECORDS << count;
+            atomic_store_explicit(&g_record_blocks[count++], block, memory_order_relaxed);
+            atomic_store_explicit(&g_record_block_count, count, memory_order_release);
+        }
+    }
+    return g_unused_records == 0 ? NULL
+        : atomic_load_explicit(&g_record_blocks[count - 1], memory_order_relaxed) +
+            ((GDBLOOD_FIRST_RECORDS << (count - 1)) - g_unused_records--);
+}
+
+static gdblood_instance_t *gdblood_take_record(void) {
+    gdblood_lock(&g_records_lock);
+    gdblood_instance_t *record = g_free_records;
+    if (record) {
+        g_free_records = record->next;
+        record->next = NULL;
+    } else {
+        record = gdblood_take_unused_record();
+    }
+    gdblood_unlock(&g_records_lock);
+    return record;
+}
+
+// Another extension can register a class that extends one of ours. Godot says that this is not implemented, but allows
+// it, and then calls our methods with what that extension has as the instance.
+GDBLOOD_COLD void gdblood_report_foreign_class(void) {
+    static atomic_flag reported = ATOMIC_FLAG_INIT;
+    if (!atomic_flag_test_and_set(&reported)) {
+        gdblood_report_internal_error(
+            "a class of another extension extends a Blood class, which Godot does not support. The Blood class's methods do "
+            "nothing on its objects. Extend the class in the extension that has it.", "gdblood");
+    }
+}
+
+// Whether Godot gave us an instance of our own. Another extension's can be anything, also a plain number, so it is not
+// read. Only its address is looked at.
+GDBLOOD_HOT uint8_t gdblood_is_ours(const gdblood_instance_t *instance) {
+    for (size_t i = atomic_load_explicit(&g_record_block_count, memory_order_acquire); i-- > 0;) {
+        const uintptr_t start = (uintptr_t)atomic_load_explicit(&g_record_blocks[i], memory_order_relaxed);
+        if (GDBLOOD_LIKELY((uintptr_t)instance - start < (GDBLOOD_FIRST_RECORDS << i) * sizeof(*instance))) {
+            return 1;
+        }
+    }
+    gdblood_report_foreign_class();
+    return 0;
+}
+
 // Whether a call for this object can run. False for a short time on other threads while the main
 // thread reloads the extension; the caller then gets the error Godot has for a missing instance.
 GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
-    return instance && !atomic_load_explicit(&instance->gone, memory_order_relaxed) && instance->class_id != 0 && (atomic_load_explicit(&g_build_phase, memory_order_acquire) == GDBLOOD_BUILD_RUNS ||
+    return instance && gdblood_is_ours(instance) && !atomic_load_explicit(&instance->gone, memory_order_relaxed) &&
+        instance->class_id != 0 && (atomic_load_explicit(&g_build_phase, memory_order_acquire) == GDBLOOD_BUILD_RUNS ||
         gdblood_can_serve_slow(instance));
 }
 
@@ -5758,40 +5959,9 @@ static void gdblood_remove_export_check(void) {}
 
 #endif
 
-// Records of instances. Their memory is used again but never given back, so that a thread still running a method of
-// an object that another thread freed reads a record that names no object, or another one, and not something else.
-typedef union gdblood_record_block {
-    union gdblood_record_block *previous;  // Keeps the block reachable, which is what leak checkers look for.
-    gdblood_instance_t records[64];
-} gdblood_record_block_t;
-
-static atomic_flag g_records_lock = ATOMIC_FLAG_INIT;
-static gdblood_instance_t *g_free_records;
-static gdblood_record_block_t *g_record_blocks;
-
-static gdblood_instance_t *gdblood_take_record(void) {
-    gdblood_lock(&g_records_lock);
-    if (!g_free_records) {
-        gdblood_record_block_t *block = (gdblood_record_block_t *)calloc(1, sizeof(*block));
-        if (block) {
-            block->previous = g_record_blocks;
-            g_record_blocks = block;
-        }
-        for (size_t i = 1; block && i < sizeof(block->records) / sizeof(block->records[0]); ++i) {
-            block->records[i].next = g_free_records;
-            g_free_records = &block->records[i];
-        }
-    }
-    gdblood_instance_t *record = g_free_records;
-    if (record) {
-        g_free_records = record->next;
-        record->next = NULL;
-    }
-    gdblood_unlock(&g_records_lock);
-    return record;
-}
-
 static void gdblood_give_record(gdblood_instance_t *record) {
+    record->parent = NULL;
+    record->is_inherited = 0;
     record->class_id = 0;
     record->handle = 0;
     record->cell = 0;
@@ -6023,7 +6193,11 @@ static void gdblood_blood_deinit_level(int32_t level) {
         gdblood_save_placeholders();
     }
     atomic_store(&g_build_phase, GDBLOOD_BUILD_LEAVES);
-    // In a reload, Godot frees the struct of every object of a class as the class goes.
+    // In a reload, Godot frees the struct of every object of a class as the class goes. It keeps a class that others
+    // extend, so those go first; their numbers are higher.
+    for (int64_t i = g_class_count; i > 0; --i) {
+        gdblood_sys_unregister_blood_class(i);
+    }
     gdblood_frame_t frame = {0};
     gdblood_run_frame(&frame, GDBLOOD_EVENT_UNLOAD, 0, 0);
     if (g_has_saved) {
@@ -6042,8 +6216,8 @@ static void gdblood_blood_deinit_level(int32_t level) {
     // The names stay: another thread may still be in a method that reports an error with them.
 }
 
-// A struct of this class for `object`, or NULL after reporting why there is none.
-static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) {
+// A struct of this class for `object`, which has `parent` for the class above, or NULL after reporting why there is none.
+static gdblood_instance_t *gdblood_new_level(int64_t class_id, void *object, gdblood_instance_t *parent) {
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_TAKE);
     gdblood_instance_t *instance = gdblood_take_record();
     gdblood_block_t *block = instance ? gdblood_take_cell(class_id, instance) : NULL;
@@ -6056,6 +6230,7 @@ static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) 
         return NULL;
     }
     instance->object_id = gdblood_id_of(object);
+    instance->parent = parent;
     gdblood_frame_t frame = {0};
     frame.instance = instance;
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_INIT);
@@ -6068,6 +6243,9 @@ static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) 
     if (!block->handle) {
         gdblood_publish_block(block, (uint64_t)handle);
     }
+    if (parent) {
+        parent->is_inherited = 1;
+    }
     instance->handle = (uint64_t)handle;
     instance->class_id = class_id;
     // The address before the id; see gdblood_find_callee.
@@ -6075,7 +6253,52 @@ static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) 
     atomic_store_explicit(&instance->object, object, memory_order_release);
     GDBLOOD_TEST_RACE(GDBLOOD_RACE_SET_ID);
     atomic_store_explicit(&instance->live_id, instance->object_id, memory_order_release);
-    atomic_fetch_add(&g_live_instances, 1);
+    return instance;
+}
+
+// Drops the structs of an object, that of its own class first, as destructors run. The records stay.
+static void gdblood_drop_states(gdblood_instance_t *instance) {
+    GDBLOOD_TEST_RACE(GDBLOOD_RACE_CLEAR_ID);
+    for (gdblood_instance_t *level = instance; level; level = level->parent) {
+        atomic_store(&level->live_id, 0);
+    }
+    for (gdblood_instance_t *level = instance; level; level = level->parent) {
+        gdblood_frame_t frame = {0};
+        frame.instance = level;
+        gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, level->class_id, 0);
+    }
+}
+
+static void gdblood_give_levels(gdblood_instance_t *instance) {
+    while (instance) {
+        gdblood_instance_t *parent = instance->parent;
+        gdblood_return_cell(g_blocks[instance->cell >> GDBLOOD_CELL_INDEX_BITS], instance->cell);
+        GDBLOOD_TEST_RACE(GDBLOOD_RACE_GIVE);
+        gdblood_give_record(instance);
+        instance = parent;
+    }
+}
+
+// The structs of `object` for `cls` and the Blood classes above it, or NULL after reporting why there are none. The
+// highest comes first, because a struct can hold the handle of the one above.
+static gdblood_instance_t *gdblood_new_levels(const gdblood_class_t *cls, void *object) {
+    gdblood_instance_t *parent = cls->above ? gdblood_new_levels(cls->above, object) : NULL;
+    if (cls->above && !parent) {
+        return NULL;
+    }
+    gdblood_instance_t *instance = gdblood_new_level(cls - g_classes, object, parent);
+    if (!instance && parent) {
+        gdblood_drop_states(parent);
+        gdblood_give_levels(parent);
+    }
+    return instance;
+}
+
+static gdblood_instance_t *gdblood_new_instance(int64_t class_id, void *object) {
+    gdblood_instance_t *instance = gdblood_new_levels(&g_classes[class_id], object);
+    if (instance) {
+        atomic_fetch_add(&g_live_instances, 1);
+    }
     return instance;
 }
 
@@ -6094,7 +6317,12 @@ static void *gdblood_blood_create(int64_t class_id, uint8_t notify_postinitializ
         return NULL;
     }
     const gdblood_class_t *cls = &g_classes[class_id];
-    void *object = gdblood_construct_object((const uint8_t *)cls->parent, cls->parent_len);
+    // An object has room for one instance of an extension, which constructing a Blood class would take.
+    const gdblood_class_t *highest = cls;
+    while (highest->above) {
+        highest = highest->above;
+    }
+    void *object = gdblood_construct_object((const uint8_t *)highest->parent, highest->parent_len);
     if (!object) {
         return NULL;
     }
@@ -6125,6 +6353,7 @@ static GDExtensionClassInstancePtr gdblood_blood_recreate(void *class_userdata, 
 }
 
 static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
+    (void)class_id;
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
     if (!instance) {
         return;
@@ -6132,86 +6361,167 @@ static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
     if (atomic_load(&instance->waiting)) {
         gdblood_leave_waiting_list(instance);
     }
-    GDBLOOD_TEST_RACE(GDBLOOD_RACE_CLEAR_ID);
-    atomic_store(&instance->live_id, 0);
-    gdblood_frame_t frame = {0};
-    frame.instance = instance;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, class_id, 0);
-    gdblood_references_t kept = instance->kept;
-    memset(&instance->kept, 0, sizeof(instance->kept));
+    gdblood_drop_states(instance);
     atomic_fetch_sub(&g_live_instances, 1);
-    if (atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES && g_is_main_thread) {
-        // The object lives on. Another thread may be in one of its methods, which still needs the
-        // record. And Godot is going through the objects of this class: a reference let go now
-        // could free one of them under it.
+    const uint8_t lives_on = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES && g_is_main_thread;
+    for (gdblood_instance_t *level = instance; level; level = level->parent) {
+        gdblood_references_t kept = level->kept;
+        memset(&level->kept, 0, sizeof(level->kept));
+        if (!lives_on) {
+            gdblood_references_release(&kept);
+            continue;
+        }
+        // Another thread may be in a method of the object, which still needs the record. And Godot is going
+        // through the objects of this class: a reference let go now could free one of them under it.
         for (size_t i = 0; i < kept.count; ++i) {
             gdblood_references_add(&g_unloaded_references, kept.items[i]);
         }
         free(kept.items);
-        atomic_store(&instance->gone, 1);
-        gdblood_return_cell(g_blocks[instance->cell >> GDBLOOD_CELL_INDEX_BITS], instance->cell);
+        atomic_store(&level->gone, 1);
+        gdblood_return_cell(g_blocks[level->cell >> GDBLOOD_CELL_INDEX_BITS], level->cell);
+    }
+    if (lives_on) {
         return;
     }
-    gdblood_references_release(&kept);
     // A method can free its own object; its frame must not touch the record afterwards.
     for (gdblood_frame_t *outer = g_frame; outer; outer = outer->prev) {
-        if (outer->instance == instance) {
-            outer->instance = NULL;
+        for (const gdblood_instance_t *level = instance; level; level = level->parent) {
+            if (outer->instance == level) {
+                outer->instance = NULL;
+            }
         }
     }
-    gdblood_return_cell(g_blocks[instance->cell >> GDBLOOD_CELL_INDEX_BITS], instance->cell);
-    GDBLOOD_TEST_RACE(GDBLOOD_RACE_GIVE);
-    gdblood_give_record(instance);
+    gdblood_give_levels(instance);
 }
 
+// Another reference to a name. Godot has each once, so two are equal if their bytes are.
+static gdblood_string_name_t gdblood_copy_string_name(const void *name_sn) {
+    gdblood_variant_t name = {{0}};
+    gdblood_string_name_t copy = {{0}};
+    gdblood_sys_variant_from_string_name(&name, name_sn);
+    gdblood_sys_variant_to_string_name(&name, &copy);
+    gdblood_destroy_variant_safe(&name);
+    return copy;
+}
+
+static const gdblood_answer_t *gdblood_find_answer(const gdblood_class_t *cls, const void *name_sn, uint32_t hash) {
+    const gdblood_answer_t *answer = atomic_load_explicit(&cls->answers, memory_order_acquire);
+    while (answer && (answer->hash != hash || memcmp(&answer->name, name_sn, sizeof(answer->name)) != 0)) {
+        answer = answer->next;
+    }
+    return answer;
+}
+
+// Two threads may both have asked Blood. Then the list has the answer twice, which is as good.
+static void gdblood_keep_answer(gdblood_class_t *cls, const void *name_sn, uint32_t hash, gdblood_tag_t *tag) {
+    gdblood_answer_t *answer = (gdblood_answer_t *)calloc(1, sizeof(*answer));
+    if (!answer) {
+        return;
+    }
+    answer->name = gdblood_copy_string_name(name_sn);
+    answer->hash = hash;
+    answer->tag = tag;
+    answer->next = atomic_load_explicit(&cls->answers, memory_order_relaxed);
+    while (!atomic_compare_exchange_weak_explicit(
+        &cls->answers, &answer->next, answer, memory_order_release, memory_order_relaxed)) {
+    }
+}
+
+// Godot only asks the object's own class, and that answers for those above it.
 static void *gdblood_blood_find_virtual(
     void *class_userdata, GDExtensionConstStringNamePtr name, uint32_t hash) {
-    gdblood_frame_t frame = {0};
-    frame.virtual_name = name;
-    frame.virtual_hash = hash;
-    int64_t member = gdblood_run_frame(
-        &frame, GDBLOOD_EVENT_FIND_VIRTUAL, (int64_t)(intptr_t)class_userdata, 0);
-    return (void *)(intptr_t)member;
+    gdblood_class_t *own = &g_classes[(intptr_t)class_userdata];
+    const gdblood_answer_t *known = gdblood_find_answer(own, name, hash);
+    if (known) {
+        return known->tag;
+    }
+    int64_t member = 0;
+    gdblood_tag_t *tag = NULL;
+    for (const gdblood_class_t *cls = own; cls && !member; cls = cls->above) {
+        gdblood_frame_t frame = {0};
+        frame.virtual_name = name;
+        frame.virtual_hash = hash;
+        member = gdblood_run_frame(&frame, GDBLOOD_EVENT_FIND_VIRTUAL, cls - g_classes, 0);
+        tag = member ? gdblood_tag_of(cls - g_classes, member, 0) : NULL;
+    }
+    // Without memory for the tag, the next object may do better.
+    if (tag || !member) {
+        gdblood_keep_answer(own, name, hash, tag);
+    }
+    return tag;
+}
+
+// Runs a method with the struct of the class that has it. Returns false, without a call, for an object of another class.
+static uint8_t gdblood_call_tag(gdblood_frame_t *frame, gdblood_instance_t *instance, const gdblood_tag_t *tag) {
+    gdblood_instance_t *level = gdblood_level_of(instance, tag->class_id);
+    if (level && tag->place) {
+        // GDScript binds a call on a typed variable to the method of that type. So the version for the object's own
+        // class is found here.
+        tag = g_classes[instance->class_id].virtuals[tag->place - 1].version;
+        level = gdblood_level_of(instance, tag->class_id);
+    }
+    if (!level) {
+        return 0;
+    }
+    frame->instance = level;
+    gdblood_run_frame(frame, GDBLOOD_EVENT_CALL, tag->class_id, tag->member);
+    return 1;
 }
 
 static void gdblood_blood_call_virtual(
     GDExtensionClassInstancePtr instance_ptr, GDExtensionConstStringNamePtr name,
-    void *member, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
+    void *tag, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
     (void)name;
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
     if (!gdblood_can_serve(instance)) {
         return;
     }
     gdblood_frame_t frame = {0};
-    frame.instance = instance;
     frame.args = (const void *const *)args;
     frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // Godot does not say; the virtual's hash fixes it.
     frame.typed = 1;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, (int64_t)(intptr_t)member);
+    gdblood_call_tag(&frame, instance, (const gdblood_tag_t *)tag);
 }
 
-static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t reversed) {
-    (void)reversed;
-    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    if (!gdblood_can_serve(instance)) {
-        return;
-    }
+// Returns false if the object was freed.
+static uint8_t gdblood_notify_level(gdblood_instance_t *instance, const void *const *args) {
     // Every object gets many of these, so a class that does not listen costs no Blood call.
-    const gdblood_class_t *cls = &g_classes[instance->class_id];
-    const int64_t member = cls->notification_member;
-    // The editor makes one object of a dormant class, to read the default values of its properties.
-    if (member == 0 || cls->is_dormant) {
-        return;
+    const int64_t member = g_classes[instance->class_id].notification_member;
+    if (member == 0) {
+        return 1;
     }
-    const int64_t code = what;
-    const void *args[1] = {&code};
     gdblood_frame_t frame = {0};
     frame.instance = instance;
     frame.args = args;
     frame.arg_count = 1;
     frame.typed = 1;
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+    return frame.instance != NULL;
+}
+
+// Every class of the object that listens gets it: the highest first, or last if `reversed`, as Godot's own do.
+static uint8_t gdblood_notify(gdblood_instance_t *instance, const void *const *args, uint8_t reversed) {
+    if (!instance) {
+        return 1;
+    }
+    return reversed
+        ? gdblood_notify_level(instance, args) && gdblood_notify(instance->parent, args, reversed)
+        : gdblood_notify(instance->parent, args, reversed) && gdblood_notify_level(instance, args);
+}
+
+static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t reversed) {
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!gdblood_can_serve(instance)) {
+        return;
+    }
+    // The editor makes one object of a dormant class, to read the default values of its properties.
+    if (g_classes[instance->class_id].is_dormant) {
+        return;
+    }
+    const int64_t code = what;
+    const void *args[1] = {&code};
+    gdblood_notify(instance, args, reversed);
 }
 
 void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member) {
@@ -6220,28 +6530,44 @@ void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member) {
     }
 }
 
-// Runs the class's own answer to one of Godot's questions, with Variants in and out. Returns 0, and leaves
-// `ret` alone, if the class has none. Godot asks often, so that costs no Blood call.
-static uint8_t gdblood_run_hook(
-    void *instance_ptr, int32_t hook, const gdblood_variant_t *args, int64_t arg_count, gdblood_variant_t *ret) {
+// The first record of the object, from `level` up, whose class has its own answer to one of Godot's questions, or NULL.
+// Godot asks often, and only the object's own class, so a class without an answer costs no Blood call.
+static gdblood_instance_t *gdblood_level_with_hook(gdblood_instance_t *level, int32_t hook) {
+    while (level && g_classes[level->class_id].hook_members[hook] == 0) {
+        level = level->parent;
+    }
+    return level;
+}
+
+// The same for what Godot has as the instance. NULL also if the object cannot answer now.
+static gdblood_instance_t *gdblood_first_with_hook(void *instance_ptr, int32_t hook) {
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    if (!instance) {
-        return 0;
-    }
-    const gdblood_class_t *cls = &g_classes[instance->class_id];
+    gdblood_instance_t *level = instance && gdblood_is_ours(instance) ? gdblood_level_with_hook(instance, hook) : NULL;
     // The editor makes one object of a dormant class, to read the default values of its properties.
-    if (cls->hook_members[hook] == 0 || cls->is_dormant || !gdblood_can_serve(instance)) {
-        return 0;
-    }
+    return level && !g_classes[instance->class_id].is_dormant && gdblood_can_serve(instance) ? level : NULL;
+}
+
+// Runs the answer that the class of `level` has, with Variants in and out. Returns false if the object was freed.
+static uint8_t gdblood_run_hook(
+    gdblood_instance_t *level, int32_t hook, const gdblood_variant_t *args, int64_t arg_count, gdblood_variant_t *ret) {
     const void *pointers[2] = {arg_count > 0 ? &args[0] : NULL, arg_count > 1 ? &args[1] : NULL};
     gdblood_frame_t frame = {0};
-    frame.instance = instance;
+    frame.instance = level;
     frame.args = pointers;
     frame.arg_count = arg_count;
     frame.ret = ret;
     g_rt.variant_new_nil(ret);
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, cls->hook_members[hook]);
-    return 1;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, level->class_id, g_classes[level->class_id].hook_members[hook]);
+    return frame.instance != NULL;
+}
+
+static uint8_t gdblood_class_declares(const gdblood_class_t *cls, const void *name_sn) {
+    for (size_t i = 0; i < cls->property_count; ++i) {
+        if (memcmp(&cls->properties[i], name_sn, sizeof(gdblood_string_name_t)) == 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 static void gdblood_note_property(
@@ -6252,44 +6578,36 @@ static void gdblood_note_property(
             cls = &g_classes[i];
         }
     }
+    if (cls && gdblood_class_declares(cls, property)) {
+        return;  // The build starts again.
+    }
     gdblood_string_name_t *grown = cls ? (gdblood_string_name_t *)realloc(
         cls->properties, (cls->property_count + 1) * sizeof(*grown)) : NULL;
     if (!grown) {
         return;
     }
     cls->properties = grown;
-    gdblood_variant_t name = {{0}};
-    gdblood_sys_variant_from_string_name(&name, property);
-    memset(&grown[cls->property_count], 0, sizeof(*grown));
-    gdblood_sys_variant_to_string_name(&name, &grown[cls->property_count]);
-    gdblood_destroy_variant_safe(&name);
-    cls->property_count++;
+    grown[cls->property_count++] = gdblood_copy_string_name(property);
 }
 
-// Whether the class declares the property. Then `_get` and `_set` are not asked, as in GDScript, so that
+// Whether a class of the object declares the property. Then `_get` and `_set` are not asked, as in GDScript, so that
 // they can use `me.fields()` without coming back to themselves.
-static uint8_t gdblood_declares(const void *instance_ptr, const void *name_sn) {
-    const gdblood_class_t *cls = &g_classes[((const gdblood_instance_t *)instance_ptr)->class_id];
-    for (size_t i = 0; i < cls->property_count; ++i) {
-        // Godot has each StringName once.
-        if (memcmp(&cls->properties[i], name_sn, sizeof(gdblood_string_name_t)) == 0) {
-            return 1;
-        }
+static uint8_t gdblood_declares(const gdblood_instance_t *instance, const void *name_sn) {
+    while (instance && !gdblood_class_declares(&g_classes[instance->class_id], name_sn)) {
+        instance = instance->parent;
     }
-    return 0;
+    return instance != NULL;
 }
 
-static uint8_t gdblood_has_hook(const void *instance_ptr, int32_t hook) {
-    return instance_ptr && g_classes[((const gdblood_instance_t *)instance_ptr)->class_id].hook_members[hook] != 0;
-}
-
-// Asks a question about one property, whose answer is a list with the value or an empty one.
-static uint8_t gdblood_ask_value(void *instance, int32_t hook, const void *name_sn, void *ret_var) {
+// Asks a question about one property, whose answer is a list with the value or an empty one. The object's own class is
+// asked first, and the next one above only if it had no value. So Godot's own classes do it, too.
+static uint8_t gdblood_ask_value(gdblood_instance_t *level, int32_t hook, const void *name_sn, void *ret_var) {
     gdblood_variant_t name = {{0}};
-    gdblood_variant_t answer = {{0}};
     gdblood_sys_variant_from_string_name(&name, name_sn);
     uint8_t found = 0;
-    if (gdblood_run_hook(instance, hook, &name, 1, &answer)) {
+    while (level && !found) {
+        gdblood_variant_t answer = {{0}};
+        level = gdblood_run_hook(level, hook, &name, 1, &answer) ? gdblood_level_with_hook(level->parent, hook) : NULL;
         GDExtensionBool valid = 0;
         GDExtensionBool out_of_bounds = 1;
         gdblood_variant_t value = {{0}};
@@ -6309,25 +6627,28 @@ static uint8_t gdblood_ask_value(void *instance, int32_t hook, const void *name_
 }
 
 static uint8_t gdblood_blood_get(void *instance, const void *name_sn, void *ret_var) {
-    return gdblood_has_hook(instance, GDBLOOD_HOOK_GET) && !gdblood_declares(instance, name_sn) &&
-        gdblood_ask_value(instance, GDBLOOD_HOOK_GET, name_sn, ret_var);
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_GET);
+    return level && !gdblood_declares((const gdblood_instance_t *)instance, name_sn) &&
+        gdblood_ask_value(level, GDBLOOD_HOOK_GET, name_sn, ret_var);
 }
 
 static uint8_t gdblood_blood_get_revert(void *instance, const void *name_sn, void *ret_var) {
-    return gdblood_has_hook(instance, GDBLOOD_HOOK_GET_REVERT) &&
-        gdblood_ask_value(instance, GDBLOOD_HOOK_GET_REVERT, name_sn, ret_var);
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_GET_REVERT);
+    return level && gdblood_ask_value(level, GDBLOOD_HOOK_GET_REVERT, name_sn, ret_var);
 }
 
-// Asks a question about one property that is answered with yes or no.
-static uint8_t gdblood_ask_yes(void *instance, int32_t hook, const void *name_sn, const void *value_var) {
+// Asks a question about one property that is answered with yes or no, in the same order, until one says yes.
+static uint8_t gdblood_ask_yes(gdblood_instance_t *level, int32_t hook, const void *name_sn, const void *value_var) {
     gdblood_variant_t args[2] = {{{0}}};
-    gdblood_variant_t answer = {{0}};
     gdblood_sys_variant_from_string_name(&args[0], name_sn);
     if (value_var) {
         g_rt.variant_new_copy(&args[1], value_var);
     }
     uint8_t yes = 0;
-    if (gdblood_run_hook(instance, hook, args, value_var ? 2 : 1, &answer)) {
+    while (level && !yes) {
+        gdblood_variant_t answer = {{0}};
+        level = gdblood_run_hook(level, hook, args, value_var ? 2 : 1, &answer)
+            ? gdblood_level_with_hook(level->parent, hook) : NULL;
         yes = gdblood_sys_variant_to_bool(&answer) != 0;
         gdblood_destroy_variant_safe(&answer);
     }
@@ -6339,20 +6660,23 @@ static uint8_t gdblood_ask_yes(void *instance, int32_t hook, const void *name_sn
 }
 
 static uint8_t gdblood_blood_set(void *instance, const void *name_sn, const void *value_var) {
-    return gdblood_has_hook(instance, GDBLOOD_HOOK_SET) && !gdblood_declares(instance, name_sn) &&
-        gdblood_ask_yes(instance, GDBLOOD_HOOK_SET, name_sn, value_var);
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_SET);
+    return level && !gdblood_declares((const gdblood_instance_t *)instance, name_sn) &&
+        gdblood_ask_yes(level, GDBLOOD_HOOK_SET, name_sn, value_var);
 }
 
 static uint8_t gdblood_blood_can_revert(void *instance, const void *name_sn) {
-    return gdblood_has_hook(instance, GDBLOOD_HOOK_CAN_REVERT) &&
-        gdblood_ask_yes(instance, GDBLOOD_HOOK_CAN_REVERT, name_sn, NULL);
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_CAN_REVERT);
+    return level && gdblood_ask_yes(level, GDBLOOD_HOOK_CAN_REVERT, name_sn, NULL);
 }
 
 static void gdblood_blood_to_string(void *instance, uint8_t *r_is_valid, void *out_string) {
-    gdblood_variant_t text = {{0}};
-    if (!gdblood_run_hook(instance, GDBLOOD_HOOK_TO_STRING, NULL, 0, &text)) {
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_TO_STRING);
+    if (!level) {
         return;
     }
+    gdblood_variant_t text = {{0}};
+    gdblood_run_hook(level, GDBLOOD_HOOK_TO_STRING, NULL, 0, &text);
     // Godot hands over an empty String, which owns nothing.
     gdblood_sys_variant_to_string(&text, out_string);
     gdblood_destroy_variant_safe(&text);
@@ -6407,23 +6731,34 @@ static void gdblood_read_property(const gdblood_variant_t *dictionary, GDExtensi
     gdblood_sys_variant_box_free(box);
 }
 
-static GDExtensionBool gdblood_blood_validate_property(
-    GDExtensionClassInstancePtr instance, GDExtensionPropertyInfo *info) {
-    if (!gdblood_has_hook(instance, GDBLOOD_HOOK_VALIDATE_PROPERTY)) {
+// Returns false if the object was freed.
+static uint8_t gdblood_validate_property(gdblood_instance_t *level, GDExtensionPropertyInfo *info, uint8_t *changed) {
+    gdblood_instance_t *above = gdblood_level_with_hook(level->parent, GDBLOOD_HOOK_VALIDATE_PROPERTY);
+    if (above && !gdblood_validate_property(above, info, changed)) {
         return 0;
     }
     gdblood_variant_t property = gdblood_describe_property(info);
     gdblood_variant_t answer = {{0}};
-    uint8_t changed = 0;
-    if (gdblood_run_hook(instance, GDBLOOD_HOOK_VALIDATE_PROPERTY, &property, 1, &answer)) {
-        // An empty one comes from a function that a mistake stopped.
-        if (gdblood_sys_variant_get_type(&answer) == GDEXTENSION_VARIANT_TYPE_DICTIONARY && gdblood_size_of(&answer) == 6) {
-            gdblood_read_property(&answer, info);
-            changed = 1;
-        }
-        gdblood_destroy_variant_safe(&answer);
+    const uint8_t is_alive = gdblood_run_hook(level, GDBLOOD_HOOK_VALIDATE_PROPERTY, &property, 1, &answer);
+    // An empty one comes from a function that a mistake stopped.
+    if (gdblood_sys_variant_get_type(&answer) == GDEXTENSION_VARIANT_TYPE_DICTIONARY && gdblood_size_of(&answer) == 6) {
+        gdblood_read_property(&answer, info);
+        *changed = 1;
     }
+    gdblood_destroy_variant_safe(&answer);
     gdblood_destroy_variant_safe(&property);
+    return is_alive;
+}
+
+// Every class of the object can change the description, the highest first, as with Godot's own: the object's own class
+// has the last word.
+static GDExtensionBool gdblood_blood_validate_property(
+    GDExtensionClassInstancePtr instance, GDExtensionPropertyInfo *info) {
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_VALIDATE_PROPERTY);
+    uint8_t changed = 0;
+    if (level) {
+        gdblood_validate_property(level, info, &changed);
+    }
     return changed;
 }
 
@@ -6434,14 +6769,27 @@ typedef struct {
     gdblood_string_t hint_string;
 } gdblood_property_texts_t;
 
+// Godot calls this for each extension class of an object that has it, always with the same instance, and does not say for
+// which. So only the highest Blood class has it, and lists what all of them have, the object's own class first.
 static const GDExtensionPropertyInfo *gdblood_blood_property_list(
     GDExtensionClassInstancePtr instance, uint32_t *r_count) {
     *r_count = 0;
-    gdblood_variant_t list = {{0}};
-    if (!gdblood_run_hook(instance, GDBLOOD_HOOK_PROPERTY_LIST, NULL, 0, &list)) {
+    gdblood_instance_t *level = gdblood_first_with_hook(instance, GDBLOOD_HOOK_PROPERTY_LIST);
+    if (!level) {
         return NULL;
     }
-    const int64_t count = gdblood_sys_variant_get_type(&list) == GDEXTENSION_VARIANT_TYPE_ARRAY ? gdblood_size_of(&list) : 0;
+    gdblood_sys_value_push_array(0);
+    gdblood_variant_t list = gdblood_value_pop();
+    while (level) {
+        gdblood_variant_t part = {{0}};
+        level = gdblood_run_hook(level, GDBLOOD_HOOK_PROPERTY_LIST, NULL, 0, &part)
+            ? gdblood_level_with_hook(level->parent, GDBLOOD_HOOK_PROPERTY_LIST) : NULL;
+        if (gdblood_sys_variant_get_type(&part) == GDEXTENSION_VARIANT_TYPE_ARRAY) {
+            gdblood_sys_variant_box_free(gdblood_call_with(&list, "append_array", &part, 1));
+        }
+        gdblood_destroy_variant_safe(&part);
+    }
+    const int64_t count = gdblood_size_of(&list);
     // The texts follow the descriptions in one block.
     GDExtensionPropertyInfo *infos = count > 0
         ? (GDExtensionPropertyInfo *)calloc((size_t)count, sizeof(*infos) + sizeof(gdblood_property_texts_t)) : NULL;
@@ -6472,62 +6820,50 @@ static void gdblood_blood_free_property_list(
     free((void *)list);
 }
 
-// A static function has no object to tell its class, so its number has both.
+// What Blood adds to the number of a static function. The class is in the bits above the member's 32.
 #define GDBLOOD_STATIC_MEMBER INT64_C(0x4000000000000000)
 
 static uint8_t gdblood_is_static(int64_t tag) {
     return tag >= GDBLOOD_STATIC_MEMBER;
 }
 
-static int64_t gdblood_static_class(int64_t tag) {
-    return (tag - GDBLOOD_STATIC_MEMBER) >> 32;
-}
-
 static int64_t gdblood_member_of(int64_t tag) {
     return gdblood_is_static(tag) ? (tag & INT64_C(0xffffffff)) : tag;
 }
 
-// Fills in who is called, or returns 0 if nobody can answer.
-static uint8_t gdblood_find_called(
-    gdblood_frame_t *frame, int64_t tag, void *instance_ptr, int64_t *class_id) {
-    if (gdblood_is_static(tag)) {
-        *class_id = gdblood_static_class(tag);
-        return atomic_load_explicit(&g_build_phase, memory_order_acquire) != GDBLOOD_BUILD_LEAVES;
+// Runs a method that Godot calls. Returns why it cannot.
+static int32_t gdblood_call_method(gdblood_frame_t *frame, void *instance_ptr, const gdblood_tag_t *tag) {
+    if (tag->is_static) {
+        if (atomic_load_explicit(&g_build_phase, memory_order_acquire) == GDBLOOD_BUILD_LEAVES) {
+            return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
+        }
+        gdblood_run_frame(frame, GDBLOOD_EVENT_CALL, tag->class_id, tag->member);
+        return frame->error;
     }
-    frame->instance = (gdblood_instance_t *)instance_ptr;
-    if (!gdblood_can_serve(frame->instance)) {
-        return 0;
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!gdblood_can_serve(instance)) {
+        return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
     }
-    *class_id = frame->instance->class_id;
-    return 1;
+    return gdblood_call_tag(frame, instance, tag) ? frame->error : (int32_t)GDEXTENSION_CALL_ERROR_INVALID_METHOD;
 }
 
 static int32_t gdblood_blood_call(
     int64_t tag, void *instance_ptr, const void *const *args, int64_t arg_count, void *ret) {
     gdblood_frame_t frame = {0};
-    int64_t class_id = 0;
-    if (!gdblood_find_called(&frame, tag, instance_ptr, &class_id)) {
-        return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
-    }
     frame.args = args;
     frame.arg_count = arg_count;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, class_id, gdblood_member_of(tag));
-    return frame.error;
+    return gdblood_call_method(&frame, instance_ptr, (const gdblood_tag_t *)(intptr_t)tag);
 }
 
 static void gdblood_blood_ptrcall(
     int64_t tag, void *instance_ptr, const void *const *args, void *ret) {
     gdblood_frame_t frame = {0};
-    int64_t class_id = 0;
-    if (!gdblood_find_called(&frame, tag, instance_ptr, &class_id)) {
-        return;
-    }
     frame.args = args;
     frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // The caller checked the count against the signature.
     frame.typed = 1;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, class_id, gdblood_member_of(tag));
+    gdblood_call_method(&frame, instance_ptr, (const gdblood_tag_t *)(intptr_t)tag);
     // A typed call cannot return an error, so Godot would carry on with the zero result.
     if (frame.error != GDEXTENSION_CALL_OK) {
         char text[96];
@@ -6585,6 +6921,22 @@ uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_
     return !gdblood_can_reload() || gdblood_has_classes_of_open_objects();
 }
 
+// What Godot is to hand back with each call of the staged method. For a Blood class the stage has the member's number.
+static void *gdblood_method_userdata(void) {
+    if (g_rt.method_call_cb != gdblood_blood_call) {
+        return (void *)(intptr_t)g_method_stage.tag;
+    }
+    // Nearly always the class that was registered last.
+    for (int64_t i = g_last_registered, left = g_class_count; left > 0; --left, i = i > 1 ? i - 1 : g_class_count) {
+        const gdblood_class_t *cls = &g_classes[i];
+        if (cls->name && cls->name_len == g_method_stage.class_len &&
+            memcmp(cls->name, g_method_stage.class_name, cls->name_len) == 0) {
+            return gdblood_tag_of(i, gdblood_member_of(g_method_stage.tag), gdblood_is_static(g_method_stage.tag));
+        }
+    }
+    return NULL;
+}
+
 static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len) {
     uint64_t class_db = gdblood_sys_get_singleton((const uint8_t *)"ClassDB", 7);
     void *class_exists = gdblood_sys_get_method_bind(
@@ -6639,6 +6991,55 @@ uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len
     return cls && cls->is_dormant;
 }
 
+static uint8_t gdblood_name_class(
+    int64_t class_id, const uint8_t *class_name, size_t class_len, const uint8_t *parent_name, size_t parent_len) {
+    gdblood_class_t *cls = &g_classes[class_id];
+    char *name = gdblood_dup_cstr(class_name, class_len);
+    char *parent = gdblood_dup_cstr(parent_name, parent_len);
+    gdblood_class_t *above = NULL;
+    for (int64_t i = 1; i < class_id && parent && !above; ++i) {
+        above = g_classes[i].name && strcmp(g_classes[i].name, parent) == 0 ? &g_classes[i] : NULL;
+    }
+    // Reads as "`Boss` that extends `Enemy` that extends `Node2D`" in a message.
+    static const char between[] = "` that extends `";
+    const size_t size = parent_len + 1 + (above ? sizeof(between) + strlen(above->ancestry) : 0);
+    char *ancestry = (char *)malloc(size);
+    if (!name || !parent || !ancestry) {
+        free(ancestry);
+        free(parent);
+        free(name);
+        return 0;
+    }
+    snprintf(ancestry, size, "%s%s%s", parent, above ? between : "", above ? above->ancestry : "");
+    cls->name = name;
+    cls->name_len = class_len;
+    cls->parent = parent;
+    cls->parent_len = parent_len;
+    cls->above = above;
+    cls->ancestry = ancestry;
+    return 1;
+}
+
+static uint8_t gdblood_add_virtual(gdblood_class_t *cls, const char *name, const gdblood_tag_t *version) {
+    gdblood_virtual_t *grown =
+        (gdblood_virtual_t *)realloc(cls->virtuals, (cls->virtual_count + 1) * sizeof(*grown));
+    if (grown) {
+        cls->virtuals = grown;
+        grown[cls->virtual_count].name = gdblood_dup_cstr((const uint8_t *)name, strlen(name));
+        grown[cls->virtual_count].version = version;
+    }
+    return grown && grown[cls->virtual_count].name && ++cls->virtual_count;
+}
+
+static gdblood_virtual_t *gdblood_find_virtual_named(const gdblood_class_t *cls, const char *name) {
+    for (size_t i = 0; cls && i < cls->virtual_count; ++i) {
+        if (strcmp(cls->virtuals[i].name, name) == 0) {
+            return &cls->virtuals[i];
+        }
+    }
+    return NULL;
+}
+
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
@@ -6653,13 +7054,7 @@ uint8_t gdblood_sys_register_blood_class(
         g_class_count = class_id;
     }
     // Known already if the build starts again, or was asked for its classes before it started.
-    if (!cls->name) {
-        cls->name = gdblood_dup_cstr(class_name, class_len);
-        cls->name_len = class_len;
-        cls->parent = gdblood_dup_cstr(parent_name, parent_len);
-        cls->parent_len = parent_len;
-    }
-    if (!cls->name || !cls->parent) {
+    if (!cls->name && !gdblood_name_class(class_id, class_name, class_len, parent_name, parent_len)) {
         return 0;
     }
     if (g_only_names_classes) {
@@ -6674,12 +7069,26 @@ uint8_t gdblood_sys_register_blood_class(
         gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
         return 0;
     }
+    // A class of another extension may have the parent's name. Godot would let this one extend that.
+    if (cls->above && !cls->above->registered) {
+        char text[2 * GDBLOOD_MAX_NAME_BYTES + 96];
+        snprintf(text, sizeof(text), "cannot register `%s`: `%s`, which it extends, was refused", cls->name, cls->parent);
+        gdblood_report_internal_error(text, "gdblood_sys_register_blood_class");
+        return 0;
+    }
+    // The class above has all its methods by now. If the build starts again, the virtuals are here already.
+    for (size_t i = cls->virtual_count; cls->above && i < cls->above->virtual_count; ++i) {
+        if (!gdblood_add_virtual(cls, cls->above->virtuals[i].name, cls->above->virtuals[i].version)) {
+            return 0;
+        }
+    }
     // Godot gives the editor placeholders of a runtime class, which hold property values and run nothing.
     cls->is_dormant = !is_tool && gdblood_is_editor();
-    gdblood_sys_register_class(class_name, class_len, parent_name, parent_len, class_id, 0, 0, 1, !is_tool);
+    gdblood_register_class(class_name, class_len, parent_name, parent_len, class_id, 0, 0, 1, !is_tool, !cls->above);
     // Godot has said why if it refused the class, such as one that extends another class since the
     // last build. Its methods would fail one by one.
     cls->registered = gdblood_class_exists(class_name, class_len);
+    g_last_registered = class_id;
     return cls->registered;
 }
 
@@ -6702,13 +7111,29 @@ void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count) {
     gdblood_values_free(values, count);
 }
 
-static void gdblood_forget_properties(gdblood_class_t *cls) {
-    if (!gdblood_can_reload()) {
-        for (size_t i = 0; i < cls->property_count; ++i) {
-            gdblood_destroy_string_name_safe(&cls->properties[i]);
-        }
-        free(cls->properties);
+static void gdblood_forget_answers(gdblood_class_t *cls) {
+    // In the editor another thread may be reading them, and they are still right if the build starts again.
+    if (gdblood_can_reload()) {
+        return;
     }
+    gdblood_answer_t *answer = atomic_exchange(&cls->answers, NULL);
+    while (answer) {
+        gdblood_answer_t *next = answer->next;
+        gdblood_destroy_string_name_safe(&answer->name);
+        free(answer);
+        answer = next;
+    }
+}
+
+static void gdblood_forget_properties(gdblood_class_t *cls) {
+    // As with the answers above.
+    if (gdblood_can_reload()) {
+        return;
+    }
+    for (size_t i = 0; i < cls->property_count; ++i) {
+        gdblood_destroy_string_name_safe(&cls->properties[i]);
+    }
+    free(cls->properties);
     cls->property_count = 0;
     cls->properties = NULL;
 }
@@ -6730,12 +7155,44 @@ static void gdblood_forget_defaults(gdblood_class_t *cls) {
 }
 
 void gdblood_sys_unregister_blood_class(int64_t class_id) {
-    if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && g_classes[class_id].registered) {
-        gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
-        g_classes[class_id].registered = 0;
-        gdblood_forget_defaults(&g_classes[class_id]);
-        gdblood_forget_properties(&g_classes[class_id]);
+    if (class_id <= 0 || class_id >= GDBLOOD_MAX_CLASSES) {
+        return;
     }
+    gdblood_class_t *cls = &g_classes[class_id];
+    if (cls->registered) {
+        gdblood_sys_unregister_class((const uint8_t *)cls->name, cls->name_len);
+        cls->registered = 0;
+    }
+    // Also of a class that Godot refused after an earlier start.
+    gdblood_forget_defaults(cls);
+    gdblood_forget_answers(cls);
+    gdblood_forget_properties(cls);
+}
+
+uint8_t gdblood_sys_declare_virtual(int64_t class_id, int64_t member, const uint8_t *name, size_t len) {
+    gdblood_class_t *cls = &g_classes[class_id];
+    gdblood_tag_t *tag = gdblood_tag_of(class_id, member, 0);
+    char *text = gdblood_dup_cstr(name, len);
+    const gdblood_virtual_t *known = text ? gdblood_find_virtual_named(cls, text) : NULL;
+    uint8_t declared = known && known->version == tag;  // The build starts again.
+    if (tag && text && !known && gdblood_add_virtual(cls, text, tag)) {
+        tag->place = cls->virtual_count;
+        declared = 1;
+    }
+    free(text);
+    return declared;
+}
+
+uint8_t gdblood_sys_override_virtual(int64_t class_id, int64_t member, const uint8_t *name, size_t len) {
+    gdblood_class_t *cls = &g_classes[class_id];
+    const gdblood_tag_t *tag = gdblood_tag_of(class_id, member, 0);
+    char *text = gdblood_dup_cstr(name, len);
+    const gdblood_virtual_t *inherited = text ? gdblood_find_virtual_named(cls->above, text) : NULL;
+    if (tag && inherited) {
+        cls->virtuals[inherited - cls->above->virtuals].version = tag;
+    }
+    free(text);
+    return tag && inherited;
 }
 
 void gdblood_sys_listen_notifications(int64_t class_id, int64_t member) {
@@ -6763,19 +7220,20 @@ uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_nam
 static _Thread_local uint64_t g_found_cell;
 
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len) {
-    // Once another build has the object, its record belongs to that build.
-    void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(object_id);
-    const gdblood_instance_t *instance = object
-        ? (const gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+    // While the structs of an object are made, those above the one in the making are there, and Godot does not know yet.
+    const uint8_t is_new = g_frame && g_frame->event == GDBLOOD_EVENT_CREATE && g_frame->object_id == object_id;
+    const gdblood_instance_t *instance = is_new ? g_frame->instance->parent : gdblood_record_of(object_id);
     if (!instance || (atomic_load(&instance->waiting) && !g_is_main_thread)) {
         return 0;
     }
-    const gdblood_class_t *cls = &g_classes[instance->class_id];
-    if (cls->name_len != class_len || memcmp(cls->name, class_name, class_len) != 0) {
-        return 0;
+    for (; instance; instance = instance->parent) {
+        const gdblood_class_t *cls = &g_classes[instance->class_id];
+        if (cls->name_len == class_len && memcmp(cls->name, class_name, class_len) == 0) {
+            g_found_cell = instance->cell;
+            return instance->handle;
+        }
     }
-    g_found_cell = instance->cell;
-    return instance->handle;
+    return 0;
 }
 
 uint64_t gdblood_sys_object_cell(void) { return g_found_cell; }

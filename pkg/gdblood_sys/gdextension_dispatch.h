@@ -433,6 +433,8 @@ enum {
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
+// `parent_name` is a class of the engine, or a Blood class with a lower `class_id`. An object then has a struct for each
+// Blood class. Events come for one of them, with its `class_id`, box and cell.
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
@@ -442,6 +444,12 @@ uint8_t gdblood_sys_register_blood_class(
 uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len);
 // Does nothing for a class that `gdblood_sys_register_blood_class` refused.
 void gdblood_sys_unregister_blood_class(int64_t class_id);
+// Lets classes below replace `member`, which Godot knows as the method `name`. A call of that method then runs the version
+// of the object's own class. Returns 0 if the class has a virtual of that name already.
+uint8_t gdblood_sys_declare_virtual(int64_t class_id, int64_t member, const uint8_t *name, size_t len);
+// Makes `member` the version of the virtual `name` for this class and those below. Godot refuses a second method of that
+// name, so this one is not registered with it. Returns 0 if no class above has such a virtual.
+uint8_t gdblood_sys_override_virtual(int64_t class_id, int64_t member, const uint8_t *name, size_t len);
 // Sends the class's notifications to `member`; without this it gets none.
 void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
 // The methods with which an object answers for itself, which Godot does not look up as virtual ones.
@@ -463,7 +471,8 @@ int64_t gdblood_sys_live_instances(void);
 // Whether a living object belongs to the class. Unlike a method call this may run while a struct is being
 // changed, since Godot answers it without asking the object.
 uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_name, size_t class_len);
-// The box with the struct behind an object of the class `class_name`, or 0 if it is not one.
+// The box with the struct that an object has for the class `class_name`, which may be above its own, or 0 if it has none.
+// During GDBLOOD_EVENT_CREATE it finds the structs of the classes above.
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len);
 // The cell of the object that gdblood_sys_object_state just found on this thread.
 uint64_t gdblood_sys_object_cell(void);
