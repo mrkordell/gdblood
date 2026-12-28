@@ -636,8 +636,10 @@ pub fn Roster.State.cut(mut s: Roster.State, number: i64) {
   handler gets null once it has been freed.
 - **Connections end by themselves** when the button or the receiver is freed. To end one early:
   `Roster.CUT_PLAYER.disconnect(me, button, gdblood.SIGNAL_BASE_BUTTON_PRESSED)`.
-- **One signal of one object keeps one connection to a handler**, whatever the values. A second is
-  refused with an error. Different buttons are different objects, so rows are fine.
+- **Many buttons can share a handler**, each with its value, as above. But one signal of one object connects to a
+  handler once, whatever the value, and a second time is an error. So `disconnect` never needs the value. If one
+  button is to do something for several values, give it all of them: `/// @handler with numbers`, where `numbers` is a
+  `Vec<i64>`, and `Roster.CUT_PLAYERS.with([7, 9])`. If it is to do two different things, connect two handlers.
 - **Flags** come last: `button.on_pressed(me, Roster.CUT_PLAYER.with(7), [.DEFERRED])`.
   One-shot and deferred connections keep their value. Do not use
   `.APPEND_SOURCE_OBJECT`: it adds an argument that the handler does not have.
@@ -694,8 +696,10 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the
   handler only looks at it.
-- **Sixteen jobs run at once**, and others wait for their turn in the order they were started. A cancelled job that
-  still waits never runs. For many small pieces of work start one job, and use `par_map` in it.
+- **Sixteen jobs run at once**, and others wait for their turn in the order they were started. Jobs that never
+  end, such as one that listens to the network, hold up the others only for a moment: when none
+  could begin for a second, one more may run. A cancelled job that still waits never runs. For many small pieces of work
+  start one job, and use `par_map` in it.
 - **In a test**, call the function itself:
   `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
 

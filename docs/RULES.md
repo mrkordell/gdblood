@@ -41,8 +41,9 @@ It does not see everything. This is up to you:
 
 - **Ask `Progress` now and then** in a long job. One that never asks cannot be stopped. When the game quits, it is left
   behind with a warning after five seconds, and what it was writing to a file may be cut off.
-- **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. After an error inside its `read`,
-  or in a job that shares it, its memory is only given back when the game quits.
+- **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
+  a job that shares it, costs its memory until the game quits. That happens once for each value, however many errors
+  follow.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and

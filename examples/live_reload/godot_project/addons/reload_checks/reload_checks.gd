@@ -245,9 +245,12 @@ func _check_jobs() -> void:
 	for build: String in ["after", "before"]:
 		_stage.call(&"take_heard")
 		_stage.call(&"begin_job")
+		for i in 16:
+			_stage.call(&"begin_job")
+		# The last one runs beside the usual sixteen.
 		while _stage.call(&"job_progress") == 0.0:
 			await get_tree().process_frame
-		for i in 19:
+		for i in 3:
 			_stage.call(&"begin_job")
 		_reload(build)
 		var old := "before" if build == "after" else "after"

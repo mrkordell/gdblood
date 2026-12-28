@@ -5707,6 +5707,11 @@ typedef struct gdblood_job_thread {
 // More than most computers have cores, because a job may also wait for a file or the network. A thousand threads would
 // run slower than these, and a system can refuse them.
 #define GDBLOOD_JOB_THREADS 16
+// Jobs that never end could hold all of them. So if jobs wait and none could begin for this long, there is one
+// thread more each time. A long list of jobs that do end never gets there.
+#define GDBLOOD_LONGEST_STANDSTILL_MS 1000
+// Nobody needs so many at once. More likely jobs that should have ended go on, so the log names them.
+#define GDBLOOD_MANY_JOB_THREADS 64
 
 // How long an extension that is unloaded waits for jobs that do not ask whether to stop, and when it says so.
 #define GDBLOOD_LONGEST_WAIT_FOR_JOBS_MS 5000
@@ -5719,6 +5724,8 @@ static gdblood_job_t *g_last_job;
 static gdblood_job_t *g_waiting_job;  // No job before it waits.
 static gdblood_job_thread_t *g_job_threads;
 static int g_job_thread_count;  // Until they are joined, so that no more than 16 are made in a frame.
+static int g_more_job_threads;  // Above GDBLOOD_JOB_THREADS, for the jobs that do not end.
+static uint64_t g_jobs_begun;
 static uint64_t g_last_run;
 static uint8_t g_jobs_open;
 // How many are on the two lists, for a look at them without the lock.
@@ -5752,7 +5759,7 @@ static gdblood_job_t *gdblood_next_waiting_job(void) {
 // there will come to `job`, or the next frame tries again. Only without any thread does it fail.
 static void gdblood_start_job_thread(gdblood_job_t *job) {
     gdblood_lock(&g_jobs_lock);
-    const uint8_t is_needed = g_job_thread_count < GDBLOOD_JOB_THREADS;
+    const uint8_t is_needed = g_job_thread_count < GDBLOOD_JOB_THREADS + g_more_job_threads;
     g_job_thread_count += is_needed;
     gdblood_unlock(&g_jobs_lock);
     if (!is_needed) {
@@ -5873,6 +5880,7 @@ void gdblood_sys_job_work(uint64_t handle) {
         job = gdblood_next_waiting_job();
         if (job) {
             job->state = GDBLOOD_JOB_RUNS;
+            ++g_jobs_begun;
         } else {
             // The main thread starts another if a job comes after this.
             thread->has_ended = 1;
@@ -5978,12 +5986,80 @@ static void gdblood_start_waiting_jobs(void) {
     }
 }
 
+// Says once which jobs have so many threads.
+static void gdblood_warn_about_many_jobs(int threads) {
+    static uint8_t has_warned;
+    if (has_warned) {
+        return;
+    }
+    has_warned = 1;
+    // The one that most threads run, or the oldest of several.
+    const char *name = "";
+    int most = 0;
+    gdblood_lock(&g_jobs_lock);
+    for (const gdblood_job_t *job = g_jobs; job; job = job->next) {
+        // Far more may wait.
+        if (job->state != GDBLOOD_JOB_RUNS) {
+            continue;
+        }
+        int count = 0;
+        for (const gdblood_job_t *other = job; other; other = other->next) {
+            count += other->state == GDBLOOD_JOB_RUNS && strcmp(other->name, job->name) == 0;
+        }
+        if (count > most) {
+            most = count;
+            name = job->name;
+        }
+    }
+    gdblood_unlock(&g_jobs_lock);
+    // Only this thread frees jobs, so the name is still there.
+    char text[GDBLOOD_MAX_NAME_BYTES + 256];
+    snprintf(text, sizeof(text), "%d background jobs run at once and do not end, %d of them `%s`. Each has a thread. "
+        "Cancel the ones that are not needed any more, and let the job ask `gdblood.Progress`.", threads, most, name);
+    g_rt.print_warning(text, name, "gdblood", 0, 0);
+}
+
+// Lets the jobs that wait pass those that hold all threads. Only then does it look at the clock. The place that is added
+// stays until fewer than the usual number run, so that later jobs need not wait again.
+static void gdblood_end_standstill(void) {
+    static uint64_t begun;
+    static int64_t since_ms;  // 0 while nothing stands still.
+    gdblood_lock(&g_jobs_lock);
+    gdblood_job_t *waiting = gdblood_next_waiting_job();
+    const int threads = g_job_thread_count;
+    if (threads < GDBLOOD_JOB_THREADS) {
+        g_more_job_threads = 0;
+    }
+    const uint8_t has_moved = g_jobs_begun != begun;
+    begun = g_jobs_begun;
+    gdblood_unlock(&g_jobs_lock);
+    if (!waiting) {
+        since_ms = 0;
+        return;
+    }
+    const int64_t now_ms = gdblood_ask_for_jobs(GDBLOOD_EVENT_CLOCK_FOR_JOBS, 0);
+    if (has_moved || since_ms == 0) {
+        since_ms = now_ms;
+    } else if (now_ms - since_ms >= GDBLOOD_LONGEST_STANDSTILL_MS) {
+        since_ms = now_ms;
+        gdblood_lock(&g_jobs_lock);
+        // Not from the number that was allowed: the system may not have had the last one.
+        g_more_job_threads = threads + 1 - GDBLOOD_JOB_THREADS;
+        gdblood_unlock(&g_jobs_lock);
+        gdblood_start_job_thread(waiting);
+        if (threads + 1 >= GDBLOOD_MANY_JOB_THREADS) {
+            gdblood_warn_about_many_jobs(threads);
+        }
+    }
+}
+
 // Looks at every job once, the oldest first. A handler can start others, which are left for the next frame, and even
 // run frames of its own, which come here again and take jobs away. So after a handler the next job is
 // looked up by its number.
 static void gdblood_look_at_jobs(void) {
     gdblood_join_job_threads();
     gdblood_start_waiting_jobs();
+    gdblood_end_standstill();
     gdblood_lock(&g_jobs_lock);
     const uint64_t newest = g_last_run;
     gdblood_unlock(&g_jobs_lock);

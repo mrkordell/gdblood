@@ -194,9 +194,10 @@ service, and this one provides everything but `gdblood.Godot`. That is the whole
 cannot reach the scene: Blood refuses the export if any of its jobs needs the engine.
 
 - **Who owns what.** The C layer keeps the jobs in the order they came. Up to 16 OS threads take them from there and
-  end when none waits, so 15 long jobs still let short ones through. `par_map` uses Blood's own
-  pool, which starts with the first use and lasts as long as the process. Both are Blood's. The list is in
-  C because Blood has no globals.
+  end when none waits. If jobs wait and none could begin for a second, one more thread is allowed until fewer
+  than 16 run again. So jobs that never end cannot block the rest, and an author need not know the number or say which
+  kind a job is. `par_map` uses Blood's own pool, which starts with the first use and lasts as long as the process.
+  Both are Blood's. The list is in C because Blood has no globals.
 - **No objects.** The `gdblood` command writes a struct with each job's input and result, and derives `JobValues` for
   it. That deriver looks through the types and refuses an engine object at any depth. It runs only because the entry
   names the struct.

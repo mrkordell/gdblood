@@ -443,6 +443,7 @@ enum {
     GDBLOOD_EVENT_START_JOB_THREAD = 13,  // Call job_work(`member`) on a new thread; answers a handle to join.
     GDBLOOD_EVENT_JOIN_JOB_THREAD = 14,   // The thread with the handle `member` is done.
     GDBLOOD_EVENT_REST_FOR_JOBS = 15,     // Sleep for a moment and answer the time in milliseconds.
+    GDBLOOD_EVENT_CLOCK_FOR_JOBS = 17,    // Answer the time in milliseconds, which is never 0.
 };
 
 #define GDBLOOD_JOBS_CLASS_ID (-1)

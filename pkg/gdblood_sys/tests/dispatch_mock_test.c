@@ -1007,7 +1007,7 @@ static _Atomic int g_most_running = 0;
 static _Atomic int g_jobs_run = 0;
 static int g_threads = 0;
 static int g_most_threads = 0;
-static int64_t g_milliseconds = 0;
+static int64_t g_milliseconds = 1;
 // Only the class has values under 600, and only a job those under 700.
 static uint64_t g_dropped_box = 0;
 static int g_frozen_dropped = 0;
@@ -1067,6 +1067,8 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(pthread_join(*(pthread_t *)(uintptr_t)member, NULL) == 0);
             free((void *)(uintptr_t)member);
             return 0;
+        case GDBLOOD_EVENT_CLOCK_FOR_JOBS:
+            return g_milliseconds;
         case GDBLOOD_EVENT_REST_FOR_JOBS:
             assert(nanosleep(&(struct timespec){0, 1000000}, NULL) == 0);
             return ++g_milliseconds;
@@ -2262,6 +2264,64 @@ static void test_jobs(void) {
     }
     run_frames_until(1013 + 984);
     assert(g_last_answer == 1 && g_jobs_run == ran && g_inputs_dropped == unused + 984 && g_most_running == 16);
+    // Sixteen that never end hold up the others for a second, and not again after that.
+    const int64_t answered = g_answers;
+    g_answer_sum = 0;
+    for (int i = 0; i < 3; ++i) {
+        start_job(JOB_DOUBLES, 5);
+    }
+    for (int i = 0; i < 20; ++i) {
+        g_after_frame();
+    }
+    g_milliseconds += 999;
+    g_after_frame();
+    assert(g_threads == 16 && g_answers == answered);
+    g_milliseconds += 1;
+    run_frames_until(answered + 3);
+    assert(g_answer_sum == 30 && g_most_threads == 17 && g_jobs_running == 16);
+    while (g_threads > 16) {
+        g_after_frame();
+        sched_yield();
+    }
+    start_job(JOB_DOUBLES, 5);
+    run_frames_until(answered + 4);
+
+    // One of them ends just when the next may pass them: every job is answered once, and no more run than have to.
+    int64_t heard = answered + 4;
+    for (int round = 0; round < 200; ++round) {
+        start_job(JOB_DOUBLES, 5);
+        g_after_frame();
+        gdblood_sys_job_cancel(waits[1 + round % 15]);
+        nanosleep(&(struct timespec){0, round * 8000}, NULL);
+        g_milliseconds += 1000;
+        heard += 2;
+        run_frames_until(heard);
+        waits[1 + round % 15] = start_job(JOB_WAITS, 21);
+        while (g_jobs_running < 16 || g_threads > 16) {
+            g_after_frame();
+            sched_yield();
+        }
+    }
+    assert(g_most_threads == 17 && g_jobs_running == 16);
+    g_answers = answered + 4;
+
+    // Very many of them are named in a warning, once.
+    uint64_t endless[60];
+    const int warnings = g_warnings;
+    for (int i = 0; i < 60; ++i) {
+        endless[i] = start_job(JOB_WAITS, 21);
+    }
+    while (g_jobs_running < 16 + 60) {
+        g_after_frame();
+        g_milliseconds += 100;
+        sched_yield();
+    }
+    assert(g_warnings == warnings + 1);
+    for (int i = 0; i < 60; ++i) {
+        gdblood_sys_job_cancel(endless[i]);
+    }
+    run_frames_until(answered + 4 + 60);
+    g_answers -= 64;
     for (int i = 1; i < 16; ++i) {
         gdblood_sys_job_cancel(waits[i]);
     }
@@ -2456,9 +2516,17 @@ static void test_blood_classes(void) {
     // Unloading waits for the jobs, and lets the objects that are left hear of it.
     const int64_t answers = g_answers;
     const int unused = g_inputs_dropped;
-    start_job(JOB_WAITS, 21);
+    // More of them than usual run, and one still waits.
+    for (int i = 0; i < 20; ++i) {
+        start_job(JOB_WAITS, 21);
+    }
+    while (g_jobs_running < 19) {
+        g_after_frame();
+        g_milliseconds += g_jobs_running < 19 ? 100 : 0;
+        sched_yield();
+    }
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
-    assert(g_answers == answers + 1 && g_last_answer == 1);
+    assert(g_answers == answers + 20 && g_last_answer == 1 && g_threads == 0);
     assert(start_job(JOB_DOUBLES, 21) == 0 && g_inputs_dropped >= unused + 1);
 }
 
