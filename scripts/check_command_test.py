@@ -83,6 +83,7 @@ MISTAKES = {
         "types", COUNTER, "", "`i64`"),
     "test without an end": ([(COUNTER, 'test "one', 'pub fn deeper(n: i64) -> i64 { deeper(n + 1) + 1 }\n\ntest "goes too deep" { assert deeper(1) == 0 }\n\ntest "one')],
         "tests", COUNTER, 'test "goes too deep"', "stack overflow"),
+    "marker with a letter missing": ([(COUNTER, "/// @handler\n", "/// @hander\n")], "markers", COUNTER, "/// @hander", "`/// @handler`"),
     "loop without an end": ([(COUNTER, "    me.set_button(button)\n", "    me.set_button(button)\n    while me.clicks() == 0 { me.set_clicks(0) }\n")],
         "run", COUNTER, "while me.clicks()", "--patience"),
     "loop without an end in a script": ([(HUD, "func _on_walker", "func _ready():\n\twhile true:\n\t\tpass\n\nfunc _on_walker")],
@@ -164,8 +165,8 @@ UNSURE = {
 }
 
 
-def check(game: Path, *arguments: str) -> tuple[int, dict]:
-    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *arguments], cwd=game, capture_output=True, text=True, timeout=1800)
+def check(game: Path, *arguments: str, programs: str = os.environ["PATH"]) -> tuple[int, dict]:
+    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *arguments], cwd=game, env={**os.environ, "PATH": programs}, capture_output=True, text=True, timeout=1800)
     try:
         return run.returncode, json.loads(run.stdout)
     except json.JSONDecodeError:
@@ -200,6 +201,16 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
     return ""
+
+
+def without_binutils(folder: Path) -> str:
+    """A PATH for a computer without the programs of binutils, made in `folder`."""
+    folder.mkdir()
+    for place in os.environ["PATH"].split(":"):
+        for program in Path(place).glob("*"):
+            if not program.name.endswith(("addr2line", "objdump", "strip", "objcopy", "readelf")) and not (folder / program.name).is_symlink():
+                (folder / program.name).symlink_to(program)
+    return str(folder)
 
 
 def godots(game: Path) -> list[str]:
@@ -335,6 +346,16 @@ def main() -> int:
             print(f"FAILED renamed field: {json.dumps(answer, indent=2)}")
         for changed, original in good.items():
             shutil.copy(source / original, game / changed)
+    # Godot's crash handler then fails with an error of its own, which is not the game's.
+    if not wanted or "hang without binutils" in wanted:
+        hang = MISTAKES["loop without an end in a script"]
+        for path, old, new in hang[0]:
+            (game / path).write_text((game / path).read_text().replace(old, new, 1))
+        status, answer = check(game, "--patience", "3", programs=without_binutils(work / "programs"))
+        if wrong := judge(game, hang, status, answer) or len(answer["problems"]) != 1:
+            failures += 1
+            print(f"FAILED hang without binutils: {wrong}\n{json.dumps(answer, indent=2)}")
+        shutil.copy(source / good[HUD], game / HUD)
     if leaves_godot(game):
         failures += 1
         print("FAILED killed `check`: Godot goes on")

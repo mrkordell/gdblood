@@ -481,6 +481,9 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
 
 priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "property" || word == "static" || word == "steps" || word == "background" }
 
+/// Whether the marker has an error of its own, so that whatever follows from it needs none.
+priv fn is_misspelt(marker: Marker) -> bool { marker.meant != "" && !marker.is_plain }
+
 // Where each marker belongs.
 priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps` and `@background` above a function, `@tool` above a class and `@constant` above a `const`"
 
@@ -491,13 +494,16 @@ priv fn looks_like_marker(word: str) -> bool {
     word != ""
 }
 
-/// Reports a marker in a place where it would do nothing. Documentation of code that has nothing to do with
-/// Godot may start a line with `@`.
+/// Reports a marker in a place where it would do nothing. A comment may start a line with `@` for a reason of its own,
+/// so only a word that is almost a marker is an error: its function would never run.
 priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
     let file = source.files[index]
     if marker.meant != "" {
-        if file.text.contains("gdblood") {
-            plan.report(file, marker.line, "`${marker.word}` marks nothing as it is written here. Give the marker a line of its own: `/// @${marker.meant}`")
+        if !file.text.contains("gdblood") { return }
+        if marker.is_plain {
+            plan.report(file, marker.line, "`${marker.word}` marks nothing: a plain comment is no marker. Did you mean `/// @${marker.meant}`?", true)
+        } else {
+            plan.report(file, marker.line, "`${marker.word}` marks nothing. Write `/// @${marker.meant}`, on a line of its own.")
         }
         return
     }
@@ -508,7 +514,8 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
             if !looks_like_marker(marker.word) || !file.text.contains("gdblood") { return }
-            "gdblood has no marker `@${marker.word}`. It knows $MARKER_PLACES."
+            plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing happens. It knows $MARKER_PLACES.", true)
+            return
         }
     }
     plan.report(file, marker.line, text)
@@ -1447,7 +1454,7 @@ priv fn Source.check_constant_uses(source: Source, classes: Vec<ClassLines>, mut
     for function in source.declared.functions {
         let name = full_name(function.namespace_name, "${function.owner}.${constant_name(function.name)}")
         let is_marked = false
-        for marker in function.markers { if marker.word == "handler" || marker.word == "steps" { is_marked = true } }
+        for marker in function.markers { if marker.word == "handler" || marker.word == "steps" || is_misspelt(marker) { is_marked = true } }
         if is_marked { marked.insert(name) } else { unmarked.insert(name) }
     }
     for used in source.declared.constant_uses {
@@ -1475,7 +1482,7 @@ priv fn Source.warn_unused(source: Source, classes: Vec<ClassLines>, mut plan: G
         let file = source.files[function.file]
         declared_times.insert(function.name.clone(), (declared_times.get_cloned(function.name) ?? 0) + 1)
         let is_marked = false
-        for marker in function.markers { if is_marker_word(marker.word) { is_marked = true } }
+        for marker in function.markers { if is_marker_word(marker.word) || is_misspelt(marker) { is_marked = true } }
         if is_marked || file.is_test() { continue }
         let c = source.class_of(function, classes) ?? continue
         if !source.receives_object(function, classes[c].class) { continue }

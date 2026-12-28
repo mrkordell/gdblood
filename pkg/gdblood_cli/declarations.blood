@@ -8,6 +8,8 @@ pub struct Marker {
     pub line: u64
     /// The marker that this line looks like, for one that is written wrongly and marks nothing.
     pub meant: str = ""
+    /// Whether it is in a plain `//` comment, which may be about anything.
+    pub is_plain: bool = false
 }
 
 pub struct Parameter {
@@ -292,7 +294,7 @@ priv fn Preamble.add_doc_line(mut above: Preamble, file: SourceFile, at: u64) {
     above.doc.push(text)
 }
 
-priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "tool", "constant"]
+priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "tool", "constant"]
 
 // Tags of other documentation, which stand alone on a line too. Godot's own help has the first two.
 priv const DOCUMENTATION_TAGS: Vec<str> = [
@@ -320,7 +322,7 @@ priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     if !is_alone || DOCUMENTATION_TAGS.contains(word) { return .None }
     if meant != "" {
         let shown = line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone()
-        return .Some(Marker { word: shown, rest, line: token.line, meant })
+        return .Some(Marker { word: shown, rest, line: token.line, meant, is_plain: !is_doc })
     }
     if is_doc { .Some(Marker { word, rest, line: token.line }) } else { .None }
 }
@@ -356,21 +358,10 @@ priv fn meant_marker(word: str) -> str {
         letters.push_byte(if is_upper { c + 32 } else { c })
     }
     let written = letters.into_str_lossy()
-    for known in MARKER_WORDS { if is_one_letter_off(written, known) { return known.clone() } }
-    ""
-}
-
-/// Whether two words are the same but for one letter that is missing, wrong or too much, or for two next to
-/// each other that changed places.
-priv fn is_one_letter_off(a: str, b: str) -> bool {
-    let start: u64 = 0
-    while start < a.len() && start < b.len() && a.byte(start) == b.byte(start) { start += 1 }
-    let end: u64 = 0
-    while end < a.len() - start && end < b.len() - start && a.byte(a.len() - 1 - end) == b.byte(b.len() - 1 - end) { end += 1 }
-    let left = a.len() - start - end
-    let right = b.len() - start - end
-    if left <= 1 && right <= 1 { return true }
-    left == 2 && right == 2 && a.byte(start) == b.byte(start + 1) && a.byte(start + 1) == b.byte(start)
+    let nearest = nearest_of(MARKER_WORDS.clone(), written) ?? return ""
+    // Two letters away from a short word is another word, such as `foo` for `tool`.
+    let most: u64 = if nearest.len() >= 6 { 2 } else { 1 }
+    if letters_apart(nearest, written) <= most { nearest } else { "" }
 }
 
 /// Reads an attribute after its `@` and returns the place after it.

@@ -3,6 +3,18 @@ namespace gdblood_cli
 priv const STARTER_NAME: str = "my_game"
 priv const STARTER_TITLE: str = "My Game"
 
+/// The words that Blood 0.0.25 refuses as the name of a package. Others, such as `in` and `use`, it accepts.
+priv const KEYWORDS_OF_BLOOD: Vec<str> = [
+    "break", "const", "continue", "else", "ensures", "enum", "false", "fn", "for", "if", "let", "loop", "match", "move"
+    "mut", "namespace", "priv", "recur", "region", "requires", "return", "self", "struct", "test", "true", "while"
+]
+
+/// The packages a game is made with, and the folders gdblood keeps in it.
+priv const TAKEN_NAMES: Vec<str> = ["gdblood", "gdblood_sys", "gdblood_cli", "gdblood_generated", "std", "blood"]
+
+/// Windows has no files with these names, and Blood refuses them everywhere.
+priv const DEVICES_OF_WINDOWS: Vec<str> = ["con", "prn", "aux", "nul"]
+
 /// Makes a game in the new folder `target` from the starter, named after the folder, with a copy of
 /// this gdblood inside.
 pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
@@ -41,9 +53,18 @@ pub fn package_name(folder_name: str) -> str fails { Stopped } {
     let text = name.into_str_lossy()
     let is_plain = !text.is_empty() && !is_digit(text.byte(0))
     if is_plain { for i in 0..text.len() { if text.byte(i) >= 128 { is_plain = false } } }
-    let reserved: Vec<str> = ["gdblood", "gdblood_sys", "gdblood_cli", "std", "blood"]
-    if !is_plain || reserved.contains(text) { fail Stopped { reason: "a package cannot be named after `$folder_name`. Use letters, digits and `_`, with a letter first." } }
-    text
+    if !is_plain || text.replace("_", "").is_empty() { fail Stopped { reason: "a package cannot be named after `$folder_name`. Use letters, digits and `_`, with a letter first." } }
+    let is_port = text.len() == 4 && (text.starts_with("com") || text.starts_with("lpt")) && is_digit(text.byte(3)) && text.byte(3) != '0'
+    let reason = if KEYWORDS_OF_BLOOD.contains(text) {
+        "is a word of Blood's language"
+    } else if TAKEN_NAMES.contains(text) {
+        "is a name that every game with gdblood has already"
+    } else if DEVICES_OF_WINDOWS.contains(text) || is_port {
+        "is the name of a device in Windows"
+    } else {
+        return text
+    }
+    fail Stopped { reason: "the game's package is named after its folder, and `$text` $reason. Take another name, such as `${text}_game`." }
 }
 
 /// `space_race` is `Space Race`.

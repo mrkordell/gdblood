@@ -63,6 +63,8 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   such as `name` on a `Node`, as GDScript does. An exported `index` or `path` is fine, and `get_index` stays the
   engine's: scripts read and set `counter.index`, and no `set_index` is added. Only names you give to Godot
   matter: a function without a marker, such as `Roster.hide`, is free.
+- **`gdblood` is a taken name.** Give no parameter or variable that name, nor the name of a class: the build reads
+  `gdblood.Button` and `Barrel.hit` as the package and the class.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 

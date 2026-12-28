@@ -193,16 +193,21 @@ pub fn nearest_of(move names: Vec<str>, name: str) -> Option<str> {
 /// Whether gdblood itself declares a type with this full name, such as `gdblood.Vector2`.
 pub fn Bindings.has_type(list: Bindings, name: str) -> bool { list.types.contains(name) }
 
-/// How many letters have to be added, removed or changed to make one name of the other.
-priv fn letters_apart(a: str, b: str) -> u64 {
+/// How many letters have to be added, removed or changed to make one name of the other. Two neighbours that changed
+/// places count as one.
+pub fn letters_apart(a: str, b: str) -> u64 {
     // Each row of the table is made from the one above it.
     let above: Vec<u64> = [i for i in 0..b.len() + 1]
+    let before: Vec<u64> = []
     for i in 0..a.len() {
         let row: Vec<u64> = [i + 1]
         for j in 0..b.len() {
             let changed = above[j] + if a.byte(i) == b.byte(j) { 0 } else { 1 }
-            row.push(std.num.min(changed, std.num.min(above[j + 1], row[j]) + 1))
+            let least = std.num.min(changed, std.num.min(above[j + 1], row[j]) + 1)
+            let is_swap = i > 0 && j > 0 && a.byte(i) == b.byte(j - 1) && a.byte(i - 1) == b.byte(j)
+            row.push(if is_swap { std.num.min(least, before[j - 1] + 1) } else { least })
         }
+        before = move above
         above = move row
     }
     above[b.len()]

@@ -36,6 +36,11 @@ expect_refusal() {
   grep -qF -- "$1" "$work/log" || fail "did not say: $1"
 }
 
+for name in loop Test gdblood 2048 _ con; do
+  if "$ROOT/gdblood" new "$work/names/$name" 2>"$work/log"; then fail "\`new\` made a game called $name"; fi
+  grep -q "^gdblood: .*named after" "$work/log" || fail "\`new\` did not say why no game can be called $name: $(cat "$work/log")"
+done
+[[ ! -e "$work/names" ]] || fail "\`new\` wrote something for a name it refused"
 "$ROOT/gdblood" new "$game"
 cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
