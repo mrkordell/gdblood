@@ -696,10 +696,10 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the
   handler only looks at it.
-- **Sixteen jobs run at once**, and others wait for their turn in the order they were started. Jobs that never
-  end, such as one that listens to the network, hold up the others only for a moment: when none
-  could begin for a second, one more may run. A cancelled job that still waits never runs. For many small pieces of work
-  start one job, and use `par_map` in it.
+- **Sixteen jobs run at once**, and others wait for their turn in the order they were started. A cancelled job that
+  still waits never runs. For many small pieces of work start one job, and use `par_map` in it.
+- **Jobs that never end do not block the others**, but a job waits about a second for each of them ahead of it, from the
+  sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:
   `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
 
