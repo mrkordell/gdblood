@@ -77,7 +77,7 @@ test "one click is not `1 times`" {
 
 You need a Linux PC (x86-64) and:
 
-- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.23. Other versions may not build gdblood.
+- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.25. Other versions may not build gdblood.
 - Clang 16 or newer. Blood uses it, and so does a small piece of C inside gdblood. You write no C yourself.
 - Godot 4.7 or newer, as `godot` on your `PATH`. Or put its full path in the variable `GODOT`.
 
@@ -119,7 +119,8 @@ replace it. Keep the Blood version that goes with it. We would not build a relea
 **Only Linux is tested.** We run it on Linux x86-64 with Godot 4.7, 4.7.2 and 4.8. Nobody has run it on Windows or
 macOS. [Platforms](docs/PLATFORMS.md) says how far each one gets, and what a public Linux release needs to run on
 older systems and CPUs. Our
-automatic checks on GitHub do not open Godot, so we run the example scenes by hand.
+automatic checks on GitHub build everything but do not open Godot. We run the example scenes, the check for memory
+leaks and the live reload test by hand.
 
 **Live reload is off, and experimental.** `watch` restarts the game, which is the safe way. On Linux the Godot
 editor can also swap in a new build while your scenes stay open. During such a swap, scripts that called scene

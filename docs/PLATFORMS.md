@@ -1,6 +1,6 @@
 # Platforms
 
-What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.23`; Windows and macOS were last
+What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.25`; Windows and macOS were last
 tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
 or macOS.
 
@@ -19,7 +19,7 @@ loaded the library there.
 ### glibc
 
 A plain build links against the build machine's glibc. Built on Ubuntu 24.04, the library needs
-glibc 2.36, while Godot's own Linux binaries need 2.28. Steam's `sniper` runtime has 2.31 and refuses it:
+glibc 2.38, while Godot's own Linux binaries need 2.28. Steam's `sniper` runtime has 2.31 and refuses it:
 
 ```text
 libc.so.6: version `GLIBC_ABI_DT_RELR' not found

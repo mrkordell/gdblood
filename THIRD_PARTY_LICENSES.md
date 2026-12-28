@@ -27,7 +27,7 @@ Godot's `core/math` and `core/variant/variant_utility.cpp`, under the same licen
 
 ## Blood compiler and standard library
 
-`gdblood` targets the Blood toolchain (`0.0.23`+) and links only against Blood's
+`gdblood` targets the Blood toolchain (`0.0.25`+) and links only against Blood's
 standard library (`std`) when building packages or `cdylib` extensions. No
 external third-party Blood packages (`pkg/*`) are currently required.
 

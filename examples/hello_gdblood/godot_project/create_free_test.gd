@@ -18,7 +18,7 @@ func _initialize() -> void:
 	for round in ROUNDS:
 		_create_and_free()
 	var grown := _resident_kb() - before
-	# One leaked board of 20 long names is over 2 KB, so losing even 1% of them would pass 1 MB.
+	# A leaked board of 20 long names is about 2 KB, and there were 50,000, so losing 2% of them fails.
 	if grown > 1024:
 		push_error("GDBLOOD_LEAK_FAIL: resident memory grew by %d KB" % grown)
 		quit(1)

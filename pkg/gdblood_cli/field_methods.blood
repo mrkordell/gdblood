@@ -57,16 +57,13 @@ priv struct FieldMethod {
     is_function: bool = false
 }
 
-/// The trait with the methods for a class's fields: `ClickCounterFields`, or `Ledger_PageFields` for
-/// `Ledger.Page`. Blood 0.0.23 refuses two traits called `ClickCounter.Fields` even when their namespaces
-/// differ.
-pub fn fields_trait(class_name: str) -> str { "${class_name.replace(".", "_")}Fields" }
+/// The trait with the methods for a class's fields.
+pub fn fields_trait(class_name: str) -> str { "$class_name.Fields" }
 
 /// Writes one file with the methods for its fields for each class. In a file for the whole namespace, a
 /// new field would move the lines of every class below, and Blood would compile all of those again.
 ///
-/// A derive cannot do this. It may only add items whose names are fixed, and Blood reads the whole
-/// workspace again after every edit of a file whose derive adds any.
+/// A derive cannot do this: what it adds may be named after the class, but not after the fields.
 pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     let functions = source.functions_of_classes(classes)
     for i in source.order_classes(classes) {

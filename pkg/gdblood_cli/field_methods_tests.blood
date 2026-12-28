@@ -76,8 +76,8 @@ test "every public field gets the methods for its type" {
     let text = fields_of(plan)
     assert !text.contains("Wrong") && !text.contains("hidden")
     for line in [
-        "pub trait PanelFields {\n"
-        "impl PanelFields for gdblood.Instance<Panel> {\n"
+        "pub trait Panel.Fields {\n"
+        "impl Panel.Fields for gdblood.Instance<Panel> {\n"
         "fn node(me: Self) -> gdblood.Node\n"
         "fn level(me: Self) -> f64\n"
         "fn add_level(me: Self, value: f64)\n"
@@ -124,9 +124,9 @@ test "a name that is taken is refused at the field" {
 }
 
 test "a name that gdblood writes is refused where the author has it" {
-    let plan = plan_fields("", "pub struct PanelFields { pub a: i64 }\npub const Panel.CLICKED: i64 = 0\n/// @handler\npub fn Panel.clicked(me: gdblood.Instance<Panel>) {}\npub fn Panel.godot_members() {}")
+    let plan = plan_fields("", "pub struct Panel.Fields { pub a: i64 }\npub const Panel.CLICKED: i64 = 0\n/// @handler\npub fn Panel.clicked(me: gdblood.Instance<Panel>) {}\npub fn Panel.godot_members() {}")
     assert plan.problems.len() == 3
-    assert problems_in(plan).contains("game/a.blood:7: error: gdblood writes something of its own with the name `PanelFields`")
+    assert problems_in(plan).contains("game/a.blood:7: error: gdblood writes something of its own with the name `Panel.Fields`")
     assert problems_in(plan).contains("game/a.blood:8: error: `@handler` makes a constant with the name `Panel.CLICKED`")
 }
 

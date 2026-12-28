@@ -32,7 +32,7 @@ The only requirement is honesty:
 
 ### Requirements
 
-- **Blood** `0.0.23`+ (with precompiled `std-store`)
+- **Blood** `0.0.25`+ (with precompiled `std-store`)
 - **Clang** 16 or newer (tested with 18.1.3)
 - **Python 3** for `scripts/check_invariants.py`
 - **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
@@ -72,7 +72,8 @@ XDG_CACHE_HOME="$(mktemp -d)" "$GODOT" --headless --import --path examples/hello
 ```
 
 `GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh` runs all of
-this, plus the C and codegen checks against both Godot versions.
+this, plus the C and codegen checks against both Godot versions. CI has no Godot, so it does not run the example
+scenes, the leak test (`create_free_test.gd`) or the 100 live reloads. Run them yourself before a pull request.
 
 ## Project boundaries to protect
 

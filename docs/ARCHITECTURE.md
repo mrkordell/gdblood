@@ -27,7 +27,7 @@ Godot exposes its GDExtension API as 179 runtime function pointers returned by
 `GDExtensionInterfaceGetProcAddress`, and passes 23-field structs such as
 `GDExtensionClassCreationInfo6` across the C boundary.
 
-In Blood `0.0.23`:
+In Blood `0.0.25`:
 
 1. `@export` functions may only list `extern service`s without `@indirect` in
    their `needs` row, and `std.ffi.CFn<F>` exposes no call operation.
@@ -58,7 +58,7 @@ official header.
 Compiling `pkg/gdblood_sys/gdextension_dispatch.c` against Godot's official
 header guarantees exact struct layout, padding, and calling conventions while
 keeping zero C++, zero `godot-cpp`, and zero game logic in C. It also hosts
-the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.23` does
+the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.25` does
 not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 `provide { std.Unsafe }` inside ordinary library functions.
 
@@ -174,7 +174,7 @@ its engine half and gets a new struct through `recreate_instance_func`.
 
 - `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
-  call on. The usual way, unloading, is not safe with Blood 0.0.23: a thread that ran the library crashes when
+  call on. The usual way, unloading, is not safe with Blood 0.0.25: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. `Class.save` and `Class.load` are written by the derive
   (`state_saving_derive.blood`) and carry fields as engine values under their names, since the two builds share
@@ -215,10 +215,11 @@ outlive the call. Values given with `with` are a third type of the constant, and
 **A command writes the lists.** Blood's traits are pure, so a trait method cannot call the engine. A derive sees the
 struct but not the functions written for it. Lists kept by hand went wrong without an error: a method left out
 compiled, and was missing in the game. The command can go when a derive can see functions. A derive cannot write the
-field methods either: it may only add items with fixed names, and those made every edit rebuild far more.
+field methods either: what it adds may be named after the class, but not after the fields.
 
 **The box key is worked out on each call.** `std.hot` needs a hash of the type each time a box is opened. The derive
-could keep it in a constant, but then Blood would load every package again after any edit to a file with a class.
+could keep it in a constant. Older versions of Blood then loaded every package again after any edit to a file with a
+class. Blood 0.0.25 does not, so this is worth trying.
 
 ### Caching and interning
 

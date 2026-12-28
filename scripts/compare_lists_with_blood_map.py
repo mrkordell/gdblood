@@ -176,8 +176,7 @@ def main() -> int:
             text = path.read_text(encoding="utf-8")
             namespace = namespace_of(path)
             entered.update(re.findall(r"^    ext\.class\((.+)\.godot_members\)$", text, re.M))
-            for name, body in re.findall(r"^pub trait (.+)Fields \{\n((?:    .*\n)*)\}$", text, re.M):
-                name = next(c for c in classes.values() if c.replace(".", "_") == name)
+            for name, body in re.findall(r"^pub trait (.+)\.Fields \{\n((?:    .*\n)*)\}$", text, re.M):
                 for field, declared in re.findall(r"^    fn (\S+)\(me: Self\) -> (.+)$", body, re.M):
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
                     owner = f"{namespace}.{name}"

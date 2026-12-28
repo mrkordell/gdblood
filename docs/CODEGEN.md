@@ -106,7 +106,7 @@ aborts if any mismatch is found.
   belongs to its parent once it is added to one.
 - **Freed objects.** A handle holds Godot's instance id and `obj.is_alive()` asks about it. A call on
   or with a freed object logs an error and returns zero or `.None`.
-- **Defaults** become Blood defaults and are positional: Blood `0.0.23` has no
+- **Defaults** become Blood defaults and are positional: Blood `0.0.25` has no
   labeled arguments for scalar parameters.
 - **Names** that Blood or the generator already uses get a trailing underscore:
   `TextEdit.copy` is `TextEdit.copy_`.
@@ -138,7 +138,7 @@ Every class is there by default, so nobody has to change gdblood to use `Renderi
 bindings don't reach the library, but they do cost build time:
 
 - An edit inside a function costs little, however many classes there are.
-- After a new field, function or constant, Blood 0.0.23 loads every package again, generated ones included. Fewer
+- After a new field, function or constant, Blood 0.0.25 loads every package again, generated ones included. Fewer
   classes make that faster.
 - The first build and the first `blood check` take longest, and the check needs a few gigabytes of memory.
 
@@ -156,9 +156,6 @@ blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
 Parent classes are added by themselves. Add by hand the ones you use without naming them, such as
 `PopupMenu` for `option_button.get_popup()`: a method is left out if a class in its signature is
 missing, and the generator lists those. A screen with a table needs about 36 classes.
-
-A derive that declares named items would make every edit as slow as a new field. `@derive(gdblood.Class)`
-therefore writes only an `impl`, and works its box key out at run time.
 
 ## Supported Godot versions
 
