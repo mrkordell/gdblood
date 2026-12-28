@@ -17,16 +17,16 @@ pub fn CameraServer.from_id(id: u64) -> CameraServer { CameraServer { id } }
 pub fn CameraServer.none() -> CameraServer { CameraServer { id: 0 } }
 pub fn CameraServer.is_null(obj: CameraServer) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn CameraServer.is_alive(obj: CameraServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CameraServer.is_alive(obj: CameraServer) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn CameraServer.as_gd(obj: CameraServer) -> Gd<CameraServer> { Gd.from_id(obj.id) }
 pub fn CameraServer.from_gd(handle: Gd<CameraServer>) -> CameraServer { CameraServer { id: handle.id } }
-pub fn CameraServer.singleton() -> CameraServer needs { gdblood_sys.GdExtensionDispatch } {
-    CameraServer.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("CameraServer").view_of()))
+pub fn CameraServer.singleton() -> CameraServer needs { Godot } {
+    CameraServer.from_id(GodotCalls.singleton(32, "CameraServer"))
 }
 /// Returns the object as `CameraServer` if it is one.
-pub fn CameraServer.downcast(obj: Object) -> Option<CameraServer> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CameraServer.downcast(obj: Object) -> Option<CameraServer> needs { Godot } {
     if !obj.is_null() && obj.is_class("CameraServer") { .Some(CameraServer { id: obj.id }) } else { .None }
 }
 pub fn CameraServer.as_object(obj: CameraServer) -> Object { Object { id: obj.id } }
@@ -48,44 +48,35 @@ pub const CAMERA_SERVER_FEED_CBCR_IMAGE: i64 = 1
 pub const SIGNAL_CAMERA_SERVER_CAMERA_FEED_ADDED: str = "camera_feed_added"
 pub const SIGNAL_CAMERA_SERVER_CAMERA_FEED_REMOVED: str = "camera_feed_removed"
 pub const SIGNAL_CAMERA_SERVER_CAMERA_FEEDS_UPDATED: str = "camera_feeds_updated"
-pub fn CameraServer.set_monitoring_feeds(obj: CameraServer, is_monitoring_feeds: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("set_monitoring_feeds").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if is_monitoring_feeds { 1 } else { 0 })
+pub fn CameraServer.set_monitoring_feeds(obj: CameraServer, is_monitoring_feeds: bool) needs { Godot } {
+    GodotCalls.call4_void(3170, "CameraServer.set_monitoring_feeds", 2586408642, obj.id, 1, cell_bool(is_monitoring_feeds), 0, 0, 0)
 }
-pub fn CameraServer.is_monitoring_feeds(obj: CameraServer) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("is_monitoring_feeds").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn CameraServer.is_monitoring_feeds(obj: CameraServer) -> bool needs { Godot } {
+    GodotCalls.call0_i64(3171, "CameraServer.is_monitoring_feeds", 36873697, obj.id) != 0
 }
-pub fn CameraServer.get_feed(obj: CameraServer, index: i64) -> Option<Ref<CameraFeed>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("get_feed").view_of(), 361927068)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn CameraServer.get_feed(obj: CameraServer, index: i64) -> Option<Ref<CameraFeed>> needs { Godot } {
+    let _id = GodotCalls.call4_object(3172, "CameraServer.get_feed", 361927068, obj.id, 1, cell_i64(index), 0, 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(CameraFeed.from_id(_id), _id)) }
 }
-pub fn CameraServer.get_feed_count(obj: CameraServer) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("get_feed_count").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn CameraServer.get_feed_count(obj: CameraServer) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(3173, "CameraServer.get_feed_count", 2455072627, obj.id)
 }
-pub fn CameraServer.feeds(obj: CameraServer) -> Held<Vec<CameraFeed>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("feeds").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn CameraServer.feeds(obj: CameraServer) -> Held<Vec<CameraFeed>> needs { Godot } {
+    GodotCalls.begin(3174, "CameraServer.feeds", 2915620761, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => CameraFeed.from_id(read_variant_object_id(_e)) }, _box)
 }
-pub fn CameraServer.add_feed<A0: IsCameraFeed>(obj: CameraServer, feed: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CameraServer.add_feed<A0: IsCameraFeed>(obj: CameraServer, feed: A0) needs { Godot } {
     let _feed = IsCameraFeed.to_camera_feed(feed)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("add_feed").view_of(), 3204782488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _feed.id)
+    GodotCalls.call4_void(3175, "CameraServer.add_feed", 3204782488, obj.id, 2, _feed.id, 0, 0, 0)
 }
-pub fn CameraServer.remove_feed<A0: IsCameraFeed>(obj: CameraServer, feed: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn CameraServer.remove_feed<A0: IsCameraFeed>(obj: CameraServer, feed: A0) needs { Godot } {
     let _feed = IsCameraFeed.to_camera_feed(feed)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("CameraServer").view_of(), std.bytes.of_str("remove_feed").view_of(), 3204782488)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _feed.id)
+    GodotCalls.call4_void(3176, "CameraServer.remove_feed", 3204782488, obj.id, 2, _feed.id, 0, 0, 0)
 }
 /// Runs `handler` of `me` on every `camera_feed_added(id)`.
-pub fn CameraServer.on_camera_feed_added<T: Class + std.Storable + std.Portable>(obj: CameraServer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, i64>(CameraServer.as_object(obj), "CameraServer", "camera_feed_added", me, handler, flags) }
+pub fn CameraServer.on_camera_feed_added<T: Class + std.Storable + std.Portable>(obj: CameraServer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(CameraServer.as_object(obj), "CameraServer", "camera_feed_added", me, handler, flags) }
 /// Runs `handler` of `me` on every `camera_feed_removed(id)`.
-pub fn CameraServer.on_camera_feed_removed<T: Class + std.Storable + std.Portable>(obj: CameraServer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, i64>(CameraServer.as_object(obj), "CameraServer", "camera_feed_removed", me, handler, flags) }
+pub fn CameraServer.on_camera_feed_removed<T: Class + std.Storable + std.Portable>(obj: CameraServer, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(CameraServer.as_object(obj), "CameraServer", "camera_feed_removed", me, handler, flags) }
 /// Runs `handler` of `me` on every `camera_feeds_updated()`.
-pub fn CameraServer.on_camera_feeds_updated<T: Class + std.Storable + std.Portable>(obj: CameraServer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(CameraServer.as_object(obj), "CameraServer", "camera_feeds_updated", me, handler, flags) }
+pub fn CameraServer.on_camera_feeds_updated<T: Class + std.Storable + std.Portable>(obj: CameraServer, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(CameraServer.as_object(obj), "CameraServer", "camera_feeds_updated", me, handler, flags) }

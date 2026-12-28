@@ -17,16 +17,16 @@ pub fn JNISingleton.from_id(id: u64) -> JNISingleton { JNISingleton { id } }
 pub fn JNISingleton.none() -> JNISingleton { JNISingleton { id: 0 } }
 pub fn JNISingleton.is_null(obj: JNISingleton) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn JNISingleton.is_alive(obj: JNISingleton) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JNISingleton.is_alive(obj: JNISingleton) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn JNISingleton.as_gd(obj: JNISingleton) -> Gd<JNISingleton> { Gd.from_id(obj.id) }
 pub fn JNISingleton.from_gd(handle: Gd<JNISingleton>) -> JNISingleton { JNISingleton { id: handle.id } }
-pub fn JNISingleton.new() -> JNISingleton needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JNISingleton.new() -> JNISingleton needs { Godot } {
     JNISingleton.from_id(construct_id("JNISingleton"))
 }
 /// Returns the object as `JNISingleton` if it is one.
-pub fn JNISingleton.downcast(obj: Object) -> Option<JNISingleton> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JNISingleton.downcast(obj: Object) -> Option<JNISingleton> needs { Godot } {
     if !obj.is_null() && obj.is_class("JNISingleton") { .Some(JNISingleton { id: obj.id }) } else { .None }
 }
 pub fn JNISingleton.as_object(obj: JNISingleton) -> Object { Object { id: obj.id } }
@@ -41,9 +41,8 @@ impl GodotType for JNISingleton {
     }
 }
 
-pub fn JNISingleton.has_java_method(obj: JNISingleton, method: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JNISingleton").view_of(), std.bytes.of_str("has_java_method").view_of(), 2619796661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(method).view_of())
+pub fn JNISingleton.has_java_method(obj: JNISingleton, method: str) -> bool needs { Godot } {
+    GodotCalls.begin(6736, "JNISingleton.has_java_method", 2619796661, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(method)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
