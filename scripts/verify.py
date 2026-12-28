@@ -148,7 +148,7 @@ def mock_tests(level: int) -> str:
 
 def scene(example: str) -> Check:
     # The limit only matters when a scene fails to quit by itself.
-    return Check(f"scene {example}", f'"$GODOT" --headless --path examples/{example}/godot_project --quit-after 100000', GAME, godot="each")
+    return Check(f"scene {example}", f'"$GODOT" --headless --path examples/{example}/godot_project --quit-after 100000', GAME, 120, godot="each")
 
 
 def callbacks(name: str, script: str, when: tuple[str, ...] = GAME, godot: str = "one", timeout: int = 120) -> Check:
@@ -289,7 +289,7 @@ PARTS = [
             PATH="$work/stuck:$PATH" {CALLBACKS} --script author_lines_test.gd -- stuck""", GAME, 60, godot="one"),
         Check("Blood values in gdb", """if ! command -v "${GDB:-gdb}" >/dev/null; then echo "Skipped: gdb is not installed (or set GDB=/path/to/gdb)"; exit; fi
             scripts/gdb_blood_values_test.sh "$GODOT" "${GDB:-gdb}" """, ("runtime", "c", "examples", "scripts/gdb_blood_values.py"), 200, godot="one"),
-        Check("scene callback_checks, debug", f"{CALLBACKS} --quit-after 100000", GAME, godot="each"),
+        Check("scene callback_checks, debug", f"{CALLBACKS} --quit-after 100000", GAME, 120, godot="each"),
     ]),
     Part("game", "A new game: run, mistakes, exports", [
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
