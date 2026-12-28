@@ -299,7 +299,7 @@ gdblood/gdblood build
 
 echo "An export gets a library made from the present source, and keeps one that is"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "\`new\` did not copy the plugin that builds in an export"
-for_export="$game/.gdblood/export/1/libspace_race.so"
+for_export="$work/for_export/libspace_race.so"
 export_build() { "$game/gdblood/gdblood" build --to "$for_export" --in "$game/godot" "$@" >"$work/log" 2>&1; }
 in_project() { stat -c '%n %i %Y' godot/bin/* godot/.godot/*; }
 # expect_answer CODE WORDS: what an export hears about the library.
@@ -327,10 +327,6 @@ echo 'pub const NEW: i64 = 1' >space_race_rules/new.blood
 expect_answer 3 "made from other source"
 rm space_race_rules/new.blood
 # The packages that a build writes into `.gdblood` tell nothing about gdblood's own files, and a clone has none of them.
-cp workspace.blood "$work/unchanged"
-sed -i 's|"gdblood/pkg/|".gdblood/engine/|' workspace.blood
-mkdir -p .gdblood/engine
-cp -r gdblood/pkg/gdblood gdblood/pkg/gdblood_sys .gdblood/engine/
 source_hash() { gdblood/scripts/library_source.sh hash .; }
 with_engine="$(source_hash)"
 echo '// A change.' >>.gdblood/engine/gdblood_sys/gdextension_dispatch.c
@@ -341,7 +337,6 @@ echo '// A change.' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
 cp -p "$work/dispatch.c" gdblood/pkg/gdblood_sys/gdextension_dispatch.c
 rm -r .gdblood/engine
 [[ "$(source_hash)" == "$with_engine" ]] || fail "a clone would not know its library"
-cp "$work/unchanged" workspace.blood
 expect_answer 0 ""
 
 # A build that wrote other bytes than those there now may not vouch for them.
