@@ -37,7 +37,7 @@ pub trait Class {
     fn create(object: Object) -> Self
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
-    fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
+    fn property_type(index: u64) -> Option<VariantType>
     fn property_shape(index: u64) -> TypeShape
     fn get_property(state: Self, index: u64) -> Variant
     /// False if the value does not fit. `find` answers what only the engine knows about an object.
@@ -468,7 +468,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
     let index = number / 2
     let variant_type = Class.property_type<T>(index)
     if number % 2 == 0 {
-        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
+        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
         let me = running_place(block, object, cell)
         let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
@@ -617,7 +617,7 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType + std.Storable>(m
     m.describe(name)
     if !(m.pass is .Register) { return false }
     let result = GodotType.variant_type<R>()
-    let returned: Option<gdblood_sys.VariantType> = match result {
+    let returned: Option<VariantType> = match result {
         .Some(.Nil) => .None
         .None => .Some(.Nil)
         _ => result

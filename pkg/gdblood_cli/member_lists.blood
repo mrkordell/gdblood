@@ -37,14 +37,14 @@ priv const ENTRY_START: str = """
         library: std.ffi.MutPtr<u8>,
         r_initialization: std.ffi.MutPtr<u8>,
     ) -> u8 {
-        provide { gdblood_sys.GdExtensionDispatch, gdblood.GodotCalls, gdblood_sys.Jobs, SYSTEM_LAYERS } {
+        provide { gdblood.Godot, gdblood.JobThreads, SYSTEM_LAYERS } {
             gdblood.library_init(get_proc_address, library, r_initialization)
         }
     }
 
     @export("gdblood_dispatch")
     pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> i64 {
-        provide { gdblood_sys.GdExtensionDispatch, gdblood.GodotCalls, gdblood_sys.Jobs, SYSTEM_LAYERS } {
+        provide { gdblood.Godot, gdblood.JobThreads, SYSTEM_LAYERS } {
     """
 
 // The export for background jobs, up to its list. It provides everything but the engine, which is why no job can
@@ -53,7 +53,7 @@ priv const BACKGROUND_START: str = """
 
     @export("gdblood_background")
     pub fn background(request: i32, function: u64, job: u64, box: u64) -> u64 {
-        provide { gdblood_sys.Jobs, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
+        provide { gdblood.JobThreads, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
             let call = gdblood.JobCall.from_callback(request, function, box)
     """
 
@@ -1730,7 +1730,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     }
     for part in 0..job_parts {
         let first = part * MAX_LISTED
-        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood_sys.Jobs, gdblood.Progress, gdblood.System } {")
+        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood.JobThreads, gdblood.Progress, gdblood.System } {")
         source.write_job_calls(own_jobs.slice(first, std.num.min(first + MAX_LISTED, own_jobs.len())), "    ", mut list)
         list.push_line("}")
     }
