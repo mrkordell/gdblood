@@ -4625,19 +4625,20 @@ static uint64_t gdblood_thread_ns(uint64_t now_ns) {
 #endif
 }
 
-// Asking for a thread's time costs more than most edits. So a copy is only measured with it when this
-// thread made one that looked long less than 100 ms ago: 20 in a second leave 50 ms between them.
+// Asking for a thread's time costs more than most edits. So a copy is only measured with it when one
+// that looked long was made less than 100 ms ago: 20 in a second leave 50 ms between them. Any thread
+// may have made that one, or copies on threads that make a single one each would never count.
 #define GDBLOOD_COPIES_MEASURED_NS 100000000u
-static _Thread_local uint64_t g_measure_copies_until;
+static _Atomic uint64_t g_measure_copies_until;
 
 uint64_t gdblood_sys_state_copy_begins(uint64_t now_ns) {
-    return now_ns < g_measure_copies_until ? gdblood_thread_ns(now_ns) : 0;
+    return now_ns < atomic_load_explicit(&g_measure_copies_until, memory_order_relaxed) ? gdblood_thread_ns(now_ns) : 0;
 }
 
 uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_t long_ns) {
     uint64_t spent_ns = begun_ns ? gdblood_thread_ns(now_ns) - begun_ns : 0;
     if (!begun_ns || spent_ns >= long_ns) {
-        g_measure_copies_until = now_ns + GDBLOOD_COPIES_MEASURED_NS;
+        atomic_store_explicit(&g_measure_copies_until, now_ns + GDBLOOD_COPIES_MEASURED_NS, memory_order_relaxed);
     }
     return spent_ns >= long_ns ? spent_ns : 0;
 }

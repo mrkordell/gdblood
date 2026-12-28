@@ -1219,6 +1219,33 @@ static void test_many_methods(void) {
     assert(g_get_method_bind_calls == calls);
 }
 
+static uint64_t g_copy_start_ns;
+
+// Copies for 2 ms, and adds up what was counted.
+static void *copy_once(void *counted_ns) {
+    struct timespec run;
+    uint64_t begun = gdblood_sys_state_copy_begins(g_copy_start_ns), first, last;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &run);
+    first = (uint64_t)run.tv_sec * 1000000000u + (uint64_t)run.tv_nsec;
+    do {
+        clock_gettime(CLOCK_THREAD_CPUTIME_ID, &run);
+        last = (uint64_t)run.tv_sec * 1000000000u + (uint64_t)run.tv_nsec;
+    } while (last - first < 2000000u);
+    *(uint64_t *)counted_ns += gdblood_sys_state_copy_ends(g_copy_start_ns += 2000000u, begun, 10000u);
+    return NULL;
+}
+
+// Copies count although each is the only one of its thread.
+static void test_copies_of_many_threads(void) {
+    g_copy_start_ns = 1000000000000u;
+    uint64_t counted_ns = 0;
+    for (int i = 0; i < 40; ++i) {
+        pthread_t thread;
+        assert(pthread_create(&thread, NULL, copy_once, &counted_ns) == 0 && pthread_join(thread, NULL) == 0);
+    }
+    assert(counted_ns >= 39u * 2000000u);
+}
+
 // Threads that find and add methods while the list grows.
 static void test_methods_from_many_threads(void) {
     pthread_t threads[8];
@@ -1628,6 +1655,7 @@ int main(void) {
 
     // 18. Methods are found once, and again after the extension starts anew.
     test_many_methods();
+    test_copies_of_many_threads();
     assert(gdblood_sys_init((void *)mock_get_proc_address, NULL, &init, 2, NULL, NULL) == 1);
     assert(gdblood_sys_method_bind_cache_size() == 0);
     test_methods_from_many_threads();
