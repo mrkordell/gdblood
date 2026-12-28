@@ -126,6 +126,11 @@ if [[ -n "${GODOT:-}" ]]; then
         >godot/export_presets.cfg
       "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"
       grep -q 'ERROR: gdblood: .*Run `gdblood build`, then export again' "$new_game/log"
+      # An author may bring a library that was built elsewhere.
+      cp godot/bin/libspace_race.debug.so godot/bin/libspace_race.so
+      "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      rm godot/bin/libspace_race.so
       sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100

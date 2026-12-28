@@ -2703,6 +2703,17 @@ void gdblood_sys_set_extended_callbacks(
 
 static uint8_t gdblood_ask_engine(const char *method, void *argument);
 
+static uint8_t gdblood_file_exists(const gdblood_string_t *path) {
+    void *file_exists = gdblood_sys_get_method_bind(
+        (const uint8_t *)"FileAccess", 10, (const uint8_t *)"file_exists", 11, GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS);
+    GDExtensionConstTypePtr args[1] = {path};
+    GDExtensionBool exists = 0;
+    if (file_exists) {
+        g_rt.object_ptrcall(file_exists, NULL, args, &exists);
+    }
+    return exists;
+}
+
 // Makes `out` the path of `icons/Class.svg` in the project, if there is such a file. Only the editor shows it.
 static uint8_t gdblood_find_icon(const uint8_t *class_name, size_t class_len, gdblood_string_t *out) {
     if (!gdblood_ask_engine("is_editor_hint", NULL)) {
@@ -2710,16 +2721,11 @@ static uint8_t gdblood_find_icon(const uint8_t *class_name, size_t class_len, gd
     }
     char path[GDBLOOD_MAX_NAME_BYTES + 32];
     const int length = snprintf(path, sizeof(path), "res://icons/%.*s.svg", (int)class_len, (const char *)class_name);
-    void *file_exists = gdblood_sys_get_method_bind(
-        (const uint8_t *)"FileAccess", 10, (const uint8_t *)"file_exists", 11, GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS);
-    if (length >= (int)sizeof(path) || !file_exists) {
+    if (length >= (int)sizeof(path)) {
         return 0;
     }
     gdblood_sys_string_new_utf8(out, (const uint8_t *)path, (size_t)length);
-    GDExtensionConstTypePtr args[1] = {out};
-    GDExtensionBool exists = 0;
-    g_rt.object_ptrcall(file_exists, NULL, args, &exists);
-    return exists;
+    return gdblood_file_exists(out);
 }
 
 void gdblood_sys_register_class(
@@ -5127,12 +5133,40 @@ static void gdblood_exporter_name(void *self, const GDExtensionConstTypePtr *arg
     gdblood_sys_string_new_utf8(ret, (const uint8_t *)g_exporter_class, strlen(g_exporter_class));
 }
 
+// Shortens `text`, the file that `gdblood` wrote, to the reasons that still hold. Each line of it is a reason, after a
+// tab. Before the tab is the library it says is missing, if any: the author may have copied one there since.
+static size_t gdblood_keep_reasons(char *text, size_t size) {
+    size_t kept = 0;
+    for (size_t start = 0; start < size;) {
+        const char *newline = (const char *)memchr(text + start, '\n', size - start);
+        const size_t end = newline ? (size_t)(newline - text) : size;
+        const char *tab = (const char *)memchr(text + start, '\t', end - start);
+        const size_t reason = tab ? (size_t)(tab - text) + 1 : start;
+        uint8_t holds = 1;
+        if (reason > start + 1) {
+            gdblood_string_t path = {{0}};
+            gdblood_sys_string_new_utf8(&path, (const uint8_t *)text + start, reason - start - 1);
+            holds = !gdblood_file_exists(&path);
+            gdblood_destroy_string_safe(&path);
+        }
+        if (holds) {
+            memmove(text + kept, text + reason, end - reason);
+            kept += end - reason;
+            text[kept++] = ' ';  // Where the tab or the newline was. The last line has a newline too.
+        }
+        start = end + 1;
+    }
+    return kept;
+}
+
 // _export_begin(features, is_debug, path, flags)
 static void gdblood_export_begins(void *self, const GDExtensionConstTypePtr *args, void *ret) {
     (void)self, (void)ret;
     size_t size = 0;
     char *text = *(const GDExtensionBool *)args[1] ? NULL : gdblood_read_beside_library(".outdated", &size);
-    if (!text) {
+    size = text ? gdblood_keep_reasons(text, size) : 0;
+    if (size == 0) {
+        free(text);
         return;
     }
     gdblood_variant_t features = {{0}};
@@ -5154,7 +5188,9 @@ static void gdblood_export_begins(void *self, const GDExtensionConstTypePtr *arg
             gdblood_string_t category = {{0}};
             gdblood_string_t message = {{0}};
             gdblood_sys_string_new_utf8(&category, (const uint8_t *)"gdblood", 7);
-            gdblood_sys_string_new_utf8(&message, (const uint8_t *)text, size);
+            char advised[4096];
+            snprintf(advised, sizeof(advised), "%.*sRun `gdblood build`, then export again.", (int)size, text);
+            gdblood_sys_string_new_utf8(&message, (const uint8_t *)advised, strlen(advised));
             GDExtensionConstTypePtr values[3] = {&error, &category, &message};
             g_rt.object_ptrcall(add_message, object, values, NULL);
             gdblood_destroy_string_safe(&message);

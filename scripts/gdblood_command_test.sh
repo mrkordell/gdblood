@@ -179,7 +179,7 @@ printf '\n// A change.\n' >> "$source"
 gdblood/gdblood build --debug 2>&1 | tee "$work/log"
 grep -q "removed godot/bin/libspace_race.so" "$work/log" || fail "did not say that it removed the old library"
 [[ ! -e "$library" ]] || fail "an export would get an outdated library"
-grep -q "gdblood build" "$debug_library.outdated" || fail "the editor would not know why the library is missing"
+grep -qP "^res://bin/libspace_race.so\tThere is no " "$debug_library.outdated" || fail "the editor would not know why the library is missing"
 printf '%s\n' "$before_change" > "$source"
 gdblood/gdblood build
 [[ -f "$library" && ! -e "$debug_library.outdated" ]] || fail "a build did not bring the library back"

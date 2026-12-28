@@ -192,13 +192,14 @@ priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { 
 /// Removes a library of exported games that was made from other source than `source`, unless this build made it.
 /// Godot would export it without a word. Returns what it removed.
 ///
-/// A library that is missing, or a debug build that exports share with the editor, leaves the reason in a file beside the editor's library. The editor's library shows it
-/// in an export; see "An export without an up-to-date library" in gdextension_dispatch.c.
+/// A library that is missing, or a debug build that exports share with the editor, leaves a line in a file beside the
+/// editor's library: the missing library, a tab and the reason. The editor's library shows it in an export; see "An
+/// export without an up-to-date library" in gdextension_dispatch.c.
 priv fn check_exports(built: BuiltGame, source: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let made_exports = false
     for build in built.builds { if build.kind is .Release { made_exports = true } }
     let removed: Vec<str> = []
-    let missing: Vec<str> = []
+    let reasons: Vec<str> = []
     try {
         for path in built.libraries.for_exports {
             let library = std.path.join(built.root, path)
@@ -212,19 +213,18 @@ priv fn check_exports(built: BuiltGame, source: str) -> Vec<str> needs { std.sys
                 std.sys.Fs.remove(library)?
                 removed.push(path.clone())
             }
-            missing.push(path.clone())
+            let folder = if built.game.project_folder == "" { "" } else { "${built.game.project_folder}/" }
+            let named = if path.starts_with(folder) { "res://${path[folder.len()..path.len()]}" } else { "" }
+            reasons.push("$named\tThere is no $path made from the present source.\n")
         }
-        let reasons: Vec<str> = []
-        if !missing.is_empty() { reasons.push("There is no ${std.text.join(missing, " and no ")} made from the present source.") }
-        if !made_exports && built.libraries.shared is .Some(path) { reasons.push("$path is a debug build, which is slow.") }
+        if !made_exports && built.libraries.shared is .Some(path) { reasons.push("\t$path is a debug build, which is slow.\n") }
         for path in built.libraries.for_editor {
             let reason = std.path.join(built.root, "$path.outdated")
             if reasons.is_empty() {
                 if exists(reason) { std.sys.Fs.remove(reason)? }
                 continue
             }
-            let text = "${std.text.join(reasons, " ")} Run `gdblood build`, then export again."
-            std.sys.Fs.write_atomic(reason, std.bytes.of_str(text).view_of())?
+            std.sys.Fs.write_atomic(reason, std.bytes.of_str(std.text.join(reasons, "")).view_of())?
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
     removed
