@@ -258,9 +258,13 @@ export having to name each one.
 - **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
   editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
   every game would carry them.
-- **An outdated library of exported games is deleted** by a debug build, which makes none, so that nobody exports old
-  code unknowingly. Godot's error only names the missing file, so the editor's library adds an export plugin that says
-  to run `gdblood build`. The command writes that message beside the library.
+- **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --exports` in
+  Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
+  would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
+- **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
+  copies the plugin's libraries before the extension's, and stops at the first it cannot copy.
+- **`.gdblood/made/`** holds, for each library, what it was made from and its size and time. An unattended export replaces
+  neither a library that this command did not write, nor one made with another `BLOOD_CC`.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

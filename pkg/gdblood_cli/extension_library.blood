@@ -17,6 +17,8 @@ pub enum WantedBuilds {
     /// Each as it is needed: the editor's as a debug build, and those of exported games as release builds. One
     /// library for both is a release build.
     Every
+    /// The library that Godot is about to export, as a release build. One made from the present source stays.
+    Exports
 }
 
 /// Libraries to write from one build.
@@ -34,6 +36,10 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
             PlannedBuild { kind: .Debug, paths: editor }
             PlannedBuild { kind: .Release, paths: exports }
         ]
+        .Exports => {
+            if libraries.shared is .Some(path) { exports.push(path.clone()) }
+            if exports.is_empty() { [] } else { [PlannedBuild { kind: .Release, paths: exports }] }
+        }
         _ => {
             for path in exports { editor.push(path.clone()) }
             [PlannedBuild { kind: .Release, paths: editor }]
@@ -49,8 +55,6 @@ pub struct BuiltGame {
     pub builds: Vec<PlannedBuild>
     /// Whether a library differs from the one that was there.
     pub is_new: bool
-    /// Libraries of exported games that this build removed, because the source has changed since they were made.
-    pub removed: Vec<str>
 }
 
 /// The program named by an environment variable, or `fallback` from the `PATH`.
@@ -86,13 +90,14 @@ pub fn build_game(start: str, name: str, wanted: WantedBuilds) -> BuiltGame need
     let root = find_workspace(start)?
     for _try in 0..MAX_TRIES {
         let before = source_state(root)
+        if wanted is .Exports && find_ready_exports(root, GameWorkspace.open(root)?.choose_game(name, start)?, before)? is .Some(ready) { return ready }
         let tried = try compile_game(root, start, name, wanted)
         if source_state(root) != before {
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue
         }
         let built = install_library(root, tried?)?
-        built.removed = check_exports(built, before)?
+        record_libraries(built, before)?
         return built
     }
     fail Stopped { reason: "the source keeps changing" }
@@ -185,49 +190,61 @@ priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { 
                 std.sys.Fs.write_atomic(library, bytes.view_of())?
             }
         }
-        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, removed: [] }
+        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
-/// Removes a library of exported games that was made from other source than `source`, unless this build made it.
-/// Godot would export it without a word. Returns what it removed.
-///
-/// A library that is missing, or a debug build that exports share with the editor, leaves a line in a file beside the
-/// editor's library: the missing library, a tab and the reason. The editor's library shows it in an export; see "An
-/// export without an up-to-date library" in gdextension_dispatch.c.
-priv fn check_exports(built: BuiltGame, source: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
-    let made_exports = false
-    for build in built.builds { if build.kind is .Release { made_exports = true } }
-    let removed: Vec<str> = []
-    let reasons: Vec<str> = []
+/// The library's size and time. Another file put in its place has others.
+priv fn stamp_of(library: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let found = std.sys.Fs.stat(library)?
+    "${found.len} ${found.modified.ns}"
+}
+
+priv fn record_path(root: str, path: str) -> str { std.path.join(root, ".gdblood/made/${path.replace("/", "%")}") }
+
+/// Notes about each library that a later export asks for: what it was, its kind, the compiler that `BLOOD_CC` named, and
+/// the source it was made from.
+priv fn record_libraries(built: BuiltGame, source: str) needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
     try {
-        for path in built.libraries.for_exports {
-            let library = std.path.join(built.root, path)
-            let record = std.path.join(built.root, ".gdblood/release/${file_name(path)}.source")
-            if made_exports {
-                std.sys.Fs.write_atomic(record, std.bytes.of_str(source).view_of())?
-                continue
+        std.sys.Fs.make_dir_all(std.path.join(built.root, ".gdblood/made"))?
+        for build in built.builds {
+            let kind = if build.kind is .Debug { "debug" } else { "release" }
+            for path in build.paths {
+                let stamp = stamp_of(std.path.join(built.root, path))?
+                let record = "$stamp\n$kind\n${std.sys.Env.var("BLOOD_CC") ?? ""}\n$source"
+                std.sys.Fs.write_atomic(record_path(built.root, path), std.bytes.of_str(record).view_of())?
             }
-            if exists(library) {
-                if exists(record) && read_file(record)? == source { continue }
-                std.sys.Fs.remove(library)?
-                removed.push(path.clone())
-            }
-            let folder = if built.game.project_folder == "" { "" } else { "${built.game.project_folder}/" }
-            let named = if path.starts_with(folder) { "res://${path[folder.len()..path.len()]}" } else { "" }
-            reasons.push("$named\tThere is no $path made from the present source.\n")
         }
-        if !made_exports && built.libraries.shared is .Some(path) { reasons.push("\t$path is a debug build, which is slow.\n") }
-        for path in built.libraries.for_editor {
-            let reason = std.path.join(built.root, "$path.outdated")
-            if reasons.is_empty() {
-                if exists(reason) { std.sys.Fs.remove(reason)? }
-                continue
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+}
+
+/// The game, if its libraries for exports are there and made from `source`. `.None` if they have to be built.
+///
+/// An export runs unattended, so it leaves alone what only the author can judge. A library that this command did not
+/// write may be meant or may be old. One for players' machines, made with another compiler, must not become one that
+/// only fits this machine.
+priv fn find_ready_exports(root: str, game: Game, source: str) -> Option<BuiltGame> needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
+    let builds = libraries.plan(.Exports)
+    if builds.is_empty() { fail Stopped { reason: "$file names no library for exported games on this system. Add a line for `linux.release`" } }
+    let is_ready = true
+    try {
+        for path in builds[0].paths {
+            let known = record_path(root, path)
+            let record: Vec<str> = if exists(known) { std.text.splitn(read_file(known)?, "\n", 4) } else { [] }
+            let library = std.path.join(root, path)
+            if exists(library) && (record.len() < 4 || record[0] != stamp_of(library)?) {
+                fail Stopped { reason: "$path was not built here by gdblood, so it may be old. Delete it to have it built, or turn off the plugin `gdblood` in Godot's Project Settings > Plugins to export it as it is" }
             }
-            std.sys.Fs.write_atomic(reason, std.bytes.of_str(std.text.join(reasons, "")).view_of())?
+            if exists(library) && record[1] == "release" && record[3] == source { continue }
+            is_ready = false
+            if record.len() == 4 && record[2] != "" && std.sys.Env.var("BLOOD_CC") is .None {
+                fail Stopped { reason: "$path is outdated, and was built with BLOOD_CC=${record[2]}, which is not set now. Run `gdblood build` as you did then, and export again" }
+            }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    removed
+    if is_ready { .Some(BuiltGame { game: game.clone(), root: root.clone(), libraries, builds, is_new: false }) } else { .None }
 }
 
 /// Builds, and prints how long it took.
@@ -255,10 +272,7 @@ pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame n
         std.sys.Stdio.eprintln("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
     }
     if wanted is .Debug && built.libraries.shared is .Some(path) {
-        std.sys.Stdio.eprintln("gdblood: exported games load $path too. Run `gdblood build` before an export, or name another file after `linux.debug`.")
-    }
-    for path in built.removed {
-        std.sys.Stdio.eprintln("gdblood: removed $path, which was made from older source. Run `gdblood build` before an export.")
+        std.sys.Stdio.eprintln("gdblood: exported games load $path too, and an export makes it a release build. Name another file after `linux.debug`.")
     }
     for line in built.libraries.left_alone { std.sys.Stdio.eprintln("gdblood: $line") }
     built

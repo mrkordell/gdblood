@@ -121,22 +121,23 @@ if [[ -n "${GODOT:-}" ]]; then
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
       if grep -q ERROR "$new_game/log"; then exit 1; fi
-      # A mistake is reported with its line. The change is only in the editor's library, so an export has to fail.
+      # A mistake is reported with its line.
       sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/click_counter.blood
       line="$(grep -n '// mistake$' space_race/click_counter.blood | cut -d: -f1 | head -n 1)"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
       grep -qF "(space_race/click_counter.blood:$line)" "$new_game/log"
-      printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\n[preset.0.options]\n' \
-        >godot/export_presets.cfg
-      "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"
-      grep -q 'ERROR: gdblood: .*Run `gdblood build`, then export again' "$new_game/log"
-      # An author may bring a library that was built elsewhere.
-      cp godot/bin/libspace_race.debug.so godot/bin/libspace_race.so
-      "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"
-      grep -q 'DONE.*savepack' "$new_game/log"
-      if grep -q 'ERROR: gdblood' "$new_game/log"; then exit 1; fi  # Godot has its own about so short a preset.
-      rm godot/bin/libspace_race.so
+      printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="%s"\n' \
+        "$(uname -m | sed s/aarch64/arm64/)" >godot/export_presets.cfg
+      export_pack() { "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"; }
+      export_pack
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      grep -q nobody godot/bin/libspace_race.so
+      # The next export has to say why it has no library.
+      echo '}' >>space_race/click_counter.blood
+      export_pack
+      grep -q 'ERROR: gdblood: ' "$new_game/log" && grep -q 'space_race cannot be built' "$new_game/log"
+      sed -i '$d' space_race/click_counter.blood
       sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100

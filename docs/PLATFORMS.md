@@ -20,10 +20,6 @@ loaded the library there.
 line, and a debugger can stop at one. `gdblood build` makes that and the release build for exported games. The starter
 names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
 
-`run`, `watch` and `build --debug` leave no library for exported games that was made from older source: they delete it,
-and Godot's export fails until you run `gdblood build`. If both lines name one file, it is a debug build after `run`, and
-an export only shows an error about that.
-
 A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
 fast the game is. After a change both take the same work to build.
 
@@ -33,6 +29,22 @@ The first error at each place starts that program, which stops the game for a mo
 
 A script can read all this from a [`Logger`](https://docs.godotengine.org/en/stable/classes/class_logger.html):
 `_log_error` gets the file and line, and among its `script_backtraces` one whose `get_language_name()` is `Blood`.
+
+## Exporting
+
+Export from Godot's window or with `--export-release`, without building first: the plugin `gdblood` builds the library from
+the present source, and Godot waits for that. If it cannot be built, the export fails and shows why. Godot still leaves a
+program and a `.pck` behind, so look at the message or the exit code.
+
+- **A game from before this plugin** gets it from the next `gdblood build` once it has an `export_presets.cfg`. Turn it on
+  in Project Settings > Plugins; every build reminds you until you do.
+- **A library that you copied in**, such as one from a build server, stops the export, because it may be old. Delete it to
+  have it built, or turn the plugin off to export it as it is. Nothing checks its age then.
+- **A library for players' machines**, built with `BLOOD_CC` as [below](#glibc), is exported as long as the source has not
+  changed. After that the export fails until you build it that way again, or start Godot with the same variables.
+- **Another platform than this one** gets a warning, and the library that is there.
+- **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
+  library named in the message is the cause, whichever extension it belongs to.
 
 ## Linux
 

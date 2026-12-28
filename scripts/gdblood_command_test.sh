@@ -188,19 +188,38 @@ sed -i 's/Clicked once/Clicked one time/' "$rules"
 gdblood/gdblood build
 [[ "$(stat -c '%Y %i' space_race/gdblood_generated/*)" == "$lists" ]] || fail "the generated files were written again"
 
-echo "A debug build removes the library of exported games only if it was made from other source"
+echo "An export gets a library made from the present source, and keeps one that is"
+[[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "\`new\` did not copy the plugin that builds in an export"
+export_build() { "$game/gdblood/gdblood" build --exports --in "$game/godot" >"$work/log" 2>&1; }
 gdblood/gdblood build
-gdblood/gdblood build --debug
-[[ -f "$library" && ! -e "$debug_library.outdated" ]] || fail "removed a library that is up to date"
-before_change="$(cat "$source")"
-printf '\n// A change.\n' >> "$source"
+built="$(stat -c '%i' "$library")"
+before_change="$(cat "$rules")"
+(cd / && export_build) || fail "an export cannot build"
+[[ "$(stat -c '%i' "$library")" == "$built" ]] || fail "built a library again that was not outdated"
+cp "$debug_library" "$library"
+if export_build; then fail "an export took a library from elsewhere without a word"; fi
+grep -q "was not built here" "$work/log" && cmp -s "$debug_library" "$library" || fail "touched a library from elsewhere"
+rm "$library"
+export_build || fail "an export cannot build a library that is missing"
+sed -i 's/Clicked one time/Clicked for an export/' "$rules"
+debug_built="$(stat -c '%i' "$debug_library")"
+export_build || fail "an export cannot build after a change"
+grep -q "Clicked for an export" "$library" || fail "an export would get an outdated library"
+[[ "$(stat -c '%i' "$debug_library")" == "$debug_built" ]] || fail "an export replaced the editor's library"
+BLOOD_CC="$(command -v clang)" gdblood/gdblood build
+printf '\n// A change.\n' >> "$rules"
+if export_build; then fail "an export replaced a library for players with one that only fits this machine"; fi
+grep -q "built with BLOOD_CC=" "$work/log" || fail "did not say why the export cannot build"
+printf '%s\n' "$before_change" > "$rules"
+gdblood/gdblood build
+touch godot/export_presets.cfg
+sed -i.on '/^enabled=/d' godot/project.godot
+rm godot/addons/gdblood/export_plugin.gd
 gdblood/gdblood build --debug 2>&1 | tee "$work/log"
-grep -q "removed godot/bin/libspace_race.so" "$work/log" || fail "did not say that it removed the old library"
-[[ ! -e "$library" ]] || fail "an export would get an outdated library"
-grep -qP "^res://bin/libspace_race.so\tThere is no " "$debug_library.outdated" || fail "the editor would not know why the library is missing"
-printf '%s\n' "$before_change" > "$source"
-gdblood/gdblood build
-[[ -f "$library" && ! -e "$debug_library.outdated" ]] || fail "a build did not bring the library back"
+grep -q "turn on the plugin" "$work/log" || fail "did not say that the plugin is off"
+[[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
+rm godot/export_presets.cfg
+mv godot/project.godot.on godot/project.godot
 
 echo "A build writes each library it can make where Godot looks for it, and names the lines it left alone"
 extension="$(cat godot/space_race.gdextension)"

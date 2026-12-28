@@ -16,7 +16,9 @@ priv const USAGE: str = """
       generate                        only write `gdblood_generated/`, for `blood check` or an editor
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line, and a debugger can
-    stop at it. `--release` makes it as fast as in an exported game. `build --debug` builds nothing for exports.
+    stop at it. `--release` makes it as fast as in an exported game. `build --debug` builds nothing for exports, and
+    `build --exports` only what they need. The plugin in `addons/gdblood` runs that when you export from Godot.
+    `--in FOLDER` before or after any command works as if it was started in FOLDER.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     """
 
@@ -40,6 +42,7 @@ priv struct Arguments {
     /// The game, or the folder of a new one.
     name: str = ""
     gdblood: str = ""
+    folder: str = "."
     is_build_only: bool = false
     /// Unless the author said otherwise, each command decides.
     wanted: Option<WantedBuilds> = .None
@@ -59,8 +62,13 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         } else if word == "--gdblood" && i < words.len() {
             read.gdblood = words[i].clone()
             i += 1
+        } else if word == "--in" && i < words.len() {
+            read.folder = words[i].clone()
+            i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
+        } else if word == "--exports" {
+            read.wanted = .Some(.Exports)
         } else if word == "--debug" || word == "--release" {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
         } else if word.starts_with("-") && word != "--help" && word != "-h" {
@@ -77,6 +85,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if !read.passed_on.is_empty() && !takes_more { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
     let builds = read.command == "build" || read.command == "run" || read.command == "watch"
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
+    if read.wanted is .Some(.Exports) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read
 }
@@ -90,7 +99,9 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Stdio
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
-    let here = std.sys.Fs.resolve(".")?
+    let here = std.sys.Fs.resolve(arguments.folder)?
+    let builds_for_author = arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
+    if builds_for_author && !(arguments.wanted is .Some(.Exports)) { update_export_plugin(arguments.gdblood, here, arguments.name)? }
     match arguments.command {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
