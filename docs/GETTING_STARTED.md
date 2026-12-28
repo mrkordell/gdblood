@@ -418,7 +418,7 @@ pub fn Backpack._get_property_list(me: gdblood.Instance<Backpack>) -> Vec<gdbloo
 - **`_property_can_revert`** and **`_property_get_revert`** give the Inspector its button for the default value.
 - **`_to_string(me) -> str`** is what `print` and `str` show.
 - **Never set a property by its own name in its `_set`**, such as `me.object.set("slot_0", value)`. Godot asks `_set` again, and
-  this goes on until the stack is full and Godot aborts. Change a field of the struct instead.
+  so on, until the call fails with "Stack overflow" in the log. Change a field of the struct instead.
 - **In the editor they need `/// @tool`**, as all code does. Without it, saving a scene in the editor drops the values that
   only `_set` knows, as with GDScript. `notify_property_list_changed` makes the Inspector ask again.
 

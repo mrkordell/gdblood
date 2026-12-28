@@ -41,11 +41,54 @@ priv enum ObjectHolder {
     Shape(std.meta.Def, std.meta.DefShape)
     /// Not something the derived code can walk through.
     Opaque(Vec<std.meta.Ty>)
+    /// A type that might hold an object without a way to tell.
+    Unknown
+}
+
+/// What `ty` is. The fields of a generic type get types that only the builder has, for which
+/// `std.meta.ty_node` answers `Other`, so nothing here asks that.
+priv fn type_node(b: std.meta.Builder, ty: std.meta.Ty) -> std.meta.TyNode { b.types[ty.id].clone() }
+
+/// The name of `ty` with its arguments, to know it again: a type within itself is `Tree` in `Tree`, but
+/// `Option<str>` in `Option<Tree>` is another one. Equal types can have different ids.
+priv fn type_name(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> str {
+    match type_node(b, ty) {
+        .Named { def, args } => {
+            let name = std.meta.def_info(s, def).path
+            for arg in args { name.push(" ${type_name(s, b, arg)}") }
+            "($name)"
+        }
+        .Tuple { items } => {
+            let name = "(tuple"
+            for item in items { name.push(" ${type_name(s, b, item)}") }
+            "$name)"
+        }
+        .Array { len, elem } => "($len ${type_name(s, b, elem)})"
+        .Str => "str"
+        .Bool => "bool"
+        // Taking two equal ones for different is harmless; `MAX_TYPE_DEPTH` ends the search.
+        _ => "type${ty.id}"
+    }
+}
+
+// A type may hold ever larger ones, as in `struct Nest<T> { pub inner: Vec<Nest<Vec<T>>> }`.
+priv const MAX_TYPE_DEPTH: u64 = 16
+
+/// Whether `ty` is within itself, or too deep to look into. `within` has the names of the types around it.
+priv fn is_endless(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty, within: Vec<str>) -> bool {
+    within.len() >= MAX_TYPE_DEPTH || within.contains(type_name(s, b, ty))
+}
+
+/// `within` and one more type, `name`.
+priv fn inside(within: Vec<str>, name: str) -> Vec<str> {
+    let inner = within.clone()
+    inner.push(name.clone())
+    inner
 }
 
 /// Whether `ty` is the handle of an engine class, such as `gdblood.Node2D`.
-priv fn engine_class(s: std.meta.Schema, ty: std.meta.Ty) -> Option<std.meta.Def> {
-    let .Named { def, .. } = std.meta.ty_node(s, ty) else { return .None }
+priv fn engine_class(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> Option<std.meta.Def> {
+    let .Named { def, .. } = type_node(b, ty) else { return .None }
     let info = std.meta.def_info(s, def)
     let .Struct { fields, .. } = info.shape else { return .None }
     if info.path.starts_with("gdblood.") && fields.len() == 1 && fields[0].name == "id"
@@ -61,12 +104,15 @@ priv fn object_holder(
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
 ) -> ObjectHolder fails { std.meta.Refused } {
-    if engine_class(s, ty) is .Some(_) { return .Handle }
-    let (def, args) = match std.meta.ty_node(s, ty) {
+    if engine_class(s, b, ty) is .Some(_) { return .Handle }
+    let (def, args) = match type_node(b, ty) {
         .Named { def, args } => (def, args)
         .Tuple { items } => { return .Opaque(items) }
-        .Array { elem, .. } => { return .Opaque([elem]) }
-        _ => { return .Opaque([]) }
+        .Array { elem, .. } | .Slice { elem } | .Buf { elem } | .View { elem } | .Mut { elem } => { return .Opaque([elem]) }
+        .Unit | .Bool | .Scalar { .. } | .Str | .Text { .. } | .Simd { .. } => { return .Opaque([]) }
+        // A function that a field can hold captures nothing.
+        .Fn { .. } => { return .Opaque([]) }
+        _ => { return .Unknown }
     }
     let path = std.meta.def_info(s, def).path
     match path {
@@ -78,7 +124,12 @@ priv fn object_holder(
         _ => if path.starts_with("std.") && path != "std.Option" {
             .Opaque(args)
         } else {
-            .Shape(def, std.meta.instantiated_shape(mut b, s, def, args))
+            match std.meta.instantiated_shape(mut b, s, def, args) {
+                .Refined { refined } => .Opaque([refined.base])
+                .Struct { linear, fields } => .Shape(def, .Struct { linear, fields })
+                .Enum { linear, variants } => .Shape(def, .Enum { linear, variants })
+                _ => .Unknown
+            }
         }
     }
 }
@@ -88,10 +139,11 @@ priv fn holds_objects(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
-    seen: Vec<std.meta.Def>,
+    seen: Vec<str>,
 ) -> bool fails { std.meta.Refused } {
     match object_holder(s, mut b, ty)? {
-        .Handle | .Known(_) => true
+        // `list_resources` refuses an unknown type.
+        .Handle | .Known(_) | .Unknown => true
         .Vec(element) => holds_objects(s, mut b, element, seen)?
         .MapValues(_, value) => holds_objects(s, mut b, value, seen)?
         .Opaque(inside) => {
@@ -100,12 +152,12 @@ priv fn holds_objects(
             }
             false
         }
-        .Shape(def, shape) => {
-            for other in seen {
-                if other.id == def.id { return false }
-            }
-            let inner = seen.clone()
-            inner.push(def)
+        .Shape(_, shape) => {
+            let name = type_name(s, b, ty)
+            // What a type within itself holds is found one level up.
+            if seen.contains(name) { return false }
+            if seen.len() >= MAX_TYPE_DEPTH { return true }
+            let inner = inside(seen, name)
             for field in shape_fields(shape) {
                 if holds_objects(s, mut b, field.ty, inner)? { return true }
             }
@@ -129,14 +181,14 @@ priv fn shape_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
 }
 
 /// The statement that lists the resources in `value`, or `.None` if its type cannot hold any.
-/// `within` holds the types already being walked and numbers the names it binds.
+/// `within` names the types already being walked and numbers the names it binds.
 priv fn list_resources(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     field: str,
     value: std.meta.Expr,
     ty: std.meta.Ty,
-    within: Vec<std.meta.Def>,
+    within: Vec<str>,
 ) -> Option<std.meta.Expr> fails { std.meta.Refused } {
     if !holds_objects(s, mut b, ty, [])? { return .None }
     let out = std.meta.param(mut b, 1)
@@ -150,7 +202,7 @@ priv fn list_resources(
         .Known(push) => .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
         .Vec(element) => .Some(for_each(s, mut b, field, value, element, within)?)
         .MapValues(values_view, element) => {
-            let .Named { args, .. } = std.meta.ty_node(s, ty) else { return .None }
+            let .Named { args, .. } = type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
                 callee: values_view
                 type_args: args
@@ -164,12 +216,10 @@ priv fn list_resources(
             field,
             "objects in this type would not be kept alive; keep them in a field, struct, enum, Option, Vec or Map value",
         )
+        .Unknown => fail refuse(field, "gdblood cannot tell whether this type holds objects, which it would have to keep alive")
         .Shape(def, shape) => {
-            for other in within {
-                if other.id == def.id { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
-            }
-            let inner = within.clone()
-            inner.push(def)
+            if is_endless(s, b, ty, within) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
+            let inner = inside(within, type_name(s, b, ty))
             match shape {
                 .Struct { fields, .. } => {
                     let statements: Vec<std.meta.Expr> = []
@@ -210,11 +260,10 @@ priv fn for_each(
     field: str,
     items: std.meta.Expr,
     element: std.meta.Ty,
-    within: Vec<std.meta.Def>,
+    within: Vec<str>,
 ) -> std.meta.Expr fails { std.meta.Refused } {
     // One more entry, so that names bound inside differ from the ones out here.
-    let inner = within.clone()
-    inner.push(s.trait_def)
+    let inner = inside(within, "")
     let name = "item${within.len()}"
     let item = std.meta.local(mut b, name)
     let nothing = std.meta.unit(mut b)

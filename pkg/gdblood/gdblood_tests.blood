@@ -115,6 +115,64 @@ test "a derived class lists the resources in its state, but no nodes" {
     assert Class.holds_resources<TestShop>() && !Class.holds_resources<TestDoor>()
 }
 
+priv struct Pool<T> {
+    pub first: Option<T> = .None
+    pub spares: Vec<T> = []
+}
+
+priv fn Pool.new<T>() -> Pool<T> { Pool { first: .None, spares: [] } }
+
+priv struct Kit {
+    pub icon: Option<Texture2D> = .None
+}
+
+@derive(Class)
+priv struct TestStore {
+    pub node: Node
+    pub styles: Pool<StyleBox> = Pool.new()
+    pub racks: Pool<Pool<StyleBox>> = Pool.new()
+    pub kit: Option<Kit> = .None
+    pub names: Pool<str> = Pool.new()
+}
+
+@derive(Class)
+priv struct TestRegister {
+    pub node: Node
+    pub names: Pool<Pool<str>> = Pool.new()
+}
+
+test "a derived class lists the resources in generic types, also in one inside another" {
+    let resource: u64 = 1 << 63
+    let store: TestStore = Class.create<TestStore>(Object.none())
+    store.styles = Pool { first: .Some(StyleBox.from_id(resource + 1)), spares: [StyleBox.from_id(resource + 2)] }
+    store.racks.spares.push(Pool { spares: [StyleBox.from_id(resource + 3)] })
+    store.kit = .Some(Kit { icon: .Some(Texture2D.from_id(resource + 4)) })
+    let ids: Vec<u64> = []
+    Class.resources<TestStore>(store, mut ids)
+    assert ids == [resource + 1, resource + 2, resource + 3, resource + 4]
+    assert !Class.holds_resources<TestRegister>()
+}
+
+test "the next build takes the saved values of generic types" {
+    let old: TestStore = Class.create<TestStore>(Object.none())
+    old.styles.spares.push(StyleBox.from_id(8))
+    old.racks.spares.push(Pool { first: .Some(StyleBox.from_id(9)) })
+    old.kit = .Some(Kit { icon: .Some(Texture2D.from_id(10)) })
+    old.names.first = .Some("Ada")
+    let entries: Vec<DictionaryEntry> = []
+    Class.save<TestStore>(old, mut entries)
+
+    let new: TestStore = Class.create<TestStore>(Object.none())
+    let fields = SavedFields { type_name: "Store", entries }
+    let objects = SavedObjects {}
+    Class.load<TestStore>(mut new, mut fields, mut objects)
+    assert new.styles.spares.len() == 1 && new.styles.spares[0].id == 8
+    assert new.racks.spares.len() == 1 && new.racks.spares[0].first is .Some(style) && style.id == 9
+    assert new.kit is .Some(kit) && kit.icon is .Some(icon) && icon.id == 10
+    assert new.names.first == .Some("Ada")
+    assert fields.notes.is_empty()
+}
+
 priv fn set_door(mut door: TestDoor, index: u64, move value: Variant) -> bool {
     Class.set_property<TestDoor>(mut door, index, move value) { _object, _class_name, _kind => 0 }
 }

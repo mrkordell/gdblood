@@ -7,6 +7,13 @@ pub struct Outfit {
     pub finish: Finish = .Plain
 }
 
+/// A type for any kind of object.
+pub struct Pool<T> {
+    pub items: Vec<T>
+}
+
+pub fn Pool.empty<T>() -> Pool<T> { Pool { items: [] } }
+
 pub enum Finish {
     Plain
     Styled(gdblood.StyleBox)
@@ -24,6 +31,7 @@ pub struct Keeper {
     pub icons: Vec<gdblood.Texture2D> = []
     pub styles: Map<str, gdblood.StyleBox> = Map.new()
     pub outfits: Vec<Outfit> = []
+    pub pool: Pool<gdblood.StyleBox> = Pool.empty()
     pub anything: gdblood.Variant = .Nil
 }
 
@@ -146,6 +154,7 @@ pub fn Keeper.keep_everywhere(me: gdblood.Instance<Keeper>, object: gdblood.Obje
         s.spare = .Some(style)
         s.styles.insert("panel", style)
         s.outfits = [Outfit {}, Outfit { finish: .Styled(style) }]
+        s.pool.items = [style]
         s.anything = .Array([.Dictionary([gdblood.DictionaryEntry { key: .Int(1), value: .Object(style.as_object()) }])])
     }
 }
@@ -178,6 +187,7 @@ pub fn Keeper.forget_everything(me: gdblood.Instance<Keeper>) needs { gdblood.Go
         s.icons.clear()
         s.styles.clear()
         s.outfits.clear()
+        s.pool.items.clear()
         s.anything = .Nil
     }
 }

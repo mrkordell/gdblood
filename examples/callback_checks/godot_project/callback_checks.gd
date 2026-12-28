@@ -689,8 +689,8 @@ func _check_kept_resources() -> void:
 
 	var style := StyleBoxEmpty.new()
 	keeper.keep_everywhere(style)
-	# One here, and one each for the Option, the Map, the enum in a struct and the Variant.
-	_expect(style.get_reference_count() == 5, "a nested resource has %d references" % style.get_reference_count())
+	# One here, and one each for the Option, the Map, the enum in a struct, the generic struct and the Variant.
+	_expect(style.get_reference_count() == 6, "a nested resource has %d references" % style.get_reference_count())
 	_expect(is_instance_id_valid(second), "a style kept in a field of its own was freed")
 	keeper.keep_icons(3)
 	_expect(keeper.icons_width() == 192, "the kept icons are %d wide" % keeper.icons_width())

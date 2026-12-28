@@ -30,22 +30,26 @@ priv fn struct_fields(s: std.meta.Schema, what: str) -> Vec<std.meta.Field> fail
 }
 
 /// The engine class in `node: gdblood.Node2D`.
-priv fn base_class(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.Def fails { std.meta.Refused } {
+priv fn base_class(
+    s: std.meta.Schema,
+    b: std.meta.Builder,
+    fields: Vec<std.meta.Field>,
+) -> std.meta.Def fails { std.meta.Refused } {
     let expected = "the first field of a Godot class is `node: gdblood.<BaseClass>`, the engine class it extends"
     if fields.len() == 0 || fields[0].name != "node" { fail refuse("", expected) }
-    let .Some(def) = engine_class(s, fields[0].ty) else { fail refuse("node", expected) }
+    let .Some(def) = engine_class(s, b, fields[0].ty) else { fail refuse("node", expected) }
     def
 }
 
 /// Whether only gdblood's own code makes a value of this type from Godot's.
-priv fn is_converted_here(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
-    match std.meta.ty_node(s, ty) {
+priv fn is_converted_here(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    match type_node(b, ty) {
         .Bool | .Scalar { .. } | .Str => true
         .Named { def, args } => {
             let path = std.meta.def_info(s, def).path
             if !path.starts_with("gdblood.") && !path.starts_with("std.") { return false }
             for arg in args {
-                if !is_converted_here(s, arg) { return false }
+                if !is_converted_here(s, b, arg) { return false }
             }
             true
         }
@@ -55,13 +59,13 @@ priv fn is_converted_here(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
 
 priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let fields = struct_fields(s, "a Godot class")?
-    let base = base_class(s, fields)?
+    let b = std.meta.builder(s)
+    let base = base_class(s, b, fields)?
     let godot_type = std.meta.declared_use(s, "gdblood.GodotType")?
     let describe = std.meta.declared_use(s, "gdblood.describe_property")?
     let assign = std.meta.declared_use(s, "gdblood.assign_property")?
     let swap = std.meta.declared_use(s, "gdblood.swap_property")?
     let object_type = std.meta.declared_use(s, "gdblood.Object")?
-    let b = std.meta.builder(s)
 
     let describes: Vec<std.meta.Expr> = []
     let types: Vec<std.meta.Expr> = []
@@ -77,13 +81,13 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     for f in fields {
         let path = std.meta.attr_str(f.attrs, "node", "")?
         if path != "" {
-            check_scene_field(s, f, path)?
+            check_scene_field(s, b, f, path)?
             let nodes = std.meta.param(mut b, 0)
             let words: Vec<std.meta.CallArg> = [
                 std.meta.inout_arg(nodes)
                 std.meta.read_arg(std.meta.str_lit(mut b, f.name))
                 std.meta.read_arg(std.meta.str_lit(mut b, path))
-                std.meta.read_arg(std.meta.bool_lit(mut b, is_option(s, f.ty)))
+                std.meta.read_arg(std.meta.bool_lit(mut b, is_option(s, b, f.ty)))
             ]
             node_fields.push(generic_call(mut b, std.meta.declared_use(s, "gdblood.describe_scene_field")?, f.ty, words))
             let place = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
@@ -111,11 +115,11 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
             continue
         }
         if f.name == "node" { fail refuse("node", "`node` cannot be exported") }
-        check_exported_type(s, f)?
+        check_exported_type(s, b, f)?
 
         let first = std.meta.param(mut b, 0)
         let slot = std.meta.field_expr(mut b, first, f.name)
-        foreign.push(std.meta.bool_lit(mut b, !is_converted_here(s, f.ty)))
+        foreign.push(std.meta.bool_lit(mut b, !is_converted_here(s, b, f.ty)))
         let other_slot = std.meta.field_expr(mut b, std.meta.param(mut b, 1), f.name)
         swaps.push(generic_call(mut b, swap, f.ty, [std.meta.inout_arg(slot), std.meta.inout_arg(other_slot)]))
         let texts: Vec<std.meta.CallArg> = [
@@ -169,8 +173,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     }
     let state = std.meta.param(mut b, 0)
     let saved = std.meta.param(mut b, 1)
-    let saves = save_fields(s, mut b, saved, state, kept, [s.target])?
-    let loads = load_fields(s, mut b, saved, state, kept, [s.target])?
+    let own: Vec<str> = ["(${std.meta.def_info(s, s.target).path})"]
+    let saves = save_fields(s, mut b, saved, state, kept, own)?
+    let loads = load_fields(s, mut b, saved, state, kept, own)?
     let save = std.meta.block_stmts(mut b, saves)
     let load = std.meta.block_stmts(mut b, loads)
 
@@ -267,28 +272,28 @@ priv fn takes_hint(s: std.meta.Schema, ty: std.meta.Ty, word: str) -> bool {
     }
 }
 
-priv fn is_option(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
-    std.meta.ty_node(s, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "std.Option"
+priv fn is_option(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "std.Option"
 }
 
 /// Refuses a type that no node of a scene has. The `gdblood` command knows which classes are nodes.
-priv fn check_scene_field(s: std.meta.Schema, f: std.meta.Field, path: str) fails { std.meta.Refused } {
+priv fn check_scene_field(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field, path: str) fails { std.meta.Refused } {
     if f.name == "node" { fail refuse("node", "`node` is the object itself") }
     if std.meta.attr_bool(f.attrs, "export")? { fail refuse(f.name, "a field takes its node from the scene with `node`, or from the inspector with `export`, not both") }
     if path.contains(":") { fail refuse(f.name, "`$path` leads to a property, and this field holds a node") }
     let ty = f.ty
-    if std.meta.ty_node(s, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
-    if engine_class(s, ty) is .Some(_) { return }
-    if std.meta.ty_node(s, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Instance" { return }
+    if type_node(b, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
+    if engine_class(s, b, ty) is .Some(_) { return }
+    if type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Instance" { return }
     fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a `gdblood.Instance` of a class of yours, or an `Option` of one")
 }
 
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
-priv fn check_exported_type(s: std.meta.Schema, f: std.meta.Field) fails { std.meta.Refused } {
-    let .Named { def, args } = std.meta.ty_node(s, f.ty) else { return }
+priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
+    let .Named { def, args } = type_node(b, f.ty) else { return }
     if std.meta.def_info(s, def).path != "std.Option" { return }
-    if engine_class(s, args[0]) is .Some(_) { return }
-    if std.meta.ty_node(s, args[0]) is .Named { def: inner, .. } && std.meta.def_info(s, inner).path == "gdblood.Instance" { return }
+    if engine_class(s, b, args[0]) is .Some(_) { return }
+    if type_node(b, args[0]) is .Named { def: inner, .. } && std.meta.def_info(s, inner).path == "gdblood.Instance" { return }
     fail refuse(f.name, "Godot's inspector has no empty number, text or value, only an empty object. Export the value and a `bool`, or a default that stands for none")
 }
 
