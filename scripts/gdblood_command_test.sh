@@ -211,6 +211,9 @@ echo \$\$ >> "$work/started"
 exec sleep 600
 EOF
 chmod +x "$work/godot"
+python3 -m json.tool .vscode/launch.json >/dev/null
+GODOT="$work/godot" bash -c "$(python3 -c 'import json; print(json.load(open(".vscode/tasks.json"))["tasks"][0]["command"])')"
+[[ "$(readlink .gdblood/godot)" == "$(realpath "$work/godot")" ]] || fail "the debugger would not find Godot"
 touch "$work/started"
 started() { [[ "$(wc -l < "$work/started")" == "$1" ]]; }
 nth_game() { sed -n "$1p" "$work/started"; }

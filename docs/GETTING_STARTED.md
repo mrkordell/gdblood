@@ -448,6 +448,12 @@ says what happens to the object, and [Debug and release builds](PLATFORMS.md#deb
 An error in `gdblood_generated/` is about a function or field of yours. The line below it says which one. A
 second line also follows "no method `.rows`": it says which methods the field has.
 
+### Stopping at a line
+
+In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint in a `.blood` file and press F5. The
+`.vscode/` folder that `gdblood new` makes has all the settings. `godot`, or the path in `GODOT`, has to be Godot itself: gdb
+cannot start a script around it.
+
 ## Several games in one workspace
 
 Name the one you mean: `gdblood/gdblood build my_game`. Each game has its own library and its own generated files.
