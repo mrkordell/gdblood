@@ -137,6 +137,7 @@ if [[ -n "${GODOT:-}" ]]; then
       echo '}' >>space_race/click_counter.blood
       export_pack
       grep -q 'ERROR: gdblood: ' "$new_game/log" && grep -q 'space_race cannot be built' "$new_game/log"
+      [[ ! -e "$new_game/game.pck" ]]
       sed -i '$d' space_race/click_counter.blood
       sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )

@@ -261,10 +261,13 @@ export having to name each one.
 - **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --exports` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
+- **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
+  disagree. It hashes every file in the workspace's packages, gdblood's among them, and the source of the command, and
+  compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
+  answer where there is no Blood, and the command is written in Blood.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
-  copies the plugin's libraries before the extension's, and stops at the first it cannot copy.
-- **`.gdblood/made/`** holds, for each library, what it was made from and its size and time. An unattended export replaces
-  neither a library that this command did not write, nor one made with another `BLOOD_CC`.
+  copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
+  copies none and reports success, so the plugin also deletes what a failed export wrote.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

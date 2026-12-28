@@ -191,14 +191,41 @@ gdblood/gdblood build
 echo "An export gets a library made from the present source, and keeps one that is"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "\`new\` did not copy the plugin that builds in an export"
 export_build() { "$game/gdblood/gdblood" build --exports --in "$game/godot" >"$work/log" 2>&1; }
+# expect_answer CODE WORDS: what an export hears about the library.
+expect_answer() {
+  local code=0
+  "$game/gdblood/scripts/library_source.sh" check "$game" "$game/$library_name" release >"$work/log" 2>&1 || code=$?
+  [[ "$code" == "$1" && "$(<"$work/log")" == *"$2"* ]] || fail "answered $code about the library, not $1 with: $2"
+}
+library_name="${library#"$game/"}"
 gdblood/gdblood build
+expect_answer 0 ""
 built="$(stat -c '%i' "$library")"
 before_change="$(cat "$rules")"
 (cd / && export_build) || fail "an export cannot build"
 [[ "$(stat -c '%i' "$library")" == "$built" ]] || fail "built a library again that was not outdated"
+for changed in "$rules" gdblood/pkg/gdblood_sys/gdextension_dispatch.c gdblood/pkg/gdblood/class_derive.blood gdblood/pkg/gdblood_cli/class_docs.blood; do
+  cp -p "$changed" "$work/unchanged"
+  printf '\n// A change.\n' >>"$changed"
+  expect_answer 3 "made from other source"
+  cp -p "$work/unchanged" "$changed"
+done
+echo 'pub const NEW: i64 = 1' >space_race_rules/new.blood
+expect_answer 3 "made from other source"
+rm space_race_rules/new.blood
+(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.26\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
+(unset BLOOD; expect_answer 0 "")
+printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
+gdblood/gdblood build
+expect_answer 0 ""
+
+cp "$library" "$library.made-from" "$work/"
 cp "$debug_library" "$library"
-if export_build; then fail "an export took a library from elsewhere without a word"; fi
-grep -q "was not built here" "$work/log" && cmp -s "$debug_library" "$library" || fail "touched a library from elsewhere"
+expect_answer 4 "may be old"
+cp "$work/$(basename "$library")" "$library"
+expect_answer 0 ""
+rm "$library.made-from"
+expect_answer 4 "libspace_race.so.made-from"
 rm "$library"
 export_build || fail "an export cannot build a library that is missing"
 sed -i 's/Clicked one time/Clicked for an export/' "$rules"
@@ -207,11 +234,16 @@ export_build || fail "an export cannot build after a change"
 grep -q "Clicked for an export" "$library" || fail "an export would get an outdated library"
 [[ "$(stat -c '%i' "$debug_library")" == "$debug_built" ]] || fail "an export replaced the editor's library"
 BLOOD_CC="$(command -v clang)" gdblood/gdblood build
+expect_answer 0 ""
 printf '\n// A change.\n' >> "$rules"
-if export_build; then fail "an export replaced a library for players with one that only fits this machine"; fi
-grep -q "built with BLOOD_CC=" "$work/log" || fail "did not say why the export cannot build"
+expect_answer 5 "built with BLOOD_CC=clang"
 printf '%s\n' "$before_change" > "$rules"
 gdblood/gdblood build
+expect_answer 0 ""
+
+echo "Blood is found again without the PATH and the variable that named it"
+env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --exports || fail "forgot where Blood is"
+
 touch godot/export_presets.cfg
 sed -i.on '/^enabled=/d' godot/project.godot
 rm godot/addons/gdblood/export_plugin.gd
@@ -248,7 +280,7 @@ done
 grep -qF "linux.release.$other" "$work/log" && grep -qF "linux.release.$cpu.double" "$work/log" ||
   fail "did not name the libraries it left alone"
 if grep -q windows "$work/log"; then fail "warned about a library for Windows"; fi
-[[ -f "$library.xml" && "$(find godot -name '*.so*' | wc -l)" == 4 ]] || fail "wrote other files: $(find godot -name '*.so*')"
+[[ -f "$library.xml" && "$(find godot -name '*.so*' ! -name '*.made-from' | wc -l)" == 4 ]] || fail "wrote other files: $(find godot -name '*.so*')"
 sed -i "s|^linux.release.$cpu = .*|linux.release.$cpu = res://bin/a.so|" godot/space_race.gdextension
 expect_refusal "space_race.gdextension:7: "
 printf '%s\n' "$extension" > godot/space_race.gdextension

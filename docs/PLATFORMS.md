@@ -32,17 +32,21 @@ A script can read all this from a [`Logger`](https://docs.godotengine.org/en/sta
 
 ## Exporting
 
-Export from Godot's window or with `--export-release`, without building first: the plugin `gdblood` builds the library from
-the present source, and Godot waits for that. If it cannot be built, the export fails and shows why. Godot still leaves a
-program and a `.pck` behind, so look at the message or the exit code.
+Export from Godot's window or with `--export-release`, without building first: the plugin `gdblood` builds the library if
+its source, gdblood or Blood has changed, and Godot waits for that. If it cannot be built, the export fails, shows why,
+and leaves no program and no pack. `--export-pack` still ends with exit code 0 then, but there is no file.
 
 - **A game from before this plugin** gets it from the next `gdblood build` once it has an `export_presets.cfg`. Turn it on
   in Project Settings > Plugins; every build reminds you until you do.
-- **A library that you copied in**, such as one from a build server, stops the export, because it may be old. Delete it to
-  have it built, or turn the plugin off to export it as it is. Nothing checks its age then.
+- **To export without Blood installed**, copy the library and the file beside it that ends in `.made-from`, for example
+  from a build server. If your source is the one it was made from, it is exported. Line endings count, so do not let git
+  change them.
+- **A library without that file** stops the export, because it may be old. Delete it to have it built.
 - **A library for players' machines**, built with `BLOOD_CC` as [below](#glibc), is exported as long as the source has not
-  changed. After that the export fails until you build it that way again, or start Godot with the same variables.
-- **Another platform than this one** gets a warning, and the library that is there.
+  changed. After that the export fails until you build it that way again, or start Godot with the same variables. To go
+  back to a plain one, delete it and build.
+- **For another platform than this one**, the library has to be there with its `.made-from`, or the export fails.
+- **Godot started from a desktop icon** may not have Blood on its PATH. gdblood then takes the Blood it used last.
 - **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
   library named in the message is the cause, whichever extension it belongs to.
 
