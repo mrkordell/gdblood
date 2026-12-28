@@ -592,13 +592,14 @@ static GDExtensionObjectPtr mock_construct_object3(GDExtensionConstStringNamePtr
     (void)cls;
     return (GDExtensionObjectPtr)(uintptr_t)0x1000;
 }
+static int g_godot_lacks_methods = 0;
 static GDExtensionMethodBindPtr mock_get_method_bind(
     GDExtensionConstStringNamePtr cls, GDExtensionConstStringNamePtr mth, GDExtensionInt hash) {
     (void)cls; (void)mth;
     pthread_mutex_lock(&g_sn_lock);
     g_get_method_bind_calls++;
     pthread_mutex_unlock(&g_sn_lock);
-    return (GDExtensionMethodBindPtr)(uintptr_t)(0x2000 + (uintptr_t)(hash & 0xff));
+    return g_godot_lacks_methods ? NULL : (GDExtensionMethodBindPtr)(uintptr_t)(0x2000 + (uintptr_t)(hash & 0xff));
 }
 static char g_registered_class[64];
 static void mock_register_class6(
@@ -1219,6 +1220,19 @@ static void test_many_methods(void) {
     assert(g_get_method_bind_calls == calls);
 }
 
+// A method this Godot lacks is asked for once too, until Godot has registered more classes.
+static void test_missing_method(GDExtensionInitialization *init) {
+    const uint8_t *class_name = (const uint8_t *)"Later", *method_name = (const uint8_t *)"run";
+    g_godot_lacks_methods = 1;
+    int calls = g_get_method_bind_calls;
+    assert(!gdblood_sys_get_method_bind(class_name, 5, method_name, 3, 7));
+    assert(!gdblood_sys_get_method_bind(class_name, 5, method_name, 3, 7));
+    assert(g_get_method_bind_calls == calls + 1);
+    g_godot_lacks_methods = 0;
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+    assert(gdblood_sys_get_method_bind(class_name, 5, method_name, 3, 7));
+}
+
 static uint64_t g_copy_start_ns;
 
 // Copies for 2 ms, and adds up what was counted.
@@ -1655,6 +1669,7 @@ int main(void) {
 
     // 18. Methods are found once, and again after the extension starts anew.
     test_many_methods();
+    test_missing_method(&init);
     test_copies_of_many_threads();
     assert(gdblood_sys_init((void *)mock_get_proc_address, NULL, &init, 2, NULL, NULL) == 1);
     assert(gdblood_sys_method_bind_cache_size() == 0);

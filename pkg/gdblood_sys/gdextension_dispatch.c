@@ -174,7 +174,7 @@ static gdblood_runtime_t g_rt;
 typedef struct {
     uint64_t name_hash;
     int64_t hash;
-    void *method_bind;
+    void *method_bind;  // NULL if Godot has no such method.
     size_t class_len;
     size_t method_len;
     char names[];  // The class's name, then the method's.
@@ -192,6 +192,8 @@ typedef struct gdblood_methods {
 
 static _Atomic(gdblood_methods_t *) g_methods;
 static atomic_flag g_methods_lock = ATOMIC_FLAG_INIT;
+// How often the table was emptied. An answer from before that is not put into the new one.
+static _Atomic uint64_t g_methods_age;
 static _Thread_local uint64_t g_method_hits;
 
 // Thread-local, to avoid lock contention and repeated StringName allocations.
@@ -533,7 +535,7 @@ static gdblood_methods_t *gdblood_new_methods(gdblood_methods_t *old, size_t cap
 
 static void gdblood_remember_method(
     uint64_t name_hash, int64_t hash, const void *class_name, size_t class_len,
-    const void *method_name, size_t method_len, void *method_bind) {
+    const void *method_name, size_t method_len, void *method_bind, uint64_t age) {
     gdblood_method_t *method = (gdblood_method_t *)malloc(sizeof(*method) + class_len + method_len);
     if (!method) {
         return;
@@ -547,6 +549,11 @@ static void gdblood_remember_method(
     memcpy(method->names + class_len, method_name, method_len);
 
     gdblood_lock(&g_methods_lock);
+    if (age != atomic_load_explicit(&g_methods_age, memory_order_relaxed)) {
+        gdblood_unlock(&g_methods_lock);
+        free(method);
+        return;
+    }
     gdblood_methods_t *methods = atomic_load_explicit(&g_methods, memory_order_relaxed);
     if (!methods || methods->count >= methods->capacity / 2) {
         gdblood_methods_t *old = methods;
@@ -575,9 +582,10 @@ static void gdblood_remember_method(
     free(method);
 }
 
-// Godot may have other methods when it starts the extension again.
+// Godot has more classes at each level of its start, and may have other methods after a reload.
 static void gdblood_forget_methods(void) {
     gdblood_lock(&g_methods_lock);
+    atomic_fetch_add_explicit(&g_methods_age, 1, memory_order_release);
     gdblood_methods_t *old = atomic_load_explicit(&g_methods, memory_order_relaxed);
     if (old && old->count > 0) {
         atomic_store_explicit(&g_methods, gdblood_new_methods(old, old->capacity), memory_order_release);
@@ -712,6 +720,7 @@ static size_t gdblood_copy_bounded(
 static void gdblood_trampoline_init(void *userdata, GDExtensionInitializationLevel level) {
     (void)userdata;
     gdblood_set_running(1);
+    gdblood_forget_methods();
     if (g_rt.on_init) {
         g_rt.on_init((int32_t)level);
     }
@@ -1431,6 +1440,7 @@ void *gdblood_sys_get_method_bind(
         return known->method_bind;
     }
 
+    const uint64_t age = atomic_load_explicit(&g_methods_age, memory_order_acquire);
     gdblood_string_name_t cls_sn = {{0}};
     gdblood_string_name_t mth_sn = {{0}};
     g_rt.string_name_new_utf8(&cls_sn, (const char *)class_name, (GDExtensionInt)class_len);
@@ -1439,9 +1449,7 @@ void *gdblood_sys_get_method_bind(
     gdblood_destroy_string_name_safe(&cls_sn);
     gdblood_destroy_string_name_safe(&mth_sn);
 
-    if (mb) {
-        gdblood_remember_method(name_hash, hash, class_name, class_len, method_name, method_len, mb);
-    }
+    gdblood_remember_method(name_hash, hash, class_name, class_len, method_name, method_len, mb, age);
     return mb;
 }
 
@@ -1455,13 +1463,12 @@ void *gdblood_sys_get_utility_function(const uint8_t *name, size_t name_len, int
     if (known) {
         return known->method_bind;
     }
+    const uint64_t age = atomic_load_explicit(&g_methods_age, memory_order_acquire);
     gdblood_string_name_t name_sn = {{0}};
     g_rt.string_name_new_utf8(&name_sn, (const char *)name, (GDExtensionInt)name_len);
     void *function = (void *)g_rt.variant_get_ptr_utility_function(&name_sn, (GDExtensionInt)hash);
     gdblood_destroy_string_name_safe(&name_sn);
-    if (function) {
-        gdblood_remember_method(name_hash, hash, "", 0, name, name_len, function);
-    }
+    gdblood_remember_method(name_hash, hash, "", 0, name, name_len, function, age);
     return function;
 }
 
