@@ -15,8 +15,4 @@ Please check one:
 
 ## Verification
 
-- [ ] `python3 scripts/check_invariants.py` passes
-- [ ] `clang -std=c11 -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -Ipkg/gdblood_sys/godot_headers -c pkg/gdblood_sys/gdextension_dispatch.c -o /tmp/gdextension_dispatch.o` passes
-- [ ] `./gdblood generate && blood check && blood lint pkg/gdblood{,_sys,_codegen}/*.blood examples/*/*.blood && blood test` passes
-- [ ] `./gdblood build hello_gdblood` succeeds
-- [ ] Headless import & `main_verifier.gd` pass on Godot 4.7 and 4.8 (if runtime/ABI/example changed)
+- [ ] `scripts/verify.sh --changed` passes, with `GODOT` naming Godot 4.7 and 4.8
