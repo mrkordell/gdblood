@@ -124,8 +124,10 @@ pub struct StateWalk {
 /// Whether `ty` is within itself, or too deep to look into.
 pub fn StateWalk.is_endless(walk: StateWalk, s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool { is_endless(s, b, ty, walk.types) }
 
+/// Whether the code of a `StatePart` takes care of the type. Not for the outermost one, which is what this code is for:
+/// it would call itself for ever.
 pub fn StateWalk.has_part(walk: StateWalk, def: std.meta.Def, args: Vec<std.meta.Ty>) -> bool {
-    args.is_empty() && walk.parts.contains(def.id)
+    !walk.types.is_empty() && args.is_empty() && walk.parts.contains(def.id)
 }
 
 pub fn StateWalk.inside(walk: StateWalk, s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> StateWalk {
@@ -201,15 +203,11 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let option = std.meta.declared_use(s, "std.Option")?
     let answer = std.meta.push_ty(mut b, .Named { def: option, args: [whole] })
     let none = std.meta.enum_unit(mut b, option, "None")
-    // The type may contain itself, but this is its own `StatePart`, which would call itself for ever.
-    let own_code = walk.clone()
-    own_code.parts = []
-    for part in walk.parts { if part != def.id { own_code.parts.push(part) } }
-    let can_keep = can_save(s, mut b, whole, own_code)
-    let save = if can_keep { save_expr(s, mut b, state, whole, own_code)? } else { call_fn(s, mut b, "save_nothing", [], [])? }
+    let can_keep = can_save(s, mut b, whole, walk)
+    let save = if can_keep { save_expr(s, mut b, state, whole, walk)? } else { call_fn(s, mut b, "save_nothing", [], [])? }
     let load = if can_keep {
         let outer = std.meta.param(mut b, 1)
-        let value = load_expr(s, mut b, outer, state, whole, own_code)?
+        let value = load_expr(s, mut b, outer, state, whole, walk)?
         let found = std.meta.positional_variant(mut b, option, "Some", [std.meta.FieldInit { name: "value", value }])
         let failure = std.meta.push_pat(mut b, .Struct { ty: use_fn(s, "NotKept")?, fields: [] })
         std.meta.push_expr(mut b, .Try { body: found, arms: [std.meta.arm(mut b, failure, none)], pass_on: false })

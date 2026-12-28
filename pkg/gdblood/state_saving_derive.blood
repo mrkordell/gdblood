@@ -19,7 +19,7 @@ priv enum SavedForm {
     Part
     /// Any other struct or enum, field by field.
     Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
-    /// Such as a type that contains itself, or a struct whose fields only its own package may set.
+    /// Such as a generic type that contains itself, or a struct whose fields only its own package may set.
     Unknown
 }
 
@@ -78,8 +78,8 @@ priv fn saved_named_form(
         _ => {}
     }
     if info.path.starts_with("std.") && info.path != "std.Option" { return .Unknown }
-    if within.is_endless(s, b, ty) { return .Unknown }
     if within.has_part(def, args) { return .Part }
+    if within.is_endless(s, b, ty) { return .Unknown }
     let shape = std.meta.instantiated_shape(mut b, s, def, args)
     let is_own = package_of(info.path) == package_of(std.meta.def_info(s, s.target).path)
     match shape {

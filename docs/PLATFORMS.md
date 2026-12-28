@@ -132,8 +132,10 @@ What crosses to the new build, by field name:
   short arrays, structs and enums of those. Resources stay alive.
 - Exported fields, which Godot restores itself. One that nobody changed takes the new default.
 - A new field starts from its default. A field that was removed or renamed, or has another type now, is
-  dropped with a warning in the log. So is a value of a type that directly
-  contains itself, as in `children: Vec<Branch>` in a `Branch`.
+  dropped with a warning in the log.
+- A type may contain itself, as in `children: Vec<Branch>` in a `Branch`. Godot takes no value that is nested over
+  100 deep, which is 50 levels of such a tree. An error names the field that loses what is deeper. In a generic type,
+  as in `inner: Vec<Nest<T>>` in a `Nest<T>`, such a field starts from its default, with a warning.
 
 Nothing is added to scene files.
 

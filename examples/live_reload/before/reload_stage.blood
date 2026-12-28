@@ -15,10 +15,19 @@ pub struct Player {
     pub number: i64
 }
 
-/// Contains itself, which cannot be saved.
+/// Contains itself.
 pub struct Branch {
+    pub name: str = ""
     pub children: Vec<Branch> = []
 }
+
+/// Contains itself and is generic, which cannot be saved.
+pub struct Nest<T> {
+    pub value: Option<T> = .None
+    pub inner: Vec<Nest<T>> = []
+}
+
+pub fn empty_nest() -> Nest<i64> { Nest {} }
 
 pub fn no_pair() -> (i64, str) { (0, "") }
 
@@ -54,6 +63,7 @@ pub struct ReloadStage.State {
     pub players: Map<i64, Player> = Map.new()
     pub tags: Set<str> = Set.new()
     pub tree: Branch = Branch {}
+    pub nest: Nest<i64> = empty_nest()
     pub style: gdblood.StyleBox = gdblood.StyleBox.none()
     pub spare: Option<gdblood.StyleBox> = .None
     pub child: gdblood.Node = gdblood.Node.none()
@@ -194,7 +204,7 @@ pub fn ReloadStage.fill(me: ReloadStage) needs { gdblood.Godot } {
         s.modes = [.Idle, .Scored(3, "goal")]
         s.players.insert(10, Player { name: "Kim", number: 10 })
         s.tags.insert("home")
-        s.tree = Branch { children: [Branch {}] }
+        s.tree = Branch { name: "root", children: [Branch { name: "left", children: [Branch { name: "leaf" }] }, Branch { name: "right" }] }
         s.style = style.as_style_box()
         s.spare = .Some(spare.as_style_box())
         s.child = button.as_node()
@@ -273,6 +283,7 @@ pub fn ReloadStage.describe(me: ReloadStage) -> Vec<str> needs { gdblood.Godot }
         (scout, s.other_mode is .Idle, s.retyped, s.removed.clone())
     }
     lines.push("changed '$scout' $other $retyped '$removed'")
+    lines.push("tree ${me.read() { s => branch_text(s.tree) }}")
     lines.push("styles ${corner_detail(style)} ${corner_detail(spare ?? gdblood.StyleBox.none())}")
     lines.push("child ${child.get_name()}")
     lines.push("scene ${me.kept().get_name()}")
@@ -285,6 +296,11 @@ pub fn ReloadStage.describe(me: ReloadStage) -> Vec<str> needs { gdblood.Godot }
 
 priv fn pick_text(picks: Vec<Pick>, index: u64) -> str {
     if picks.get_view(index) is .Some(pick) { "${pick.name} ${pick.weight}" } else { "none" }
+}
+
+priv fn branch_text(branch: Branch) -> str {
+    let inner = std.text.join([branch_text(child) for child in branch.children], " ")
+    "${branch.name}($inner)"
 }
 
 priv fn mode_text(mode: Mode) -> str {

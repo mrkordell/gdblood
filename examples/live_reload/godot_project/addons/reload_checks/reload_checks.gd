@@ -183,7 +183,7 @@ func _run_rounds(rounds: int) -> void:
 		"Reload: `Pick` has no field `scout` any more, and its value is dropped (2 times)",
 		"Reload: `ReloadStage` has no field `removed` any more",
 		"Reload: `ReloadStage` has no field `title` any more",
-		"Reload: `Branch.children` starts from its default: a value of its type cannot be saved",
+		"Reload: `Nest.inner` starts from its default: a value of its type cannot be saved",
 	], "first reload")
 	_check_state("new unknown", "true default")
 	_check_members("after", "before", "new_answer", "ReloadNewPanel", "ReloadOldPanel")
@@ -288,6 +288,7 @@ func _check_state(changed: String, rest: String) -> void:
 		"player Kim true",
 		"pair 4 four grid 123 at 3.0 4.0 small 200",
 		"changed %s %s" % ["'%s'" % changed if _build == "before" else changed, rest],
+		"tree root(left(leaf()) right())",
 		"styles 7 9",
 		"child Press",
 		"scene Kept" if _build == "before" else "scene Kept Added",
@@ -403,7 +404,7 @@ func _check_missing_classes(old_panel: Node) -> void:
 	const IS_OPEN := "but an object of it is open"
 	const MAY_BE_HELD := "and Undo may still hold an object of it"
 	const GOES_ON := "The new build does not start, so the old one keeps running"
-	const DROPPED := "Reload: `Branch.children` starts from its default"
+	const DROPPED := "Reload: `Nest.inner` starts from its default"
 	_replace_library("lacking")
 	GDExtensionManager.reload_extension(EXTENSION)
 	_expect_messages([
