@@ -60,6 +60,36 @@ if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported gam
 good="$(cat "$source")"
 good_rules="$(cat "$rules")"
 
+echo "The library that players get knows the author's lines and its source, and no folder of this computer"
+table() { tail -c "$(tail -c 11 "$1" | sed 's/^0*//')" "$1"; }
+table "$library" >"$work/table"
+grep -q '^declared Main.clicked ' "$work/table" || fail "the library does not know where a method is"
+grep -q '^place Main.clicked ' "$work/table" || fail "the library has no line for a call"
+grep -qx 'file space_race_rules/clicks.blood' "$work/table" || fail "the library names other files: $(cat "$work/table")"
+if grep -qaF "$work" "$library"; then fail "players could see the folder $work"; fi
+build="$(sed -n 's/^build \(.*\) space_race$/\1/p' "$work/table")"
+printf 'gdblood: space_race is build %s\n' "$build" >"$work/godot.log"
+gdblood/gdblood source "$work/godot.log" | grep -q "the source that is here now" || fail "did not know its own source"
+git init -q
+git add .
+git -c user.name=test -c user.email=test@example.com commit -qm "The game that was released"
+printf '\npub fn later() {}\n' >>"$source"
+gdblood/gdblood source "$work/godot.log" | grep -q "The game that was released" || fail "did not find the commit of a build"
+if gdblood/gdblood source 0123456789abcdef; then fail "found a build that nobody made"; fi
+rm -rf .git
+printf '%s\n' "$good" > "$source"
+
+echo "Without the programs for the lines there is still a library, and it knows its source"
+mkdir "$work/bin"
+ln -s /usr/bin/* "$work/bin/"
+rm "$work/bin/objdump"
+rm "$library"
+PATH="$work/bin" BLOOD="$(command -v "${BLOOD:-blood}")" gdblood/gdblood build 2>&1 | tee "$work/log"
+grep -q "will not name your lines" "$work/log" || fail "did not say that lines will be missing"
+table "$library" | grep -qx "build $build space_race" || fail "a library without lines does not know its source"
+rm -r "$work/bin" "$library"
+gdblood/gdblood build
+
 echo "\`test\` finds a mistake in a function that nothing uses, and a file with a class needs a namespace"
 printf '\npub fn unused() -> i64 { "text" }\n' >> "$source"
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a mistake"; fi
@@ -281,7 +311,9 @@ if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a
 grep -q "tank_race/main.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not shown for its game"
 if gdblood/gdblood generate 2>"$work/log"; then fail "generated in spite of a mistake"; fi
 grep -q "tank_race/main.blood:.*cannot be .priv." "$work/log" || fail "\`generate\` does not show every mistake"
-[[ "$(written space; written tank)" == "$both" ]] || fail "a mistake in one game changed files"
+# The library that was built again names the source of the whole workspace, which has the mistake in it.
+others() { grep -vF "$library "; }
+[[ "$({ written space; written tank; } | others)" == "$(others <<<"$both")" ]] || fail "a mistake in one game changed files"
 cp space_race/main.blood tank_race/
 sed -i 's/space_race/tank_race/g' tank_race/main.blood
 gdblood/gdblood generate

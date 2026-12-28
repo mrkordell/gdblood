@@ -4597,7 +4597,7 @@ static int gdblood_place_in(const char *message, char *file, size_t size) {
 }
 
 // Prints `message` against "Class.member" and the author's line: from the message, from `stack`, or
-// where the member is declared. Only a debug build has the last two. Without a stack it takes the caller's.
+// where the member is declared. Without a stack it takes the caller's.
 static void gdblood_print_with_place(
     GDExtensionInterfacePrintError print, const char *message, const char *function, const gdblood_stack_t *stack) {
     gdblood_stack_t taken = {.count = 0};
@@ -6245,8 +6245,8 @@ static void gdblood_stop_jobs(void) {
 // ---------------------------------------------------------------------------
 // The author's lines in every error of Godot's
 //
-// Godot prints a backtrace of each script language below an error, and hands it to loggers. So a debug
-// build adds a language named Blood to a running game. It can do nothing but answer where Blood code is.
+// Godot prints a backtrace of each script language below an error, and hands it to loggers. So a running
+// game gets a language named Blood. It can do nothing but answer where Blood code is.
 // The editor would offer such a language for new scripts, and does not get it.
 // ---------------------------------------------------------------------------
 
@@ -6400,7 +6400,7 @@ static void gdblood_tell_engine(const char *method, void *argument) {
 
 static void gdblood_add_language(void) {
     // Another game's extension in the same project may have added it.
-    if (g_language || gdblood_is_editor()) {
+    if (g_language || !gdblood_has_author_lines() || gdblood_is_editor()) {
         return;
     }
     int number = 0;
@@ -6723,6 +6723,18 @@ static void gdblood_return_cell(gdblood_block_t *block, uint64_t cell) {
     }
 }
 
+// Players send logs, and this names the source that the lines in them belong to. `gdblood source` finds it.
+static void gdblood_print_build(void) {
+    const char *build = gdblood_author_build();
+    if (!build || gdblood_is_editor()) {
+        return;
+    }
+    const int hash_length = (int)strcspn(build, " ");
+    char text[256];
+    snprintf(text, sizeof(text), "gdblood:%s is build %.*s", build + hash_length, hash_length, build);
+    gdblood_sys_print((const uint8_t *)text, strlen(text));
+}
+
 // Gives back what this build needs no more, once another one has its objects.
 static void gdblood_free_unused_blocks(void) {
     for (uint32_t i = 0; i < GDBLOOD_MAX_BLOCKS; ++i) {
@@ -6842,6 +6854,7 @@ static void gdblood_blood_init_level(int32_t level) {
         g_is_main_thread = 1;
         gdblood_resources_add_loader();
         gdblood_allow_inspection();
+        gdblood_print_build();
         gdblood_add_language();
         // A property may hold a class that comes later in the list.
         gdblood_name_classes();

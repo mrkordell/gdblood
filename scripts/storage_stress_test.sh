@@ -21,7 +21,8 @@ for kind in tsan asan; do
   # The exe does not export its own copy of the C layer, so the library uses the one inside it.
   clang -std=c11 -Wall -Wextra -Werror -g -O1 "-fsanitize=$flag" -shared-libsan -DGDBLOOD_MOCK_TEST \
     -Ipkg/gdblood_sys -Ithird_party/godot/4.8-stable \
-    pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/storage_stress_test.c \
+    pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c \
+    pkg/gdblood_sys/tests/storage_stress_test.c \
     -lm -pthread -ldl -o "$work/stress_$kind"
   run() {
     # What a trap was working on leaks, so leaks say nothing here.
@@ -42,7 +43,8 @@ done
 (cd examples && ../gdblood build callback_checks 2>/dev/null)
 clang -std=c11 -Wall -Wextra -Werror -O1 -DGDBLOOD_MOCK_TEST \
   -Ipkg/gdblood_sys -Ithird_party/godot/4.8-stable \
-  pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/tests/storage_stress_test.c \
+  pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c \
+  pkg/gdblood_sys/tests/storage_stress_test.c \
   -lm -pthread -ldl -o "$work/stress"
 library=examples/callback_checks/godot_project/bin/libcallback_checks.so
 for objects_and_rounds in "6400 200" "30000 40" "100000 10"; do

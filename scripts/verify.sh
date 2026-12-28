@@ -221,8 +221,7 @@ if [[ -n "${GODOT:-}" ]]; then
     GODOT="$(realpath "$(command -v "$godot")")" python3 scripts/play_server_test.py "$mistakes/ball"
   done
   GODOT="$(realpath "$(command -v "${godot_binaries[0]}")")" python3 scripts/check_docs_test.py "$new_game/space-race"
-  # Most of the above ran release builds. Errors name the author's lines only in a debug build, by means that a new
-  # Blood can break.
+  # Most of the above ran release builds. A debug build finds the author's lines by other means.
   (cd examples && ../gdblood build callback_checks --debug)
   mkdir "$work/stuck"
   printf '#!/bin/sh\nsleep 1000\n' >"$work/stuck/addr2line"

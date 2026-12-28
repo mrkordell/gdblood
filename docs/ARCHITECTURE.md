@@ -284,7 +284,7 @@ one trait.
 - **Two games in one Godot project cannot have libraries with one file name.** Godot puts all libraries of an export
   into one folder, and the later would replace the earlier without a word. `gdblood build` and the plugin both refuse.
 - **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
-  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, but nothing that a build writes, and
+  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
   compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
   answer where there is no Blood, and the command is written in Blood.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
@@ -342,21 +342,30 @@ one trait.
 ### The author's lines in errors
 
 Blood names the line of a trap, and cannot ask for the line of a caller, so an error found in gdblood or in Godot
-would name no line of the author's. The stack has it. All of this is in debug builds only; C sees one by
-`__OPTIMIZE__`, since Blood passes on no other sign of it.
+would name no line of the author's. The stack has it.
 
-- `author_lines_linux.c` takes stacks and turns them into lines with `addr2line`, once for each address. It is the one
-  place for that, whoever has a stack to explain.
+- `author_lines_linux.c` takes stacks and turns them into lines. It is the one place for that, whoever has a stack to
+  explain. A debug build asks `addr2line`, once for each address. C sees a release build by `__OPTIMIZE__`, since Blood
+  passes on no other sign of it.
+- **A release build has a table** of the author's lines at every call, because a player has no `addr2line`, and symbols are five
+  times as large as the library. `scripts/author_lines_table.sh` makes it from a build with symbols, which it then takes away.
+  It is behind the end of the file, where the system's loader does not look, so it needs no program to put it there and
+  the hash of the source is there even without binutils.
+- **The function of a line** comes from the command, which knows where each starts. Blood puts small functions into others before the
+  compiler sees them, so the symbols often name the one around it.
+- **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
+  come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
+  library is a new one after every change of the source, even of a comment.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
 - **Whose code it is** says the symbol, which starts with the package. A path or a class name alone would mistake
   one thing for another, and a wrong line is worse than none.
-- **A program that does not answer** within 3 s is stopped, and none is started again until the game ends.
+- **An `addr2line` that does not answer** within 3 s is stopped, and none is started again until the game ends.
 - **Godot prints and hands out** a backtrace for each script language, so a running game gets one named Blood that
   answers where Blood code is and does nothing else.
 - The library is held open from the start. After a rebuild, another file with other lines is at its path.
-- Another Blood may unwind in another way. Then errors are as in a release build, and `author_lines_test.gd` fails.
+- Another Blood may unwind in another way. Then errors name only the class and method, and `author_lines_test.gd` fails.
 
 ### Looking at a running game
 

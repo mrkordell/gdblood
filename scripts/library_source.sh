@@ -6,6 +6,8 @@
 #   library_source.sh note LIBRARY KIND HASH LIBRARY_HASH write beside the library what it was made from. The last is
 #                                                         of what was written, since another build may have replaced it
 #   library_source.sh check WORKSPACE LIBRARY KIND [HASH] 0 if it is up to date, else the reason and one of the codes below
+#   library_source.sh find WORKSPACE BUILD                say where the source of a build is, by the start of its hash or by
+#                                                         a log that names it. 1 if it is nowhere
 #
 # KIND is `debug` or `release`. BLOOD and BLOOD_CC mean what they mean to a build.
 set -euo pipefail
@@ -17,19 +19,20 @@ OTHER_COMPILER=5
 BLOOD_VERSION="blood 0.0.25"
 export LC_ALL=C
 
+# The folders of the workspace whose file `workspace.blood` is on the standard input.
+list_members() { sed 's|//.*||' | grep -o '"[^"]*"' | tr -d '"' | sed 's|/\*\**$||' | grep -v '^\.gdblood/' || true; }
+
 # Every file in the packages of the workspace, and all of gdblood's own. Not what a build writes, among it the packages in
 # `.gdblood`, nor a Godot project in a package.
 hash_source() {
   local root="$1" member
   local -a folders=()
   while IFS= read -r member; do
-    member="${member%/\*}"
-    member="${member%/\*\*}"
-    if [[ "$member" != .gdblood/* && -d "$root/$member" ]]; then folders+=("$member"); fi
-  done < <(sed 's|//.*||' "$root/workspace.blood" | grep -o '"[^"]*"' | tr -d '"')
+    if [[ -d "$root/$member" ]]; then folders+=("$member"); fi
+  done < <(list_members <"$root/workspace.blood")
   {
     (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
-    (cd "$here" && hash_files pkg)
+    (cd "$here" && hash_files pkg scripts/author_lines_table.sh)
   } | sha256sum | cut -d ' ' -f 1
 }
 
@@ -73,6 +76,82 @@ check() {
   return "$OUTDATED"
 }
 
+# How many commits a search looks at, the newest first, on this branch and then on others. Each takes a moment.
+MOST_COMMITS=200
+
+# Prints the newest commit whose source has a hash that starts with BUILD. Fails if there is none.
+find_commit() {
+  local root="$1" build="$2" inside="" work member commit script
+  local -a paths counted=(.)
+  if [[ "$here/" == "$root"/* ]]; then inside="${here#"$root"}"; fi
+  inside="${inside#/}"
+  work="$(mktemp -d)"
+  # shellcheck disable=SC2064 # The folder is known now.
+  trap "rm -rf '$work'" EXIT
+  cd "$root"
+  # Most commits of a game change only its Godot project, which is no source of a library.
+  while IFS= read -r member; do counted+=(":(exclude)$(dirname "$member")"); done < <(git ls-files '*/project.godot' 2>/dev/null)
+  while IFS= read -r commit; do
+    paths=()
+    while IFS= read -r member; do
+      if git cat-file -e "$commit:./$member" 2>/dev/null; then paths+=("$member"); fi
+    done < <(
+      echo workspace.blood
+      if [[ "$here/" == "$root"/* ]]; then printf '%s\n' "${inside:+$inside/}pkg" "${inside:+$inside/}scripts"; fi
+      git show "$commit:./workspace.blood" 2>/dev/null | list_members
+    )
+    if [[ ${#paths[@]} == 0 || "${paths[0]}" != workspace.blood ]]; then continue; fi
+    rm -rf "$work/source"
+    mkdir "$work/source"
+    git archive "$commit" -- "${paths[@]}" | tar -x -C "$work/source"
+    # A commit names that of a submodule.
+    if [[ -n "$inside" && "$(git ls-tree "$commit" "./$inside")" =~ ^160000\ commit\ ([0-9a-f]+) ]]; then
+      mkdir -p "$work/source/$inside"
+      git -C "$here" archive "${BASH_REMATCH[1]}" -- pkg scripts 2>/dev/null | tar -x -C "$work/source/$inside" || continue
+    fi
+    # A commit has the gdblood of its time, which may have counted other files.
+    script="$work/source/${inside:+$inside/}scripts/library_source.sh"
+    if [[ ! -x "$script" ]]; then script="$here/scripts/library_source.sh"; fi
+    if [[ "$("$script" hash "$work/source" 2>/dev/null)" == "$build"* ]]; then
+      echo "$commit"
+      return
+    fi
+  done < <(
+    git log --format=%H -n "$MOST_COMMITS" HEAD -- "${counted[@]}" 2>/dev/null
+    git log --format=%H -n "$MOST_COMMITS" --all --not HEAD -- "${counted[@]}" 2>/dev/null
+  )
+  return 1
+}
+
+find_build() {
+  local root build="$2" commit
+  root="$(cd "$1" && pwd -P)"
+  if [[ -f "$build" ]]; then
+    build="$(grep -o 'gdblood: .* is build [0-9a-f]*' "$build" | sed 's/.* //' | sort -u || true)"
+    if [[ -z "$build" ]]; then
+      echo "$2 names no build. A release build made with this gdblood prints a line about it when the game starts."
+      return 1
+    fi
+    if [[ "$build" == *$'\n'* ]]; then
+      echo "$2 names several builds. Give one of them: ${build//$'\n'/ }"
+      return 1
+    fi
+  fi
+  if [[ ! "$build" =~ ^[0-9a-f]{7,64}$ ]]; then
+    echo "$build is no log, and no build, which has at least 7 of the digits 0 to 9 and a to f."
+    return 1
+  fi
+  if [[ "$(hash_source "$root")" == "$build"* ]]; then
+    echo "Build $build was made from the source that is here now."
+  elif commit="$(find_commit "$root" "$build")"; then
+    echo "Build $build was made from other source than what is here now, that of commit $(git -C "$root" log -1 --format='%h (%cs, %s)' "$commit")."
+    echo "To read it beside yours: git worktree add ../build-${build:0:7} ${commit:0:12}"
+  else
+    echo "Build $build was made from other source than what is here now. None of the newest commits in git has it, so its changes were not committed, or it was built from another copy."
+    return 1
+  fi
+}
+
 case "${1:-}" in
   hash) hash_source "$2" ;;
   note)
@@ -82,5 +161,6 @@ case "${1:-}" in
     mv "$2.made-from.$$" "$2.made-from"
     ;;
   check) check "${@:2}" ;;
-  *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  find) find_build "${@:2}" ;;
+  *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
 esac

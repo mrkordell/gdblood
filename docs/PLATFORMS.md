@@ -23,9 +23,15 @@ names a file for each in its `.gdextension` file, after `linux.debug` and `linux
 A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
 fast the game is. After a change both take the same work to build.
 
-A release build knows the line only of a trap in your own code, such as a failed `assert`. Other errors name the class and
-method. Lines need Linux with glibc, and `addr2line` (binutils) or `llvm-symbolizer` on the machine where the game runs.
-The first error at each place starts that program, which stops the game for a moment.
+Lines need Linux with glibc. A debug build looks them up with `addr2line` (binutils) or `llvm-symbolizer`; the first error
+at each place starts that program, which stops the game for a moment.
+
+A release build names your lines too, on any player's machine: `gdblood build` puts a table of them into the library,
+for which it needs `objdump`, `addr2line` and `strip` (binutils). Without them it says so, and errors name only the class and
+method. The table is about 3 KB for a small game, and what comes with it makes the library 65 KB larger. It has the paths
+from your workspace's folder and the names of your functions, and nothing about your computer. Where the compiler has made
+one of several equal calls in a function, the error gives the line where the function starts, and the backtrace says
+"somewhere after". A caller may be missing where one function has become part of another.
 
 A script can read all this from a [`Logger`](https://docs.godotengine.org/en/stable/classes/class_logger.html):
 `_log_error` gets the file and line, and among its `script_backtraces` one whose `get_language_name()` is `Blood`.

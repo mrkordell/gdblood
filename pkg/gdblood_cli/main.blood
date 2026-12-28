@@ -14,6 +14,8 @@ priv const USAGE: str = """
                                       and run its tests
       play  start | COMMAND ..        use the game with nobody at the screen: "press Start", "get Player"
       docs  NAME                      signature, description and an example: Button.pressed, _process, await
+      source LOG                      say which source the game that wrote LOG was built from: what is there now,
+                                      or which commit. Takes the build that the log names, too
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
@@ -156,6 +158,14 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             for text in said { std.sys.Stdio.eprintln(text) }
             let _ = written?
             0
+        }
+        "source" => {
+            if arguments.name == "" { fail Stopped { reason: "name a player's log, or the build in it: `gdblood source godot.log`" } }
+            let build = std.path.join(here, arguments.name)
+            let answer = ask_library_source(["find", find_workspace(here)?, if exists(build) { build } else { arguments.name.clone() }])?
+            if answer.stderr != "" { std.sys.Stdio.eprintln(answer.stderr.trim()) }
+            std.sys.Stdio.write_out(answer.stdout)?
+            if answer.status is .Code { code } { code } else { 1 }
         }
         "test" => test_game(arguments, here)?
         "" | "help" | "--help" | "-h" => {

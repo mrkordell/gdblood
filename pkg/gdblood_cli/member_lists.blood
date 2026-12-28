@@ -93,6 +93,8 @@ pub struct GeneratedPlan {
     pub offers: Vec<ClassOffer> = []
     /// The pages of the editor's help, for each game in turn.
     pub class_docs: Vec<str> = []
+    /// Where every function and class is, for each game in turn, as `author_lines_table.sh` reads it.
+    pub places: Vec<str> = []
     /// Every Blood class in the workspace.
     pub class_count: u64 = 0
     pub problems: Vec<Problem> = []
@@ -246,6 +248,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     for game in games {
         source.write_entry(classes, jobs, game, mut plan)
         plan.class_docs.push(source.class_docs(classes, game))
+        plan.places.push(source.list_places(classes, game))
     }
     source.check_namespaces(mut plan)
     for problem in find_calls_in_edit(source.files, source.declared, source.bindings) {
@@ -255,6 +258,42 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     plan.problems.sort_by() { a, b => compare_places(a, b) }
     plan.enums = move source.bindings.enums
     plan
+}
+
+/// `function Player.hurt my_game/player.blood:12` for every function of `game`, and the same with `declared` for its classes
+/// and their methods. Types and constants are among the functions, because their values are code too.
+priv fn Source.list_places(source: Source, classes: Vec<ClassLines>, game: GamePackages) -> str {
+    let out = ""
+    let of_class: Set<str> = Set.new()
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        if !game.packages.contains(source.files[class.file].package) { continue }
+        of_class.insert(full_name(class.namespace_name, class.name))
+        out.push("declared ${class.name} ${source.files[class.file].path}:${class.line}\n")
+    }
+    for function in source.declared.functions {
+        let file = source.files[function.file]
+        if !game.packages.contains(file.package) || file.is_test() { continue }
+        let place = "${if function.owner == "" { "" } else { "${function.owner}." }}${function.name} ${file.path}:${function.line}\n"
+        out.push("function $place")
+        if of_class.contains(full_name(function.namespace_name, function.owner)) { out.push("declared $place") }
+    }
+    for declared in source.declared.types {
+        let file = source.files[declared.file]
+        if game.packages.contains(file.package) { out.push("function ${declared.name} ${file.path}:${declared.line}\n") }
+    }
+    for constant in source.declared.constants {
+        let file = source.files[constant.file]
+        if game.packages.contains(file.package) { out.push("function ${constant.name} ${file.path}:${constant.line}\n") }
+    }
+    for written in source.declared.traits {
+        let file = source.files[written.file]
+        if !game.packages.contains(file.package) { continue }
+        for method in written.functions {
+            out.push("function ${if written.target == "" { written.name } else { written.target }}.${method.0} ${file.path}:${method.1}\n")
+        }
+    }
+    out
 }
 
 /// Reports a file that declares something for Godot before any `namespace`. Blood allows that, but the generated

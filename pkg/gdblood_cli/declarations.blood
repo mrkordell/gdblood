@@ -135,6 +135,8 @@ pub struct TraitDeclaration {
     pub target: str = ""
     /// The methods written there. Of a trait itself, those with a body, which an `impl` may leave out.
     pub methods: Vec<str> = []
+    /// The name and the line of every method there.
+    pub functions: Vec<(str, u64)> = []
 }
 
 pub struct Declarations {
@@ -717,11 +719,13 @@ priv fn Declarations.read_trait(
     let end = d.read_body(file, index, namespace_name, opening)
     for i in first_marker..d.stray_markers.len() { d.stray_markers[i].is_in_trait = true }
     let methods: Vec<str> = []
+    let functions: Vec<(str, u64)> = []
     let open = ""
     let at = opening + 1
     while at < end {
         if file.token_is(at, "fn") && file.kind_at(at + 1) is .Some(.Name) {
             open = file.token_text(at + 1)
+            functions.push((open.clone(), file.tokens[at].line))
             if target != "" { methods.push(open.clone()) }
             at += 2
         } else if file.token_is(at, "{") {
@@ -741,6 +745,7 @@ priv fn Declarations.read_trait(
         name: name.clone()
         target: target.clone()
         methods
+        functions
     })
     end
 }

@@ -31,6 +31,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
+| `gdblood/gdblood source godot.log` | Say which source [a player's log](#a-log-from-a-player) belongs to |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
@@ -949,6 +950,18 @@ says what happens to the object, and [Debug and release builds](PLATFORMS.md#deb
 
 An error in `gdblood_generated/` is about a function or field of yours. The line below it says which one. A
 second line also follows "no method `.rows`": it says which methods the field has.
+
+### A log from a player
+
+A release export keeps its last logs in `user://logs/`, on Linux `~/.local/share/godot/app_userdata/<name>/logs/`. Errors in
+them name your lines, as above, and near the top is the build:
+
+```text
+gdblood: my_game is build 58fc1e8f3aaec703
+```
+
+The lines are those of the source it was built from, which may not be what you have now. `gdblood/gdblood source godot.log` says
+whether it is, or which commit had it. So commit before you export: only git can bring back the source of an old build.
 
 ### Stopping at a line
 
