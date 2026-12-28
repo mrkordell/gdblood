@@ -6,7 +6,7 @@
 #
 # Blood does not take over 256 classes, or over 256 methods of one, in one function. The state in these games is more
 # than it takes when a struct is written out for each way that leads to it. And memory is what a large game runs out of
-# first, so the build has limits (see `measure_build.py`). Those for functions and code are just above what it takes
+# first, so the build has limits (see `measure_build.py`). Those for functions and code are 5 % above what it takes
 # now: they do not depend on the machine, so raise one only for something that is worth it in every class. The one for
 # memory is well above. Lower them all whenever that gets better.
 #
@@ -21,8 +21,8 @@ game="$(cd "$2" && pwd)/big-game"
 case "$1" in
   build)
     case "${3:-small}" in
-      small) limits=(--memory 3500 --functions 38000 --code 16900) size=(--units 40 --screens 20 --marks 200 --acts 1) ;;
-      large) limits=(--memory 4600 --functions 48500 --code 21600) size=(--units 240 --screens 20 --acts 1) ;;
+      small) limits=(--memory 3050 --functions 33200 --code 15150) size=(--units 40 --screens 20 --marks 200 --acts 1) ;;
+      large) limits=(--memory 4600 --functions 48100 --code 21500) size=(--units 240 --screens 20 --acts 1) ;;
       *) echo "big_game_test.sh: \`$3\` is neither small nor large" >&2 && exit 1 ;;
     esac
     "$ROOT/gdblood" new "$game" 2>/dev/null
