@@ -286,7 +286,8 @@ static void gdblood_read_table_line(char *line) {
         gdblood_author_line_t *place = &g_table.places[g_table.place_count];
         place->function = word;
         if (line[0] == 'n') {
-            static const char near[] = ", somewhere after";
+            place->is_unknown = 1;
+            static const char near[] = ", line unknown";
             const size_t size = strlen(word) + sizeof(near);
             char *function = (char *)malloc(size);
             if (function) {
@@ -627,7 +628,7 @@ static gdblood_read_result_t gdblood_read_lines(const char *const *words, const 
             *colon = '\0';
             const char *path = gdblood_is_own_function(symbol) ? NULL : gdblood_author_path(place);
             if (path) {
-                known->at = (gdblood_author_line_t){strdup(path), gdblood_author_function(symbol), line};
+                known->at = (gdblood_author_line_t){strdup(path), gdblood_author_function(symbol), line, 0};
             }
         }
     }

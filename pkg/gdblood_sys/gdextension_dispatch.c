@@ -4610,13 +4610,16 @@ static void gdblood_print_with_place(
     int line = gdblood_place_in(message, file, sizeof(file));
     gdblood_author_line_t first;
     if (gdblood_author_lines(stack, &first, 1) > 0) {
-        if (line > 0 && (line != first.line || strcmp(file, first.file) != 0)) {
+        if (line > 0 && first.is_unknown) {
+            // The message knows better.
+        } else if (line > 0 && (line != first.line || strcmp(file, first.file) != 0)) {
             // The stack is not the one of this trap, so it is worse than none.
             taken.count = 0;
             stack = &taken;
         } else {
             line = first.line;
             snprintf(file, sizeof(file), "%s", first.file);
+            function = first.is_unknown ? first.function : function;
         }
     } else if (line == 0 && gdblood_author_declaration(function, &first)) {
         line = first.line;

@@ -98,8 +98,6 @@ func _initialize() -> void:
 		check_stuck()
 		return
 	var is_debug := "debug" in OS.get_cmdline_user_args()
-	# How a function is named whose line is not known.
-	var make := "Mishaps.make " if is_debug else "Mishaps.make, somewhere after "
 	OS.add_logger(reports)
 	var mishaps: Object = ClassDB.instantiate("Mishaps")
 	if mishaps == null:
@@ -109,9 +107,7 @@ func _initialize() -> void:
 	root.add_child(mishaps)
 	for kind: String in MESSAGES:
 		var place := place_of(kind)
-		if kind == "null" and not is_debug:
-			place = place_of("declared: make")
-		var frames := [make + place if kind == "null" else "Mishaps.make " + place, "Mishaps.begin " + place_of("caller")]
+		var frames := ["Mishaps.make " + place, "Mishaps.begin " + place_of("caller")]
 		if kind == "call in edit":
 			frames = ["rename " + place, "Mishaps.make " + place_of("calls rename"), frames[1]]
 		if kind == "missing node":
@@ -129,9 +125,8 @@ func _initialize() -> void:
 	check("closure", MESSAGES["null"], place_of("closure"),
 		["Mishaps.make " + place_of("closure"), "Mishaps.begin " + place_of("caller")],
 		mishaps.begin.bind("closure"))
-	check("recursion", MESSAGES["null"], place_of("down" if is_debug else "declared: make"),
-		["Mishaps.down " + place_of("down"), "Mishaps.make " + place_of("recursion"), "Mishaps.begin " + place_of("caller")]
-			if is_debug else [make + place_of("declared: make"), "Mishaps.begin " + place_of("caller")],
+	check("recursion", MESSAGES["null"], place_of("down"),
+		["Mishaps.down " + place_of("down"), "Mishaps.make " + place_of("recursion"), "Mishaps.begin " + place_of("caller")],
 		mishaps.begin.bind("recursion"))
 	# A method that comes back to itself through Godot, until the stack is nearly full. The game goes on.
 	mishaps.begin("round")
@@ -145,10 +140,9 @@ func _initialize() -> void:
 	# Blood calls Godot, which calls Blood. A trap ends only the inner call.
 	var other: Object = ClassDB.instantiate("Mishaps")
 	for kind: String in ["assert", "null", "missing node"]:
-		var is_near := kind == "null" and not is_debug
-		var place := place_of("declared: make" if is_near else kind)
+		var place := place_of(kind)
 		check("relayed " + kind, MESSAGES[kind], place if kind != "missing node" else "",
-			[(make if is_near else "Mishaps.make ") + place, "Mishaps.begin " + place_of("caller"), "Mishaps.relay " + place_of("relay")],
+			["Mishaps.make " + place, "Mishaps.begin " + place_of("caller"), "Mishaps.relay " + place_of("relay")],
 			mishaps.relay.bind(other, kind))
 	other.free()
 	# No code of the author's runs, so the best place is the declaration, and not that of a namesake.

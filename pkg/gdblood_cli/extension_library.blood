@@ -196,9 +196,11 @@ priv fn compile_library(
         std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
         let arguments: Vec<str> = ["--slot", BUILD_SLOT, "build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
         if is_debug { arguments.push("--dev") }
-        if is_debug || can_read_lines()? { arguments.push("--symbols") }
+        let has_lines = !is_debug && can_read_lines()?
+        if is_debug || has_lines { arguments.push("--symbols") }
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
+        if has_lines { command.env = .Some(release_environment()?) }
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
             if !has_no_answer(output.stderr) { break }
@@ -219,6 +221,17 @@ priv fn compile_library(
     if !(wanted.builds is .Place { .. }) { return finished }
     try { std.sys.Fs.rename(finished, library)? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     library.clone()
+}
+
+/// The variables for a build whose errors name lines: `release_clang.sh` keeps apart the calls that Clang would join.
+priv fn release_environment() -> Vec<str> needs { std.sys.Env } fails { Stopped } {
+    let environment: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() {
+        if name != "BLOOD_CC" && name != "GDBLOOD_RELEASE_CLANG" { environment.push("$name=$value") }
+    }
+    environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/release_clang.sh")}")
+    if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_RELEASE_CLANG=$chosen") }
+    environment
 }
 
 /// Makes the library that players get. It has no symbols, but a table with the author's lines and a note of its source.
@@ -296,9 +309,12 @@ pub fn ask_library_source(arguments: Vec<str>) -> std.sys.Output needs { std.sys
     std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }
 
+priv fn gdblood_folder() -> str needs { std.sys.Env } fails { Stopped } {
+    std.sys.Env.var("GDBLOOD_FOLDER") ?? fail Stopped { reason: "start this with the script `gdblood`" }
+}
+
 priv fn gdblood_script(name: str, arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env } fails { Stopped } {
-    let folder = std.sys.Env.var("GDBLOOD_FOLDER") ?? fail Stopped { reason: "start this with the script `gdblood`" }
-    let command = std.sys.command(std.path.join(folder, "scripts/$name"))
+    let command = std.sys.command(std.path.join(gdblood_folder()?, "scripts/$name"))
     command.args = arguments.clone()
     command
 }

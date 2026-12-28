@@ -18,8 +18,9 @@
 #   file PATH                 numbered from 0, as the places are
 #   declared NAME FILE LINE
 #   place NAME FILE LINE      the author's code that a call can be in
-#   near NAME FILE LINE       the same, where only the function is known, and LINE is its first. The compiler makes one of
-#                             two equal calls in a function, and that has no line. Numbered with the others
+#   near NAME FILE LINE       the same, where only the class is known, or the function if that is in none, and LINE is where it
+#                             starts. The compiler made one of several equal calls, in this function or in what it put into
+#                             it. release_clang.sh prevents that, as far as it can. Numbered with the others
 #   call OFFSET PLACE...      where a call returns to, and its places. There are several where the
 #                             compiler put one function into another; the innermost is first
 #   gdblood-table SIZE        of the whole table, so that it can be found from the end
@@ -80,14 +81,16 @@ write_places() {
       return " " numbers[kind, file, line]
     }
     # The number of a place, or nothing for one that the author did not write.
-    function number_of(symbol, place,  file, line, name) {
+    function number_of(symbol, place,  file, line, name, type) {
       if (!match(place, /:[0-9?]+$/)) return ""
       file = substr(place, 1, RSTART - 1)
       if (!(file in count)) return ""
       line = substr(place, RSTART + 1) + 0
       name = line > 0 ? function_at(file, line) : name_in(symbol, file)
       if (name == "") return ""
-      return line > 0 ? add_place("place", name, file, line) : add_place("near", name, file, starts_by_name[file, name])
+      if (line > 0) return add_place("place", name, file, line)
+      for (type = name; sub(/\.[^.]*$/, "", type);) if ((file, type) in starts_by_name) { name = type; break }
+      return add_place("near", name, file, starts_by_name[file, name])
     }
     function finish() {
       if (places != "") print "call " after places

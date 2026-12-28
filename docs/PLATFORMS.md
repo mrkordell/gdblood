@@ -29,9 +29,10 @@ at each place starts that program, which stops the game for a moment.
 A release build names your lines too, on any player's machine: `gdblood build` puts a table of them into the library,
 for which it needs `objdump`, `addr2line` and `strip` (binutils). Without them it says so, and errors name only the class and
 method. The table is about 3 KB for a small game, and what comes with it makes the library 65 KB larger. It has the paths
-from your workspace's folder and the names of your functions, and nothing about your computer. Where the compiler has made
-one of several equal calls in a function, the error gives the line where the function starts, and the backtrace says
-"somewhere after". A caller may be missing where one function has become part of another.
+from your workspace's folder and the names of your functions, and nothing about your computer. So that every engine call keeps its
+own line, equal calls are not joined, which makes your code 1 to 4 % larger. If the compiler joins some all the same, the error
+names the class with "line unknown". The backtrace can leave out a function whose last step is the call that leads to the
+error: the compiler lets the called function take its place.
 
 A script can read all this from a [`Logger`](https://docs.godotengine.org/en/stable/classes/class_logger.html):
 `_log_error` gets the file and line, and among its `script_backtraces` one whose `get_language_name()` is `Blood`.

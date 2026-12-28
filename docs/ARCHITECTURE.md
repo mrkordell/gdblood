@@ -353,6 +353,10 @@ would name no line of the author's. The stack has it.
   the hash of the source is there even without binutils.
 - **The function of a line** comes from the command, which knows where each starts. Blood puts small functions into others before the
   compiler sees them, so the symbols often name the one around it.
+- **Clang joins equal calls** of a function, and the one that is left has no line. `set_text` in two branches of a `match` is enough,
+  and Blood may have put one of them there from another function. So a build with a table goes through
+  `scripts/release_clang.sh`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
+  full of equal calls 5.5 %. If a call is joined all the same, the error names only the class.
 - **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
   come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
   library is a new one after every change of the source, even of a comment.
@@ -363,7 +367,8 @@ would name no line of the author's. The stack has it.
   release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
   the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and
   cannot name lines when the crash is in Godot's code, which has none. It does nothing where somebody handles the signal
-  already. .NET comes later and is asked first, so its null exceptions never get here; nor does an overflow of its main thread.
+  already. .NET comes later and is asked first, so its null exceptions never get here, and an overflow of its main
+  thread comes as an `abort`.
 - **Whose code it is** says the symbol, which starts with the package. A path or a class name alone would mistake
   one thing for another, and a wrong line is worse than none.
 - **An `addr2line` that does not answer** within 3 s is stopped, and none is started again until the game ends.

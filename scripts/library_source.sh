@@ -32,7 +32,7 @@ hash_source() {
   done < <(list_members <"$root/workspace.blood")
   {
     (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
-    (cd "$here" && hash_files pkg scripts/author_lines_table.sh)
+    (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/release_clang.sh)
   } | sha256sum | cut -d ' ' -f 1
 }
 
@@ -123,6 +123,8 @@ find_commit() {
   return 1
 }
 
+BLOOD_ONLY="That is the Blood code: a build does not say which scripts, scenes and other files the game had."
+
 find_build() {
   local root build="$2" commit
   root="$(cd "$1" && pwd -P)"
@@ -142,9 +144,9 @@ find_build() {
     return 1
   fi
   if [[ "$(hash_source "$root")" == "$build"* ]]; then
-    echo "Build $build was made from the source that is here now."
+    echo "Build $build was made from the source that is here now. $BLOOD_ONLY"
   elif commit="$(find_commit "$root" "$build")"; then
-    echo "Build $build was made from other source than what is here now, that of commit $(git -C "$root" log -1 --format='%h (%cs, %s)' "$commit")."
+    echo "Build $build was made from other source than what is here now, that of commit $(git -C "$root" log -1 --format='%h (%cs, %s)' "$commit"). $BLOOD_ONLY"
     echo "To read it beside yours: git worktree add ../build-${build:0:7} ${commit:0:12}"
   else
     echo "Build $build was made from other source than what is here now. None of the newest commits in git has it, so its changes were not committed, or it was built from another copy."

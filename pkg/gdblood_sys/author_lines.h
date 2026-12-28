@@ -7,6 +7,7 @@
 #define GDBLOOD_AUTHOR_LINES_H
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __linux__
 #include <features.h>
@@ -31,6 +32,7 @@ typedef struct {
     const char *file;
     const char *function;
     int line;
+    uint8_t is_unknown;     // Only the class is known. `function` says so, and `line` is where it starts.
 } gdblood_author_line_t;
 
 #ifdef GDBLOOD_HAS_AUTHOR_LINES

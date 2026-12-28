@@ -55,6 +55,7 @@ grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where 
   fail "the comments are not beside the library for the editor's help"
 grep -q gdblood_fields "$debug_library" || fail "\`play\` cannot read the fields of a debug build"
 if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported games have a way to read their fields"; fi
+[[ -x gdblood/scripts/release_clang.sh ]] || fail "\`new\` did not copy the script for release builds"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
 good="$(cat "$source")"
@@ -66,6 +67,7 @@ table "$library" >"$work/table"
 grep -q '^declared Main.clicked ' "$work/table" || fail "the library does not know where a method is"
 grep -q '^place Main.clicked ' "$work/table" || fail "the library has no line for a call"
 grep -qx 'file space_race_rules/clicks.blood' "$work/table" || fail "the library names other files: $(cat "$work/table")"
+if grep '^near ' "$work/table"; then fail "the compiler joined calls, so they have no line"; fi
 if grep -qaF "$work" "$library"; then fail "players could see the folder $work"; fi
 build="$(sed -n 's/^build \(.*\) space_race$/\1/p' "$work/table")"
 printf 'gdblood: space_race is build %s\n' "$build" >"$work/godot.log"
