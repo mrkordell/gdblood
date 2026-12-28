@@ -716,6 +716,40 @@ For whatever has a method `hit`, in GDScript too, ask Godot by name, which nothi
 [`shared_behaviour.blood`](../examples/callback_checks/shared_behaviour.blood) has all of it. Often a child node with a class
 of its own, such as `Health`, is simpler.
 
+## Saving a game
+
+```blood
+priv const SAVE_FILE: str = "user://save.json"
+
+pub fn Game._ready(me: Game) needs { gdblood.Godot } {
+    let problem = match gdblood.read_text(SAVE_FILE) {
+        .Missing => ""                                  // a new player
+        .Unreadable(reason) => reason
+        .Text(text) => {
+            let found: Option<Save> = try std.json.decode<Save>(text)
+            if found is .Some(save) { me.set_save(save); "" } else { "it is damaged" }
+        }
+    }
+    if problem != "" {
+        // Out of the way, or the next `keep` would replace what the player still has.
+        let _ = gdblood.DirAccess.rename_absolute(SAVE_FILE, "$SAVE_FILE.damaged")
+        me.notice().set_text("Your game could not be loaded: $problem. The file is now $SAVE_FILE.damaged")
+    }
+}
+
+pub fn Game.keep(me: Game) needs { gdblood.Godot } {
+    if !gdblood.write_text(SAVE_FILE, std.json.encode(me.save_copy())) { me.notice().set_text("Your game could not be saved") }
+}
+```
+
+- **`write_text` replaces the old file only when the new one is complete.** Written with `FileAccess`, a save can be lost: on
+  a full disk `store_string` may still say true, and closing the file reports nothing.
+- **`false` means that nothing changed**, and the reason is in Godot's log. The folder has to exist:
+  `gdblood.DirAccess.make_dir_recursive_absolute("user://saves")` makes it.
+- **Start anew only on `.Missing`.** `.Unreadable` is a file that is there, perhaps with years of play in it. Its reason is in
+  Godot's log too.
+- **After a power cut** it depends on the file system whether the old or the new file is there: Godot has no call that waits for the disk.
+
 ## Arrays and dictionaries
 
 A `Map` is a `Dictionary` with one type of key and value, as an argument, a result or a field. For values of

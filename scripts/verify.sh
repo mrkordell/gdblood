@@ -106,6 +106,13 @@ if [[ -n "${GODOT:-}" ]]; then
     # Quits while a background job runs. `timeout` turns a wait without end into a failure.
     timeout 60 "$godot" --headless --path examples/callback_checks/godot_project --script job_quit_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script many_objects_test.gd
+    "$godot" --headless --path examples/callback_checks/godot_project --script text_files_test.gd
+    # Files that cannot grow over 64 KiB, in place of a full disk. `cat` has no limit, so a long log gets the output too.
+    (
+      trap '' XFSZ
+      ulimit -f 64
+      "$godot" --headless --path examples/callback_checks/godot_project --script text_files_test.gd -- full 2>&1
+    ) | cat
     # Each kind of trap in a run of its own, with so little memory that a list cannot grow.
     for change in push add_while_read edit_while_read add_page_to; do
       (

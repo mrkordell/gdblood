@@ -1,0 +1,17 @@
+namespace gdblood
+
+// Not in text_files.blood, or every game that saves would run them.
+
+test "the folder of a path" {
+    assert folder_of("user://one.json") == "user://"
+    assert folder_of("user://saves/one.json") == "user://saves"
+    assert folder_of("/one.json") == "/"
+    assert folder_of("one.json") == "."
+}
+
+test "only what `write_text` left for this file is known as such" {
+    assert process_that_wrote("user://save.json", "user://save.json.12-1.new") == .Some(12)
+    for other in ["user://save.json", "user://save.json.new", "user://save.json.12.new", "user://save.json.old-1.new", "user://my_save.json.12-1.new", "user://save.json.12-1.new.bak"] {
+        assert process_that_wrote("user://save.json", other) is .None
+    }
+}
