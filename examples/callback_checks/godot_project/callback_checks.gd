@@ -247,6 +247,8 @@ func _check_waiting() -> void:
 	add_child(other)
 	other.start_early(39)
 	await get_tree().create_timer(0.1).timeout
+	# At a low frame rate that was a single frame.
+	await _frames(4)
 	_expect(not is_instance_valid(other), "a step can free its object")
 	_expect_errors([], "objects freed while they wait")
 
