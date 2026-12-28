@@ -79,6 +79,8 @@ type. It calls this a trap.
 - **After a trap inside `edit`**, the object has the values from before that `edit`. Inside `edit_in_place`, all its
   values go back to their defaults, engine objects too. The log says which happened. The memory that the
   `edit` was using is lost.
+- **After a trap in a conversion you wrote**, the `from_variant` of your own `GodotType`, an exported property keeps its
+  value, and so do the others.
 - **When there is no memory** for a change of a field, the object keeps its values if the change was a `push` to a
   list or happened while the object was read. After others, such as adding to a map, all its values go back to their
   defaults. The log names the object that lost them. Other objects keep theirs.

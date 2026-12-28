@@ -6,6 +6,19 @@ pub enum Chain {
     Link(Box<Chain>)
 }
 
+/// Traps for the wrong number, as an author's own conversion can.
+pub struct EvenNumber { pub value: i64 = 0 }
+
+impl gdblood.GodotType for EvenNumber {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn to_variant(move x: EvenNumber) -> gdblood.Variant { .Int(x.value) }
+    fn from_variant(move value: gdblood.Variant) -> Option<EvenNumber> {
+        let .Int(number) = value else { return .None }
+        assert number % 2 == 0
+        .Some(EvenNumber { value: number })
+    }
+}
+
 /// Holds as much as storage_trap_test.gd wants, so that memory runs out while it changes.
 @derive(gdblood.Class)
 pub struct Hoard {
@@ -14,6 +27,8 @@ pub struct Hoard {
     pub pages: Map<i64, i64> = Map.new()
     pub chain: Chain = .End
     pub count: i64 = 0
+    @gdblood.Class(export: true)
+    pub even: EvenNumber = EvenNumber {}
 }
 
 /// @method

@@ -246,6 +246,14 @@ func _check_traps() -> void:
 	node.free()
 	_expect_errors([], "freeing objects after a trap")
 
+	# Godot sets a property, and the author's conversion of its value traps.
+	var hoard := Hoard.new()
+	hoard.add(7)
+	hoard.even = 4
+	hoard.even = 5
+	_expect_errors(["assert"], "a trap in the conversion of a property")
+	_expect(hoard.even == 4 and hoard.add(1) == 8, "a trap in the conversion of a property changed the values")
+
 	# More objects than there can be at once: a trap must not use up a place.
 	Engine.print_error_messages = false
 	for i in 70000:

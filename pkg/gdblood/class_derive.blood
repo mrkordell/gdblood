@@ -37,12 +37,29 @@ priv fn base_class(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
     def
 }
 
+/// Whether only gdblood's own code makes a value of this type from Godot's.
+priv fn is_converted_here(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
+    match std.meta.ty_node(s, ty) {
+        .Bool | .Scalar { .. } | .Str => true
+        .Named { def, args } => {
+            let path = std.meta.def_info(s, def).path
+            if !path.starts_with("gdblood.") && !path.starts_with("std.") { return false }
+            for arg in args {
+                if !is_converted_here(s, arg) { return false }
+            }
+            true
+        }
+        _ => false
+    }
+}
+
 priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let fields = struct_fields(s, "a Godot class")?
     let base = base_class(s, fields)?
     let godot_type = std.meta.declared_use(s, "gdblood.GodotType")?
     let describe = std.meta.declared_use(s, "gdblood.describe_property")?
     let assign = std.meta.declared_use(s, "gdblood.assign_property")?
+    let swap = std.meta.declared_use(s, "gdblood.swap_property")?
     let object_type = std.meta.declared_use(s, "gdblood.Object")?
     let b = std.meta.builder(s)
 
@@ -51,6 +68,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let gets: Vec<std.meta.Expr> = []
     let sets: Vec<std.meta.Expr> = []
     let shapes: Vec<std.meta.Expr> = []
+    let foreign: Vec<std.meta.Expr> = []
+    let swaps: Vec<std.meta.Expr> = []
     let lists: Vec<std.meta.Expr> = []
     for f in fields {
         if f.name != "node" {
@@ -73,6 +92,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
 
         let first = std.meta.param(mut b, 0)
         let slot = std.meta.field_expr(mut b, first, f.name)
+        foreign.push(std.meta.bool_lit(mut b, !is_converted_here(s, f.ty)))
+        let other_slot = std.meta.field_expr(mut b, std.meta.param(mut b, 1), f.name)
+        swaps.push(generic_call(mut b, swap, f.ty, [std.meta.inout_arg(slot), std.meta.inout_arg(other_slot)]))
         let texts: Vec<std.meta.CallArg> = [
             std.meta.inout_arg(first)
             std.meta.read_arg(std.meta.str_lit(mut b, f.name))
@@ -109,6 +131,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
     let property_shape = choose(mut b, 0, shapes, nil_shape)
+    let has_own_conversion = choose(mut b, 0, foreign, refused)
+    let no_swap = std.meta.unit(mut b)
+    let swap_property = choose(mut b, 2, swaps, no_swap)
     let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
     let resources = std.meta.block_stmts(mut b, lists)
 
@@ -137,6 +162,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("properties", properties)
         member("property_type", property_type)
         member("property_shape", property_shape)
+        member("has_own_conversion", has_own_conversion)
+        member("swap_property", swap_property)
         member("get_property", get_property)
         member("set_property", set_property)
         member("holds_resources", holds_resources)
