@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Reloads `examples/live_reload` in a headless editor, while threads and the engine call its objects.
 #
-#   live_reload_test.sh build FOLDER                 makes the game in an empty folder, and both builds
+#   live_reload_test.sh build FOLDER [--debug]       makes the game in an empty folder, and both builds
 #   live_reload_test.sh run FOLDER GODOT [ROUNDS]    100 reloads unless told otherwise
 set -euo pipefail
 
@@ -19,7 +19,7 @@ case "$1" in
     for build in before after; do
       rm -f "$game"/live_reload/{click_counter,reload_*}.blood
       cp "$ROOT/examples/live_reload/$build"/*.blood "$game/live_reload/"
-      (cd "$game" && gdblood/gdblood build)
+      (cd "$game" && gdblood/gdblood build ${3:+"$3"})
       cp "$library" "$game/godot/bin/$build.so"
     done
     ;;

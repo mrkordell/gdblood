@@ -36,20 +36,24 @@ typedef struct {
 // Remembers which file this library is. Call it while the library loads.
 void gdblood_author_lines_open(void);
 void gdblood_stack_take(gdblood_stack_t *stack);
-// The stack of the trap that just ended on this thread, or an empty one.
-void gdblood_stack_take_trap(gdblood_stack_t *stack);
+// The stack of the trap that just ended on this thread, or an empty one. `caller` is a variable of the function that
+// called the one which caught the trap.
+void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller);
 // Forgets a trap that ended earlier and was not asked for.
 void gdblood_stack_forget_trap(void);
 // Fills `out` with the author's lines on the stack, innermost first, and returns how many there are.
 int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max);
-// Where `Class.member` starts, or the class if that is all there is. Returns 0 if `name` is neither.
+// Where `Class.member` starts, or the class if that is all there is. Returns 0 if `name` is neither, or two classes have it.
 int gdblood_author_declaration(const char *name, gdblood_author_line_t *out);
 
 #else
 
 static inline void gdblood_author_lines_open(void) {}
 static inline void gdblood_stack_take(gdblood_stack_t *stack) { stack->count = 0; }
-static inline void gdblood_stack_take_trap(gdblood_stack_t *stack) { stack->count = 0; }
+static inline void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller) {
+    (void)caller;
+    stack->count = 0;
+}
 static inline void gdblood_stack_forget_trap(void) {}
 static inline int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max) {
     (void)stack, (void)out, (void)max;

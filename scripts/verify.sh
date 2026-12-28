@@ -71,13 +71,17 @@ for godot in "${godot_binaries[@]}"; do
   if [[ "$("$godot" --version)" == *.mono.* ]]; then has_dotnet_godot=1; fi
 done
 if ((has_dotnet_godot)); then ./gdblood build csharp_interop; fi
-mkdir "$work/new_game" "$work/reload"
-scripts/gdblood_command_test.sh "$work/new_game"
+# This path once looked like gdblood's own, whose lines no error names.
+new_game="$work/pkg/gdblood-games"
+mkdir -p "$new_game" "$work/reload" "$work/reload_debug"
+scripts/gdblood_command_test.sh "$new_game"
 scripts/live_reload_test.sh build "$work/reload"
+scripts/live_reload_test.sh build "$work/reload_debug" --debug
 
 mkdir "$work/stress"
 scripts/storage_stress_test.sh "$work/stress"
 
+skipped=""
 if [[ -n "${GODOT:-}" ]]; then
   for godot in "${godot_binaries[@]}"; do
     echo "[7/7] Run headless verifiers on Godot $("$godot" --version)"
@@ -106,12 +110,23 @@ if [[ -n "${GODOT:-}" ]]; then
       )
       grep -q GDBLOOD_TRAP_PASS "$work/storage_trap.log"
     done
-    "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- release
+    timeout 300 "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- release
     (
-      cd "$work/new_game/space-race"
+      cd "$new_game/space-race"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
-        tee "$work/new_game/log"
-      if grep -q ERROR "$work/new_game/log"; then exit 1; fi
+        tee "$new_game/log"
+      if grep -q ERROR "$new_game/log"; then exit 1; fi
+      # A mistake is reported with its line. The change is only in the editor's library, so an export has to fail.
+      sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/click_counter.blood
+      line="$(grep -n '// mistake$' space_race/click_counter.blood | cut -d: -f1 | head -n 1)"
+      GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
+        tee "$new_game/log"
+      grep -qF "(space_race/click_counter.blood:$line)" "$new_game/log"
+      printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\n[preset.0.options]\n' \
+        >godot/export_presets.cfg
+      "$godot" --headless --path godot --export-pack Linux "$new_game/game.pck" 2>&1 | tee "$new_game/log"
+      grep -q 'ERROR: gdblood: .*Run `gdblood build`, then export again' "$new_game/log"
+      sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
     if [[ "$("$godot" --version)" == *.mono.* ]]; then
@@ -129,21 +144,29 @@ if [[ -n "${GODOT:-}" ]]; then
   # Everything above ran release builds. Errors name the author's lines only in a debug build, by means that a new
   # Blood can break.
   ./gdblood build callback_checks --debug
+  mkdir "$work/stuck"
+  printf '#!/bin/sh\nsleep 1000\n' >"$work/stuck/addr2line"
+  chmod +x "$work/stuck/addr2line"
   for godot in "${godot_binaries[@]}"; do
     XDG_CACHE_HOME="$(mktemp -d "$work/godot_cache.XXXXXX")"
     export XDG_CACHE_HOME
-    "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- debug
+    timeout 300 "$godot" --headless --path examples/callback_checks/godot_project --script author_lines_test.gd -- debug
+    # Five errors with a program that never answers. Waiting for it once is allowed.
+    PATH="$work/stuck:$PATH" timeout 60 "$godot" --headless --path examples/callback_checks/godot_project \
+      --script author_lines_test.gd -- stuck
+    scripts/live_reload_test.sh run "$work/reload_debug" "$godot" 100
     if command -v "${GDB:-gdb}" >/dev/null; then
       scripts/gdb_blood_values_test.sh "$godot" "${GDB:-gdb}"
     else
-      echo "Skipped the check of Blood values in gdb, which is not installed (or set GDB=/path/to/gdb)"
+      skipped="Skipped: Blood values in gdb, which is not installed (or set GDB=/path/to/gdb)"
     fi
     "$godot" --headless --path examples/callback_checks/godot_project --quit-after 100000
   done
 else
-  echo "[7/7] Skipped Godot headless run (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"
+  skipped="Skipped: everything in Godot (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)"
 fi
 
+if [[ -n "$skipped" ]]; then echo "$skipped"; fi
 if ((!has_dotnet_godot)); then
   echo "Skipped the C# example: GODOT names no .NET build of Godot"
 fi

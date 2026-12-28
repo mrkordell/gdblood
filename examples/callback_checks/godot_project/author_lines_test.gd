@@ -2,7 +2,7 @@ extends SceneTree
 
 # Every error has to name the author's line: `-- debug` with a debug build, `-- release` with a release build, which
 # only knows it for a trap in the author's own code. Run it after `gdblood build callback_checks --debug` or
-# `--release`.
+# `--release`. `-- stuck` is for a debug build with an `addr2line` on the PATH that never answers.
 
 class Reports extends Logger:
 	var lock := Mutex.new()
@@ -76,10 +76,34 @@ func check(name: String, message: String, place: String, frames: Array, during: 
 		fail("%s: expected the Blood backtrace %s, got %s" % [name, frames, report.frames])
 
 
+# The first error may wait for the program, and none after it. Whoever runs this sets the limit.
+func check_stuck() -> void:
+	OS.add_logger(reports)
+	var mishaps: Object = ClassDB.instantiate("Mishaps")
+	root.add_child(mishaps)
+	for kind: String in ["assert", "null", "no object", "overflow", "generic"]:
+		mishaps.begin(kind)
+	mishaps.free()
+	OS.remove_logger(reports)
+	var count := reports.take().size()
+	if count == 5:
+		print("GDBLOOD_STUCK_OK")
+	else:
+		fail("expected 5 errors, got %d" % count)
+	quit(1 if failures > 0 else 0)
+
+
 func _initialize() -> void:
+	if "stuck" in OS.get_cmdline_user_args():
+		check_stuck()
+		return
 	var is_debug := "debug" in OS.get_cmdline_user_args()
 	OS.add_logger(reports)
 	var mishaps: Object = ClassDB.instantiate("Mishaps")
+	if mishaps == null:
+		fail("there is no class Mishaps. Run `gdblood build callback_checks` and import the project first")
+		quit(1)
+		return
 	root.add_child(mishaps)
 	for kind: String in MESSAGES:
 		var place := place_of(kind)
@@ -93,10 +117,32 @@ func _initialize() -> void:
 			var thread := Thread.new()
 			thread.start(mishaps.begin.bind("index"))
 			thread.wait_to_finish())
-	# No code of the author's runs, so the best place is the declaration.
+	check("generic", MESSAGES["index"], place_of("pick"),
+		["pick " + place_of("pick"), "Mishaps.make " + place_of("calls pick"), "Mishaps.begin " + place_of("caller")]
+			if is_debug else [],
+		mishaps.begin.bind("generic"))
+	check("closure", MESSAGES["null"], place_of("closure") if is_debug else "",
+		["Mishaps.make " + place_of("closure"), "Mishaps.begin " + place_of("caller")] if is_debug else [],
+		mishaps.begin.bind("closure"))
+	check("recursion", MESSAGES["null"], place_of("down") if is_debug else "",
+		["Mishaps.down " + place_of("down"), "Mishaps.make " + place_of("recursion"), "Mishaps.begin " + place_of("caller")]
+			if is_debug else [],
+		mishaps.begin.bind("recursion"))
+	# Blood calls Godot, which calls Blood. A trap ends only the inner call.
+	var other: Object = ClassDB.instantiate("Mishaps")
+	for kind: String in ["assert", "null", "missing node"]:
+		check("relayed " + kind, MESSAGES[kind], place_of(kind) if is_debug and kind != "missing node" else "",
+			["Mishaps.make " + place_of(kind), "Mishaps.begin " + place_of("caller"), "Mishaps.relay " + place_of("relay")]
+				if is_debug else [],
+			mishaps.relay.bind(other, kind))
+	other.free()
+	# No code of the author's runs, so the best place is the declaration, and not that of a namesake.
+	mishaps.namesakes()
 	var endless := []
 	endless.append(endless)
-	check("an argument", "nested over 100 deep", place_of("declared: take") if is_debug else "", [], mishaps.take.bind(endless))
+	for method: String in ["take", "take_a", "take_b", "take_c"]:
+		check("an argument of " + method, "nested over 100 deep", place_of("declared: " + method) if is_debug else "", [],
+			mishaps.call.bind(method, endless))
 	endless.clear()
 	var node := Node2D.new()
 	check("a property", "expected a Sprite2D, got a Node2D", place_of("declared: class") if is_debug else "", [],

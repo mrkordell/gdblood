@@ -4238,11 +4238,15 @@ static _Thread_local const gdblood_stack_t *g_printed_stack;
 static int gdblood_place_in(const char *message, char *file, size_t size) {
     const char *start = strstr(message, " at ");
     const char *end = start ? strstr(start, ".blood:") : NULL;
-    if (!end || strncmp(message, "trap: ", 6) != 0) {
+    const char *function = strstr(message, " in ");
+    if (!end || !function || strncmp(message, "trap: ", 6) != 0) {
+        return 0;
+    }
+    if (strncmp(function, " in gdblood:", 12) == 0 || strncmp(function, " in gdblood_sys:", 16) == 0) {
         return 0;
     }
     snprintf(file, size, "%.*s", (int)(end + 6 - (start + 4)), start + 4);
-    return strchr(file, ' ') || strstr(file, "pkg/gdblood") || strstr(file, "gdblood_generated/") ? 0 : atoi(end + 7);
+    return strchr(file, ' ') || strstr(file, "gdblood_generated/") ? 0 : atoi(end + 7);
 }
 
 // Prints `message` against "Class.member" and the author's line: from the message, from `stack`, or
@@ -4459,7 +4463,7 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     // Before Blood runs again, which replaces the message.
     const uint8_t had_no_memory = strstr(blood_last_trap_msg(), "out_of_memory") != NULL;
     gdblood_stack_t stack;
-    gdblood_stack_take_trap(&stack);
+    gdblood_stack_take_trap(&stack, frame);
     char *message = gdblood_trap_message(frame);
     if (had_no_memory) {
         message = gdblood_name_lost_object(message);

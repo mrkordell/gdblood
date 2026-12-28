@@ -30,6 +30,19 @@ pub fn Mishaps.make(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Go
         "no object" => gdblood.print_godot("${nobody.small()}") // no object
         "call in edit" => me.edit() { mut s => s.node.set_name("x") } // call in edit
         "null" => me.label().set_text("x") // null
+        "generic" => {
+            let none: Vec<i64> = []
+            gdblood.print_godot("${pick(none, 3)}") // calls pick
+        }
+        "closure" => {
+            let numbers: Vec<i64> = [1, 2]
+            let same = numbers.map { number =>
+                if number == 2 { me.label().set_text("x") } // closure
+                number
+            }
+            assert same.len() == 2
+        }
+        "recursion" => Mishaps.down(me, 1) // recursion
         "missing node" => {
             let found = me.node().get_node("Nope") // missing node
             assert found is .None
@@ -38,8 +51,34 @@ pub fn Mishaps.make(me: gdblood.Instance<Mishaps>, kind: str) needs { gdblood.Go
     }
 }
 
+pub fn pick<T: Clone>(items: Vec<T>, index: u64) -> T {
+    items[index].clone() // pick
+}
+
+pub fn Mishaps.down(me: gdblood.Instance<Mishaps>, steps: i64) needs { gdblood.Godot } {
+    if steps == 0 { me.label().set_text("x") } else { Mishaps.down(me, steps - 1) } // down
+}
+
 /// @method
 pub fn Mishaps.take(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take
+
+/// @method
+pub fn Mishaps.take_a(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_a
+
+/// @method
+pub fn Mishaps.take_b(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_b
+
+/// @method
+pub fn Mishaps.take_c(me: gdblood.Instance<Mishaps>, value: gdblood.Variant) -> bool { value is .Nil } // declared: take_c
+
+/// @method
+pub fn Mishaps.namesakes(me: gdblood.Instance<Mishaps>) -> i64 { callback_checks.namesake.use_all() }
+
+/// Lets Godot call another object's method in between.
+/// @method
+pub fn Mishaps.relay(me: gdblood.Instance<Mishaps>, other: gdblood.Node, kind: str) needs { gdblood.Godot } {
+    other.as_object().call("begin", [.String(kind.clone())]).release() // relay
+}
 
 /// Values for scripts/gdb_blood_values_test.sh, which stops here.
 /// @method

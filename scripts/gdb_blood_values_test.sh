@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-godot="$(realpath "$(command -v "$1")")"
+godot="$(realpath "$(command -v "$1")")"  # Or a script that starts it, which gdb gets past through `env`.
 gdb="${2:-gdb}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -29,7 +29,7 @@ info locals
 info args
 kill
 COMMANDS
-timeout 120 "$gdb" -batch -x "$work/commands" --args "$godot" --headless \
+timeout 120 "$gdb" -batch -x "$work/commands" --args env "$godot" --headless \
   --path "$ROOT/examples/callback_checks/godot_project" --script "$work/look.gd" >"$work/shown" 2>&1 || true
 
 expect() {
