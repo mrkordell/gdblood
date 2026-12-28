@@ -387,9 +387,12 @@ def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
         elif kinds & {"one", "newest"}:
             needed += plain[-1:]
         rounds = [[godot] for godot in needed] if "*2" in words and needed else [needed]
+        affected = [part for part in parts if choose(part, areas)]
+        if len(affected) == 1 and len(parts) > 1:
+            title = affected[0].title
         for some in rounds if chosen else []:
             for piece in range(1, pieces + 1):
-                arguments = [part.name + (f"={piece}/{pieces}" if pieces > 1 else "") for part in parts if choose(part, areas)]
+                arguments = [part.name + (f"={piece}/{pieces}" if pieces > 1 else "") for part in affected]
                 name = title + (f" {piece}/{pieces}" if pieces > 1 else "") + (f", Godot {some[0].split('-')[0]}" if len(some) == 1 and "*2" in words else "")
                 jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments) + (f" --at-once {at_once}" if at_once != "1" else ""), "godot": " ".join(some),
                              # Getting Blood's store takes longer than what these two build.
