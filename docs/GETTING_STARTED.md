@@ -26,6 +26,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
+| `gdblood/gdblood warm ../my-game` | In a new git worktree: take over what Blood knows from another one, or the first check starts from nothing. It is tried out first, and dropped if anything is wrong |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`.

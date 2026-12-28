@@ -1,0 +1,187 @@
+namespace gdblood_cli
+
+// Blood remembers what it checked in a store, one for each folder of a workspace. Where the stores are and what is in
+// them is Blood 0.0.25's own business. Everything that depends on it is in this file, and is checked before use.
+
+/// Added to the copy of a source file to see that Blood notices. It cannot compile.
+priv const CANARY: str = "\npub fn gdblood_canary() -> i64 { \"no number\" }\n"
+
+/// Fails if Blood would use the store of another tree. It then checks that tree instead, and says `ok` for code it
+/// never saw. `arguments` are the author's for Blood.
+pub fn refuse_foreign_store(folder: str, arguments: Vec<str>) needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let named = stores_in(arguments)
+    if std.sys.Env.var("BLOOD_DB") is .Some(path) { if path != "" { named.push(("the variable BLOOD_DB", path)) } }
+    refuse_stores(folder, named)?
+}
+
+/// The stores named by hand, each with what named it.
+priv fn stores_in(arguments: Vec<str>) -> Vec<(str, str)> {
+    let named: Vec<(str, str)> = []
+    for i in 0..arguments.len() {
+        if arguments[i] == "--db" && i + 1 < arguments.len() { named.push(("--db", arguments[i + 1].clone())) }
+        if arguments[i].starts_with("--db=") { named.push(("--db", arguments[i][5..arguments[i].len()].clone())) }
+    }
+    named
+}
+
+priv fn refuse_stores(folder: str, named: Vec<(str, str)>) needs { std.sys.Fs } fails { Stopped } {
+    for found in named {
+        let path = found.1.clone()
+        let store = if path.starts_with("/") { path } else { std.path.join(folder, path) }
+        let notes = std.path.join(store, "k2-cache")
+        if !exists(notes) { continue }
+        for entry in list_folder(notes)? {
+            if !entry.name.starts_with("checkout-root.") { continue }
+            let owner = read_file(std.path.join(notes, entry.name))?.trim()
+            if owner != folder {
+                fail Stopped { reason: "${found.0} names a store that belongs to $owner. Blood would check that code and not yours. Leave it out: every folder has its own store." }
+            }
+        }
+    }
+}
+
+/// Gives this workspace a copy of what Blood knows about `other`, another copy of the same game, so that the first check
+/// here does not start from nothing.
+///
+/// Blood does not promise that a copied store works, so nothing is taken on trust: Blood has to read and compare every
+/// file here, and to find a mistake made on purpose. Otherwise the copy is deleted, which only costs time.
+pub fn warm_store(workspace: GameWorkspace, other: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let folder = std.path.join(workspace.root, BUILD_WORKSPACE)
+    if std.sys.Env.var("BLOOD_DB") is .Some(_) { fail Stopped { reason: "BLOOD_DB names one store for everything. Unset it, and every folder has its own." } }
+    let from = GameWorkspace.open(find_workspace(std.sys.Fs.resolve(other) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) })?)?
+    if from.root == workspace.root { fail Stopped { reason: "$other is this workspace. Name the one to copy from." } }
+    let is_same_game = false
+    for game in workspace.games { for known in from.games { if known.package == game.package { is_same_game = true } } }
+    if !is_same_game { fail Stopped { reason: "${from.root} has none of the games here" } }
+    let source = find_store(std.path.join(from.root, BUILD_WORKSPACE))? ??
+        fail Stopped { reason: "${from.root} has nothing to copy yet. Run `gdblood build` or `gdblood test` there first." }
+
+    // Makes the store of this folder, which only Blood can.
+    let _ = ask_blood(folder, ["load", "--stage-only", "."])?
+    let store = find_store(folder)? ?? fail Stopped { reason: "Blood made no store for $folder" }
+    try {
+        copy_store(source, store)?
+        prove_store(workspace, folder)?
+    } catch {
+        Stopped { reason } => {
+            for part in formats_in(store)? { remove_tree(std.path.join(store, part))? }
+            fail Stopped { reason: "did not take over the store of ${from.root}: $reason. Nothing is lost: the next check here starts from nothing and takes longer." }
+        }
+    }
+    std.sys.Stdio.eprintln("gdblood: took over what Blood knew in ${from.root}")
+}
+
+/// `$XDG_CACHE_HOME/blood/v1/ws/<number>` of a workspace. A file in it names the workspace.
+priv fn find_store(folder: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let cache = std.sys.Env.var("BLOOD_CACHE_DIR") ?? ""
+    if cache == "" {
+        let base = std.sys.Env.var("XDG_CACHE_HOME") ?? ""
+        cache = std.path.join(if base == "" { "${std.sys.Env.var("HOME") ?? ""}/.cache" } else { base }, "blood")
+    }
+    let stores = std.path.join(cache, "v1/ws")
+    if !exists(stores) { return .None }
+    let wanted = "\"physical_path\":${std.json.encode<str>(folder)}"
+    for entry in list_folder(stores)? {
+        let origin = std.path.join(stores, "${entry.name}/origin")
+        if exists(origin) && read_file(origin)?.contains(wanted) { return .Some(std.path.join(stores, entry.name)) }
+    }
+    .None
+}
+
+/// The folders `f37` in a store, one for each format of Blood's.
+priv fn formats_in(store: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let names: Vec<str> = []
+    for entry in list_folder(store)? { if entry.kind is .Dir && entry.name.starts_with("f") { names.push(entry.name.clone()) } }
+    names
+}
+
+/// Replaces `to` by a copy of `from`, while no Blood writes there.
+priv fn copy_store(from: str, to: str) needs { std.sys.Fs } fails { Stopped } {
+    for part in formats_in(to)? {
+        let source = std.path.join(from, part)
+        let copy = std.path.join(to, part)
+        let owner = std.path.join(source, "k2/owner")
+        if !exists(owner) { fail Stopped { reason: "another version of Blood wrote it" } }
+        let before = store_state(source)?
+        try {
+            std.sys.Fs.with_lock(owner, .ExclusiveNonBlocking) {
+                std.sys.Fs.remove_tree(copy)?
+                copy_private(source, copy)?
+            }?
+        } catch { std.sys.IoError { kind, path } => {
+            if path == owner { fail Stopped { reason: "Blood is using it now" } }
+            fail stop_on_io(std.sys.IoError { kind, path })
+        } }
+        if store_state(source)? != before { fail Stopped { reason: "Blood wrote to it meanwhile" } }
+    }
+}
+
+/// Copies a folder that only its owner may write to, or Blood refuses it.
+priv fn copy_private(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    // Read, write and enter, for the owner alone: 0700.
+    std.sys.Fs.create_dir_mode(to, 448)?
+    for entry in std.sys.Fs.list(from)? {
+        let source = std.path.join(from, entry.name)
+        let copy = std.path.join(to, entry.name)
+        if entry.kind is .Dir { copy_private(source, copy)? } else { let _ = std.sys.Fs.copy_file(source, copy)? }
+    }
+}
+
+/// Changes with every write that Blood finishes.
+priv fn store_state(folder: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let state = ""
+    for name in ["k2/HEAD", "k2-cache/HEAD"] {
+        let found = std.sys.Fs.stat(std.path.join(folder, name)) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        state.push("${found.len} ${found.modified.ns}\n")
+    }
+    state
+}
+
+/// Fails unless Blood, with the copied store, reads every file here and finds a new mistake.
+priv fn prove_store(workspace: GameWorkspace, folder: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let first = ask_blood(folder, ["check", "--self-profile-json"])?
+    let read = files_read("${first.stdout}${first.stderr}")
+    let there = count_sources(folder)?
+    if read == 0 { fail Stopped { reason: "Blood said: ${"${first.stdout}${first.stderr}".trim()}" } }
+    if read < there { fail Stopped { reason: "Blood compared $read of $there files" } }
+
+    let paths = workspace.source_paths()?
+    if paths.is_empty() { fail Stopped { reason: "there is no source to try it on" } }
+    let path = std.path.join(folder, paths[0].0)
+    std.sys.write_text(path, "${read_file(path)?}$CANARY") catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }), _ => ? }
+    let tried = try ask_blood(folder, ["check"])
+    let _ = update_build_workspace(workspace)?
+    let output = tried?
+    if output.status is .Code { code: 0 } || !"${output.stdout}${output.stderr}".contains("gdblood_canary") {
+        fail Stopped { reason: "Blood missed a mistake made on purpose" }
+    }
+    let last = ask_blood(folder, ["check"])?
+    if last.status != first.status { fail Stopped { reason: "Blood gave two answers for the same code" } }
+}
+
+/// How many files Blood read and compared, from its own profile.
+pub fn files_read(profile: str) -> u64 {
+    let calls = text_between(profile, "\"stage\":\"capture_read_hash\",\"calls\":", ",") ?? return 0
+    std.num.parse_u64(calls) catch { std.Malformed { .. } | std.Overflow { .. } => 0 }
+}
+
+/// The Blood files below `folder`, without the manifests, which Blood does not count.
+priv fn count_sources(folder: str) -> u64 needs { std.sys.Fs } fails { Stopped } {
+    let count: u64 = 0
+    for entry in list_folder(folder)? {
+        if entry.kind is .Dir {
+            count += count_sources(std.path.join(folder, entry.name))?
+        } else if entry.name.ends_with(".blood") && entry.name != "package.blood" && entry.name != "workspace.blood" {
+            count += 1
+        }
+    }
+    count
+}
+
+priv fn ask_blood(folder: str, arguments: Vec<str>) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    std.sys.Process.run_status(command_in(folder, blood_program()?, arguments)) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+priv fn remove_tree(path: str) needs { std.sys.Fs } fails { Stopped } {
+    std.sys.Fs.remove_tree(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+}

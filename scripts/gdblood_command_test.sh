@@ -59,6 +59,27 @@ printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
 
+echo "Another copy of the game takes over what Blood knows, and gets answers about its own code"
+mkdir "$work/other"
+cp -r godot gdblood space_race space_race_rules workspace.blood "$work/other/"
+other_rules="$work/other/space_race_rules/clicks.blood"
+gdblood/gdblood warm "$work/other" >"$work/log" 2>&1 && fail "took over a store that is not there"
+(
+  cd "$work/other"
+  sed -i 's/{ "Clicked once" }/{ false }/' "$other_rules"
+  gdblood/gdblood warm "$game" 2>&1 | tee "$work/log"
+  grep -q "took over what Blood knew" "$work/log" || fail "did not take over the store"
+  if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` answered for the code of another copy"; fi
+  grep -q "space_race_rules/clicks.blood:5" "$work/log" || fail "\`test\` did not name the line"
+  printf '%s\n' "$good_rules" > "$other_rules"
+  store="$work/store"
+  (cd "$game/.gdblood/workspace" && "${BLOOD:-blood}" --db "$store" check space_race_rules)
+  if BLOOD_DB="$store" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with the store of another copy"; fi
+  grep -q "names a store that belongs to $game" "$work/log" || fail "did not say whose store it is"
+  if gdblood/gdblood test -- --db "$store" >"$work/log" 2>&1; then fail "tested with the store of another copy"; fi
+)
+rm -r "$work/other"
+
 echo "Without the \`ffi\` lines a build is refused, and says which to add"
 before="$(sha256sum "$library")"
 manifest="$(cat space_race/package.blood)"

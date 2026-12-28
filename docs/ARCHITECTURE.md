@@ -165,6 +165,12 @@ A notification is an event of its own. C asks for it only when the class listed
   Blood reads every file again whenever a definition is added, so this is most of the time a build takes. The choice goes
   by names alone: too much may be kept, but nothing the source names is missing. `generated/class_names.tsv` says which
   file has a name. The author's workspace keeps all classes, for editors and for looking things up.
+- **`warm` copies Blood's store** from another copy of the game. Blood does not promise that this works, so the command
+  makes sure that no Blood writes meanwhile, that Blood then reads every file of this workspace, and that it finds a
+  mistake put into the copy on purpose. If not, the store is deleted. All that depends on how Blood 0.0.25 keeps its stores is in
+  `blood_store.blood`.
+- **A store of another folder is refused**, whether `BLOOD_DB` or `--db` names it. Blood 0.0.25 only warns, checks the
+  other folder's code, and says `ok`.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

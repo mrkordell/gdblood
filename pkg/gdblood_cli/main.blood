@@ -9,6 +9,8 @@ priv const USAGE: str = """
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
       watch [GAME] --build-only       build after every change, and start nothing
       test  [GAME] [-- BLOOD ARGS]    check all of the extension's code and run its tests
+      warm FOLDER                     take over what Blood knows from another copy of this game, such as
+                                      the git worktree you came from
       generate                        only write `gdblood_generated/`, for `blood check` or an editor
 
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
@@ -99,6 +101,11 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             let _ = generate_only(here)?
             0
         }
+        "warm" => {
+            if arguments.name == "" { fail Stopped { reason: "name the other copy of this game: `gdblood warm ../my-game`" } }
+            warm_store(generate_only(here)?, arguments.name)?
+            0
+        }
         "test" => {
             let workspace = generate_only(here)?
             let game = workspace.choose_game(arguments.name, here)?
@@ -132,6 +139,7 @@ priv fn run_blood(
     // A file by its full path is the one in the copy.
     for argument in passed_on { blood_arguments.push(argument.replace("${workspace.root}/", "")) }
     let folder = if passed_on.contains("--update") { workspace.root.clone() } else { std.path.join(workspace.root, BUILD_WORKSPACE) }
+    refuse_foreign_store(folder, passed_on)?
     let command = command_in(folder, blood_program()?, blood_arguments)
     command.stdout = .Inherit
     command.stderr = .Inherit

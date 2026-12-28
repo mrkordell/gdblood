@@ -1,0 +1,19 @@
+namespace gdblood_cli
+
+test "the number of files Blood read is in its profile" {
+    let profile = "{\"stages\":[{\"stage\":\"capture_stat\",\"calls\":62},{\"stage\":\"capture_read_hash\",\"calls\":50,\"total_ns\":7}]}"
+    assert files_read(profile) == 50
+    assert files_read("error: no profile") == 0
+}
+
+test "a store named by hand has to belong to the folder Blood works in" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/a/store/k2-cache")?
+        std.sys.write_text("/a/store/k2-cache/checkout-root.main", "/a")?
+        assert (try refuse_stores("/a", stores_in(["-k", "x", "--db", "/a/store"]))).is_ok()
+        assert (try refuse_stores("/a", stores_in(["--db=store"]))).is_ok()
+        assert (try refuse_stores("/b", stores_in(["--db", "/new"]))).is_ok()
+        assert (try refuse_stores("/b", stores_in(["--db", "/a/store"]))).is_err()
+        assert (try refuse_stores("/b", stores_in(["--db=/a/store"]))).is_err()
+    }
+}
