@@ -215,7 +215,7 @@ test "trips survive saving, and bad files are refused" {
 | `null` | `Option<T>`: `if x is .Some(value) { .. }`, `x ?? other`. For a node field `gdblood.Label.none()` |
 | a node that may be gone | `if enemy.is_alive() { .. }`; remove with `queue_free()` |
 | to read or save a file | `gdblood.read_text`, `gdblood.write_text`, as above. Start anew only on `.Missing`: any other file is the player's |
-| `await`, `load`, `input`, `sort`, `random`, `call` | `gdblood docs await` and so on |
+| `await`, `load`, `input`, `sort`, `random`, `call`, `tuning` | `gdblood docs await` and so on |
 
 ## Errors, and their cures
 

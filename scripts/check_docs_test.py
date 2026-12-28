@@ -78,7 +78,8 @@ def main() -> int:
     else:
         print(f"Skipped: the names of Godot {minor}, whose description is not in third_party", flush=True)
     for name, part in {"AcceptDialog.dialog_text": "set_text(text: str)", "Control.offset_left": "`gdblood.Side.LEFT`", "Vector2.x": "f32",
-                       "KEY_MASK_SHIFT": "33554432", "Color.WHITE": "gdblood.Color.WHITE", "Side": "gdblood.Side.TOP = 1", "Control.set_h_size_flags": "flags: .SHRINK_BEGIN, .FILL"}.items():
+                       "KEY_MASK_SHIFT": "33554432", "Color.WHITE": "gdblood.Color.WHITE", "Side": "gdblood.Side.TOP = 1", "Control.set_h_size_flags": "flags: .SHRINK_BEGIN, .FILL",
+                       "tuning": '`tuning = ExtResource("1")`'}.items():
         said = run("docs", name).stdout
         if part not in said:
             sys.exit(f"`gdblood docs {name}` does not say `{part}`:\n{said}")

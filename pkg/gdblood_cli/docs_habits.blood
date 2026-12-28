@@ -178,6 +178,26 @@ pub fn habits() -> Vec<Habit> {
                 """
         }
         Habit {
+            names: ["tuning", "tune", "balancing", "live_tuning", "hot_reload", "hotreload"]
+            about: "Under `gdblood watch` on Linux, a running game takes the numbers of a changed `.tres` file without a restart. Read them where you use them and keep no copy. The file `wheel.tres` has the lines `[gd_resource type=\"WheelTuning\" format=3]`, `[resource]` and `speed = 260.0`. The scene names it with `[ext_resource type=\"WheelTuning\" path=\"res://wheel.tres\" id=\"1\"]` at its top and `tuning = ExtResource(\"1\")` below the node."
+            example: """
+                @derive(gdblood.Class)
+                pub struct WheelTuning.State {
+                    pub node: gdblood.Resource
+                    @gdblood.Class(export) pub speed: f64 = 200.0
+                }
+                @derive(gdblood.Class)
+                pub struct Wheel.State {
+                    pub node: gdblood.Node2D
+                    @gdblood.Class(export) pub tuning: WheelTuning = WheelTuning.none()
+                }
+                pub fn Wheel._process(me: Wheel, delta: f64) needs { gdblood.Godot } {
+                    // Nothing turns until the scene names a file.
+                    if me.tuning().is_alive() { me.node().rotate(me.tuning().speed() * delta / 100.0) }
+                }
+                """
+        }
+        Habit {
             names: ["edit", "instance.edit"]
             about: "`edit` changes several fields in one step, and hands out what its last line gives. No engine call inside."
             example: """

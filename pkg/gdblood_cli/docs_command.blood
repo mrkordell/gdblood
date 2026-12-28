@@ -142,7 +142,7 @@ priv fn show_names(found: Vec<str>, is_json: bool) -> u8 needs { std.sys.Stdio }
 priv fn DocsAnswer.show(answer: DocsAnswer) -> str {
     let out = answer.section.clone()
     if answer.signature != "" { out.push("${answer.signature}${if answer.from == "" { "" } else { "   (from ${answer.from})" }}\n") }
-    if answer.about != "" { out.push("${first_part(answer.about)}\n") }
+    if answer.about != "" { out.push("${if answer.signature == "" { answer.about.clone() } else { first_part(answer.about) }}\n") }
     for entry in answer.values {
         let count = entry.constants.len()
         let shown = std.text.join(entry.constants.slice(0, std.num.min(count, 12)), ", ")
@@ -153,7 +153,7 @@ priv fn DocsAnswer.show(answer: DocsAnswer) -> str {
     out
 }
 
-/// The first sentences of a description, on one line.
+/// The first sentences of a description, on one line. Godot's can be pages long; an answer without a signature is ours.
 priv fn first_part(text: str) -> str {
     let limit: u64 = 420
     let line = std.text.join(text.split("```")[0].replace("**", "").split("\n").map { part => part.trim() }.filter { part => part != "" }, " ")
