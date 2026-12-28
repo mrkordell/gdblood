@@ -81,6 +81,7 @@ uint32_t gdblood_sys_godot_version_patch(void);
 // The size is of the table all threads share; the hits are this thread's.
 uint64_t gdblood_sys_method_bind_cache_size(void);
 uint64_t gdblood_sys_method_bind_cache_hits(void);
+uint64_t gdblood_sys_name_lookups(void);
 void gdblood_sys_reset_thread_caches(void);
 
 void gdblood_sys_print(const uint8_t *utf8, size_t len);
@@ -160,19 +161,10 @@ void gdblood_sys_object_set_instance(
     void *instance);
 
 // Typed ptrcall helpers for generated bindings (float params are double in GDExtension ptrcall).
-void gdblood_sys_ptrcall_void_0(void *method_bind, uint64_t object_id);
 void gdblood_sys_ptrcall_void_f64(void *method_bind, uint64_t object_id, double value);
-double gdblood_sys_ptrcall_f64_0(void *method_bind, uint64_t object_id);
-void gdblood_sys_ptrcall_void_i64(void *method_bind, uint64_t object_id, int64_t value);
-int64_t gdblood_sys_ptrcall_i64_0(void *method_bind, uint64_t object_id);
-void gdblood_sys_ptrcall_void_bool(void *method_bind, uint64_t object_id, uint8_t value);
-uint8_t gdblood_sys_ptrcall_bool_0(void *method_bind, uint64_t object_id);
-void gdblood_sys_ptrcall_void_vec2(void *method_bind, uint64_t object_id, float x, float y);
 void gdblood_sys_ptrcall_vec2_0(void *method_bind, uint64_t object_id, float *out_x, float *out_y);
-void gdblood_sys_ptrcall_void_vec3(void *method_bind, uint64_t object_id, float x, float y, float z);
 void gdblood_sys_ptrcall_vec3_0(
     void *method_bind, uint64_t object_id, float *out_x, float *out_y, float *out_z);
-void gdblood_sys_ptrcall_void_color(void *method_bind, uint64_t object_id, float r, float g, float b, float a);
 void gdblood_sys_ptrcall_color_0(
     void *method_bind, uint64_t object_id, float *out_r, float *out_g, float *out_b, float *out_a);
 void gdblood_sys_ptrcall_void_string_name(void *method_bind, uint64_t object_id, const void *sn_ptr);
@@ -326,7 +318,6 @@ void gdblood_sys_emit_signal_push_vector2(float x, float y);
 void gdblood_sys_emit_signal_push_vector3(float x, float y, float z);
 void gdblood_sys_emit_signal_push_color(float r, float g, float b, float a);
 void gdblood_sys_emit_signal_push_object(uint64_t object_id);
-void gdblood_sys_emit_signal_push_value(void);
 int32_t gdblood_sys_emit_signal_commit(void);
 
 // Direct raw-handle helpers (for Blood callbacks receiving C Variant/arg arrays).
@@ -360,7 +351,6 @@ void gdblood_sys_stage_i32x4(int32_t first_index, int32_t a, int32_t b, int32_t 
 int32_t gdblood_sys_last_i32(int32_t index);
 void gdblood_sys_load_pod(const void *src, int32_t byte_size);
 void gdblood_sys_store_staged_pod(void *dst, int32_t byte_size);
-void gdblood_sys_ptrcall_push_staged_pod(void);
 void gdblood_sys_ptrcall_commit_pod_last(void);
 void gdblood_sys_value_push_nil(void);
 // Null in place of a container that is nested too deeply; the next call is refused, as with a freed object.
@@ -395,15 +385,11 @@ int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
 void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index);
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr);
-void gdblood_sys_variant_copy_bytes_u8(const void *var_ptr, uint8_t *out, size_t len);
 void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_t len);
-void gdblood_sys_variant_copy_bytes_i64(const void *var_ptr, int64_t *out, size_t len);
-void gdblood_sys_variant_copy_bytes_f32(const void *var_ptr, float *out, size_t len);
-void gdblood_sys_variant_copy_bytes_f64(const void *var_ptr, double *out, size_t len);
 void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr);
 
 // Classes written in Blood. Every callback becomes one call of the extension's
-// `gdblood_dispatch(event, class_id, member, instance)` export.
+// `gdblood_dispatch(event, class_id, member, instance, object)` export.
 #define GDBLOOD_MAX_CLASSES 1024
 
 enum {
@@ -491,6 +477,68 @@ void gdblood_sys_frame_return_ref(uint64_t object_id);
 void gdblood_sys_frame_return_utf8(const uint8_t *utf8, size_t len);
 void gdblood_sys_frame_return_floats(int32_t type, float a, float b, float c, float d);
 
+// Numbered calls; see gdextension_dispatch.c.
+typedef struct {
+    float x;
+    float y;
+} gdblood_vec2_t;
+
+typedef struct {
+    float x;
+    float y;
+    float z;
+} gdblood_vec3_t;
+
+typedef struct {
+    float r;
+    float g;
+    float b;
+    float a;
+} gdblood_color_t;
+typedef struct { int32_t v[2]; } gdblood_vec2i_t;
+typedef struct { int32_t v[3]; } gdblood_vec3i_t;
+typedef struct { int32_t v[4]; } gdblood_vec4i_t;
+typedef struct { float v[6]; } gdblood_f32x6_t;
+typedef struct { float v[9]; } gdblood_f32x9_t;
+typedef struct { float v[12]; } gdblood_f32x12_t;
+typedef struct { float v[16]; } gdblood_f32x16_t;
+#define GDBLOOD_METHOD uint32_t number, const uint8_t *method, size_t method_len, int64_t hash
+#define GDBLOOD_CELLS4 uint32_t layout, uint64_t a, uint64_t b, uint64_t c, uint64_t d
+#define GDBLOOD_CELLS8 GDBLOOD_CELLS4, uint64_t e, uint64_t f, uint64_t g, uint64_t h
+#define GDBLOOD_DECLARE_RESULT(suffix, type) \
+    type gdblood_sys_call0_##suffix(GDBLOOD_METHOD, uint64_t object_id); \
+    type gdblood_sys_call4_##suffix(GDBLOOD_METHOD, uint64_t object_id, GDBLOOD_CELLS4); \
+    type gdblood_sys_call8_##suffix(GDBLOOD_METHOD, uint64_t object_id, GDBLOOD_CELLS8);
+GDBLOOD_DECLARE_RESULT(void, void)
+GDBLOOD_DECLARE_RESULT(object, uint64_t)
+GDBLOOD_DECLARE_RESULT(i64, int64_t)
+GDBLOOD_DECLARE_RESULT(f64, double)
+GDBLOOD_DECLARE_RESULT(vec2, gdblood_vec2_t)
+GDBLOOD_DECLARE_RESULT(vec3, gdblood_vec3_t)
+GDBLOOD_DECLARE_RESULT(vec4, gdblood_color_t)
+GDBLOOD_DECLARE_RESULT(vec2i, gdblood_vec2i_t)
+GDBLOOD_DECLARE_RESULT(vec3i, gdblood_vec3i_t)
+GDBLOOD_DECLARE_RESULT(vec4i, gdblood_vec4i_t)
+GDBLOOD_DECLARE_RESULT(f32x6, gdblood_f32x6_t)
+GDBLOOD_DECLARE_RESULT(f32x9, gdblood_f32x9_t)
+GDBLOOD_DECLARE_RESULT(f32x12, gdblood_f32x12_t)
+GDBLOOD_DECLARE_RESULT(f32x16, gdblood_f32x16_t)
+void gdblood_sys_call_void_f64(GDBLOOD_METHOD, uint64_t object_id, double value);
+void gdblood_sys_call_void_i64(GDBLOOD_METHOD, uint64_t object_id, int64_t value);
+void gdblood_sys_call_void_vec2(GDBLOOD_METHOD, uint64_t object_id, gdblood_vec2_t value);
+void gdblood_sys_call_void_vec3(GDBLOOD_METHOD, uint64_t object_id, gdblood_vec3_t value);
+void gdblood_sys_call_void_vec4(GDBLOOD_METHOD, uint64_t object_id, gdblood_color_t value);
+void gdblood_sys_call_void_pod24(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void gdblood_sys_call_void_pod36(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void gdblood_sys_call_void_pod48(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void gdblood_sys_call_void_pod64(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void *gdblood_sys_numbered_method(GDBLOOD_METHOD);
+void gdblood_sys_begin_numbered(GDBLOOD_METHOD, uint64_t object_id);
+uint64_t gdblood_sys_numbered_singleton(uint32_t number, const uint8_t *name, size_t name_len);
+void gdblood_sys_push_pod(const void *value, size_t byte_size);
+int32_t gdblood_sys_emit_values(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t count);
+int64_t gdblood_sys_packed_len(const void *var_ptr, int32_t variant_type);
+
 // library_builds.c: which build serves a call of the entry symbol.
 enum {
     GDBLOOD_BUILD_IS_THIS = 0,  // Start the library this code is in.
@@ -501,6 +549,22 @@ typedef void (*gdblood_report_fn)(const char *message);
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report);
 uint8_t gdblood_can_reload(void);
+
+#ifdef GDBLOOD_MOCK_TEST
+// What a thread is about to do when it calls `g_test_race`.
+enum {
+    GDBLOOD_RACE_CLEAR_ID,
+    GDBLOOD_RACE_GIVE,
+    GDBLOOD_RACE_TAKE,
+    GDBLOOD_RACE_INIT,
+    GDBLOOD_RACE_SET_ADDRESS,
+    GDBLOOD_RACE_SET_ID,
+    GDBLOOD_RACE_DONE,
+    GDBLOOD_RACE_READ_ID,
+    GDBLOOD_RACE_READ_ADDRESS,
+    GDBLOOD_RACE_READ_ID_AGAIN,
+};
+#endif
 
 #ifdef __cplusplus
 }

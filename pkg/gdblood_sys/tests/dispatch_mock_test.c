@@ -55,7 +55,9 @@ static void mock_reference(const void *object, int change) {
         *references += change;
     }
 }
+static _Atomic int g_objects_looked_up;
 static GDExtensionObjectPtr mock_get_instance_from_id(GDObjectInstanceID id) {
+    g_objects_looked_up++;
     void *object = (void *)(uintptr_t)id;
     const int *references = mock_references(object);
     return (id == MOCK_NODE && g_node_freed) || (references && *references == 0) ? NULL : object;
@@ -169,6 +171,7 @@ static GDExtensionInt mock_string_to_utf8(GDExtensionConstStringPtr p_self, char
     return (GDExtensionInt)len;
 }
 
+static int g_string_names_made = 0;
 static void mock_string_name_new_utf8(
     GDExtensionUninitializedStringNamePtr r_dest, const char *p_contents, GDExtensionInt p_size) {
     size_t n = p_size < 255 ? (size_t)p_size : 255;
@@ -188,6 +191,7 @@ static void mock_string_name_new_utf8(
     }
     memcpy(r_dest, &entry, sizeof(entry));
     g_live_string_names++;
+    g_string_names_made++;
     pthread_mutex_unlock(&g_sn_lock);
 }
 
@@ -596,9 +600,10 @@ static GDExtensionTypeFromVariantConstructorFunc mock_get_to_type(GDExtensionVar
     }
 }
 
+static uintptr_t g_next_object = 0x1000;
 static GDExtensionObjectPtr mock_construct_object3(GDExtensionConstStringNamePtr cls) {
     (void)cls;
-    return (GDExtensionObjectPtr)(uintptr_t)0x1000;
+    return (GDExtensionObjectPtr)g_next_object;
 }
 static int g_godot_lacks_methods = 0;
 static GDExtensionMethodBindPtr mock_get_method_bind(
@@ -680,11 +685,13 @@ static void mock_object_destroy(GDExtensionObjectPtr obj) {
 #define GDBLOOD_TEST_CLASS_EXISTS_HASH 2619796661LL
 #define GDBLOOD_TEST_UNREFERENCE_HASH 2240911060LL
 static GDExtensionBool g_name_taken = 0;
+static void *g_last_called;
 static void mock_object_ptrcall(
     GDExtensionMethodBindPtr mb, GDExtensionObjectPtr obj,
     const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
     uintptr_t tag = (uintptr_t)mb;
     g_ptrcalls++;
+    g_last_called = obj;
     if (tag == (0x2000 + 0x10) && ret) {
         float v[2] = {3.5f, -7.25f};
         memcpy(ret, v, sizeof(v));
@@ -914,7 +921,15 @@ uint8_t gdblood_can_reload(void) { return 1; }
 int32_t blood_cdylib_last_trap(void) { return g_trapped; }
 const char *blood_last_trap_msg(void) { return g_trap_message; }
 
-int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance) {
+static void (*g_in_call)(void);
+
+#ifndef GDBLOOD_MOCK_TEST
+#error "Compile the mock tests and gdextension_dispatch.c with -DGDBLOOD_MOCK_TEST"
+#endif
+void (*g_test_race)(int step);
+
+int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object) {
+    assert(event == GDBLOOD_EVENT_DESCRIBE || event == GDBLOOD_EVENT_EXPLAIN || object == gdblood_sys_frame_object());
     g_trapped = 0;
     switch (event) {
         case GDBLOOD_EVENT_LOAD:
@@ -930,7 +945,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             gdblood_sys_listen_notifications(1, 3);
             return 0;
         case GDBLOOD_EVENT_CREATE:
-            assert(class_id == 1 && gdblood_sys_frame_object() == MOCK_NODE);
+            assert(class_id == 1 && gdblood_sys_frame_object() == g_next_object);
             return g_create_fails ? 0 : 77;
         case GDBLOOD_EVENT_UNLOAD:
             gdblood_sys_unregister_blood_class(1);
@@ -973,6 +988,10 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_CALL:
             g_seen_handle = instance;
             if (member == 2) {
+                return 0;
+            }
+            if (member == 8) {
+                g_in_call();
                 return 0;
             }
             if (member == 3) {
@@ -1044,6 +1063,8 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             return 0;
     }
 }
+
+#define NUMBERED(number, name, hash) number, (const uint8_t *)name, sizeof(name) - 1, hash
 
 static void expect_refused(const char *message) {
     if (strcmp(g_last_error, message) != 0) {
@@ -1418,6 +1439,31 @@ static void test_calls_while_a_trap_is_cleaned_up(void) {
     assert(g_calls_while_destroying == 3 && g_live_variants == variants && g_live_strings == strings);
 }
 
+// Threads that call by number while the numbers are forgotten.
+static _Atomic int g_stop_calls;
+static void *call_until_stopped(void *unused) {
+    while (!g_stop_calls) {
+        gdblood_sys_numbered_method(NUMBERED(9, "Node2D.set_y", 0x71));
+    }
+    return unused;
+}
+
+static void test_numbers_forgotten_meanwhile(GDExtensionInitialization *init) {
+    pthread_t threads[4];
+    for (int i = 0; i < 4; ++i) {
+        assert(pthread_create(&threads[i], NULL, call_until_stopped, NULL) == 0);
+    }
+    for (int i = 0; i < 200; ++i) {
+        init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+        assert(gdblood_sys_numbered_method(NUMBERED(9, "Node2D.set_y", 0x71)) == (void *)0x2071);
+    }
+    g_stop_calls = 1;
+    for (int i = 0; i < 4; ++i) {
+        assert(pthread_join(threads[i], NULL) == 0);
+    }
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+}
+
 // Threads that find and add methods while the list grows.
 static void test_methods_from_many_threads(void) {
     pthread_t threads[8];
@@ -1431,10 +1477,10 @@ static void test_methods_from_many_threads(void) {
 }
 
 static void keep_a_name(void) {
-    gdblood_string_name_t name;
-    gdblood_sys_string_name_new_utf8(&name, (const uint8_t *)"of_a_thread", 11);
-    assert(gdblood_sys_string_name_equals_utf8(&name, (const uint8_t *)"of_a_thread", 11) == 1);
-    gdblood_sys_string_name_destroy(&name);
+    // Used as an argument, and dropped with the staged call.
+    gdblood_sys_ptrcall_begin(NULL, 0);
+    gdblood_sys_ptrcall_push_string_name_utf8((const uint8_t *)"of_a_thread", 11);
+    gdblood_sys_ptrcall_begin(NULL, 0);
 }
 
 // Leaves something in everything a thread keeps. What is not freed when it ends, LeakSanitizer reports.
@@ -1494,6 +1540,272 @@ static void test_thread_end(GDExtensionInitialization *init) {
         init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
     }
     init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+}
+
+// Methods by number: Godot is asked once for all threads, and what is refused is reported with its name.
+static void *call_by_number(void *unused) {
+    gdblood_sys_call_void_f64(NUMBERED(5, "Node2D.set_y", 0x71), MOCK_NODE, 1.0);
+    return unused;
+}
+
+static void test_numbered_calls(GDExtensionInitialization *init) {
+    int asked = g_get_method_bind_calls, calls = g_ptrcalls;
+    call_by_number(NULL);
+    call_by_number(NULL);
+    run_thread(call_by_number);
+    assert(g_get_method_bind_calls == asked + 1 && g_ptrcalls == calls + 3);
+    // A number past the end is slower but works.
+    gdblood_sys_call0_void(NUMBERED(4000000000u, "Node2D.set_z", 0x72), MOCK_NODE);
+    assert(g_ptrcalls == calls + 4);
+
+    // Results by value, and arguments in cells: f64 and i64.
+    gdblood_vec2_t v = gdblood_sys_call0_vec2(NUMBERED(6, "Node2D.get_position", 0x10), MOCK_NODE);
+    assert(v.x == 3.5f && v.y == -7.25f);
+    uint64_t half;
+    memcpy(&half, &(double){0.5}, 8);
+    assert(gdblood_sys_call4_f64(NUMBERED(7, "Node2D.sum", 0x30), MOCK_NODE, 5, half, (uint64_t)-3, 0, 0) == -2.5);
+
+    // Freed, null, and freed arguments. A null argument is allowed.
+    g_node_freed = 1;
+    calls = g_ptrcalls;
+    call_by_number(NULL);
+    expect_refused("`Node2D.set_y` called on a freed object");
+    v = gdblood_sys_call0_vec2(NUMBERED(6, "Node2D.get_position", 0x10), MOCK_NODE);
+    assert(v.x == 0.0f && v.y == 0.0f);
+    gdblood_sys_call0_void(NUMBERED(5, "Node2D.set_y", 0x71), 0);
+    expect_refused("`Node2D.set_y` called on a null object");
+    gdblood_sys_call4_void(NUMBERED(5, "Node2D.set_y", 0x71), 0x3000, 9, 1, MOCK_NODE, 0, 0);
+    expect_refused("`Node2D.set_y` not called: argument 2 is a freed object");
+    assert(g_ptrcalls == calls);
+    gdblood_sys_call4_void(NUMBERED(5, "Node2D.set_y", 0x71), 0x3000, 9, 1, 0, 0, 0);
+    assert(g_ptrcalls == calls + 1);
+    g_node_freed = 0;
+
+    // An edit that is still open is reported.
+    int errors = g_error_reports;
+    gdblood_sys_state_hold(1, 1, 0);
+    call_by_number(NULL);
+    gdblood_sys_state_release();
+    assert(g_error_reports == errors + 1);
+
+    // A method this Godot lacks, until it has registered more classes.
+    g_godot_lacks_methods = 1;
+    gdblood_sys_call0_void(NUMBERED(8, "Late.run", 0x73), MOCK_NODE);
+    expect_refused("`Late.run` not found in the running Godot version");
+    g_godot_lacks_methods = 0;
+    init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_EDITOR);
+    calls = g_ptrcalls;
+    gdblood_sys_call0_void(NUMBERED(8, "Late.run", 0x73), MOCK_NODE);
+    assert(g_ptrcalls == calls + 1);
+
+    // A signal from the value stack.
+    int signals = g_signals_sent;
+    gdblood_sys_value_push_i64(1);
+    assert(gdblood_sys_emit_values(MOCK_NODE, (const uint8_t *)"moved", 5, 1) == GDEXTENSION_CALL_OK && g_signals_sent == signals + 1);
+    g_node_freed = 1;
+    gdblood_sys_value_push_i64(1);
+    assert(gdblood_sys_emit_values(MOCK_NODE, (const uint8_t *)"moved", 5, 1) != GDEXTENSION_CALL_OK && g_signals_sent == signals + 1);
+    expect_refused("signal `moved` emitted on a freed object");
+    g_node_freed = 0;
+    assert(g_live_variants == 0);
+}
+
+// Once a method, a signal and a name are known, using them again asks Godot for nothing by name.
+static void test_known_names_are_kept(void) {
+    uint64_t lookups = 0;
+    int made = 0, asked = 0;
+    for (int round = 0; round < 3; ++round) {
+        if (round == 1) {
+            lookups = gdblood_sys_name_lookups();
+            made = g_string_names_made;
+            asked = g_get_method_bind_calls;
+        }
+        call_by_number(NULL);
+        gdblood_sys_call0_vec2(NUMBERED(6, "Node2D.get_position", 0x10), MOCK_NODE);
+        gdblood_sys_call4_void(NUMBERED(5, "Node2D.set_y", 0x71), 0x3000, 9, 1, MOCK_NODE, 0, 0);
+        gdblood_sys_begin_numbered(NUMBERED(5, "Node2D.set_y", 0x71), MOCK_NODE);
+        gdblood_sys_ptrcall_push_string_name_utf8((const uint8_t *)"go", 2);
+        gdblood_sys_ptrcall_commit_void();
+        gdblood_sys_value_push_i64(1);
+        gdblood_sys_emit_values(MOCK_NODE, (const uint8_t *)"moved", 5, 1);
+        gdblood_sys_numbered_singleton(3, (const uint8_t *)"Input", 5);
+    }
+    assert(gdblood_sys_name_lookups() == lookups);
+    assert(g_string_names_made == made && g_get_method_bind_calls == asked);
+    // And the count does notice a look-up.
+    gdblood_sys_get_method_bind((const uint8_t *)"Node2D", 6, (const uint8_t *)"set_y", 5, 0x71);
+    assert(gdblood_sys_name_lookups() > lookups);
+}
+
+// An object's calls on itself need no look-up, and stop as soon as it is freed.
+static void call_self(void) {
+    int looked_up = g_objects_looked_up, calls = g_ptrcalls;
+    call_by_number(NULL);
+    assert(g_ptrcalls == calls + 1 && g_objects_looked_up == looked_up);
+    gdblood_sys_call0_void(NUMBERED(5, "Node2D.set_y", 0x71), 0x3000);
+    assert(g_objects_looked_up == looked_up + 1);
+    if (g_free_during_call) {
+        g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance);
+        g_node_freed = 1;
+        call_by_number(NULL);
+        assert(g_ptrcalls == calls + 2);
+        expect_refused("`Node2D.set_y` called on a freed object");
+        g_node_freed = 0;
+    }
+}
+
+static pthread_barrier_t g_other_thread;
+
+static void *free_elsewhere(void *instance) {
+    pthread_barrier_wait(&g_other_thread);
+    g_last_class_info.free_instance_func((void *)(intptr_t)1, instance);
+    g_node_freed = 1;
+    pthread_barrier_wait(&g_other_thread);
+    return NULL;
+}
+
+static void call_self_freed_elsewhere(void) {
+    call_by_number(NULL);
+    pthread_barrier_wait(&g_other_thread);
+    pthread_barrier_wait(&g_other_thread);
+    int calls = g_ptrcalls;
+    call_by_number(NULL);
+    assert(g_ptrcalls == calls);
+}
+
+// One thread runs a method of 0x1000. Another frees that object, and its record goes to 0x3000. Each stops before
+// each of its steps, and the test tries every way to mix them.
+static pthread_mutex_t g_step_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_step_changed = PTHREAD_COND_INITIALIZER;
+static _Thread_local int g_is_replacing;
+static int g_replacing_step;  // The step that thread has reached.
+static int g_replacing_may;   // It waits before this one.
+static int g_replaced_before[3];  // How far it gets before the call reads the id, the address, and the id again.
+static int g_places_reached;
+
+static void stop_at_step(int step) {
+    if (g_is_replacing != (step <= GDBLOOD_RACE_DONE)) {
+        return;
+    }
+    pthread_mutex_lock(&g_step_lock);
+    if (g_is_replacing) {
+        g_replacing_step = step;
+        pthread_cond_broadcast(&g_step_changed);
+        while (step >= g_replacing_may && step != GDBLOOD_RACE_DONE) {
+            pthread_cond_wait(&g_step_changed, &g_step_lock);
+        }
+    } else {
+        int place = step - GDBLOOD_RACE_READ_ID;
+        g_places_reached |= 1 << place;
+        if (g_replacing_may < g_replaced_before[place]) {
+            g_replacing_may = g_replaced_before[place];
+        }
+        pthread_cond_broadcast(&g_step_changed);
+        while (g_replacing_step < g_replacing_may) {
+            pthread_cond_wait(&g_step_changed, &g_step_lock);
+        }
+    }
+    pthread_mutex_unlock(&g_step_lock);
+}
+
+static void *replace_instance(void *instance) {
+    g_is_replacing = 1;
+    g_last_class_info.free_instance_func((void *)(intptr_t)1, instance);
+    assert(g_last_class_info.create_instance_func(g_last_class_info.class_userdata, 0) == (void *)0x3000);
+    assert(g_last_instance == instance);
+    stop_at_step(GDBLOOD_RACE_DONE);
+    return NULL;
+}
+
+static uint64_t g_wanted;
+
+// A call reaches the object it names, or none. 0x1000 can only be reached while it still has its record: Godot does
+// not find it any more, as if it had been freed right after its struct.
+static void call_in_race(void) {
+    pthread_t thread;
+    int calls = g_ptrcalls;
+    g_replacing_step = -1;
+    g_replacing_may = g_places_reached = 0;
+    g_next_object = 0x3000;
+    g_node_freed = 1;
+    g_test_race = stop_at_step;
+    assert(pthread_create(&thread, NULL, replace_instance, g_last_instance) == 0);
+    gdblood_sys_call0_void(NUMBERED(5, "Node2D.set_y", 0x71), g_wanted);
+    if (g_wanted == MOCK_NODE) {
+        int is_still_there = g_replaced_before[2] <= GDBLOOD_RACE_CLEAR_ID;
+        assert(g_ptrcalls == calls + is_still_there);
+        if (!is_still_there) {
+            expect_refused("`Node2D.set_y` called on a freed object");
+        }
+    } else {
+        assert(g_ptrcalls == calls + 1);
+    }
+    assert(g_ptrcalls == calls || g_last_called == (void *)(uintptr_t)g_wanted);
+    assert(g_places_reached & 1);
+
+    pthread_mutex_lock(&g_step_lock);
+    g_replacing_may = GDBLOOD_RACE_DONE;
+    pthread_cond_broadcast(&g_step_changed);
+    pthread_mutex_unlock(&g_step_lock);
+    assert(pthread_join(thread, NULL) == 0);
+    g_test_race = NULL;
+
+    // The method is still that of the old object, although the record is now another's.
+    assert(gdblood_sys_frame_object() == MOCK_NODE);
+    calls = g_ptrcalls;
+    gdblood_sys_call0_void(NUMBERED(5, "Node2D.set_y", 0x71), MOCK_NODE);
+    assert(g_ptrcalls == calls);
+    expect_refused("`Node2D.set_y` called on a freed object");
+}
+
+static void test_calls_in_every_order(void *class_tag) {
+    void *member = (void *)(intptr_t)6;
+    const uint64_t wanted[] = {MOCK_NODE, 0x3000};
+    int orders = 0;
+    g_in_call = call_in_race;
+    for (int w = 0; w < 2; ++w)
+    for (int id = 0; id <= GDBLOOD_RACE_DONE; ++id)
+    for (int address = id; address <= GDBLOOD_RACE_DONE; ++address)
+    for (int again = address; again <= GDBLOOD_RACE_DONE; ++again) {
+        g_wanted = wanted[w];
+        g_replaced_before[0] = id;
+        g_replaced_before[1] = address;
+        g_replaced_before[2] = again;
+        g_next_object = MOCK_NODE;
+        g_node_freed = 0;
+        assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
+        g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+        g_last_class_info.free_instance_func((void *)(intptr_t)1, g_last_instance);
+        orders++;
+    }
+    assert(orders == 2 * 84);
+}
+
+static void test_calls_on_itself(void *class_tag) {
+    int free_events = g_free_events;
+    void *member = (void *)(intptr_t)8;
+    assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
+    g_in_call = call_self;
+    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    g_free_during_call = 1;
+    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    g_free_during_call = 0;
+
+    // The next object may get the same record.
+    assert(g_last_class_info.create_instance_func(class_tag, 0) != NULL);
+    g_in_call = call_self_freed_elsewhere;
+    pthread_t thread;
+    assert(pthread_barrier_init(&g_other_thread, NULL, 2) == 0);
+    assert(pthread_create(&thread, NULL, free_elsewhere, g_last_instance) == 0);
+    g_last_class_info.call_virtual_with_data_func(g_last_instance, NULL, member, NULL, NULL);
+    assert(pthread_join(thread, NULL) == 0);
+    g_node_freed = 0;
+
+    test_calls_in_every_order(class_tag);
+    g_node_freed = 0;
+    g_next_object = 0x1000;
+    assert(gdblood_sys_live_instances() == 0);
+    g_free_events = free_events;
 }
 
 static void test_blood_classes(void) {
@@ -1665,6 +1977,7 @@ static void test_blood_classes(void) {
 
     test_calls_while_a_trap_is_cleaned_up();
     test_kept_resources(class_tag);
+    test_calls_on_itself(class_tag);
     assert(g_free_events == 2 && gdblood_sys_live_instances() == 0);
     test_reload(&init);
 
@@ -1835,6 +2148,8 @@ int main(void) {
     mock_variant_destroy(&nil_slot);
 
     test_freed_objects();
+    test_numbered_calls(&init);
+    test_known_names_are_kept();
     test_utility_functions();
     test_value_methods();
     test_changes_in_place();
@@ -1846,6 +2161,7 @@ int main(void) {
     test_many_methods();
     test_missing_method(&init);
     test_copies_of_many_threads();
+    test_numbers_forgotten_meanwhile(&init);
     assert(gdblood_sys_init((void *)mock_get_proc_address, NULL, &init, 2, NULL, NULL) == 1);
     assert(gdblood_sys_method_bind_cache_size() == 0);
     test_methods_from_many_threads();

@@ -23,7 +23,7 @@ done
 
 echo "[3/7] Compile & run C11 dispatch mock tests (every supported Godot header)"
 for godot_dump in third_party/godot/*/; do
-  clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined \
+  clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST \
     -Ipkg/gdblood_sys \
     -I"$godot_dump" \
     pkg/gdblood_sys/gdextension_dispatch.c \
