@@ -106,15 +106,18 @@ class RunningObject:
 
 
 def type_of_state(class_name):
-    """The struct `ClickCounter.State`. Blood calls it `State` for every class, so the functions of the class have it."""
+    """The struct `ClickCounter.State`. Blood calls it `State` for every class, so it is taken from the methods
+    for the fields of this one. Any other function may have the states of other classes in it too."""
     if class_name not in STATE_TYPES:
         listed = gdb.execute(rf"info functions -q -n \.{class_name}\.", to_string=True)
         found = {}
         for name in set(re.findall(r"(\S+)\(", listed)):
-            if not re.search(rf"\.{class_name}\.(?!State\b)", name):
+            if not re.search(rf"\.{class_name}\.(?!State\b|(?:read|edit|edit_in_place)$)", name):
                 continue
             for function in gdb.lookup_static_symbols(name) + [gdb.lookup_global_symbol(name)]:
-                for variable in gdb.block_for_pc(int(function.value().address)) if function else ():
+                if not function or not function.symtab.filename.endswith("_fields.blood"):
+                    continue
+                for variable in gdb.block_for_pc(int(function.value().address)):
                     kind = variable.type.strip_typedefs()
                     if kind.code == gdb.TYPE_CODE_PTR:
                         kind = kind.target().strip_typedefs()

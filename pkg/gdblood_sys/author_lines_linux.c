@@ -509,12 +509,17 @@ static const ElfW(Sym) *gdblood_find_class(
     return found;
 }
 
+// Every function of the derive starts at the line of the class, but the compiler leaves some without a line. How many are
+// asked for it.
+#define GDBLOOD_DERIVED_ASKED 32
+
 int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
     const char *member = strrchr(name, '.');
     const gdblood_symbols_t table = gdblood_open_symbols();
     size_t scope = 0;
-    const ElfW(Sym) *of_class = gdblood_find_class(&table, name, member ? (size_t)(member - name) : strlen(name), &scope);
-    uintptr_t offsets[2];
+    const size_t class_length = member ? (size_t)(member - name) : strlen(name);
+    const ElfW(Sym) *of_class = gdblood_find_class(&table, name, class_length, &scope);
+    uintptr_t offsets[1 + GDBLOOD_DERIVED_ASKED];
     int count = 0;
     if (of_class) {
         const char *const class_symbol = table.names + of_class->st_name;
@@ -526,7 +531,13 @@ int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
                 offsets[count++] = (uintptr_t)table.symbols[i].st_value;
             }
         }
-        offsets[count++] = (uintptr_t)of_class->st_value;
+        for (size_t i = 0; i < table.count && count <= GDBLOOD_DERIVED_ASKED; ++i) {
+            const char *symbol = table.names + table.symbols[i].st_name;
+            if (table.symbols[i].st_value != 0 && strncmp(symbol, class_symbol, scope + 1 + class_length + 1) == 0 &&
+                gdblood_is_derived(symbol, symbol + scope + 1 + class_length + 1)) {
+                offsets[count++] = (uintptr_t)table.symbols[i].st_value;
+            }
+        }
     }
     if (table.image) {
         munmap((void *)(uintptr_t)table.image, table.size);
