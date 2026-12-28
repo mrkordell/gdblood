@@ -352,7 +352,8 @@ JOBS: list[tuple[str, str]] = [
     ("gdblood watch and play", "watch play &2 *2"),
     ("gdblood docs", "docs"),
     ("Big game, and the guides' files", "big-game guide-files"),
-    ("Objects under stress", "stress-tsan stress-asan &2"),
+    ("Objects under stress, ThreadSanitizer", "stress-tsan"),
+    ("Objects under stress, AddressSanitizer", "stress-asan"),
     ("Exported game, C#, and commands at once", "exported csharp at-once"),
 ]
 
@@ -662,6 +663,9 @@ def main() -> int:
                 # What another Godot lacked may work in this one. A library that did not build is missing for all.
                 is_broken = is_broken and not godot
 
+        if options.at_once > 1:
+            # Two commands that both have to build the command first get into each other's way.
+            subprocess.run([ROOT / "gdblood", "help"], stdout=subprocess.DEVNULL, check=False)
         with concurrent.futures.ThreadPoolExecutor(options.at_once) as pool:
             list(pool.map(run_part, *zip(*chosen)))
     failed = [result for result in results if result.problem]
