@@ -123,8 +123,8 @@ bit; `examples/hello_ui` compares every one with Godot's own on thousands of val
   can differ in the last digit, which matters to a replay or a lockstep game. Where it does not matter to
   you, `std.f64.sin` saves the call.
 - **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
-- **`floori` and the other three that round to a whole number** agree with Godot for every number that fits an
-  `i64`. For others the result in Godot depends on the processor.
+- **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
+  32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
 - **On processors other than x86-64** a Godot built with fused multiplication can differ in the last bit.
 
 Godot declares `lerp`, `clamp`, `snapped` and eight more for any value. Here they take a type parameter,

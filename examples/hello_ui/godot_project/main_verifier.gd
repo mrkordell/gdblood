@@ -197,9 +197,10 @@ func _verify_math() -> void:
 		"nearest_po2": nearest_po2,
 	}
 	var edges: Array[float] = [0.0, -0.0, 0.5, -0.5, 0.49999999999999994, 1.0, -1.0, 1.5, 2.5, -2.5, 0.1, 0.01, 0.000001,
-		PI, -PI, TAU, 180.0, 0.99999, 4503599627370497.5, 1e-310, INF, -INF, NAN]
+		PI, -PI, TAU, 180.0, 0.99999, 2147483648.25, 3000000000.25, 10000000000.01, 4503599627370497.5, 1e-310,
+		INF, -INF, NAN]
 	# What becomes of a float that no int can hold depends on the processor.
-	var to_int := ["floori", "ceili", "roundi", "step_decimals"]
+	var to_int := ["floori", "ceili", "roundi"]
 	seed(1)
 	for function: String in on_floats:
 		var callable: Callable = on_floats[function]
@@ -221,6 +222,8 @@ func _verify_math() -> void:
 		var value := _random_float()
 		var step := randi_range(-9, 9)
 		_expect_same(checks, "snappedi", snappedi(value, step), [value, step])
+		var large := randi_range(-(1 << 62), 1 << 62)
+		_expect_same(checks, "snapped", snapped(large, 1 << (i % 50)), [large, 1 << (i % 50)])
 		for type: int in [TYPE_INT, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_VECTOR4I]:
 			var pair := _random_values(type)
 			for function: Callable in [floor, ceil, round, abs, sign]:
