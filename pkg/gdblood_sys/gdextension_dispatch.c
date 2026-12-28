@@ -2718,6 +2718,8 @@ void gdblood_sys_emit_signal_push_object(uint64_t object_id) {
 
 static int32_t gdblood_send_signal(gdblood_emit_stage_t *stage) {
     gdblood_check_state_released();
+    // Taken before anything can refuse the signal, or the next call would answer for it.
+    const char *bad_value = gdblood_take_bad_value();
     char problem[GDBLOOD_MAX_NAME_BYTES + 96];
     void *object = gdblood_find_object(stage->object_id);
     if (!object) {
@@ -2727,7 +2729,6 @@ static int32_t gdblood_send_signal(gdblood_emit_stage_t *stage) {
         gdblood_clear_emit_args(stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
     }
-    const char *bad_value = gdblood_take_bad_value();
     if (bad_value) {
         snprintf(problem, sizeof(problem), bad_value == GDBLOOD_FREED_VALUE
             ? "signal `%s` carries a freed object, which arrives as null"
@@ -2763,6 +2764,7 @@ int32_t gdblood_sys_emit_signal_commit(void) {
         gdblood_report_internal_error(
             "emit_signal staging overflowed or truncated signal name",
             "gdblood_sys_emit_signal_commit");
+        gdblood_take_bad_value();
         gdblood_clear_emit_stage();
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
     }
@@ -3839,6 +3841,7 @@ static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
     uint64_t handle = frame->instance ? frame->instance->handle : 0;
     size_t outer_base = g_held_base;
+    const int64_t outer_values = g_values.count;
     frame->event = event;
     frame->class_id = class_id;
     frame->member = member;
@@ -3855,6 +3858,16 @@ static int64_t gdblood_run_frame(
         char *message = gdblood_trap_message(frame);
         while (g_held_count > g_held_base) {
             message = gdblood_recover_edit(g_held[--g_held_count], message);
+        }
+        // What the trap left of a call that never happened. Only now, because letting go of a value can
+        // free an object of a Blood class. The values below are for a call further out. A stage may be
+        // too, and the next call clears it anyway, so only the outermost frame does it here.
+        while (g_values.count > outer_values) {
+            gdblood_destroy_variant_safe(&g_values.items[--g_values.count]);
+        }
+        if (!g_frame) {
+            gdblood_clear_ptrcall_stage();
+            gdblood_clear_emit_stage();
         }
         g_held_base = outer_base;
         gdblood_report_in_frame(message ? message : "trap", frame);
@@ -4896,6 +4909,7 @@ void gdblood_sys_frame_return_value(int32_t type) {
     if (ret) {
         gdblood_sys_value_pop_into(ret, g_frame->typed ? type : 0);
     } else {
+        gdblood_take_bad_value();
         gdblood_variant_t dropped = gdblood_value_pop();
         gdblood_destroy_variant_safe(&dropped);
     }

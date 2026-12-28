@@ -941,6 +941,20 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
                 gdblood_sys_frame_return_value(GDEXTENSION_VARIANT_TYPE_NIL);
                 return 0;
             }
+            if (member == 6 || member == 7) {
+                // Ends in the middle of a call, or returns a freed object. The id is of no object.
+                gdblood_sys_value_push_object(MOCK_RESOURCE + 0x10);
+                if (member == 7) {
+                    gdblood_sys_frame_return_value(GDEXTENSION_VARIANT_TYPE_NIL);
+                    return 0;
+                }
+                gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
+                gdblood_sys_ptrcall_push_string_utf8((const uint8_t *)"staged", 6);
+                gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"added", 5);
+                gdblood_sys_emit_signal_push_i64(1);
+                g_trapped = 1;
+                return 0;
+            }
             if (member == 5) {
                 // Makes a resource and returns it, giving up its own reference.
                 g_resource_references[0] = 1;
@@ -1032,6 +1046,21 @@ static void test_freed_objects(void) {
     assert(gdblood_sys_emit_signal_commit() != GDEXTENSION_CALL_OK);
     expect_refused("signal `moved` emitted on a freed object");
     assert(g_ptrcalls == calls && g_signals_sent == signals && g_objects_destroyed == destroyed);
+
+    // Nor does an emission that was refused before anyone looked at its arguments.
+    gdblood_sys_emit_signal_begin(MOCK_NODE, (const uint8_t *)"moved", 5);
+    gdblood_sys_emit_signal_push_object(MOCK_NODE);
+    assert(gdblood_sys_emit_signal_commit() != GDEXTENSION_CALL_OK);
+    gdblood_sys_ptrcall_begin(set_x, 0x3000);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    gdblood_sys_emit_signal_begin(0x3000, (const uint8_t *)"moved", 5);
+    for (int i = 0; i < 17; ++i) {
+        gdblood_sys_emit_signal_push_object(i ? 0 : MOCK_NODE);
+    }
+    assert(gdblood_sys_emit_signal_commit() == GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS);
+    gdblood_sys_ptrcall_begin(set_x, 0x3000);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    calls += 2;
 
     // Null stays an allowed argument, and one refusal does not spoil the next call.
     gdblood_sys_ptrcall_void_obj(set_x, 0x3000, 0);
@@ -1489,6 +1518,21 @@ static void test_blood_classes(void) {
     mock_variant_destroy(&made);
     assert(g_resource_references[0] == 0);
     g_trap_next_call = 0;
+
+    // A trap leaves nothing staged, and the values of a call further out are still there.
+    int variants_before = g_live_variants;
+    gdblood_sys_value_push_i64(5);
+    g_last_method_ptrcall_fn((void *)(intptr_t)6, g_last_instance, NULL, NULL);
+    assert(g_live_variants == variants_before + 1 && g_live_strings == 0);
+    gdblood_variant_t outer;
+    mock_variant_new_nil(&outer);
+    gdblood_sys_value_pop_into(&outer, GDEXTENSION_VARIANT_TYPE_NIL);
+    assert(gdblood_sys_variant_to_i64(&outer) == 5);
+    mock_variant_destroy(&outer);
+    // A freed object in a result that nobody takes does not spoil the next call.
+    g_last_method_ptrcall_fn((void *)(intptr_t)7, g_last_instance, NULL, NULL);
+    gdblood_sys_ptrcall_begin((void *)(uintptr_t)0x2000, MOCK_NODE);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
 
     test_kept_resources(class_tag);
     assert(g_free_events == 2 && gdblood_sys_live_instances() == 0);
