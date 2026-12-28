@@ -33,6 +33,7 @@ func _ready() -> void:
 	_check_exports()
 	_check_defaults_and_constants()
 	_check_objects_in_structs()
+	_check_objects_and_statics()
 	_expect_errors([], "checks without an error")
 	OS.remove_logger(_log)
 	print("GDBLOOD_INSPECTOR_GAME_%s: %d checks passed, %d failed" % ["OK" if _failures == 0 else "FAILED", _passed, _failures])
@@ -59,12 +60,12 @@ func _check_exports() -> void:
 	_expect_errors(["expected a Item, got a Resource"], "an object of another class")
 	hero.set("bag", [bag[0], Resource.new()])
 	_expect_errors(["expected Array[Item], got one with a Resource"], "a list with an object of another class")
-	hero.named = {"left": bag[0], "right": null}
-	hero.set("named", {"left": Resource.new()})
+	hero.by_name = {"left": bag[0], "right": null}
+	hero.set("by_name", {"left": Resource.new()})
 	_expect_errors(["expected Dictionary[String, Item], got one with a Resource"], "a dictionary with an object of another class")
-	hero.set("named", {"left": 5})
+	hero.set("by_name", {"left": 5})
 	_expect_errors(["expected Dictionary[String, Item], got one with something else in it"], "a dictionary with a number")
-	_expect(hero.named.size() == 2 and hero.named.left == bag[0] and hero.named.right == null, "a dictionary of objects: %s" % hero.named)
+	_expect(hero.by_name.size() == 2 and hero.by_name.left == bag[0] and hero.by_name.right == null, "a dictionary of objects: %s" % hero.by_name)
 	hero.set("rarity", 3)
 	_expect_errors(["expected one of Common, Rare, Very Rare, got 3"], "a number that the enum does not have")
 	hero.set("level", 256)
@@ -112,3 +113,35 @@ func _check_objects_in_structs() -> void:
 	for loot: Array in [[icon, null, [], [wrong], null], [icon, null, [], [], [wrong]]]:
 		_expect(hero.callv("take_loot", [loot]) == null, "a Gradient was taken for an Item")
 		_expect_errors(["expected a Item in the Array, got a Gradient", "take_loot"], "a Gradient for a Blood object")
+
+
+func _check_objects_and_statics() -> void:
+	var hero: Hero = $Hero
+	var sword := Item.new()
+	var shield := Item.new()
+	var sent := []
+	hero.packed.connect(func(first: Item, items: Array[Item]) -> void: sent.append([first, items]))
+	var items: Array[Item] = [sword]
+	var returned: Hero = hero.take_all(items, shield)
+	_expect_equal(returned, hero, "a method that returns a Blood object")
+	_expect_equal(sent, [[sword, [sword, shield]]], "a signal with Blood objects")
+	hero.take_all([] as Array[Item], null)
+	_expect(sent[1][0] == null and sent[1][1].is_empty(), "a signal without an object: %s" % [sent[1]])
+	_expect_errors([], "calls with Blood objects")
+	hero.callv("take_all", [[Resource.new()], null])
+	_expect_errors(["expected Array[Item], got one with a Resource", "take_all"], "a list with an object of another class")
+	_expect_equal(hero.count_nodes([hero, self]), 2, "a list of nodes")
+	var ada: Hero = Hero.named("Ada")
+	_expect_equal(ada.name, &"Ada", "a static function")
+	var twice: Hero = Hero.named("Bo", 2)
+	_expect_equal(twice.name, &"BoBo", "a static function with its argument")
+	var cy: Hero = ClassDB.class_call_static("Hero", "named", "Cy")
+	_expect_equal(cy.name, &"Cy", "a static function by name")
+	cy.free()
+	_expect_errors([], "static functions")
+	_expect_equal(Hero.fail_without_object(), 0, "a static function that stops")
+	_expect_errors(["Hero.fail_without_object"], "a static function that stops")
+	_expect_equal(hero.sum(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1), 115, "fifteen arguments and a default")
+	_expect_equal(hero.sum(1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2), 17, "sixteen arguments")
+	ada.free()
+	twice.free()

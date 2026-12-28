@@ -29,7 +29,7 @@ pub struct Hero {
     @gdblood.Class(export) pub goal: Option<gdblood.Instance<Waypoint>> = .None
     @gdblood.Class(export) pub route: Vec<gdblood.Node2D> = []
     @gdblood.Class(export) pub prices: Map<str, i64> = Map.new()
-    @gdblood.Class(export) pub named: Map<str, gdblood.Instance<Item>> = Map.new()
+    @gdblood.Class(export) pub by_name: Map<str, gdblood.Instance<Item>> = Map.new()
 
     @gdblood.Class(export, group: "Looks", no_alpha) pub tint: gdblood.Color = gdblood.Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }
     @gdblood.Class(export, multiline) pub story: str = ""
@@ -59,6 +59,49 @@ pub fn Hero.describe(me: gdblood.Instance<Hero>) -> str needs { gdblood.Godot } 
     let goal = if me.goal() is .Some(there) { there.node().get_name() } else { "no goal" }
     "$rarity hero with $weapon and [${std.text.join(titles, ", ")}] on the way to $goal"
 }
+
+/// @method
+pub fn Hero.take_all(me: gdblood.Instance<Hero>, items: Vec<gdblood.Instance<Item>>, extra: Option<gdblood.Instance<Item>>) -> gdblood.Instance<Hero> needs { gdblood.Godot } {
+    let bag: Vec<gdblood.Instance<Item>> = []
+    for item in items { bag.push(item) }
+    if extra is .Some(item) { bag.push(item) }
+    me.emit(Hero.Packed { first: if bag.is_empty() { gdblood.Instance.none() } else { bag[0] }, items: bag })
+    me
+}
+
+/// Sent with what the hero took.
+@derive(gdblood.Signal)
+pub struct Hero.Packed {
+    pub first: gdblood.Instance<Item>
+    pub items: Vec<gdblood.Instance<Item>>
+}
+
+/// @method
+pub fn Hero.count_nodes(_me: gdblood.Instance<Hero>, nodes: Vec<gdblood.Node>) -> i64 needs { gdblood.Godot } { nodes.len().to_i64() }
+
+/// GDScript calls it on the class: `Hero.named("Ada")`.
+///
+/// @static
+pub fn Hero.named(name: str, times: i64 = 1) -> gdblood.Instance<Hero> needs { gdblood.Godot } {
+    let hero = gdblood.Instance.new<Hero>()
+    let full = ""
+    for _i in 0..times { full.push(name) }
+    hero.node().set_name(full)
+    hero
+}
+
+/// @static
+pub fn Hero.fail_without_object() -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    none[1]
+}
+
+/// @method
+pub fn Hero.sum(
+    _me: gdblood.Instance<Hero>,
+    a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64,
+    i: i64, j: i64, k: i64, l: i64, m: i64, n: i64, o: i64, p: i64 = 100,
+) -> i64 needs { gdblood.Godot } { a + b + c + d + e + f + g + h + i + j + k + l + m + n + o + p }
 
 /// What GDScript finds as `Hero.MAX_LEVEL`.
 ///

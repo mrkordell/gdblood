@@ -19,7 +19,7 @@ import subprocess
 import sys
 
 BLOOD = os.environ.get("BLOOD", "blood")
-MARKERS = ("handler", "method", "override", "property")
+MARKERS = ("handler", "method", "override", "property", "static")
 
 
 def ask_blood(workspace: pathlib.Path, *arguments: str) -> dict:
@@ -121,11 +121,11 @@ def main() -> int:
         listed_functions += 1
         name = classes[owner]
         path = f"{name}.{function}"
-        arguments = parameters_of(item["sig"])[1:]
-        method = f'm.method{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, *_ in arguments) + f"{path})"
+        arguments = parameters_of(item["sig"])[0 if marker == "static" else 1 :]
+        method = f'm.{"static" if marker == "static" else "method"}{len(arguments)}("{plain(function)}", ' + "".join(f'"{a}", ' for a, *_ in arguments) + f"{path})"
         if marker == "override":
             expected[owner, "override", squeeze(path)] += 1
-        elif marker == "method":
+        elif marker in ("method", "static"):
             expected[owner, squeeze(method)] += 1
             given = [f"m.add_default<{name}, {declared}>({value})" for _, declared, value in arguments if value]
             if given:
@@ -227,7 +227,7 @@ def main() -> int:
                 if numbered:
                     callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
-                    override = re.fullmatch(r"    m\.(?!method\d|signal|property|constant|enum_constants)\w+\((.+)\)(?: // \S+)?", line)
+                    override = re.fullmatch(r"    m\.(?!method\d|static\d|signal|property|constant|enum_constants)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
                     actual[(f"{namespace}.{name}", *key)] += 1
 

@@ -5222,34 +5222,62 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
 }
 
+// A static function has no object to tell its class, so its number has both.
+#define GDBLOOD_STATIC_MEMBER INT64_C(0x4000000000000000)
+
+static uint8_t gdblood_is_static(int64_t tag) {
+    return tag >= GDBLOOD_STATIC_MEMBER;
+}
+
+static int64_t gdblood_static_class(int64_t tag) {
+    return (tag - GDBLOOD_STATIC_MEMBER) >> 32;
+}
+
+static int64_t gdblood_member_of(int64_t tag) {
+    return gdblood_is_static(tag) ? (tag & INT64_C(0xffffffff)) : tag;
+}
+
+// Fills in who is called, or returns 0 if nobody can answer.
+static uint8_t gdblood_find_called(
+    gdblood_frame_t *frame, int64_t tag, void *instance_ptr, int64_t *class_id) {
+    if (gdblood_is_static(tag)) {
+        *class_id = gdblood_static_class(tag);
+        return atomic_load_explicit(&g_build_phase, memory_order_acquire) != GDBLOOD_BUILD_LEAVES;
+    }
+    frame->instance = (gdblood_instance_t *)instance_ptr;
+    if (!gdblood_can_serve(frame->instance)) {
+        return 0;
+    }
+    *class_id = frame->instance->class_id;
+    return 1;
+}
+
 static int32_t gdblood_blood_call(
-    int64_t member, void *instance_ptr, const void *const *args, int64_t arg_count, void *ret) {
-    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    if (!gdblood_can_serve(instance)) {
+    int64_t tag, void *instance_ptr, const void *const *args, int64_t arg_count, void *ret) {
+    gdblood_frame_t frame = {0};
+    int64_t class_id = 0;
+    if (!gdblood_find_called(&frame, tag, instance_ptr, &class_id)) {
         return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
     }
-    gdblood_frame_t frame = {0};
-    frame.instance = instance;
     frame.args = args;
     frame.arg_count = arg_count;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, class_id, gdblood_member_of(tag));
     return frame.error;
 }
 
 static void gdblood_blood_ptrcall(
-    int64_t member, void *instance_ptr, const void *const *args, void *ret) {
-    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
-    if (!gdblood_can_serve(instance)) {
+    int64_t tag, void *instance_ptr, const void *const *args, void *ret) {
+    gdblood_frame_t frame = {0};
+    int64_t class_id = 0;
+    if (!gdblood_find_called(&frame, tag, instance_ptr, &class_id)) {
         return;
     }
-    gdblood_frame_t frame = {0};
-    frame.instance = instance;
     frame.args = args;
     frame.arg_count = GDBLOOD_MAX_STAGED_ARGS;  // The caller checked the count against the signature.
     frame.typed = 1;
     frame.ret = ret;
-    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, class_id, gdblood_member_of(tag));
     // A typed call cannot return an error, so Godot would carry on with the zero result.
     if (frame.error != GDEXTENSION_CALL_OK) {
         char text[96];
@@ -5402,7 +5430,7 @@ void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count) {
     gdblood_defaults_t *defaults = values && count <= GDBLOOD_MAX_STAGED_ARGS
         ? (gdblood_defaults_t *)calloc(1, sizeof(*defaults)) : NULL;
     if (defaults && class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
-        defaults->member = g_method_stage.tag;
+        defaults->member = gdblood_member_of(g_method_stage.tag);
         defaults->count = count;
         for (int64_t i = 0; i < count; ++i) {
             g_rt.variant_new_copy(&defaults->values[i], &values[i]);

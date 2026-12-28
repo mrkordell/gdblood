@@ -604,13 +604,17 @@ priv fn write_declared_result(value: Variant, declared: Option<gdblood_sys.Varia
     }
 }
 
-/// Returns an `Array` that only takes what `shape` says, so that GDScript can keep it in an `Array[Item]`.
 priv fn write_list(value: Variant, shape: TypeShape) needs { Godot } {
+    push_list(value, shape)
+    gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(shape.variant_type))
+}
+
+/// Passes on an `Array` that only takes what `shape` says, so that GDScript can keep it in an `Array[Item]`.
+priv fn push_list(value: Variant, shape: TypeShape) needs { Godot } {
     push_value_variant(value)
     if shape.parts.get_view(0) is .Some(item) && item.variant_type is .Some(kind) {
         gdblood_sys.GdExtensionDispatch.value_restrict_array(kind.to_raw_tag(), item.object_class)
     }
-    gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(shape.variant_type))
 }
 
 priv fn write_floats(kind: gdblood_sys.VariantType, a: f32, b: f32, c: f32, d: f32) needs { Godot } {

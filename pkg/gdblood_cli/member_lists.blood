@@ -13,7 +13,7 @@ pub const MEMBERS_FUNCTION: str = "godot_members"
 pub const CALL_FUNCTION: str = "godot_call"
 
 // The limit of `Members.method8`, set in `gdblood_codegen`.
-priv const MAX_ARGUMENTS: u64 = 8
+priv const MAX_ARGUMENTS: u64 = 16
 
 // The start of the entry file, up to its list of classes.
 priv const ENTRY_START: str = """
@@ -259,10 +259,10 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
     }
 }
 
-priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "override" || word == "property" }
+priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "override" || word == "property" || word == "static" }
 
 // Where each marker belongs.
-priv const MARKER_PLACES: str = "`@handler`, `@method`, `@override` and `@property` above a function, `@tool` above a class and `@constant` above a `const`"
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@override`, `@property` and `@static` above a function, `@tool` above a class and `@constant` above a `const`"
 
 /// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
 /// in an example.
@@ -282,7 +282,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
         return
     }
     let text = match marker.word {
-        "handler" | "method" | "override" | "property" => "`@${marker.word}` belongs above a function"
+        "handler" | "method" | "override" | "property" | "static" => "`@${marker.word}` belongs above a function"
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
@@ -470,8 +470,12 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         plan.report(file, function.line, "Blood leaves test files out of a build, so Godot could not call `$name`. Move it to another file.")
         return
     }
+    if found.word == "static" {
+        if !source.refuses_shape(function, name, file, mut plan) { source.list_static(index, found, name, mut classes[c], mut plan) }
+        return
+    }
     if !is_member {
-        plan.report(file, function.line, "Godot calls `$name` on an object, so its first parameter has to be `me: gdblood.Instance<${function.owner}>`")
+        plan.report(file, function.line, "Godot calls `$name` on an object, so its first parameter has to be `me: gdblood.Instance<${function.owner}>`${if found.word == "method" { ". Mark it `@static` if it needs no object." } else { "" }}")
         return
     }
     if source.refuses_shape(function, name, file, mut plan) { return }
@@ -525,15 +529,14 @@ priv fn Source.refuses_types(source: Source, function: FunctionDeclaration, name
 }
 
 priv fn Source.refusal_of(source: Source, namespace_name: str, type_text: str) -> Option<str> {
-    if type_text.starts_with("gdblood.Instance<") {
-        return .Some("use `gdblood.Object`, with `object` of the Blood object to pass one and `gdblood.Instance.downcast` to receive one")
-    }
+    let is_instance = false
     for part in names_in_type(type_text) {
+        // The class in `gdblood.Instance<Item>`.
+        if is_instance { is_instance = false; continue }
+        if part == "gdblood.Instance" { is_instance = true; continue }
         let index = source.find_type(namespace_name, part) ?? continue
         let declared = source.declared.types[index]
-        if has_derive(declared, "Class") {
-            return .Some("`$part` is a class; use `gdblood.Object`, with `object` of the Blood object to pass one and `gdblood.Instance.downcast` to receive one")
-        }
+        if has_derive(declared, "Class") { return .Some("`$part` is a class, and an object of it is a `gdblood.Instance<$part>`") }
         if has_derive(declared, "GodotType") || declared.is_alias { continue }
         if source.declared.converted_types.contains(part) || source.declared.converted_types.contains(declared.name) { continue }
         if has_derive(declared, "Signal") { return .Some("`$part` is a signal, which only a `@handler` receives, before any value bound `with` it") }
@@ -584,9 +587,12 @@ priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mu
 }
 
 priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64) -> ListLine {
+    let is_static = false
+    for marker in function.markers { if marker.word == "static" { is_static = true } }
+    let first: u64 = if is_static { 0 } else { 1 }
     let names = ""
-    for i in 1..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\", ") }
-    let call = "m.method${function.parameters.len() - 1}(\"${plain_name(function.name)}\", $names${function.owner}.${function.name})"
+    for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\", ") }
+    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"${plain_name(function.name)}\", $names${function.owner}.${function.name})"
     ListLine { sort_key: function.name.clone(), text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: plain_name(function.name) }
 }
 
@@ -595,10 +601,22 @@ priv fn file_name(path: str) -> str {
     parts[parts.len() - 1].clone()
 }
 
-priv fn Source.has_too_many(source: Source, function: FunctionDeclaration, name: str, mut plan: GeneratedPlan) -> bool {
-    if function.parameters.len() - 1 <= MAX_ARGUMENTS { return false }
-    plan.report(source.files[function.file], function.line, "`$name` has ${function.parameters.len() - 1} arguments, and a method for Godot can have $MAX_ARGUMENTS")
+priv fn Source.has_too_many(source: Source, function: FunctionDeclaration, name: str, count: u64, mut plan: GeneratedPlan) -> bool {
+    if count <= MAX_ARGUMENTS { return false }
+    plan.report(source.files[function.file], function.line, "`$name` has $count arguments, and a method for Godot can have $MAX_ARGUMENTS")
     true
+}
+
+/// Lists a function that Godot calls without an object: `Hero.create("Ada")`.
+priv fn Source.list_static(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    if marker.rest != "" {
+        plan.report(source.files[function.file], marker.line, "nothing can follow `@static`")
+        return
+    }
+    if source.has_too_many(function, name, function.parameters.len(), mut plan) { return }
+    if source.refuses_types(function, name, 0, function.parameters.len(), mut plan) { return }
+    source.push_method(index, mut lines, mut plan)
 }
 
 priv fn Source.list_method(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
@@ -608,7 +626,7 @@ priv fn Source.list_method(source: Source, index: u64, marker: Marker, name: str
         plan.report(file, marker.line, "nothing can follow `@method`; for a value bound to a signal, mark the function `@handler with name`")
         return
     }
-    if source.has_too_many(function, name, mut plan) { return }
+    if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
     if source.refuses_types(function, name, 1, function.parameters.len(), mut plan) { return }
     source.push_method(index, mut lines, mut plan)
 }
@@ -649,7 +667,7 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
     let function = source.declared.functions[index]
     let file = source.files[function.file]
     let bound = source.bound_values(function, marker, mut plan) ?? return
-    if source.has_too_many(function, name, mut plan) { return }
+    if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
     let count = function.parameters.len()
     let first_bound = count - bound
     let blood_signal = first_bound == 2 && source.is_signal(function.namespace_name, function.parameters[1].type_text)

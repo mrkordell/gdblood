@@ -521,10 +521,17 @@ priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
 @inline(always)
 priv fn starts_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
     if m.pass is .Call { return false }
-    m.begin_listed_method<T, R>(name)
+    m.begin_listed_method<T, R>(name, false)
 }
 
-priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+/// `starts_method` for a function that Godot calls without an object.
+@inline(always)
+priv fn starts_static<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+    if m.pass is .Call { return false }
+    m.begin_listed_method<T, R>(name, true)
+}
+
+priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str, is_static: bool) -> bool needs { Godot } {
     m.describe(name)
     if !(m.pass is .Register) { return false }
     let result = GodotType.variant_type<R>()
@@ -533,10 +540,21 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, n
         .None => .Some(.Nil)
         _ => result
     }
-    begin_method(m.signals.class_name, name, m.turn, returned)
+    if is_static {
+        // Without an object only the number can say which class it is.
+        begin_method_with_flags(
+            m.signals.class_name, name, STATIC_MEMBER + m.class_id * 0x1_0000_0000 + m.turn,
+            (METHOD_FLAG_NORMAL + METHOD_FLAG_STATIC).to_u32(), returned,
+        )
+    } else {
+        begin_method(m.signals.class_name, name, m.turn, returned)
+    }
     if returned is .Some(_) { set_shaped_return(GodotType.shape<R>()) }
     true
 }
+
+// `GDBLOOD_STATIC_MEMBER` in the C layer: the class is in the bits above the member's 32.
+priv const STATIC_MEMBER: i64 = 0x4000_0000_0000_0000
 
 /// Checks the argument count. Until a result is written, the call returns a zero of type `R`.
 priv fn begin_call<R: ?Discard + GodotType>(argument_count: i64) -> bool needs { Godot } {
@@ -546,7 +564,7 @@ priv fn begin_call<R: ?Discard + GodotType>(argument_count: i64) -> bool needs {
 
 priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_shaped_arg(name, GodotType.shape<A>()) }
 
-// `m.method0` to `m.method8` are generated: Blood has no function over any number of type parameters.
+// `m.method0` to `m.method16` and `m.static0` to `m.static16` are generated: Blood has no function over any number of type parameters.
 
 /// The method behind `handler`, for a signal declared with `@derive(gdblood.Signal)`. It receives
 /// the signal's struct.
@@ -766,6 +784,10 @@ pub fn push_value<T: GodotType>(mut out: Vec<Variant>, move value: T) { out.push
 pub fn Object.emit<S: Signal>(obj: Object, signal: S) needs { Godot } {
     let values: Vec<Variant> = []
     Signal.values<S>(signal, mut values)
-    for value in values { push_value_variant(value) }
+    let arguments: Vec<SignalArgument> = []
+    for value in values { if value is .Array(_) && arguments.is_empty() { Signal.arguments<S>(mut arguments) } }
+    for i in 0..values.len() {
+        if values[i] is .Array(_) { push_list(values[i], arguments[i].shape) } else { push_value_variant(values[i]) }
+    }
     let _ = GodotCalls.emit(obj.id, Signal.signal_name<S>(), values.len().to_i64())
 }

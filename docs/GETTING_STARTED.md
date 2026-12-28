@@ -79,6 +79,7 @@ pub fn ClickCounter._ready(me: gdblood.Instance<ClickCounter>) needs { gdblood.G
 | `/// @handler` | A signal can be connected to it. `ClickCounter.clicked` becomes the constant `ClickCounter.CLICKED` |
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
+| `/// @static` | The same for a function without `me`: `ClickCounter.with_clicks(3)` in GDScript |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`. `/// @property range 0,10,0.1` adds a slider |
 
 `/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
@@ -441,8 +442,8 @@ pub fn Roster.cut(mut s: Roster, number: i64) {
 
 - **Two values:** `/// @handler with number, direction` and `Roster.MOVE.with2(number, "up")`.
 - **Which values:** numbers, text, engine objects, and a small struct of your own with
-  `@derive(gdblood.GodotType)`, for more than two. To pass on a Blood object, pass its `object` and
-  use `Instance.downcast` in the handler.
+  `@derive(gdblood.GodotType)`, for more than two. A Blood object is a `gdblood.Instance<Player>`, here and
+  in every method and signal.
 - **A resource** given as a value stays alive as long as the connection. A node does not, and the
   handler gets null once it has been freed.
 - **Connections end by themselves** when the button or the receiver is freed. To end one early:
