@@ -389,6 +389,15 @@ refuse_in_rule "s.other.set_clicks(9)"
 good="$good_state"
 printf '%s\n' "$good" > "$source"
 
+echo "A rule that uses a method of the object, or \`me\`, is told how a rule does it"
+explain_in_rule() {
+  sed -i "s/{ s.clicks += 1 }/{ $1 }/" "$source"
+  expect_refusal "space_race/click_counter.blood:$(grep -nF "$1" "$source" | cut -d: -f1): error: $2"
+  printf '%s\n' "$good" > "$source"
+}
+explain_in_rule "s.set_clicks(3)" "\`s\` is the state, which has the fields themselves: write \`s.clicks = ..\`"
+explain_in_rule "me.set_clicks(3)" "\`ClickCounter.State.clicked\` is a rule and has no \`me\`"
+
 printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdblood_generated/gone_members.blood
 gdblood/gdblood build
 [[ ! -e space_race/gdblood_generated/gone_members.blood ]] || fail "an old file is still there"
@@ -892,7 +901,7 @@ grep -q "main.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not 
 printf '%s\n' "$good" > "$source"
 
 echo "A test that gives up shows what the last try found"
-sed -i 's/{ "Clicked once" }/{ "wrong" }/' "$rules"
+sed -i 's/=> "Clicked once"/=> "wrong"/' "$rules"
 stand_in busy_blood test "echo '// Saved again.' >> '$source'"
 if BLOOD="$work/busy_blood" gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a failed assertion"; fi
 grep -q "assert failed in space_race_rules" "$work/log" || fail "\`test\` hid the failed assertion"

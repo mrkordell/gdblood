@@ -90,7 +90,9 @@ pub fn plan_workspace(workspace: GameWorkspace, gdblood: str, mut unread: str) -
             return GeneratedPlan {}
         }
     }
-    plan_generated(move files, read_bindings(gdblood)?, game_packages(workspace))
+    let plan = plan_generated(move files, read_bindings(gdblood)?, game_packages(workspace))
+    plan.warn_hidden_methods(std.path.join(gdblood, "pkg/gdblood/generated"))?
+    plan
 }
 
 priv fn game_packages(workspace: GameWorkspace) -> Vec<GamePackages> {
@@ -182,7 +184,7 @@ pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str
     for i in 0..lines.len() {
         // The line of code is the third after the error.
         let code = if i + 3 < lines.len() { lines[i + 3].clone() } else { "" }
-        let text = explain_missing_method(plan, lines[i]) ?? plan.enums.advise_line(lines[i], code) ?? continue
+        let text = explain_missing_method(plan, lines[i]) ?? plan.explain_object_in_rule(lines[i]) ?? plan.enums.advise_line(lines[i], code) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -192,8 +194,10 @@ pub fn explain_missing_method(plan: GeneratedPlan, line: str) -> Option<str> {
     let missing = text_between(line, "no method `.", "`") ?? return .None
     let path = text_between(line, "` on `", "`") ?? return .None
     for offer in plan.offers {
-        if offer.path != path { continue }
-        let why = offer.explain_missing(missing) ?? return .None
+        let is_state = state_type(offer.path) == path
+        if offer.path != path && !is_state { continue }
+        let found = if is_state { offer.explain_missing_on_state(missing, plan.state_name_in(line)) } else { offer.explain_missing(missing) }
+        let why = found ?? return .None
         return .Some(at_place_of(line, why))
     }
     .None
@@ -218,6 +222,12 @@ pub fn EngineEnums.advise_line(known: EngineEnums, line: str, code: str = "") ->
     // Without a place in a file the line is not an error of its own.
     if !message.contains(" at ") { return .None }
     .Some(at_place_of(line, known.advise(message, code) ?? return .None))
+}
+
+/// What the function that an error is in calls the state: `s`, unless it is a rule that says otherwise.
+priv fn GeneratedPlan.state_name_in(plan: GeneratedPlan, line: str) -> str {
+    for rule in plan.state_functions { if line.contains("(${rule.path}) at ") { return rule.state.clone() } }
+    "s"
 }
 
 /// What stands between two marks, the first time.

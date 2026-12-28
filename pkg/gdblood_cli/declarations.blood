@@ -23,6 +23,8 @@ pub struct FunctionDeclaration {
     /// Place of the file among those that were read.
     pub file: u64
     pub line: u64
+    /// Where its body ends.
+    pub last_line: u64
     pub namespace_name: str
     /// `ClickCounter` in `ClickCounter.clicked`; empty for a function that belongs to no type.
     pub owner: str
@@ -504,6 +506,7 @@ priv fn Declarations.read_function(
     let function = FunctionDeclaration {
         file: index
         line
+        last_line: line
         namespace_name: namespace_name.clone()
         owner
         name
@@ -551,6 +554,7 @@ priv fn Declarations.read_function(
         if file.token_is(at, "needs") { for service in read_services(file, at + 1) { function.needs.push(service.clone()) } }
         at = if file.token_is(at + 1, "{") { after_brackets(file, at + 1) } else { after_type(file, at + 1) }
     }
+    if file.token_is(at, "{") { function.last_line = file.tokens[after_brackets(file, at) - 1].line }
     d.functions.push(function)
     at
 }

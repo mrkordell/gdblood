@@ -110,6 +110,20 @@ pub struct GeneratedPlan {
     priv stopped_games: Map<str, Vec<str>> = Map.new()
     /// The functions that only have the state, to explain one that calls Godot.
     pub state_functions: Vec<StateFunction> = []
+    /// What the author's classes give to Godot, to compare with the methods of the engine classes, which are read later.
+    pub members: Vec<GivenMember> = []
+}
+
+/// A function that GDScript can call on the objects of a class.
+pub struct GivenMember {
+    pub package: str
+    pub path: str
+    pub line: u64
+    /// `ClickCounter.State.rotate`
+    pub function: str
+    pub name: str
+    /// The engine class that the class extends, and those above it.
+    pub bases: Vec<str>
 }
 
 pub struct TraitPlace {
@@ -257,6 +271,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.warn_unshown(classes, mut plan)
 
     plan.state_functions = source.state_functions(classes)
+    plan.members = source.given_members(classes)
     plan.class_count = classes.len()
     source.write_members(classes, mut plan)
     source.write_jobs(jobs, mut plan)
@@ -740,6 +755,28 @@ pub fn Source.class_of(source: Source, function: FunctionDeclaration, classes: V
     source.class_named(function.namespace_name, function.owner, classes)
 }
 
+priv fn Source.given_members(source: Source, classes: Vec<ClassLines>) -> Vec<GivenMember> {
+    let given: Vec<GivenMember> = []
+    for lines in classes {
+        for member in lines.members {
+            let index = member.function ?? continue
+            if member.member_name == "" { continue }
+            let function = source.declared.functions[index]
+            let file = source.files[function.file]
+            given.push(GivenMember {
+                package: file.package.clone()
+                path: file.path.clone()
+                line: function.line
+                function: "${function.owner}.${function.name}"
+                // For a property too: Godot refuses `path` on a `Node`, which has a `get_path`.
+                name: plain_name(function.name)
+                bases: source.bindings.with_parents(source.engine_base(lines))
+            })
+        }
+    }
+    given
+}
+
 /// Whether the first parameter is the running object: `me: ClickCounter`.
 pub fn Source.receives_object(source: Source, function: FunctionDeclaration, class: u64) -> bool {
     if function.parameters.is_empty() { return false }
@@ -793,7 +830,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         return
     }
     // `list_changed` has more to say about this one.
-    if source.shows_state(function) { return }
+    if source.shows_state(function) || (function.name == SHOWING_FUNCTION && class_of_state(function.owner) is .Some(_)) { return }
     let is_rule = class_of_state(function.owner) is .Some(_)
     if is_rule {
         if source.refuses_rule(function, found.word, mut plan) { return }
@@ -801,6 +838,10 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
     }
     if found.word == "static" {
         if !source.refuses_shape(function, name, file, mut plan) { source.list_static(index, found, name, mut classes[c], mut plan) }
+        return
+    }
+    if !is_member && !is_rule && !function.parameters.is_empty() && source.is_state(function.namespace_name, function.parameters[0].type_text) {
+        plan.report(file, function.line, "`$name` receives the state, so it is a rule: name it `${state_type(function.owner)}.${function.name}`. To receive the object, begin with `me: ${object_type(function.owner)}`.")
         return
     }
     if !is_member && !is_rule {

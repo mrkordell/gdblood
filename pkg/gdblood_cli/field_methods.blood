@@ -36,6 +36,10 @@ pub struct ClassOffer {
     /// Why the class may take a value of any name, or empty if it surely takes no others.
     pub doubt: str = ""
     pub fields: Vec<FieldOffer> = []
+    /// Its other methods: the author's functions, and what every object has.
+    pub object_functions: Vec<str> = []
+    /// Names of rules that have no marker, so there is no method for them.
+    pub unmarked_rules: Vec<str> = []
 }
 
 /// A line to write, and the field it is for.
@@ -78,7 +82,7 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         let path = full_name(class.namespace_name, class.name)
         plan.files.push(begin_file(source.files[class.file].package, "$path$FIELDS_ENDING", class.namespace_name))
         let m = FieldMethods { class: class.clone(), object_members: classes[i].object_members(), shows: classes[i].changed is .Some(_) }
-        let offer = ClassOffer { path, name: class.name.clone(), package: source.files[class.file].package.clone() }
+        let offer = ClassOffer { path, name: class.name.clone(), package: source.files[class.file].package.clone(), object_functions: functions[i].clone() }
         for field in class.fields { if field.is_exported { offer.saved.push(source.saved_field(class, plain_name(field.name), field.type_text)) } }
         for function in source.declared.functions {
             let is_property = function.markers.any({ marker => marker.word == "property" }) && function.name.starts_with("get_")
@@ -87,12 +91,44 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         offer.engine_class = source.base_of(class)
         offer.engine_names = source.bindings.names_of(offer.engine_class)
         offer.doubt = source.doubt_about(class, functions[i])
+        for name in classes[i].object_members() { offer.object_functions.push(name.clone()) }
+        let unmarked = source.unmarked_rules(classes, i)
+        for index in unmarked { offer.unmarked_rules.push(source.declared.functions[index].name.clone()) }
         for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
+        source.check_unmarked_setters(offer, unmarked, mut plan)
         plan.offers.push(offer)
         let last = plan.files.len() - 1
         source.write_object_type(classes[i], mut plan.files[last])
         m.write(source.files[class.file].path, mut plan.files[last])
         source.write_class_state(class, m.shows, mut plan.files[last])
+    }
+}
+
+/// The functions of a class's state that have no marker, as places in `declared.functions`.
+priv fn Source.unmarked_rules(source: Source, classes: Vec<ClassLines>, class: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for i in 0..source.declared.functions.len() {
+        let function = source.declared.functions[i]
+        if class_of_state(function.owner) is .None || source.class_of(function, classes) != .Some(class) { continue }
+        // The setter of a property is a rule too, though the marker is above the getter.
+        if !classes[class].rules.contains(i) { found.push(i) }
+    }
+    found
+}
+
+/// Reports a rule such as `Meter.State.set_fill` without a marker. The written `me.set_fill` would go around it, with its limit or
+/// whatever else it is for.
+priv fn Source.check_unmarked_setters(source: Source, offer: ClassOffer, rules: Vec<u64>, mut plan: GeneratedPlan) {
+    for index in rules {
+        let rule = source.declared.functions[index]
+        let name = plain_name(rule.name)
+        // As a test or a `read` may use it, a rule may have the name of a field.
+        let is_change = name.starts_with("set_") || name.starts_with("add_") || name.starts_with("toggle_") || name.starts_with("push_") || name.starts_with("insert_")
+        if !is_change { continue }
+        for field in offer.fields {
+            if !field.methods.contains(name) || field.name == name { continue }
+            plan.report(source.files[rule.file], rule.line, "`me.$name(..)`, which gdblood writes for the field `${field.name}`, would go around the rule `${rule.owner}.$name`. Mark the rule `/// @method`, so that it replaces the method, or give it another name.")
+        }
     }
 }
 
@@ -354,6 +390,10 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
 
 /// What to do about `me.<missing>()`, which Blood does not find on an object of the class.
 pub fn ClassOffer.explain_missing(offer: ClassOffer, missing: str) -> Option<str> {
+    if offer.unmarked_rules.contains(missing) {
+        let rule = "${state_type(offer.name)}.$missing"
+        return .Some("the rule `$rule` has no marker, so an object has no `$missing`. Mark it `/// @method`, or run it with `me.edit() { mut s => s.$missing(..) }`.")
+    }
     for field in offer.fields {
         let name = field.name.clone()
         let is_about = missing == name || missing.ends_with("_$name") || missing.starts_with("${name}_") || missing == "set_${name}_at"

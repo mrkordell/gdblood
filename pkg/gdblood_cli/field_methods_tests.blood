@@ -175,9 +175,12 @@ test "an author's own setter is the only one" {
     assert text.contains("pub fn Panel.fill(me: Panel)") && text.contains("fn Panel.set_open(") && !text.contains("fn Panel.set_fill") && !text.contains("fn Panel.add_fill")
     let error = "[check] rejected dot_call: no method `.add_fill` on `game.Panel` (game.f) at game/b.blood:14:5 (expr 5)"
     assert (explain_missing_method(plan, error) ?? "").contains("there is `me.fill(..)`, your own `me.set_fill(..)`; and")
-    // One that does not take the object changes a state it was given.
+    // An unmarked rule would be gone around.
     let inner = plan_fields("pub fill: f64 = 0.0", "pub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}")
-    assert fields_of(inner).contains("pub fn Panel.set_fill(me: Panel")
+    assert problems_in(inner).contains("game/a.blood:7: error: `me.set_fill(..)`, which gdblood writes for the field `fill`, would go around the rule `Panel.State.set_fill`. Mark the rule `/// @method`")
+    // It may be the marked function that calls it, or a name of no method.
+    assert problems_in(plan_fields("pub fill: f64 = 0.0", "$setter\npub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}")) == ""
+    assert problems_in(plan_fields("pub fill: f64 = 0.0", "pub fn Panel.State.set_other(mut s: Panel.State) {}")) == ""
 }
 
 priv fn explain(name: str) -> str {
