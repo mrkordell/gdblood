@@ -68,4 +68,8 @@ godot --headless --path $P                # INTEROP_PASS failures=0
 godot --headless --path $P -- --bench     # times each kind of call
 ```
 
+If the import ends with signal 11, the `.godot` folder was deleted after the build. `gdblood build` lists the extension in
+there, and Godot can crash when it first meets one that is not listed. Run `gdblood build` again, or only the
+import. [More here](RULES.md#when-godots-import-crashes).
+
 Exporting needs a solution file next to the project, which is why `CSharpInterop.sln` is committed.

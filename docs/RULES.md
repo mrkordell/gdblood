@@ -86,7 +86,8 @@ Playing the game is not affected.
 
 - **The first import of a project with a new extension**
   ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). `gdblood build` avoids it: it adds the
-  extension to `.godot/extension_list.cfg`. So build before you import, also in a fresh clone.
+  extension to `.godot/extension_list.cfg`. So build before you import, also in a fresh clone and after you delete
+  `.godot`. If it has crashed already, import again.
 - **The first import after another Godot build with the same minor version**, such as 4.7.0 and then 4.7.2. It
   happens without any extension too
   ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). Run the import again, or
