@@ -57,7 +57,7 @@ priv fn SavedObjects.ask_godot(mut objects: SavedObjects) needs { Godot } {
                 object.handle = gdblood_sys.GdExtensionDispatch.object_state(id, object.class_name)
                 object.fits = object.handle != 0
             } else {
-                object.fits = fits_class(.Object(Object { id }), object.class_name)
+                object.fits = find_object(Object { id }, object.class_name, .Engine) != 0
             }
         }
         objects.by_id.insert(id, known)
@@ -216,9 +216,12 @@ pub fn load_exported<T: GodotType>(
 
 @cold
 pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T fails { NotKept } {
-    let class_name = GodotType.object_class<T>()
-    if class_name != "" && value is .Object(object) && !objects.find(object.id, class_name, false).fits { fail NotKept {} }
-    GodotType.from_variant<T>(value.clone()) ?? fail NotKept {}
+    let found: Option<T> = GodotType.from_godot<T>(value.clone()) { object, class_name, kind =>
+        let known = objects.find(object.id, class_name, kind is .Blood)
+        // The first time no handle is known yet, and what is loaded then is thrown away.
+        if !known.fits { 0 } else { std.num.max(known.handle, 1) }
+    }
+    found ?? fail NotKept {}
 }
 
 @cold

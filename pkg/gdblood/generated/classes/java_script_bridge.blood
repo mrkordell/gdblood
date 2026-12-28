@@ -37,7 +37,11 @@ impl GodotType for JavaScriptBridge {
     fn object_class() -> str { "JavaScriptBridge" }
     fn to_variant(move x: JavaScriptBridge) -> Variant { .Object(JavaScriptBridge.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JavaScriptBridge> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JavaScriptBridge.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JavaScriptBridge>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JavaScriptBridge> {
+        let .Some(_id) = checked_object(value, "JavaScriptBridge", find) else { return .None }
+        .Some(JavaScriptBridge.from_id(_id))
     }
 }
 

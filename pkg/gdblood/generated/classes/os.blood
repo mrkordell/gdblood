@@ -37,7 +37,11 @@ impl GodotType for OS {
     fn object_class() -> str { "OS" }
     fn to_variant(move x: OS) -> Variant { .Object(OS.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<OS> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(OS.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<OS>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<OS> {
+        let .Some(_id) = checked_object(value, "OS", find) else { return .None }
+        .Some(OS.from_id(_id))
     }
 }
 

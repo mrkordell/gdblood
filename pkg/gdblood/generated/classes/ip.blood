@@ -37,7 +37,11 @@ impl GodotType for IP {
     fn object_class() -> str { "IP" }
     fn to_variant(move x: IP) -> Variant { .Object(IP.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<IP> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(IP.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<IP>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<IP> {
+        let .Some(_id) = checked_object(value, "IP", find) else { return .None }
+        .Some(IP.from_id(_id))
     }
 }
 

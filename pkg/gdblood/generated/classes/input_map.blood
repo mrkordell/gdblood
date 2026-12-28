@@ -37,7 +37,11 @@ impl GodotType for InputMap {
     fn object_class() -> str { "InputMap" }
     fn to_variant(move x: InputMap) -> Variant { .Object(InputMap.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<InputMap> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(InputMap.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<InputMap>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<InputMap> {
+        let .Some(_id) = checked_object(value, "InputMap", find) else { return .None }
+        .Some(InputMap.from_id(_id))
     }
 }
 

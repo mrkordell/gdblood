@@ -71,7 +71,7 @@ pub trait Class {
     fn properties(mut out: Vec<Property>)
     fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
     fn get_property(state: Self, index: u64) -> Variant
-    fn set_property(mut state: Self, index: u64, move value: Variant) -> bool
+    fn set_property(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
     /// The engine class a property holds, or nothing.
     fn property_class(index: u64) -> str
     fn holds_resources() -> bool
@@ -134,8 +134,8 @@ pub fn assign_object(mut id: u64, move value: Variant) -> bool {
 }
 
 /// Called by derived code.
-pub fn assign_property<T: GodotType>(mut slot: T, move value: Variant) -> bool {
-    let next: Option<T> = GodotType.from_variant<T>(move value)
+pub fn assign_property<T: GodotType>(mut slot: T, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool {
+    let next: Option<T> = GodotType.from_godot<T>(move value, find)
     let .Some(v) = next else { return false }
     slot = v
     true
@@ -314,13 +314,18 @@ priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
     ) != 0
 }
 
-/// Whether an object property of class `wanted` can take `value`. Reports it if not: Godot itself
-/// only checks what the inspector and typed GDScript pass.
+/// Whether an object property of class `wanted` can take `value`. Reports it if not.
 priv fn is_wanted_class<T: Class>(value: Variant, wanted: str) -> bool needs { Godot } {
     let .Object(object) = value else { return true }
-    if fits_class(value, wanted) { return true }
-    print_error("expected a $wanted, got a ${object.get_class()}", Class.class_name<T>(), "gdblood", 0)
-    false
+    let fits = object.is_null() || find_object(object, wanted, .Engine) != 0
+    if !fits { report_wrong_class<T>(object, wanted) }
+    fits
+}
+
+/// Godot itself only checks what the inspector and typed GDScript pass, and never what is in a Dictionary.
+priv fn report_wrong_class<T: Class>(object: Object, wanted: str) needs { Godot } {
+    let found = if object.is_alive() { "a ${object.get_class()}" } else { "a freed object" }
+    print_error("expected a $wanted, got $found", Class.class_name<T>(), "gdblood", 0)
 }
 
 priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(member: i64, handle: u64, object: u64) needs { Godot } {
@@ -334,9 +339,16 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         let me: Instance<T> = running_instance(handle, object)
         let key = Class.box_key<T>()
         let (state, found) = take_state<T>(me, key, true)
-        let fits = Class.set_property<T>(mut state, index, move value)
+        let wrong: Option<(Object, str)> = .None
+        let fits = Class.set_property<T>(mut state, index, move value) { part, class_name, kind =>
+            let known = find_object(part, class_name, kind)
+            if known == 0 { wrong = .Some((part, class_name.clone())) }
+            known
+        }
         if found { return_state<T>(me, key, move state) }
-        if !fits { refuse_argument(0, variant_type) }
+        if fits { return }
+        if wrong is .Some(pair) { report_wrong_class<T>(pair.0, pair.1) }
+        refuse_argument(0, variant_type)
     } else {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
         let me: Instance<T> = running_instance(handle, object)
@@ -489,14 +501,15 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S>
     let index: i64 = 0
     for argument in arguments {
         let .Some(value) = read_frame_variant(index, argument.variant_type) else { return .None }
-        if !fits_class(value, argument.object_class) {
-            refuse_argument(index, argument.variant_type)
-            return .None
-        }
         values.push(move value)
         index += 1
     }
-    try { .Some(Signal.from_values<S>(values)?) } catch { WrongValue {} => .None }
+    try { .Some(Signal.from_values<S>(values) { object, class_name, kind => find_object(object, class_name, kind) }?) } catch {
+        WrongValue { index: wrong } => {
+            refuse_argument(wrong.to_i64(), arguments[wrong].variant_type)
+            .None
+        }
+    }
 }
 
 /// Shows the methods `set_<name>` and `get_<name>` as a property of type `V`, which the inspector,
@@ -590,7 +603,7 @@ pub trait Signal {
     fn signal_name() -> str
     fn arguments(mut out: Vec<SignalArgument>)
     fn values(signal: Self, mut out: Vec<Variant>)
-    fn from_values(values: Vec<Variant>) -> Self fails { WrongValue }
+    fn from_values(values: Vec<Variant>, find: |Object, str, ObjectKind| -> u64) -> Self fails { WrongValue }
 }
 
 pub struct SignalArgument {
@@ -610,13 +623,18 @@ pub fn describe_argument<T: GodotType>(mut out: Vec<SignalArgument>, name: str) 
 }
 
 /// Called by derived code.
-pub fn read_value<T: GodotType>(values: Vec<Variant>, index: u64) -> T fails { WrongValue } {
-    let .Some(value) = values.get_cloned(index) else { fail WrongValue {} }
-    GodotType.from_variant<T>(move value) ?? fail WrongValue {}
+pub fn read_value<T: GodotType>(
+    values: Vec<Variant>,
+    index: u64,
+    find: |Object, str, ObjectKind| -> u64,
+) -> T fails { WrongValue } {
+    let .Some(value) = values.get_cloned(index) else { fail WrongValue { index } }
+    GodotType.from_godot<T>(move value, find) ?? fail WrongValue { index }
 }
 
 /// A signal argument that does not have the type of its field.
-pub struct WrongValue {}
+@derive(Copy)
+pub struct WrongValue { pub index: u64 }
 
 /// Called by derived code.
 pub fn push_value<T: GodotType>(mut out: Vec<Variant>, move value: T) { out.push(GodotType.to_variant<T>(move value)) }

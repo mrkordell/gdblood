@@ -574,8 +574,9 @@ priv fn emit_class_traits(
         out.push_str("    fn object_class() -> str { \"${name}\" }\n")
         out.push_str("    fn to_variant(move x: ${name}) -> Variant { .Object(${name}.as_object(x)) }\n")
         out.push_str("    fn from_variant(move value: Variant) -> Option<${name}> {\n")
-        out.push_str("        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(${name}.from_id(_x.id)) } else { .None }\n")
-        out.push_str("    }\n}\n")
+        out.push_str("        GodotType.from_godot<${name}>(move value, cannot_check)\n    }\n")
+        out.push_str("    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<${name}> {\n")
+        out.push_str("        let .Some(_id) = checked_object(value, \"${name}\", find) else { return .None }\n        .Some(${name}.from_id(_id))\n    }\n}\n")
     }
     out.push_str("\n")
 }

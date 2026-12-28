@@ -37,7 +37,11 @@ impl GodotType for Input {
     fn object_class() -> str { "Input" }
     fn to_variant(move x: Input) -> Variant { .Object(Input.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Input> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Input.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Input>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Input> {
+        let .Some(_id) = checked_object(value, "Input", find) else { return .None }
+        .Some(Input.from_id(_id))
     }
 }
 

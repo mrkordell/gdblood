@@ -40,7 +40,11 @@ impl GodotType for ResourceImporter {
     fn object_class() -> str { "ResourceImporter" }
     fn to_variant(move x: ResourceImporter) -> Variant { .Object(ResourceImporter.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ResourceImporter> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ResourceImporter.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ResourceImporter>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ResourceImporter> {
+        let .Some(_id) = checked_object(value, "ResourceImporter", find) else { return .None }
+        .Some(ResourceImporter.from_id(_id))
     }
 }
 

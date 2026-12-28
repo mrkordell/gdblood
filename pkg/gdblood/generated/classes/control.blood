@@ -43,7 +43,11 @@ impl GodotType for Control {
     fn object_class() -> str { "Control" }
     fn to_variant(move x: Control) -> Variant { .Object(Control.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Control> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Control.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Control>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Control> {
+        let .Some(_id) = checked_object(value, "Control", find) else { return .None }
+        .Some(Control.from_id(_id))
     }
 }
 

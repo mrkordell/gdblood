@@ -1,0 +1,97 @@
+namespace callback_checks
+
+/// Objects inside a value. Godot knows the class of an argument, but not of what is in a Dictionary or an
+/// Array, so only gdblood can refuse a wrong one, on every way into Blood.
+@derive(gdblood.GodotType)
+pub struct Loot {
+    pub icons: Map<str, gdblood.Texture2D> = Map.new()
+    pub count: i64 = 0
+}
+
+@derive(gdblood.Signal)
+pub struct LootTaker.LootFound {
+    pub count: i64
+    pub icons: Map<str, gdblood.Texture2D>
+}
+
+@derive(gdblood.Class)
+pub struct LootTaker {
+    pub node: gdblood.RefCounted
+    @gdblood.Class(export: true)
+    pub icons: Map<str, gdblood.Texture2D> = Map.new()
+    pub heard: str = "nothing"
+}
+
+/// @method
+pub fn LootTaker.take_object(_me: gdblood.Instance<LootTaker>, icon: gdblood.Texture2D) -> str needs { gdblood.Godot } { describe_icon(icon) }
+
+/// @method
+pub fn LootTaker.take_map(_me: gdblood.Instance<LootTaker>, icons: Map<str, gdblood.Texture2D>) -> str needs { gdblood.Godot } { width_of(icons) }
+
+/// @method
+pub fn LootTaker.take_nested_map(
+    _me: gdblood.Instance<LootTaker>,
+    icons: Map<str, Map<str, gdblood.Texture2D>>,
+) -> str needs { gdblood.Godot } {
+    width_of(icons.lookup("a") ?? Map.new())
+}
+
+/// @method
+pub fn LootTaker.take_struct(_me: gdblood.Instance<LootTaker>, loot: Loot) -> str needs { gdblood.Godot } { width_of(loot.icons) }
+
+/// Reads a value of any type as the type that `how` names.
+///
+/// @method
+pub fn LootTaker.read_as(_me: gdblood.Instance<LootTaker>, value: gdblood.Variant, how: str) -> str needs { gdblood.Godot } {
+    match how {
+        "object" => if value.to<gdblood.Texture2D>() is .Some(icon) { describe_icon(icon) } else { "refused" }
+        "list" => if value.to_list<gdblood.Texture2D>() is .Some(icons) { describe_icon(icons[0]) } else { "refused" }
+        "map" => if value.to<Map<str, gdblood.Texture2D>>() is .Some(icons) { width_of(icons) } else { "refused" }
+        "struct" => if value.to<Loot>() is .Some(loot) { width_of(loot.icons) } else { "refused" }
+        _ => "no such type"
+    }
+}
+
+/// @method
+pub fn LootTaker.read_entry(_me: gdblood.Instance<LootTaker>, entries: Vec<gdblood.DictionaryEntry>) -> str needs { gdblood.Godot } {
+    if entries.value_of("a").to<gdblood.Texture2D>() is .Some(icon) { describe_icon(icon) } else { "refused" }
+}
+
+/// Reads what a function of another script returns.
+///
+/// @method
+pub fn LootTaker.ask(_me: gdblood.Instance<LootTaker>, other: gdblood.Object, wants_good: bool) -> str needs { gdblood.Godot } {
+    let answer = other.call("give_icon", [.Bool(wants_good)])
+    let icon = answer.value.to<gdblood.Texture2D>()
+    let said = if icon is .Some(found) { describe_icon(found) } else { "refused" }
+    answer.release()
+    said
+}
+
+/// Reads without the engine, which cannot tell the class.
+///
+/// @method
+pub fn LootTaker.read_unchecked(_me: gdblood.Instance<LootTaker>, value: gdblood.Variant) -> str needs { gdblood.Godot } {
+    if gdblood.GodotType.from_variant<gdblood.Texture2D>(value.clone()) is .Some(icon) { describe_icon(icon) } else { "refused" }
+}
+
+/// @method
+pub fn LootTaker.listen(me: gdblood.Instance<LootTaker>) needs { gdblood.Godot } { me.on(me, LootTaker.LOOT_FOUND_HERE) }
+
+/// @handler
+pub fn LootTaker.loot_found_here(me: gdblood.Instance<LootTaker>, signal: LootTaker.LootFound) needs { gdblood.Godot } {
+    me.set_heard(width_of(signal.icons))
+}
+
+/// @method
+pub fn LootTaker.take_heard(me: gdblood.Instance<LootTaker>) -> str needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.replace(mut s.heard, "nothing") }
+}
+
+priv fn width_of(icons: Map<str, gdblood.Texture2D>) -> str needs { gdblood.Godot } {
+    if icons.lookup("a") is .Some(icon) { describe_icon(icon) } else { "no icon" }
+}
+
+priv fn describe_icon(icon: gdblood.Texture2D) -> str needs { gdblood.Godot } {
+    if icon.is_null() { "null" } else { "${icon.get_width()} wide" }
+}

@@ -49,7 +49,11 @@ impl GodotType for Mesh {
     fn object_class() -> str { "Mesh" }
     fn to_variant(move x: Mesh) -> Variant { .Object(Mesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Mesh> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Mesh.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Mesh>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Mesh> {
+        let .Some(_id) = checked_object(value, "Mesh", find) else { return .None }
+        .Some(Mesh.from_id(_id))
     }
 }
 

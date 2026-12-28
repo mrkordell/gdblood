@@ -37,7 +37,11 @@ impl GodotType for ClassDB {
     fn object_class() -> str { "ClassDB" }
     fn to_variant(move x: ClassDB) -> Variant { .Object(ClassDB.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ClassDB> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ClassDB.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ClassDB>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ClassDB> {
+        let .Some(_id) = checked_object(value, "ClassDB", find) else { return .None }
+        .Some(ClassDB.from_id(_id))
     }
 }
 

@@ -25,6 +25,7 @@
 #define GDBLOOD_HASH_OBJECT_EMIT_SIGNAL 4047867050LL
 #define GDBLOOD_HASH_REFCOUNTED_UNREFERENCE 2240911060LL
 #define GDBLOOD_HASH_OBJECT_NOTIFICATION 4023243586LL
+#define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
@@ -5073,6 +5074,22 @@ void gdblood_sys_listen_notifications(int64_t class_id, int64_t member) {
     if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
         g_classes[class_id].notification_member = member;
     }
+}
+
+uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_name, size_t class_len) {
+    void *object = gdblood_find_object(object_id);
+    void *is_class = gdblood_sys_get_method_bind(
+        (const uint8_t *)"Object", 6, (const uint8_t *)"is_class", 8, GDBLOOD_HASH_OBJECT_IS_CLASS);
+    if (!object || !is_class) {
+        return 0;
+    }
+    gdblood_string_name_t wanted = {{0}};
+    g_rt.string_name_new_utf8(&wanted, (const char *)class_name, (GDExtensionInt)class_len);
+    GDExtensionConstTypePtr args[1] = {&wanted};
+    uint8_t belongs = 0;
+    g_rt.object_ptrcall(is_class, object, args, &belongs);
+    gdblood_destroy_string_name_safe(&wanted);
+    return belongs;
 }
 
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len) {

@@ -36,7 +36,11 @@ impl GodotType for Viewport {
     fn object_class() -> str { "Viewport" }
     fn to_variant(move x: Viewport) -> Variant { .Object(Viewport.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Viewport> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Viewport.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Viewport>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Viewport> {
+        let .Some(_id) = checked_object(value, "Viewport", find) else { return .None }
+        .Some(Viewport.from_id(_id))
     }
 }
 

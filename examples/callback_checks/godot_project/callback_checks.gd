@@ -117,6 +117,7 @@ func _ready() -> void:
 	_check_fields()
 	_check_busy_objects()
 	_check_exported_objects()
+	_check_wrong_objects_inside()
 	_check_new_results()
 	_check_threads()
 	_check_odd_layouts()
@@ -753,6 +754,69 @@ func _check_exported_objects() -> void:
 	copy.free()
 	_expect(style.get_reference_count() == 1, "a loaded scene left %d references" % style.get_reference_count())
 	_expect_errors([], "exported objects")
+
+
+func give_icon(good: bool) -> Resource:
+	return _wide_icon() if good else Gradient.new()
+
+
+func _wide_icon() -> Texture2D:
+	var icon := GradientTexture1D.new()
+	icon.width = 7
+	return icon
+
+
+# An object of another class inside a value has to be refused on every way into Blood. If one gets
+# through, `get_width` runs on a Gradient, which reads the wrong memory and can end the game.
+func _check_wrong_objects_inside() -> void:
+	var taker := LootTaker.new()
+	var good := _wide_icon()
+	var bad := Gradient.new()
+	var freed := Node.new()
+	freed.free()
+	_expect(taker.take_object(good) == "7 wide", "an object as an argument")
+	_expect(taker.take_map({"a": good}) == "7 wide", "an object in a map")
+	_expect(taker.take_map({"a": null}) == "null", "null in a map")
+	_expect(taker.take_nested_map({"a": {"a": good}}) == "7 wide", "an object in a map in a map")
+	_expect(taker.take_struct([{"a": good}, 1]) == "7 wide", "an object in a struct")
+	_expect(taker.read_entry({"a": good}) == "7 wide", "an object in an entry")
+	_expect(taker.ask(self, true) == "7 wide", "an object from another script")
+	_expect_errors([], "right objects inside values")
+
+	for call: Array in [["take_map", {"a": bad}], ["take_map", {"b": good, "a": bad}],
+			["take_nested_map", {"a": {"a": bad}}], ["take_struct", [{"a": bad}, 1]]]:
+		var answer = taker.callv(call[0], [call[1]])
+		_expect(answer == null, "%s took a Gradient: %s" % [call[0], answer])
+		var said := _log.take()
+		_expect(said.size() == 1 and said[0].contains("Cannot convert argument 1"), "%s said %s" % [call[0], said])
+	var values := {"object": [good, bad, freed], "list": [[good], [bad], [good, bad]], "map": [{"a": good}, {"a": bad}],
+		"struct": [[{"a": good}, 1], [{"a": bad}, 1]]}
+	for how: String in values:
+		_expect(taker.read_as(values[how][0], how) == "7 wide", "a right %s is %s" % [how, taker.read_as(values[how][0], how)])
+		for wrong in values[how].slice(1):
+			var answer: String = taker.read_as(wrong, how)
+			_expect(answer == "refused" or (how == "object" and answer == "null"), "a wrong %s is %s" % [how, answer])
+	_expect(taker.read_entry({"a": bad}) == "refused", "a wrong object in an entry")
+	_expect(taker.ask(self, false) == "refused", "a wrong object from another script")
+	_expect_errors([], "reading wrong objects")
+
+	taker.listen()
+	taker.loot_found.emit(1, {"a": good})
+	_expect(taker.take_heard() == "7 wide", "an object in a signal")
+	_expect_errors([], "a signal with a right object")
+	taker.loot_found.emit(1, {"a": bad})
+	_expect(taker.take_heard() == "nothing", "a wrong object in a signal")
+	var said := _log.take()
+	_expect(said.size() == 1 and said[0].contains("Cannot convert argument 2"), "a wrong object in a signal said %s" % [said])
+
+	taker.icons = {"a": good}
+	taker.set("icons", {"a": bad})
+	_expect_errors(["expected a Texture2D, got a Gradient"], "a wrong object in an exported map")
+	_expect(taker.icons == {"a": good}, "a wrong object was kept in an exported map: %s" % [taker.icons])
+
+	_expect(taker.read_unchecked(null) == "null", "null without a check")
+	taker.read_unchecked(good)
+	_expect_errors(["can only be checked with the engine"], "an object read without a check")
 
 
 func _check_new_results() -> void:

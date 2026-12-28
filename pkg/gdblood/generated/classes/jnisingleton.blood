@@ -37,7 +37,11 @@ impl GodotType for JNISingleton {
     fn object_class() -> str { "JNISingleton" }
     fn to_variant(move x: JNISingleton) -> Variant { .Object(JNISingleton.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JNISingleton> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JNISingleton.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JNISingleton>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JNISingleton> {
+        let .Some(_id) = checked_object(value, "JNISingleton", find) else { return .None }
+        .Some(JNISingleton.from_id(_id))
     }
 }
 

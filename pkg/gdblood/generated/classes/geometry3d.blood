@@ -37,7 +37,11 @@ impl GodotType for Geometry3D {
     fn object_class() -> str { "Geometry3D" }
     fn to_variant(move x: Geometry3D) -> Variant { .Object(Geometry3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Geometry3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Geometry3D.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Geometry3D>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Geometry3D> {
+        let .Some(_id) = checked_object(value, "Geometry3D", find) else { return .None }
+        .Some(Geometry3D.from_id(_id))
     }
 }
 

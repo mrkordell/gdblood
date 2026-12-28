@@ -104,7 +104,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [f.ty], []))
         let copy = std.meta.copy_expr(mut b, slot)
         gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(copy)]))
-        sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved]))
+        let find = std.meta.read_arg(std.meta.param(mut b, 3))
+        sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved, find]))
     }
 
     let object = std.meta.param(mut b, 0)
@@ -180,7 +181,9 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), move_arg(value)]))
         let received = std.meta.param(mut b, 0)
         let position = std.meta.uint_lit(mut b, reads.len())
-        let call = generic_call(mut b, read, f.ty, [std.meta.read_arg(received), std.meta.read_arg(position)])
+        let call = generic_call(mut b, read, f.ty, [
+            std.meta.read_arg(received), std.meta.read_arg(position), std.meta.read_arg(std.meta.param(mut b, 1)),
+        ])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
     }
     let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
@@ -205,6 +208,7 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let b = std.meta.builder(s)
     let values = quote { [] }
     let reads: Vec<std.meta.FieldInit> = []
+    let finds: Vec<std.meta.FieldInit> = []
     for f in fields {
         if engine_class(s, f.ty) is .Some(_) {
             fail refuse(f.name, "an engine object cannot be a field here; pass it on its own, such as with `Handler.with2`")
@@ -222,16 +226,23 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         ])
         let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
+        // The same with the objects in it checked.
+        let find = std.meta.read_arg(std.meta.param(mut b, 1))
+        let checked = std.meta.trait_call_typed(mut b, s.trait_def, "from_godot", [f.ty], [move_arg(quote { $part? }), find])
+        finds.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $checked? } })
     }
     let variant_type = std.meta.fn_call(mut b, array_type, [])
     let to_variant = std.meta.fn_call(mut b, array_of, [move_arg(values)])
     let record = std.meta.quote_record(mut b, s.target, reads)
     let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let from_variant = generic_call(mut b, found, target_ty, [move_arg(record)])
+    let checked = std.meta.quote_record(mut b, s.target, finds)
+    let from_godot = generic_call(mut b, found, target_ty, [move_arg(checked)])
     std.meta.emit(b, [
         member("variant_type", variant_type)
         member("to_variant", to_variant)
         member("from_variant", from_variant)
+        member("from_godot", from_godot)
     ])
 }
 

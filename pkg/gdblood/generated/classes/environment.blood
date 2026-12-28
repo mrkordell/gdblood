@@ -49,7 +49,11 @@ impl GodotType for Environment {
     fn object_class() -> str { "Environment" }
     fn to_variant(move x: Environment) -> Variant { .Object(Environment.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Environment> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Environment.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Environment>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Environment> {
+        let .Some(_id) = checked_object(value, "Environment", find) else { return .None }
+        .Some(Environment.from_id(_id))
     }
 }
 

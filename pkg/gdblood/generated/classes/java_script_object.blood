@@ -43,7 +43,11 @@ impl GodotType for JavaScriptObject {
     fn object_class() -> str { "JavaScriptObject" }
     fn to_variant(move x: JavaScriptObject) -> Variant { .Object(JavaScriptObject.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JavaScriptObject> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JavaScriptObject.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JavaScriptObject>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JavaScriptObject> {
+        let .Some(_id) = checked_object(value, "JavaScriptObject", find) else { return .None }
+        .Some(JavaScriptObject.from_id(_id))
     }
 }
 

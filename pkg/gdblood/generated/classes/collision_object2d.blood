@@ -41,7 +41,11 @@ impl GodotType for CollisionObject2D {
     fn object_class() -> str { "CollisionObject2D" }
     fn to_variant(move x: CollisionObject2D) -> Variant { .Object(CollisionObject2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<CollisionObject2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(CollisionObject2D.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<CollisionObject2D>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<CollisionObject2D> {
+        let .Some(_id) = checked_object(value, "CollisionObject2D", find) else { return .None }
+        .Some(CollisionObject2D.from_id(_id))
     }
 }
 

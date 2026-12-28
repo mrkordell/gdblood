@@ -42,7 +42,11 @@ impl GodotType for Script {
     fn object_class() -> str { "Script" }
     fn to_variant(move x: Script) -> Variant { .Object(Script.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Script> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Script.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Script>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Script> {
+        let .Some(_id) = checked_object(value, "Script", find) else { return .None }
+        .Some(Script.from_id(_id))
     }
 }
 

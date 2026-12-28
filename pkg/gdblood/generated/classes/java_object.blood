@@ -44,7 +44,11 @@ impl GodotType for JavaObject {
     fn object_class() -> str { "JavaObject" }
     fn to_variant(move x: JavaObject) -> Variant { .Object(JavaObject.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JavaObject> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JavaObject.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JavaObject>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JavaObject> {
+        let .Some(_id) = checked_object(value, "JavaObject", find) else { return .None }
+        .Some(JavaObject.from_id(_id))
     }
 }
 

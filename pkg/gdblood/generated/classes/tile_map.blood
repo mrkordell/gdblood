@@ -41,7 +41,11 @@ impl GodotType for TileMap {
     fn object_class() -> str { "TileMap" }
     fn to_variant(move x: TileMap) -> Variant { .Object(TileMap.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TileMap> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TileMap.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<TileMap>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<TileMap> {
+        let .Some(_id) = checked_object(value, "TileMap", find) else { return .None }
+        .Some(TileMap.from_id(_id))
     }
 }
 

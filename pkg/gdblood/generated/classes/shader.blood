@@ -49,7 +49,11 @@ impl GodotType for Shader {
     fn object_class() -> str { "Shader" }
     fn to_variant(move x: Shader) -> Variant { .Object(Shader.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Shader> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Shader.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Shader>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Shader> {
+        let .Some(_id) = checked_object(value, "Shader", find) else { return .None }
+        .Some(Shader.from_id(_id))
     }
 }
 

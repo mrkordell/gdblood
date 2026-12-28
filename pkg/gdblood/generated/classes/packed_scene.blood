@@ -49,7 +49,11 @@ impl GodotType for PackedScene {
     fn object_class() -> str { "PackedScene" }
     fn to_variant(move x: PackedScene) -> Variant { .Object(PackedScene.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PackedScene> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PackedScene.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<PackedScene>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<PackedScene> {
+        let .Some(_id) = checked_object(value, "PackedScene", find) else { return .None }
+        .Some(PackedScene.from_id(_id))
     }
 }
 

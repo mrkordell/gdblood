@@ -44,7 +44,11 @@ impl GodotType for Semaphore {
     fn object_class() -> str { "Semaphore" }
     fn to_variant(move x: Semaphore) -> Variant { .Object(Semaphore.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Semaphore> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Semaphore.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Semaphore>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Semaphore> {
+        let .Some(_id) = checked_object(value, "Semaphore", find) else { return .None }
+        .Some(Semaphore.from_id(_id))
     }
 }
 

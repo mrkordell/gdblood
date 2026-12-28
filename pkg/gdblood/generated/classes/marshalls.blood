@@ -37,7 +37,11 @@ impl GodotType for Marshalls {
     fn object_class() -> str { "Marshalls" }
     fn to_variant(move x: Marshalls) -> Variant { .Object(Marshalls.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Marshalls> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Marshalls.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Marshalls>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Marshalls> {
+        let .Some(_id) = checked_object(value, "Marshalls", find) else { return .None }
+        .Some(Marshalls.from_id(_id))
     }
 }
 

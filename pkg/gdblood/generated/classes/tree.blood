@@ -42,7 +42,11 @@ impl GodotType for Tree {
     fn object_class() -> str { "Tree" }
     fn to_variant(move x: Tree) -> Variant { .Object(Tree.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Tree> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Tree.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Tree>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Tree> {
+        let .Some(_id) = checked_object(value, "Tree", find) else { return .None }
+        .Some(Tree.from_id(_id))
     }
 }
 

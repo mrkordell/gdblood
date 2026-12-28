@@ -44,7 +44,11 @@ impl GodotType for RegEx {
     fn object_class() -> str { "RegEx" }
     fn to_variant(move x: RegEx) -> Variant { .Object(RegEx.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RegEx> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RegEx.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<RegEx>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<RegEx> {
+        let .Some(_id) = checked_object(value, "RegEx", find) else { return .None }
+        .Some(RegEx.from_id(_id))
     }
 }
 

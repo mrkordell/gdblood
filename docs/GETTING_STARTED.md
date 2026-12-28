@@ -406,6 +406,8 @@ pub fn Hero.restore(me: gdblood.Instance<Hero>, saved: Vec<gdblood.DictionaryEnt
   It is also `.None` if the same text is there as a `String` and as a `StringName` key.
 - **A container that contains itself**, or is nested over 100 deep, reads as null and logs an error. Blood values
   nested that deep are not passed to Godot either.
+- **An object has to be of the class** you ask for, also inside a list, a map or a struct: `.to<gdblood.Texture2D>()`
+  gives `.None` for a node. That takes the engine, so `.to` and `.to_list` need `gdblood.Godot`.
 - **An object that has been freed** reads as null: `.to<gdblood.Object>()` gives one that is not `is_alive()`.
 - **These are copies.** To change a container that Godot has, use the `Held` value it came in:
   ```blood

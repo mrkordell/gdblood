@@ -49,7 +49,11 @@ impl GodotType for Image {
     fn object_class() -> str { "Image" }
     fn to_variant(move x: Image) -> Variant { .Object(Image.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Image> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Image.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Image>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Image> {
+        let .Some(_id) = checked_object(value, "Image", find) else { return .None }
+        .Some(Image.from_id(_id))
     }
 }
 

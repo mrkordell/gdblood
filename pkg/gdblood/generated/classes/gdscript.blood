@@ -47,7 +47,11 @@ impl GodotType for GDScript {
     fn object_class() -> str { "GDScript" }
     fn to_variant(move x: GDScript) -> Variant { .Object(GDScript.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GDScript> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GDScript.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<GDScript>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<GDScript> {
+        let .Some(_id) = checked_object(value, "GDScript", find) else { return .None }
+        .Some(GDScript.from_id(_id))
     }
 }
 

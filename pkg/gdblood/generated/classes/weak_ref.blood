@@ -44,7 +44,11 @@ impl GodotType for WeakRef {
     fn object_class() -> str { "WeakRef" }
     fn to_variant(move x: WeakRef) -> Variant { .Object(WeakRef.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<WeakRef> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(WeakRef.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<WeakRef>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<WeakRef> {
+        let .Some(_id) = checked_object(value, "WeakRef", find) else { return .None }
+        .Some(WeakRef.from_id(_id))
     }
 }
 

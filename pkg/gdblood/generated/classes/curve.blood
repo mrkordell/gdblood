@@ -49,7 +49,11 @@ impl GodotType for Curve {
     fn object_class() -> str { "Curve" }
     fn to_variant(move x: Curve) -> Variant { .Object(Curve.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Curve> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Curve.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Curve>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Curve> {
+        let .Some(_id) = checked_object(value, "Curve", find) else { return .None }
+        .Some(Curve.from_id(_id))
     }
 }
 

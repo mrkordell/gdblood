@@ -49,7 +49,11 @@ impl GodotType for Texture {
     fn object_class() -> str { "Texture" }
     fn to_variant(move x: Texture) -> Variant { .Object(Texture.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Texture> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Texture.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Texture>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Texture> {
+        let .Some(_id) = checked_object(value, "Texture", find) else { return .None }
+        .Some(Texture.from_id(_id))
     }
 }
 

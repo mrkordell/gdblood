@@ -47,7 +47,11 @@ impl GodotType for Expression {
     fn object_class() -> str { "Expression" }
     fn to_variant(move x: Expression) -> Variant { .Object(Expression.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Expression> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Expression.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Expression>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Expression> {
+        let .Some(_id) = checked_object(value, "Expression", find) else { return .None }
+        .Some(Expression.from_id(_id))
     }
 }
 

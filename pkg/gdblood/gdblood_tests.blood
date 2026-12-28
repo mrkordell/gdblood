@@ -117,11 +117,11 @@ test "a derived class lists the resources in its state, but no nodes" {
 
 test "a derived class reads and writes exported fields by number and refuses the wrong type" {
     let door: TestDoor = Class.create<TestDoor>(Object.none())
-    assert Class.set_property<TestDoor>(mut door, 0, .Float(4.5)) && door.width == 4.5
-    assert Class.set_property<TestDoor>(mut door, 2, .String("gate")) && door.label == "gate"
-    assert !Class.set_property<TestDoor>(mut door, 0, .String("wide")) && door.width == 4.5
-    assert !Class.set_property<TestDoor>(mut door, 1, .Int(5000000000)) && door.material == 1
-    assert !Class.set_property<TestDoor>(mut door, 3, .Nil)
+    assert Class.set_property<TestDoor>(mut door, 0, .Float(4.5)) { _object, _name, _kind => 0 } && door.width == 4.5
+    assert Class.set_property<TestDoor>(mut door, 2, .String("gate")) { _object, _name, _kind => 0 } && door.label == "gate"
+    assert !Class.set_property<TestDoor>(mut door, 0, .String("wide")) { _object, _name, _kind => 0 } && door.width == 4.5
+    assert !Class.set_property<TestDoor>(mut door, 1, .Int(5000000000)) { _object, _name, _kind => 0 } && door.material == 1
+    assert !Class.set_property<TestDoor>(mut door, 3, .Nil) { _object, _name, _kind => 0 }
     assert Class.get_property<TestDoor>(door, 0) is .Float(value) && value == 4.5
     assert Class.get_property<TestDoor>(door, 9) is .Nil
 }
@@ -216,32 +216,23 @@ test "a Map crosses as a Dictionary with one type of key and one type of value" 
     ages.insert("Ada", 36)
     ages.insert("Bo", 7)
     let value = GodotType.to_variant(move ages)
-    let back = value.to<Map<str, i64>>() ?? Map.new()
+    let back = GodotType.from_variant<Map<str, i64>>(value.clone()) ?? Map.new()
     assert back.len() == 2
     assert back.lookup("Ada") is .Some(36)
-    assert value.to<Map<str, str>>() is .None
-    assert value.to<Map<i64, i64>>() is .None
-    assert value.to<Vec<Variant>>() is .None
+    assert GodotType.from_variant<Map<str, str>>(value.clone()) is .None
+    assert GodotType.from_variant<Map<i64, i64>>(value.clone()) is .None
+    assert GodotType.from_variant<Vec<Variant>>(value.clone()) is .None
 }
 
 test "entries are found by name, and a missing one reads as Nil" {
     let entries: Vec<DictionaryEntry> = [entry("hp", 12i64), entry(3i64, 1i64), entry("nobody", Object.none())]
     entries.push(DictionaryEntry { key: .StringName("speed"), value: .Float(2.5) })
-    assert entries.value_of("hp").to<i64>() is .Some(12)
-    assert entries.value_of("hp").to<str>() is .None
-    assert entries.value_of("speed").to<f64>() == .Some(2.5)
+    assert GodotType.from_variant<i64>(entries.value_of("hp").clone()) is .Some(12)
+    assert GodotType.from_variant<str>(entries.value_of("hp").clone()) is .None
+    assert GodotType.from_variant<f64>(entries.value_of("speed").clone()) == .Some(2.5)
     assert entries.has_key("nobody")
     assert !entries.has_key("mana")
     assert entries.value_of("mana") is .Nil
-}
-
-test "an Array is a list only if every item fits" {
-    let names: Variant = .Array([.String("a"), .String("b")])
-    assert names.to_list<str>() == .Some(["a", "b"])
-    let mixed: Variant = .Array([.String("a"), .Int(1)])
-    assert mixed.to_list<str>() is .None
-    let number: Variant = .Int(1)
-    assert number.to_list<i64>() is .None
 }
 
 // Every other answer is compared with Godot's own in `examples/hello_ui`. These are the ones for which Godot

@@ -40,7 +40,11 @@ impl GodotType for Window {
     fn object_class() -> str { "Window" }
     fn to_variant(move x: Window) -> Variant { .Object(Window.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Window> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Window.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Window>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Window> {
+        let .Some(_id) = checked_object(value, "Window", find) else { return .None }
+        .Some(Window.from_id(_id))
     }
 }
 

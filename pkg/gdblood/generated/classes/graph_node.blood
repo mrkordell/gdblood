@@ -44,7 +44,11 @@ impl GodotType for GraphNode {
     fn object_class() -> str { "GraphNode" }
     fn to_variant(move x: GraphNode) -> Variant { .Object(GraphNode.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GraphNode> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GraphNode.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<GraphNode>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<GraphNode> {
+        let .Some(_id) = checked_object(value, "GraphNode", find) else { return .None }
+        .Some(GraphNode.from_id(_id))
     }
 }
 

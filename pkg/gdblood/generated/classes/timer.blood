@@ -39,7 +39,11 @@ impl GodotType for Timer {
     fn object_class() -> str { "Timer" }
     fn to_variant(move x: Timer) -> Variant { .Object(Timer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Timer> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Timer.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Timer>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Timer> {
+        let .Some(_id) = checked_object(value, "Timer", find) else { return .None }
+        .Some(Timer.from_id(_id))
     }
 }
 

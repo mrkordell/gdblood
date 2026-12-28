@@ -43,7 +43,11 @@ impl GodotType for GraphElement {
     fn object_class() -> str { "GraphElement" }
     fn to_variant(move x: GraphElement) -> Variant { .Object(GraphElement.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<GraphElement> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(GraphElement.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<GraphElement>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<GraphElement> {
+        let .Some(_id) = checked_object(value, "GraphElement", find) else { return .None }
+        .Some(GraphElement.from_id(_id))
     }
 }
 

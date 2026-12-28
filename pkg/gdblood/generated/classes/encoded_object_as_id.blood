@@ -44,7 +44,11 @@ impl GodotType for EncodedObjectAsID {
     fn object_class() -> str { "EncodedObjectAsID" }
     fn to_variant(move x: EncodedObjectAsID) -> Variant { .Object(EncodedObjectAsID.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<EncodedObjectAsID> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(EncodedObjectAsID.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<EncodedObjectAsID>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<EncodedObjectAsID> {
+        let .Some(_id) = checked_object(value, "EncodedObjectAsID", find) else { return .None }
+        .Some(EncodedObjectAsID.from_id(_id))
     }
 }
 

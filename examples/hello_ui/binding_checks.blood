@@ -59,7 +59,7 @@ pub fn BindingChecks.math(
     math_on_floats(function, args)
 }
 
-priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant {
+priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
     let .Some(x) = args[0].to<T>() else { return .Nil }
     gdblood.GodotType.to_variant(match function {
         "floor" => gdblood.floor(x)
@@ -71,7 +71,7 @@ priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy>(
     })
 }
 
-priv fn math_on_numbers<T: gdblood.Number + gdblood.GodotType + std.Copy>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant {
+priv fn math_on_numbers<T: gdblood.Number + gdblood.GodotType + std.Copy>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
     let .Some(a) = args[0].to<T>() else { return .Nil }
     let .Some(b) = args[1].to<T>() else { return .Nil }
     let c = if args.len() > 2 { args[2].to<T>() ?? b } else { b }
@@ -89,8 +89,8 @@ priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy>(args: Ve
     gdblood.GodotType.to_variant(gdblood.lerp(from, to, float_at(args, 2)))
 }
 
-priv fn float_at(args: Vec<gdblood.Variant>, index: u64) -> f64 { args[index].to<f64>() ?? 0.0 }
-priv fn int_at(args: Vec<gdblood.Variant>, index: u64) -> i64 { args[index].to<i64>() ?? 0 }
+priv fn float_at(args: Vec<gdblood.Variant>, index: u64) -> f64 needs { gdblood.Godot } { args[index].to<f64>() ?? 0.0 }
+priv fn int_at(args: Vec<gdblood.Variant>, index: u64) -> i64 needs { gdblood.Godot } { args[index].to<i64>() ?? 0 }
 
 priv fn math_on_floats(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
     match function {

@@ -44,7 +44,11 @@ impl GodotType for Thread {
     fn object_class() -> str { "Thread" }
     fn to_variant(move x: Thread) -> Variant { .Object(Thread.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Thread> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Thread.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Thread>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Thread> {
+        let .Some(_id) = checked_object(value, "Thread", find) else { return .None }
+        .Some(Thread.from_id(_id))
     }
 }
 

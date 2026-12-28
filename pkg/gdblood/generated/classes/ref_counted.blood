@@ -43,7 +43,11 @@ impl GodotType for RefCounted {
     fn object_class() -> str { "RefCounted" }
     fn to_variant(move x: RefCounted) -> Variant { .Object(RefCounted.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RefCounted> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RefCounted.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<RefCounted>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<RefCounted> {
+        let .Some(_id) = checked_object(value, "RefCounted", find) else { return .None }
+        .Some(RefCounted.from_id(_id))
     }
 }
 

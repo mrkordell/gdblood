@@ -47,7 +47,11 @@ impl GodotType for Logger {
     fn object_class() -> str { "Logger" }
     fn to_variant(move x: Logger) -> Variant { .Object(Logger.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Logger> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Logger.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Logger>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Logger> {
+        let .Some(_id) = checked_object(value, "Logger", find) else { return .None }
+        .Some(Logger.from_id(_id))
     }
 }
 

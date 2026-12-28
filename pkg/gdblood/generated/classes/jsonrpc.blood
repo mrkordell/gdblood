@@ -37,7 +37,11 @@ impl GodotType for JSONRPC {
     fn object_class() -> str { "JSONRPC" }
     fn to_variant(move x: JSONRPC) -> Variant { .Object(JSONRPC.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JSONRPC> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JSONRPC.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JSONRPC>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JSONRPC> {
+        let .Some(_id) = checked_object(value, "JSONRPC", find) else { return .None }
+        .Some(JSONRPC.from_id(_id))
     }
 }
 

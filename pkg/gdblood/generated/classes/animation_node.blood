@@ -49,7 +49,11 @@ impl GodotType for AnimationNode {
     fn object_class() -> str { "AnimationNode" }
     fn to_variant(move x: AnimationNode) -> Variant { .Object(AnimationNode.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AnimationNode> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimationNode.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<AnimationNode>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<AnimationNode> {
+        let .Some(_id) = checked_object(value, "AnimationNode", find) else { return .None }
+        .Some(AnimationNode.from_id(_id))
     }
 }
 

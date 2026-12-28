@@ -42,7 +42,11 @@ impl GodotType for Container {
     fn object_class() -> str { "Container" }
     fn to_variant(move x: Container) -> Variant { .Object(Container.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Container> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Container.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Container>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Container> {
+        let .Some(_id) = checked_object(value, "Container", find) else { return .None }
+        .Some(Container.from_id(_id))
     }
 }
 

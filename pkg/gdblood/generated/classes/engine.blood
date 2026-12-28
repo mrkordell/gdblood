@@ -37,7 +37,11 @@ impl GodotType for Engine {
     fn object_class() -> str { "Engine" }
     fn to_variant(move x: Engine) -> Variant { .Object(Engine.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Engine> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Engine.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Engine>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Engine> {
+        let .Some(_id) = checked_object(value, "Engine", find) else { return .None }
+        .Some(Engine.from_id(_id))
     }
 }
 

@@ -41,7 +41,11 @@ impl GodotType for Sprite2D {
     fn object_class() -> str { "Sprite2D" }
     fn to_variant(move x: Sprite2D) -> Variant { .Object(Sprite2D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Sprite2D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Sprite2D.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Sprite2D>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Sprite2D> {
+        let .Some(_id) = checked_object(value, "Sprite2D", find) else { return .None }
+        .Some(Sprite2D.from_id(_id))
     }
 }
 

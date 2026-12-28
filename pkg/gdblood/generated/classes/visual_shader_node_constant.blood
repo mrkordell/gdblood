@@ -44,7 +44,11 @@ impl GodotType for VisualShaderNodeConstant {
     fn object_class() -> str { "VisualShaderNodeConstant" }
     fn to_variant(move x: VisualShaderNodeConstant) -> Variant { .Object(VisualShaderNodeConstant.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<VisualShaderNodeConstant> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(VisualShaderNodeConstant.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<VisualShaderNodeConstant>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<VisualShaderNodeConstant> {
+        let .Some(_id) = checked_object(value, "VisualShaderNodeConstant", find) else { return .None }
+        .Some(VisualShaderNodeConstant.from_id(_id))
     }
 }
 

@@ -34,7 +34,11 @@ impl GodotType for RenderData {
     fn object_class() -> str { "RenderData" }
     fn to_variant(move x: RenderData) -> Variant { .Object(RenderData.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RenderData> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RenderData.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<RenderData>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<RenderData> {
+        let .Some(_id) = checked_object(value, "RenderData", find) else { return .None }
+        .Some(RenderData.from_id(_id))
     }
 }
 

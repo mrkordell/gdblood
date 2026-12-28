@@ -40,7 +40,11 @@ impl GodotType for Tweener {
     fn object_class() -> str { "Tweener" }
     fn to_variant(move x: Tweener) -> Variant { .Object(Tweener.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Tweener> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Tweener.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Tweener>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Tweener> {
+        let .Some(_id) = checked_object(value, "Tweener", find) else { return .None }
+        .Some(Tweener.from_id(_id))
     }
 }
 

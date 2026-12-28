@@ -1,11 +1,13 @@
 namespace gdblood
 
 /// The value as a `T`, or `.None` if it is of another type: `value.to<i64>()`. Nothing is converted, so a
-/// `float` is no `i64`, not even a whole one.
-pub fn Variant.to<T: GodotType>(value: Variant) -> Option<T> { GodotType.from_variant<T>(value.clone()) }
+/// number is not a text. An object has to be of the class: `value.to<gdblood.Texture2D>()`.
+pub fn Variant.to<T: GodotType>(value: Variant) -> Option<T> needs { Godot } {
+    GodotType.from_godot<T>(value.clone()) { object, class_name, kind => find_object(object, class_name, kind) }
+}
 
 /// The items of an `Array` as `T`s, or `.None` if the value is no `Array` or one of its items is no `T`.
-pub fn Variant.to_list<T: GodotType + std.Storable>(value: Variant) -> Option<Vec<T>> {
+pub fn Variant.to_list<T: GodotType + std.Storable>(value: Variant) -> Option<Vec<T>> needs { Godot } {
     let .Array(items) = value else { return .None }
     let out: Vec<T> = Vec.with_capacity(items.len())
     for item in items {
@@ -60,20 +62,26 @@ impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> God
         }
         .Dictionary(move entries)
     }
-    fn from_variant(move value: Variant) -> Option<Map<K, V>> {
-        let .Dictionary(entries) = value else { return .None }
-        let out: Map<K, V> = Map.new()
-        for pair in entries {
-            let .Some(key) = read_key<K>(pair.key) else { return .None }
-            let .Some(item) = pair.value.to<V>() else { return .None }
-            out.insert(move key, move item)
-        }
-        if out.len() == entries.len() { .Some(move out) } else { .None }
-    }
+    fn from_variant(move value: Variant) -> Option<Map<K, V>> { read_map<K, V>(value, cannot_check) }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Map<K, V>> { read_map<K, V>(value, find) }
 }
 
-priv fn read_key<K: GodotType>(key: Variant) -> Option<K> {
-    if key.to<K>() is .Some(own) { return .Some(move own) }
+priv fn read_map<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone>(
+    value: Variant,
+    find: |Object, str, ObjectKind| -> u64,
+) -> Option<Map<K, V>> {
+    let .Dictionary(entries) = value else { return .None }
+    let out: Map<K, V> = Map.new()
+    for pair in entries {
+        let .Some(key) = read_key<K>(pair.key, find) else { return .None }
+        let .Some(item) = GodotType.from_godot<V>(pair.value.clone(), find) else { return .None }
+        out.insert(move key, move item)
+    }
+    if out.len() == entries.len() { .Some(move out) } else { .None }
+}
+
+priv fn read_key<K: GodotType>(key: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<K> {
+    if GodotType.from_godot<K>(key.clone(), find) is .Some(own) { return .Some(move own) }
     match key {
         .StringName(name) => GodotType.from_variant<K>(.String(name.clone()))
         _ => .None

@@ -40,7 +40,11 @@ impl GodotType for Node {
     fn object_class() -> str { "Node" }
     fn to_variant(move x: Node) -> Variant { .Object(Node.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Node> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Node.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Node>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Node> {
+        let .Some(_id) = checked_object(value, "Node", find) else { return .None }
+        .Some(Node.from_id(_id))
     }
 }
 

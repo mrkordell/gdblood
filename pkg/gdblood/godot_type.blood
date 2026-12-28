@@ -24,9 +24,43 @@ pub trait GodotType {
     /// The engine class an object has to be of, checked before a value reaches Blood.
     fn object_class() -> str { "" }
     fn to_variant(move x: Self) -> Variant
+    /// The value, if it takes no engine to know that it fits. An object of an engine class never does.
     fn from_variant(move value: Variant) -> Option<Self>
+    /// The value as it comes from Godot, whose objects can be of any class. A type that holds others hands
+    /// `find` on to each of them.
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
+}
+
+/// What a class name stands for: a class of the engine, or a struct of this extension.
+@derive(Copy)
+pub enum ObjectKind { Engine, Blood }
+
+/// The id of an object of the class, 0 for null, or `.None` for anything else.
+///
+/// Every engine handle that is made from a value comes from here. Godot calls a method of the class on
+/// whatever the handle names, so one of another class would read and write the wrong memory. This cannot ask
+/// Godot itself, because a trait function may not, so `find` does.
+priv fn checked_object(value: Variant, class_name: str, find: |Object, str, ObjectKind| -> u64) -> Option<u64> {
+    let .Some(object) = GodotType.from_variant<Object>(value.clone()) else { return .None }
+    if object.is_null() || find(object, class_name, .Engine) != 0 { .Some(object.id) } else { .None }
+}
+
+/// `find` where the engine cannot be asked. It stops the callback, because an object that nobody checked
+/// must not get any further, and one that is missing without a word would be hard to notice.
+priv fn cannot_check(_object: Object, class_name: str, _kind: ObjectKind) -> u64 {
+    trap_with("the class of an object can only be checked with the engine: read it with `to<gdblood.$class_name>()`, not `from_variant`")
+    0
+}
+
+/// `find` with the engine: 0 for an object that is not of the class. For a struct of this extension, the handle
+/// of its state.
+priv fn find_object(object: Object, class_name: str, kind: ObjectKind) -> u64 needs { Godot } {
+    match kind {
+        .Engine => gdblood_sys.GdExtensionDispatch.object_is_class(object.id, class_name).to_u64()
+        .Blood => gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name)
+    }
 }
 
 /// Called by derived code, like the four below.
@@ -360,20 +394,9 @@ priv fn read_frame_variant(index: i64, wanted: Option<gdblood_sys.VariantType>) 
 priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
     let wanted = GodotType.variant_type<A>()
     let .Some(value) = read_frame_variant(index, wanted) else { return .None }
-    let fits = fits_class(value, GodotType.object_class<A>())
-    let read: Option<A> = if fits { GodotType.from_variant<A>(move value) } else { .None }
+    let read: Option<A> = GodotType.from_godot<A>(move value) { object, class_name, kind => find_object(object, class_name, kind) }
     if read is .None { refuse_argument(index, wanted) }
     read
-}
-
-/// Whether an object belongs to `object_class`; empty stands for any. Null always fits.
-///
-/// Godot checks only that an argument is an object. A handle of the wrong class would call methods
-/// the object does not have.
-priv fn fits_class(value: Variant, object_class: str) -> bool needs { Godot } {
-    if object_class == "" { return true }
-    let .Object(object) = value else { return true }
-    object.is_null() || object.is_class(object_class)
 }
 
 priv fn refuse_argument(index: i64, wanted: Option<gdblood_sys.VariantType>) needs { Godot } {

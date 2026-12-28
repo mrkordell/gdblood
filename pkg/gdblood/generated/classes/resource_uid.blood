@@ -37,7 +37,11 @@ impl GodotType for ResourceUID {
     fn object_class() -> str { "ResourceUID" }
     fn to_variant(move x: ResourceUID) -> Variant { .Object(ResourceUID.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ResourceUID> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ResourceUID.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ResourceUID>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ResourceUID> {
+        let .Some(_id) = checked_object(value, "ResourceUID", find) else { return .None }
+        .Some(ResourceUID.from_id(_id))
     }
 }
 

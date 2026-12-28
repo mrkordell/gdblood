@@ -44,7 +44,11 @@ impl GodotType for Mutex {
     fn object_class() -> str { "Mutex" }
     fn to_variant(move x: Mutex) -> Variant { .Object(Mutex.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Mutex> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Mutex.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Mutex>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Mutex> {
+        let .Some(_id) = checked_object(value, "Mutex", find) else { return .None }
+        .Some(Mutex.from_id(_id))
     }
 }
 
