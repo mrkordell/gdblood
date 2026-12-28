@@ -85,6 +85,8 @@ pub struct GeneratedPlan {
     /// Every Blood class in the workspace.
     pub class_count: u64 = 0
     pub problems: Vec<Problem> = []
+    /// To compare with the scenes, which are read later.
+    pub scene_classes: SceneClasses = SceneClasses {}
 }
 
 /// Whether the files of `package` would be wrong.
@@ -142,6 +144,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.check_stray_markers(mut plan)
     for i in 0..source.declared.functions.len() { source.list_function(i, mut classes, mut plan) }
     source.list_constants(mut classes, mut plan)
+    source.list_scene_fields(mut classes, mut plan)
     source.check_shared_names(classes, mut plan)
     source.check_generated_names(classes, mut plan)
     source.check_constant_uses(classes, mut plan)
@@ -316,6 +319,70 @@ priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
     for constant in source.declared.constants {
         for marker in constant.markers { if marker.word != "constant" { source.report_misplaced(constant.file, marker, mut plan) } }
     }
+}
+
+/// Lists where each field with `node: "Panel/Bar"` stands, for the errors about it, and notes what it needs.
+priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let found = SceneClasses {}
+    for lines in mut classes {
+        let class = source.declared.types[lines.class]
+        let file = source.files[class.file]
+        let places: Vec<str> = []
+        for field in class.fields {
+            if field.node_path == "" { continue }
+            places.push("${plain_name(field.name)} ${field.line} ${file.path}")
+            let optional = type_arguments(field.type_text, "Option")
+            let type_text = if optional is .Some(inner) { inner[0].clone() } else { field.type_text.clone() }
+            let wanted = source.node_class(class.namespace_name, type_text) ?? continue
+            if !source.is_node(class.namespace_name, wanted) {
+                plan.report(file, field.line, "`${field.name}` cannot come from the scene, because `$wanted` is no node")
+                continue
+            }
+            found.fields.push(SceneFieldUse {
+                package: file.package.clone(), path: file.path.clone(), line: field.line, class_name: class.name.clone()
+                name: field.name.clone(), node_path: field.node_path.clone(), wanted, is_optional: optional is .Some(_)
+            })
+        }
+        if places.is_empty() { continue }
+        if !source.is_node(class.namespace_name, class.name) {
+            plan.report(file, class.line, "`${class.name}` has a field for a node of the scene, but it is no node itself")
+        }
+        lines.members.push(ListLine { sort_key: " ", text: "m.scene_places(\"${std.text.join(places, "\\n")}\")", is_callable: false })
+    }
+    if found.fields.is_empty() { return }
+    found.parents = source.bindings.all_parents()
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        found.parents.insert(class.name.clone(), source.base_of(class))
+        found.making.insert(class.name.clone(), read_making(source.files[class.file].text, EARLY_IN_BLOOD))
+    }
+    plan.scene_classes = found
+}
+
+/// `ProgressBar` for `gdblood.ProgressBar`, and `Hero` for `gdblood.Instance<Hero>`.
+priv fn Source.node_class(source: Source, namespace_name: str, type_text: str) -> Option<str> {
+    if source.engine_class(type_text) is .Some(name) { return .Some(name) }
+    let inner = type_arguments(type_text, "gdblood.Instance") ?? return .None
+    let index = source.find_type(namespace_name, inner[0]) ?? return .None
+    .Some(source.declared.types[index].name.clone())
+}
+
+/// The engine class that a class of the author extends.
+priv fn Source.base_of(source: Source, class: TypeDeclaration) -> str {
+    if class.fields.is_empty() { return "" }
+    source.engine_class(class.fields[0].type_text) ?? ""
+}
+
+/// Whether the class is a node. True as well for one that is not known, whose error comes from elsewhere.
+priv fn Source.is_node(source: Source, namespace_name: str, class_name: str) -> bool {
+    let current = class_name.clone()
+    if source.find_type(namespace_name, class_name) is .Some(index) { current = source.base_of(source.declared.types[index]) }
+    for _step in 0..64 {
+        if current == "Node" { return true }
+        if current == "Object" { return false }
+        current = source.bindings.parent_of(current) ?? return true
+    }
+    true
 }
 
 /// Lists each constant marked `@constant`, and each enum that belongs to a class.

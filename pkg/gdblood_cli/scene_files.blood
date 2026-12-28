@@ -7,23 +7,68 @@ namespace gdblood_cli
 pub fn GameWorkspace.warn_about_scenes(workspace: GameWorkspace, class_name: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let seen: Set<str> = Set.new()
     for game in workspace.games {
-        let folders: Vec<str> = [game.project_folder.clone()]
-        let at: u64 = 0
-        while at < folders.len() {
-            let folder = folders[at].clone()
-            at += 1
-            if !seen.insert(folder.clone()) { continue }
-            for entry in list_folder(std.path.join(workspace.root, folder))? {
-                let path = std.path.join(folder, entry.name)
-                if entry.kind is .Dir {
-                    if !entry.name.starts_with(".") { folders.push(path) }
-                } else if entry.kind is .File && (entry.name.ends_with(".tscn") || entry.name.ends_with(".tres")) {
-                    let line = first_use_of(read_file(std.path.join(workspace.root, path))?, class_name) ?? continue
-                    std.sys.Stdio.eprintln("$path:$line: warning: this file has a `$class_name`, and that class is gone. If you renamed it, write the new name everywhere in this file before you open it: Godot drops a list with objects of a class it does not know")
-                }
-            }
+        for path in workspace.project_files(game.project_folder, [".tscn", ".tres"])? {
+            if !seen.insert(path.clone()) { continue }
+            let line = first_use_of(read_file(std.path.join(workspace.root, path))?, class_name) ?? continue
+            std.sys.Stdio.eprintln("$path:$line: warning: this file has a `$class_name`, and that class is gone. If you renamed it, write the new name everywhere in this file before you open it: Godot drops a list with objects of a class it does not know")
         }
     }
+}
+
+/// The files of a Godot project with one of these endings, from the workspace's folder.
+priv fn GameWorkspace.project_files(workspace: GameWorkspace, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<str> = []
+    let folders: Vec<str> = [project.clone()]
+    let at: u64 = 0
+    while at < folders.len() {
+        let folder = folders[at].clone()
+        at += 1
+        let entries = list_folder(std.path.join(workspace.root, folder))?
+        // Godot leaves such a folder out of the project.
+        if exists(std.path.join(workspace.root, std.path.join(folder, ".gdignore"))) { continue }
+        for entry in entries {
+            let path = std.path.join(folder, entry.name)
+            if entry.kind is .Dir && !entry.name.starts_with(".") { folders.push(path.clone()) }
+            if !(entry.kind is .File) { continue }
+            for ending in endings { if entry.name.ends_with(ending) { files.push(path.clone()) } }
+        }
+    }
+    files.sort()
+    files
+}
+
+/// Compares the fields that hold a node of the scene with the scenes of every game that uses their class.
+pub fn GameWorkspace.check_scenes(workspace: GameWorkspace, classes: SceneClasses) -> Vec<Problem> needs { std.sys.Fs } fails { Stopped } {
+    let problems: Vec<Problem> = []
+    let seen: Set<str> = Set.new()
+    for game in workspace.games {
+        let packages = workspace.packages_of(game)
+        let used = classes.clone()
+        used.fields = []
+        for field in classes.fields { if packages.contains(field.package) { used.fields.push(field.clone()) } }
+        if used.fields.is_empty() || !seen.insert(game.project_folder.clone()) { continue }
+        for problem in workspace.read_project(game.project_folder, classes)?.check(used) { problems.push(problem.clone()) }
+    }
+    problems
+}
+
+priv fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classes: SceneClasses) -> SceneProject needs { std.sys.Fs } fails { Stopped } {
+    let project = SceneProject {}
+    for path in workspace.project_files(folder, [".tscn", ".gd", ".cs"])? {
+        let resource = "res://${if folder == "" { path.clone() } else { path[folder.len() + 1..path.len()].clone() }}"
+        let text = read_file(std.path.join(workspace.root, path))?
+        if path.ends_with(".tscn") {
+            let file = read_scene(text)
+            file.path = path.clone()
+            file.resource = resource
+            project.files.push(file)
+        } else {
+            let parent = if path.ends_with(".gd") { extended_class(text) } else { "" }
+            let is_known = parent == "" || classes.parents.contains(parent)
+            project.scripts.insert(resource, if is_known { read_making(text, EARLY_IN_SCRIPTS) } else { .Early })
+        }
+    }
+    project
 }
 
 /// The first line of a scene or resource file with an object of the class.

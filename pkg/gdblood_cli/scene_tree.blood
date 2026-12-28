@@ -1,0 +1,426 @@
+namespace gdblood_cli
+
+// Which nodes a scene has, as far as its file and the scenes it instances tell.
+
+/// A node that a scene file names.
+pub struct SceneNode {
+    /// From the scene's root, whose own path is empty: `Panel/Bar`.
+    pub path: str
+    pub line: u64
+    /// Empty for a node of an instanced scene whose values this one changes.
+    pub type_name: str = ""
+    /// The scene it is an instance of: `res://bar.tscn`.
+    pub instance: str = ""
+    pub script: str = ""
+    /// Whether `%Name` finds it.
+    pub is_unique: bool = false
+}
+
+pub struct SceneFile {
+    /// From the workspace's folder.
+    pub path: str = ""
+    pub resource: str = ""
+    pub nodes: Vec<SceneNode> = []
+}
+
+/// What a script or class does about nodes that no scene file names.
+@derive(Copy, Eq)
+pub enum NodeMaking {
+    Never
+    /// Not before its own `_ready`, which is after that of every node below.
+    WhenReady
+    /// As soon as it is in the tree.
+    Early
+}
+
+/// The scenes of one Godot project.
+pub struct SceneProject {
+    pub files: Vec<SceneFile> = []
+    /// By path, such as `res://main.gd`. A script that is not here may do anything.
+    pub scripts: Map<str, NodeMaking> = Map.new()
+}
+
+/// A field of a class with `@gdblood.Class(node: "Panel/Bar")`.
+pub struct SceneFieldUse {
+    pub package: str
+    /// The author's file and the line of the field.
+    pub path: str
+    pub line: u64
+    pub class_name: str
+    pub name: str
+    pub node_path: str
+    /// `ProgressBar`, or the author's class in `gdblood.Instance<Hero>`.
+    pub wanted: str
+    pub is_optional: bool = false
+}
+
+/// What the source says about classes that a scene may have.
+pub struct SceneClasses {
+    pub fields: Vec<SceneFieldUse> = []
+    /// The class that each one extends, of the engine and of the author.
+    pub parents: Map<str, str> = Map.new()
+    /// Of the author's classes.
+    pub making: Map<str, NodeMaking> = Map.new()
+}
+
+priv enum Lookup {
+    Found(str)
+    Missing
+    /// The scene's file does not tell.
+    Unknown
+}
+
+priv enum Walk {
+    Found(str)
+    /// The place where the path ends too soon, and the name that is not there.
+    Missing(str, str)
+    /// Leads out of this scene, into one that has an instance of it.
+    AboveRoot
+    Unknown
+}
+
+// Scenes hold scenes. One that holds itself would go on for ever.
+priv const DEEPEST_SCENE: u64 = 16
+
+pub fn read_scene(text: str) -> SceneFile {
+    let file = SceneFile {}
+    let resources: Map<str, str> = Map.new()
+    let number: u64 = 0
+    let in_text = false
+    let in_node = false
+    for line in text.lines() {
+        number += 1
+        if !in_text && line.starts_with("[") {
+            let words = header_words(line)
+            in_node = line.starts_with("[node ")
+            if line.starts_with("[ext_resource ") { resources.insert(words.lookup("id") ?? "", words.lookup("path") ?? "") }
+            if in_node { file.nodes.push(read_node(words, resources, number)) }
+        } else if !in_text && in_node && !file.nodes.is_empty() {
+            let last = file.nodes.len() - 1
+            if line == "unique_name_in_owner = true" { file.nodes[last].is_unique = true }
+            // A script inside the scene file has no path, and nobody has read it.
+            if line.starts_with("script = ") { file.nodes[last].script = resource_named(line, resources) ?? "inside" }
+        }
+        if ends_in_text(line, in_text) { in_text = true } else { in_text = false }
+    }
+    file
+}
+
+priv fn read_node(words: Map<str, str>, resources: Map<str, str>, line: u64) -> SceneNode {
+    let name = words.lookup("name") ?? ""
+    let path = match words.lookup("parent") {
+        .None => ""
+        .Some(parent) => if parent == "." { name } else { "$parent/$name" }
+    }
+    let instance = match words.lookup("instance") {
+        .None => ""
+        .Some(value) => resource_named(value, resources) ?? "unknown"
+    }
+    // Such a node only appears once code asks for it.
+    if words.contains("instance_placeholder") { instance = "unknown" }
+    SceneNode { path, line, type_name: words.lookup("type") ?? "", instance }
+}
+
+/// The path of `ExtResource("1_abc")` in `text`.
+priv fn resource_named(text: str, resources: Map<str, str>) -> Option<str> {
+    let id = text_between(text, "ExtResource(\"", "\")") ?? return .None
+    resources.lookup(id)
+}
+
+/// The words of `[node name="Bar" type="ProgressBar" parent="."]`, with texts unquoted.
+priv fn header_words(line: str) -> Map<str, str> {
+    let words: Map<str, str> = Map.new()
+    let key = std.bytes.Bytes.new()
+    let value = std.bytes.Bytes.new()
+    let in_value = false
+    let in_text = false
+    let depth: i64 = 0
+    let at: u64 = 1
+    while at < line.len() {
+        let c = line.byte(at)
+        if in_text {
+            if c == '\\' && at + 1 < line.len() {
+                at += 1
+                value.push_byte(line.byte(at))
+            } else {
+                if c == '"' { in_text = false }
+                if c != '"' || depth > 0 { value.push_byte(c) }
+            }
+        } else if c == '"' {
+            in_text = true
+            if depth > 0 { value.push_byte(c) }
+        } else if depth == 0 && (c == ' ' || c == ']') {
+            if in_value { words.insert(key.to_str() ?? "", value.to_str() ?? "") }
+            key.clear()
+            value.clear()
+            in_value = false
+        } else if depth == 0 && c == '=' && !in_value {
+            in_value = true
+        } else {
+            if c == '(' || c == '[' || c == '{' { depth += 1 }
+            if c == ')' || c == ']' || c == '}' { depth -= 1 }
+            if in_value { value.push_byte(c) } else { key.push_byte(c) }
+        }
+        at += 1
+    }
+    words
+}
+
+/// Whether a text goes on after the line. A value may have lines that look like headers.
+priv fn ends_in_text(line: str, begins_in_text: bool) -> bool {
+    let in_text = begins_in_text
+    let at: u64 = 0
+    while at < line.len() {
+        let c = line.byte(at)
+        if c == '"' { in_text = !in_text }
+        at += if c == '\\' && in_text { 2 } else { 1 }
+    }
+    in_text
+}
+
+priv fn join_path(parent: str, below: str) -> str {
+    if parent == "" { below.clone() } else if below == "" { parent.clone() } else { "$parent/$below" }
+}
+
+priv fn parent_path(path: str) -> str {
+    let names = path.split("/")
+    std.text.join(names.slice(0, names.len() - 1), "/")
+}
+
+priv fn last_name(path: str) -> str {
+    let names = path.split("/")
+    names[names.len() - 1].clone()
+}
+
+priv fn SceneFile.node_at(file: SceneFile, path: str) -> Option<SceneNode> {
+    for node in file.nodes { if node.path == path { return .Some(node.clone()) } }
+    .None
+}
+
+priv fn SceneProject.scene_named(project: SceneProject, resource: str) -> Option<u64> {
+    for i in 0..project.files.len() { if project.files[i].resource == resource { return .Some(i) } }
+    .None
+}
+
+/// The type of the node at `path` in scene `scene`.
+priv fn SceneProject.look_up(project: SceneProject, scene: u64, path: str, depth: u64) -> Lookup {
+    if depth > DEEPEST_SCENE { return .Unknown }
+    let file = project.files[scene]
+    let here = file.node_at(path)
+    if here is .Some(node) {
+        if node.type_name != "" { return .Found(node.type_name.clone()) }
+        if node.instance != "" {
+            let inner = project.scene_named(node.instance) ?? return .Unknown
+            return project.look_up(inner, "", depth + 1)
+        }
+    }
+    // Otherwise it can only come from the nearest instance above it.
+    let above = path.clone()
+    while above != "" {
+        above = parent_path(above)
+        let .Some(holder) = file.node_at(above) else { continue }
+        if holder.instance == "" { continue }
+        let inner = project.scene_named(holder.instance) ?? return .Unknown
+        let below: str = if above == "" { path.clone() } else { path[above.len() + 1..path.len()].clone() }
+        return project.look_up(inner, below, depth + 1)
+    }
+    if here is .Some(_) || file.nodes.is_empty() { .Unknown } else { .Missing }
+}
+
+/// The path of the node that `%Name` finds among those the scene's root owns.
+priv fn SceneProject.find_unique(project: SceneProject, scene: u64, name: str, depth: u64) -> Lookup {
+    if depth > DEEPEST_SCENE { return .Unknown }
+    for node in project.files[scene].nodes { if node.is_unique && last_name(node.path) == name { return .Found(node.path.clone()) } }
+    let root = project.files[scene].node_at("") ?? return .Unknown
+    if root.instance == "" { return .Missing }
+    let inner = project.scene_named(root.instance) ?? return .Unknown
+    project.find_unique(inner, name, depth + 1)
+}
+
+/// Follows a node path from the node at `start`, as `Node.get_node` does.
+priv fn SceneProject.follow(project: SceneProject, scene: u64, start: str, node_path: str) -> Walk {
+    if node_path.starts_with("/") { return .Unknown }
+    let current = start.clone()
+    for name in node_path.split("/") {
+        if name == "." || name == "" { continue }
+        if name == ".." {
+            if current == "" { return .AboveRoot }
+            current = parent_path(current)
+            continue
+        }
+        if name.starts_with("%") {
+            let wanted: str = name[1..name.len()].clone()
+            // A node knows the unique names of its own scene, and of the one it is an instance in.
+            let here = project.files[scene].node_at(current) ?? return .Unknown
+            if here.type_name == "" && here.instance == "" { return .Unknown }
+            let found = Lookup.Missing
+            if current != "" && here.instance != "" {
+                let inner = project.scene_named(here.instance) ?? return .Unknown
+                found = project.find_unique(inner, wanted, 0)
+                if found is .Found(inside) { found = .Found(join_path(current, inside)) }
+            }
+            if found is .Missing { found = project.find_unique(scene, wanted, 0) }
+            match found {
+                .Found(path) => { current = path }
+                .Missing => return .Missing(current, name.clone())
+                .Unknown => return .Unknown
+            }
+            continue
+        }
+        let next = join_path(current, name)
+        match project.look_up(scene, next, 0) {
+            .Found(_) => { current = next }
+            .Missing => return .Missing(current, name.clone())
+            .Unknown => return .Unknown
+        }
+    }
+    .Found(current)
+}
+
+/// Whether some code in the scene may add nodes before the one at `path` is ready.
+priv fn SceneProject.may_add_nodes(project: SceneProject, scene: u64, path: str, classes: SceneClasses, depth: u64) -> bool {
+    if depth > DEEPEST_SCENE { return true }
+    for node in project.files[scene].nodes {
+        let made = std.num.max(project.making_of_script(node.script), making_rank(classes.making.lookup(node.type_name) ?? .Never))
+        // What is above is ready later, and so is the node itself.
+        let is_above = depth == 0 && (node.path == "" || node.path == path || path.starts_with("${node.path}/"))
+        if made > if is_above { 1 } else { 0 } { return true }
+        // The class of another extension.
+        if node.type_name != "" && !classes.parents.contains(node.type_name) { return true }
+        if node.instance == "" { continue }
+        if project.scene_named(node.instance) is .Some(inner) {
+            if project.may_add_nodes(inner, "", classes, depth + 1) { return true }
+        } else if node.instance.ends_with(".tscn") || node.instance.ends_with(".scn") || node.instance == "unknown" {
+            return true
+        }
+    }
+    false
+}
+
+priv fn SceneProject.making_of_script(project: SceneProject, script: str) -> i64 {
+    if script == "" { 0 } else { making_rank(project.scripts.lookup(script) ?? .Early) }
+}
+
+priv fn making_rank(making: NodeMaking) -> i64 { match making { .Never => 0, .WhenReady => 1, .Early => 2 } }
+
+/// The functions and setters of a script that can run before `_ready`.
+pub const EARLY_IN_SCRIPTS: Vec<str> = ["_enter_tree", "_init", "_notification", "set(", "set =", "_EnterTree", "_Notification", " set "]
+
+/// The same for a class in Blood.
+pub const EARLY_IN_BLOOD: Vec<str> = ["._enter_tree(", "._notification("]
+
+/// What a script, or the file with a class, does about nodes. `early` is what in it can run before `_ready`.
+pub fn read_making(text: str, early: Vec<str>) -> NodeMaking {
+    let adds = false
+    for word in ["add_child", "add_sibling", "reparent", "replace_by", "AddChild", "AddSibling", "Reparent", "ReplaceBy"] {
+        if text.contains(word) { adds = true }
+    }
+    // What another script does is not known here.
+    if text.contains("extends \"") { return .Early }
+    if !adds { return .Never }
+    for word in early { if text.contains(word) { return .Early } }
+    .WhenReady
+}
+
+/// The class that a script extends, if it names one.
+pub fn extended_class(script: str) -> str {
+    for line in script.lines() {
+        let words = line.trim().split(" ")
+        for i in 0..words.len() { if words[i] == "extends" && i + 1 < words.len() && !line.starts_with("#") { return words[i + 1].trim() } }
+    }
+    ""
+}
+
+/// Whether a class is `wanted` or extends it. Nothing if a class is not known.
+priv fn SceneClasses.is_a(classes: SceneClasses, class_name: str, wanted: str) -> Option<bool> {
+    let current = class_name.clone()
+    // An engine class has far fewer ancestors than this.
+    for _step in 0..64 {
+        if current == wanted { return .Some(true) }
+        if current == "" { return .Some(false) }
+        current = classes.parents.lookup(current) ?? return .None
+    }
+    .None
+}
+
+/// Reports every field whose node a scene surely lacks, or has with another class.
+pub fn SceneProject.check(project: SceneProject, classes: SceneClasses) -> Vec<Problem> {
+    let problems: Vec<Problem> = []
+    for field in classes.fields {
+        for scene in 0..project.files.len() {
+            for node in project.files[scene].nodes {
+                if node.type_name != field.class_name { continue }
+                let text = project.fault_at(scene, node.path, field, classes, 0) ?? continue
+                problems.push(Problem { package: field.package.clone(), path: field.path.clone(), line: field.line, text })
+                break
+            }
+        }
+    }
+    problems
+}
+
+/// What is wrong with a field of the node at `start`, if the scenes tell for sure.
+priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, field: SceneFieldUse, classes: SceneClasses, depth: u64) -> Option<str> {
+    if depth > DEEPEST_SCENE { return .None }
+    let file = project.files[scene]
+    let line = if file.node_at(start) is .Some(node) { node.line } else { 1 }
+    match project.follow(scene, start, field.node_path) {
+        .Unknown => .None
+        .Found(path) => {
+            let .Found(found) = project.look_up(scene, path, 0) else { return .None }
+            if classes.is_a(found, field.wanted) != .Some(false) { return .None }
+            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but in ${file.path}:$line that is a $found")
+        }
+        .AboveRoot => {
+            for (outer, place) in project.instances_of(scene) {
+                if project.fault_at(outer, join_path(place, start), field, classes, depth + 1) is .Some(text) { return .Some(text) }
+            }
+            .None
+        }
+        .Missing(reached, name) => {
+            if field.is_optional || project.may_add_nodes(scene, start, classes, 0) { return .None }
+            // A scene that has an instance of this one may add to it.
+            for (outer, place) in project.instances_of(scene) {
+                let from = join_path(place, start)
+                if !(project.follow(outer, from, field.node_path) is .Missing(_, _)) || project.may_add_nodes(outer, from, classes, 0) { return .None }
+            }
+            let place = if reached == start { "the node" } else { "`${if reached == "" { "the root" } else { last_name(reached) }}`" }
+            let gap = if name.starts_with("%") {
+                "no node has the unique name `$name`"
+            } else {
+                let names = project.children_of(scene, reached, 0)
+                if names.is_empty() { "$place has no children" } else { "$place has no `$name`, only ${std.text.join(names, ", ")}" }
+            }
+            .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but in ${file.path}:$line $gap. Make the field an `Option` if code adds the node")
+        }
+    }
+}
+
+/// Every scene with an instance of scene `scene`, and the instance's path in it.
+priv fn SceneProject.instances_of(project: SceneProject, scene: u64) -> Vec<(u64, str)> {
+    let found: Vec<(u64, str)> = []
+    let resource = project.files[scene].resource.clone()
+    for i in 0..project.files.len() {
+        for node in project.files[i].nodes { if node.instance == resource { found.push((i, node.path.clone())) } }
+    }
+    found
+}
+
+/// The names of the nodes right below `path`, quoted for an error.
+priv fn SceneProject.children_of(project: SceneProject, scene: u64, path: str, depth: u64) -> Vec<str> {
+    let names: Vec<str> = []
+    if depth > DEEPEST_SCENE { return names }
+    let file = project.files[scene]
+    if file.node_at(path) is .Some(node) && node.instance != "" && project.scene_named(node.instance) is .Some(inner) {
+        names = project.children_of(inner, "", depth + 1)
+    }
+    for node in file.nodes {
+        if node.path == "" || parent_path(node.path) != path || names.contains("`${last_name(node.path)}`") { continue }
+        if names.len() == 8 {
+            names.push("..")
+            break
+        }
+        names.push("`${last_name(node.path)}`")
+    }
+    names
+}

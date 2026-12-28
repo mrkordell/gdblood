@@ -15,6 +15,8 @@ pub struct SavedFields {
     /// Whether the last field asked for was not there, which is no loss.
     priv is_new: bool = false
     priv notes: Vec<str> = []
+    /// Fields whose saved value does not fit.
+    priv not_kept: Vec<str> = []
 }
 
 /// A saved value that does not fit the type its field has now.
@@ -181,6 +183,7 @@ pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { NotKept
 @cold
 pub fn note_not_kept(mut fields: SavedFields, name: str) {
     if !fields.is_new {
+        fields.not_kept.push(name.clone())
         fields.notes.push("the saved value of `${fields.type_name}.$name` does not fit the field, which starts from its default")
     }
 }
@@ -331,9 +334,12 @@ pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
     let (state, found) = take_state<T>(me, key, true)
     Class.load<T>(mut state, mut fields, mut objects)
     if found { return_state<T>(me, key, move state) }
+    let kept: Vec<str> = []
+    for entry in entries { if entry.key is .String(name) && !fields.not_kept.contains(name) { kept.push(name.clone()) } }
     let all = SavedFields { type_name: "", entries: [] }
     close_saved(mut all, fields)
     for note in all.notes { reload_note(note) }
+    fill_after_reload<T>(me, kept)
 }
 
 @cold

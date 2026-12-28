@@ -206,6 +206,16 @@ def main() -> int:
     for item in reply.get("items", [reply]):
         body = item["text"][item["text"].index("{", item["text"].index("pub struct")) + 1 : item["text"].rindex("}")]
         body = re.sub(r"^\s*//.*$", "", body, flags=re.M)
+        # Each field for a node of the scene is listed with its line, for the errors about it.
+        source = next(s["file"] for s in own if s["name"] == item["name"] and s["kind"] == "struct")
+        lines = (workspace / source).read_text(encoding="utf-8").splitlines()
+        first = next(i for i, line in enumerate(lines) if re.search(rf"\bstruct {re.escape(classes[item['name']])}\b", line))
+        places = []
+        for name in re.findall(r"@gdblood\.Class\([^()]*\bnode: [^()]*\)\s*(?:pub|priv)? ?(\S+):", body):
+            line = next(i for i in range(first, len(lines)) if re.search(rf"(^|\s){re.escape(name)}:", lines[i]))
+            places.append(f"{plain(name)} {line + 1} {source}")
+        if places:
+            expected[item["name"], squeeze("m.scene_places(\"" + r"\n".join(places) + "\")")] += 1
         for part in split_top_level(re.sub(r"\n", ",", body)):
             field = re.fullmatch(r"(?:@gdblood\.Class\(.*\)\s*)?pub (\S+): (.+?)(?: = .*)?", part)
             if field:
@@ -248,14 +258,14 @@ def main() -> int:
             calls = dict(re.findall(r"^pub fn (.+)\.godot_call\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
             for name, body in re.findall(r"^pub fn (.+)\.godot_members\(.*\{\n((?:    .*\n)*)\}$", text, re.M):
                 # A member's number is its place in the list, and Godot calls it by that number.
-                numbered = [line.strip() for line in body.splitlines() if not re.match(r"    (m\.(signals\.|property<|constant\(|enum_constants<)|if m\.is_registering\(\) )", line)]
+                numbered = [line.strip() for line in body.splitlines() if not re.match(r"    (m\.(signals\.|property<|constant\(|enum_constants<|scene_places\()|if m\.is_registering\(\) )", line)]
                 arms = re.findall(r"^        (\d+) => (.+)$", calls.get(name, ""), re.M)
                 if arms != [(str(i), line) for i, line in enumerate(numbered, 1)]:
                     misnumbered.append(f"{namespace}.{name}: godot_call has other numbers than godot_members")
                 if numbered:
                     callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
-                    override = re.fullmatch(r"    m\.(?!method\d|static\d|signal|property|constant|enum_constants)\w+\((.+)\)(?: // \S+)?", line)
+                    override = re.fullmatch(r"    m\.(?!method\d|static\d|signal|property|constant|enum_constants|scene_places)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
                     actual[(f"{namespace}.{name}", *key)] += 1
 

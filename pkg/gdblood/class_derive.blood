@@ -71,13 +71,36 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let foreign: Vec<std.meta.Expr> = []
     let swaps: Vec<std.meta.Expr> = []
     let lists: Vec<std.meta.Expr> = []
+    let node_fields: Vec<std.meta.Expr> = []
+    let node_sets: Vec<std.meta.Expr> = []
+    let blanks: Vec<std.meta.FieldInit> = []
     for f in fields {
+        let path = std.meta.attr_str(f.attrs, "node", "")?
+        if path != "" {
+            check_scene_field(s, f, path)?
+            let nodes = std.meta.param(mut b, 0)
+            let words: Vec<std.meta.CallArg> = [
+                std.meta.inout_arg(nodes)
+                std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+                std.meta.read_arg(std.meta.str_lit(mut b, path))
+                std.meta.read_arg(std.meta.bool_lit(mut b, is_option(s, f.ty)))
+            ]
+            node_fields.push(generic_call(mut b, std.meta.declared_use(s, "gdblood.describe_scene_field")?, f.ty, words))
+            let place = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+            let given = move_arg(std.meta.param(mut b, 2))
+            let search = std.meta.read_arg(std.meta.param(mut b, 3))
+            node_sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(place), given, search]))
+            if f.default is .Required {
+                let blank = generic_call(mut b, std.meta.declared_use(s, "gdblood.no_node")?, f.ty, [])
+                blanks.push(std.meta.FieldInit { name: f.name.clone(), value: blank })
+            }
+        }
         if f.name != "node" {
             let kept = std.meta.param(mut b, 0)
             let part = std.meta.field_expr(mut b, kept, f.name)
             if list_resources(s, mut b, f.name, part, f.ty, [])? is .Some(list) { lists.push(list) }
         }
-        if f.name != "node" && f.default is .Required {
+        if f.name != "node" && path == "" && f.default is .Required {
             fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
         }
         let hint = asked_hint(s, f)?
@@ -115,7 +138,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
 
     let object = std.meta.param(mut b, 0)
     let id = std.meta.field_expr(mut b, object, "id")
-    let create = quote { $(s.target) { node: $base { id: $id } } }
+    blanks.push(std.meta.FieldInit { name: "node", value: quote { $base { id: $id } } })
+    let create = std.meta.quote_record(mut b, s.target, blanks)
     let self_id = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "id")
     let object_of = quote { $object_type { id: $self_id } }
     let nothing = std.meta.unit(mut b)
@@ -134,6 +158,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let has_own_conversion = choose(mut b, 0, foreign, refused)
     let no_swap = std.meta.unit(mut b)
     let swap_property = choose(mut b, 2, swaps, no_swap)
+    let scene_fields = std.meta.block_stmts(mut b, node_fields)
+    let set_scene_field = choose(mut b, 1, node_sets, refused)
     let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
     let resources = std.meta.block_stmts(mut b, lists)
 
@@ -166,6 +192,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("swap_property", swap_property)
         member("get_property", get_property)
         member("set_property", set_property)
+        member("scene_fields", scene_fields)
+        member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
         member("resources", resources)
         member("save", save)
@@ -237,6 +265,22 @@ priv fn takes_hint(s: std.meta.Schema, ty: std.meta.Ty, word: str) -> bool {
         }
         _ => false
     }
+}
+
+priv fn is_option(s: std.meta.Schema, ty: std.meta.Ty) -> bool {
+    std.meta.ty_node(s, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "std.Option"
+}
+
+/// Refuses a type that no node of a scene has. The `gdblood` command knows which classes are nodes.
+priv fn check_scene_field(s: std.meta.Schema, f: std.meta.Field, path: str) fails { std.meta.Refused } {
+    if f.name == "node" { fail refuse("node", "`node` is the object itself") }
+    if std.meta.attr_bool(f.attrs, "export")? { fail refuse(f.name, "a field takes its node from the scene with `node`, or from the inspector with `export`, not both") }
+    if path.contains(":") { fail refuse(f.name, "`$path` leads to a property, and this field holds a node") }
+    let ty = f.ty
+    if std.meta.ty_node(s, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
+    if engine_class(s, ty) is .Some(_) { return }
+    if std.meta.ty_node(s, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Instance" { return }
+    fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a `gdblood.Instance` of a class of yours, or an `Option` of one")
 }
 
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.

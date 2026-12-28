@@ -227,6 +227,22 @@ grep -q '^godot/old.tscn:3: warning: this file has a `ClickCounter`' "$work/log"
 rm godot/old.tscn
 printf '%s\n' "$good" > "$source"
 
+echo "A path that a scene lacks is a warning in a build, and a mistake in a test"
+sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(node: "Panel\/Baar") pub bar: gdblood.Label/' "$source"
+line="$(grep -n Baar "$source" | cut -d: -f1)"
+scene="$(cat godot/main.tscn)"
+root="$(grep -n 'type="ClickCounter"' godot/main.tscn | cut -d: -f1)"
+printf '\n[node name="Panel" type="Panel" parent="."]\n\n[node name="Bar" type="Label" parent="Panel"]\n' >> godot/main.tscn
+gdblood/gdblood build 2>"$work/log" || fail "a path stopped the build"
+says="space_race/click_counter.blood:$line: warning: \`bar\` needs a Label at \`Panel/Baar\`, but in godot/main.tscn:$root \`Panel\` has no \`Baar\`, only \`Bar\`"
+grep -qF "$says" "$work/log" || fail "did not say: $says"
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a wrong path"; fi
+grep -qF "${says/warning/error}" "$work/log" || fail "\`test\` did not say: ${says/warning/error}"
+sed -i 's/Baar/Bar/' "$source"
+gdblood/gdblood test
+printf '%s\n' "$scene" > godot/main.tscn
+printf '%s\n' "$good" > "$source"
+
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF
 #!/usr/bin/env bash

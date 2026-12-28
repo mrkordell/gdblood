@@ -445,3 +445,14 @@ test "a marker in a fenced example marks nothing" {
     assert only_says(plan_with("$example/// @Tool\n$class"), "`/// @tool`")
     assert problems_of(plan_with("/// ~~~\n/// @method\n/// ~~~\nfn helper() {}")) == ""
 }
+
+test "a field for a node of the scene is listed with its line" {
+    let class = "@derive(gdblood.Class)\npub struct Dial {\n    pub node: gdblood.Button\n    @gdblood.Class(node: \"Box/On\") pub on_switch: gdblood.Button\n    @gdblood.Class(node: \"%Next\") priv next: Option<gdblood.Instance<Counter>>\n}"
+    let plan = plan_with(class)
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("    m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
+    assert plan.scene_classes.fields.len() == 2 && plan.scene_classes.fields[0].wanted == "Button" && plan.scene_classes.fields[1].wanted == "Counter"
+    assert plan.scene_classes.fields[1].is_optional && plan.scene_classes.fields[1].node_path == "%Next"
+    assert only_says(plan_with(class.replace("node: gdblood.Button\n", "node: gdblood.Object\n")), "is no node itself")
+    assert only_says(plan_with(class.replace("On\") pub on_switch: gdblood.Button", "On\") pub on_switch: gdblood.Object")), "`Object` is no node")
+}

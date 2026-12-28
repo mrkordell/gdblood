@@ -260,6 +260,7 @@ func _check_state(changed: String, rest: String) -> void:
 		"changed %s %s" % ["'%s'" % changed if _build == "before" else changed, rest],
 		"styles 7 9",
 		"child Press",
+		"scene Kept" if _build == "before" else "scene Kept Added",
 		"friend Fran",
 		"recipe 12",
 		"hook tick 1 true",

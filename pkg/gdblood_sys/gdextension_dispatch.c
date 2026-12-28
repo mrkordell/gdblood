@@ -4241,6 +4241,7 @@ typedef struct {
     gdblood_block_t *empty;  // The one block without objects that is kept for the next one.
     uint64_t live;  // Cells with an object.
     uint64_t free;  // Cells without one.
+    char *scene_places;           // NULL unless a field holds a node of the scene.
     int64_t hook_members[GDBLOOD_HOOK_COUNT];  // 0 for those the class does not have.
     // The properties the class declares, which `_get` and `_set` are not asked for.
     gdblood_string_name_t *properties;
@@ -6191,6 +6192,10 @@ static void gdblood_blood_call_virtual(
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, (int64_t)(intptr_t)member);
 }
 
+// `Node.NOTIFICATION_POST_ENTER_TREE`. Godot runs `_ready` before it tells an extension of `NOTIFICATION_READY`, so
+// this is the last word before it. The nodes below are ready by then.
+#define GDBLOOD_NOTIFICATION_POST_ENTER_TREE 27
+
 static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t reversed) {
     (void)reversed;
     gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
@@ -6199,6 +6204,11 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
     }
     // Every object gets many of these, so a class that does not listen costs no Blood call.
     const gdblood_class_t *cls = &g_classes[instance->class_id];
+    if (what == GDBLOOD_NOTIFICATION_POST_ENTER_TREE && cls->scene_places && !cls->is_dormant) {
+        gdblood_frame_t fill = {0};
+        fill.instance = instance;
+        gdblood_run_frame(&fill, GDBLOOD_EVENT_FILL, instance->class_id, 0);
+    }
     const int64_t member = cls->notification_member;
     // The editor makes one object of a dormant class, to read the default values of its properties.
     if (member == 0 || cls->is_dormant) {
@@ -6212,6 +6222,23 @@ static void gdblood_blood_notification(void *instance_ptr, int32_t what, uint8_t
     frame.arg_count = 1;
     frame.typed = 1;
     gdblood_run_frame(&frame, GDBLOOD_EVENT_CALL, instance->class_id, member);
+}
+
+void gdblood_sys_set_scene_places(int64_t class_id, const uint8_t *places, size_t places_len) {
+    if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES) {
+        free(g_classes[class_id].scene_places);
+        g_classes[class_id].scene_places = gdblood_dup_cstr(places, places_len);
+    }
+}
+
+void *gdblood_sys_scene_places_box(void) {
+    const char *places = g_frame && g_frame->instance ? g_classes[g_frame->instance->class_id].scene_places : NULL;
+    if (!places) {
+        return gdblood_box_new_nil();
+    }
+    gdblood_variant_t *box = gdblood_box_new();
+    gdblood_sys_string_set_variant(box, (const uint8_t *)places, strlen(places));
+    return box;
 }
 
 void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member) {

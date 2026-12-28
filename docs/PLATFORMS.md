@@ -128,6 +128,8 @@ What to know before turning it on:
   still has the old name. Godot keeps an object whose class it does not know, and a field that holds one, but it drops
   a list or dictionary of them as it opens the scene. That is so for the classes of every extension. A GDScript class
   has no such trouble, because a scene names its file.
+- A field with `node: "Panel/Bar"` keeps its node, and a new one is filled right after the reload. If you change the path
+  of a field, its old node stays until the scene is opened again.
 - `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,
   on `OBJECT_NOTIFICATION_EXTENSION_RELOADED`.
 - **A tool script that calls scene objects from a thread of its own can crash the editor during a reload.**

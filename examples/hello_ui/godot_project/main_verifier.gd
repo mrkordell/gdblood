@@ -4,6 +4,7 @@ extends Control
 # `-- --screenshot=<path.png>` saves the finished panel instead of quitting straight away.
 
 const LEAK_ROUNDS := 2000
+const PANEL := preload("res://counter_panel.tscn")
 
 var _counts: Array[int] = []
 var _failures := 0
@@ -292,7 +293,7 @@ func _run_binding_round(checks: Object) -> void:
 
 
 func _run_panel_round() -> void:
-	var panel: Control = ClassDB.instantiate("CounterPanel")
+	var panel: Control = PANEL.instantiate()
 	add_child(panel)
 	panel.call("add_one")
 	remove_child(panel)

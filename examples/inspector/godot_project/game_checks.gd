@@ -35,6 +35,7 @@ func _ready() -> void:
 	_check_objects_in_structs()
 	_check_objects_and_statics()
 	_check_dynamic_properties()
+	_check_scene_fields()
 	_expect_errors([], "checks without an error")
 	OS.remove_logger(_log)
 	print("GDBLOOD_INSPECTOR_GAME_%s: %d checks passed, %d failed" % ["OK" if _failures == 0 else "FAILED", _passed, _failures])
@@ -206,3 +207,62 @@ func _check_dynamic_properties() -> void:
 	_expect_equal([copy.get("slot_0"), copy.get("slot_1"), copy.get("held")], [7, 4, icon], "values from a scene")
 	copy.free()
 	_expect_errors([], "a scene with dynamic properties")
+
+
+# Fields that hold a node of the scene, in a scene that is there twice.
+func _check_scene_fields() -> void:
+	var scene: PackedScene = load("res://cockpit.tscn")
+	var first: Cockpit = scene.instantiate()
+	var second: Cockpit = scene.instantiate()
+	add_child(first)
+	add_child(second)
+	_expect_errors([], "nodes that are there")
+	for cockpit: Cockpit in [first, second]:
+		_expect_equal(cockpit.describe(), "40.0 40.0 Main true true", "the nodes in `_ready`")
+		_expect_equal(cockpit.get_needles(), [cockpit.get_node(^"Left/Needle"), cockpit.get_node(^"Left/Needle"),
+				cockpit.get_node(^"Right/Needle")], "each scene has its own nodes")
+	first.get_node(^"Right").turn(45.0)
+	_expect_equal([first.get_node(^"Left/Needle").rotation_degrees, first.get_node(^"Right/Needle").rotation_degrees,
+			second.get_node(^"Right/Needle").rotation_degrees].map(roundi), [30, 45, 0], "a class without `_ready`")
+
+	# As with `@onready`, a node that leaves the tree and comes back keeps its fields.
+	var fuel: ProgressBar = first.get_node(^"Panel/Fuel")
+	remove_child(first)
+	fuel.name = "Other"
+	add_child(first)
+	_expect_equal(first.read_fuel(), 40.0, "a node that has another name now")
+	_expect_errors([], "a node that comes back")
+	fuel.free()
+	_expect_equal(first.read_fuel(), 0.0, "a node that was freed")
+	_expect_errors(["freed"], "a node that was freed")
+	first.free()
+	second.free()
+
+	var wreck := Wreck.new()
+	wreck.name = "Wreck"
+	var panel := Panel.new()
+	panel.name = "Panel"
+	wreck.add_child(panel)
+	var bar := ProgressBar.new()
+	bar.name = "Fuel"
+	panel.add_child(bar)
+	add_child(wreck)
+	_expect_errors([
+		"`typo` needs a ProgressBar at `Panel/Fual` of /root/Main/Wreck, but `Panel` has no `Fual`, only `Fuel`",
+		"`other_class` needs a Label at `Panel` of /root/Main/Wreck, but there is a Panel",
+		"`other_optional` needs a Gauge at `Panel` of /root/Main/Wreck, but there is a Panel",
+		"`unique` needs a Label at `%Radio` of /root/Main/Wreck, but no node has the unique name `%Radio` there",
+	], "nodes that are not there")
+	_expect(Array(_log.places).any(func(place: String) -> bool: return place.ends_with("scene_parts.blood:%d" % _line_of("Panel/Fual"))),
+			"the error names the line of the field: %s" % [_log.places])
+	_expect(wreck.goes_on(), "`_ready` runs in spite of the errors")
+	wreck.free()
+
+
+# The line in the source that has `text`.
+func _line_of(text: String) -> int:
+	var lines := FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../scene_parts.blood")).split("\n")
+	for i in lines.size():
+		if lines[i].contains(text):
+			return i + 1
+	return 0

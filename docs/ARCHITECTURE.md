@@ -142,6 +142,17 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   and a trap skips cleanup. A class whose fields cannot hold an object skips this.
 - C counts live objects and warns at unload if any were never freed.
 
+### Nodes of the scene
+
+A field with `node: "Panel/Bar"` is filled when Godot sends `NOTIFICATION_POST_ENTER_TREE`, if the node is not ready yet.
+That is the last callback before `_ready`: Godot runs `_ready` first and only then sends an extension
+`NOTIFICATION_READY`. The nodes below are ready by then. All nodes are looked up before the state is taken, because a call to the
+engine could come back to it.
+
+A derive does not know a field's line, so the `gdblood` command writes the lines into the list of members, for the errors.
+The command also follows each path through the `.tscn` files (`scene_tree.blood`). Whatever a file does not tell, such as
+a script that adds nodes, a binary scene or an unknown class, makes it say nothing.
+
 ### One dispatch export
 
 `gdblood_sys_library_init` installs C forwarders that push a frame and call

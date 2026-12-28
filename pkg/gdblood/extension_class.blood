@@ -18,6 +18,8 @@ namespace gdblood
         gdblood.describe_property,
         gdblood.assign_property,
         gdblood.swap_property,
+        gdblood.describe_scene_field,
+        gdblood.no_node,
         gdblood.push_resource,
         gdblood.push_variant_resources,
         gdblood.push_callable_resources,
@@ -76,6 +78,10 @@ pub trait Class {
     /// Whether code of the author makes the value of the property, as in their own `GodotType`.
     fn has_own_conversion(index: u64) -> bool
     fn swap_property(mut a: Self, mut b: Self, index: u64)
+    /// The fields that hold a node of the scene.
+    fn scene_fields(mut out: Vec<SceneField>)
+    /// Like `set_property`, for one of `scene_fields`.
+    fn set_scene_field(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
     fn holds_resources() -> bool
     fn resources(state: Self, mut out: Vec<u64>)
     /// Hands the fields to the next build when the editor reloads the extension.
@@ -101,6 +107,9 @@ pub trait Class {
 /// - `multiline`: a large box for a text.
 /// - `placeholder`: what an empty text box shows.
 /// - `no_alpha`: a colour without transparency.
+/// - `node`: keep the node at this path below the object, such as `"Panel/Bar"` or `"%Bar"`. The field is filled
+///   just before `_ready` and needs no default. A missing node, or one of another class, is an error that names
+///   the field's line, unless the field is an `Option`.
 /// - `group`, `subgroup`: a heading above this field and the ones after it, up to the next heading.
 pub struct ClassAttrs {
     pub export: bool = false
@@ -113,6 +122,7 @@ pub struct ClassAttrs {
     pub multiline: bool = false
     pub placeholder: str = ""
     pub no_alpha: bool = false
+    pub node: str = ""
     pub group: str = ""
     pub subgroup: str = ""
 }
@@ -294,6 +304,10 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
         }
         .Restore => {
             restore_state<T>(running_instance(ext.instance, ext.object, ext.cell))
+            .None
+        }
+        .Fill => {
+            fill_before_ready<T>(running_instance(ext.instance, ext.object, ext.cell))
             .None
         }
         .Explain => {
@@ -511,6 +525,11 @@ pub fn Members.add_default<T, V: GodotType>(mut m: Members<T>, move value: V) { 
 /// A whole number that GDScript finds as `Hero.MAX_HEALTH`. Godot has no other constants for an extension.
 pub fn Members.constant<T>(m: Members<T>, name: str, value: i64) needs { Godot } {
     if m.is_registering() { register_constant(m.signals.class_name, "", name, value) }
+}
+
+/// Where the author wrote each scene field, for errors. A class that does not list this gets none filled.
+pub fn Members.scene_places<T>(m: Members<T>, places: str) needs { Godot } {
+    if m.is_registering() { gdblood_sys.GdExtensionDispatch.set_scene_places(m.class_id, places) }
 }
 
 /// The variants of an enum, which GDScript finds as `Hero.Rarity.VERY_RARE` and `Hero.VERY_RARE`.

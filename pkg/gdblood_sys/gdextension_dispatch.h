@@ -430,6 +430,7 @@ enum {
     // A trap may have ended this thread's change of a field: return the id of the object in the box `instance`
     // that lost its values to that, or 0.
     GDBLOOD_EVENT_FIND_LOST = 11,
+    GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -444,6 +445,11 @@ uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len
 void gdblood_sys_unregister_blood_class(int64_t class_id);
 // Sends the class's notifications to `member`; without this it gets none.
 void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
+// Where the author wrote the class's fields that hold a node of the scene. Only a class with this gets
+// GDBLOOD_EVENT_FILL.
+void gdblood_sys_set_scene_places(int64_t class_id, const uint8_t *places, size_t places_len);
+// That text for the class of the running object, boxed; nil if there is none.
+void *gdblood_sys_scene_places_box(void);
 // The methods with which an object answers for itself, which Godot does not look up as virtual ones.
 enum {
     GDBLOOD_HOOK_GET = 0,

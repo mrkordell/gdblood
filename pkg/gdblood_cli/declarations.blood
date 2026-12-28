@@ -67,6 +67,8 @@ pub struct FieldDeclaration {
     /// Whether it is marked `@gdblood.Class(export)`.
     pub is_exported: bool
     pub doc: str = ""
+    /// `Panel/Bar` in `@gdblood.Class(node: "Panel/Bar")`.
+    pub node_path: str = ""
 }
 
 pub struct ConstantDeclaration {
@@ -123,6 +125,8 @@ priv struct Preamble {
     /// The words in `@gdblood.Class(export, range: "0,1")`.
     options: Vec<str> = []
     doc: str = ""
+    /// The text in `@gdblood.Class(node: "Bar")`.
+    node_path: str = ""
 }
 
 /// Adds what `file`, number `index`, declares.
@@ -320,7 +324,12 @@ priv fn read_attribute(file: SourceFile, mut above: Preamble, at: u64) -> u64 {
             item = std.num.max(after, item + 1)
         }
     }
-    if name == "gdblood.Class" { for item in next + 1..end { above.options.push(file.token_text(item)) } }
+    if name == "gdblood.Class" {
+        for item in next + 1..end {
+            above.options.push(file.token_text(item))
+            if file.token_is(item, "node") && file.token_is(item + 1, ":") { above.node_path = unquoted(file.token_text(item + 2)) }
+        }
+    }
     end
 }
 
@@ -482,6 +491,7 @@ priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, fi
                 is_private: above.is_private
                 is_exported: above.options.contains("export")
                 doc: above.doc.trim()
+                node_path: above.node_path.clone()
             })
             above = Preamble {}
             at = if file.token_is(type_end, "=") { after_value(file, type_end + 1, end) } else { type_end }

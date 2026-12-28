@@ -17,7 +17,8 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   cannot see this, so gdblood logs an error each time. It names the class and method, but not the line. The engine
   call still runs, but a call back into the object fails. Engine calls inside `read` are fine: it keeps the
   values it began with.
-- **Every field needs a default value**, because Godot creates objects without arguments. The compiler tells you
+- **Every field needs a default value**, because Godot creates objects without arguments. Only a field with
+  `node: ".."` takes its value from the scene. The compiler tells you
   when one is missing.
 - **Threads take turns on one object.** Do not open one object's `edit` inside another's if two threads might do
   it in opposite order. One of them then gives up with an error after five seconds.

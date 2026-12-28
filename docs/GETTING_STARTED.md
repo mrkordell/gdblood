@@ -227,14 +227,8 @@ pub struct Walker {
     pub node: gdblood.Node2D
     /// Pixels per second. `export` shows it in the Inspector.
     @gdblood.Class(export) pub speed: f64 = 200.0
-    pub label: gdblood.Label = gdblood.Label.none()
-}
-
-/// @override
-pub fn Walker._ready(me: gdblood.Instance<Walker>) needs { gdblood.Godot } {
-    if me.node().get_node("Label") is .Some(found) {
-        if gdblood.Label.downcast(found.as_object()) is .Some(label) { me.set_label(label) }
-    }
+    /// The node at this path below the walker, as `@onready var label: Label = $Label` in GDScript.
+    @gdblood.Class(node: "Label") pub label: gdblood.Label
 }
 
 /// @override
@@ -243,15 +237,21 @@ pub fn Walker._process(me: gdblood.Instance<Walker>, delta: f64) needs { gdblood
     let step = input.scale((me.speed() * delta).to_f32())
     let position = me.node().get_position().add(step)
     me.node().set_position(position)
-    if me.label().is_alive() { me.label().set_text("${position.x}, ${position.y}") }
+    me.label().set_text("${position.x}, ${position.y}")
 }
 ```
 
 After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
 
-- **`get_node` takes the same paths as in GDScript.** It gives an `Option`, because the node may not be there. `is .Some(found)`
-  asks whether it is.
-- **`downcast` turns the `Node` into a `Label`**, or gives `.None` if it is something else.
+- **`node: "Panel/Bar"` takes the same paths as `get_node` in GDScript**, also `%Bar` for a unique name and `..` for the
+  parent. The field is filled just before `_ready`, and needs no default.
+- **The type says what has to be there:** an engine class, or `gdblood.Instance<Gauge>` for a class of yours. If the node is missing or
+  of another class, the log names the line of the field and what is there instead. An `Option` may stay `.None` when there
+  is no node.
+- **`gdblood test` compares the paths with your `.tscn` files**, and `gdblood build` warns about the same. It says
+  nothing where a script may add the node.
+- **For a node that you don't keep,** `get_node_or_null` gives an `Option<gdblood.Node>`, and `gdblood.Label.downcast(found.as_object())`
+  turns it into a `Label`.
 
 ## Building a screen
 

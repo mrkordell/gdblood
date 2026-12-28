@@ -1,0 +1,103 @@
+namespace gdblood_cli
+
+priv const MAIN: str = """
+    [gd_scene format=3]
+
+    [ext_resource type="PackedScene" path="res://gauge.tscn" id="1_g"]
+    [ext_resource type="Script" path="res://main.gd" id="2_s"]
+
+    [node name="Main" type="Node2D"]
+    script = ExtResource("2_s")
+
+    [node name="Screen" type="Screen" parent="."]
+    tooltip_text = "a \\"quoted\\"
+    [node name=\\"Fake\\" type=\\"Label\\" parent=\\"Screen\\"]
+    "
+
+    [node name="Panel" type="Panel" parent="Screen"]
+
+    [node name="Bar" type="ProgressBar" parent="Screen/Panel" groups=["a b", "c"]]
+    unique_name_in_owner = true
+
+    [node name="Left" parent="Screen" instance=ExtResource("1_g")]
+
+    [node name="Needle" parent="Screen/Left" index="0"]
+    visible = false
+    """
+
+priv const GAUGE: str = """
+    [gd_scene format=3]
+
+    [node name="Gauge" type="Gauge"]
+
+    [node name="Needle" type="Sprite2D" parent="."]
+    unique_name_in_owner = true
+    """
+
+/// What the scenes say of a field of `class_name` that wants a `wanted` at `node_path`.
+priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false) -> str {
+    let scenes = SceneProject { files: [read_scene(main), read_scene(GAUGE)] }
+    scenes.files[0].path = "main.tscn"
+    scenes.files[0].resource = "res://main.tscn"
+    scenes.files[1].path = "gauge.tscn"
+    scenes.files[1].resource = "res://gauge.tscn"
+    scenes.scripts.insert("res://main.gd", script)
+    let classes = SceneClasses {}
+    for pair in [
+        ("Object", ""), ("Node", "Object"), ("Node2D", "Node"), ("Sprite2D", "Node2D"), ("Panel", "Node"), ("Label", "Node"), ("Range", "Node")
+        ("ProgressBar", "Range"), ("Screen", "Node"), ("Gauge", "Node2D")
+    ] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    classes.fields.push(SceneFieldUse {
+        package: "shop", path: "shop/screen.blood", line: 8, class_name: class_name.clone(), name: "it", node_path: node_path.clone()
+        wanted: wanted.clone(), is_optional
+    })
+    let shown: Vec<str> = []
+    for problem in scenes.check(classes) { shown.push(problem.show()) }
+    std.text.join(shown, "\n")
+}
+
+test "a node that the scene has is no fault" {
+    for (path, wanted) in [
+        ("Panel/Bar", "ProgressBar"), ("Panel/Bar", "Range"), ("%Bar", "ProgressBar"), ("Panel/../Panel", "Panel"), ("..", "Node2D")
+        ("Left", "Gauge"), ("Left", "Node2D"), ("Left/Needle", "Sprite2D"), ("Left/%Needle", "Sprite2D"), ("Left/%Bar", "ProgressBar")
+    ] { assert faults("Screen", path, wanted) == "" }
+    assert faults("Gauge", "Needle", "Sprite2D") == "" && faults("Gauge", "%Needle", "Sprite2D") == ""
+}
+
+test "a typo in a path is a fault that names the line and what is there" {
+    let text = faults("Screen", "Panel/Baar", "ProgressBar")
+    assert text.starts_with("shop/screen.blood:8: error: `it` needs a ProgressBar at `Panel/Baar`, but in main.tscn:9 `Panel` has no `Baar`, only `Bar`")
+    assert faults("Screen", "Pannel", "Panel").contains("the node has no `Pannel`, only `Panel`, `Left`")
+    assert faults("Screen", "%Baar", "ProgressBar").contains("no node has the unique name `%Baar`")
+    assert faults("Screen", "Left/Neddle", "Sprite2D").contains("`Left` has no `Neddle`, only `Needle`")
+    assert faults("Screen", "Fake", "Label").contains("has no `Fake`")
+    assert faults("Gauge", "Neddle", "Sprite2D").contains("gauge.tscn:3 the node has no `Neddle`")
+    assert faults("Gauge", "../Pannel", "Panel").contains("main.tscn")
+}
+
+test "a node of another class is a fault" {
+    assert faults("Screen", "Panel/Bar", "Label").contains("main.tscn:9 that is a ProgressBar")
+    assert faults("Screen", "Left", "Screen").contains("that is a Gauge")
+    assert faults("Screen", "Panel/Bar", "Label", MAIN, .Never, true).contains("that is a ProgressBar")
+}
+
+test "nothing is said where the scene does not tell for sure" {
+    assert faults("Screen", "Rows", "Node", MAIN, .Never, true) == ""
+    assert faults("Screen", "/root/Music", "Node") == ""
+    assert faults("Screen", "../..", "Node") == ""
+    assert faults("Screen", "Rows", "Node", MAIN, .Early) == ""
+    assert faults("Screen", "Rows", "Node", MAIN, .WhenReady) != ""
+    assert faults("Screen", "Left/Rows", "Node", MAIN.replace("gauge.tscn", "gauge.scn")) == ""
+    assert faults("Screen", "Panel", "Label", MAIN.replace("type=\"Panel\"", "type=\"Rope3D\"")) == ""
+    // What the scene around an instance adds.
+    let added = "$MAIN\n[node name=\"Extra\" type=\"Label\" parent=\"Screen/Left\"]\n"
+    assert faults("Gauge", "Extra", "Label", added) == ""
+}
+
+test "a script that may add nodes is known by its words" {
+    assert read_making("func _ready():\n\tpass", EARLY_IN_SCRIPTS) == .Never
+    assert read_making("func _ready():\n\tadd_child(x)", EARLY_IN_SCRIPTS) == .WhenReady
+    assert read_making("func _enter_tree():\n\tadd_child(x)", EARLY_IN_SCRIPTS) == .Early
+    assert read_making("extends \"base.gd\"", EARLY_IN_SCRIPTS) == .Early
+    assert extended_class("class_name A extends B\n") == "B" && extended_class("# extends X\nextends Node") == "Node"
+}

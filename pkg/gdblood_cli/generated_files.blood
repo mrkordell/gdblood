@@ -10,9 +10,12 @@ pub const FIELDS_ENDING: str = "_fields.blood"
 /// Fails if one of the packages `needed` has an error. An error in any other, such as another game's,
 /// is reported, and that package keeps the files it had.
 ///
+/// A field whose node a scene lacks is only a warning, since the scene may be next on the author's list, unless
+/// `scenes_must_fit`.
+///
 /// Source that Blood will not be able to read either leaves the files as they are and is returned in
 /// `unread`: Blood's own message about it is better.
-pub fn update_generated(workspace: GameWorkspace, needed: Vec<str>, mut unread: str) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+pub fn update_generated(workspace: GameWorkspace, needed: Vec<str>, mut unread: str, scenes_must_fit: bool = false) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     workspace.check_symbols()?
     let files: Vec<SourceFile> = []
     for entry in workspace.source_paths()? {
@@ -34,6 +37,13 @@ pub fn update_generated(workspace: GameWorkspace, needed: Vec<str>, mut unread: 
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
         _ => ?
     }
+    if plan.scene_classes.fields.is_empty() { return plan }
+    let faults = workspace.check_scenes(plan.scene_classes)?
+    for fault in mut faults {
+        fault.is_warning = !scenes_must_fit
+        std.sys.Stdio.eprintln(fault.show())
+    }
+    if scenes_must_fit && !faults.is_empty() { fail Stopped { reason: "a scene does not have the nodes that the code needs" } }
     plan
 }
 
