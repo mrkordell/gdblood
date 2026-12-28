@@ -61,22 +61,6 @@ priv const BACKGROUND_START: str = """
 // is one. So a longer list is written in parts, which count on from each other.
 priv const MAX_LISTED: u64 = 200
 
-/// Something wrong with the author's code, at a place in it.
-pub struct Problem {
-    /// The package the file belongs to.
-    pub package: str
-    pub path: str
-    pub line: u64
-    pub text: str
-    /// A warning does not stop the build.
-    pub is_warning: bool = false
-}
-
-pub fn Problem.show(problem: Problem) -> str {
-    let kind = if problem.is_warning { "warning" } else { "error" }
-    "${problem.path}:${problem.line}: $kind: ${problem.text}"
-}
-
 /// Where a line of a generated file comes from.
 pub struct GeneratedLine {
     /// Its number in the generated file.
@@ -118,6 +102,10 @@ pub struct GeneratedPlan {
     pub traits: Vec<TraitPlace> = []
     /// To explain Blood's errors about Godot's constants.
     pub enums: EngineEnums = EngineEnums {}
+    /// The package of each file that has a problem.
+    priv packages: Map<str, str> = Map.new()
+    /// The games that a problem stops, by its text, if those are not all that have the file.
+    priv stopped_games: Map<str, Vec<str>> = Map.new()
 }
 
 pub struct TraitPlace {
@@ -127,9 +115,16 @@ pub struct TraitPlace {
     pub name: str
 }
 
+/// The packages that a problem stops: that of its file, or each game with both of two classes of one name.
+pub fn GeneratedPlan.packages_of(plan: GeneratedPlan, problem: Problem) -> Vec<str> {
+    plan.stopped_games.get_cloned(problem.show()) ?? [plan.packages.get_cloned(problem.file) ?? ""]
+}
+
 /// Whether the files of `package` would be wrong.
 pub fn GeneratedPlan.has_errors_in(plan: GeneratedPlan, package: str) -> bool {
-    for problem in plan.problems { if !problem.is_warning && problem.package == package { return true } }
+    for problem in plan.problems {
+        if problem.kind != "warning" && plan.packages_of(problem).contains(package) { return true }
+    }
     false
 }
 
@@ -140,10 +135,11 @@ pub fn GeneratedPlan.messages(plan: GeneratedPlan, games: Vec<GamePackages>, nee
     // The packages with errors that are not printed.
     let left: Vec<str> = []
     for problem in plan.problems {
-        if needed.contains(problem.package) {
+        let packages = plan.packages_of(problem)
+        if packages.any({ package => needed.contains(package) }) {
             messages.push(problem.show())
-        } else if !problem.is_warning && !left.contains(problem.package) {
-            left.push(problem.package.clone())
+        } else if problem.kind != "warning" {
+            for package in packages { if !left.contains(package) { left.push(package.clone()) } }
         }
     }
     let named: Set<str> = Set.new()
@@ -272,14 +268,14 @@ priv fn Source.check_namespaces(source: Source, mut plan: GeneratedPlan) {
     for index in nameless.items_view() {
         let file = source.files[index]
         let others: Vec<Problem> = []
-        for problem in plan.problems { if problem.path != file.path { others.push(problem.clone()) } }
+        for problem in plan.problems { if problem.file != file.path { others.push(problem.clone()) } }
         plan.problems = others
         plan.report(file, 1, "the file needs a namespace. Make its first line `namespace ${file.package}`.")
     }
 }
 
 priv fn compare_places(a: Problem, b: Problem) -> Ordering {
-    let by_path = std.text.cmp(a.path, b.path)
+    let by_path = std.text.cmp(a.file, b.file)
     if !(by_path is .Equal) { by_path } else if a.line < b.line { .Less } else if a.line == b.line { .Equal } else { .Greater }
 }
 
@@ -291,7 +287,9 @@ pub fn full_name(namespace_name: str, name: str) -> str {
 }
 
 pub fn GeneratedPlan.report(mut plan: GeneratedPlan, file: SourceFile, line: u64, text: str, is_warning: bool = false) {
-    plan.problems.push(Problem { package: file.package.clone(), path: file.path.clone(), line, text: text.clone(), is_warning })
+    plan.packages.insert(file.path.clone(), file.package.clone())
+    let kind: str = if is_warning { "warning" } else { "error" }
+    plan.problems.push(Problem { file: file.path.clone(), line, message: text.clone(), kind, stage: "markers" })
 }
 
 /// The type that `name` means in `namespace_name`.
@@ -359,12 +357,17 @@ priv fn Source.check_class_names(source: Source, classes: Vec<ClassLines>, games
             }
             let known = source.declared.types[other]
             let start = title_case(if owner == "" { class.namespace_name.clone() } else { owner })
-            plan.problems.push(Problem {
-                package: game.packages[0].clone()
-                path: file.path.clone()
+            let problem = Problem {
+                file: file.path.clone()
                 line: class.line
-                text: "the class `${full_name(known.namespace_name, known.name)}` in ${source.files[known.file].path}:${known.line} is a `$name` for Godot too, which only takes one with that name, whatever is in front of it. Rename one, such as this one to `$start$name`."
-            })
+                stage: "markers"
+                message: "the class `${full_name(known.namespace_name, known.name)}` in ${source.files[known.file].path}:${known.line} is a `$name` for Godot too, which only takes one with that name, whatever is in front of it. Rename one, such as this one to `$start$name`."
+            }
+            // Two games may have both.
+            let games_with = plan.stopped_games.remove(problem.show()) ?? []
+            games_with.push(game.packages[0].clone())
+            if games_with.len() == 1 { plan.problems.push(problem.clone()) }
+            plan.stopped_games.insert(problem.show(), games_with)
         }
     }
 }

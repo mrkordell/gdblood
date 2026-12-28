@@ -5317,7 +5317,17 @@ static void gdblood_restore_steps(gdblood_instance_t *instance) {
     gdblood_destroy_variant_safe(&key);
 }
 
+#ifndef __OPTIMIZE__
+// The object whose fields a tool asked for; see "Looking at a running game".
+static gdblood_instance_t *g_inspected;
+#endif
+
 uint8_t gdblood_sys_state_is_moving(void) {
+#ifndef __OPTIMIZE__
+    if (g_inspected && g_frame && g_frame->instance == g_inspected) {
+        return GDBLOOD_STATE_IS_READ;
+    }
+#endif
     return atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES && g_is_main_thread && g_frame &&
         g_frame->event == GDBLOOD_EVENT_FREE && g_frame->instance;
 }
@@ -5560,6 +5570,12 @@ void gdblood_sys_state_save(const uint8_t *too_deep, size_t len) {
         gdblood_report_in_caller(message);
     }
     gdblood_variant_t fields = gdblood_value_pop();
+#ifndef __OPTIMIZE__
+    if (g_inspected == instance) {
+        *(gdblood_variant_t *)g_frame->ret = fields;
+        return;
+    }
+#endif
     gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);
     *gdblood_value_slot() = fields;
     // The saved fields hold ids. These references keep the resources among them alive.
@@ -6620,6 +6636,44 @@ static void gdblood_free_unused_blocks(void) {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Looking at a running game
+//
+// `gdblood play` starts a game with GDBLOOD_INSPECT=1. Then `object.get("gdblood_fields")` is a dictionary
+// with every field of a Blood object, exported or not. Only a debug build, which Blood compiles without
+// optimization, has any of this: what an author exports has no way to read its fields.
+// ---------------------------------------------------------------------------
+
+#ifndef __OPTIMIZE__
+
+static uint8_t g_allows_inspection;
+
+static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void *ret) {
+    gdblood_instance_t *instance = (gdblood_instance_t *)instance_ptr;
+    if (!g_allows_inspection || !g_is_main_thread || g_inspected || !gdblood_can_serve(instance) ||
+        !gdblood_sys_string_name_equals_utf8(name, (const uint8_t *)"gdblood_fields", 14)) {
+        return 0;
+    }
+    gdblood_frame_t frame = {0};
+    frame.instance = instance;
+    frame.ret = ret;
+    g_inspected = instance;
+    gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, instance->class_id, 0);
+    g_inspected = NULL;
+    return 1;
+}
+
+static void gdblood_allow_inspection(void) {
+    const char *asked = getenv("GDBLOOD_INSPECT");
+    g_allows_inspection = asked && strcmp(asked, "1") == 0;
+}
+
+#else
+
+static void gdblood_allow_inspection(void) {}
+
+#endif
+
 static void gdblood_warn_of_script_classes(void);
 
 static void gdblood_blood_init_level(int32_t level) {
@@ -6630,6 +6684,7 @@ static void gdblood_blood_init_level(int32_t level) {
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
         gdblood_resources_add_loader();
+        gdblood_allow_inspection();
         gdblood_add_language();
         // A property may hold a class that comes later in the list.
         gdblood_name_classes();
@@ -6967,6 +7022,11 @@ static uint8_t gdblood_ask_value(void *instance, int32_t hook, const void *name_
 }
 
 static uint8_t gdblood_blood_get(void *instance, const void *name_sn, void *ret_var) {
+#ifndef __OPTIMIZE__
+    if (gdblood_blood_inspect(instance, name_sn, ret_var)) {
+        return 1;
+    }
+#endif
     return gdblood_has_hook(instance, GDBLOOD_HOOK_GET) && !gdblood_declares(instance, name_sn) &&
         gdblood_ask_value(instance, GDBLOOD_HOOK_GET, name_sn, ret_var);
 }

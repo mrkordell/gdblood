@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Asks `gdblood docs` for every name in Godot's description, and compiles the examples it shows, with those for every
+habit from another language.
+
+Usage: check_docs_test.py GAME_FOLDER [all]
+
+GAME_FOLDER is a game that `gdblood new` made and that has one package. Without `all`, only the examples about some
+classes are compiled, picked so that each kind of example is among them. All of them take minutes.
+"""
+
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+CLASSES = """Object Node Node2D CanvasItem Control BaseButton Button Label Range Tree TreeItem ItemList Timer Tween Input
+InputEvent ResourceLoader PackedScene Image Texture2D TileMapLayer Area2D CharacterBody2D PhysicsServer2D RigidBody3D
+AnimationMixer AudioStreamPlayer FileAccess HTTPRequest SceneTree Window GraphEdit RichTextLabel CodeEdit""".split()
+
+
+# gdblood cannot build a game with 257 classes, or a class with 257 methods. Every override has a class of its own here,
+# and some engine classes have a hundred overrides.
+AT_ONCE = 100
+MOST_CLASSES = 200
+
+
+# How many names one command gets.
+NAMES_AT_ONCE = 1500
+
+
+def names_of(api: dict) -> list[str]:
+    """Every name in what `godot --dump-extension-api` writes."""
+    names = [found["name"] for kind in ("global_enums", "utility_functions", "singletons") for found in api[kind]]
+    names += [value["name"] for found in api["global_enums"] for value in found["values"]]
+    for owner in api["classes"] + api["builtin_classes"]:
+        names.append(owner["name"])
+        for kind in ("methods", "signals", "properties", "members", "constants", "enums"):
+            names += [f"{owner['name']}.{found['name']}" for found in owner.get(kind, [])]
+        names += [f"{owner['name']}.{value['name']}" for found in owner.get("enums", []) for value in found["values"]]
+    return names
+
+
+def main() -> int:
+    game = Path(sys.argv[1]).resolve()
+    package = next(path.parent for path in game.glob("*/main.blood"))
+    command = game / "gdblood/gdblood"
+
+    def run(*words: str) -> subprocess.CompletedProcess:
+        return subprocess.run([command, *words], cwd=game, capture_output=True, text=True, timeout=3600)
+
+    # A shown example has to be the one that is compiled here.
+    shown = run("docs", "Button.pressed").stdout
+    if "button.on_pressed(me, Game.BUTTON_PRESSED)" not in shown or "Emitted when the button" not in shown:
+        sys.exit(f"`gdblood docs Button.pressed` lacks its example or Godot's description:\n{shown}")
+    if run("docs", "Button.pressd").returncode != 1:
+        sys.exit("`gdblood docs` knows a name that does not exist")
+    if "BaseButton.pressed\n" not in run("docs", "--find", "pressed").stdout:
+        sys.exit("`gdblood docs --find` does not find a signal")
+    if "fails { std.json.Bad }" not in run("docs", "std.json.decode").stdout or "keep" not in run("docs", "Vec.retain").stdout:
+        sys.exit("`gdblood docs` does not know Blood's standard library")
+    for name in ("FileAccess.READ", "FILE_ACCESS_READ", "FileAccess.ModeFlags.READ"):
+        if "gdblood.FileAccess.ModeFlags.READ = 1" not in run("docs", name).stdout:
+            sys.exit(f"`gdblood docs {name}` does not know the constant")
+    # Whoever hears that a name does not exist believes it, so none of Godot's may be denied.
+    version = subprocess.run([os.environ.get("GODOT", "godot").split(":")[0], "--version"], capture_output=True, text=True).stdout.split("\n")
+    minor = ".".join(next(line for line in version if line[:1].isdigit()).split(".")[:2])
+    dump = Path(__file__).resolve().parents[1] / f"third_party/godot/{minor}-stable/extension_api.json"
+    if dump.exists():
+        names = names_of(json.loads(dump.read_text()))
+        for start in range(0, len(names), NAMES_AT_ONCE):
+            answers = [json.loads(line) for line in run("docs", "--json", *names[start:start + NAMES_AT_ONCE]).stdout.splitlines()]
+            denied = [answer["name"] for answer in answers if "error" in answer]
+            if denied or len(answers) != len(names[start:start + NAMES_AT_ONCE]):
+                sys.exit(f"`gdblood docs` denies names of Godot {minor}: {denied[:40]}")
+        print(f"{len(names)} names of Godot {minor} are known", flush=True)
+    else:
+        print(f"Skipped: the names of Godot {minor}, whose description is not in third_party", flush=True)
+    for name, part in {"AcceptDialog.dialog_text": "set_text(text: str)", "Control.offset_left": "`gdblood.Side.LEFT`", "Vector2.x": "f32",
+                       "KEY_MASK_SHIFT": "33554432", "Color.WHITE": "gdblood.Color.WHITE", "Side": "gdblood.Side.TOP = 1", "Control.set_h_size_flags": "flags: .SHRINK_BEGIN, .FILL"}.items():
+        said = run("docs", name).stdout
+        if part not in said:
+            sys.exit(f"`gdblood docs {name}` does not say `{part}`:\n{said}")
+    # A game has the guides, and an agent reads them by section. Each link in them is a name that `docs` answers.
+    guides = {path.name: path.read_text() for path in (game / "gdblood/docs").glob("*.md")}
+    links = {link for text in guides.values() for link in re.findall(r"\]\(((?:[A-Z_]+\.md)?#[^)]+|[A-Z_]+\.md)\)", text)}
+    links = {link for link in links if not link.startswith("ARCHITECTURE.md")}
+    if len(links) < 5 or run("docs", *links).returncode != 0:
+        sys.exit(f"`gdblood docs` does not answer the guides' links {sorted(links)}:\n{run('docs', *links).stdout[-2000:]}")
+    listed = run("docs", "guides").stdout
+    if "building-a-list" not in listed or "queue_free" not in run("docs", "building-a-list").stdout:
+        sys.exit(f"`gdblood docs building-a-list` does not show the section:\n{listed}")
+    # The author's own classes are answered too, from the code as it is now.
+    own = run("docs", "Main").stdout
+    if "Main extends " not in own or f"{package.name}/main.blood:" not in own:
+        sys.exit(f"`gdblood docs Main` does not describe the game's class:\n{own}")
+    if "from gdblood: " not in own or "body: |mut Main.State| -> R" not in run("docs", "Main.edit_in_place").stdout or run("docs", "Main.set_clicks", "start_job").returncode != 0:
+        sys.exit(f"`gdblood docs` does not know what gdblood adds to a class:\n{own}")
+    classes = CLASSES
+    if sys.argv[2:] == ["all"]:
+        overrides = (game / "gdblood/pkg/gdblood/generated/overrides.tsv").read_text()
+        classes = [line.split("\t")[1] for line in overrides.splitlines() if line.startswith("class\t")]
+    count = 0
+    file = package / "examples.blood"
+    groups = [classes[start:start + AT_ONCE] for start in range(0, len(classes), AT_ONCE)]
+    while groups:
+        some = groups.pop()
+        made = run("docs", "--examples", *some)
+        if made.returncode != 0:
+            sys.exit(f"`gdblood docs --examples` failed: {made.stderr}")
+        if made.stdout.count("@derive(gdblood.Class)") > MOST_CLASSES and len(some) > 1:
+            groups += [some[:len(some) // 2], some[len(some) // 2:]]
+            continue
+        file.write_text(f"namespace {package.name}\n\n{made.stdout}")
+        try:
+            checked = run("test")
+        finally:
+            file.unlink()
+        if checked.returncode != 0:
+            sys.exit(f"some examples do not compile:\n{checked.stdout[-6000:]}\n{checked.stderr[-3000:]}")
+        print(f"{len(some)} classes checked, {len(groups)} groups left", flush=True)
+        count += made.stdout.count("pub fn example_") + len(re.findall(r"^pub fn \w+\._", made.stdout, re.M))
+    if count < 10 * len(classes):
+        sys.exit(f"only {count} examples were made")
+    print(f"ok: {count} examples of `gdblood docs` compile")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

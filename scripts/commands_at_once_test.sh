@@ -12,7 +12,7 @@ work="$(cd "$1" && pwd)"
 seconds="${2:-60}"
 blood="${BLOOD:-blood}"
 game="$work/at_once"
-source="$game/at_once/click_counter.blood"
+source="$game/at_once/main.blood"
 
 "$ROOT/gdblood" new "$game" 2>/dev/null
 cd "$game"

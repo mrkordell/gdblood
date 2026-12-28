@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+"""Plays a small game with `gdblood play`: looks, clicks, waits, and meets an error, a changed file and a game that hangs.
+
+Usage: play_command_test.py GAME_FOLDER
+
+GAME_FOLDER is the game `ball` that `check_command_test.py` made.
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+GAME = Path(sys.argv[1]).resolve()
+WALKER = GAME / "ball/walker.blood"
+STEP = "    me.add_steps(1)\n"
+
+
+def play(*words: str) -> tuple[int, list[dict], str]:
+    """Returns the exit status, the answers and what else was said."""
+    run = subprocess.run([GAME / "gdblood/gdblood", "play", "--json", *words], cwd=GAME, capture_output=True, text=True, timeout=1500)
+    return run.returncode, [json.loads(line) for line in run.stdout.splitlines()], run.stderr
+
+
+def expect(is_right: bool, what: str, got: object) -> None:
+    if not is_right:
+        play("stop")
+        sys.exit(f"`gdblood play`: {what}\n{got}")
+
+
+def node_in(tree: dict, name: str) -> dict:
+    """The node called `name` below the scene's root, in the answer to `tree`."""
+    return next(node for node in tree["value"]["children"][-1]["children"] if node["name"] == name)
+
+
+def folder() -> Path:
+    return Path(json.loads((GAME / ".gdblood/play/session.json").read_text())["folder"])
+
+
+def games() -> list[str]:
+    """The games that `play` runs here."""
+    found = []
+    for process in Path("/proc").glob("[0-9]*/cmdline"):
+        try:
+            words = process.read_bytes().split(b"\0")
+        except OSError:
+            continue
+        if str(GAME / "godot").encode() in words and any(word.endswith(b"play_server.gd") for word in words) and b"run" not in words:
+            found.append(process.parent.name)
+    return found
+
+
+def main() -> int:
+    has_screen = shutil.which("Xvfb") is not None
+    start = ["start"] if has_screen else ["start", "--headless"]
+    good = WALKER.read_text()
+    try:
+        # Of two at once, the later one keeps its game, and the other ends.
+        both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
+        for one in both:
+            one.wait(timeout=600)
+        running = games()
+        expect(len(running) == 1, "two at once leave another number of games than one", running)
+        expect(play("status")[0] == 0, "the game of two at once does not answer", "")
+        play("stop")
+        expect(not games(), "`stop` leaves a game", games())
+
+        # Without a window a player can still reach every button.
+        status, answers, said = play("start", "--headless", "tree", "press Click me", "get Counter.clicks")
+        expect(status == 0 and answers[3]["value"] == 1, "does not play without a window", (answers, said))
+        expect(node_in(answers[1], "Counter")["size"] == {"x": 1152.0, "y": 648.0}, "lays out nothing without a window", answers[1])
+
+        counter = node_in(answers[1], "Counter")["children"][0]
+        place = counter["position"]["x"] + counter["size"]["x"] / 2, counter["position"]["y"] + counter["size"]["y"] / 2
+        status, answers, _ = play(f"click {place[0]:.0f},{place[1]:.0f}", "get Counter.clicks")
+        expect(answers[1]["value"] == 2, "`click` misses without a window", answers)
+
+        status, answers, said = play(*start, "tree", "press Click me", "get Counter.clicks", "action ui_right --frames 10", "get $Walker.steps")
+        expect(status == 0 and len(answers) == 6, "does not play", (answers, said))
+        expect(answers[3]["value"] == 1, "the button was not pressed, or its field cannot be read", answers[3])
+        walker = node_in(answers[1], "Walker")
+        expect(walker["fields"]["steps"] == 0 and walker["position"]["y"] >= 0, "`tree --json` lacks the state", walker)
+        expect(answers[5]["value"] == 10, "a held action does not last its frames", answers[5])
+        status, answers, _ = play("wait $Walker.steps > 10 --frames 5")
+        expect(status == 1 and "$Walker.steps is 10" in answers[0]["error"], "`wait` does not fail", answers)
+        frame = answers[0]["frame"]
+        time.sleep(0.3)
+        expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
+        if has_screen:
+            status, answers, _ = play("shot seen.png")
+            expect(status == 0 and (GAME / "seen.png").read_bytes().startswith(b"\x89PNG"), "takes no picture", answers)
+            (GAME / "seen.png").unlink()
+
+        WALKER.write_text(good.replace(STEP, STEP + "    let none: Vec<str> = []\n    gdblood.print_godot(none[0])\n"))
+        expect("files changed" in play("status")[2], "does not notice a changed file", "")
+        status, answers, _ = play("again")
+        found = [problem for answer in answers for problem in answer["problems"]]
+        line = 1 + WALKER.read_text().split("\n").index("    gdblood.print_godot(none[0])")
+        expect(status == 1 and found and found[0]["line"] == line and found[0]["file"] == "ball/walker.blood", "`again` does not name the line of an error", answers)
+
+        WALKER.write_text(good.replace(STEP, STEP + "    while me.steps() > 0 { me.set_steps(1) }\n"))
+        before = folder()
+        status, answers, said = play(*start)
+        expect(status == 0 and not before.exists(), "leaves the game before running", said)
+        # Nobody waits for an answer that never comes.
+        with subprocess.Popen([GAME / "gdblood/gdblood", "play", "action ui_right"], cwd=GAME, stdout=subprocess.DEVNULL) as asking:
+            time.sleep(1.5)
+            hung = folder()
+            play("stop")
+            expect(not hung.exists(), "`stop` does not end a game that hangs", os.listdir(hung.parent))
+            asking.wait(timeout=60)
+
+        expect(json.loads((GAME / ".gdblood/play/session.json").read_text())["is_stopped"], "forgets that `stop` ended the game", "")
+        # And without a `stop`, it says itself where it was.
+        status, answers, _ = play(*start, "--patience", "3", "action ui_right")
+        hang = answers[-1]["problems"]
+        line = 1 + next(i for i, text in enumerate(WALKER.read_text().split("\n")) if "while me.steps()" in text)
+        expect(status == 1 and hang and hang[0]["kind"] == "hang" and hang[0]["line"] == line, "does not say where a game hangs", answers)
+    finally:
+        WALKER.write_text(good)
+        play("stop")
+    print("ok: `gdblood play`" + ("" if has_screen else ", without pictures, because Xvfb is missing"))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

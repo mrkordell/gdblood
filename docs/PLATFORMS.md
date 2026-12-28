@@ -171,6 +171,15 @@ What to know before turning it on:
 
 On Windows and macOS `gdblood` leaves this off, because nobody has tried it there.
 
+## Playing without a screen
+
+Linux only: `gdblood play` starts Xvfb and a process of its own, and talks over a Unix socket. The first two are in
+`godot_tools/play_session_linux.sh`. `gdblood docs` needs nothing of the kind.
+
+`gdblood check` uses two things of Linux: `setpriv` (`tied_to_us` in `check_command.blood`) ends Godot when `check` is
+killed, and `godot_tools/hang_watch.gd` reads `/proc` to see that a game hangs, then ends it with a signal, so that
+Godot says where it was.
+
 ## A running game
 
 Godot never reloads an extension in a running game, so `gdblood watch` starts the game again after each build. On Linux

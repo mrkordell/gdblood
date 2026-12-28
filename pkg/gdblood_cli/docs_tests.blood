@@ -1,0 +1,18 @@
+namespace gdblood_cli
+
+test "docs describe the classes of the game itself" {
+    let code = "namespace game\n\n/// Opens once.\n@derive(gdblood.Class)\npub struct Chest.State {\n    pub node: gdblood.Node2D\n    /// What is inside.\n    @gdblood.Class(export) pub coins: i64 = 5\n}\n\n/// Takes the coins.\npub fn Chest.State.take(mut s: Chest.State) -> i64 { 0 }\n"
+    let source = AuthorSource.from_files([SourceFile.read("game/chest.blood", "game", code)])
+    let class = source.describe("Chest", AuthorSource {}) ?? DocsAnswer { name: "missing" }
+    assert class.signature.contains("Chest extends Node2D")
+    assert class.signature.contains("coins: i64, in the inspector")
+    assert class.about == "Opens once."
+    assert class.signature.contains("State.take(mut s: Chest.State) -> i64")
+    assert class.line == .Some(5)
+    let field = source.describe("Chest.coins", AuthorSource {}) ?? DocsAnswer { name: "missing" }
+    assert field.about == "What is inside."
+    let function = source.describe("Chest.State.take()", AuthorSource {}) ?? DocsAnswer { name: "missing" }
+    assert function.about == "Takes the coins."
+    assert source.describe("Chest.tkae", AuthorSource {}) is .None
+    assert source.guesses("Chest.coin", AuthorSource {}) == ["Chest.coins"]
+}

@@ -1,0 +1,129 @@
+namespace gdblood_cli
+
+// `gdblood docs building-a-list`: one section of the guides, so that nobody has to read a whole one.
+
+/// The guides for authors of games, which `gdblood new` copies, and what they link to. ARCHITECTURE.md is for those who
+/// change gdblood.
+pub const GUIDES: [str; 6] = ["GETTING_STARTED", "SHARED_ENGINE", "RULES", "PLATFORMS", "CSHARP", "CODEGEN"]
+
+/// What stands below one heading, up to the next.
+pub struct GuideSection {
+    /// `getting-started`, for the file GETTING_STARTED.md.
+    pub guide: str
+    pub title: str
+    /// How many `#` the heading has.
+    pub level: u64
+    pub text: str = ""
+}
+
+pub fn read_guides(gdblood: str) -> Vec<GuideSection> needs { std.sys.Fs } fails { Stopped } {
+    let all: Vec<GuideSection> = []
+    for name in GUIDES {
+        let path = std.path.join(gdblood, "docs/$name.md")
+        // A game made by an older gdblood has no guides.
+        if !exists(path) { continue }
+        for section in guide_sections(topic_name(name), read_file(path)?) { all.push(section.clone()) }
+    }
+    all
+}
+
+pub fn guide_sections(guide: str, text: str) -> Vec<GuideSection> {
+    let sections: Vec<GuideSection> = []
+    let is_code = false
+    let current: Option<GuideSection> = .None
+    for line in text.lines() {
+        if line.trim().starts_with("```") { is_code = !is_code }
+        let level = if is_code { 0 } else { heading_level(line) }
+        if level > 0 {
+            if current is .Some(done) { sections.push(done.clone()) }
+            current = .Some(GuideSection { guide: guide.clone(), title: line[level + 1..line.len()].trim().clone(), level })
+        } else if current is .Some(open) {
+            current = .Some(GuideSection { guide: open.guide.clone(), title: open.title.clone(), level: open.level, text: "${open.text}$line\n" })
+        }
+    }
+    if current is .Some(done) { sections.push(done.clone()) }
+    sections
+}
+
+/// 2 for `## Heading`, and 0 for any other line.
+priv fn heading_level(line: str) -> u64 {
+    let level: u64 = 0
+    while level < line.len() && line.byte(level) == '#' { level += 1 }
+    if level > 0 && level < line.len() && line.byte(level) == ' ' { level } else { 0 }
+}
+
+/// `building-a-list` for `Building a list`, as in links to a heading.
+pub fn topic_name(title: str) -> str {
+    let out = ""
+    for part in title.lower().replace("_", " ").replace("-", " ").split(" ") {
+        let text = ""
+        for i in 0..part.len() { if is_name_start(part.byte(i)) || is_digit(part.byte(i)) { text.push(part[i..i + 1]) } }
+        if text == "" { continue }
+        if out != "" { out.push("-") }
+        out.push(text)
+    }
+    out
+}
+
+/// Whether only a guide can be meant: `RULES.md#names`, `building-a-list` or `Building a list`.
+pub fn is_guide_topic(asked: str) -> bool { asked.contains("#") || asked.contains("-") || asked.contains(" ") || asked.ends_with(".md") || asked == "guides" }
+
+/// Answers a heading, a whole guide by the list of its sections, and `guides` by the list of all.
+pub fn describe_topic(sections: Vec<GuideSection>, asked: str) -> Option<DocsAnswer> {
+    let parts = asked.split("#")
+    let guide = topic_name(parts[0].replace(".md", ""))
+    let topic = if parts.len() > 1 { topic_name(parts[1]) } else { "" }
+    let is_one_guide = parts.len() > 1 && parts[0] != ""
+    if parts.len() == 1 { topic = guide.clone() }
+    let text = ""
+    for i in 0..sections.len() {
+        let section = sections[i]
+        if asked == "guides" {
+            text.push(section.list_line())
+            continue
+        }
+        let is_wanted = if section.level == 1 { !is_one_guide && section.guide == topic } else {
+            topic_name(section.title) == topic && (!is_one_guide || section.guide == guide)
+        }
+        if !is_wanted { continue }
+        if text != "" { text.push("\n") }
+        text.push("${section.title} (${section.guide})\n\n${section.text.trim()}\n")
+        let below = ""
+        for other in sections[i + 1..sections.len()] {
+            if other.level <= section.level || other.guide != section.guide { break }
+            below.push(other.list_line())
+        }
+        if below != "" { text.push("\nMore, each with `gdblood docs NAME`:\n$below") }
+    }
+    if text == "" { return .None }
+    .Some(DocsAnswer { name: asked.clone(), section: text })
+}
+
+priv fn GuideSection.list_line(section: GuideSection) -> str {
+    if section.level == 1 { "${section.guide}\n" } else { "${std.text.repeat("  ", section.level - 1)}${topic_name(section.title)}\n" }
+}
+
+/// Headings with this word in them.
+pub fn topics_with(sections: Vec<GuideSection>, part: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let wanted = topic_name(part)
+    if wanted == "" { return found }
+    for section in sections {
+        let topic = topic_name(section.title)
+        if section.level > 1 && topic.contains(wanted) && !found.contains(topic) { found.push(topic) }
+    }
+    found
+}
+
+test "a guide answers by its headings, and code has none" {
+    let sections = guide_sections("rules", "# Rules\n\nIntro\n\n## Freed objects, and more\n\nText\n```sh\n# no heading\n```\n### Inner\n\nDeep\n## Names\n\nLast\n")
+    assert sections.len() == 4
+    for asked in ["freed-objects-and-more", "Freed objects, and more", "RULES.md#freed-objects-and-more", "#freed-objects-and-more"] {
+        let text = (describe_topic(sections, asked) ?? DocsAnswer { name: "" }).section
+        assert text.contains("# no heading") && text.contains("inner") && !text.contains("Deep") && !text.contains("Last")
+    }
+    let whole = (describe_topic(sections, "RULES.md") ?? DocsAnswer { name: "" }).section
+    assert whole.contains("Intro") && whole.contains("names") && !whole.contains("Last")
+    assert describe_topic(sections, "CSHARP.md#names") is .None
+    assert topics_with(sections, "freed") == ["freed-objects-and-more"]
+}

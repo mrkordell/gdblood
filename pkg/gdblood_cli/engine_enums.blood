@@ -22,6 +22,7 @@ pub struct EngineEnum {
     names: Vec<(str, str)> = []
     /// Names that say how many values there are, such as `MAX`.
     counts: Vec<str> = []
+    is_flags: bool = false
 }
 
 @derive(Copy, Eq)
@@ -55,7 +56,7 @@ pub fn EngineEnums.parse(text: str) -> EngineEnums {
         let class = owner.split(".")
         let prefix = if class.len() == 2 { class[0].clone() } else { "" }
         let kind: ConstantKind = if columns[0] == "flags" { .Flag } else { .Variant }
-        let found = EngineEnum {}
+        let found = EngineEnum { is_flags: kind == .Flag }
         for pair in columns[2].split(" ") {
             let count = pair.split(":")
             if count.len() == 2 {
@@ -100,23 +101,72 @@ pub fn Bindings.correct_constant(list: Bindings, owner: str, name: str) -> Optio
     // `gdblood.Side.LEFT` is right, and Blood explains a variant that is not. C# writes `Node.NotificationReady`.
     let is_type = name == "" || (name.byte(0) >= 'a' && name.byte(0) <= 'z') || list.enums.has("$owner.$name")
     if is_type || list.enums.has(owner) || (owner == "" && !is_constant_name(name)) { return .None }
+    let .Some(found) = list.find_constant(owner, name) else {
+        return if owner == "" { list.enums.explain_unowned(name, "gdblood.$name") } else { .None }
+    }
+    if found.kind == .Plain && found.owner == owner && found.name == name { return .None }
+    let written = if owner == "" { "gdblood.$name" } else { "gdblood.$owner.$name" }
+    let path = "gdblood.${found.owner}.${found.name}"
+    .Some(match found.kind {
+        .Plain => "`$written` is `$path` in Blood"
+        .Variant => "`$written` is `$path` in Blood, and `.${found.name}` is enough where a `${found.owner}` is expected"
+        .Flag => "`$written` is `$path` in Blood. Methods take a list of flags, such as `[.${found.name}]`"
+    })
+}
+
+/// Godot's constant `name` of a class, or of one that it extends: in Godot, unlike in Blood, it has those too.
+priv fn Bindings.find_constant(list: Bindings, owner: str, name: str) -> Option<EngineConstant> {
     let class = owner.clone()
-    // A class has the constants of those it extends, except in Blood.
     for _step in 0..64 {
-        if list.enums.constants.get_view(spelling(class, name)) is .Some(found) {
-            if found.kind == .Plain && found.owner == owner && found.name == name { return .None }
-            let written = if owner == "" { "gdblood.$name" } else { "gdblood.$owner.$name" }
-            let path = "gdblood.${found.owner}.${found.name}"
-            return .Some(match found.kind {
-                .Plain => "`$written` is `$path` in Blood"
-                .Variant => "`$written` is `$path` in Blood, and `.${found.name}` is enough where a `${found.owner}` is expected"
-                .Flag => "`$written` is `$path` in Blood. Methods take a list of flags, such as `[.${found.name}]`"
-            })
-        }
+        if list.enums.constants.get_cloned(spelling(class, name)) is .Some(found) { return .Some(found) }
         class = list.parents.get_cloned(class) ?? ""
         if class == "" { break }
     }
-    if owner == "" { list.enums.explain_unowned(name, "gdblood.$name") } else { .None }
+    .None
+}
+
+/// Where Blood has what somebody calls `FileAccess.READ`, `Button.FOCUS_NONE`, `SIDE_LEFT` or `Side.LEFT`: `Side.LEFT`.
+/// Several for a name that more than one class has.
+pub fn Bindings.constant_paths(list: Bindings, asked: str) -> Vec<str> {
+    let (owner, name) = split_owner(asked)
+    if list.enums.enums.get_view(owner) is .Some(found) {
+        if found.counts.contains(name) || found.names.any({ pair => pair.1 == name }) { return [asked.clone()] }
+    }
+    if list.find_constant(owner, name) is .Some(found) { return ["${found.owner}.${found.name}"] }
+    if owner == "" { list.enums.unowned.get_cloned(name) ?? [] } else { [] }
+}
+
+/// `Control.FocusMode.NONE` for Godot's `FOCUS_NONE` of its enum `Control.FocusMode`.
+pub fn EngineEnums.path_in(known: EngineEnums, kind: str, name: str) -> Option<str> {
+    let (class, _) = split_owner(kind)
+    let found = known.constants.get_view(spelling(class, name)) ?? return .None
+    if found.owner == kind { .Some("$kind.${found.name}") } else { .None }
+}
+
+/// Every value of an enum under its name in Blood, those that count the others too.
+pub fn EngineEnums.paths_of(known: EngineEnums, kind: str) -> Vec<str> {
+    let paths: Vec<str> = []
+    if known.enums.get_view(kind) is .Some(found) {
+        for (_, name) in found.names { paths.push("$kind.$name") }
+        for name in found.counts { paths.push("$kind.$name") }
+    }
+    paths
+}
+
+pub fn EngineEnums.is_flags(known: EngineEnums, kind: str) -> bool {
+    if known.enums.get_view(kind) is .Some(found) { found.is_flags } else { false }
+}
+
+/// The values whose name here or in Godot has `part`, which is in small letters.
+pub fn EngineEnums.find(known: EngineEnums, part: str) -> Vec<str> {
+    let paths: Vec<str> = []
+    for kind in known.enums.keys() {
+        let found = known.enums.get_view(kind) ?? continue
+        for (godot_name, name) in found.names {
+            if godot_name.lower().contains(part) || name.lower().contains(part) { paths.push("$kind.$name") }
+        }
+    }
+    paths
 }
 
 /// Why `gdblood.<class>.<name>` is no enum, or `.None` if it is one or the class is not Godot's. Blood would only say that
@@ -140,7 +190,7 @@ pub fn Bindings.explain_missing_enum(list: Bindings, class: str, name: str) -> O
 }
 
 /// The enums of one class, sorted: `FocusMode` of `Control`.
-priv fn EngineEnums.names_in(known: EngineEnums, class: str) -> Vec<str> {
+pub fn EngineEnums.names_in(known: EngineEnums, class: str) -> Vec<str> {
     let names: Vec<str> = []
     for name in known.enums.keys_view() {
         if name.starts_with("$class.") { names.push(name[class.len() + 1..name.len()].clone()) }
@@ -160,7 +210,7 @@ pub fn Source.check_engine_constants(source: Source, mut plan: GeneratedPlan) {
             let known: Option<str> = if has_owner {
                 let name = file.token_text(i + 4)
                 // `Viewport.MSAA` is an enum too, with a value after it.
-                let is_enum = is_capital(name) && (!is_constant_name(name) || (file.token_is(i + 5, ".") && is_capital(file.token_text(i + 6))))
+                let is_enum = starts_with_capital(name) && (!is_constant_name(name) || (file.token_is(i + 5, ".") && starts_with_capital(file.token_text(i + 6))))
                 let missing: Option<str> = if is_enum { source.bindings.explain_missing_enum(first, name) } else { .None }
                 if source.bindings.correct_constant(first, name) is .Some(right) { .Some(right) } else { missing }
             } else {
@@ -172,7 +222,7 @@ pub fn Source.check_engine_constants(source: Source, mut plan: GeneratedPlan) {
     }
 }
 
-priv fn is_capital(name: str) -> bool { name != "" && name.byte(0) >= 'A' && name.byte(0) <= 'Z' }
+priv fn starts_with_capital(name: str) -> bool { name != "" && name.byte(0) >= 'A' && name.byte(0) <= 'Z' }
 
 /// What to write in place of a constant that Blood refused, or `.None` if the error is about something else. `message` is
 /// what follows `rejected` in Blood's error, with or without the code in front, and `code` the line it is about.

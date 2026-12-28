@@ -160,5 +160,7 @@ Playing the game is not affected.
   `.godot`. If it has crashed already, import again.
 - **The first import after another Godot build with the same minor version**, such as 4.7.0 and then 4.7.2. It
   happens without any extension too
-  ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). Run the import again, or
-  give each Godot build its own `XDG_CACHE_HOME`.
+  ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). The commands of
+  `gdblood` avoid it: they give each Godot build a cache folder of its own. If you start Godot yourself, run the import
+  again, or set `XDG_CACHE_HOME` for that one command. Never set it for the whole shell: Blood keeps its packages there
+  too, and a build would stop with `is not cached`.

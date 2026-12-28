@@ -9,8 +9,11 @@ priv const USAGE: str = """
       watch [GAME] [-- GODOT ARGS]    build and start again after every change; the
                                       running game takes changed .tres files
       watch [GAME] --build-only       build after every change, and start nothing
+      check [GAME] [--json] [--quick] find what is wrong: code, tests, scenes and a short run
       test  [GAME] [-- BLOOD ARGS]    check all of the extension's code, and the scenes it names nodes of,
                                       and run its tests
+      play  start | COMMAND ..        use the game with nobody at the screen: "press Start", "get Player"
+      docs  NAME                      signature, description and an example: Button.pressed, _process, await
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
@@ -20,10 +23,11 @@ priv const USAGE: str = """
     plugin in `addons/gdblood` runs that when you export from Godot.
     `--in FOLDER` before or after any command works as if it was started in FOLDER.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
+    Each Godot gets a cache folder of its own; GODOT_CACHE names another, or none if it is empty.
     """
 
 /// `--gdblood FOLDER` comes first and is added by the script that starts this program.
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Signals, std.sys.Stdio } {
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.sys.Unix } {
     let arguments = std.os.args()
     try { run_command(arguments)? } catch {
         Stopped { reason } => {
@@ -59,7 +63,10 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     while i < words.len() {
         let word = words[i].clone()
         i += 1
-        if word == "--" {
+        if reads_own_options(read.command) {
+            read.passed_on = words.slice(i - 1, words.len())
+            break
+        } else if word == "--" {
             read.passed_on = words.slice(i, words.len())
             break
         } else if word == "--gdblood" && i < words.len() {
@@ -88,7 +95,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         }
     }
     let takes_more = read.command == "run" || read.command == "watch" || read.command == "test"
-    if !read.passed_on.is_empty() && !takes_more { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
+    if !read.passed_on.is_empty() && !takes_more && !reads_own_options(read.command) { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
     let builds = read.command == "build" || read.command == "run" || read.command == "watch"
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
@@ -101,13 +108,18 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     read
 }
 
+/// Whether everything after the command's name is its own.
+priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" }
+
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
     std.sys.Env
     std.sys.Fs
+    std.sys.Net
     std.sys.Process
     std.sys.Signals
     std.sys.Stdio
+    std.sys.Unix
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
     let here = std.sys.Fs.resolve(arguments.folder)?
@@ -134,6 +146,9 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             watch_game(wanted, !arguments.is_build_only, arguments.passed_on)?
             0
         }
+        "check" => check_game(here, arguments.gdblood, arguments.passed_on)?
+        "play" => play_game(here, arguments.gdblood, arguments.passed_on)?
+        "docs" => show_docs(here, arguments.gdblood, arguments.passed_on)?
         "generate" => {
             if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }
             let said: Vec<str> = []
@@ -184,16 +199,18 @@ priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 nee
     // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
     // wants a quick answer.
     if arguments.passed_on.is_empty() {
-        let checked = run_blood(workspace, plan, "check", packages, [], mut said)?
+        let checked = run_blood(workspace, arguments.gdblood, game, plan, "check", packages, [], mut said)?
         if checked != 0 { return checked }
     }
-    run_blood(workspace, plan, "test", packages, arguments.passed_on, mut said)?
+    run_blood(workspace, arguments.gdblood, game, plan, "test", packages, arguments.passed_on, mut said)?
 }
 
 /// Runs `blood VERB PACKAGES ARGUMENTS`. The author sees at once what it prints besides errors. Those go to `said`,
 /// explained. Returns its exit status.
 priv fn run_blood(
     workspace: GameWorkspace,
+    gdblood: str,
+    game: Game,
     plan: GeneratedPlan,
     verb: str,
     packages: Vec<str>,
@@ -207,10 +224,12 @@ priv fn run_blood(
     let command = command_in(workspace.root, blood_program()?, blood_arguments)
     command.stdout = .Inherit
     let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    explain_first(plan, output.stderr, mut said)
-    if output.stderr != "" { said.push(output.stderr.trim_end()) }
+    let errors = with_real_names(output.stderr)
+    explain_first(plan, errors, mut said)
+    if errors != "" { said.push(errors.trim_end()) }
     if output.status is .Code { code: 0 } { return 0 }
-    explain_errors(workspace, plan, output.stderr, mut said)
+    explain_errors(workspace, plan, errors, mut said)
+    explain_build(workspace, gdblood, game, plan, errors, mut said)?
     if output.status is .Code { code } { code } else { 1 }
 }
 

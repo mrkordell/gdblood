@@ -1118,6 +1118,11 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         }
         case GDBLOOD_EVENT_FREE:
             assert(instance == 77);
+            if (gdblood_sys_state_is_moving() == GDBLOOD_STATE_IS_READ) {
+                gdblood_sys_value_push_i64(4321);
+                gdblood_sys_state_save((const uint8_t *)"", 0);
+                return 0;
+            }
             g_free_events++;
             assert(gdblood_sys_state_is_moving() == g_reloading);
             if (g_reloading) {
@@ -1579,6 +1584,25 @@ static void test_frozen_values(void *class_tag) {
     assert(g_live_variants == 0);
 }
 
+// `gdblood play` reads the fields of an object under this name, from a debug build that was asked to give them.
+static void test_inspection(void *instance) {
+    gdblood_string_name_t names[2] = {0};
+    gdblood_sys_string_name_new_utf8(&names[0], (const uint8_t *)"gdblood_fields", 14);
+    gdblood_sys_string_name_new_utf8(&names[1], (const uint8_t *)"position", 8);
+    const int freed = g_free_events;
+    gdblood_variant_t fields = {{0}};
+    assert(!g_last_class_info.get_func(instance, &names[1], &fields));
+#ifdef __OPTIMIZE__
+    assert(!g_last_class_info.get_func(instance, &names[0], &fields) && g_free_events == freed);
+#else
+    assert(g_last_class_info.get_func(instance, &names[0], &fields));
+    assert(gdblood_sys_variant_to_i64(&fields) == 4321 && g_free_events == freed);
+    mock_variant_destroy(&fields);
+#endif
+    gdblood_sys_string_name_destroy(&names[1]);
+    gdblood_sys_string_name_destroy(&names[0]);
+}
+
 // A reload frees the struct and keeps the object, whose state the next build gets back.
 static void test_reload(GDExtensionInitialization *init) {
     const uint64_t resource = MOCK_RESOURCE;
@@ -1609,6 +1633,7 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(g_seen_handle == 0 && gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 0);
 
     memset(init, 0, sizeof(*init));
+    assert(setenv("GDBLOOD_INSPECT", "1", 1) == 0);
     assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
     init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
     assert(!g_has_engine_meta);
@@ -1622,6 +1647,7 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(gdblood_sys_steps_new_run() > run);
     assert(g_warnings == warnings + 1);
     assert(gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 77);
+    test_inspection(instance);
     EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, old_instance, typed, &sum));
     assert(g_resource_references[0] == 1);  // This build kept none.
     g_last_class_info.free_instance_func(class_tag, instance);

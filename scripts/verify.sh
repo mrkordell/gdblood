@@ -24,15 +24,18 @@ done
 
 echo "[3/7] Compile & run C11 dispatch mock tests (every supported Godot header)"
 for godot_dump in third_party/godot/*/; do
-  clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST \
-    -Ipkg/gdblood_sys \
-    -I"$godot_dump" \
-    pkg/gdblood_sys/gdextension_dispatch.c \
-    pkg/gdblood_sys/author_lines_linux.c \
-    pkg/gdblood_sys/tests/dispatch_mock_test.c \
-    -lm -pthread -ldl \
-    -o "$work/dispatch_mock_test"
-  "$work/dispatch_mock_test"
+  # What a debug build has more than a release build is told apart by the optimization.
+  for level in 0 2; do
+    clang -std=c11 -Wall -Wextra -Werror -g "-O$level" -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST \
+      -Ipkg/gdblood_sys \
+      -I"$godot_dump" \
+      pkg/gdblood_sys/gdextension_dispatch.c \
+      pkg/gdblood_sys/author_lines_linux.c \
+      pkg/gdblood_sys/tests/dispatch_mock_test.c \
+      -lm -pthread -ldl \
+      -o "$work/dispatch_mock_test"
+    "$work/dispatch_mock_test"
+  done
 done
 
 BLOOD="${BLOOD:-blood}"
@@ -134,17 +137,17 @@ if [[ -n "${GODOT:-}" ]]; then
       # What an import writes about a script, which Godot itself says nothing of when it is C#.
       scripts="godot/.godot/global_script_class_cache.cfg"
       mkdir -p godot/.godot
-      printf 'list=[{\n"base": &"Node",\n"class": &"ClickCounter",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"C#",\n"path": "res://Twin.cs"\n}]\n' >"$scripts"
+      printf 'list=[{\n"base": &"Node",\n"class": &"Main",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"C#",\n"path": "res://Twin.cs"\n}]\n' >"$scripts"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
-      grep -qF 'WARNING: res://Twin.cs has a global class `ClickCounter`, and so has the Blood code.' "$new_game/log"
+      grep -qF 'WARNING: res://Twin.cs has a global class `Main`, and so has the Blood code.' "$new_game/log"
       rm "$scripts"
       # A mistake is reported with its line.
-      sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/click_counter.blood
-      line="$(grep -n '// mistake$' space_race/click_counter.blood | cut -d: -f1 | head -n 1)"
+      sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
+      line="$(grep -n '// mistake$' space_race/main.blood | cut -d: -f1 | head -n 1)"
       GODOT="$(realpath "$(command -v "$godot")")" gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
         tee "$new_game/log"
-      grep -qF "(space_race/click_counter.blood:$line)" "$new_game/log"
+      grep -qF "(space_race/main.blood:$line)" "$new_game/log"
       mkdir -p "$new_game/exported" godot/addons/other_build
       # Any program can stand in for Godot's template, which copying does not run.
       printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="%s"\ncustom_template/release="%s"\n' \
@@ -184,11 +187,11 @@ if [[ -n "${GODOT:-}" ]]; then
       export_pack
       if grep -q ERROR "$new_game/log"; then exit 1; fi
       # The next export has to say why it has no library.
-      echo '}' >>space_race/click_counter.blood
+      echo '}' >>space_race/main.blood
       if export_pack; then exit 1; fi
       grep -q 'ERROR: gdblood: ' "$new_game/log" && grep -q 'space_race cannot be built' "$new_game/log"
-      sed -i '$d' space_race/click_counter.blood
-      sed -i '/\/\/ mistake$/d' space_race/click_counter.blood
+      sed -i '$d' space_race/main.blood
+      sed -i '/\/\/ mistake$/d' space_race/main.blood
     )
     scripts/live_reload_test.sh run "$work/reload" "$godot" 100
     scripts/live_resources_test.sh "$work/reload" "$godot"
@@ -204,8 +207,13 @@ if [[ -n "${GODOT:-}" ]]; then
       "$godot" --headless --path "$project" --quit-after 1000 2>&1 | tee "$work/csharp.log"
       grep -q "^INTEROP_PASS" "$work/csharp.log"
     fi
+    # Explanations need the words of Blood and of this Godot.
+    mistakes="$(mktemp -d "$work/mistakes.XXXXXX")"
+    GODOT="$(realpath "$(command -v "$godot")")" python3 scripts/check_command_test.py "$mistakes"
+    GODOT="$(realpath "$(command -v "$godot")")" python3 scripts/play_command_test.py "$mistakes/ball"
   done
-  # Everything above ran release builds. Errors name the author's lines only in a debug build, by means that a new
+  GODOT="$(realpath "$(command -v "${godot_binaries[0]}")")" python3 scripts/check_docs_test.py "$new_game/space-race"
+  # Most of the above ran release builds. Errors name the author's lines only in a debug build, by means that a new
   # Blood can break.
   (cd examples && ../gdblood build callback_checks --debug)
   mkdir "$work/stuck"

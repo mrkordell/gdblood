@@ -1,0 +1,149 @@
+namespace gdblood_cli
+
+// Finds the name an author meant when Blood does not know the one they wrote.
+
+/// How alike two names are, from 0 to 1: the letters they share in the same order, against all they have.
+pub fn likeness(a: str, b: str) -> f64 {
+    if a.len() + b.len() == 0 { return 1.0 }
+    let row: Vec<u64> = Vec.filled(b.len() + 1, 0)
+    for i in 0..a.len() {
+        let above_left: u64 = 0
+        for j in 0..b.len() {
+            let above = row[j + 1]
+            row[j + 1] = if a.byte(i) == b.byte(j) { above_left + 1 } else { std.num.max(above, row[j]) }
+            above_left = above
+        }
+    }
+    (2 * row[b.len()]).to_f64() / (a.len() + b.len()).to_f64()
+}
+
+priv fn words_of(name: str) -> Vec<str> { name.split("_").filter { word => word != "" } }
+
+/// Whole words count more than letters: `set_pos` is meant to be `set_position`, not `set_process`.
+priv fn word_likeness(wrong: str, name: str) -> f64 {
+    let words = words_of(wrong)
+    let theirs = words_of(name)
+    let shared = 0.0
+    for word in words {
+        let best = 0.0
+        for other in theirs {
+            let begins_alike = word.len() > 0 && other.len() > 0 && word.byte(0) == other.byte(0)
+            if !begins_alike { continue }
+            // A word that was cut short.
+            let score = if word.len() >= 3 && other.starts_with(word) { 0.95 } else { likeness(word, other) }
+            best = std.num.max(best, score)
+        }
+        shared += best
+    }
+    shared / std.num.max(std.num.max(words.len(), theirs.len()), 1).to_f64() + 0.5 * likeness(wrong, name)
+}
+
+/// The names most like `wrong`, best first. `least` is 1 for the same words and 1.5 for the same name.
+pub fn closest_names(wrong: str, names: Vec<str>, count: u64, least: f64) -> Vec<str> {
+    let scored: Vec<(f64, str)> = []
+    let seen: Set<str> = Set.new()
+    for name in names {
+        if !seen.insert(name.clone()) { continue }
+        let score = word_likeness(wrong.lower(), name.lower())
+        // `text` is meant by `txet`, and it is `set_text` here.
+        for way in ["set_", "get_", "is_", "on_"] {
+            if name.starts_with(way) && !wrong.starts_with(way) { score = std.num.max(score, word_likeness(wrong.lower(), name[way.len()..name.len()].clone())) }
+        }
+        if score >= least { scored.push((score, name.clone())) }
+    }
+    scored.sort_by() { a, b => if a.0 > b.0 { .Less } else if a.0 < b.0 { .Greater } else { std.text.cmp(a.1, b.1) } }
+    let out: Vec<str> = []
+    for entry in scored { if out.len() < count { out.push(entry.1.clone()) } }
+    out
+}
+
+/// "`a`, `b` or `c`"
+pub fn one_of(names: Vec<str>) -> str {
+    let out = ""
+    for i in 0..names.len() {
+        if i > 0 { out.push(if i + 1 == names.len() { " or " } else { ", " }) }
+        out.push("`${names[i]}`")
+    }
+    out
+}
+
+/// The function `name` of an engine class, inherited ones too, or of one of gdblood's own types.
+pub fn ApiLookup.method(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> Option<FunctionDeclaration> needs { std.sys.Fs } fails { Stopped } {
+    let current = owner.clone()
+    for _step in 0..64 {
+        let _ = lookup.learn_class(workspace, current)?
+        for function in lookup.api.functions_of(current) { if function.name == name { return .Some(function.clone()) } }
+        current = lookup.bindings.parents.get_cloned(current) ?? return .None
+        if current == "" { return .None }
+    }
+    .None
+}
+
+/// The names of all functions of an engine class, inherited ones too, except gdblood's own on every class.
+pub fn ApiLookup.method_names(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let names: Vec<str> = []
+    let current = owner.clone()
+    for _step in 0..64 {
+        let _ = lookup.learn_class(workspace, current)?
+        for function in lookup.api.functions_of(current) {
+            let is_plumbing = function.name.starts_with("as_") || function.name == "from_id" || function.name == "from_gd"
+            if !is_plumbing { names.push(function.name.clone()) }
+        }
+        current = lookup.bindings.parents.get_cloned(current) ?? break
+        if current == "" { break }
+    }
+    names
+}
+
+/// What `owner.wrong(..)` was meant to be. A property of Godot is a pair of functions here.
+pub fn ApiLookup.close_methods(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str, wrong: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let names = lookup.method_names(workspace, owner)?
+    let out: Vec<str> = []
+    for exact in ["set_$wrong", "get_$wrong", "is_$wrong", "on_$wrong"] { if names.contains(exact) { out.push(exact.clone()) } }
+    for near in closest_names(wrong, names, 3, 0.9) { if out.len() < 3 && !out.contains(near) { out.push(near.clone()) } }
+    out
+}
+
+/// Whether an engine class has a function, by a look at its file: there may be 954 to ask.
+pub fn ApiLookup.declares(lookup: ApiLookup, workspace: GameWorkspace, class_name: str, name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
+    let path = lookup.class_files.get_cloned(class_name.lower()) ?? return false
+    let text = read_file(std.path.join(workspace.root, path))?
+    text.contains("pub fn $class_name.$name(") || text.contains("pub fn $class_name.$name<")
+}
+
+/// The nearest classes below `owner` that have the function `name`.
+pub fn ApiLookup.classes_below_with(lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let found: Vec<str> = []
+    let level: Vec<str> = [owner.clone()]
+    let classes = lookup.bindings.parents.keys()
+    while !level.is_empty() && found.len() < 3 {
+        let next: Vec<str> = []
+        for class_name in classes {
+            if !level.contains(lookup.bindings.parents.get_cloned(class_name) ?? "") { continue }
+            if lookup.declares(workspace, class_name, name)? { found.push(class_name.clone()) } else { next.push(class_name.clone()) }
+        }
+        level = move next
+    }
+    found
+}
+
+/// Names of engine classes, gdblood's types and constants that are like `wrong`: `Key.SPACE` for `KEY_SPCE`.
+pub fn ApiLookup.close_types(lookup: ApiLookup, wrong: str) -> Vec<str> {
+    let names = lookup.bindings.parents.keys()
+    for name in lookup.api.types.keys() { names.push(name.clone()) }
+    if wrong == wrong.upper() {
+        let near = closest_names(wrong, lookup.bindings.enums.unowned.keys(), 2, 1.1)
+        let paths: Vec<str> = []
+        for name in near { for path in lookup.bindings.constant_paths(name) { if paths.len() < 2 { paths.push(path.clone()) } } }
+        if !paths.is_empty() { return paths }
+    }
+    for function in lookup.api.functions_of("") { names.push(function.name.clone()) }
+    closest_names(wrong, names, 2, 1.1)
+}
+
+/// Whether an author can write `gdblood.<name>`.
+pub fn ApiLookup.has_name(lookup: ApiLookup, name: str) -> bool {
+    if lookup.bindings.has_class(name) || lookup.api.types.contains(name) || lookup.api.constants.contains(name) { return true }
+    for function in lookup.api.functions_of("") { if function.name == name { return true } }
+    false
+}

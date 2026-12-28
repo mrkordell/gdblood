@@ -527,6 +527,12 @@ void gdblood_sys_state_exchange(uint64_t cell);
 void gdblood_sys_state_release_dropped(void);
 // Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
 // first: push one value that holds its fields and call state_save.
+enum {
+    GDBLOOD_STATE_IS_DROPPED = 0,
+    GDBLOOD_STATE_IS_MOVING = 1,
+    // Only in debug builds: a tool asked for the fields. Save them and drop nothing.
+    GDBLOOD_STATE_IS_READ = 2,
+};
 uint8_t gdblood_sys_state_is_moving(void);
 void gdblood_sys_state_save(const uint8_t *too_deep, size_t len);
 // That value, boxed, during GDBLOOD_EVENT_RESTORE; nil if the last build saved none.

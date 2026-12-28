@@ -8,7 +8,7 @@ work="$(cd "$1" && pwd)"
 game="$work/space-race"
 library="$game/godot/bin/libspace_race.so"
 debug_library="$game/godot/bin/libspace_race.debug.so"
-source="$game/space_race/click_counter.blood"
+source="$game/space_race/main.blood"
 rules="$game/space_race_rules/clicks.blood"
 watcher=""
 trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
@@ -41,11 +41,20 @@ cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 gdblood/gdblood test
+# The classes in AGENTS.md are the first ones that many games will copy.
+awk '/^```blood$/ { n++; inside = 1; next } /^```$/ { inside = 0 } inside { print > "space_race/example" n ".blood" }' AGENTS.md
+grep -q 'namespace space_race' space_race/example2.blood || fail "AGENTS.md does not name the game's package"
+gdblood/gdblood test -- -k space_race. 2>&1 | tee "$work/log"
+grep -q "passed=2 " "$work/log" || fail "the tests in AGENTS.md did not run"
+rm space_race/example?.blood
+gdblood/gdblood generate --clean
 is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 is_debug "$debug_library" || fail "the editor's library is not a debug build"
 if is_debug "$library"; then fail "the library of exported games is a debug build"; fi
-grep -q '<brief_description>A button that counts its clicks.</brief_description>' "$debug_library.xml" ||
+grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where the game starts.' "$debug_library.xml" ||
   fail "the comments are not beside the library for the editor's help"
+grep -q gdblood_fields "$debug_library" || fail "\`play\` cannot read the fields of a debug build"
+if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported games have a way to read their fields"; fi
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
 good="$(cat "$source")"
@@ -54,7 +63,7 @@ good_rules="$(cat "$rules")"
 echo "\`test\` finds a mistake in a function that nothing uses, and a file with a class needs a namespace"
 printf '\npub fn unused() -> i64 { "text" }\n' >> "$source"
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a mistake"; fi
-grep -q "click_counter.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not name the line"
+grep -q "main.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not name the line"
 printf '%s\n' "$good" > "$source"
 printf '@derive(gdblood.Class)\npub struct Door { pub node: gdblood.Node }\n' > space_race/door.blood
 expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make its first line \`namespace space_race\`."
@@ -88,15 +97,6 @@ expect_hint 'button.set_focus_mode(.Other(2))' 'write `from_i64(number)`'
 echo "A build has the engine classes the source names, and takes up another by itself"
 used=.gdblood/engine/gdblood/generated/classes
 [[ -e "$used/button.blood" && ! -e "$used/audio_stream_player2d.blood" ]] || fail "wrong classes: $(ls "$used")"
-text_files=.gdblood/engine/gdblood/text_files.blood
-[[ ! -e "$used/file_access.blood" && ! -e "$used/dir_access.blood" && ! -e "$used/os.blood" && ! -e "$text_files" ]] ||
-  fail "a build has the classes for files, which nothing uses: $(ls "$used")"
-printf '\npub fn save() -> bool needs { gdblood.Godot } { gdblood.write_text("user://save.json", "{}") }\n' >> "$source"
-if "${BLOOD:-blood}" check >"$work/log" 2>&1; then fail "Blood knew a function that no code named before"; fi
-grep -q "did you mean gdblood.run_gdblood_generate.write_text" "$work/log" || fail "Blood did not say what to run for a function"
-gdblood/gdblood test
-[[ -e "$used/file_access.blood" && -e "$text_files" ]] || fail "\`write_text\` did not bring its classes"
-printf '%s\n' "$good" > "$source"
 printf '\npub fn play(player: gdblood.AudioStreamPlayer2D) needs { gdblood.Godot } {\n    player.set_max_distance(gdblood.AudioServer.SpeakerMode.STEREO.to_i64().to_f64())\n    player.play()\n}\n' >> "$source"
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
@@ -108,6 +108,12 @@ grep -q "did you mean gdblood.run_gdblood_generate.Timer" "$work/log" || fail "B
 gdblood/gdblood generate
 "${BLOOD:-blood}" check
 "${BLOOD:-blood}" test
+printf '%s\n' "$good" > "$source"
+printf '\npub fn save() -> bool needs { gdblood.Godot } { gdblood.write_text("user://save.json", "{}") }\n' >> "$source"
+"${BLOOD:-blood}" check || fail "a new game cannot save a file without another command"
+printf '\npub fn look(ray: gdblood.Raycast2D) {}\n' >> "$source"
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a misspelled class"; fi
+grep -q "did you mean gdblood.RayCast2D" "$work/log" || fail "\`test\` did not name the class: $(cat "$work/log")"
 printf '%s\n' "$good" > "$source"
 
 echo "A class that no code names any more stays until \`generate --clean\`, so a switch back changes nothing"
@@ -157,8 +163,8 @@ done
 printf '%s\n' "$good" > "$source"
 
 echo "A class needs a name that no other class of the game has, and that Godot does not have"
-printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct ClickCounter.State { pub node: gdblood.Node }\n' > space_race/shop.blood
-expect_refusal "space_race/shop.blood:4: error: the class \`space_race.ClickCounter\` in space_race/click_counter.blood:5 is a \`ClickCounter\` for Godot too,"
+printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Main.State { pub node: gdblood.Node }\n' > space_race/shop.blood
+expect_refusal "space_race/shop.blood:4: error: the class \`space_race.Main\` in space_race/main.blood:5 is a \`Main\` for Godot too,"
 printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Timer.State { pub node: gdblood.Node }\n' > space_race/shop.blood
 expect_refusal "space_race/shop.blood:4: error: Godot has a class \`Timer\` of its own"
 rm space_race/shop.blood
@@ -188,11 +194,11 @@ git -C "$work/dice" -c user.name=test -c user.email=test@example.invalid -c comm
 manifest="$(cat space_race/package.blood)"
 dice="Dep { name: \"dice\", source: .Git { url: \"file://$work/dice\", rev: \"$(git -C "$work/dice" rev-parse HEAD)\", path: \"dice\" } }"
 sed -i "s|^        Dep { name: \"space_race_rules\" }|&\n        $dice|" space_race/package.blood
-printf '\n/// @method\npub fn ClickCounter.roll(me: ClickCounter) -> i64 { dice.highest(6) }\n' >> "$source"
+printf '\n/// @method\npub fn Main.roll(me: Main) -> i64 { dice.highest(6) }\n' >> "$source"
 "${BLOOD:-blood}" pkg lock
 gdblood/gdblood build
 gdblood/gdblood test
-grep -q "ClickCounter.roll" space_race/gdblood_generated/space_race.ClickCounter_members.blood || fail "the method is not in the library"
+grep -q "Main.roll" space_race/gdblood_generated/space_race.Main_members.blood || fail "the method is not in the library"
 printf '%s\n' "$manifest" > space_race/package.blood
 printf '%s\n' "$good" > "$source"
 rm -r package.lock "$work/dice"
@@ -254,17 +260,17 @@ mv tank_project/tank_race.gdextension "$work/"
 expect_refusal "both have a library called libspace_race.debug.so, and an export has room for one" space_race
 mv "$work/tank_race.gdextension" tank_project/
 rm -r godot/tank
-printf '\n/// @method\npriv fn ClickCounter.hidden(me: ClickCounter) {}\n' >> tank_race/click_counter.blood
+printf '\n/// @method\npriv fn Main.hidden(me: Main) {}\n' >> tank_race/main.blood
 gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
 grep -qxF "gdblood: tank_race has errors too. \`gdblood build tank_race\` shows them" "$work/log" || fail "the mistake was not reported"
-if grep -q "tank_race/click_counter.blood" "$work/log"; then fail "a build of one game shows the errors of the other"; fi
+if grep -q "tank_race/main.blood" "$work/log"; then fail "a build of one game shows the errors of the other"; fi
 if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a mistake"; fi
-grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not shown for its game"
+grep -q "tank_race/main.blood:.*cannot be .priv." "$work/log" || fail "the mistake was not shown for its game"
 if gdblood/gdblood generate 2>"$work/log"; then fail "generated in spite of a mistake"; fi
-grep -q "tank_race/click_counter.blood:.*cannot be .priv." "$work/log" || fail "\`generate\` does not show every mistake"
+grep -q "tank_race/main.blood:.*cannot be .priv." "$work/log" || fail "\`generate\` does not show every mistake"
 [[ "$(written space; written tank)" == "$both" ]] || fail "a mistake in one game changed files"
-cp space_race/click_counter.blood tank_race/
-sed -i 's/space_race/tank_race/g' tank_race/click_counter.blood
+cp space_race/main.blood tank_race/
+sed -i 's/space_race/tank_race/g' tank_race/main.blood
 gdblood/gdblood generate
 python3 "$ROOT/scripts/compare_lists_with_blood_map.py" . space_race tank_race
 rm -r tank_race tank_race_rules tank_project space_race/scores.blood
@@ -273,28 +279,28 @@ printf '%s\n' "$manifest" > space_race/package.blood
 gdblood/gdblood build
 
 echo "Errors name the author's line, and a generated file left behind does no harm"
-printf '\n/// @method\npub fn ClickCounter.rank(me: ClickCounter, by: (bool, i64)) {}\n' >> "$source"
-expect_refusal "space_race/click_counter.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`ClickCounter.rank\`"
+printf '\n/// @method\npub fn Main.rank(me: Main, by: (bool, i64)) {}\n' >> "$source"
+expect_refusal "space_race/main.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`Main.rank\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
-expect_refusal "space_race/click_counter.blood:8: error: every object of the class has a \`me.on\` already"
+expect_refusal "space_race/main.blood:8: error: every object of the class has a \`me.on\` already"
 # An object may be freed at any moment, so no job can get at one, however deep it is hidden.
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
-expect_refusal "space_race/click_counter.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
+expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/me\.set_clicks(/me.set_click(/' "$source"
 expect_refusal "no method \`.set_click\`"
-printf '%s\n\npub fn ClickCounter.set_button(me: ClickCounter) {}\n' "$good" > "$source"
+printf '%s\n\npub fn Main.set_button(me: Main) {}\n' "$good" > "$source"
 expect_refusal "expected 1 argument, got 2"  # The author's own `set_button` is the only one.
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
 pub trait Resettable { fn reset_all(mut s: Self) }
-impl Resettable for ClickCounter.State { fn reset_all(mut s: ClickCounter.State) { s.button.set_text("0") } }
+impl Resettable for Main.State { fn reset_all(mut s: Main.State) { s.button.set_text("0") } }
 BLOOD
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of Godot in a trait"; fi
-grep -qF "space_race/click_counter.blood:$(wc -l < "$source"): error: a method of the trait \`Resettable\` cannot use Godot" "$work/log" ||
+grep -qF "space_race/main.blood:$(wc -l < "$source"): error: a method of the trait \`Resettable\` cannot use Godot" "$work/log" ||
   fail "\`test\` did not explain Blood's error: $(cat "$work/log")"
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
@@ -484,10 +490,10 @@ gdblood/gdblood build --release
 if is_debug "$debug_library"; then fail "\`--release\` made a debug build"; fi
 
 echo "A class that is renamed names the scenes that still have the old one"
-printf '[gd_scene format=3]\n\n[node name="Old" type="ClickCounter"]\n' > godot/old.tscn
-sed -i 's/ClickCounter/PressCounter/g' "$source"
+printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
+sed -i 's/Main/PressCounter/g' "$source"
 gdblood/gdblood generate 2>"$work/log"
-grep -q '^godot/old.tscn:3: warning: this file has a `ClickCounter`' "$work/log" || fail "did not name the scene: $(cat "$work/log")"
+grep -q '^godot/old.tscn:3: warning: this file has a `Main`' "$work/log" || fail "did not name the scene: $(cat "$work/log")"
 rm godot/old.tscn
 printf '%s\n' "$good" > "$source"
 
@@ -495,10 +501,10 @@ echo "A path that a scene lacks is a warning, in a build and in a test"
 sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(node: "Panel\/Baar") pub bar: gdblood.Label/' "$source"
 line="$(grep -n Baar "$source" | cut -d: -f1)"
 scene="$(cat godot/main.tscn)"
-root="$(grep -n 'type="ClickCounter"' godot/main.tscn | cut -d: -f1)"
+root="$(grep -n 'type="Main"' godot/main.tscn | cut -d: -f1)"
 printf '\n[node name="Panel" type="Panel" parent="."]\n\n[node name="Bar" type="Label" parent="Panel"]\n' >> godot/main.tscn
 gdblood/gdblood build 2>"$work/log" || fail "a path stopped the build"
-says="space_race/click_counter.blood:$line: warning: \`bar\` needs a Label at \`Panel/Baar\`, but at build time, in godot/main.tscn:$root, \`Panel\` has no \`Baar\`, only \`Bar\`"
+says="space_race/main.blood:$line: warning: \`bar\` needs a Label at \`Panel/Baar\`, but at build time, in godot/main.tscn:$root, \`Panel\` has no \`Baar\`, only \`Bar\`"
 grep -qF "$says" "$work/log" || fail "did not say: $says"
 gdblood/gdblood test >"$work/log" 2>&1 || fail "a path that code may add stopped \`test\`"
 grep -qF "$says" "$work/log" || fail "\`test\` did not say: $says"
@@ -506,6 +512,17 @@ sed -i 's/Baar/Bar/' "$source"
 gdblood/gdblood test
 printf '%s\n' "$scene" > godot/main.tscn
 printf '%s\n' "$good" > "$source"
+
+echo "each Godot has its own cache, and Blood keeps its usual one"
+for name in one two; do
+  printf '#!/usr/bin/env bash\necho "$XDG_CACHE_HOME"\n' > "$work/godot_$name"
+  chmod +x "$work/godot_$name"
+  GODOT="$work/godot_$name" gdblood/gdblood run 2>/dev/null | tail -1 > "$work/cache_$name"
+  grep -q "/gdblood/godot-[0-9]*$" "$work/cache_$name" || fail "Godot got the cache folder $(cat "$work/cache_$name")"
+done
+if cmp -s "$work/cache_one" "$work/cache_two"; then fail "two Godots share a cache folder"; fi
+[[ "$(GODOT_CACHE="$work/mine" GODOT="$work/godot_one" gdblood/gdblood run 2>/dev/null | tail -1)" == "$work/mine" ]] ||
+  fail "GODOT_CACHE has no effect"
 
 echo "watch restarts its own game after a good build, and only then"
 cat > "$work/godot" <<EOF
@@ -532,11 +549,11 @@ printf '%s\n' "$good" > "$source"
 wait_until "the game did not start again" started 2
 if kill -0 "$(nth_game 1)" 2>/dev/null; then fail "the old game is still running"; fi
 # An editor that writes in two steps: what is there first is a whole program without its last function.
-{ printf '%s\n' "$good"; printf '\n/// @method\npub fn ClickCounter.first(me: ClickCounter) {}\n'; } > "$source"
+{ printf '%s\n' "$good"; printf '\n/// @method\npub fn Main.first(me: Main) {}\n'; } > "$source"
 sleep 0.4
-printf '\n/// @method\npub fn ClickCounter.written_later(me: ClickCounter) {}\n' >> "$source"
+printf '\n/// @method\npub fn Main.written_later(me: Main) {}\n' >> "$source"
 in_library() { grep -q "$1" "$debug_library"; }
-wait_until "watch missed the second half of a file" grep -q ClickCounter.written_later space_race/gdblood_generated/space_race.ClickCounter_members.blood
+wait_until "watch missed the second half of a file" grep -q Main.written_later space_race/gdblood_generated/space_race.Main_members.blood
 wait_until "the library lacks the second half of a file" in_library written_later
 printf '%s\n' "$good" > "$source"
 kill -INT "$watcher"
@@ -553,14 +570,14 @@ cat > "$work/slow_blood" <<EOF
 #!/usr/bin/env bash
 if [[ " \$* " == *" build "* && ! -e "$work/changed" ]]; then
   touch "$work/changed"
-  printf '\n/// @method\npub fn ClickCounter.late(me: ClickCounter) {}\n' >> "$source"
+  printf '\n/// @method\npub fn Main.late(me: Main) {}\n' >> "$source"
 fi
 exec "${BLOOD:-blood}" "\$@"
 EOF
 chmod +x "$work/slow_blood"
 BLOOD="$work/slow_blood" gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "changed during the build" "$work/log" || fail "the change was not noticed"
-grep -q ClickCounter.late space_race/gdblood_generated/space_race.ClickCounter_members.blood || fail "the list lacks the late method"
+grep -q Main.late space_race/gdblood_generated/space_race.Main_members.blood || fail "the list lacks the late method"
 printf '%s\n' "$good" > "$source"
 
 echo "A build shows no errors of a try that the source has outrun"
@@ -570,7 +587,7 @@ stand_in() {
     "if [[ \" \$* \" == *\" $2 \"* ]]; then" "$3" 'fi' 'exit "$status"' > "$work/$1"
   chmod +x "$work/$1"
 }
-printf '\npub fn ClickCounter.wrong(me: ClickCounter) -> i64 { "text" }\n' | sed 's|^pub|/// @method\n&|' >> "$source"
+printf '\npub fn Main.wrong(me: Main) -> i64 { "text" }\n' | sed 's|^pub|/// @method\n&|' >> "$source"
 printf '%s\n' "$good" > "$work/good"
 stand_in fixing_blood build "cmp -s '$work/good' '$source' || cp '$work/good' '$source'"
 BLOOD="$work/fixing_blood" gdblood/gdblood build >"$work/log" 2>&1 || fail "the corrected source was not built"
@@ -580,7 +597,7 @@ if grep -q "rejected" "$work/log"; then fail "a build blamed code that was corre
 echo "A test that passed before the source changed does not count"
 stand_in breaking_blood test "[[ -e '$work/broken' ]] || { touch '$work/broken'; printf '\\npub fn late() -> i64 { \"text\" }\\n' >> '$source'; }"
 if BLOOD="$work/breaking_blood" gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed for source that is wrong by now"; fi
-grep -q "click_counter.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not name the line that came late"
+grep -q "main.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not name the line that came late"
 printf '%s\n' "$good" > "$source"
 
 echo "A test that gives up shows what the last try found"

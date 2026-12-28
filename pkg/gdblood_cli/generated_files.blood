@@ -38,8 +38,7 @@ priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails
 }
 
 /// Reads the source, reports what is wrong with it and brings the generated files up to date. Returns
-/// what they say. A file whose text stays the same is not touched, so an edit inside a function costs
-/// Blood nothing extra.
+/// what they say.
 ///
 /// Fails if one of the packages `needed` has an error, and only shows what is wrong in those. An error in any other, such
 /// as another game's, gets one line, and that package keeps the files it had.
@@ -51,21 +50,9 @@ priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails
 ///
 /// Errors and warnings go to `said`. Whoever called prints them, unless the source changed meanwhile.
 priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str>, mut unread: str, mut said: Vec<str>) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
-    workspace.check_symbols()?
-    workspace.check_library_names()?
-    let files: Vec<SourceFile> = []
-    for entry in workspace.source_paths()? {
-        let file = SourceFile.read(entry.0, entry.1, read_file(std.path.join(workspace.root, entry.0))?)
-        if file.fault != "" {
-            unread = "${file.path}, ${file.fault}"
-            return GeneratedPlan {}
-        }
-        files.push(move file)
-    }
-    let games: Vec<GamePackages> = []
-    for game in workspace.games { games.push(GamePackages { packages: workspace.packages_of(game) }) }
-    let plan = plan_generated(move files, read_bindings(gdblood)?, games)
-    for message in plan.messages(games, needed) { said.push(message.clone()) }
+    let plan = plan_workspace(workspace, gdblood, mut unread)?
+    if unread != "" { return plan }
+    for message in plan.messages(game_packages(workspace), needed) { said.push(message.clone()) }
     for package in needed {
         if plan.has_errors_in(package) { fail Stopped { reason: "$package cannot be built until that is fixed" } }
     }
@@ -78,8 +65,30 @@ priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str
     plan
 }
 
+/// What the generated files should say, and what is wrong with the source. Changes nothing.
+pub fn plan_workspace(workspace: GameWorkspace, gdblood: str, mut unread: str) -> GeneratedPlan needs { std.sys.Fs } fails { Stopped } {
+    workspace.check_symbols()?
+    workspace.check_library_names()?
+    let files: Vec<SourceFile> = []
+    for entry in workspace.source_paths()? {
+        let file = SourceFile.read(entry.0, entry.1, read_file(std.path.join(workspace.root, entry.0))?)
+        if file.fault != "" {
+            unread = "${file.path}, ${file.fault}"
+            return GeneratedPlan {}
+        }
+        files.push(move file)
+    }
+    plan_generated(move files, read_bindings(gdblood)?, game_packages(workspace))
+}
+
+priv fn game_packages(workspace: GameWorkspace) -> Vec<GamePackages> {
+    let games: Vec<GamePackages> = []
+    for game in workspace.games { games.push(GamePackages { packages: workspace.packages_of(game) }) }
+    games
+}
+
 /// `gdblood` is the folder this command belongs to, whose copy has every class.
-priv fn read_bindings(gdblood: str) -> Bindings needs { std.sys.Fs } fails { Stopped } {
+pub fn read_bindings(gdblood: str) -> Bindings needs { std.sys.Fs } fails { Stopped } {
     let package = std.path.join(gdblood, "pkg/gdblood")
     let files: Vec<SourceFile> = []
     for folder in [package.clone(), "$package/generated"] {
@@ -198,16 +207,22 @@ pub fn at_place_of(line: str, why: str) -> str {
     if place.len() < 2 || column.len() < 2 { why.clone() } else { "${column[0]}:${column[1]}: error: $why" }
 }
 
+/// What follows `rejected` in a line of Blood's, or nothing.
+pub fn after_code(line: str) -> str {
+    let start = ((try line.find("] rejected ")).ok() ?? return "") + "] rejected ".len()
+    line[start..line.len()].clone()
+}
+
 /// What to write in place of a constant in one line of Blood's output, with the place.
 pub fn EngineEnums.advise_line(known: EngineEnums, line: str, code: str = "") -> Option<str> {
-    let start = ((try line.find("] rejected ")).ok() ?? return .None) + "] rejected ".len()
-    let message: str = line[start..line.len()].clone()
+    let message = after_code(line)
     // Without a place in a file the line is not an error of its own.
     if !message.contains(" at ") { return .None }
     .Some(at_place_of(line, known.advise(message, code) ?? return .None))
 }
 
-priv fn text_between(line: str, before: str, after: str) -> Option<str> {
+/// What stands between two marks, the first time.
+pub fn text_between(line: str, before: str, after: str) -> Option<str> {
     let start = (try line.find(before)).ok() ?? return .None
     let rest: str = line[start + before.len()..line.len()].clone()
     let end = (try rest.find(after)).ok() ?? return .None

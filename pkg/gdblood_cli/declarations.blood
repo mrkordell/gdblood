@@ -29,6 +29,8 @@ pub struct FunctionDeclaration {
     pub name: str
     pub is_private: bool
     pub is_generic: bool
+    /// `A` with `IsNode` in `fn add<A: IsNode>(..)`.
+    pub bounds: Vec<Parameter> = []
     pub can_fail: bool
     pub parameters: Vec<Parameter> = []
     /// `()` when the function returns nothing.
@@ -84,6 +86,8 @@ pub struct ConstantDeclaration {
     pub namespace_name: str
     pub name: str
     pub type_text: str = ""
+    /// What stands after its `=`.
+    pub value: str = ""
     pub is_private: bool = false
     pub markers: Vec<Marker> = []
 }
@@ -211,12 +215,18 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
             "const" if named => {
                 let (name, next) = read_path(file, at + 1)
                 let type_text = if file.token_is(next, ":") { source_of(file, next + 1, after_type(file, next + 1)) } else { "" }
+                let equals = next
+                while equals < file.tokens.len() && file.tokens[equals].line == token.line && !file.token_is(equals, "=") { equals += 1 }
+                let end = equals
+                while end < file.tokens.len() && file.tokens[end].line == token.line { end += 1 }
+                let value = if equals < end { source_of(file, equals + 1, end) } else { "" }
                 d.constants.push(ConstantDeclaration {
                     file: index
                     line: token.line
                     namespace_name: namespace_name.clone()
                     name
                     type_text
+                    value
                     is_private: above.is_private
                     markers: above.markers.clone()
                 })
@@ -479,7 +489,14 @@ priv fn Declarations.read_function(
     let (owner, name) = split_owner(path)
     let at = next
     let is_generic = file.token_is(at, "<")
-    if is_generic { at = after_brackets(file, at) }
+    let bounds: Vec<Parameter> = []
+    if is_generic {
+        at = after_brackets(file, at)
+        for part in split_outside_brackets(source_of(file, next + 1, at - 1)) {
+            let halves = part.split(":")
+            if halves.len() == 2 { bounds.push(Parameter { name: halves[0].trim(), convention: "", type_text: halves[1].trim() }) }
+        }
+    }
     let line = file.tokens[keyword].line
     if above.is_export { d.exports.push(ExportDeclaration { file: index, line, namespace_name: namespace_name.clone() }) }
     let function = FunctionDeclaration {
@@ -490,6 +507,7 @@ priv fn Declarations.read_function(
         name
         is_private: above.is_private
         is_generic
+        bounds
         can_fail: false
         markers: above.markers.clone()
         doc: above.doc.trim()
@@ -605,7 +623,7 @@ priv fn after_value(file: SourceFile, first: u64, end: u64) -> u64 {
     at
 }
 
-priv fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
+pub fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
     at > 0 && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
 }
 

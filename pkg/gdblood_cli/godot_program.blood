@@ -1,0 +1,71 @@
+namespace gdblood_cli
+
+// Every Godot that a command of gdblood starts.
+
+/// How many frames of a game pass in a second while a command of gdblood runs it and nobody looks.
+pub const QUIET_FPS: u64 = 10
+
+/// How many seconds a game may compute for one frame before `check` and `play` take it for one that hangs.
+pub const PATIENCE: u64 = 10
+
+/// The author's Godot.
+pub fn find_godot() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+}
+
+/// Godot for a player: with a window, sound and all the frames it wants.
+pub fn godot_command(folder: str, godot: str, args: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+    let command = command_in(folder, godot, args)
+    command.env = .Some(godot_environment(godot, []))
+    command
+}
+
+/// Godot for a run that nobody looks at. Other programs on the machine come first.
+pub fn quiet_godot(folder: str, godot: str, args: Vec<str>, changes: Vec<(str, str)>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+    let all: Vec<str> = ["-n", "19", godot.clone()]
+    for arg in args { all.push(arg.clone()) }
+    let command = command_in(folder, "nice", all)
+    command.env = .Some(godot_environment(godot, changes))
+    command
+}
+
+/// The environment for a Godot. Two builds of the same minor version crash on what the other one cached
+/// (godotengine/godot#126531), so each has a folder of its own. Only Godot may see the variable: Blood keeps its
+/// packages under it too, and would not find them.
+pub fn godot_environment(godot: str, changes: Vec<(str, str)>) -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let all: Vec<(str, str)> = []
+    for change in changes { all.push(change.clone()) }
+    let folder = std.sys.Env.var("GODOT_CACHE") ?? cache_of(godot, "godot")
+    // Godot makes the folder itself.
+    if folder != "" { all.push(("XDG_CACHE_HOME", folder)) }
+    environment_with(all)
+}
+
+/// A folder for what one program leaves behind, or nothing if there is no place for caches. Another build at the same
+/// path is another program, so its size and age count too.
+pub fn cache_of(program: str, name: str) -> str needs { std.sys.Env, std.sys.Fs } {
+    let home = std.sys.Env.var("HOME") ?? ""
+    let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? if home == "" { "" } else { "$home/.cache" }
+    if !caches.starts_with("/") { return "" }
+    let real = (try std.sys.Fs.resolve(program)).ok() ?? program.clone()
+    let found = (try std.sys.Fs.stat(real)).ok() ?? return ""
+    let hash = std.hash.Xxh64.new(0)
+    hash.update(std.bytes.of_str("$real ${found.len} ${found.modified.ns}").view_of())
+    "$caches/gdblood/$name-${hash.finish()}"
+}
+
+/// This process's environment with some variables replaced.
+pub fn environment_with(changes: Vec<(str, str)>) -> Vec<str> needs { std.sys.Env } {
+    let out: Vec<str> = []
+    for entry in std.sys.Env.vars_bytes() {
+        // A variable that is not text cannot be passed on, and no program here needs one.
+        let name: Option<str> = try entry.key.to_str()
+        let value: Option<str> = try entry.value.to_str()
+        let known = name ?? continue
+        let is_changed = false
+        for change in changes { if change.0 == known { is_changed = true } }
+        if !is_changed && value is .Some(text) { out.push("$known=$text") }
+    }
+    for change in changes { out.push("${change.0}=${change.1}") }
+    out
+}

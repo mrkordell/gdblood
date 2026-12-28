@@ -158,7 +158,7 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
         let kept = std.path.join(root, ".gdblood/${build.kind_name()}/${file_name(build.paths[0])}")
         let output = if wanted.builds is .Place { path, .. } { path.clone() } else { kept }
-        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, plan, game, blood, build.kind, output, mut said)?) })
+        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, wanted, plan, game, blood, build.kind, output, mut said)?) })
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
@@ -169,6 +169,7 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
 /// Returns the path of the library that Blood wrote.
 priv fn compile_library(
     workspace: GameWorkspace,
+    wanted: WantedGame,
     plan: GeneratedPlan,
     game: Game,
     blood: str,
@@ -190,10 +191,11 @@ priv fn compile_library(
             output = std.sys.Process.run_status(command)?
         }
         if !(output.status is .Code { code: 0 }) {
-            let errors = "${output.stdout}${output.stderr}".trim().clone()
+            let errors = with_real_names("${output.stdout}${output.stderr}".trim())
             explain_first(plan, errors, mut said)
             said.push(errors.clone())
             explain_errors(workspace, plan, errors, mut said)
+            explain_build(workspace, wanted.gdblood, game, plan, errors, mut said)?
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }

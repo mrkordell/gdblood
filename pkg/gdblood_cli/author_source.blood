@@ -1,0 +1,105 @@
+namespace gdblood_cli
+
+/// The Blood code of a game, for commands that explain what is wrong with it.
+pub struct AuthorSource {
+    pub files: Vec<SourceFile> = []
+    pub declared: Declarations = Declarations {}
+}
+
+/// Reads the packages of `game`. A file that Blood cannot read either has `fault` set, and declares nothing here.
+pub fn AuthorSource.read(workspace: GameWorkspace, game: Game) -> AuthorSource needs { std.sys.Fs } fails { Stopped } {
+    let packages = workspace.packages_of(game)
+    let files: Vec<SourceFile> = []
+    for entry in workspace.source_paths()? {
+        if packages.contains(entry.1) { files.push(SourceFile.read(entry.0, entry.1, read_file(std.path.join(workspace.root, entry.0))?)) }
+    }
+    AuthorSource.from_files(move files)
+}
+
+pub fn AuthorSource.from_files(move files: Vec<SourceFile>) -> AuthorSource {
+    let source = AuthorSource { files: move files }
+    for i in 0..source.files.len() { if source.files[i].fault == "" { source.declared.add_file(source.files[i], i) } }
+    // A class goes by its own name, as in the plan for the generated files.
+    for i in 0..source.declared.types.len() {
+        if has_derive(source.declared.types[i], "Class") && class_of_state(source.declared.types[i].name) is .Some(name) {
+            source.declared.types[i].name = name
+            source.declared.types[i].is_state = true
+        }
+    }
+    source
+}
+
+pub fn AuthorSource.find_file(source: AuthorSource, path: str) -> Option<u64> {
+    for i in 0..source.files.len() { if source.files[i].path == path { return .Some(i) } }
+    .None
+}
+
+/// A line of a file, or nothing.
+pub fn AuthorSource.line(source: AuthorSource, path: str, number: u64) -> str {
+    let index = source.find_file(path) ?? return ""
+    let lines = source.files[index].text.lines()
+    if number > 0 && number <= lines.len() { lines[number - 1].clone() } else { "" }
+}
+
+/// `Walker._ready`, with or without its namespace.
+pub fn AuthorSource.find_function(source: AuthorSource, name: str) -> Option<FunctionDeclaration> {
+    let (owner, function_name) = split_owner(name)
+    for function in source.declared.functions {
+        if function.name == function_name && is_path_of(owner, function.owner) { return .Some(function.clone()) }
+    }
+    .None
+}
+
+/// Whether `path` is `name`, perhaps with a namespace: `game.Walker.State` for `Walker.State`.
+priv fn is_path_of(path: str, name: str) -> bool { path == name || path.ends_with(".$name") }
+
+/// A type by its name: `Walker`, `game.Walker` and `Walker.State` are the class, and `Walker.Moved` is its signal.
+pub fn AuthorSource.find_type(source: AuthorSource, name: str) -> Option<TypeDeclaration> {
+    let wanted = class_of_state(name) ?? name.clone()
+    let found: Option<TypeDeclaration> = .None
+    let length: u64 = 0
+    for declared in source.declared.types {
+        // There may be a `Moved` too.
+        if !is_path_of(wanted, declared.name) || declared.name.len() <= length { continue }
+        length = declared.name.len()
+        found = .Some(declared.clone())
+    }
+    found
+}
+
+/// The author's class whose objects have this type: `Walker` for `Walker` and `game.Walker`. Otherwise nothing.
+pub fn AuthorSource.class_of(source: AuthorSource, type_text: str) -> str {
+    if type_text == "" || type_text.starts_with("gdblood.") || type_text.contains("<") || class_of_state(type_text) is .Some(_) { return "" }
+    let declared = source.find_type(type_text) ?? return ""
+    if has_derive(declared, "Class") { declared.name.clone() } else { "" }
+}
+
+/// The class of the engine that a Blood class extends: `Node2D`. Empty if `class_name` is none.
+pub fn AuthorSource.base_of(source: AuthorSource, class_name: str) -> str {
+    let class = source.find_type(class_name) ?? return ""
+    if !has_derive(class, "Class") || class.fields.is_empty() { return "" }
+    without_prefix(class.fields[0].type_text)
+}
+
+pub fn AuthorSource.class_names(source: AuthorSource) -> Vec<str> {
+    let names: Vec<str> = []
+    for declared in source.declared.types { if has_derive(declared, "Class") { names.push(declared.name.clone()) } }
+    names
+}
+
+pub fn AuthorSource.mentions(source: AuthorSource, text: str) -> bool {
+    for file in source.files { if file.text.contains(text) { return true } }
+    false
+}
+
+/// The first place where the code has exactly this string.
+pub fn AuthorSource.find_text(source: AuthorSource, text: str) -> Option<(str, u64)> {
+    for file in source.files {
+        for i in 0..file.tokens.len() {
+            if file.tokens[i].kind == .Text && file.token_text(i) == "\"$text\"" { return .Some((file.path.clone(), file.tokens[i].line)) }
+        }
+    }
+    .None
+}
+
+pub fn without_prefix(name: str) -> str { if name.starts_with("gdblood.") { name["gdblood.".len()..name.len()].clone() } else { name.clone() } }

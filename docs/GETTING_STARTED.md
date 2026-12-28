@@ -28,13 +28,18 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood build` | Build only, for the editor and for exported games. An export does this by itself |
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
+| `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
+| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
+| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
-The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`.
+The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
+a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
 | | |
 |---|---|
-| `my_game/click_counter.blood` | A class: its state and its functions |
+| `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
+| `AGENTS.md` | What an AI agent has to know before it writes Blood here: whole examples, and the mistakes it would make |
 | `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes |
 | `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
@@ -62,18 +67,18 @@ printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
 gdblood/gdblood build
 ```
 
-You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and `ClickCounter` is in the list
-when you add a node. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet.
+You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and the class `Main` of
+`main.blood` is in the list when you add a node. Rename it to what it will be in your game. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet.
 
 ## Giving functions to Godot
 
-A class has two types. `ClickCounter.State` is the struct with the fields, which you write with
-`@derive(gdblood.Class)`. `ClickCounter` is the object, which gdblood adds: your functions receive it as `me`, other
+A class has two types. `Main.State` is the struct with the fields, which you write with
+`@derive(gdblood.Class)`. `Main` is the object, which gdblood adds: your functions receive it as `me`, other
 objects keep it in a field, and Godot knows the class by this name. Godot calls its own methods, such as `_ready`,
 `_process`, `_draw`, `_gui_input` and `_notification`, if the class has them:
 
 ```blood
-pub fn ClickCounter._ready(me: ClickCounter) needs { gdblood.Godot } { .. }
+pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
 ```
 
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
@@ -83,10 +88,10 @@ For any other function, a line above it says what Godot does with it:
 
 | | |
 |---|---|
-| `/// @handler` | A signal can be connected to it. `ClickCounter.clicked` becomes the constant `ClickCounter.CLICKED` |
+| `/// @handler` | A signal can be connected to it. `Main.clicked` becomes the constant `Main.CLICKED` |
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
-| `/// @static` | The same for a function without `me`: `ClickCounter.with_clicks(3)` in GDScript |
+| `/// @static` | The same for a function without `me`: `Main.with_clicks(3)` in GDScript |
 | `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`. `/// @property range 0,10,0.1` adds a slider |
@@ -98,49 +103,48 @@ with GDScript's `@tool`. Without it the editor only shows and saves the exported
 
 ```blood
 /// @constant
-pub const ClickCounter.MOST: i64 = 100
+pub const Main.MOST: i64 = 100
 
 @derive(gdblood.GodotType, Copy)
-pub enum ClickCounter.Mode { Up, CountDown }
+pub enum Main.Mode { Up, CountDown }
 
 /// @method
-pub fn ClickCounter.add(me: ClickCounter, by: i64 = 1, mode: ClickCounter.Mode = .Up) needs { gdblood.Godot } { .. }
+pub fn Main.add(me: Main, by: i64 = 1, mode: Main.Mode = .Up) needs { gdblood.Godot } { .. }
 ```
 
 Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build. In a sentence
 or a fenced example it is only text.
 
-GDScript finds `ClickCounter.MOST` and `ClickCounter.Mode.COUNT_DOWN`, and may call `counter.add()`.
+GDScript finds `Main.MOST` and `Main.Mode.COUNT_DOWN`, and may call `counter.add()`.
 Godot keeps the names of all constants and enum values of a class together, so two enums of a class cannot both have a `None`.
 
-A signal is a struct named after its class, and `me.emit(ClickCounter.Counted { count })` sends it:
+A signal is a struct named after its class, and `me.emit(Main.Counted { count })` sends it:
 
 ```blood
 @derive(gdblood.Signal)
-pub struct ClickCounter.Counted { pub count: i64 }
+pub struct Main.Counted { pub count: i64 }
 ```
 
 This function sends it, and GDScript can call it:
 
 ```blood
 /// @method
-pub fn ClickCounter.reset(me: ClickCounter) needs { gdblood.Godot } {
+pub fn Main.reset(me: Main) needs { gdblood.Godot } {
     me.set_clicks(0)
-    me.emit(ClickCounter.Counted { count: 0 })
+    me.emit(Main.Counted { count: 0 })
 }
 ```
 
 The `///` comments above a class, its methods, signals, properties and `export` fields appear in the editor: in
-the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/ClickCounter.svg` in the
+the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/Main.svg` in the
 Godot project becomes the icon of that class. The editor reads both when it opens, and again when it reloads the library.
 
 In GDScript, a Blood class looks like any other:
 
 ```gdscript
-var counter := ClickCounter.new()
-add_child(counter)
-counter.counted.connect(func(count: int): print(count))
-counter.reset()
+var main: Main = $Main
+main.counted.connect(func(count: int): print(count))
+main.reset()
 ```
 
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
@@ -150,16 +154,17 @@ unmarked function with the name of a Godot method, and about one that nothing ca
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
 out a method called `name` and logs `already has member 'name'`. `gdblood` only compares your own names.
 
-`blood check`, `blood test` and your editor work on your files too, with what the last build or `gdblood/gdblood generate` wrote.
-Run `generate` first in a fresh clone, on another branch, and after a new marker, field, or class of Godot. These are the
-errors when it is missing:
+After you add, rename or delete a class, a marker or a field, use `gdblood/gdblood check`. It writes the generated files
+first. `blood check`, `blood test` and your editor work on your files too, with what the last command wrote. Run
+`gdblood/gdblood generate` before them in a fresh clone, on another branch, and after a new marker, field, or class of Godot.
+These are the errors when it is missing:
 
 | Blood says | |
 |---|---|
 | `.gdblood/engine/gdblood_sys: is not a directory inside the checkout` | Nothing has been generated yet |
 | `gdblood.Timer is not bound; did you mean gdblood.run_gdblood_generate.Timer` | Your code did not name `Timer` before. Generate, and leave the code as it is |
 | `rejected unbound_name: gdblood.AudioServer.SpeakerMode.STEREO` | The same for an enum of a class |
-| ``struct `gdblood.Control` needs `{ ... }` `` for `gdblood.Control.Anchor.BEGIN` | The same for an enum of a class that your code did name. If the enum does not exist, `generate` says so, with those the class has |
+| ``struct `gdblood.Control` needs `{ ... }` `` for `gdblood.Control.Anchor.BEGIN` | The same for an enum of a class that your code did name. If the enum does not exist, `gdblood check` says so, with those the class has |
 
 A method that Blood does not find is always a mistake in your code: a class comes with all its methods, and with every
 class they name.
@@ -169,15 +174,58 @@ forth. That costs a little time in each check and nothing in the library; `gener
 
 `blood lint` reads gdblood's packages too. `blood-lint.json` turns off one rule, `bool_param_flag`, because of Godot's own
 methods. That turns it off for your code as well, since Blood has no setting for one package. Copy that file from `gdblood/starter` if your game is older. A class with only plain fields gets the advice to add
-`@derive(Copy)`. List its state under `affine` in that file instead, like the starter's `ClickCounter.State`.
+`@derive(Copy)`. List its state under `affine` in that file instead, like the starter's `Main.State`.
 
 A build skips functions that nothing uses yet, mistakes included. `gdblood/gdblood test` finds those too: it checks all
 of your code before it runs the tests. With arguments after `--`, such as `-- -k score`, it only runs the tests you picked.
 
+## Is it good?
+
+`gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
+whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It stops at the
+first step that finds something, and names the line and what to change.
+
+A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
+form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
+as its `message`; `fix` only adds what is about gdblood. The exit code is 0 for good, 1 for not good and 2
+if it could not check.
+
+The run never opens a window, and makes a debug build. If your `.gdextension` names one file for `linux.debug` and
+`linux.release`, it makes a release build, whose errors cannot name your lines.
+
+## Playing without a screen
+
+`gdblood/gdblood play` runs the game in a window that nobody sees, for agents, scripts and tests. The game stands still
+between commands:
+
+```sh
+gdblood/gdblood play start "tree" "press Click me" "get Counter"
+gdblood/gdblood play "action ui_right --frames 30" 'wait $Player.score >= 3' "shot now.png"
+gdblood/gdblood play again            # build, start over, and repeat all of that
+gdblood/gdblood play stop
+```
+
+`get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
+`play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
+`gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
+
 ## Finding the engine's methods
 
-Every class of a running game is bound, with Godot's own names. Your workspace has only the classes your code can reach, so ask in the
-folder `gdblood`, which has all of it:
+Every class of a running game is bound, with Godot's own names. `gdblood docs` shows the signature, Godot's description
+and an example that compiles:
+
+```sh
+gdblood/gdblood docs Button.pressed   # a signal, a method or a property, inherited ones too
+gdblood/gdblood docs Button           # what a class has itself; --all adds what it inherits
+gdblood/gdblood docs _process         # how to override it
+gdblood/gdblood docs Player.take_hit  # your own classes, functions and fields, with their place
+gdblood/gdblood docs std.json.decode  # Blood's standard library; also Vec.retain, or all of std.text
+gdblood/gdblood docs await            # how to do here what GDScript or C# does with it
+gdblood/gdblood docs --find timer     # every name with that in it
+```
+
+The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
+workspace has only the classes your code can reach, so ask in the folder `gdblood`, which has all of them:
 
 ```sh
 cd gdblood
@@ -268,7 +316,7 @@ pub fn Walker._notification(me: Walker, what: i64) needs { gdblood.Godot } {
 
 ## Moving with input, and finding a node
 
-Each example from here on is a whole file. Put a new file in `my_game/`, next to `click_counter.blood`, and start it with
+Each example from here on is a whole file. Put a new file in `my_game/`, next to `main.blood`, and start it with
 `namespace my_game`. The next build finds it. If your game has another name, use that for both.
 
 This is `my_game/walker.blood`. It moves with the arrow keys and writes its place into a label:
@@ -390,6 +438,8 @@ Every field of a class has methods:
   let best = me.read() { s => s.best_player() }
   me.edit() { mut s => s.cut(number); s.cuts += 1 }
   ```
+  In the head of an `if`, `while`, `for` or `match` the call needs parentheses: `if (me.read() { s => s.is_full() }) { .. }`.
+  A value from outside goes in as a copy: `me.edit() { mut s => s.title = title.clone() }`.
 - **If something in an `edit` goes wrong, none of it happened.** For that, `edit` works on a copy of the
   struct. You will not notice, except with thousands of rows of text or structs.
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's

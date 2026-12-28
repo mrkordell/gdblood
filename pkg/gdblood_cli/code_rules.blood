@@ -1,0 +1,76 @@
+namespace gdblood_cli
+
+// Mistakes that Blood accepts and that go wrong when the game runs, perhaps only when a player gets there.
+
+/// Finds calls into the engine from inside `edit`, where the object is locked and Godot could call it back.
+pub fn AuthorSource.find_calls_in_edit(source: AuthorSource) -> Vec<Problem> {
+    let found: Vec<Problem> = []
+    let engine_fields: Set<str> = Set.new()
+    for declared in source.declared.types {
+        if !has_derive(declared, "Class") { continue }
+        for field in declared.fields { if is_engine_object(field.type_text) { engine_fields.insert(field.name.clone()) } }
+    }
+    for file in source.files {
+        if file.fault != "" { continue }
+        for at in 2..file.tokens.len() {
+            let is_edit = (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) && file.token_is(at - 1, ".") && file.token_is(at + 1, "(")
+            if !is_edit { continue }
+            // `me.edit() { mut s => .. }`
+            let opening = after_brackets(file, at + 1)
+            if !file.token_is(opening, "{") { continue }
+            let state_at = if file.token_is(opening + 1, "mut") { opening + 2 } else { opening + 1 }
+            if !file.token_is(state_at + 1, "=>") { continue }
+            let owner = file.token_text(at - 2)
+            let state = file.token_text(state_at)
+            let end = after_brackets(file, opening)
+            if file.find_engine_call(state_at + 2, end, owner, state, engine_fields) is .Some(call) {
+                found.push(Problem {
+                    file: file.path.clone()
+                    line: file.tokens[call].line
+                    message: "`${source_of(file, call, call_name_end(file, call))}(..)` runs inside `edit`, where the object is locked"
+                    fix: "change only fields inside, and call after it: `let button = $owner.edit() { mut s => s.clicks += 1; s.button }`, then `button.set_text(..)`"
+                    kind: "engine_call_in_edit"
+                    stage: "rules"
+                    source: source.line(file.path, file.tokens[call].line).trim()
+                })
+            }
+        }
+    }
+    found
+}
+
+/// A handle such as `gdblood.Label`, and not a value such as `gdblood.Vector2`, whose methods need no engine.
+priv fn is_engine_object(type_text: str) -> bool {
+    if !type_text.starts_with("gdblood.") || type_text.contains("<") { return false }
+    let name = without_prefix(type_text)
+    for value in ENGINE_VALUES { if name == value { return false } }
+    true
+}
+
+priv const ENGINE_VALUES: Vec<str> = [
+    "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i", "Rect2", "Rect2i", "Color", "Transform2D",
+    "Transform3D", "Basis", "Quaternion", "Plane", "AABB", "Projection", "Rid", "RID", "Variant", "Callable", "Signal",
+]
+
+/// The first token of a call between `first` and `end` that the engine would refuse.
+priv fn SourceFile.find_engine_call(file: SourceFile, first: u64, end: u64, owner: str, state: str, engine_fields: Set<str>) -> Option<u64> {
+    for at in first..end {
+        if !(file.kind_at(at) is .Some(.Name)) || file.token_is(at - 1, ".") { continue }
+        let name_end = call_name_end(file, at)
+        if !file.token_is(name_end, "(") { continue }
+        let parts = source_of(file, at, name_end).split(".")
+        let last = parts[parts.len() - 1].clone()
+        if parts[0] == owner && parts.len() == 2 { return .Some(at) }
+        if parts[0] == "gdblood" && (last == "singleton" || last.starts_with("print")) { return .Some(at) }
+        let is_question = last == "is_null" || last == "clone" || last.starts_with("as_")
+        if parts[0] == state && parts.len() == 3 && engine_fields.contains(parts[1]) && !is_question { return .Some(at) }
+    }
+    .None
+}
+
+/// The place after `a.b.c`.
+priv fn call_name_end(file: SourceFile, first: u64) -> u64 {
+    let end = first + 1
+    while file.token_is(end, ".") && file.kind_at(end + 1) is .Some(.Name) { end += 2 }
+    end
+}

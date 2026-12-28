@@ -1,0 +1,26 @@
+namespace gdblood_cli
+
+test "a problem in JSON leaves out what is not known, and never its place" {
+    let plain = Problem { message: "a \"b\"", stage: "types" }
+    assert std.json.encode<Problem>(plain) == "{\"file\":\"\",\"line\":0,\"message\":\"a \\\"b\\\"\",\"fix\":\"\",\"kind\":\"error\",\"stage\":\"types\"}"
+    let full = Problem {
+        file: "ball/walker.blood"
+        line: 3
+        message: "m"
+        fix: "f"
+        kind: "trap"
+        stage: "run"
+        callers: [Caller { file: "godot/hud.gd", line: 4, function: "_ready" }]
+        source: "s"
+        column: .Some(5)
+        count: .Some(2)
+        frame: .Some(6)
+    }
+    assert std.json.decode<Problem>(std.json.encode<Problem>(full))? == full
+}
+
+test "a problem as text" {
+    let p = Problem { file: "a.blood", line: 2, message: "wrong", fix: "right", stage: "rules", source: "    let a = 1", count: .Some(3) }
+    assert p.show() == "a.blood:2: error: wrong (3 times)\n    let a = 1\n  fix: right"
+    assert Problem { message: "wrong", kind: "warning", stage: "rules" }.show() == "warning: wrong"
+}

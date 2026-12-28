@@ -520,11 +520,19 @@ priv fn free_block<T: Class + std.Storable + std.Portable + std.Shareable>(handl
 // An edit on another thread normally takes microseconds. In a reload, one that takes longer is lost.
 priv const LONGEST_WAIT_IN_RELOAD_NS: u64 = 1000000000
 
+// GDBLOOD_STATE_IS_READ in gdextension_dispatch.h. Only the C layer of a debug build answers with it.
+priv const STATE_IS_READ: u8 = 2
+
 /// Drops the state. A `read` or `edit` that is still running has its own. When the editor reloads the
 /// extension, the state is saved for the next build first.
 priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
+    let moving = gdblood_sys.GdExtensionDispatch.state_is_moving()
+    if moving == STATE_IS_READ {
+        read_state<T, ()>(me) { state => save_state<T>(state) }
+        return
+    }
     let key = Class.box_key<T>()
-    let saves = gdblood_sys.GdExtensionDispatch.state_is_moving() != 0
+    let saves = moving != 0
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else { return }

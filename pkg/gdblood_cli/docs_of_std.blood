@@ -1,0 +1,121 @@
+namespace gdblood_cli
+
+// `gdblood docs` about Blood's standard library: `std.json.decode`, `Vec.retain`, `std.text`. The answer is Blood's own.
+// In the author's folder it would read the whole project first, so it is asked once from a package with nothing in it.
+
+/// Asks the installed Blood, and keeps the answer beside what else is cached for it.
+pub fn StdNames.ask() -> StdNames needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let blood = blood_program()?
+    let folder = cache_of(blood, "blood")
+    if folder == "" { return StdNames {} }
+    let kept = std.path.join(folder, "std_names")
+    if exists(kept) { return StdNames.parse(read_file(kept)?) }
+    std.sys.Fs.make_dir_all(folder)?
+    std.sys.Fs.write_atomic(std.path.join(folder, "package.blood"), std.bytes.of_str("Package { name: \"nothing\" }\n").view_of())?
+    let output = run_step(command_in(folder, blood, ["map", "--sig", "--docs", "std.*"]), "blood map")?
+    if !(output.status is .Code { code: 0 }) { return StdNames {} }
+    std.sys.Fs.write_atomic(kept, std.bytes.of_str(output.stdout).view_of())?
+    StdNames.parse(output.stdout)
+}
+
+priv struct StdName {
+    /// `std.json.decode`
+    name: str
+    /// `fn std.json.decode<T: std.Json>(text: str) -> T fails { std.json.Bad }`
+    signature: str
+    about: str
+}
+
+pub struct StdNames { priv entries: Vec<StdName> = [] }
+
+/// Reads what `blood map --sig --docs` writes: "std/vec.blood:", and below it "  pub fn .. // Keeps some."
+pub fn StdNames.parse(text: str) -> StdNames {
+    let names = StdNames {}
+    let own_namespace = ""
+    for line in text.lines() {
+        if !line.starts_with("  pub ") {
+            if line.starts_with("std/") && line.ends_with(".blood:") { own_namespace = line.split("/")[1].split(".")[0].clone() }
+            continue
+        }
+        let declared: str = line["  pub ".len()..line.len()].clone()
+        let parts = declared.split("  // ")
+        let words = parts[0].split(" ")
+        // "linear struct" has a word more.
+        let at: u64 = if words[0] == "linear" || words[0] == "shareable" { 2 } else { 1 }
+        if words.len() <= at { continue }
+        let word = words[at]
+        let end: u64 = 0
+        while end < word.len() && (is_name_start(word.byte(end)) || is_digit(word.byte(end)) || word.byte(end) == '.') { end += 1 }
+        let short: str = word[0..end].clone()
+        // A file may name what it declares from its own namespace: `Doc.parse` in `std/json/doc.blood`.
+        let name = if short.starts_with("std.") { short.clone() } else { "std.$own_namespace.$short" }
+        names.entries.push(StdName {
+            name: name.clone()
+            signature: parts[0].replace(" $short", " $name").split(" = @")[0].clone()
+            about: if parts.len() > 1 { parts[1].replace("[[", "`").replace("]]", "`") } else { "" }
+        })
+    }
+    names
+}
+
+priv const MAX_MEMBERS: u64 = 60
+
+/// About `std.Vec.retain`, which may also be asked for as `Vec.retain`, or everything in `std.json`.
+pub fn StdNames.describe(names: StdNames, asked: str) -> Option<DocsAnswer> {
+    let name = std_name(asked)
+    let lines: Vec<str> = []
+    let about = ""
+    for entry in names.entries {
+        if entry.name != name { continue }
+        lines.push(entry.signature.clone())
+        if about == "" { about = entry.about.clone() }
+    }
+    let members: Vec<str> = []
+    for entry in names.entries { if entry.name.starts_with("$name.") { members.push("  ${entry.signature.replace("$name.", "")}") } }
+    if lines.is_empty() && members.is_empty() { return .None }
+    for member in members.slice(0, std.num.min(members.len(), MAX_MEMBERS)) { lines.push(member.clone()) }
+    if members.len() > MAX_MEMBERS { lines.push("  and ${members.len() - MAX_MEMBERS} more: `gdblood docs --find $name.`") }
+    .Some(DocsAnswer { name: asked.clone(), signature: std.text.join(lines, "\n"), about })
+}
+
+priv fn std_name(asked: str) -> str {
+    let name = asked.replace("()", "")
+    // Text has no type of its own in the library.
+    if name.starts_with("str.") { return "std.text.${name["str.".len()..name.len()]}" }
+    if name.starts_with("std.") { name } else { "std.$name" }
+}
+
+/// The names with `part` in them, in small letters, without what Blood's own runtime is made of.
+pub fn StdNames.find(names: StdNames, part: str) -> Vec<str> {
+    let found: Vec<str> = []
+    for entry in names.entries {
+        if entry.name.starts_with("std.rt.") || entry.name.starts_with("std.os.") || entry.name.starts_with("std.simd.") { continue }
+        if entry.name.lower().contains(part) && !found.contains(entry.name) { found.push(entry.name.clone()) }
+    }
+    found
+}
+
+/// Names that look like the one asked for.
+pub fn StdNames.guesses(names: StdNames, asked: str) -> Vec<str> {
+    let (owner, member) = split_owner(std_name(asked))
+    let near: Vec<str> = []
+    for entry in names.entries {
+        let (its_owner, its_member) = split_owner(entry.name)
+        if its_owner == owner { near.push(its_member) }
+    }
+    closest_names(member, near, 3, 1.1).map { found => "$owner.$found" }
+}
+
+test "docs know Blood's standard library, with and without `std`" {
+    let names = StdNames.parse("std/vec.blood:\n  pub fn std.Vec.retain<T>(mut v: std.Vec<T>)  // Keeps some.\n  pub fn std.Vec.pop<T>(mut v: std.Vec<T>)\nstd/text.blood:\n  pub fn std.text.trim(s: str) -> str  // Cuts.\nstd/json/doc.blood:\n  pub fn Doc.parse(text: str) -> Doc\n")
+    let one = names.describe("Vec.retain") ?? DocsAnswer { name: "missing" }
+    assert one.signature == "fn std.Vec.retain<T>(mut v: std.Vec<T>)"
+    assert one.about == "Keeps some."
+    let all = names.describe("std.Vec") ?? DocsAnswer { name: "missing" }
+    assert all.signature.contains("  fn pop<T>")
+    assert !(names.describe("str.trim") is .None)
+    assert !(names.describe("std.json.Doc.parse") is .None)
+    assert names.describe("Vec.retian") is .None
+    assert names.guesses("Vec.retian") == ["std.Vec.retain"]
+    assert names.find("tri") == ["std.text.trim"]
+}

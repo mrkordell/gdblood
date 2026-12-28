@@ -17,7 +17,7 @@ case "$1" in
     rm -rf "$game/godot/bin" "$game/godot/.godot"
     # One extension whose source changes, as an author would change it.
     for build in before after lacking; do
-      rm -f "$game"/live_reload/{click_counter,reload_*}.blood
+      rm -f "$game"/live_reload/{main,reload_*}.blood
       cp "$ROOT/examples/live_reload/${build/lacking/after}"/*.blood "$game/live_reload/"
       # A class that does not run in the editor cannot go in a reload, so only `lacking` is without these.
       if [ "$build" = after ]; then

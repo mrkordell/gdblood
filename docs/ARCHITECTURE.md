@@ -286,14 +286,15 @@ one trait.
   copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
   `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
 - **gdblood is trimmed, and the game is not copied.** The command writes gdblood's two packages into the game's
-  workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 82 of 954.
+  workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 81 of 954.
   Each is whole, so a method that Blood does not know does not exist. An enum has a file of its own: `RenderingDevice.DataFormat`
   is in the methods of textures, and would bring all of `RenderingDevice`. They are members like the author's own packages, so a build, `blood check`,
   `blood test` and an editor share the author's files and one `package.lock`, and errors and debug information name the file
   the author wrote. Blood reads every file again whenever a definition is added, so the classes left out save most of the
   time a build of a small game takes, and most of the memory. The choice goes by names alone: too much may be kept, but nothing the source
-  names is missing. `generated/class_names.tsv` says which file has a name. `text_files.blood` is only there once
-  the game names one of its functions, so its three classes cost nothing before.
+  names is missing. `generated/class_names.tsv` says which file has a name.
+  `text_files.blood` and its two classes are always there, since nearly every game saves something, and they cost a
+  check of a new game 0.05 seconds at most.
 - **The engine only grows while the author works.** A class stays when no code names it any more, until `generate --clean`.
   Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
   correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what
@@ -305,8 +306,10 @@ one trait.
   classes come before the list of absent ones, so Blood finds a class in one of the two at any moment.
 - **What that costs.** Blood by itself does not know a class that is named for the first time. The command always
   writes the packages before it calls Blood, so only a plain `blood check` or an editor can see that, until the next
-  `generate` or build. For a class, Blood's error then says `did you mean gdblood.run_gdblood_generate.Timer`, because the
-  package declares the names it lacks in a namespace of that name. Looking up the rest of Godot takes the full workspace, in the copy of gdblood.
+  `generate` or build. Blood's error then says `did you mean gdblood.run_gdblood_generate.Timer`, because the
+  package declares the classes it lacks in a namespace of that name. Otherwise Blood would suggest `std.time.Timer`. After
+  the command has written the packages, the same hint can only mean a misspelled class, so it shows `gdblood.Timer`.
+  `gdblood docs` reads all of Godot's classes, in the copy of gdblood, and never those in the workspace.
 - **Builds have a store of their own** in Blood's cache, `--slot gdblood`. In one store, Blood ends a command when
   another starts after a change: a build of `watch` and the author's `blood test` would stop each other with
   `source was superseded by a newer owner`. `gdblood test` uses the author's store, and starts over when that happens. The price is one more check, and disk. The compiled objects are shared.
@@ -339,6 +342,12 @@ would name no line of the author's. The stack has it. All of this is in debug bu
   answers where Blood code is and does nothing else.
 - The library is held open from the start. After a rebuild, another file with other lines is at its path.
 - Another Blood may unwind in another way. Then errors are as in a release build, and `author_lines_test.gd` fails.
+
+### Looking at a running game
+
+A debug build started with `GDBLOOD_INSPECT=1` answers `object.get("gdblood_fields")` with a dictionary of every field,
+exported or not. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
+`state_is_moving` tells Blood to save and drop nothing. That C code is left out of a release build, like the lines above.
 
 ### Reloading in the editor
 

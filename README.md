@@ -29,30 +29,31 @@ move code.
 
 ## What it looks like
 
-This is a whole class, a button that counts its clicks. It comes with every new project, as
-[`click_counter.blood`](starter/my_game/click_counter.blood):
+This is a whole class, a button that counts its clicks. Every new project starts with it, in
+[`main.blood`](starter/my_game/main.blood), and you put your own game in its place:
 
 ```blood
 namespace my_game
 
-/// A button that counts its clicks.
+/// The root of `godot/main.tscn`, where the game starts. This one counts clicks: put your own game here instead.
 @derive(gdblood.Class)
-pub struct ClickCounter.State {
+pub struct Main.State {
     pub node: gdblood.CenterContainer
     pub clicks: i64 = 0
     pub button: gdblood.Button = gdblood.Button.none()
 }
 
-pub fn ClickCounter._ready(me: ClickCounter) needs { gdblood.Godot } {
+pub fn Main._ready(me: Main) needs { gdblood.Godot } {
+    me.node().set_anchors_and_offsets_preset(.FULL_RECT)
     let button = gdblood.Button.new()
     button.set_text("Click me")
-    button.on_pressed(me, ClickCounter.CLICKED)
+    button.on_pressed(me, Main.CLICKED)
     me.set_button(button)
     me.node().add_child(button)
 }
 
 /// @handler
-pub fn ClickCounter.clicked(me: ClickCounter) needs { gdblood.Godot } {
+pub fn Main.clicked(me: Main) needs { gdblood.Godot } {
     me.set_clicks(me.clicks() + 1)
     me.button().set_text(my_game_rules.click_text(me.clicks()))
 }
@@ -76,7 +77,7 @@ test "one click is not `1 times`" {
 - `@derive(gdblood.Class)` makes the struct a Godot class. `node` says which class it extends.
 - `me` is the object, like `self` in GDScript. Each field gets methods, such as `me.clicks()` and `me.set_clicks(5)`.
 - Godot calls `_ready`, `_process` and its other methods by their names. `/// @handler` marks one that a signal can call, and gives you
-  the constant `ClickCounter.CLICKED` to connect it with.
+  the constant `Main.CLICKED` to connect it with.
 - `needs { gdblood.Godot }` says that a function uses the engine.
 
 ## Try it
@@ -98,7 +99,7 @@ gdblood/gdblood watch
 the last line runs the game's own copy.
 
 The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
-`my_game/click_counter.blood` and save: `watch` builds again and restarts the game. If your
+`my_game/main.blood` and save: `watch` builds again and restarts the game. If your
 change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
 
 To run the test, use `gdblood/gdblood test`.

@@ -13,12 +13,12 @@ priv const SIGTERM: i32 = 15
 priv const LIVE_TIMEOUT_MS: u64 = 3000
 priv const LIVE_POLL_MS: i64 = 20
 
-priv fn godot_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
-    let godot = program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+priv fn game_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let godot = find_godot()?
     let project = std.path.join(built.root, built.game.project_folder)
     let arguments: Vec<str> = ["--path", project]
     for argument in godot_arguments { arguments.push(argument.clone()) }
-    command_in(built.root, godot, arguments)
+    godot_command(built.root, godot, arguments)
 }
 
 /// Where a game that `watch` started says what became of a changed file.
@@ -115,7 +115,7 @@ priv struct GameState {
 
 /// Runs the game until it ends and returns its exit status.
 pub fn run_game(built: BuiltGame, godot_arguments: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let command = godot_command(built, godot_arguments)?
+    let command = game_command(built, godot_arguments)?
     command.stdout = .Inherit
     command.stderr = .Inherit
     let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
@@ -193,7 +193,7 @@ priv fn rebuild(
         if is_running && game.needs_restart is .Some(reason) { std.sys.Stdio.eprintln("gdblood: the game starts again: $reason") }
         if runs_game && (built.is_new || !is_running || game.needs_restart is .Some(_)) {
             game = GameState { resources: WatchedResources.read(project) }
-            let command = godot_command(built, godot_arguments)?
+            let command = game_command(built, godot_arguments)?
             if !opens_editor(godot_arguments) { listen_for_changes(mut command, built) }
             .Some(command)
         } else { .None }
