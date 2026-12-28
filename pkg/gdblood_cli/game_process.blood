@@ -52,9 +52,10 @@ pub fn opens_editor(godot_arguments: Vec<str>) -> bool {
 priv fn library_path(built: BuiltGame) -> str { std.path.join(built.root, built.builds[0].paths[0]) }
 
 /// Lets the game take changed resource files while it runs; `live_answers.c` reads this.
-priv fn listen_for_changes(mut command: std.sys.Command, built: BuiltGame) needs { std.sys.Env } {
+priv fn listen_for_changes(mut command: std.sys.Command, built: BuiltGame) {
     let environment: Vec<str> = ["GDBLOOD_LIVE=${live_answer_path(built.root, built.game.package)}", "GDBLOOD_LIVE_LIBRARY=${library_path(built)}"]
-    for (name, value) in std.sys.Env.vars() { if !name.starts_with("GDBLOOD_LIVE") { environment.push("$name=$value") } }
+    // The command names the cache of this Godot, which has to stay.
+    for variable in command.env ?? [] { if !variable.starts_with("GDBLOOD_LIVE") { environment.push(variable.clone()) } }
     command.env = .Some(environment)
 }
 
