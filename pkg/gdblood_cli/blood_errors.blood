@@ -112,6 +112,9 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
             let is_godots = r.message.contains("`gdblood.") || (r.message == "" && k.type_at(r.path, r.line, r.column)?.starts_with("gdblood."))
             if is_godots { "Godot's vectors and colors have no operators here: write `a.add(b)` for a + b and `a.scale(2.0)` for a * 2.0" } else { "" }
         }
+        "undeclared_dep" if r.message.contains("package `gdblood`,") =>
+            "this package does without Godot, so its code can be tested in a moment. Move what calls Godot to the package of the game, and hand this one plain values. Only if it is not meant to be that way, list gdblood"
+        "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
         "invalid_place" | "cannot_mutate_immutable_borrow" | "field" => k.advise_assignment(r, source)?
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
             "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
@@ -275,6 +278,16 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
         return "write `$owner.set_$field($new)`. Every property of Godot is `get_x()` and `set_x(value)` here"
     }
     ""
+}
+
+/// In a function with type parameters, Blood takes what a call returned for a view into something else, unless the type
+/// says that it is none. Its words are about a parameter, and there may not even be one.
+priv fn AuthorSource.advise_storable(source: AuthorSource, r: Rejection) -> str {
+    let f = source.function_at(r.path, r.line) ?? return ""
+    let unbound: Vec<str> = []
+    for bound in f.bounds { if !bound.type_text.contains("Storable") { unbound.push("`${bound.name}: ${bound.type_text} + std.Storable`") } }
+    if unbound.is_empty() { return "" }
+    "no parameter is the problem here. A `${f.bounds[0].name}` that a call returned could be a view into something else, which cannot be handed on. Say in the `<..>` of `${f.name}` that it is a value of its own: ${std.text.join(unbound, " or ")}"
 }
 
 /// The errors in what `blood check` or `blood build` wrote, each with all of its lines.

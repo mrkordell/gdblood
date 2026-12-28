@@ -65,6 +65,8 @@ MISTAKES = {
         '    let label = me.node().get_node("Label")\n    label.set_name("a")\n' + FIND_LABEL)],
         "types", WALKER, "label.set_name", "`let .Some(found) = "),
     "whole number for a float": ([(WALKER, MOVE, "me.node().set_rotation(1)")], "types", WALKER, "set_rotation", "`1.0`"),
+    "result of a call in a generic function": ([(COUNTER, "/// @handler\n", "pub fn show_picked<T: gdblood.GodotType>(pick: || -> T) -> gdblood.Variant { gdblood.GodotType.to_variant(pick()) }\n\n/// @handler\n")],
+        "types", COUNTER, "gdblood.GodotType.to_variant(pick())", "`T: gdblood.GodotType + std.Storable`"),
     "queue_free by Godot's other name": ([(WALKER, KEEP_LABEL, "is .Some(label) { label.free() }")],
         "types", WALKER, "label.free", "`queue_free()`"),
     "reference not given back": ([(COUNTER, COUNT, COUNT + "    let style = gdblood.StyleBoxFlat.new()\n")],
