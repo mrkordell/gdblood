@@ -1,0 +1,38 @@
+namespace gdblood_cli
+
+// An older gdblood left files without the marks of `own_files.blood`. What they say shows that they are gdblood's, so an
+// author can delete them, and hears of all of them at once.
+
+/// Fails if there are such files in the workspace, with one command that deletes them.
+pub fn GameWorkspace.stop_at_older_files(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
+    let found: Vec<str> = []
+    let engine = std.path.join(workspace.root, ENGINE_FOLDER)
+    if !is_link(engine) && exists("$engine/gdblood_sys/package.blood") && !exists(std.path.join(engine, OWN_LIST)) { found.push(engine.clone()) }
+    for game in workspace.games {
+        let project = std.path.join(workspace.root, game.project_folder)
+        let plugin = std.path.join(project, PLUGIN_FOLDER)
+        if !is_link(plugin) {
+            add_older("$plugin/plugin.cfg", "[plugin]\n", "description=\"Builds the Blood library of the game in every export", mut found)
+            add_older("$plugin/export_plugin.gd", "@tool\nextends EditorPlugin\n", "## Builds the game's library before each export", mut found)
+        }
+        let file = std.path.join(project, game.extension["res://".len()..game.extension.len()].clone())
+        for library in game.libraries { add_older("${path_of(library, project, file)}.xml", "<class name=\"", "\"><brief_description>", mut found) }
+    }
+    if found.is_empty() { return }
+    let names: Vec<str> = []
+    for path in found { names.push("'${path.replace("'", "'\\''")}'") }
+    fail Stopped { reason: "an older gdblood made these files, without the mark by which this one knows its own. Delete them, and it makes them again:\n\n    rm -r ${std.text.join(names, " ")}\n" }
+}
+
+/// gdblood began every such file with `start` and wrote `sign` in it. Other class pages have line breaks where its own
+/// have `sign`.
+priv fn add_older(path: str, start: str, sign: str, mut found: Vec<str>) needs { std.sys.Fs } {
+    if found.contains(path) || !exists(path) { return }
+    let text = read_file(path) catch { Stopped { .. } => return }
+    if text.starts_with(start) && text.contains(sign) { found.push(path.clone()) }
+}
+
+priv fn is_link(path: str) -> bool needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return false
+    found.kind is .Symlink
+}

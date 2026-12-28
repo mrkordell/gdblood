@@ -61,7 +61,8 @@ that looks finished.
   the one they were made from, the game is exported. Line endings count, so do not let git change them. In a fresh clone
   also run this in the Godot project, or Godot [crashes](RULES.md#when-godots-import-crashes) after the export:
   `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
-- **A library without that file** stops the export, because it may be old. Delete it and build again.
+- **A library without that file** stops the export, because it may be old. If it is a build of this game,
+  move it to another place and build again.
 - **A library for players' machines**, built with `--exports` and `BLOOD_CC` as [below](#glibc), is exported as long as
   the source has not changed. After that the export fails until you build it that way again, or start Godot with the same
   variables. To go back to a plain one, delete it and its `.made-from`.

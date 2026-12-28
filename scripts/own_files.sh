@@ -12,13 +12,17 @@ is_own_library() {
     if [[ -n "$hash" && -f "$notes" ]] && grep -qxE "(library|next) $hash" "$notes"; then return 0; fi
     if [[ ! -e "$library" ]] && { [[ ! -e "$notes" ]] || is_marked "$notes"; }; then return 0; fi
   fi
-  echo "Nothing shows that gdblood made what is there as $library or $(basename "$notes"), so it does not replace it. Move both away, or delete them to have the library built."
+  if is_marked "$notes"; then
+    echo "$library is not the library that gdblood put there, so it stays as it is. If it was a build of this game, move it to another place and build again."
+  else
+    echo "$library or $(basename "$notes") is not a file of gdblood's, so it stays as it is. Name another file for the library of this game, after \`--to\` or in the \`.gdextension\` file."
+  fi
   return 1
 }
 
 hash_of_file() { sha256sum <"$1" | cut -d ' ' -f 1; }
 
-is_marked() { [[ -f "$1" && "$(head -n 1 "$1")" == *"$OWN_MARK"* ]]; }
+is_marked() { [[ -f "$1" && "$(head -n 1 "$1")" == *"$OWN_MARK"* ]]; } 2>/dev/null
 
 # Marks a new folder that gdblood may delete later: list_own_files FOLDER NAME...
 list_own_files() {
@@ -36,7 +40,7 @@ list_own_files() {
 remove_own_folder() {
   local folder="$1" list="$1/$OWN_LIST" name
   if [[ -L "$folder" || -L "$list" ]] || ! is_marked "$list" || ! grep -qxF -- "folder $(realpath "$folder")" "$list"; then
-    echo "Nothing shows that gdblood made $folder, so it stays. Delete it if you do not need it." >&2
+    echo "Nothing shows that gdblood made $folder, so it stays." >&2
     return 1
   fi
   while IFS= read -r name; do

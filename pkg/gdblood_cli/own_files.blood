@@ -28,7 +28,7 @@ pub fn stop_unless_marked(path: str) needs { std.sys.Fs } fails { Stopped } {
     if !exists(path) { return }
     let text = read_file(path) catch { Stopped { .. } => "not a text" }
     if text == "" || text.split("\n")[0].contains(OWN_MARK) { return }
-    fail Stopped { reason: "nothing shows that gdblood wrote $path, and it has to write a file of that name. Move yours away, or delete it if an older gdblood wrote it" }
+    fail Stopped { reason: "nothing shows that gdblood wrote $path, and it has to write a file of that name. Move that one to another place" }
 }
 
 /// What gdblood wrote in the folder, by its list. Fails if there are files but no list.
@@ -37,7 +37,7 @@ pub fn read_own_list(folder: str) -> Set<str> needs { std.sys.Fs } fails { Stopp
     let list = std.path.join(folder, OWN_LIST)
     if !exists(list) {
         if list_folder(folder)?.is_empty() { return files }
-        fail Stopped { reason: "nothing shows that gdblood made $folder. Delete it, and gdblood makes it again" }
+        fail Stopped { reason: "nothing shows that gdblood made what is in $folder, a folder of its own. Move that to another place" }
     }
     stop_unless_marked(list)?
     for line in read_file(list)?.lines() { if line.starts_with("file ") { files.insert(line["file ".len()..line.len()].clone()) } }

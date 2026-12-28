@@ -1,6 +1,6 @@
 namespace gdblood_cli
 
-priv const PLUGIN_FOLDER: str = "addons/gdblood"
+pub const PLUGIN_FOLDER: str = "addons/gdblood"
 
 /// Gives a game that is exported the present version of the plugin that builds its library in Godot's exports, and says
 /// how to turn it on. `gdblood new` made it part of newer games. Returns whether it is on.
@@ -8,13 +8,13 @@ priv const PLUGIN_FOLDER: str = "addons/gdblood"
 /// `project.godot` is the author's: an open editor would write its own version over a change to it.
 pub fn update_export_plugin(gdblood: str, start: str, name: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(start)?
-    let game = GameWorkspace.open(root)?.choose_game(name, start)?
+    let workspace = GameWorkspace.open(root)?
+    let game = workspace.choose_game(name, start)?
+    workspace.stop_at_older_files()?
     let project = std.path.join(root, game.project_folder)
     let folder = std.path.join(project, PLUGIN_FOLDER)
     if !exists(folder) && !exists(std.path.join(project, "export_presets.cfg")) { return false }
-    let found: Option<std.sys.Stat> = (try std.sys.Fs.stat(folder)).ok()
-    let is_link = if found is .Some(stat) { stat.kind is .Symlink } else { false }
-    if is_link { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
+    if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
     let source = std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER")
     try {
         std.sys.Fs.make_dir_all(folder)?

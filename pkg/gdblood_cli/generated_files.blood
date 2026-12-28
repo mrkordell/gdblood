@@ -16,6 +16,7 @@ pub fn generate_files(
     mut said: Vec<str>,
     is_clean: bool = false,
 ) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    workspace.stop_at_older_files()?
     let folder = own_folder(workspace.root, ".gdblood")?
     try {
         std.sys.Fs.with_lock(std.path.join(folder, "generate.lock"), .Exclusive) {
@@ -109,8 +110,7 @@ priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { s
         if plan.has_errors_in(package.name) { continue }
         let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
         let current: Set<str> = Set.new()
-        let is_link = match try std.sys.Fs.stat(folder) { .Ok(found) => found.kind is .Symlink, .Err(_) => false }
-        if is_link { fail Stopped { reason: "$folder is a link, and gdblood replaces what is in that folder. Remove the link" } }
+        if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood replaces what is in that folder. Remove the link" } }
         for file in plan.files {
             if file.package != package.name { continue }
             let path = std.path.join(folder, file.file_name)

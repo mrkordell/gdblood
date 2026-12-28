@@ -208,7 +208,8 @@ if [[ -n "${GODOT:-}" ]]; then
       # Of what Godot converted only its own files go, and nothing behind a link.
       mkdir godot/.godot/exported/77
       touch godot/.godot/exported/77/file
-      rm .gdblood/converted-*
+      # As a full disk leaves it.
+      truncate -s 0 .gdblood/converted-*
       export_pack
       if grep -q ERROR "$new_game/log"; then exit 1; fi
       [[ -e godot/.godot/exported/77/file ]]

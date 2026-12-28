@@ -344,13 +344,15 @@ expect_refusal "nothing shows that gdblood wrote"
 rm "$list"
 before="$(sha256sum "$source")"
 if gdblood/gdblood build --to space_race/main.blood 2>"$work/log"; then fail "\`--to\` took a source file"; fi
-grep -q "Nothing shows that gdblood made" "$work/log" && [[ "$(sha256sum "$source")" == "$before" ]] || fail "\`--to\` wrote over a source file"
+if grep -qi "delete" "$work/log"; then fail "advises to delete a file of the author's"; fi
+grep -q "is not a file of gdblood's.*Name another file" "$work/log" && [[ "$(sha256sum "$source")" == "$before" ]] || fail "\`--to\` wrote over a source file"
 mv "$debug_library" "$work/ours.so"
 mv "$debug_library.made-from" "$work/ours.made-from"
 mv "$debug_library.xml" "$work/ours.xml"
 for ending in "" .made-from .xml; do
   cp "$mine/mine.blood" "$debug_library$ending"
-  expect_refusal "othing shows that gdblood"
+  if [[ "$ending" == .xml ]]; then expect_refusal "nothing shows that gdblood wrote"; else expect_refusal "is not a file of gdblood's"; fi
+  if grep -qi "delete" "$work/log"; then fail "advises to delete a file of the author's"; fi
   [[ "$(<"$debug_library$ending")" == mine ]] || fail "wrote over the author's $debug_library$ending"
   rm -f "$debug_library"{,.made-from,.xml}
 done
@@ -387,6 +389,21 @@ rm -r godot/addons/gdblood
 [[ ! -e "$work/plugin" ]] || mv "$work/plugin" godot/addons/gdblood
 is_untouched "wrote the plugin through a link"
 gdblood/gdblood build
+
+echo "A game from an older gdblood is stopped once, with one command to copy"
+rm .gdblood/engine/.made-by-gdblood
+sed -i 1d godot/addons/gdblood/{plugin.cfg,export_plugin.gd} "$debug_library.xml"
+# A page that somebody else wrote is not in the command.
+cp "$debug_library.xml" "$work/page.xml"
+printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_description>\n' >"$debug_library.xml"
+expect_refusal "an older gdblood made these files"
+if grep -q "\.xml'" "$work/log"; then fail "advises to delete a page that somebody else wrote"; fi
+cp "$work/page.xml" "$debug_library.xml"
+expect_refusal "an older gdblood made these files"
+command="$(grep '^    rm -r ' "$work/log")"
+[[ "$(grep -o "'[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
+eval "$command"
+gdblood/gdblood build 2>"$work/log" || fail "stopped again after the command"
 
 echo "A game that was copied or renamed goes on without a question"
 cp -r . "$work/copied"

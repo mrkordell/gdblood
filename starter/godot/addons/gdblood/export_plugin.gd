@@ -253,6 +253,9 @@ class LibraryBuilder:
 				return "".join(output).strip_edges()
 			DirAccess.make_dir_recursive_absolute(in_project.get_base_dir())
 			_copy_library(own, in_project)
+			if FileAccess.get_sha256(in_project) != FileAccess.get_sha256(own):
+				_remove_library(in_project)
+				return "%s could not be written whole. Is the disk full?" % in_project
 		_libraries[extension] = own
 		return ""
 
@@ -283,8 +286,9 @@ class LibraryBuilder:
 			DirAccess.make_dir_recursive_absolute(_folder)
 		elif not _is_marked(list):
 			return false
-		var text := FileAccess.get_file_as_string(list) if FileAccess.file_exists(list) \
-				else MARK + " It deletes the files with these names, and the folder if nothing else is in it.\n"
+		var text := FileAccess.get_file_as_string(list) if FileAccess.file_exists(list) else ""
+		if text.is_empty():
+			text = MARK + " It deletes the files with these names, and the folder if nothing else is in it.\n"
 		var file := FileAccess.open(list, FileAccess.WRITE)
 		return file != null and file.store_string("%sfile %s\nfile %s.made-from\n" % [text, library, library])
 
@@ -304,8 +308,12 @@ class LibraryBuilder:
 		if _is_empty(folder):
 			DirAccess.remove_absolute(folder)
 
+	# A full disk leaves an empty file, which nobody can lose.
 	func _is_marked(file: String) -> bool:
-		return FileAccess.file_exists(file) and FileAccess.get_file_as_string(file).begins_with(MARK)
+		if not FileAccess.file_exists(file):
+			return false
+		var text := FileAccess.get_file_as_string(file)
+		return text.begins_with(MARK) or (text.is_empty() and FileAccess.get_open_error() == OK)
 
 	func _is_empty(folder: String) -> bool:
 		var around := DirAccess.open(folder)

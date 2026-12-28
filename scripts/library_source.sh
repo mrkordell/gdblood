@@ -61,7 +61,7 @@ check() {
     return "$OUTDATED"
   fi
   if [[ ! -f "$notes" || "$(field "$notes" library)" != "$(hash_of_file "$library")" ]]; then
-    echo "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $(basename "$notes") that was beside it too. Or delete the library to have it built."
+    echo "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $(basename "$notes") that was beside it too. If it is an old build of this game, move it to another place and build again."
     return "$NOT_OURS"
   fi
   blood="$(field "$notes" blood)"
