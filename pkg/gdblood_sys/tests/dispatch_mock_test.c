@@ -8,8 +8,10 @@
 #include "gdextension_interface.h"
 
 #include <assert.h>
+#include <stdatomic.h>
 #include <math.h>
 #include <pthread.h>
+#include <sched.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,7 +41,8 @@ static int g_nested_call_ok = 0;
 // Objects are their address, which is also their instance id: a node, and resources that count
 // the references Variants hold.
 #define MOCK_NODE 0x1000
-#define MOCK_RESOURCE 0x4000
+// With the bit that Godot sets in the id of every RefCounted object.
+#define MOCK_RESOURCE 0x8000000000004000u
 #define MOCK_RESOURCE_COUNT 64
 static _Atomic int g_resource_references[MOCK_RESOURCE_COUNT];
 static int g_node_freed = 0;
@@ -449,6 +452,7 @@ static void mock_variant_construct(
 // What an extension keeps in the metadata of the `Engine` singleton.
 static GDExtensionBool g_has_engine_meta = 0;
 static gdblood_variant_t g_engine_meta;
+static void mock_answered_job(int64_t result);
 static void mock_variant_call(
     GDExtensionVariantPtr p_self, GDExtensionConstStringNamePtr p_method,
     const GDExtensionConstVariantPtr *args, GDExtensionInt argc,
@@ -458,7 +462,13 @@ static void mock_variant_call(
     mock_variant_t *self = NULL;
     memcpy(&self, p_self, sizeof(self));
     r_error->error = GDEXTENSION_CALL_OK;
-    if (strcmp(method, "set_meta") == 0) {
+    if (strcmp(method, "call") == 0) {
+        const mock_variant_t *result = NULL;
+        memcpy(&result, args[0], sizeof(result));
+        assert(argc == 1);
+        mock_answered_job(result->data.i64);
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
         g_has_engine_meta = 1;
         mock_variant_new_copy(&g_engine_meta, args[1]);
@@ -834,7 +844,21 @@ static GDExtensionPtrOperatorEvaluator mock_get_operator(
 
 #define MOCK_FN(fn) ((GDExtensionInterfaceFunctionPtr)(uintptr_t)(fn))
 
+static void mock_variant_evaluate(
+    GDExtensionVariantOperator op, GDExtensionConstVariantPtr a, GDExtensionConstVariantPtr b,
+    GDExtensionUninitializedVariantPtr r_return, GDExtensionBool *r_valid) {
+    (void)op; (void)a; (void)b; (void)r_return; (void)r_valid;
+    assert(!"no test compares Variants");
+}
+static GDExtensionMainLoopFrameCallback g_after_frame = NULL;
+static void mock_register_main_loop(GDExtensionClassLibraryPtr library, const GDExtensionMainLoopCallbacks *callbacks) {
+    (void)library;
+    g_after_frame = callbacks->frame_func;
+}
+
 static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name) {
+    if (strcmp(p_name, "variant_evaluate") == 0) return MOCK_FN(mock_variant_evaluate);
+    if (strcmp(p_name, "register_main_loop_callbacks") == 0) return MOCK_FN(mock_register_main_loop);
     if (strcmp(p_name, "get_godot_version2") == 0) return MOCK_FN(mock_get_godot_version2);
     if (strcmp(p_name, "print_warning") == 0) return MOCK_FN(mock_print_warning);
     if (strcmp(p_name, "print_error") == 0) return MOCK_FN(mock_print_error);
@@ -924,7 +948,6 @@ int32_t gdblood_open_build(
 }
 uint8_t gdblood_can_reload(void) { return 1; }
 
-int32_t blood_cdylib_last_trap(void) { return g_trapped; }
 const char *blood_last_trap_msg(void) { return g_trap_message; }
 
 // The members of the mocked class, by their number.
@@ -964,10 +987,83 @@ static void (*g_in_call)(void);
 #endif
 void (*g_test_race)(int step);
 
+// Jobs: the input is a number, and the result its double. `JOB_WAITS` steps until it is cancelled.
+#define JOB_DOUBLES 1
+#define JOB_WAITS 2
+#define JOB_TRAPS 3
+static _Thread_local int g_job_trapped = 0;
+static pthread_t g_main;
+static int g_results_dropped = 0;
+static int g_inputs_dropped = 0;
+static int g_no_thread = 0;
+static _Atomic int g_jobs_running = 0;
+static _Atomic int g_most_running = 0;
+static _Atomic int g_jobs_run = 0;
+static int g_threads = 0;
+static int g_most_threads = 0;
+static int64_t g_milliseconds = 0;
+// Only the class has values under 600, and only a job those under 700.
+static uint64_t g_dropped_box = 0;
+static int g_frozen_dropped = 0;
+static int64_t mock_drop_frozen(uint64_t box, uint64_t end) {
+    if (box < 500 || box >= end) {
+        return 0;
+    }
+    g_dropped_box = box;
+    g_frozen_dropped++;
+    return 1;
+}
+uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box) {
+    if (request == GDBLOOD_JOB_DROP_FROZEN) {
+        assert(function == 0 && job == 0);
+        return (uint64_t)mock_drop_frozen(box, 700);
+    }
+    if (request != GDBLOOD_JOB_RUN) {
+        *(request == GDBLOOD_JOB_DROP_INPUT ? &g_inputs_dropped : &g_results_dropped) += 1;
+        return 0;
+    }
+    g_job_trapped = function == JOB_TRAPS;
+    g_jobs_run++;
+    const int running = ++g_jobs_running;
+    for (int most = g_most_running; most < running && !atomic_compare_exchange_weak(&g_most_running, &most, running);) {}
+    gdblood_sys_job_total(job, 1u << 20);
+    while (function == JOB_WAITS && gdblood_sys_job_step(job)) {
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
+    }
+    g_jobs_running--;
+    return box * 2;
+}
+// Of the calling thread, like Blood's own. The jobs come first: they never see the main thread's.
+int32_t blood_cdylib_last_trap(void) { return g_job_trapped || (pthread_equal(pthread_self(), g_main) && g_trapped); }
+
+static void *run_jobs(void *thread) {
+    gdblood_sys_job_work((uint64_t)(uintptr_t)thread);
+    return NULL;
+}
+
 int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell) {
     assert(event == GDBLOOD_EVENT_DESCRIBE || event == GDBLOOD_EVENT_EXPLAIN || object == gdblood_sys_frame_object());
     g_trapped = 0;
     switch (event) {
+        case GDBLOOD_EVENT_START_JOB_THREAD: {
+            assert(class_id == GDBLOOD_JOBS_CLASS_ID);
+            pthread_t *thread = (pthread_t *)malloc(sizeof(*thread));
+            if (g_no_thread) {
+                free(thread);
+                return 0;
+            }
+            g_most_threads = ++g_threads > g_most_threads ? g_threads : g_most_threads;
+            assert(pthread_create(thread, NULL, run_jobs, (void *)(uintptr_t)member) == 0);
+            return (int64_t)(uintptr_t)thread;
+        }
+        case GDBLOOD_EVENT_JOIN_JOB_THREAD:
+            g_threads--;
+            assert(pthread_join(*(pthread_t *)(uintptr_t)member, NULL) == 0);
+            free((void *)(uintptr_t)member);
+            return 0;
+        case GDBLOOD_EVENT_REST_FOR_JOBS:
+            assert(nanosleep(&(struct timespec){0, 1000000}, NULL) == 0);
+            return ++g_milliseconds;
         case GDBLOOD_EVENT_LOAD:
             // Some runs only ask for the names.
             if (!gdblood_sys_register_blood_class(1, (const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4, 1)) {
@@ -985,6 +1081,9 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(gdblood_sys_method_spec_commit() == 0);
             gdblood_sys_listen_notifications(1, 3);
             return 0;
+        case GDBLOOD_EVENT_DROP_FROZEN:
+            assert(instance == 0);
+            return class_id == 1 ? mock_drop_frozen((uint64_t)member, 600) : 0;
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() == g_next_object);
             assert(instance == 0 || instance == 77);
@@ -1396,6 +1495,84 @@ static void test_kept_resources(void *class_tag) {
     references[0] = references[2] = 0;
 }
 
+static uint64_t g_new_frozen = 0;
+static void make_frozen(void) {
+    gdblood_sys_frozen_new(g_new_frozen);
+    // Such as a modal dialog that a callback opens.
+    g_after_frame();
+    assert(g_frozen_dropped == 0);
+}
+
+static pthread_barrier_t g_reads_frozen;
+static void read_frozen(void) {
+    pthread_barrier_wait(&g_reads_frozen);
+    pthread_barrier_wait(&g_reads_frozen);
+}
+static void *call_from_thread(void *instance) {
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, instance, NULL, NULL);
+    return NULL;
+}
+
+// A frozen value goes when no state has it, and never while a callback runs that may still name it.
+static void test_frozen_values(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    void *other = g_last_instance;
+    const uint64_t other_cell = last_cell();
+    g_last_class_info.create_instance_func(class_tag, 0);
+    void *instance = g_last_instance;
+    const uint64_t cell = last_cell();
+    g_frozen_dropped = 0;
+    g_new_frozen = 500;
+    g_in_call = make_frozen;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, instance, NULL, NULL);
+    // Two objects have it. One of them has it twice.
+    assert(keep(cell, (const uint64_t[]){500, 500}, 2) == 1);
+    assert(keep(other_cell, (const uint64_t[]){500}, 1) == 1);
+    g_after_frame();
+    assert(keep(cell, (const uint64_t[]){500}, 1) == 1);
+    gdblood_sys_state_release_dropped();
+    assert(keep(other_cell, NULL, 0) == 1);
+    gdblood_sys_state_release_dropped();
+    g_after_frame();
+    assert(g_frozen_dropped == 0);
+
+    // Another thread may have read the field before it got a new value.
+    pthread_t thread;
+    assert(pthread_barrier_init(&g_reads_frozen, NULL, 2) == 0);
+    g_in_call = read_frozen;
+    assert(pthread_create(&thread, NULL, call_from_thread, instance) == 0);
+    pthread_barrier_wait(&g_reads_frozen);
+    assert(keep(cell, (const uint64_t[]){501}, 1) == 1);
+    gdblood_sys_state_release_dropped();
+    g_after_frame();
+    assert(g_frozen_dropped == 0);
+    pthread_barrier_wait(&g_reads_frozen);
+    assert(pthread_join(thread, NULL) == 0 && pthread_barrier_destroy(&g_reads_frozen) == 0);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_dropped_box == 500);
+
+    // The object goes with the last one.
+    g_last_class_info.free_instance_func(class_tag, other);
+    g_last_class_info.free_instance_func(class_tag, instance);
+    g_after_frame();
+    assert(g_frozen_dropped == 2 && g_dropped_box == 501);
+
+    // No field ever had these: a job knows the type of one, and nobody that of the other.
+    g_last_class_info.create_instance_func(class_tag, 0);
+    const int warnings = g_warnings;
+    g_in_call = make_frozen;
+    for (int i = 0; i < 2; ++i) {
+        g_frozen_dropped = 0;
+        g_new_frozen = i == 0 ? 600 : 700;
+        g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+        g_after_frame();
+        assert(g_frozen_dropped == 1 - i && g_warnings == warnings + i);
+    }
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_after_frame();
+    assert(g_live_variants == 0);
+}
+
 // A reload frees the struct and keeps the object, whose state the next build gets back.
 static void test_reload(GDExtensionInitialization *init) {
     const uint64_t resource = MOCK_RESOURCE;
@@ -1406,6 +1583,14 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(keep(last_cell(), &resource, 1) == 1 && g_resource_references[0] == 2);
     int64_t a = 40, b = 2, sum = 0;
     const void *typed[2] = {&a, &b};
+    const uint64_t object_id = mock_get_instance_id(object);
+    const uint8_t *cycle = (const uint8_t *)"cycle";
+    const uint8_t *close = (const uint8_t *)"close";
+    const int64_t run = gdblood_sys_steps_new_run() + 5;
+    assert(gdblood_sys_steps_run(object_id, cycle, 5) == 0);
+    gdblood_sys_steps_set_run(object_id, cycle, 5, 1);
+    gdblood_sys_steps_set_run(object_id, close, 5, -2);
+    gdblood_sys_steps_set_run(object_id, cycle, 5, run);
 
     g_reloading = 1;
     init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
@@ -1427,6 +1612,8 @@ static void test_reload(GDExtensionInitialization *init) {
     int warnings = g_warnings;
     EXPECT_RUNS(MEMBER_ADD, 1, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, instance, typed, &sum));
     assert(g_restored == 1234 && g_seen_handle == 77 && sum == 42);
+    assert(gdblood_sys_steps_run(object_id, cycle, 5) == run && gdblood_sys_steps_run(object_id, close, 5) == -2);
+    assert(gdblood_sys_steps_new_run() > run);
     assert(g_warnings == warnings + 1);
     assert(gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 77);
     EXPECT_RUNS(MEMBER_ADD, 0, g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_ADD, old_instance, typed, &sum));
@@ -1926,6 +2113,138 @@ static void test_calls_on_itself(void *class_tag) {
     g_free_events = free_events;
 }
 
+static int64_t g_answers = 0;
+static int64_t g_last_answer = -1;
+static int64_t g_answer_sum = 0;
+static uint64_t g_start_in_answer = 0;
+static uint64_t start_job(uint64_t function, uint64_t input) {
+    gdblood_sys_value_push_i64(0);  // In place of a Callable.
+    return gdblood_sys_job_start(function, input, MOCK_NODE, (const uint8_t *)"job", 3);
+}
+static void mock_answered_job(int64_t result) {
+    g_answers++;
+    g_last_answer = result;
+    g_answer_sum += result;
+    if (g_start_in_answer) {
+        uint64_t input = g_start_in_answer;
+        g_start_in_answer = 0;
+        start_job(JOB_DOUBLES, input);
+        // As a modal dialog would.
+        g_after_frame();
+    }
+}
+static void run_frames_until(int64_t answers) {
+    while (g_answers < answers) {
+        g_after_frame();
+        sched_yield();
+    }
+    assert(g_answers == answers);
+}
+
+static void test_jobs(void) {
+    const int variants = g_live_variants;
+    uint64_t run = start_job(JOB_DOUBLES, 21);
+    assert(run != 0 && gdblood_sys_job_is_running(run) && g_answers == 0);
+    run_frames_until(1);
+    // The mock's handler takes no box, so the result is dropped after it.
+    assert(g_last_answer == 42 && g_results_dropped == 1);
+    assert(!gdblood_sys_job_is_running(run) && gdblood_sys_job_progress(run) == 1.0);
+    assert(!gdblood_sys_job_is_running(0) && gdblood_sys_job_progress(0) == 0.0);
+
+    // Progress is read, and the job cancelled, while it runs.
+    run = start_job(JOB_WAITS, 21);
+    while (gdblood_sys_job_progress(run) == 0.0) {
+        g_after_frame();
+    }
+    gdblood_sys_job_cancel(run);
+    run_frames_until(2);
+    assert(g_last_answer == 1);
+
+    // A trap, and no thread to have.
+    int reports = g_error_reports;
+    start_job(JOB_TRAPS, 21);
+    run_frames_until(3);
+    assert(g_last_answer == 0 && g_error_reports == reports + 1);
+    assert(strcmp(g_last_error_function, "job") == 0);
+    // The thread of the last job could still take the next one.
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    g_no_thread = 1;
+    start_job(JOB_DOUBLES, 21);
+    run_frames_until(4);
+    g_no_thread = 0;
+    assert(g_last_answer == 0 && g_error_reports == reports + 2 && g_inputs_dropped == 1);
+
+    // Many, one of which starts another as it ends.
+    g_start_in_answer = 100;
+    for (uint64_t i = 1; i <= 8; ++i) {
+        start_job(JOB_DOUBLES, i);
+    }
+    run_frames_until(13);
+
+    // The object goes while its job runs: nobody hears of it.
+    const int dropped = g_results_dropped;
+    start_job(JOB_WAITS, 21);
+    // Otherwise it is cancelled before it has a result.
+    while (g_jobs_running == 0) {
+        sched_yield();
+    }
+    g_node_freed = 1;
+    while (g_results_dropped == dropped) {
+        g_after_frame();
+        sched_yield();
+    }
+    g_node_freed = 0;
+    assert(g_answers == 13 && g_live_variants == variants);
+
+    // A thousand in one frame: no more than 16 threads are there at once, and each job is answered once.
+    int64_t sum = 0;
+    g_answer_sum = 0;
+    for (uint64_t i = 1; i <= 1000; ++i) {
+        assert(start_job(JOB_DOUBLES, i) != 0);
+        sum += 2 * (int64_t)i;
+    }
+    run_frames_until(1013);
+    assert(g_answer_sum == sum && g_most_threads == 16);
+
+    // The threads are all busy, so the ones that wait hear at once that they are cancelled, and never run.
+    uint64_t waits[1000];
+    g_most_running = 0;
+    for (int i = 0; i < 16; ++i) {
+        waits[i] = start_job(JOB_WAITS, 21);
+    }
+    // A thread of the jobs before may have ended just now, which the next frame finds out.
+    while (g_jobs_running < 16) {
+        g_after_frame();
+        sched_yield();
+    }
+    const int ran = g_jobs_run, unused = g_inputs_dropped;
+    for (int i = 16; i < 1000; ++i) {
+        waits[i] = start_job(JOB_DOUBLES, 21);
+        assert(gdblood_sys_job_is_running(waits[i]) && gdblood_sys_job_progress(waits[i]) == 0.0);
+    }
+    for (int i = 16; i < 1000; ++i) {
+        gdblood_sys_job_cancel(waits[i]);
+    }
+    run_frames_until(1013 + 984);
+    assert(g_last_answer == 1 && g_jobs_run == ran && g_inputs_dropped == unused + 984 && g_most_running == 16);
+    for (int i = 1; i < 16; ++i) {
+        gdblood_sys_job_cancel(waits[i]);
+    }
+    run_frames_until(1013 + 984 + 15);
+    // That the system has no thread for another does not matter while one runs, which comes to it.
+    g_no_thread = 1;
+    start_job(JOB_DOUBLES, 4);
+    g_no_thread = 0;
+    gdblood_sys_job_cancel(waits[0]);
+    g_answer_sum = 0;
+    run_frames_until(1013 + 984 + 17);
+    assert(g_answer_sum == 1 + 8);
+    assert(g_live_variants == variants && g_jobs_running == 0);
+}
+
 static void test_blood_classes(void) {
     GDExtensionInitialization init;
     memset(&init, 0, sizeof(init));
@@ -2096,14 +2415,23 @@ static void test_blood_classes(void) {
     test_calls_while_a_trap_is_cleaned_up();
     test_kept_resources(class_tag);
     test_calls_on_itself(class_tag);
-    assert(g_free_events == 2 && gdblood_sys_live_instances() == 0);
+    test_frozen_values(class_tag);
+    assert(g_free_events == 5 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);
+    test_jobs();
 
+    // Unloading waits for the jobs, and lets the objects that are left hear of it.
+    const int64_t answers = g_answers;
+    const int unused = g_inputs_dropped;
+    start_job(JOB_WAITS, 21);
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(g_answers == answers + 1 && g_last_answer == 1);
+    assert(start_job(JOB_DOUBLES, 21) == 0 && g_inputs_dropped >= unused + 1);
 }
 
 int main(void) {
+    g_main = pthread_self();
     GDExtensionInitialization init;
     memset(&init, 0, sizeof(init));
 

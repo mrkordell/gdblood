@@ -201,6 +201,7 @@ func _run_rounds(rounds: int) -> void:
 	_expect_equal(FileAccess.get_file_as_string(SCENE), saved, "scene saved after two reloads")
 	await _check_bad_libraries()
 	_check_edits()
+	await _check_jobs()
 
 	for i in THREADS:
 		var thread := Thread.new()
@@ -237,6 +238,34 @@ func _run_rounds(rounds: int) -> void:
 	_is_finished = true
 
 
+# Jobs of the old build are stopped, and the object hears of each before the new build takes over. Some still wait for
+# their turn.
+func _check_jobs() -> void:
+	for build: String in ["after", "before"]:
+		_stage.call(&"take_heard")
+		_stage.call(&"start_job")
+		while _stage.call(&"job_progress") == 0.0:
+			await get_tree().process_frame
+		for i in 19:
+			_stage.call(&"start_job")
+		_reload(build)
+		var old := "before" if build == "after" else "after"
+		var cancelled: PackedStringArray = []
+		cancelled.resize(20)
+		cancelled.fill(old + " cancelled")
+		_expect_equal(_stage.call(&"take_heard"), cancelled, "jobs that a reload came into")
+		_expect_equal(_stage.call(&"job_progress"), 0.0, "the new build has no job")
+		# Steps that wait go on in the new build.
+		_stage.call(&"start_steps")
+		_reload(old)
+		await get_tree().process_frame
+		_reload(build)
+		_stage.emit_signal(&"renamed")
+		_expect_equal(_stage.call(&"take_heard"), PackedStringArray([build + " step 0", old + " step 1", build + " step 2"]),
+				"steps that two reloads came into")
+	_log.take()
+
+
 func _stop_all_threads() -> void:
 	_stop_threads = true
 	for thread in _threads:
@@ -263,6 +292,7 @@ func _check_state(changed: String, rest: String) -> void:
 		"scene Kept" if _build == "before" else "scene Kept Added",
 		"friend Fran",
 		"recipe 12",
+		"league Lee true",
 		"hook tick 1 true",
 	]), "state in build `%s`" % _build)
 	_expect_equal(_stage.get(&"speed"), 2.5, "exported value in build `%s`" % _build)

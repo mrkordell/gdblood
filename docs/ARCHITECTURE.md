@@ -68,9 +68,9 @@ Blood `cdylib` builds enforce two strict contracts at the C boundary:
 
 - **Symbol visibility:** A linker version script hides all non-`@export`
   symbols, and a library keeps only the `@export`s of the package it is built
-  from. So `gdblood_library_init` and `gdblood_dispatch` cannot live in gdblood:
-  the `gdblood` command writes both into each game, and the game's `ffi` block has
-  to allow them. The C layer finds the second through a weak symbol.
+  from. So `gdblood_library_init`, `gdblood_dispatch` and `gdblood_background`
+  cannot live in gdblood: the `gdblood` command writes them into each game, and the
+  game's `ffi` block has to allow them. The C layer finds the last two through weak symbols.
 - **Non-null / disjoint parameters:** Generated `@export` wrappers trap
   (`assertion_failed`) if non-optional pointer parameters receive `NULL` or
   alias a writable parameter. `gdblood_dispatch` takes only integers, so Godot's
@@ -172,6 +172,58 @@ count on from each other.
 
 A notification is an event of its own. C asks for it only when the class listed
 `m.notification`, since Godot sends many that no one needs.
+
+### Background jobs
+
+`gdblood_background(request, function, job, box)` runs the functions marked `@background`. Only an export can provide a
+service, and this one provides everything but `gdblood.Godot`. That is the whole reason why a job
+cannot reach the scene: Blood refuses the export if any of its jobs needs the engine.
+
+- **Who owns what.** The C layer keeps the jobs in the order they came. Up to 16 OS threads take them from there and
+  end when none waits, so 15 long jobs still let short ones through. `par_map` uses Blood's own
+  pool, which starts with the first use and lasts as long as the process. Both are Blood's. The list is in
+  C because Blood has no globals.
+- **No objects.** The `gdblood` command writes a struct with each job's input and result, and derives `JobValues` for
+  it. That deriver looks through the types and refuses an engine object at any depth. It runs only because the entry
+  names the struct.
+- **`move result`.** Godot lends every argument, so a handler cannot take one by `move`. A result is the exception: Godot
+  carries the number of its box, and `job_handler` takes the value out.
+- **Frozen values** are in boxes of their own. Jobs hold a `Shared` reference. Blood has no destructors, so an object's
+  fields are counted in C with its resources. A value that no field has is dropped between two frames, when no callback
+  runs on any thread. Only Blood code that knows the type can drop a box, so each class is asked, then the jobs.
+- **One place to cross.** The input goes in through `gdblood_sys_job_start`. The result comes out in
+  `gdblood_answer_job`, on the main thread, after a frame (`frame_func` of Godot's main loop callbacks). Both are boxes of
+  `std.hot`, so Godot never sees the value. Progress and cancelling are atomics beside them. A recorder has to
+  look nowhere else, and a job's number is a hash of its name, the same in every build.
+- **Every end is the same.** The job's thread writes the result or the error, then the state `HAS_ENDED`, both under
+  the lock that the main thread reads them with. If the object is gone, the result is dropped by the job's own
+  function, which knows its type.
+- **Unloading** cancels all jobs, waits up to five seconds, and lets the objects that are left hear of it. A job that
+  goes on is named in the log, and keeps its thread and its record. The library stays mapped, and nothing of Godot's is
+  in reach.
+
+On Windows this was not tried. Blood starts the threads there too, and the C part uses C11 atomics only. But the
+library has to stay loaded while such a job goes on, which only the Linux half of `library_builds.c` does. The other half says how.
+On the web, Blood cannot start a thread. A job would have to run inside the frame or in slices, which this design does
+not do; there its handler gets `.Failed`.
+
+### Waiting
+
+`std.tasks` has fibers, but in native code they run to their end at once. Switching stacks in the C layer was not tried:
+Blood ends a trap with a `longjmp`, which must not leave the stack it began on, and the web has no such
+switch. Running the function on another thread and letting the main one wait would put engine calls on a thread that
+Godot does not take for its main one. So a wait is a connection to a method by its name. That gives the right answer
+for free when the object is freed or the library reloaded.
+
+If Blood gets fibers in native code, `await` still needs an answer for a fiber whose object is freed while it waits: Blood has no
+destructors, and drops nothing that a stack still holds.
+
+### What `needs` on traits would give
+
+With `fn die(me: Self) needs { gdblood.Godot }` in a trait, the function parameter in `hit(me, power, Barrel.burst)`
+would go, and a class would say once how it dies. The field methods could keep resources alive themselves, so
+`Panel.keep_style(me, style)` would become `me.set_style(style)`, and a derive could list a class's methods without the
+export having to name each one.
 
 ### The `gdblood` command
 

@@ -157,6 +157,11 @@ func _initialize() -> void:
 	check("a property", "expected a Sprite2D, got a Node2D", place_of("declared: class") if is_debug else "", [],
 		mishaps.set.bind("picture", node))
 	node.free()
+	# The error comes on the main thread, after the job's own has gone on.
+	mishaps.begin_job()
+	while not mishaps.has_meta("job_failed"):
+		await process_frame
+	check("in a job", MESSAGES["index"], place_of("in a job"), ["go_wrong_in_job " + place_of("in a job")] if is_debug else [], func() -> void: pass)
 	mishaps.free()
 	OS.remove_logger(reports)
 	if failures == 0:

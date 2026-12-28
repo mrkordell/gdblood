@@ -123,9 +123,9 @@ written() { stat -c '%n %y %i' "$1"_race/gdblood_generated/* "$library" tank_pro
 exports() { nm -D --defined-only "$1" | awk '{ print $3 }' | grep -v '^blood_' | sort | tr '\n' ' '; }
 gdblood/gdblood build space_race
 gdblood/gdblood build tank_race
-[[ "$(exports "$library")" == "gdblood_dispatch gdblood_library_init space_score " ]] ||
+[[ "$(exports "$library")" == "gdblood_background gdblood_dispatch gdblood_library_init space_score " ]] ||
   fail "space_race exports $(exports "$library")"
-[[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_dispatch gdblood_library_init tank_score " ]] ||
+[[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_background gdblood_dispatch gdblood_library_init tank_score " ]] ||
   fail "tank_race exports $(exports tank_project/bin/libtank_race.so)"
 both="$(written space; written tank)"
 gdblood/gdblood build space_race
@@ -151,6 +151,10 @@ expect_refusal "space_race/click_counter.blood:$(($(wc -l < "$source"))): error:
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
 expect_refusal "space_race/click_counter.blood:8: error: every object has a \`me.on\` already"
+# An object may be freed at any moment, so no job can get at one, however deep it is hidden.
+printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
+expect_refusal "a job cannot have objects"
+expect_refusal "space_race/click_counter.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/me\.set_clicks(/me.set_click(/' "$source"
 expect_refusal "no method \`.set_click\`"

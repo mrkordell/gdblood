@@ -83,6 +83,8 @@ For any other function, a line above it says what Godot does with it:
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
 | `/// @static` | The same for a function without `me`: `ClickCounter.with_clicks(3)` in GDScript |
+| `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
+| `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`. `/// @property range 0,10,0.1` adds a slider |
 
 `/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
@@ -470,9 +472,10 @@ pub fn Roster.cut(mut s: Roster, number: i64) {
 `Roster.CUT_PLAYER` without `with`, or with a value of another type, does not compile. Free old rows with
 `queue_free`, not at once: one of them holds the button whose signal is still running.
 
-- **Two values:** `/// @handler with number, direction` and `Roster.MOVE.with2(number, "up")`.
+- **Up to four values:** `/// @handler with number, direction` and `Roster.MOVE.with2(number, "up")`, or `with3`
+  and `with4`.
 - **Which values:** numbers, text, engine objects, and a small struct of your own with
-  `@derive(gdblood.GodotType)`, for more than two. A Blood object is a `gdblood.Instance<Player>`, here and
+  `@derive(gdblood.GodotType)`, for more than four. A Blood object is a `gdblood.Instance<Player>`, here and
   in every method and signal.
 - **A resource** given as a value stays alive as long as the connection. A node does not, and the
   handler gets null once it has been freed.
@@ -483,6 +486,176 @@ pub fn Roster.cut(mut s: Roster, number: i64) {
 - **Flags** come last: `button.on_pressed(me, Roster.CUT_PLAYER.with(7), gdblood.OBJECT_CONNECT_DEFERRED)`.
   One-shot and deferred connections keep their value. Do not use
   `OBJECT_CONNECT_APPEND_SOURCE_OBJECT`: it adds an argument that the handler does not have.
+
+## Heavy work on other threads
+
+A function marked `@background` runs beside the game. It gets one value and returns one, of any Blood type:
+
+```blood
+/// @background
+pub fn play_season(season: Season) -> Table needs { std.tasks.Tasks, gdblood.Progress } {
+    gdblood.Progress.total(season.games.len())
+    let results = std.tasks.par_map(season.games, { game =>
+        if gdblood.Progress.step() { play(game) } else { Score.none() }
+    })
+    make_table(results)
+}
+```
+
+An object starts it, watches it, and gets the result in a handler:
+
+```blood
+/// @handler
+pub fn League.play_pressed(me: gdblood.Instance<League>) needs { gdblood.Godot } {
+    me.set_run(me.start_job(PLAY_SEASON, me.season_copy(), League.SEASON_DONE))
+}
+
+pub fn League._process(me: gdblood.Instance<League>, _delta: f64) needs { gdblood.Godot } {
+    me.bar().set_value(me.run().progress())
+}
+
+/// @handler
+pub fn League.cancel_pressed(me: gdblood.Instance<League>) needs { gdblood.Godot } { me.run().cancel() }
+
+/// @handler
+pub fn League.season_done(me: gdblood.Instance<League>, move result: gdblood.JobResult<Table>) needs { gdblood.Godot } {
+    if move result is .Done(table) { me.set_table(move table) }
+}
+```
+
+`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`.
+
+- **A job cannot touch the scene.** An engine call in it, or in anything it calls, does not compile. Give it
+  the values it needs: an input or a result with a node, a resource or an `Instance` anywhere in it does not compile
+  either. The handler runs on the main thread, between two frames.
+- **It can use the rest of the system.** Name what it needs: `std.tasks.Tasks` for `par_map`, `std.sys.Fs` for files, or
+  `gdblood.System` for everything.
+- **Stopping is up to the job.** `cancel` only asks. `Progress.step()` and `Progress.is_cancelled()` tell the job, and
+  then its result does not matter. The handler gets `.Cancelled`.
+- **`Progress.total` takes a `u64`**, which is what `len()` gives. For an `i64` write `count.to_u64()`.
+- **If something goes wrong in it**, the handler gets `.Failed`, and Godot's log says what. Endless recursion is the
+  exception: it ends the game, in a job as in a method.
+- **If the object is freed**, as when the scene changes, its jobs are asked to stop and no handler is called. If the
+  game quits, it waits for them, five seconds at most.
+- **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the
+  handler only looks at it.
+- **Sixteen jobs run at once**, and others wait for their turn in the order they were started. A cancelled job that
+  still waits never runs. For many small pieces of work start one job, and use `par_map` in it.
+- **In a test**, call the function itself:
+  `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
+
+### Large data that jobs only read
+
+`me.season_copy()` copies the season for every job. If nobody changes the data any more, freeze it. The object and any
+number of jobs then read the same one:
+
+```blood
+pub league: gdblood.Frozen<Teams> = gdblood.Frozen.none()      // the field
+
+/// The first parameter is lent to the job, and the second is its input.
+///
+/// @background
+pub fn tell_game(teams: Teams, move game: i64) -> str { .. }
+
+League.keep_league(me, gdblood.Frozen.new(move teams))
+let count = me.league().read() { teams => teams.list.len() }
+let run = me.start_job_sharing(TELL_GAME, me.league(), game, League.GAME_TOLD)
+```
+
+To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
+goes when the last of them has ended.
+
+### Threads in a method
+
+A method can also use several threads and wait for them, if it is quick:
+`needs { gdblood.Godot, std.tasks.Tasks }`. Then no closure in it can call the engine, not even one given to `read`.
+Move the parallel part to a function without `gdblood.Godot`.
+
+## Waiting
+
+Blood has no `await`. To do one thing later, give its handler to `after`:
+
+```blood
+me.after(1.5, Door.CLOSE)
+```
+
+For several waits in a row, mark a function `@steps`. It is called once for each step, and returns what to wait for:
+
+```blood
+/// @steps
+pub fn Door.cycle(me: gdblood.Instance<Door>, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    let player = me.player()
+    match step {
+        0 => { player.play("open"); gdblood.Wait.signal(player, "animation_finished") }
+        1 => gdblood.Wait.seconds(1.5)
+        2 => { player.play("close"); gdblood.Wait.signal(player, "animation_finished") }
+        _ => { me.node().queue_free(); gdblood.Wait.done() }
+    }
+}
+```
+
+`me.start_steps(Door.CYCLE)` runs it. In GDScript this would be one function with three `await`s.
+
+- **If the object is freed while it waits**, nothing more happens, as in GDScript.
+- **A local variable does not last** from one step to the next. Use a field.
+- **For a loop or a branch**, say which step is next: `gdblood.Wait.seconds(0.2).then(1)`.
+- **Starting again ends the run that waits.** `me.stop_steps(Door.CYCLE)` ends it too, and
+  `me.is_waiting(Door.CYCLE)` asks.
+- **A copy does not wait.** After `duplicate()`, or in a scene saved meanwhile, start the steps again.
+- **If the object with the signal is freed first**, the next step never comes.
+- **The signal's name is not checked by the compiler.** A wrong one logs an error and ends the run.
+
+To animate, a `Tween` with `tween_interval` and `tween_callback` is often shorter.
+
+## Callables
+
+A method can receive a `Callable`, a lambda too, and call, keep, connect or return it:
+
+```blood
+/// @method
+pub fn Roster.count(me: gdblood.Instance<Roster>, filter: gdblood.Callable) -> i64 needs { gdblood.Godot } {
+    let count: i64 = 0
+    for player in me.players_copy() {
+        if filter.call([.String(player.name.clone())]).until_return().to<bool>() ?? false { count += 1 }
+    }
+    count
+}
+```
+
+```gdscript
+roster.count(func(player: String): return player.begins_with("K"))
+```
+
+A lambda in a field stays alive as long as it is there. `Roster.CUT_PLAYER.with(7).callable(me)` makes a callable of a
+handler. Blood cannot make one of a closure.
+
+## Sharing behaviour between classes
+
+A method of a trait cannot have `needs`, so it cannot call the engine. Let the trait say where things are, and write
+one function that does the work. What differs between the classes goes to it as a function:
+
+```blood
+pub trait Breakable {
+    fn strength_left(me: Self) -> i64
+    fn change_strength(me: Self, by: i64)
+    fn body(me: Self) -> gdblood.Node2D
+}
+
+pub fn hit<T: Breakable>(target: T, power: i64, end: T -> ()) needs { gdblood.Godot } {
+    target.change_strength(-power)
+    target.body().set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
+    if target.strength_left() <= 0 { end(target) }
+}
+
+impl Breakable for gdblood.Instance<Barrel> { .. }
+
+/// @method
+pub fn Barrel.hit(me: gdblood.Instance<Barrel>, power: i64) needs { gdblood.Godot } { hit(me, power, Barrel.burst) }
+```
+
+`me.strength()` and `me.node()` need no engine, so the trait's methods can use them. Give those methods names that no
+field has. [`shared_behaviour.blood`](../examples/callback_checks/shared_behaviour.blood) has all of it. Often a child
+node with a class of its own, such as `Health`, is simpler.
 
 ## Arrays and dictionaries
 

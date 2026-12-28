@@ -128,3 +128,48 @@ pub fn Held.call<T>(held: Held<T>, method: str, args: Vec<Variant>) -> Held<Vari
     )
     hold_value(read_variant(std.ffi.Ptr.as_const(box)), box)
 }
+
+/// Runs the callable with `args`, then its bound values. Logs an error and gives `.Nil` if its object is gone, its method is
+/// not there or the arguments do not fit.
+///
+/// ```blood
+/// let answer = filter.call([.String(player.name.clone())]).until_return().to<bool>() ?? false
+/// ```
+pub fn Callable.call(callable: Callable, args: Vec<Variant> = []) -> Held<Variant> needs { Godot } {
+    call_on_callable(callable, "call", args)
+}
+
+/// Runs the callable at the end of the frame, on the main thread.
+pub fn Callable.call_deferred(callable: Callable, args: Vec<Variant> = []) needs { Godot } {
+    call_on_callable(callable, "call_deferred", args).release()
+}
+
+/// Whether its object is there and has the method.
+pub fn Callable.is_valid(callable: Callable) -> bool needs { Godot } {
+    let answer = call_on_callable(callable, "is_valid", [])
+    let is_valid = answer.value.to<bool>() ?? false
+    answer.release()
+    is_valid
+}
+
+/// The callable with more bound values. As in Godot, they come before those it already has.
+pub fn Callable.bind(callable: Callable, move values: Vec<Variant>) -> Callable {
+    let bound = values
+    for value in callable.bound { bound.push(value.clone()) }
+    Callable { object: callable.object, method: callable.method.clone(), bound: move bound, keeper: callable.keeper }
+}
+
+/// The callable without the last `count` arguments it is called with, for a signal that has more than it takes.
+pub fn Callable.unbind(callable: Callable, count: i64) -> Callable needs { Godot } {
+    let answer = call_on_callable(callable, "unbind", [.Int(count)]).until_return()
+    if answer is .Callable(without) { without.clone() } else { Callable.none() }
+}
+
+priv fn call_on_callable(callable: Callable, method: str, args: Vec<Variant>) -> Held<Variant> needs { Godot } {
+    push_value_callable(callable)
+    let self_box = gdblood_sys.GdExtensionDispatch.value_pop_box()
+    for arg in args { push_value_variant(arg) }
+    let box = gdblood_sys.GdExtensionDispatch.variant_box_call(self_box, std.bytes.of_str(method).view_of(), args.len().to_i64())
+    gdblood_sys.GdExtensionDispatch.variant_box_free(self_box)
+    hold_value(read_variant(std.ffi.Ptr.as_const(box)), box)
+}

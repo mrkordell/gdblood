@@ -64,6 +64,13 @@ class Killer extends Node:
 			target.free()
 
 
+class LambdaMaker extends Node:
+	var step := 1
+
+	func make() -> Callable:
+		return func(value: int) -> int: return value + step
+
+
 class Witness extends Node:
 	var freed_counts: Array[int] = []
 
@@ -120,6 +127,10 @@ func _ready() -> void:
 	_check_wrong_objects_inside()
 	_check_new_results()
 	_check_threads()
+	await _check_jobs()
+	await _check_callables()
+	await _check_waiting()
+	_check_shared_behaviour()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -136,6 +147,335 @@ func _check_repeated_calls() -> void:
 	var lookups := calls.count_name_lookups()
 	_expect(lookups == 0, "calls made again looked up %d names" % lookups)
 	calls.free()
+
+
+static func _triple(value: int) -> int:
+	return value * 3
+
+
+func _plus_one(value: int) -> int:
+	return value + 1
+
+
+# In a function of its own, whose temporary values are gone when it returns.
+func _keep_lambda(keeper: CallableKeeper) -> int:
+	var captured := RefCounted.new()
+	keeper.keep(func(value: int) -> int: return value if captured else -1)
+	return captured.get_instance_id()
+
+
+func _check_shared_behaviour() -> void:
+	var barrel := Barrel.new()
+	var gate := Gate.new()
+	barrel.hit(1)
+	_expect(barrel.modulate.g == 0.5 and not barrel.is_queued_for_deletion(), "a hit shows")
+	barrel.hit(1)
+	_expect(barrel.is_queued_for_deletion(), "a barrel bursts")
+	gate.hit(50)
+	_expect(gate.modulate.g == 0.5 and gate.name == "OpenGate", "a gate opens")
+	gate.free()
+
+
+func _wait_until(condition: Callable) -> bool:
+	var end := Time.get_ticks_msec() + 60000
+	while not condition.call() and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	return condition.call()
+
+
+func _frames(count: int) -> void:
+	for i in count:
+		await get_tree().process_frame
+
+
+func _check_waiting() -> void:
+	var waiter := Waiter.new()
+	add_child(waiter)
+	waiter.close_later(0.02)
+	var heard: PackedStringArray = waiter.take_heard()
+	_expect(heard.is_empty(), "nothing is called at once")
+	await _wait_until(func() -> bool:
+		heard.append_array(waiter.take_heard())
+		return heard.size() >= 3)
+	heard.sort()
+	_expect(heard == PackedStringArray(["closed", "closed left", "closed right"]), "all are called later: %s" % heard)
+
+	# All the kinds of wait, a loop and a jump.
+	waiter.start()
+	_expect(waiter.take_heard() == PackedStringArray(["0"]) and waiter.is_waiting(), "the first step runs at once")
+	heard.clear()
+	await _wait_until(func() -> bool:
+		heard.append_array(waiter.take_heard())
+		return heard.size() >= 1)
+	_expect(heard == PackedStringArray(["1"]), "a step waits for a signal")
+	waiter.knock()
+	waiter.knock()
+	_expect(waiter.take_heard() == PackedStringArray(["2"]), "a signal with arguments goes on once")
+	_expect(await _wait_until(func() -> bool: return not waiter.is_waiting()), "the steps end")
+	heard = waiter.take_heard()
+	_expect(heard == PackedStringArray(["3", "3", "3", "10"]), "a loop and a jump: %s" % heard)
+
+	# Starting again ends the earlier run, whatever that waits for.
+	waiter.start_at(1)
+	waiter.start_at(1)
+	waiter.start_at(0)
+	waiter.start_at(1)
+	waiter.take_heard()
+	await get_tree().create_timer(0.05).timeout
+	_expect(waiter.take_heard().is_empty(), "the timer of an earlier run does nothing")
+	waiter.knock()
+	_expect(waiter.take_heard() == PackedStringArray(["2"]), "one run is left")
+	waiter.stop_cycle()
+	await _frames(5)
+	_expect(waiter.take_heard().is_empty() and not waiter.is_waiting(), "a stopped run is over")
+
+	# A copy, and a scene saved meanwhile, have no wait of their own and can start.
+	waiter.start_at(1)
+	var scene := PackedScene.new()
+	_expect(scene.pack(waiter) == OK, "a waiting object is packed")
+	for copy: Waiter in [waiter.duplicate(), scene.instantiate()]:
+		add_child(copy)
+		_expect(not copy.is_waiting(), "a copy does not wait")
+		copy.start_at(1)
+		_expect(copy.is_waiting() and copy.take_heard() == PackedStringArray(["1"]), "a copy starts")
+		copy.knock()
+		_expect(copy.take_heard() == PackedStringArray(["2"]), "a copy goes on")
+		copy.free()
+	_expect(waiter.is_waiting() and waiter.take_heard() == PackedStringArray(["1"]), "the original still waits")
+	_expect(waiter.get_meta_list().is_empty(), "nothing of the steps is in the metadata")
+	waiter.stop_cycle()
+
+	# Steps that trap, stop their own run, start another one, or wait for nothing.
+	_expect_errors([], "steps")
+	waiter.start_wrong()
+	await _frames(4)
+	_expect(waiter.take_heard() == PackedStringArray(["wrong 0", "wrong 1"]) and not waiter.is_waiting(), "a trap is the last step")
+	_expect(_log.take().size() == 1, "a trap in a step is reported once")
+	waiter.start_early(0)
+	await _frames(4)
+	_expect(waiter.take_heard() == PackedStringArray(["early 0"]) and not waiter.is_waiting(), "a step stops its run")
+	waiter.start_early(20)
+	await _frames(4)
+	_expect(waiter.take_heard() == PackedStringArray(["early 20", "early 30", "early 31"]), "a step starts another run")
+	waiter.start_early(50)
+	_expect(not waiter.is_waiting(), "nothing waits for a signal that is not there")
+	_expect_errors(["cannot wait for `no_such_signal`"], "a signal that is not there")
+
+	# Freed while it waits: by others, and by itself.
+	waiter.start_at(0)
+	waiter.close_later(0.02)
+	waiter.free()
+	var other := Waiter.new()
+	add_child(other)
+	other.start_early(39)
+	var other_id := other.get_instance_id()
+	_expect(await _wait_until(func() -> bool: return not is_instance_id_valid(other_id)), "a step can free its object")
+	_expect_errors([], "objects freed while they wait")
+
+	# The scene is paused: a timer goes on, as in GDScript.
+	waiter = Waiter.new()
+	add_child(waiter)
+	get_tree().paused = true
+	waiter.close_later(0.01)
+	heard.clear()
+	await _wait_until(func() -> bool:
+		heard.append_array(waiter.take_heard())
+		return heard.size() >= 3)
+	_expect(heard.size() == 3, "a timer goes on while the scene is paused")
+	get_tree().paused = false
+	waiter.free()
+
+
+func _check_callables() -> void:
+	var keeper := CallableKeeper.new()
+	add_child(keeper)
+	var seen := []
+	var offset := 100
+	var lambda := func(value: int) -> int:
+		seen.append(value)
+		return value + offset
+	_expect(keeper.call_now(lambda, 5) == 105 and seen == [5], "a lambda is called with what it captured")
+	_expect(keeper.call_now(_plus_one, 5) == 6, "a named method is called")
+	_expect(keeper.call_now(_triple, 5) == 15, "a static function is called")
+	_expect(keeper.call_now(func(value: int, more: int) -> int: return value - more, 5) == null, "a call without enough arguments")
+	_expect(_log.take().size() >= 1, "it is an error")
+	_expect(keeper.call_now((func(value: int, more: int) -> int: return value - more).bind(2), 5) == 3, "a lambda with a bound value")
+	_expect(keeper.call_now((func() -> int: return 9).unbind(1), 5) == 9, "a lambda with an argument unbound")
+	_expect(keeper.describe(Callable(self, "_plus_one").bind(3)) == "_plus_one 1 true", "a named method with a bound value is no lambda")
+
+	# Given back, it is the very same callable.
+	_expect(keeper.give_back(lambda) == lambda and keeper.give_back(lambda).call(1) == 101, "a lambda comes back")
+	_expect(keeper.give_back(Callable(self, "_plus_one")) == Callable(self, "_plus_one"), "a named method comes back")
+	_expect(keeper.give_back(Callable()) == Callable(), "an empty callable comes back")
+	_expect(keeper.bind_more(func(a: int, b: int, c: String) -> Array: return [a, b, c]).call(0) == [0, 1, "two"], "values bound in Blood")
+	_expect(keeper.bind_more((func(a: int, b: int, c: String, d: int) -> Array: return [a, b, c, d]).bind(3)).call(0) == [0, 1, "two", 3],
+			"values bound in Blood come before those it had")
+
+	# A field keeps it, and what it captured, and no longer than that.
+	var captured_id := _keep_lambda(keeper)
+	keeper.wait_for(func(value: int) -> void: seen.append(value * 2))
+	seen.clear()
+	_expect(keeper.is_kept_valid() and is_instance_id_valid(captured_id), "a kept lambda is alive")
+	_expect(keeper.call_kept(21) == 21 and seen == [42], "kept lambdas are called later")
+	keeper.keep(func(value: int) -> void: seen.append(value))
+	_expect(not is_instance_id_valid(captured_id), "a lambda that is replaced goes, with what it captured")
+	keeper.call_kept_later(77)
+	_expect(not 77 in seen, "a deferred call waits")
+	await get_tree().process_frame
+	_expect(77 in seen, "a deferred call comes")
+
+	_expect_errors([], "kept lambdas")
+	keeper.call_too_late()
+	_expect_errors(["the Callable is a lambda that no field keeps any more"], "a lambda that is called after its field let go")
+
+	# The object it was made in goes first.
+	var maker := LambdaMaker.new()
+	keeper.keep(maker.make())
+	_expect(keeper.call_kept(1) == 2, "a lambda of another object")
+	maker.free()
+	_expect_errors([], "callables")
+	_expect(not keeper.is_kept_valid(), "a lambda whose object is gone is not valid")
+	_expect(keeper.call_kept(1) == null and _log.take().size() >= 1, "calling it is an error")
+
+	keeper.connect_to(func() -> void: seen.append("renamed"))
+	keeper.name = "Other"
+	_expect("renamed" in seen, "a signal connected in Blood to a lambda")
+	keeper.ask()
+	_expect(keeper.get_meta("answered") == "why 1 b 2.5 true" and keeper.get_meta("partly") == "why 1 b 2.5"
+			and keeper.get_meta("four") == "7 8 9 ten", "three and four bound values")
+	_expect_errors([], "bound values")
+	keeper.free()
+
+
+## Lets frames pass until `runner` has heard `count` things, for ten seconds at most.
+func _hear(runner: JobRunner, count: int) -> PackedStringArray:
+	var heard: PackedStringArray = []
+	var end := Time.get_ticks_msec() + 60000
+	while heard.size() < count and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+		heard.append_array(runner.take_heard())
+	return heard
+
+
+func _check_jobs() -> void:
+	var runner := JobRunner.new()
+	runner.name = "Runner"
+	add_child(runner)
+	_expect(not runner.is_running() and runner.progress() == 0.0, "no job runs before one is started")
+
+	# A result that Godot has no type for, made on several threads.
+	runner.play(20)
+	_expect(runner.is_running(), "a job runs until its handler is called")
+	_expect(runner.take_heard().is_empty(), "no handler is called inside the call that starts the job")
+	var heard := await _hear(runner, 1)
+	_expect(heard.size() == 1 and heard[0].begins_with("20 days, ") and heard[0].ends_with(" goals, 1.0, false, Runner"),
+			"the handler gets the days, on the main thread: %s" % heard)
+	_expect(not runner.is_running() and runner.progress() == 1.0, "the job is over")
+	_expect(runner.kept_days() == 20, "the handler keeps the list that the job made")
+	_expect_errors([], "a job")
+
+	# Progress moves, and cancelling is heard.
+	runner.play(100000000)
+	var end := Time.get_ticks_msec() + 60000
+	while runner.progress() == 0.0 and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+	_expect(runner.progress() > 0.0 and runner.progress() < 1.0, "progress is seen while the job runs")
+	runner.cancel()
+	_expect(await _hear(runner, 1) == PackedStringArray(["season cancelled"]), "a cancelled job says so")
+	runner.cancel()
+
+	# Many at once, one of which starts another from its handler.
+	runner.count_many(20)
+	heard = await _hear(runner, 21)
+	heard.sort()
+	var wanted: PackedStringArray = ["next: 10000"]
+	for i in 20:
+		wanted.append("job %d: %d" % [i, i * i])
+	wanted.sort()
+	_expect(heard == wanted, "each job has its own input and label: %s" % heard)
+
+	# Far more than run at once: the others wait, and none is lost.
+	runner.count_many(1000)
+	heard = await _hear(runner, 1001)
+	heard.sort()
+	wanted = ["next: 10000"]
+	for i in 1000:
+		wanted.append("job %d: %d" % [i, i * i])
+	wanted.sort()
+	_expect(heard == wanted, "a thousand jobs of one frame are each heard once: %d" % heard.size())
+	_expect_errors([], "a thousand jobs")
+
+	# Jobs share a value with the object and each other. It outlives the field as long as one reads it.
+	runner.freeze(2000)
+	_expect(runner.venues() == 2000, "a frozen value is read on the main thread")
+	runner.count_seats(40)
+	runner.thaw()
+	for i in 3:
+		await get_tree().process_frame
+	heard = await _hear(runner, 39)
+	runner.cancel()
+	heard.append_array(await _hear(runner, 1))
+	heard.sort()
+	wanted = ["seats 0: nothing"]
+	for i in range(1, 40):
+		wanted.append("seats %d: %d" % [i, 1999000 + i])
+	wanted.sort()
+	_expect(heard == wanted, "jobs share a frozen value: %s" % heard)
+	_expect_errors([], "a frozen value")
+	runner.venues()
+	_expect_errors(["`Frozen.none()` has no value to read"], "a field without a frozen value")
+
+	# A paused scene still hears.
+	get_tree().paused = true
+	runner.count_many(1)
+	_expect(await _hear(runner, 1) == PackedStringArray(["job 0: 0"]), "a job ends while the scene is paused")
+	get_tree().paused = false
+
+	var path := OS.get_user_data_dir().path_join("job_check.txt")
+	runner.write_and_read(path)
+	_expect(await _hear(runner, 1) == PackedStringArray(["written by a job"]), "a job reads and writes files")
+	DirAccess.remove_absolute(path)
+
+	# A trap in the job, and one in a thread the job started. The game and the object go on.
+	_expect_errors([], "jobs before the traps")
+	runner.trap(3)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap")
+	_expect_errors(["index 3"], "a trap in a job")
+	runner.trap(9)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
+	_expect(_log.take().size() == 1, "a trap in par_map in a job is reported once")
+	runner.trap(0)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap: 1"]), "the next job works")
+
+	# The object is freed while its job runs, and right before its job is answered.
+	runner.wait_for_cancel()
+	runner.count_many(3)
+	runner.free()
+	# It gets the record of the one that is gone.
+	runner = JobRunner.new()
+	for i in 20:
+		await get_tree().process_frame
+	_expect(runner.take_heard().is_empty(), "a new object hears nothing of the jobs of a freed one")
+	runner.free()
+	_expect_errors([], "an object freed with jobs running")
+
+	# GDScript cannot make up a result.
+	runner = JobRunner.new()
+	runner.number_done(123456, "made up")
+	_expect(runner.take_heard().is_empty(), "a made-up result reaches no handler")
+	_expect(_log.take().size() == 1, "a made-up result is an error")
+	runner.free()
+
+	# In a method, on several threads, with the caller waiting.
+	runner = JobRunner.new()
+	add_child(runner)
+	_expect(runner.squares(1000) == 332833500, "par_map in a method")
+	runner.trap_in_par_map()
+	_expect(_log.take().size() == 1, "a trap in par_map in a method is reported once")
+	_expect(runner.squares(10) == 285, "par_map after a trap")
+
+	# Left running, for the extension to stop as the game quits.
+	runner.wait_for_cancel()
 
 
 func _check_dial() -> void:

@@ -81,6 +81,22 @@ pub fn Mishaps.relay(me: gdblood.Instance<Mishaps>, other: gdblood.Node, kind: s
     other.as_object().call("begin", [.String(kind.clone())]).release() // relay
 }
 
+/// @background
+pub fn go_wrong_in_job(index: u64) -> i64 {
+    let none: Vec<i64> = []
+    none[index] // in a job
+}
+
+/// @method
+pub fn Mishaps.begin_job(me: gdblood.Instance<Mishaps>) needs { gdblood.Godot } {
+    let _ = me.start_job(GO_WRONG_IN_JOB, 5u64, Mishaps.JOB_ENDED)
+}
+
+/// @handler
+pub fn Mishaps.job_ended(me: gdblood.Instance<Mishaps>, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
+    me.object.set_meta("job_failed", .Bool(result is .Failed))
+}
+
 /// Values for scripts/gdb_blood_values_test.sh, which stops here.
 /// @method
 pub fn Mishaps.look(me: gdblood.Instance<Mishaps>, count: i64) -> i64 needs { gdblood.Godot } {

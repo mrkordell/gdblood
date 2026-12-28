@@ -98,6 +98,8 @@ if [[ -n "${GODOT:-}" ]]; then
     "$godot" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script row_list_test.gd -- 10
     "$godot" --headless --path examples/callback_checks/godot_project --script value_methods_test.gd
+    # Quits while a background job runs. `timeout` turns a wait without end into a failure.
+    timeout 60 "$godot" --headless --path examples/callback_checks/godot_project --script job_quit_test.gd
     "$godot" --headless --path examples/callback_checks/godot_project --script many_objects_test.gd
     # Each kind of trap in a run of its own, with so little memory that a list cannot grow.
     for change in push add_while_read edit_while_read add_page_to; do

@@ -1,0 +1,287 @@
+/// Work on another thread, which an object starts and hears back from on Godot's main thread.
+///
+/// ```blood
+/// /// @background
+/// pub fn play_season(season: Season) -> Table needs { std.tasks.Tasks, gdblood.Progress } { .. }
+///
+/// /// @handler
+/// pub fn League.play_pressed(me: gdblood.Instance<League>) needs { gdblood.Godot } {
+///     me.set_run(me.start_job(PLAY_SEASON, me.season_copy(), League.SEASON_DONE))
+/// }
+///
+/// /// @handler
+/// pub fn League.season_done(me: gdblood.Instance<League>, move result: gdblood.JobResult<Table>) needs { gdblood.Godot } { .. }
+/// ```
+///
+/// The job runs under an exported function that provides no engine, so the compiler refuses every job from
+/// which a call of the engine can be reached. Its input and its result are all that crosses, both
+/// through the C layer, as do its progress and its end. So what an object learns from a job comes from
+/// outside, like everything it learns from Godot.
+///
+/// Threads are only started and joined in this file. Blood does both, the same way on every system that has
+/// threads.
+namespace gdblood
+
+/// Says how far a background job is, and hears that it should stop. `par_map` can use it on every thread.
+pub shareable service Progress {
+    /// How many steps there will be. A `u64`, as from `len()`; for another number write `count.to_u64()`.
+    fn total(steps: u64)
+    /// One step is done. False once the job should stop.
+    fn step() -> bool
+    /// Whether the job should stop: `Run.cancel` was called, the object that started it was freed, or the
+    /// game closes. The result is not used any more, so any will do.
+    fn is_cancelled() -> bool
+}
+
+/// For the job that the exported function runs.
+pub layer Progress.OfJob(job: u64): Progress needs { gdblood_sys.Jobs } {
+    fn total(steps: u64) { gdblood_sys.Jobs.job_total(job, steps) }
+    fn step() -> bool { gdblood_sys.Jobs.job_step(job) != 0 }
+    fn is_cancelled() -> bool { gdblood_sys.Jobs.job_is_cancelled(job) != 0 }
+}
+
+/// For a test, or a call that is no job: nobody listens, and nothing is cancelled.
+pub layer Progress.Quiet: Progress {
+    fn total(steps: u64) {}
+    fn step() -> bool { true }
+    fn is_cancelled() -> bool { false }
+}
+
+/// A function marked `@background`, with its input and its result. The `gdblood` command writes the constant,
+/// named like the function in capitals.
+pub struct Background<A, R> {
+    /// Made from the function's full name. The exported function finds it by this number.
+    pub id: u64
+    pub name: str
+}
+
+/// `Background` for a function with two parameters, of which the first is lent to it: see `start_job_sharing`.
+pub struct BackgroundSharing<F, A, R> {
+    pub id: u64
+    pub name: str
+}
+
+/// What a handler gets when a job has ended. With `move result` as its parameter, the handler can keep what the job made
+/// without a copy.
+pub enum JobResult<T> {
+    /// The job made it on its own thread. Now it belongs to the handler alone.
+    Done(T)
+    /// `Run.cancel` was called, or the editor is reloading the extension.
+    Cancelled
+    /// The job trapped, or could not start. Godot's log says why.
+    Failed
+}
+
+/// One job that was started, to watch or to stop it.
+@derive(Copy, Eq)
+pub struct Run {
+    // Not `id`, by which `@derive(gdblood.Class)` knows an object of the engine.
+    priv number: u64 = 0
+}
+
+/// No run, for a field that has none yet.
+pub fn Run.none() -> Run { Run {} }
+
+/// Whether the handler is still to be called.
+pub fn Run.is_running(run: Run) -> bool needs { Godot } { gdblood_sys.GdExtensionDispatch.job_is_running(run.number) != 0 }
+
+/// The steps done, from 0 to 1. It is 1 once the run is over, and 0 for `Run.none()`.
+pub fn Run.progress(run: Run) -> f64 needs { Godot } { gdblood_sys.GdExtensionDispatch.job_progress(run.number) }
+
+/// Asks the job to stop. It goes on until it asks `Progress`, or to its end if it never does. Then its handler
+/// gets `.Cancelled`.
+pub fn Run.cancel(run: Run) needs { Godot } { gdblood_sys.GdExtensionDispatch.job_cancel(run.number) }
+
+/// Runs `job` with `input` on another thread. `handler` gets the result on the main thread, between two
+/// frames, also while the scene is paused.
+///
+/// The job belongs to `me`. Once `me` is freed the job is cancelled, no handler is called, and the
+/// result is dropped. Closing the game cancels every job and waits for them, five seconds at most.
+///
+/// Sixteen jobs run at once, and the others wait for their turn. For many small tasks start one job, and use
+/// `std.tasks.par_map` in it.
+pub fn Instance.start_job<T: Class + std.Storable + std.Portable, A: std.Storable + std.Portable, R>(
+    me: Instance<T>,
+    job: Background<A, R>,
+    move input: A,
+    handler: Handler<T, JobResult<R>>,
+) -> Run needs { Godot } {
+    if !has_handler(me.object, Class.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
+    start(me.object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), handler.name, handler.bound)
+}
+
+/// `start_job` for a job with two parameters. The first is what `frozen` holds, lent to the job without a copy. It stays
+/// alive until the job ends, also if every field has another by then.
+pub fn Instance.start_job_sharing<
+    T: Class + std.Storable + std.Portable,
+    F: std.Storable + std.Portable + std.Shareable,
+    A: std.Storable + std.Portable,
+    R,
+>(
+    me: Instance<T>,
+    job: BackgroundSharing<F, A, R>,
+    frozen: Frozen<F>,
+    move input: A,
+    handler: Handler<T, JobResult<R>>,
+) -> Run needs { Godot } {
+    if !has_handler(me.object, Class.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
+    let given = SharedInput { shared: frozen.share(), input: move input }
+    let box: Option<u64> = match std.hot.try_box_new_shared<SharedInput<F, A>>(move given) {
+        .Ok(box) => .Some(box)
+        .Err(refused) => {
+            let SharedInput { shared, .. } = move refused
+            Shared.release(move shared)
+            .None
+        }
+    }
+    start(me.object, job.id, job.name, box, handler.name, handler.bound)
+}
+
+/// A reference that the job has for itself, and its input.
+priv linear struct SharedInput<F, A> {
+    shared: Shared<F>
+    input: A
+}
+
+/// `input` is its box, if there was room for one.
+priv fn start(object: Object, id: u64, name: str, input: Option<u64>, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
+    let .Some(box) = input else {
+        print_error("a job cannot start: there is no room for its input", name, "gdblood", 0)
+        return Run.none()
+    }
+    push_value_callable(Callable { object, method: method.clone(), bound: bound.clone() })
+    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, box, object.id, std.bytes.of_str(name).view_of()) }
+}
+
+// How the C layer passes an ended job to its handler: the box with the result, or one of these. No box has such a
+// small number.
+priv const RESULT_FAILED: i64 = 0
+priv const RESULT_CANCELLED: i64 = 1
+
+/// Takes the result out of its box as the handler's argument is read.
+impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
+    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn to_variant(move x: JobResult<T>) -> Variant { .Nil }
+    fn from_variant(move value: Variant) -> Option<JobResult<T>> {
+        let .Int(box) = value else { return .None }
+        if box == RESULT_FAILED { return .Some(.Failed) }
+        if box == RESULT_CANCELLED { return .Some(.Cancelled) }
+        match std.hot.try_box_into_inner<T>(box.to_u64()) {
+            .Some(result) => .Some(.Done(move result))
+            .None => .None
+        }
+    }
+}
+
+/// What the C layer wants from the exported function: to run a job, or to drop a value whose type only the job knows.
+priv enum JobRequest { Run, DropInput, DropResult, DropFrozen }
+
+/// One call of the exported `gdblood_background`, offered to every job of the game in turn.
+pub struct JobCall {
+    priv request: JobRequest
+    priv id: u64
+    priv box: u64
+    priv answer: u64 = 0
+}
+
+pub fn JobCall.from_callback(request: i32, id: u64, box: u64) -> JobCall {
+    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, _ => .DropFrozen }, id, box }
+}
+
+/// The box with the result of a job that ran.
+pub fn JobCall.answer(call: JobCall) -> u64 { call.answer }
+
+/// It asks for no engine, and neither can `body`.
+pub fn JobCall.job<A: std.Storable + std.Portable, R: std.Storable + std.Portable>(
+    mut call: JobCall,
+    job: Background<A, R>,
+    body: (move A) -> R,
+) {
+    if job.id != call.id { return }
+    match call.request {
+        .Run => {
+            let .Some(input) = std.hot.try_box_into_inner<A>(call.box) else { return }
+            call.answer_with<R>(body(move input))
+        }
+        .DropInput => { let _ = std.hot.try_box_drop<A>(call.box) }
+        .DropResult => { let _ = std.hot.try_box_drop<R>(call.box) }
+        .DropFrozen => {}
+    }
+}
+
+/// `job` for one with a frozen value.
+pub fn JobCall.job_sharing<
+    F: std.Storable + std.Portable + std.Shareable,
+    A: std.Storable + std.Portable,
+    R: std.Storable + std.Portable,
+>(
+    mut call: JobCall,
+    job: BackgroundSharing<F, A, R>,
+    body: (F, move A) -> R from {},
+) {
+    // This may be the only place that knows the type of a value that no field ever had.
+    if call.request is .DropFrozen {
+        let is_dropped = call.answer != 0
+        drop_frozen<F>(mut is_dropped, call.box)
+        call.answer = if is_dropped { 1 } else { 0 }
+        return
+    }
+    if job.id != call.id { return }
+    if call.request is .DropResult {
+        let _ = std.hot.try_box_drop<R>(call.box)
+        return
+    }
+    let .Some(given) = std.hot.try_box_into_inner<SharedInput<F, A>>(call.box) else { return }
+    let SharedInput { shared, input } = move given
+    if call.request is .Run {
+        let waiting: Option<A> = .Some(move input)
+        let result: Option<R> = .None
+        Shared.with(shared) { frozen =>
+            if std.mem.take(mut waiting) is .Some(own) { result = .Some(body(frozen, move own)) }
+        }
+        if move result is .Some(made) { call.answer_with<R>(move made) }
+    }
+    Shared.release(move shared)
+}
+
+priv fn JobCall.answer_with<R: std.Storable + std.Portable>(mut call: JobCall, move result: R) {
+    match std.hot.try_box_new_shared<R>(move result) {
+        .Ok(box) => call.answer = box
+        .Err(_) => trap_with("there is no room for the result of the job")
+    }
+}
+
+/// Serves the events that concern background jobs and no class. `ext.member` is the job, or its thread.
+pub fn Extension.jobs(mut ext: Extension) needs { Godot, std.sys.Threads, gdblood_sys.Jobs } {
+    if ext.class_id != gdblood_sys.JOBS_CLASS_ID { return }
+    match ext.event {
+        .Some(.StartJobThread) => ext.answer = start_job_thread(ext.member.to_u64())
+        .Some(.JoinJobThread) => {
+            if std.hot.try_box_into_inner<std.sys.Thread<()>>(ext.member.to_u64()) is .Some(thread) { std.sys.Thread.join(move thread) }
+        }
+        .Some(.RestForJobs) => {
+            // Nobody releases the semaphore; see `ThreadWait.pause`.
+            let nobody = std.sync.Semaphore.new(0)
+            let _ = nobody.acquire_timeout(1, std.time.Duration { ns: 1000000 })
+            ext.answer = (std.perf.now_ns() / 1000000).to_i64()
+        }
+        .Some(.Explain) => explain_trap(ext.instance)
+        _ => {}
+    }
+}
+
+/// The box with the thread, or 0 if there is none to have.
+priv fn start_job_thread(job: u64) -> i64 needs { std.sys.Threads, gdblood_sys.Jobs } {
+    let options = std.sys.Thread.Options { name: .Some("gdblood job") }
+    match std.sys.Thread.spawn<u64, ()>(job, options, { move job => gdblood_sys.Jobs.job_work(job) }) {
+        .Ok(thread) => match std.hot.try_box_new_shared<std.sys.Thread<()>>(move thread) {
+            .Ok(box) => box.to_i64()
+            .Err(refused) => {
+                // Waits for the job here and now, which is slow and right.
+                std.sys.Thread.join(move refused)
+                gdblood_sys.JOB_THREAD_IS_OVER
+            }
+        }
+        .Err(_) => 0
+    }
+}

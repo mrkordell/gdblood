@@ -12,6 +12,8 @@ priv enum SavedForm {
     Tuple(Vec<std.meta.Ty>)
     Map(std.meta.Ty, std.meta.Ty)
     Set(std.meta.Ty)
+    /// Saved as a list with the value, or with nothing.
+    Frozen(std.meta.Ty)
     /// A struct or enum, field by field.
     Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Such as a type that contains itself, or a struct whose fields only its own package may set.
@@ -66,6 +68,7 @@ priv fn saved_named_form(
     if is_godot_value(info.path) { return .Godot }
     match info.path {
         "gdblood.Instance" => { return .Instance(args[0]) }
+        "gdblood.Frozen" => { return .Frozen(args[0]) }
         "std.Vec" => { return if is_godot_list(s, b, args[0]) { .Godot } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
@@ -116,7 +119,7 @@ priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, w
     match saved_form(s, mut b, ty, within) {
         .Godot | .Number | .Instance(_) => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
-        .Array(element, _) => can_save(s, mut b, element, within)
+        .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
         .Tuple(items) => {
             for item in items {
@@ -125,7 +128,7 @@ priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, w
             true
         }
         .Shape(_, _, shape) => {
-            let inner = inside(within, type_name(s, b, ty))
+            let inner = inside(within, type_text(s, b, ty))
             match shape {
                 .Struct { fields, .. } => {
                     for f in fields {
@@ -220,6 +223,8 @@ priv fn save_fields(
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
     for f in fields {
+        // The next build has none of the jobs of this one, and there is nothing to say about that.
+        if type_node(b, f.ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "gdblood.Run" { continue }
         let part = std.meta.field_expr(mut b, value, f.name)
         if std.meta.attr_bool(f.attrs, "export")? {
             let copy = std.meta.copy_expr(mut b, part)
@@ -268,6 +273,20 @@ priv fn save_expr(
             let items = generic_call(mut b, view, element, [read])
             save_items(s, mut b, items, element, within)?
         }
+        .Frozen(inner) => {
+            let list_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [inner] })
+            let values_name = "taken$depth"
+            let saved_name = "kept$depth"
+            let values = std.meta.local(mut b, values_name)
+            let taken = call_fn(s, mut b, "take_out", [inner], [read])?
+            let saved = save_items(s, mut b, values, inner, within)?
+            let back = call_fn(s, mut b, "give_back", [inner], [read, move_arg(values)])?
+            let result = std.meta.local(mut b, saved_name)
+            let rest = std.meta.block_tail(mut b, [back], result)
+            let made = variant_type_of(s, mut b)?
+            let body = std.meta.let_expr(mut b, saved_name, made, saved, rest)
+            std.meta.let_expr(mut b, values_name, list_type, taken, body)
+        }
         .Map(key, element) => {
             let keys_view = std.meta.declared_use(s, "std.Map.keys_view")?
             let values_view = std.meta.declared_use(s, "std.Map.values_view")?
@@ -287,7 +306,7 @@ priv fn save_expr(
             call_fn(s, mut b, "save_list", [], [move_arg(list)])?
         }
         .Shape(def, _, shape) => {
-            let inner = inside(within, type_name(s, b, ty))
+            let inner = inside(within, type_text(s, b, ty))
             let entry_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "DictionaryEntry")?, args: [] })
             let list_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [entry_type] })
             let name = "saved$depth"
@@ -425,6 +444,10 @@ priv fn load_expr(
             let items = load_items(s, mut b, outer, value, element, within)?
             call_fn(s, mut b, "load_set", [element], [move_arg(items)])?
         }
+        .Frozen(inner) => {
+            let loaded = load_items(s, mut b, outer, value, inner, within)?
+            call_fn(s, mut b, "freeze_again", [inner], [move_arg(loaded)])?
+        }
         .Array(element, len) => {
             let types: Vec<std.meta.Ty> = [element for _i: u32 in 0..len]
             let (parts, items) = load_parts_of(s, mut b, outer, types, within)?
@@ -447,7 +470,7 @@ priv fn load_expr(
             bind_parts(s, mut b, value, parts, 2, whole)?
         }
         .Shape(def, args, shape) => {
-            let inner = inside(within, type_name(s, b, ty))
+            let inner = inside(within, type_text(s, b, ty))
             let saved_name = "saved$depth"
             let saved = std.meta.local(mut b, saved_name)
             let saved_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedFields")?, args: [] })

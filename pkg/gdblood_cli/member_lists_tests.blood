@@ -69,11 +69,34 @@ test "each marker becomes a line of the list" {
     assert entry_of(plan, "shop").contains("ext.class(shop.Counter.godot_members)")
 
     // Godot calls a member by its place in the list. A property has none, since Godot calls its methods.
-    assert entry_of(plan, "shop").contains("\n            1 => shop.Counter.godot_call(member, instance, object, cell)\n")
+    assert entry_of(plan, "shop").contains("\n                1 => shop.Counter.godot_call(member, instance, object, cell)\n")
     let calls = plan.files[0].text.split(".godot_call(")[1]
     let numbers: u64 = 0
     for line in calls.lines() { if line.contains(" => m.") { numbers += 1; assert line.starts_with("        $numbers => m.") } }
     assert numbers == 7 && !calls.contains("m.property")
+}
+
+test "each line of a list knows which function it is for" {
+    let plan = plan_with("""
+        /// @method
+        pub fn Counter.first(me: gdblood.Instance<Counter>) needs { gdblood.Godot } {}
+        @derive(gdblood.Class)
+        pub struct Second { pub node: gdblood.Node }
+        /// @method
+        pub fn Second.other(me: gdblood.Instance<Second>) needs { gdblood.Godot } {}
+        /// @background
+        pub fn work(limit: i64) -> i64 { limit }
+        """)
+    assert problems_of(plan) == ""
+    let checked: u64 = 0
+    for file in plan.files {
+        let lines = file.text.split("\n")
+        for source in file.sources {
+            let name = if source.meaning.contains("`work`") { "ork" } else if source.meaning.contains("Second") { "other" } else { "first" }
+            if !file.file_name.contains("_fields") { assert lines[source.number - 1].contains(name) || lines[source.number - 1].contains("WORK"); checked += 1 }
+        }
+    }
+    assert checked > 6
 }
 
 test "an edit inside a function leaves the lists alone" {
@@ -97,6 +120,67 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
     assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("`/// @hander` marks nothing")
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
+}
+
+test "a function that waits between its steps gets a constant" {
+    let me = "me: gdblood.Instance<Counter>"
+    let plan = plan_with("/// @steps\npub fn Counter.cycle($me, step: i64) -> gdblood.Wait needs { gdblood.Godot } { gdblood.Wait.done() }\nfn f() { me.start_steps(Counter.CYCLE) }")
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\npub const Counter.CYCLE: gdblood.Steps<Counter> = gdblood.Steps { name: \"cycle\" }")
+    assert plan.files[0].text.contains("\n    m.steps(Counter.CYCLE, Counter.cycle)")
+    assert only_says(plan_with("/// @steps\npub fn Counter.cycle($me) -> gdblood.Wait {}"), "has to be `pub fn Counter.cycle(me: gdblood.Instance<Counter>, step: i64) -> gdblood.Wait`")
+}
+
+test "a background job gets a constant, and a line in the export without an engine" {
+    let plan = plan_with("""
+        /// @background
+        pub fn count_up(limit: i64) -> Vec<i64> needs { std.tasks.Tasks } { [] }
+        /// @background
+        pub fn Counter.rest() {}
+        /// @handler
+        pub fn Counter.counted_up(me: gdblood.Instance<Counter>, result: gdblood.JobResult<Vec<i64>>) needs { gdblood.Godot } {}
+        """)
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\npub const COUNT_UP: gdblood.Background<i64, Vec<i64>> = gdblood.Background { id: ")
+    assert plan.files[0].text.contains("\npub const Counter.REST: gdblood.Background<(), ()> = gdblood.Background { id: ")
+    assert plan.files[0].text.contains("\n@derive(gdblood.JobValues) pub struct CountUpJobValues { pub input: i64, pub result: Vec<i64> }")
+    assert plan.files[0].text.contains("\n@derive(gdblood.JobValues) pub struct Counter.RestJobValues { pub input: (), pub result: () }")
+    let entry = entry_of(plan, "shop")
+    assert entry.contains("gdblood.refuse_objects_in<shop.CountUpJobValues>()")
+    let start = entry.find("@export(\"gdblood_background\")") ?? 0
+    let export = entry[start..entry.len()].clone()
+    assert export.contains("call.job(shop.COUNT_UP, { move input => shop.count_up(input) })")
+    assert export.contains("call.job(shop.Counter.REST, { move input => shop.Counter.rest() })")
+    // This is what keeps every job away from the scene.
+    assert start > 0 && !export.contains("GdExtensionDispatch") && !export.contains("gdblood.Godot")
+}
+
+test "a handler takes a job's result by `move`, and a job shares a frozen value" {
+    let plan = plan_with("""
+        pub struct League { pub teams: Vec<str> }
+        /// @background
+        pub fn tell(league: League, move team: i64) -> str { "" }
+        /// @handler
+        pub fn Counter.told(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {}
+        /// @handler with row
+        pub fn Counter.told_row(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>, row: i64) needs { gdblood.Godot } {}
+        """)
+    assert problems_of(plan) == ""
+    let list = plan.files[0].text.clone()
+    assert list.contains("\npub const TELL: gdblood.BackgroundSharing<League, i64, str> = gdblood.BackgroundSharing { id: ")
+    assert list.contains("pub struct TellJobValues { pub frozen: League, pub input: i64, pub result: str }")
+    assert list.contains("m.job_handler(Counter.TOLD, Counter.told)") && list.contains("m.job_handler_with(Counter.TOLD_ROW, Counter.told_row)")
+    assert entry_of(plan, "shop").contains("call.job_sharing(shop.TELL, { frozen, move input => shop.tell(frozen, move input) })")
+    assert only_says(plan_with("/// @method\npub fn Counter.told(me: gdblood.Instance<Counter>, move result: gdblood.JobResult<str>) {}"), "cannot be `move`")
+}
+
+test "a function that cannot run in the background is an error at its line" {
+    assert only_says(plan_with("/// @background\npub fn work(me: gdblood.Instance<Counter>) {}"), "cannot have the object")
+    assert only_says(plan_with("/// @background\npub fn work(a: i64, b: i64, c: i64) {}"), "has one input")
+    assert only_says(plan_with("/// @background\npub fn work(move a: i64, b: i64) {}"), "is a frozen value")
+    assert only_says(plan_with("/// @background\npub fn work(mut a: i64) {}"), "nobody would see")
+    assert only_says(plan_with("/// @background\npub fn work() fails { NotFound } {}"), "cannot have `fails`")
+    assert only_says(plan_with("/// @background\npriv fn work() {}"), "cannot be `priv`")
 }
 
 test "a class or a marker needs a namespace above it" {
@@ -397,7 +481,7 @@ test "a game with more classes than Blood takes in one function has its library 
     }
     assert listed.len() == 450
     // Every class has the number of its place in the whole list.
-    for i in 0..listed.len() { assert entry.contains("\n            ${i + 1} => ${listed[i]}.godot_call(") }
+    for i in 0..listed.len() { assert entry.contains("\n                ${i + 1} => ${listed[i]}.godot_call(") }
 }
 
 test "a line that looks like a marker but marks nothing is an error" {

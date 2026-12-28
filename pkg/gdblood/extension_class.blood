@@ -59,6 +59,11 @@ namespace gdblood
         std.Map.keys_view,
         std.Map.values_view,
         gdblood.state_key,
+        gdblood.push_frozen,
+        gdblood.take_out,
+        gdblood.give_back,
+        gdblood.freeze_again,
+        gdblood.drop_frozen,
     ],
 )
 pub trait Class {
@@ -84,6 +89,8 @@ pub trait Class {
     fn set_scene_field(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
     fn holds_resources() -> bool
     fn resources(state: Self, mut out: Vec<u64>)
+    /// Drops the value in `box` if a field can hold such a `Frozen`.
+    fn drop_frozen(mut is_dropped: bool, box: u64)
     /// Hands the fields to the next build when the editor reloads the extension.
     fn save(state: Self, mut out: Vec<DictionaryEntry>)
     /// Fills a state that has its default values with what the last build saved.
@@ -314,7 +321,15 @@ priv fn Extension.begin_members<T: Class + std.Storable + std.Portable + std.Sha
             explain_trap(ext.instance)
             .None
         }
+        .DropFrozen => {
+            let is_dropped = false
+            Class.drop_frozen<T>(mut is_dropped, ext.member.to_u64())
+            ext.answer = if is_dropped { 1 } else { 0 }
+            .None
+        }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
+        // For `Extension.jobs`.
+        .StartJobThread | .JoinJobThread | .RestForJobs => .None
         .Describe | .Call if ext.member < 0 => {
             if event is .Call { call_property<T>(ext.member, ext.instance, ext.object, ext.cell) } else { explain("property accessor") }
             .None
@@ -685,6 +700,63 @@ pub fn Members.signal_handler_with2<
         add_signal_arguments<S>()
         add_argument<X>("value1")
         add_argument<Y>("value2")
+        let _ = finish_method()
+    }
+}
+
+/// `signal_handler` for a handler that is connected `with3` values.
+@inline(always)
+pub fn Members.signal_handler_with3<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    X: GodotType,
+    Y: GodotType,
+    Z: GodotType,
+    R: ?Discard + GodotType,
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |Instance<T>, S, X, Y, Z| -> R) needs { Godot } {
+    if take_turn(mut m) {
+        let .Some(signal) = read_signal<S, R>(3) else { return }
+        let count = signal_argument_count<S>()
+        let .Some(first) = read_argument<X>(count) else { return }
+        let .Some(second) = read_argument<Y>(count + 1) else { return }
+        let .Some(third) = read_argument<Z>(count + 2) else { return }
+        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, first, second, third))
+    }
+    if starts_method<T, R>(m, handler.name) {
+        add_signal_arguments<S>()
+        add_argument<X>("value1")
+        add_argument<Y>("value2")
+        add_argument<Z>("value3")
+        let _ = finish_method()
+    }
+}
+
+/// `signal_handler` for a handler that is connected `with4` values.
+@inline(always)
+pub fn Members.signal_handler_with4<
+    T: Class + std.Storable + std.Portable,
+    S: Signal,
+    X: GodotType,
+    Y: GodotType,
+    Z: GodotType,
+    W: GodotType,
+    R: ?Discard + GodotType,
+>(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |Instance<T>, S, X, Y, Z, W| -> R) needs { Godot } {
+    if take_turn(mut m) {
+        let .Some(signal) = read_signal<S, R>(4) else { return }
+        let count = signal_argument_count<S>()
+        let .Some(first) = read_argument<X>(count) else { return }
+        let .Some(second) = read_argument<Y>(count + 1) else { return }
+        let .Some(third) = read_argument<Z>(count + 2) else { return }
+        let .Some(fourth) = read_argument<W>(count + 3) else { return }
+        write_result<R>(body(running_instance(m.instance, m.object, m.cell), signal, first, second, third, fourth))
+    }
+    if starts_method<T, R>(m, handler.name) {
+        add_signal_arguments<S>()
+        add_argument<X>("value1")
+        add_argument<Y>("value2")
+        add_argument<Z>("value3")
+        add_argument<W>("value4")
         let _ = finish_method()
     }
 }

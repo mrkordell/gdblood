@@ -26,6 +26,7 @@ pub fn push_variant_resources(mut out: Vec<u64>, value: Variant) {
 
 /// Called by derived code. As in Godot, a callable keeps its bound values alive but not its object.
 pub fn push_callable_resources(mut out: Vec<u64>, callable: Callable) {
+    push_resource(mut out, callable.keeper.id)
     for value in callable.bound { push_variant_resources(mut out, value) }
 }
 
@@ -38,6 +39,8 @@ priv enum ObjectHolder {
     Vec(std.meta.Ty)
     /// `std.Map.values_view`, and the types of the key and the value.
     Map(std.meta.Def, std.meta.Ty, std.meta.Ty)
+    /// A `Frozen` of this type, which the object keeps alive like a resource.
+    Frozen(std.meta.Ty)
     /// A struct or enum, to look into.
     Shape(std.meta.Def, std.meta.DefShape)
     /// Not something the derived code can walk through.
@@ -50,24 +53,20 @@ priv enum ObjectHolder {
 /// `std.meta.ty_node` answers `Other`, so nothing here asks that.
 priv fn type_node(b: std.meta.Builder, ty: std.meta.Ty) -> std.meta.TyNode { b.types[ty.id].clone() }
 
-/// The name of `ty` with its arguments, to know it again: a type within itself is `Tree` in `Tree`, but
+/// `ty` as an author writes it, to name it and to know it again: a type within itself is `Tree` in `Tree`, but
 /// `Option<str>` in `Option<Tree>` is another one. Equal types can have different ids.
-priv fn type_name(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> str {
+priv fn type_text(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> str {
     match type_node(b, ty) {
         .Named { def, args } => {
-            let name = std.meta.def_info(s, def).path
-            for arg in args { name.push(" ${type_name(s, b, arg)}") }
-            "($name)"
+            let text = std.meta.def_info(s, def).path.clone()
+            if args.is_empty() { text } else { "$text<${std.text.join([type_text(s, b, arg) for arg in args], ", ")}>" }
         }
-        .Tuple { items } => {
-            let name = "(tuple"
-            for item in items { name.push(" ${type_name(s, b, item)}") }
-            "$name)"
-        }
-        .Array { len, elem } => "($len ${type_name(s, b, elem)})"
+        .Tuple { items } => "(${std.text.join([type_text(s, b, item) for item in items], ", ")})"
+        .Array { len, elem } => "[$len]${type_text(s, b, elem)}"
+        .Buf { elem } => "[${type_text(s, b, elem)}]"
         .Str => "str"
         .Bool => "bool"
-        // Taking two equal ones for different is harmless; `MAX_TYPE_DEPTH` ends the search.
+        // Taking two equal ones for different is harmless, since every search has a greatest depth.
         _ => "type${ty.id}"
     }
 }
@@ -77,7 +76,7 @@ priv const MAX_TYPE_DEPTH: u64 = 16
 
 /// Whether `ty` is within itself, or too deep to look into. `within` has the names of the types around it.
 priv fn is_endless(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty, within: Vec<str>) -> bool {
-    within.len() >= MAX_TYPE_DEPTH || within.contains(type_name(s, b, ty))
+    within.len() >= MAX_TYPE_DEPTH || within.contains(type_text(s, b, ty))
 }
 
 /// `within` and one more type, `name`.
@@ -120,6 +119,7 @@ priv fn object_holder(
         "gdblood.Variant" => .Known(std.meta.declared_use(s, "gdblood.push_variant_resources")?)
         "gdblood.Callable" => .Known(std.meta.declared_use(s, "gdblood.push_callable_resources")?)
         "gdblood.BoundSignal" => .Opaque([])
+        "gdblood.Frozen" => .Frozen(args[0])
         "std.Vec" => .Vec(args[0])
         "std.Map" => .Map(std.meta.declared_use(s, "std.Map.values_view")?, args[0], args[1])
         _ => if path.starts_with("std.") && path != "std.Option" {
@@ -144,7 +144,7 @@ priv fn holds_objects(
 ) -> bool fails { std.meta.Refused } {
     match object_holder(s, mut b, ty)? {
         // `list_resources` refuses an unknown type.
-        .Handle | .Known(_) | .Unknown => true
+        .Handle | .Known(_) | .Frozen(_) | .Unknown => true
         .Vec(element) => holds_objects(s, mut b, element, seen)?
         .Map(_, key, value) => holds_objects(s, mut b, key, seen)? || holds_objects(s, mut b, value, seen)?
         .Opaque(inside) => {
@@ -154,7 +154,7 @@ priv fn holds_objects(
             false
         }
         .Shape(_, shape) => {
-            let name = type_name(s, b, ty)
+            let name = type_text(s, b, ty)
             // What a type within itself holds is found one level up.
             if seen.contains(name) { return false }
             if seen.len() >= MAX_TYPE_DEPTH { return true }
@@ -201,6 +201,13 @@ priv fn list_resources(
             .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(id)]))
         }
         .Known(push) => .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
+        .Frozen(inner) => {
+            if holds_objects(s, mut b, inner, [])? {
+                fail refuse(field, "a `Frozen` value cannot hold objects: nothing would keep them alive, and jobs on other threads read it")
+            }
+            let push = std.meta.declared_use(s, "gdblood.push_frozen")?
+            .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
+        }
         .Vec(element) => .Some(for_each(s, mut b, field, value, element, within)?)
         .Map(values_view, key, element) => {
             if holds_objects(s, mut b, key, [])? {
@@ -227,7 +234,7 @@ priv fn list_resources(
         )
         .Shape(def, shape) => {
             if is_endless(s, b, ty, within) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
-            let inner = inside(within, type_name(s, b, ty))
+            let inner = inside(within, type_text(s, b, ty))
             match shape {
                 .Struct { fields, .. } => {
                     let statements: Vec<std.meta.Expr> = []
@@ -259,6 +266,30 @@ priv fn list_resources(
                 _ => .None
             }
         }
+    }
+}
+
+/// Adds each `T` for which `ty` can contain a `Frozen<T>`.
+priv fn find_frozen_types(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    ty: std.meta.Ty,
+    within: Vec<str>,
+    mut found: Vec<std.meta.Ty>,
+) fails { std.meta.Refused } {
+    let name = type_text(s, b, ty)
+    if within.contains(name) || within.len() > MAX_SEARCH_DEPTH { return }
+    let deeper = within.clone()
+    deeper.push(name)
+    match object_holder(s, mut b, ty)? {
+        .Handle | .Known(_) | .Opaque(_) | .Unknown => {}
+        .Frozen(inner) => {
+            for other in found { if type_text(s, b, other) == type_text(s, b, inner) { return } }
+            found.push(inner)
+        }
+        .Vec(element) => find_frozen_types(s, mut b, element, deeper, mut found)?
+        .Map(_, _, value) => find_frozen_types(s, mut b, value, deeper, mut found)?
+        .Shape(_, shape) => for field in shape_fields(shape) { find_frozen_types(s, mut b, field.ty, deeper, mut found)? }
     }
 }
 

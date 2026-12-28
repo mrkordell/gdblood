@@ -47,7 +47,7 @@ static void run_hook(void);
 
 static GDExtensionObjectPtr stress_get_instance_from_id(GDObjectInstanceID id) {
     if (id >> 63) {
-        return mock_get_instance_from_id(id << 1 >> 1);
+        return mock_get_instance_from_id(id);
     }
     if (id < FIRST_ID) {
         return (void *)(uintptr_t)id;
@@ -57,7 +57,7 @@ static GDExtensionObjectPtr stress_get_instance_from_id(GDObjectInstanceID id) {
 
 static GDObjectInstanceID stress_get_instance_id(GDExtensionConstObjectPtr object) {
     if (mock_references(object)) {
-        return (uintptr_t)object | 1ull << 63;
+        return (uintptr_t)object;
     }
     return (uintptr_t)object < FIRST_ID ? (uintptr_t)object : (uint64_t)((const object_t *)object - g_objects);
 }
@@ -487,7 +487,8 @@ static void run_step(model_t *model) {
         }
         case 14: {
             const int style = (int)random_below(MOCK_RESOURCE_COUNT);
-            const int64_t resource = style ? MOCK_RESOURCE + 0x10 * style : 0;
+            // `Tally.op` puts the highest bit back, which no i64 can carry as a positive number.
+            const int64_t resource = style ? (int64_t)((MOCK_RESOURCE + 0x10 * (uint64_t)style) << 1 >> 1) : 0;
             op(object, random_below(2) ? KEEP_STYLE : EDIT_STYLE, resource, 0);
             change_style(model, style);
             break;

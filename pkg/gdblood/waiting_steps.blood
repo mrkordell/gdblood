@@ -1,0 +1,203 @@
+/// Waiting without `await`: something that happens later, and a function that waits between its steps.
+///
+/// Blood 0.0.25 cannot stop a running function and go on with it in a later frame. So a wait here is always a
+/// connection Godot has, to a method by its name. Godot drops it with the object, as GDScript drops a function that
+/// waits, and it outlasts a reload.
+namespace gdblood
+
+/// Runs a handler of `me` once, in `seconds`.
+///
+/// ```blood
+/// me.after(1.5, Door.CLOSE)
+/// ```
+///
+/// Nothing happens if `me` is freed before. As with `create_timer` in GDScript, the time also passes while the
+/// scene is paused, unless `while_paused` is false.
+pub fn Instance.after<T: Class + std.Storable + std.Portable>(
+    me: Instance<T>,
+    seconds: f64,
+    handler: Handler<T, ()>,
+    while_paused: bool = true,
+) needs { Godot } {
+    let class_name = Class.class_name<T>()
+    if !has_handler(me.object, class_name, handler.name, "call it after $seconds seconds") { return }
+    let callable = Callable { object: me.object, method: handler.name.clone(), bound: handler.bound.clone() }
+    let _ = connect_timer(seconds, while_paused, callable)
+}
+
+/// A function that is marked `@steps`. The `gdblood` command writes the constant, named like the function in
+/// capitals.
+///
+/// Godot calls the function once for each step, with its number. It returns what to wait for before the next one:
+///
+/// ```blood
+/// /// @steps
+/// pub fn Door.cycle(me: gdblood.Instance<Door>, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+///     match step {
+///         0 => { me.player().play("open"); gdblood.Wait.signal(me.player(), "animation_finished") }
+///         1 => gdblood.Wait.seconds(1.5)
+///         2 => { me.player().play("close"); gdblood.Wait.signal(me.player(), "animation_finished") }
+///         _ => { me.node().queue_free(); gdblood.Wait.done() }
+///     }
+/// }
+///
+/// me.start_steps(Door.CYCLE)
+/// ```
+///
+/// What has to last from one step to the next belongs in a field of the class: a local variable does not.
+pub struct Steps<T> { pub name: str }
+
+/// What a step waits for. The next step follows, unless `then` names another one.
+pub struct Wait {
+    priv reason: WaitReason
+    priv next: Option<i64> = .None
+}
+
+priv enum WaitReason {
+    Seconds(f64, bool)
+    Signal(Object, str)
+    TreeSignal(str)
+    Done
+}
+
+/// Time passes while the scene is paused, unless `while_paused` is false.
+pub fn Wait.seconds(seconds: f64, while_paused: bool = true) -> Wait { Wait { reason: .Seconds(seconds, while_paused) } }
+
+/// The next emission of a signal, whatever its arguments: `Wait.signal(tween, gdblood.SIGNAL_TWEEN_FINISHED)`. If `source`
+/// is freed first, the next step never comes.
+pub fn Wait.signal<O: IsObject>(source: O, name: str) -> Wait { Wait { reason: .Signal(source.to_object(), name.clone()) } }
+
+/// The start of the next frame.
+pub fn Wait.frame() -> Wait { Wait { reason: .TreeSignal("process_frame") } }
+
+/// The start of the next physics frame.
+pub fn Wait.physics_frame() -> Wait { Wait { reason: .TreeSignal("physics_frame") } }
+
+/// There is no next step.
+pub fn Wait.done() -> Wait { Wait { reason: .Done } }
+
+/// Goes on with the step `next`, for a loop or a branch: `Wait.seconds(0.2).then(1)`.
+pub fn Wait.then(move wait: Wait, next: i64) -> Wait {
+    let Wait { reason, .. } = move wait
+    Wait { reason: move reason, next: .Some(next) }
+}
+
+impl<T> IsObject for Instance<T> { fn to_object(x: Instance<T>) -> Object { x.object } }
+
+// Each run of an object's steps has a number, so that a wait of an earlier run is known when it ends. The C layer keeps
+// it with the object's struct, through a reload as Godot keeps the connections. A copy of the object has neither. The
+// number is negative while no step is to come.
+priv fn run_number(object: Object, steps_name: str) -> i64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.steps_run(object.id, steps_name)
+}
+
+priv fn set_run_number(object: Object, steps_name: str, number: i64) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.steps_set_run(object.id, steps_name, number)
+}
+
+/// Runs the steps from the first, before this returns. If they were waiting already, that run is over.
+pub fn Instance.start_steps<T: Class + std.Storable + std.Portable>(me: Instance<T>, steps: Steps<T>, first: i64 = 0) needs { Godot } {
+    let object = me.object
+    if !has_handler(object, Class.class_name<T>(), steps.name, "run its steps") { return }
+    let run = gdblood_sys.GdExtensionDispatch.steps_new_run()
+    set_run_number(object, steps.name, run)
+    object.call(steps.name, [.Int(run), .Int(first)]).release()
+}
+
+/// Ends the run. No further step comes, and a step that is running is the last.
+pub fn Instance.stop_steps<T: Class + std.Storable + std.Portable>(me: Instance<T>, steps: Steps<T>) needs { Godot } {
+    if run_number(me.object, steps.name) != 0 { set_run_number(me.object, steps.name, 0) }
+}
+
+/// Whether a step is still to come. Inside a step it is false, unless that step has started a new run.
+pub fn Instance.is_waiting<T: Class + std.Storable + std.Portable>(me: Instance<T>, steps: Steps<T>) -> bool needs { Godot } {
+    run_number(me.object, steps.name) > 0
+}
+
+/// The method behind a function marked `@steps`. Only gdblood calls it: with the number of the run, and of the step.
+@inline(always)
+pub fn Members.steps<T: Class + std.Storable + std.Portable>(
+    mut m: Members<T>,
+    steps: Steps<T>,
+    body: |Instance<T>, i64| -> Wait,
+) needs { Godot } {
+    if take_turn(mut m) {
+        if !begin_call<()>(2) { return }
+        let .Some(run) = read_argument<i64>(0) else { return }
+        let .Some(step) = read_argument<i64>(1) else { return }
+        let me = running_instance<T>(m.instance, m.object, m.cell)
+        if !begin_step(me.object, steps.name, run) { return }
+        let wait = body(me, step)
+        end_step(me.object, steps.name, run, step, wait)
+    }
+    if starts_method<T, ()>(m, steps.name) {
+        add_argument<i64>("run")
+        add_argument<i64>("step")
+        let _ = finish_method()
+    }
+}
+
+/// False for the end of a wait that nobody waits for any more. Until the step has returned no other is to come, so one
+/// that traps is the last.
+priv fn begin_step(object: Object, steps_name: str, run: i64) -> bool needs { Godot } {
+    if run <= 0 || run_number(object, steps_name) != run { return false }
+    set_run_number(object, steps_name, -run)
+    true
+}
+
+priv fn end_step(object: Object, steps_name: str, run: i64, step: i64, wait: Wait) needs { Godot } {
+    if wait.reason is .Done || !object.is_alive() { return }
+    // The step stopped the run, or started another one.
+    if run_number(object, steps_name) != -run { return }
+    let next = Callable { object, method: steps_name.clone(), bound: [.Int(run), .Int(wait.next ?? step + 1)] }
+    let is_connected = match wait.reason {
+        .Seconds(seconds, while_paused) => connect_timer(seconds, while_paused, next)
+        .Signal(source, name) => connect_once(source, name, next)
+        .TreeSignal(name) => match running_tree() {
+            .Some(tree) => connect_once(tree.as_object(), name, next)
+            .None => false
+        }
+        .Done => false
+    }
+    if is_connected { set_run_number(object, steps_name, run) }
+}
+
+priv fn running_tree() -> Option<SceneTree> needs { Godot } {
+    let .Some(main_loop) = Engine.singleton().get_main_loop() else { return .None }
+    SceneTree.downcast(main_loop.as_object())
+}
+
+priv fn connect_timer(seconds: f64, while_paused: bool, callable: Callable) -> bool needs { Godot } {
+    let .Some(tree) = running_tree() else {
+        print_error("nothing can wait: there is no scene tree", callable.method, "gdblood", 0)
+        return false
+    }
+    let .Some(made) = tree.create_timer(seconds, while_paused) else { return false }
+    let timer = made.until_return()
+    timer.as_object().connect_unchecked("timeout", callable, OBJECT_CONNECT_ONE_SHOT) == GODOT_ERROR_OK
+}
+
+/// Connects `callable` to the next emission of a signal, without the signal's own arguments.
+priv fn connect_once(source: Object, signal: str, callable: Callable) -> bool needs { Godot } {
+    if !source.is_alive() || !source.has_signal(signal) {
+        print_error("cannot wait for `$signal`: the object has no such signal, or is gone", callable.method, "gdblood", 0)
+        return false
+    }
+    let count = argument_count_of(source, signal)
+    let target = if count == 0 { callable.clone() } else { callable.unbind(count) }
+    // A run that was given up may still wait here. Godot takes both for one, whatever their bound values.
+    if source.is_connected(signal, target) { source.disconnect(signal, target) }
+    source.connect_unchecked(signal, target, OBJECT_CONNECT_ONE_SHOT) == GODOT_ERROR_OK
+}
+
+priv fn argument_count_of(source: Object, signal: str) -> i64 needs { Godot } {
+    let signals = source.get_signal_list()
+    let count: i64 = 0
+    for info in signals.value {
+        if info.value_of("name").to<str>() == .Some(signal.clone()) {
+            if info.value_of("args") is .Array(args) { count = args.len().to_i64() }
+        }
+    }
+    signals.release()
+    count
+}

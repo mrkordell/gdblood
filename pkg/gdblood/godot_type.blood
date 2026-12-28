@@ -3,6 +3,26 @@ namespace gdblood
 /// The service extension code names in `needs { gdblood.Godot }` when it calls the engine.
 pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls }
 
+/// What Blood's own library asks for: threads, files, the clock, the network and the rest of the system.
+///
+/// A method that Godot calls can have these beside the engine: `needs { gdblood.Godot, gdblood.System }`, or
+/// only the ones it uses, such as `needs { gdblood.Godot, std.sys.Fs }`. A background job can have them
+/// too, and not the engine.
+///
+/// They are not part of `Godot`: Blood takes every closure given to a function with `Tasks` for work on
+/// another thread, and would refuse the engine in it, also in a `me.read() { .. }`.
+pub bundle System = {
+    std.tasks.Tasks,
+    std.sys.Threads,
+    std.sys.Fs,
+    std.sys.Clock,
+    std.sys.Env,
+    std.sys.Net,
+    std.sys.Process,
+    std.sys.Random,
+    std.sys.Stdio,
+}
+
 /// A Blood type that can be an exported property, a method argument or result, a signal argument, or
 /// a value for `Handler.with`.
 ///

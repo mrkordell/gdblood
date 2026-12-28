@@ -1,0 +1,137 @@
+/// A large value that many read and nobody changes any more: a league, a map, the rules of a game.
+///
+/// ```blood
+/// pub league: gdblood.Frozen<League> = gdblood.Frozen.none()      // a field
+///
+/// me.keep_league(gdblood.Frozen.new(move league))
+/// let teams = me.league().read() { league => league.teams.len() }
+/// me.set_run(me.start_job_sharing(TELL_GAME, me.league(), order, Screen.GAME_TOLD))
+/// ```
+///
+/// A `Frozen` is a number, so an `edit` of the object that has it does not copy the value. That is in a box of
+/// `std.hot`, as a `Shared` of `std.sync`. Whoever reads it holds a reference of its own meanwhile. So does a
+/// job, from its start to its end.
+///
+/// Blood 0.0.25 has no destructors, so the C layer counts the fields that have the value, as it does for resources. When
+/// none has, and no callback runs whose local variables could, it asks each class to drop the box. The one that
+/// has such a field knows the type.
+///
+/// An error inside `read`, or in a job that shares the value, loses one reference, and the value then stays in memory
+/// until the game quits. A live reload keeps the value, but fields that shared one have a copy each afterwards.
+namespace gdblood
+
+@derive(Copy, Eq)
+pub struct Frozen<T> {
+    /// The handle of the box, or 0.
+    priv box: u64 = 0
+}
+
+// The C layer gets a handle without this bit, which Godot sets in the id of every `RefCounted` object, because it has both in one
+// list. Whether Blood sets it is the same for all handles of a build, so `drop_frozen` tries both.
+priv const HIGHEST_BIT: u64 = 1 << 63
+
+/// No value, for a field that has none yet.
+pub fn Frozen.none<T>() -> Frozen<T> { Frozen {} }
+
+pub fn Frozen.is_none<T>(frozen: Frozen<T>) -> bool { frozen.box == 0 }
+
+/// Takes `value`. Put the result in a field of your object, or it lasts only until the callback returns.
+pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T) -> Frozen<T> needs { Godot } {
+    match std.hot.try_box_new_shared<Shared<T>>(Shared.new(move value)) {
+        .Ok(box) => {
+            gdblood_sys.GdExtensionDispatch.frozen_new(box & ~HIGHEST_BIT)
+            Frozen { box }
+        }
+        .Err(refused) => {
+            Shared.release(move refused)
+            trap_with("there is no room for another `Frozen`")
+            Frozen {}
+        }
+    }
+}
+
+/// Looks at the value, without copying it, on any thread. `Frozen.none()`, or one that no field kept, ends the call with an
+/// error.
+pub fn Frozen.read<T: std.Portable + std.Shareable + std.Storable, R>(frozen: Frozen<T>, body: |T| -> R) -> R {
+    let shared = frozen.share()
+    let result = Shared.with(shared, body)
+    Shared.release(move shared)
+    result
+}
+
+/// A reference that keeps the value alive until it is released.
+pub fn Frozen.share<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Shared<T> {
+    let key = std.hot.box_key<Shared<T>>()
+    let wait = ThreadWait {}
+    loop {
+        match std.hot.try_box_ticket<Shared<T>>(frozen.box, key) {
+            .Claimed(ticket) => {
+                let (lease, shared) = std.hot.box_open<Shared<T>>(move ticket)
+                let another = Shared.share(shared)
+                std.hot.box_restore<Shared<T>>(move lease, move shared)
+                return move another
+            }
+            // Another thread takes a reference, which is quick.
+            .Busy => wait.pause("Frozen")
+            .Invalid => if frozen.is_none() {
+                trap_with("`Frozen.none()` has no value to read")
+            } else {
+                trap_with("a `Frozen` was read after no field had it any more")
+            }
+        }
+    }
+}
+
+/// Called by derived code.
+pub fn push_frozen<T>(mut out: Vec<u64>, frozen: Frozen<T>) {
+    if frozen.box != 0 { out.push(frozen.box & ~HIGHEST_BIT) }
+}
+
+/// Called by derived code: takes the value out of its box, for `give_back` a moment later. The result is empty if there is no
+/// value, or if a job that did not stop still reads it. Only a reload does this, when no callback runs.
+@cold
+pub fn take_out<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Vec<T> {
+    let .Some(shared) = std.hot.try_box_take<Shared<T>>(frozen.box) else { return [] }
+    match Shared.try_unwrap(move shared) {
+        .Ok(value) => [move value]
+        .Err(shared) => {
+            put_in<T>(frozen, move shared)
+            []
+        }
+    }
+}
+
+/// Called by derived code.
+@cold
+pub fn give_back<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move values: Vec<T>) {
+    let value = values.pop() catch { NotFound => return }
+    put_in<T>(frozen, Shared.new(move value))
+}
+
+priv fn put_in<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move shared: Shared<T>) {
+    if std.hot.try_box_put<Shared<T>>(frozen.box, move shared) is .Some(refused) { Shared.release(move refused) }
+}
+
+/// Called by derived code. The C layer hears of the box when the state that gets it is put away.
+@cold
+pub fn freeze_again<T: std.Portable + std.Shareable + std.Storable>(move values: Vec<T>) -> Frozen<T> {
+    let own = values.pop() catch { NotFound => return Frozen {} }
+    match std.hot.try_box_new_shared<Shared<T>>(Shared.new(move own)) {
+        .Ok(box) => Frozen { box }
+        .Err(refused) => {
+            Shared.release(move refused)
+            Frozen {}
+        }
+    }
+}
+
+/// Called by derived code, for each type of `Frozen` in the fields of a class. Leaves a box with another type alone.
+pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_dropped: bool, box: u64) {
+    for handle in [box, box | HIGHEST_BIT] {
+        if is_dropped { return }
+        if std.hot.try_box_into_inner<Shared<T>>(handle) is .Some(shared) {
+            Shared.release(move shared)
+            is_dropped = true
+        }
+    }
+}

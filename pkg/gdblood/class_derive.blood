@@ -164,6 +164,16 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let swap_property = choose(mut b, 2, swaps, no_swap)
     let scene_fields = std.meta.block_stmts(mut b, node_fields)
     let set_scene_field = choose(mut b, 1, node_sets, refused)
+    let frozen: Vec<std.meta.Ty> = []
+    for f in fields { find_frozen_types(s, mut b, f.ty, [], mut frozen)? }
+    let drops: Vec<std.meta.Expr> = []
+    for ty in frozen {
+        let drop_one = std.meta.declared_use(s, "gdblood.drop_frozen")?
+        let is_dropped = std.meta.param(mut b, 0)
+        let box = std.meta.param(mut b, 1)
+        drops.push(generic_call(mut b, drop_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box)]))
+    }
+    let drop_frozen = std.meta.block_stmts(mut b, drops)
     let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
     let resources = std.meta.block_stmts(mut b, lists)
 
@@ -173,7 +183,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     }
     let state = std.meta.param(mut b, 0)
     let saved = std.meta.param(mut b, 1)
-    let own: Vec<str> = ["(${std.meta.def_info(s, s.target).path})"]
+    let own: Vec<str> = [std.meta.def_info(s, s.target).path]
     let saves = save_fields(s, mut b, saved, state, kept, own)?
     let loads = load_fields(s, mut b, saved, state, kept, own)?
     let save = std.meta.block_stmts(mut b, saves)
@@ -201,6 +211,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
         member("resources", resources)
+        member("drop_frozen", drop_frozen)
         member("save", save)
         member("load", load)
     ])

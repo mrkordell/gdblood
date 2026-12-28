@@ -1,0 +1,77 @@
+/// Refuses a background job whose input or result can hold an object of the engine or of a Blood class.
+///
+/// The compiler already keeps the engine's calls out of a job. An object inside a value would still be a way to the
+/// scene: its field methods need no engine, and it may be freed at any moment. So the `gdblood` command writes a
+/// struct with the two types of each job, and the deriver looks into them.
+namespace gdblood
+
+/// For the struct with the input and the result of a background job. Only generated code derives it.
+@deriver(gdblood.derive_job_values)
+pub trait JobValues {}
+
+/// Blood derives only what is used. This uses it for one job, in the exported function that runs them.
+@inline(always)
+pub fn refuse_objects_in<T: JobValues>() {}
+
+// A generic type that contains itself with ever longer arguments would go on without end.
+priv const MAX_SEARCH_DEPTH: u64 = 60
+
+@budget(max_steps: 4000000)
+pub fn derive_job_values(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try {
+        let b = std.meta.builder(s)
+        for field in struct_fields(s, "the values of a job")? { refuse_objects(s, mut b, field.name, field.ty, "the ${field.name}", [])? }
+        std.meta.DerivePlan.Emit { types: b.types, pats: b.pats, exprs: b.exprs, fns: [] }
+    } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+/// `place` is the way to `ty` in the author's types, such as `Season.players`. `within` holds the types being looked
+/// into, with their type arguments: `Option<Option<Object>>` has an `Option` that holds an object and one that
+/// holds an `Option`.
+priv fn refuse_objects(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    field: str,
+    ty: std.meta.Ty,
+    place: str,
+    within: Vec<str>,
+) fails { std.meta.Refused } {
+    let inside: Vec<(str, std.meta.Ty)> = []
+    let name = type_text(s, b, ty)
+    match type_node(b, ty) {
+        .Unit | .Bool | .Scalar { .. } | .Str | .Simd { .. } => { return }
+        .Array { elem, .. } | .Buf { elem } => inside.push((within_place(place), elem))
+        .Tuple { items } => for item in items { inside.push((within_place(place), item)) }
+        .Named { def, args } => {
+            let info = std.meta.def_info(s, def)
+            if engine_class(s, b, ty) is .Some(_) || info.path == "gdblood.Instance" || info.generic_path == "gdblood.Instance" {
+                fail refuse(field, "$place is a `$name`, and a job cannot have objects: the scene may free them at any moment. Give it the values it needs, and use the object in the handler")
+            }
+            if info.path == "gdblood.Frozen" || info.generic_path == "gdblood.Frozen" {
+                fail refuse(field, "$place is a `$name`, which the job would not keep alive. Give the job two parameters: `start_job_sharing` lends the frozen value to the first")
+            }
+            if within.contains(name) { return }
+            if within.len() > MAX_SEARCH_DEPTH { fail refuse(field, "$place has types too deep to look into for objects") }
+            if info.path.starts_with("std.ffi.") { fail refuse(field, "$place is a `$name`, which could point to anything of the engine") }
+            if info.path.starts_with("std.") {
+                for arg in args { inside.push((within_place(place), arg)) }
+            } else {
+                let shape = std.meta.instantiated_shape(mut b, s, def, args)
+                match shape {
+                    .Struct { fields, .. } => for f in fields { inside.push(("`${info.name}.${f.name}`", f.ty)) }
+                    .Enum { variants, .. } => for v in variants {
+                        for f in v.fields { inside.push(("`${info.name}.${v.name}`", f.ty)) }
+                    }
+                    .Refined { refined } => inside.push((place.clone(), refined.base))
+                    _ => fail refuse(field, "$place is a `$name`, in which gdblood cannot look for objects")
+                }
+            }
+        }
+        _ => fail refuse(field, "$place is of a type in which gdblood cannot look for objects")
+    }
+    let deeper = within.clone()
+    deeper.push(name)
+    for part in inside { refuse_objects(s, mut b, field, part.1, part.0, deeper)? }
+}
+
+priv fn within_place(place: str) -> str { if place.starts_with("a part of ") { place.clone() } else { "a part of $place" } }
