@@ -225,8 +225,10 @@ PARTS = [
     Part("command", "The command: build, and files of the author", [
         Check("gdblood command, building", command_test("build"), timeout=900),
     ]),
-    Part("libraries", "The command: libraries, and commands beside each other", [
+    Part("libraries", "The command: libraries for the editor and for exports", [
         Check("gdblood command, libraries", command_test("libraries"), timeout=900),
+    ]),
+    Part("command-watch", "The command: watching, and source that changes during a build", [
         Check("gdblood command, watching", command_test("watch"), timeout=600),
     ]),
     Part("rename", "The command: rename", [
@@ -353,7 +355,7 @@ JOBS: list[tuple[str, str]] = [
     ("Repository rules and C layer", "repository c"),
     ("Command: build", "command"),
     ("Command: rename", "rename"),
-    ("Command: libraries, watch", "libraries"),
+    ("Command: libraries", "libraries"),
     ("gdblood check, mistakes in Godot", "mistakes-godot *2"),
     ("gdblood check, mistakes in the code", "mistakes"),
     ("Live reload", "reload reload-release &2 *2"),
@@ -361,7 +363,7 @@ JOBS: list[tuple[str, str]] = [
     ("Blood code, and values in scenes", "bindings blood blood-command blood-examples values"),
     ("Big game, and the guides' files", "big-game guide-files"),
     ("New game and exports", "game *2"),
-    ("Objects under stress", "stress-tsan stress-asan"),
+    ("Objects under stress, and Command: watch", "stress-tsan stress-asan command-watch"),
     ("Exported game, C#, and commands at once", "exported csharp at-once"),
     ("Debug build in Godot", "debug"),
     ("gdblood docs", "docs"),
