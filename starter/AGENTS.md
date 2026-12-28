@@ -13,7 +13,12 @@ Godot runs the project in `godot/`. The game's classes are Blood, in `my_game/`;
 With `--json`, `check` and `play` answer in JSON: state in `value`, errors in `problems`. You need no test driver of your own.
 
 `godot/main.tscn` has one node, of the class `Main` in `my_game/main.blood`. **Put your game in place of what is in that
-file.** Nodes can be made in `_ready`, as below, or stand in scenes.
+file.** Nodes can be made in `_ready`, as below, or stand in scenes: `@gdblood.Class(node: "Panel/Coins") pub coins: gdblood.Label`
+finds one, and `my_game/main.blood` does that.
+
+**Three kinds of functions.** A rule, `Harbour.State.sail(mut s: Harbour.State, ..)`, changes the state and has no engine.
+`Harbour.changed(me: Harbour, s: Harbour.State)` shows the state: you never call it, it runs after `_ready` and then before the next
+frame is drawn whenever a field has changed. Everything else has `me`: `_ready`, input, files, starting things.
 
 ## A class: child nodes, a timer, input, movement, a signal, a test
 
@@ -69,14 +74,13 @@ pub fn Harbour._physics_process(me: Harbour, delta: f64) needs { gdblood.Godot }
     tug.set_position(gdblood.Vector2.new(x.to_f32(), 400.0))
     let gone = me.edit() { mut s => s.sail(s.speed * delta) }
     for boat in gone { boat.shape.queue_free() }
-    for i in 0..me.boats_len() {
-        let boat = me.boats_at(i)
-        boat.shape.set_position(gdblood.Vector2.new(boat.x.to_f32(), 200.0))
-    }
-    if !gone.is_empty() {
-        me.label().set_text("${me.passed()} boats passed")
-        me.emit(Harbour.Left { passed: me.passed() })
-    }
+    if !gone.is_empty() { me.emit(Harbour.Left { passed: me.passed() }) }
+}
+
+/// Shows the state. It has no `if`: what is set again unchanged does no harm.
+pub fn Harbour.changed(_me: Harbour, s: Harbour.State) needs { gdblood.Godot } {
+    s.label.set_text("${s.passed} boats passed")
+    for boat in s.boats { boat.shape.set_position(gdblood.Vector2.new(boat.x.to_f32(), 200.0)) }
 }
 
 /// A rule: no `needs`, so tests run it without Godot. Returns the boats that left.
@@ -105,12 +109,17 @@ namespace my_game
 
 priv const SAVE_FILE: str = "user://logbook.json"
 
-/// What is in the file: `{"trips":[{"ship":"Ada","crates":7}]}`.
+/// What is in the file: `{"trips":[{"number":1,"ship":"Ada","crates":7}]}`.
 @derive(std.Json, Eq)
 pub struct Trips { pub trips: Vec<Trip> = [] }
 
 @derive(std.Json, Eq)
-pub struct Trip { pub ship: str, pub crates: i64 = 0 }
+pub struct Trip { pub number: i64 = 0, pub ship: str, pub crates: i64 = 0 }
+
+pub fn Trips.add(mut book: Trips, ship: str) {
+    let last = if book.trips.is_empty() { 0 } else { book.trips[book.trips.len() - 1].number }
+    book.trips.push(Trip { number: last + 1, ship: ship.clone() })
+}
 
 /// JSON checks only the types, so the rules of the game are checked here.
 pub fn read_trips(text: str) -> Trips fails { BadSave } {
@@ -152,41 +161,39 @@ pub fn Logbook._ready(me: Logbook) needs { gdblood.Godot } {
         let _ = gdblood.DirAccess.rename_absolute(SAVE_FILE, "$SAVE_FILE.damaged")
         me.notice().set_text("The logbook could not be read: $problem. It is now $SAVE_FILE.damaged")
     }
-    me.show_trips()
 }
 
 /// @handler
 pub fn Logbook.ship_entered(me: Logbook, ship: str) needs { gdblood.Godot } {
-    me.edit() { mut s => s.book.trips.push(Trip { ship: ship.clone() }) }
-    me.changed()
+    me.edit() { mut s => s.book.add(ship) }
+    me.save()
 }
 
-/// `at` is what `with(i)` gave when the button was connected. It comes after the signal's own values.
-/// @handler with at
-pub fn Logbook.remove_pressed(me: Logbook, at: i64) needs { gdblood.Godot } {
-    me.edit() { mut s => let _ = try s.book.trips.remove(at.to_u64()) }
-    me.changed()
+/// `number` is what `with(number)` gave when the button was connected. It comes after the signal's own values.
+/// @handler with number
+pub fn Logbook.remove_pressed(me: Logbook, number: i64) needs { gdblood.Godot } {
+    me.edit() { mut s => s.book.trips.retain() { trip => trip.number != number } }
+    me.save()
 }
 
-pub fn Logbook.changed(me: Logbook) needs { gdblood.Godot } {
+/// Not in `changed`, which is for the screen: nothing is shown any more when the game quits.
+pub fn Logbook.save(me: Logbook) needs { gdblood.Godot } {
     // Replaces the old file only when the new one is complete, also on a full disk.
     if !gdblood.write_text(SAVE_FILE, std.json.encode(me.book_copy())) { me.notice().set_text("The logbook could not be saved") }
-    me.show_trips()
 }
 
-pub fn Logbook.show_trips(me: Logbook) needs { gdblood.Godot } {
-    for old in me.rows().get_children() { old.queue_free() }
-    let trips = me.read() { s => s.book.trips.clone() }
-    for i in 0..trips.len() {
-        let button = gdblood.Button.new()
-        button.set_text("Remove ${trips[i].ship}, ${trips[i].crates} crates")
-        button.on_pressed(me, Logbook.REMOVE_PRESSED.with(i.to_i64()))
-        me.rows().add_child(button)
-    }
+/// One button for each trip. The three functions after the list: what tells trips apart, how a new row is made, and what it shows.
+pub fn Logbook.changed(me: Logbook, s: Logbook.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.rows, s.book.trips, { trip => trip.number },
+        { number => let button = gdblood.Button.new(); button.on_pressed(me, Logbook.REMOVE_PRESSED.with(number)); button },
+        { button, trip => button.set_text("Remove ${trip.ship}, ${trip.crates} crates") })
 }
 
 test "trips survive saving, and bad files are refused" {
-    let trips = Trips { trips: [Trip { ship: "Ada", crates: 7 }] }
+    let trips = Trips {}
+    trips.add("Ada")
+    trips.add("Bo")
+    assert trips.trips[1].number == 2
     let text = std.json.encode(trips)
     assert read_trips(text)? == trips
     for bad in ["", "{\"trips\":[{\"ship\":\"Ada\",\"crates\":-1}]}"] {
@@ -205,7 +212,8 @@ test "trips survive saving, and bad files are refused" {
 | `a + b * 2` on vectors | `a.add(b.scale(2.0))`. `Vector2` holds `f32`, `delta` is `f64`: `x.to_f32()`, `x.to_f64()` |
 | `me.passed += 1` | `me.add_passed(1)`, `me.set_passed(5)`, or several at once: `me.edit() { mut s => s.passed += 1 }` |
 | `me.boats()` on a list | `me.boats_len()`, `me.boats_at(i)`, `me.push_boats(x)`, `me.set_boats(xs)`, `me.boats_copy()`, or `me.read() { s => .. }` |
-| an engine call in `edit` | never. Return what you need from it, and call after it, like `gone` above |
+| to update a label after a change | nothing: set it in `changed`, from `s`. What must happen at once or be saved goes in the function that decides |
+| an engine call in `edit` or a rule | never. Return what you need from it, and call after it, like `gone` above. Or set it in `changed` |
 | the fields in a rule or a test | `Harbour.State` has them, and `Harbour` is the object: `me.edit() { mut s => s.sail(1.0) }`. In a test `Harbour.State.blank()` makes one |
 | `$Label`, `as Label` | `let .Some(found) = me.node().get_node("Label") else { return }`, then `gdblood.Label.downcast(found.as_object())`, an `Option` too |
 | an object from `new()` or `open` that is a `Ref` | its object is `.object`; end with `.release()`. Or `gdblood.StyleBoxFlat.new().until_return()`. A `Held` has `.value` and `.release()` |
