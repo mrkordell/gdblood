@@ -218,6 +218,7 @@ if [[ -n "${GODOT:-}" ]]; then
     mistakes="$(mktemp -d "$work/mistakes.XXXXXX")"
     GODOT="$(realpath "$(command -v "$godot")")" python3 scripts/check_command_test.py "$mistakes"
     GODOT="$(realpath "$(command -v "$godot")")" python3 scripts/play_command_test.py "$mistakes/ball"
+    GODOT="$(realpath "$(command -v "$godot")")" python3 scripts/play_server_test.py "$mistakes/ball"
   done
   GODOT="$(realpath "$(command -v "${godot_binaries[0]}")")" python3 scripts/check_docs_test.py "$new_game/space-race"
   # Most of the above ran release builds. Errors name the author's lines only in a debug build, by means that a new

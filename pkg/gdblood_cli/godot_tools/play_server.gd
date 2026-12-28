@@ -2,6 +2,7 @@ extends SceneTree
 # Runs a game for `gdblood play`: it stands still between commands, and answers on a socket only this user can open.
 
 const IDLE_MS := 15 * 60 * 1000
+const READ_MS := 5000            # A command is sent in one piece. Whoever sends half of one must not stop the game for good.
 const MAX_ERRORS := 50
 const MAX_SIBLINGS := 12
 const MAX_ITEMS := 1000
@@ -12,6 +13,7 @@ var watch: RefCounted
 var server := UDSServer.new()
 var peer: StreamPeerUDS          # Who waits for the running command.
 var frame := 0
+var drawn := 0                   # The frame that was drawn last.
 var left := 0                    # Frames until the running command is done.
 var timeline: Array = []         # [frames from now, InputEvent]
 var condition := ""
@@ -74,11 +76,14 @@ func _initialize() -> void:
 
 func _process(_delta: float) -> bool:
 	watch.beat += 1
+	# This comes before everything else in a frame, so what the last frame put off until its end is done by now.
+	if RenderingServer.frame_pre_draw.get_connections() or RenderingServer.frame_post_draw.get_connections():
+		draw()
 	if left > 0:
 		if condition:
 			var found: Variant = evaluate(condition)
 			if reply.has("error") or found:
-				reply.frames = reply.asked - left
+				reply.frames = reply.asked - left + 1
 				left = 0
 		left = maxi(left - 1, 0)
 	if left == 0:
@@ -132,7 +137,8 @@ func serve() -> bool:
 			continue
 		peer = server.take_connection()
 		var text := PackedByteArray()
-		while peer.get_status() == StreamPeerSocket.STATUS_CONNECTED and (text.is_empty() or text[-1] != 10):
+		var until := Time.get_ticks_msec() + READ_MS
+		while peer.get_status() == StreamPeerSocket.STATUS_CONNECTED and (text.is_empty() or text[-1] != 10) and Time.get_ticks_msec() < until:
 			peer.poll()
 			if peer.get_available_bytes() > 0:
 				text.append_array(peer.get_data(peer.get_available_bytes())[1])
@@ -140,10 +146,12 @@ func serve() -> bool:
 				OS.delay_msec(5)
 		var ask: Variant = JSON.parse_string(text.get_string_from_utf8())
 		reply = {}
-		if ask is Dictionary:
+		if ask is Dictionary and ask.get("words") is Array and ask.words:
 			watch.beat += 1
 			watch.is_resting = false
 			run(ask)
+		else:
+			reply.error = "this is no command: %s" % JSON.stringify(text.get_string_from_utf8().left(200))
 		if reply.get("stops", false):
 			answer()
 			return false
@@ -167,9 +175,12 @@ func run(ask: Dictionary) -> void:
 		"step":
 			left = maxi(int(rest) if rest else 1, 1)
 		"wait":
-			condition = rest
-			left = frames if frames else 600
-			reply.asked = left
+			if evaluate(rest):
+				reply.frames = 0
+			elif not reply.has("error"):
+				condition = rest
+				left = frames if frames else 600
+				reply.asked = left
 		"tree":
 			var top := find(rest) if rest else root
 			if top:
@@ -283,17 +294,35 @@ func press(wanted: String) -> void:
 		reply.error = "the button %s is disabled" % short_path(button)
 		return
 	var at := button.get_global_transform_with_canvas() * (button.size / 2)
-	if button.get_viewport() != root:
+	var viewport := button.get_viewport()
+	# A dialog or a SubViewportContainer is a part of the game's window, and gets the mouse from there.
+	var outside := viewport
+	while outside != root:
+		var holder := outside.get_parent()
+		if outside is Window and (outside as Window).is_embedded():
+			at = outside.get_final_transform() * at + Vector2((outside as Window).position)
+		elif holder is SubViewportContainer:
+			at = holder.get_global_transform_with_canvas() * (at * (holder.stretch_shrink if holder.stretch else 1))
+		else:
+			break
+		outside = holder.get_viewport()
+	if outside != root:
+		# A button only takes a click after the mouse has come to it.
+		viewport.notification(Node.NOTIFICATION_VP_MOUSE_ENTER)
+		var motion := InputEventMouseMotion.new()
+		motion.position = at
+		motion.global_position = at
+		viewport.push_input(motion, true)
 		for down in [true, false]:
-			button.get_viewport().push_input(mouse_button(at, down, false), true)
-		reply.text = "pressed %s, in a window of its own" % short_path(button)
+			viewport.push_input(mouse_button(at, down, false), true)
+		reply.text = "pressed %s, in a viewport of its own" % short_path(button)
 		left = 2
 		return
 	point_at(at)
-	var hit := root.gui_get_hovered_control()
+	var hit := viewport.gui_get_hovered_control()
 	if hit != button and not (hit and button.is_ancestor_of(hit)):
 		reply.error = "a player cannot click %s: at its middle %s is %s" % [short_path(button), at,
-			"%s (%s), which takes the mouse" % [short_path(hit), kind_of(hit)] if hit else "nothing. It is outside the window, or its mouse_filter ignores the mouse"]
+			"%s (%s), which takes the mouse" % [short_path(hit), kind_of(hit)] if hit else "nothing. It is outside the window, below another one, or its mouse_filter ignores the mouse"]
 		return
 	timeline = [[0, mouse_button(at, true)], [1, mouse_button(at, false)]]
 	reply.text = "pressed %s" % short_path(button)
@@ -332,11 +361,18 @@ func key(wanted: String, frames: int) -> void:
 	left = frames + 1
 
 
+# Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
+# while it is drawn, such as `TIME` in a shader.
+func draw() -> void:
+	RenderingServer.force_draw(false, float(frame - drawn) / Engine.physics_ticks_per_second)
+	drawn = frame
+
+
 func shoot(path: String) -> void:
 	if DisplayServer.get_name() == "headless":
 		reply.error = "a game started with --headless draws nothing. Start it without that for pictures"
 		return
-	RenderingServer.force_draw(false)
+	draw()
 	var image := root.get_texture().get_image()
 	var failed := image.save_png(path)
 	if failed:
@@ -374,7 +410,7 @@ func find(path: String) -> Node:
 		return null
 	var close: Array[String] = []
 	for node in root.find_children("*", "", true, false):
-		if str(node.name).similarity(path.get_file()) > 0.5 and close.size() < 5:
+		if str(node.name).similarity(path.get_file()) >= 0.5 and close.size() < 5:
 			close.append(short_path(node))
 	reply.error = "there is no node %s%s" % [path, ". Did you mean %s?" % ", ".join(close) if close else ". `tree` lists them"]
 	return null
@@ -393,10 +429,15 @@ func fields_of(object: Object) -> Variant:
 	return fields if fields is Dictionary else null
 
 
+# `is Object` says no to one that was freed, and `== null` says yes.
+func is_freed(value: Variant) -> bool:
+	return typeof(value) == TYPE_OBJECT and not is_instance_valid(value) and str(value) == "<Freed Object>"
+
+
 func show(value: Variant, depth := 0) -> String:
+	if is_freed(value):
+		return "<freed object>"
 	if value is Object:
-		if not is_instance_valid(value):
-			return "<freed object>"
 		if value is Node:
 			return "<%s %s>" % [value.get_class(), short_path(value) if value.is_inside_tree() else "outside the tree"]
 		return "<%s%s>" % [value.get_class(), " " + value.resource_path if value is Resource and value.resource_path else ""]
@@ -422,13 +463,28 @@ func look_at(expression: String) -> void:
 	reply.text = show(found)
 	if not reply.has("error"):
 		reply.value = plain(found)
+		if calls_game(expression):
+			left = 1
+
+
+# Whether the expression calls a method of an object, which may change the game. Then a frame has to pass, as after
+# `set`: a game shows much of what changed only at the end of a frame.
+func calls_game(expression: String) -> bool:
+	for found in part.search_all(expression):
+		var called := method.search(expression, found.get_end())
+		if called and called.get_start() == found.get_end() and read_part(found) is Object:
+			return true
+	for found in function.search_all(expression):
+		if current_scene and current_scene.has_method(found.get_string(1)):
+			return true
+	return false
 
 
 # The value as JSON can hold it: a vector is {"x": 1, "y": 2}, a node {"node": "Shop/Buy", "class": "Button"}.
 func plain(value: Variant) -> Variant:
+	if is_freed(value):
+		return {"freed": true}
 	if value is Object:
-		if not is_instance_valid(value):
-			return {"freed": true}
 		if value is Node:
 			return {"node": short_path(value) if value.is_inside_tree() else "", "class": value.get_class()}
 		return {"class": value.get_class(), "resource": value.resource_path if value is Resource else ""}
@@ -554,13 +610,21 @@ func assign(rest: String) -> void:
 		reply.error = "%s has no property `%s` that can be set%s" % [short_path(node), name,
 			". It is a field of the Blood struct; only exported ones can be set from outside" if fields_of(node) is Dictionary and fields_of(node).has(name) else ""]
 		return
-	node.set(name, evaluate(parts[1].strip_edges()))
+	var value: Variant = evaluate(parts[1].strip_edges())
+	if reply.has("error"):
+		return
+	node.set(name, value)
 	reply.text = "%s = %s" % [target, show(node.get(name))]
+	left = 1
 
 
 # Expressions: GDScript's operators and functions, and `$Player.health`, which also reads fields of Blood objects.
 
 var part := RegEx.create_from_string("\\$(?:\"([^\"]+)\"|([A-Za-z0-9_%@/]+))((?:\\.[A-Za-z_]\\w*(?!\\w*\\())*)")
+
+
+var method := RegEx.create_from_string("\\s*\\.\\s*\\w+\\s*\\(")
+var function := RegEx.create_from_string("(?<![.\\w])([A-Za-z_]\\w*)\\s*\\(")
 
 
 func read_part(found: RegExMatch) -> Variant:
@@ -600,6 +664,11 @@ func evaluate(text: String) -> Variant:
 		if reply.has("error"):
 			return null
 	code += text.substr(from)
+	# `Expression` knows Godot's functions, and none of its singletons.
+	for name in Engine.get_singleton_list():
+		if code.contains(name + "."):
+			names.append(name)
+			values.append(Engine.get_singleton(name))
 	var expression := Expression.new()
 	if expression.parse(code, names) != OK:
 		reply.error = "cannot read `%s`: %s" % [text, expression.get_error_text().strip_edges()]
@@ -607,7 +676,7 @@ func evaluate(text: String) -> Variant:
 	var result: Variant = expression.execute(values, current_scene, false)
 	if expression.has_execute_failed():
 		reply.error = "`%s` failed: %s" % [text, expression.get_error_text().strip_edges()]
-		if values.is_empty():
+		if from == 0:
 			reply.error += ". A node needs a $ before its name: $Player.score"
 		return null
 	return result
