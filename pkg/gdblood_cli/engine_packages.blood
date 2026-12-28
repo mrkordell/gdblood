@@ -9,6 +9,7 @@ priv const LEFT_OUT: str = "gdblood.run_gdblood_generate"
 
 /// Has the names of the inherited methods that the classes have.
 priv const INHERITED_NAMES: str = "gdblood/generated/inherited_names.txt"
+priv const LEFT_OUT_FILE: str = "gdblood/generated/left_out.blood"
 
 /// Fails when `members`, of a `workspace.blood`, does not list gdblood's packages where `update_engine` writes them.
 /// Blood would only say that a folder is missing, or read every class of Godot from the copy that is listed.
@@ -70,7 +71,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
         files.push(("$CLASSES/${classes.file_of(class)}", needed.get_cloned(class) ?? ""))
     }
     for file in own { files.push((file.0.clone(), file.1.clone())) }
-    files.push(("gdblood/generated/left_out.blood", names_left_out(classes.others(needed))))
+    files.push((LEFT_OUT_FILE.clone(), names_left_out(classes.others(needed))))
     write_engine(workspace.root, files)?
 }
 
@@ -87,6 +88,28 @@ priv fn names_left_out(names: Vec<str>) -> str {
 /// What Blood said right after `update_engine`, without that namespace. The advice to generate is no longer true then:
 /// `gdblood.Raycast2D` is a misspelled `gdblood.RayCast2D`.
 pub fn with_real_names(errors: str) -> str { errors.replace("$LEFT_OUT.", "gdblood.") }
+
+/// The files in `folder` that no gdblood can have written there, by their names. An older one wrote no other names than
+/// this one can: a file that is dropped from these packages has to be added here.
+pub fn strangers_in_engine(folder: str, gdblood: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let from = std.path.join(gdblood, "pkg")
+    let names: Set<str> = Set.new()
+    names.insert(INHERITED_NAMES.clone())
+    names.insert(LEFT_OUT_FILE.clone())
+    for name in ENGINE_PACKAGES { for path in engine_files(from, name)? { names.insert(path.clone()) } }
+    for entry in list_folder(std.path.join(from, CLASSES))? { names.insert("$CLASSES/${entry.name}") }
+    let strangers: Vec<str> = []
+    let folders: Vec<str> = [""]
+    while !folders.is_empty() {
+        let inside = folders.pop() catch { NotFound { .. } => break }
+        for entry in list_folder(std.path.join(folder, inside))? {
+            let path = if inside == "" { entry.name.clone() } else { "$inside/${entry.name}" }
+            if entry.kind is .Dir { folders.push(path) } else if !(entry.kind is .File) || !names.contains(path) { strangers.push(path) }
+        }
+    }
+    strangers.sort()
+    strangers
+}
 
 /// What Blood reads of a package of gdblood, without its tests and the classes.
 priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {

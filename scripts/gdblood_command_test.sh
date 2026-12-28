@@ -399,6 +399,18 @@ printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_des
 expect_refusal "an older gdblood made these files"
 if grep -q "\.xml'" "$work/log"; then fail "advises to delete a page that somebody else wrote"; fi
 cp "$work/page.xml" "$debug_library.xml"
+# The command would delete these with the folder.
+mkdir .gdblood/engine/mine
+echo mine | tee .gdblood/engine/mine/notes.txt >.gdblood/engine/gdblood/my_helper.blood
+ln -s "$work" .gdblood/engine/link
+expect_refusal "Move them to another place first"
+for name in mine/notes.txt gdblood/my_helper.blood link; do
+  grep -q "^    .*/\.gdblood/engine/$name$" "$work/log" || fail "did not name $name"
+done
+[[ "$(grep -c '^    ' "$work/log")" == 3 ]] || fail "names a file of its own as somebody else's"
+if grep -q "rm -r" "$work/log"; then fail "gives a command that deletes somebody else's files"; fi
+[[ "$(<.gdblood/engine/mine/notes.txt)" == mine ]] || fail "touched somebody else's file"
+rm .gdblood/engine/{mine/notes.txt,gdblood/my_helper.blood,link}
 expect_refusal "an older gdblood made these files"
 command="$(grep '^    rm -r ' "$work/log")"
 [[ "$(grep -o "'[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
