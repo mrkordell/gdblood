@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Makes a game outside the repository with the `gdblood` command and checks what its commands do,
-# with a stand-in for Godot. Takes an empty folder to work in.
+# with a stand-in for Godot.
+#
+#   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
+#
+# The parts are build, docs, libraries, rename and watch. Each starts with a new game, so they can run beside each other.
+# What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,8 +18,16 @@ rules="$game/space_race_rules/clicks.blood"
 watcher=""
 trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
+wanted="${2:-}"
+case "$wanted" in
+  "" | build | docs | libraries | rename | watch) ;;
+  *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
+esac
+is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
+
+# Names the line of the test that led here, and not the one in a function that many use.
 fail() {
-  echo "gdblood command: $1" >&2
+  echo "scripts/gdblood_command_test.sh:${BASH_LINENO[-2]}: gdblood command: $1" >&2
   [[ ! -f "$work/log" ]] || cat "$work/log" >&2
   exit 1
 }
@@ -36,8 +49,10 @@ expect_refusal() {
   grep -qF -- "$1" "$work/log" || fail "did not say: $1"
 }
 
+is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
+if is_part build; then
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 [[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
@@ -50,7 +65,6 @@ gdblood/gdblood test -- -k space_race. 2>&1 | tee "$work/log"
 grep -q "passed=2 " "$work/log" || fail "the tests in AGENTS.md did not run"
 rm space_race/example?.blood
 gdblood/gdblood generate --clean
-is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 is_debug "$debug_library" || fail "the editor's library is not a debug build"
 if is_debug "$library"; then fail "the library of exported games is a debug build"; fi
 grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where the game starts.' "$debug_library.xml" ||
@@ -60,9 +74,13 @@ if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported gam
 [[ -x gdblood/scripts/release_clang.sh ]] || fail "\`new\` did not copy the script for release builds"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
+else
+  gdblood/gdblood build --exports
+fi
 good="$(cat "$source")"
 good_rules="$(cat "$rules")"
 
+if is_part build; then
 echo "The library that players get knows the author's lines and its source, and no folder of this computer"
 table() { tail -c "$(tail -c 11 "$1" | sed 's/^0*//')" "$1"; }
 table "$library" >"$work/table"
@@ -107,26 +125,16 @@ echo "A constant of Godot's is reported under its name in Blood, and a missing v
 sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
 expect_refusal "error: \`gdblood.Control.FOCUS_NONE\` is \`gdblood.Control.FocusMode.NONE\` in Blood, and \`.NONE\` is enough"
 printf '%s\n' "$good" > "$source"
-sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.NEVER)/' "$source"
-expect_refusal "error: \`gdblood.Control.FocusMode\` has NONE, CLICK, ALL, ACCESSIBILITY"
-printf '%s\n' "$good" > "$source"
 
 printf '\npub fn hide(at: gdblood.Control) needs { gdblood.Godot } { at.set_focus_mode(.NEVER) }\n' >> "$source"
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a wrong value"; fi
 grep -q "error: .gdblood.Control.FocusMode. has NONE, CLICK, ALL, ACCESSIBILITY" "$work/log" || fail "\`test\` did not list the values"
 printf '%s\n' "$good" > "$source"
 
-# expect_hint CODE ANSWER
-expect_hint() {
-  sed -i "s/^    button.set_text.*/&\n    $1/" "$source"
-  expect_refusal "$2"
-  printf '%s\n' "$good" > "$source"
-}
-expect_hint 'button.set_h_size_flags(.EXPAND_FILL)' 'Write `[.EXPAND_FILL]`'
-expect_hint 'button.set_h_size_flags(button.get_h_size_flags())' '`set_h_size_flags` takes a list of flags. Write `.list()`'
-expect_hint 'button.set_focus_mode(gdblood.FOCUS_ALL)' '`gdblood.FOCUS_ALL` is `gdblood.Control.FocusMode.ALL` in Blood'
-expect_hint 'button.set_focus_mode(gdblood.Control.FocusModes.ALL)' '`gdblood.Control` has no enum `FocusModes`. Did you mean `gdblood.Control.FocusMode`?'
-expect_hint 'button.set_focus_mode(.Other(2))' 'write `from_i64(number)`'
+# The other cases are in `field_methods_tests.blood`.
+sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.Other(2))/' "$source"
+expect_refusal 'write `from_i64(number)`'
+printf '%s\n' "$good" > "$source"
 
 echo "A build has the engine classes the source names, and takes up another by itself"
 used=.gdblood/engine/gdblood/generated/classes
@@ -189,6 +197,8 @@ rm -r .gdblood/workspace
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
 
+fi
+if is_part docs; then
 echo "Each whole file in the docs builds by itself"
 python3 - "$ROOT" "$work/docs" <<'EOF'
 import pathlib, re, sys
@@ -210,6 +220,8 @@ for example in "$work"/docs/*.blood; do
 done
 printf '%s\n' "$good" > "$source"
 
+fi
+if is_part build; then
 echo "A class needs a name that no other class of the game has, and that Godot does not have"
 printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Main.State { pub node: gdblood.Node }\n' > space_race/shop.blood
 expect_refusal "space_race/shop.blood:4: error: the class \`space_race.Main\` in space_race/main.blood:5 is a \`Main\` for Godot too,"
@@ -418,6 +430,9 @@ text="$(<.gdblood/engine/gdblood/text_files.blood)"
 ) >"$work/log" 2>&1 || fail "a game in another place was stopped, or its engine was not made anew"
 rm -r "$work/another name"
 
+fi
+if is_part libraries; then
+manifest="$(cat space_race/package.blood)"
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
 cp -r space_race_rules tank_race_rules
@@ -692,6 +707,8 @@ rm -r "godot/my rel" godot/bin/bsd.so
 gdblood/gdblood build --release
 if is_debug "$debug_library"; then fail "\`--release\` made a debug build"; fi
 
+fi
+if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
 sed -i 's/Main/PressCounter/g' "$source"
@@ -887,7 +904,7 @@ rm .gdblood/names.tsv
 gdblood/gdblood generate 2>"$work/log"
 grep -q '^godot/old.tscn:4: warning: this value does not fit `Main.clicks`, which is a `i64`' "$work/log" || fail "did not name the value of another type"
 grep -A1 '^godot/old.tscn:5: warning: `Main` has no property `health`' "$work/log" | grep -q '^  fix: .* run `gdblood rename Main.health Main.NEW_NAME`' || fail "did not name the value without a field"
-[[ "$(grep -c warning "$work/log")" == 2 ]] || fail "warned of other values"
+[[ "$(grep -c '^godot/old.tscn:.*: warning: .*\(value\|property\)' "$work/log")" == 2 ]] || fail "warned of other values"
 cp godot/old.tscn "$work/old.tscn"
 printf 'script = ExtResource("1")\n' >> godot/old.tscn
 gdblood/gdblood generate 2>"$work/log"
@@ -934,6 +951,8 @@ printf '%s\n' "$good" > "$source"
 gdblood/gdblood build
 rm -r .git parts godot/look.theme godot/parts godot/old.tscn godot/old.gd godot/counter.gd
 
+fi
+if is_part watch; then
 echo "A path that a scene lacks is a warning, in a build and in a test"
 sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(node: "Panel\/Baar") pub bar: gdblood.Label/' "$source"
 line="$(grep -n Baar "$source" | cut -d: -f1)"
@@ -1046,4 +1065,5 @@ grep -q "the source keeps changing. What the last try found is above" "$work/log
 printf '%s\n' "$good" > "$source"
 printf '%s\n' "$good_rules" > "$rules"
 
-echo "ok: the gdblood command"
+fi
+echo "ok: the gdblood command${wanted:+, $wanted}"

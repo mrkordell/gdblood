@@ -21,6 +21,8 @@ STEP = "    me.add_steps(1)\n"
 
 def play(*words: str, game: Path = GAME) -> tuple[int, list[dict], str]:
     """Returns the exit status, the answers and what else was said."""
+    if words[0] == "start":
+        words = ("start", "--max-fps", os.environ.get("MAX_FPS", "10"), *words[1:])
     run = subprocess.run([game / "gdblood/gdblood", "play", "--json", *words], cwd=game, capture_output=True, text=True, timeout=1500)
     return run.returncode, [json.loads(line) for line in run.stdout.splitlines()], run.stderr
 
@@ -28,7 +30,7 @@ def play(*words: str, game: Path = GAME) -> tuple[int, list[dict], str]:
 def expect(is_right: bool, what: str, got: object) -> None:
     if not is_right:
         play("stop")
-        sys.exit(f"`gdblood play`: {what}\n{got}")
+        sys.exit(f"scripts/play_command_test.py:{sys._getframe(1).f_lineno}: `gdblood play`: {what}\n{got}")
 
 
 def node_in(tree: dict, name: str) -> dict:
@@ -139,7 +141,9 @@ def main() -> int:
     finally:
         WALKER.write_text(good)
         play("stop")
-    print("ok: `gdblood play`" + ("" if has_screen else ", without pictures, because Xvfb is missing"))
+    if not has_screen:
+        print("Skipped: pictures of `gdblood play`, because Xvfb is missing")
+    print("ok: `gdblood play`")
     return 0
 
 

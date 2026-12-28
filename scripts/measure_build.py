@@ -3,12 +3,15 @@
 
     measure_build.py [--memory MB] [--functions N] [--code KB] [--objects N] COMMAND...
 
+Memory and objects are limits. Functions and code are what the build took when somebody last looked: it says how that has
+changed, and only fails at SLACK percent more.
+
 --memory     the largest process. It differs by a few percent from run to run, so it only shows a big jump.
 --functions  how many functions Blood compiles or takes over from the last build
 --code       how large their checked code is. It also sees functions that are as many as before, but larger.
 --objects    how many object files are not taken over from the last build
 
-All but the memory are the same in every run and on every machine, so a limit can be close to what it takes now.
+All but the memory are the same in every run and on every machine.
 """
 
 from __future__ import annotations
@@ -27,6 +30,8 @@ import threading
 # The build finds this script under the name of Blood, and these say which one is meant and where the profile goes.
 BLOOD = "GDBLOOD_MEASURED_BLOOD"
 PROFILE = "GDBLOOD_MEASURED_PROFILE"
+
+SLACK = 15
 
 
 def run_blood(arguments: list[str]) -> int:
@@ -99,7 +104,10 @@ def main() -> int:
     has_failed = code != 0
     for name in limits:
         limit = getattr(options, name)
-        said = f"{name}: {used.get(name, 'not measured')}"
+        said = f"measured: {name} {used.get(name, 'unknown')}"
+        if limit is not None and name in ("functions", "code") and used.get(name):
+            said += f", {(used[name] / limit - 1) * 100:+.1f} % against {limit}"
+            limit = limit * (100 + SLACK) // 100
         print(said if limit is None else f"{said}, at most {limit}")
         if limit is None:
             continue

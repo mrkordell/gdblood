@@ -39,6 +39,7 @@ typedef int gdblood_author_lines_unused_t;
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include <unwind.h>
 
 // ---------------------------------------------------------------------------
 // Stacks
@@ -47,10 +48,6 @@ typedef int gdblood_author_lines_unused_t;
 static _Thread_local gdblood_stack_t g_trap_stack;
 // Where on the stack each of its steps was.
 static _Thread_local uintptr_t g_trap_frames[GDBLOOD_MAX_STACK];
-
-void gdblood_stack_take(gdblood_stack_t *stack) {
-    stack->count = backtrace(stack->addresses, GDBLOOD_MAX_STACK);
-}
 
 // Following frame pointers ended at Godot's code, which has none. What called the callback is still running, and
 // `backtrace` sees all of it, back to Blood code further out. So this joins the two.
@@ -110,6 +107,95 @@ static void gdblood_follow_frames(gdblood_stack_t *stack, uintptr_t *frames, con
     }
 }
 
+static char *g_library_start;    // Where the library is in memory.
+
+static int gdblood_is_in_library(const void *address) {
+    Dl_info at;
+    return dladdr(address, &at) && (char *)at.dli_fbase == g_library_start;
+}
+
+typedef struct {
+    uintptr_t code;
+    uintptr_t top;      // Its end of the stack.
+    uintptr_t frame;    // Its frame pointer.
+} gdblood_step_t;
+
+#ifdef __x86_64__
+static _Unwind_Ptr (*g_get_ip)(struct _Unwind_Context *);
+static _Unwind_Word (*g_get_register)(struct _Unwind_Context *, int);
+static _Unwind_Word (*g_get_top)(struct _Unwind_Context *);
+
+static _Unwind_Reason_Code gdblood_keep_step(struct _Unwind_Context *context, void *last) {
+    // The numbers of registers in unwind tables: 6 is rbp.
+    const gdblood_step_t step = {g_get_ip(context), g_get_top(context), g_get_register(context, 6)};
+    if (step.code != 0) {
+        *(gdblood_step_t *)last = step;
+    }
+    return _URC_NO_REASON;
+}
+
+// The last step that unwind tables lead to. `backtrace` has loaded the library that does it, and does not tell more than
+// the address.
+static int gdblood_last_step(gdblood_step_t *last) {
+    void *unwinder = dlopen("libgcc_s.so.1", RTLD_LAZY | RTLD_NOLOAD);
+    if (!unwinder) {
+        return 0;
+    }
+    _Unwind_Reason_Code (*walk)(_Unwind_Trace_Fn, void *);
+    *(void **)&walk = dlsym(unwinder, "_Unwind_Backtrace");
+    *(void **)&g_get_ip = dlsym(unwinder, "_Unwind_GetIP");
+    *(void **)&g_get_register = dlsym(unwinder, "_Unwind_GetGR");
+    *(void **)&g_get_top = dlsym(unwinder, "_Unwind_GetCFA");
+    const int is_there = walk && g_get_ip && g_get_register && g_get_top;
+    if (is_there) {
+        walk(gdblood_keep_step, last);
+    }
+    dlclose(unwinder);
+    return is_there;
+}
+
+// Whether this is one of the linker's jumps to a function of another library. Its first instruction is the jump, so the
+// address to return to is still on top of the stack.
+static int gdblood_is_jump(const uint8_t *code) {
+    static const uint8_t landing[] = {0xf3, 0x0f, 0x1e, 0xfa};     // `endbr64`, which some linkers put first.
+    if (memcmp(code, landing, sizeof(landing)) == 0) {
+        code += sizeof(landing);
+    }
+    return code[0] == 0xff && code[1] == 0x25;
+}
+#else
+static int gdblood_last_step(gdblood_step_t *last) {
+    (void)last;
+    return 0;
+}
+
+static int gdblood_is_jump(const uint8_t *code) {
+    (void)code;
+    return 0;
+}
+#endif
+
+// `backtrace` ends at code without unwind tables. Blood has some, and `lld` writes none for its jumps to other libraries.
+// A signal can arrive in one, as when a game that hangs is asked where it is. From there on frame pointers lead up.
+void gdblood_stack_take(gdblood_stack_t *stack) {
+    stack->count = backtrace(stack->addresses, GDBLOOD_MAX_STACK);
+    gdblood_step_t last = {0, 0, 0};
+    // No thread begins in the library, so there is more to find.
+    if (stack->count == 0 || stack->count == GDBLOOD_MAX_STACK || !gdblood_is_in_library(stack->addresses[stack->count - 1]) ||
+        !gdblood_last_step(&last) || last.code != (uintptr_t)stack->addresses[stack->count - 1]) {
+        return;
+    }
+    if (gdblood_is_jump((const uint8_t *)last.code)) {
+        stack->addresses[stack->count++] = *(void **)last.top;
+    }
+    gdblood_stack_t outside;
+    uintptr_t frames[GDBLOOD_MAX_STACK];
+    gdblood_follow_frames(&outside, frames, (const void *)last.frame);
+    for (int i = 0; i < outside.count && stack->count < GDBLOOD_MAX_STACK; ++i) {
+        stack->addresses[stack->count++] = outside.addresses[i];
+    }
+}
+
 // The stack is gone once a trap has arrived at Blood's `setjmp`. Blood's code calls the `_longjmp` that is in its
 // own library, which is this one. `longjmp` is the same function in glibc.
 __attribute__((visibility("hidden"), noreturn)) void gdblood_leave_trap(
@@ -122,8 +208,6 @@ void gdblood_leave_trap(struct __jmp_buf_tag *env, int value) {
 // ---------------------------------------------------------------------------
 // Lines
 // ---------------------------------------------------------------------------
-
-static char *g_library_start;    // Where the library is in memory.
 
 // Opens the file that this library was loaded from. Returns -1 if it cannot tell which that is.
 static int gdblood_open_library(void) {
@@ -165,8 +249,7 @@ static int gdblood_open_library(void) {
 static int gdblood_offsets_in_library(const gdblood_stack_t *stack, uintptr_t *offsets) {
     int count = 0;
     for (int i = 0; i < stack->count; ++i) {
-        Dl_info at;
-        if (dladdr(stack->addresses[i], &at) && (char *)at.dli_fbase == g_library_start) {
+        if (gdblood_is_in_library(stack->addresses[i])) {
             offsets[count++] = (uintptr_t)((char *)stack->addresses[i] - g_library_start);
         }
     }

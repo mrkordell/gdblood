@@ -9,7 +9,7 @@ godot="$2"
 log="$XDG_DATA_HOME/godot/app_userdata/$(sed -n 's/^config\/name="\(.*\)"$/\1/p' "$ROOT/examples/callback_checks/godot_project/project.godot")/logs/godot.log"
 
 fail() {
-  echo "crash log: $1" >&2
+  echo "scripts/crash_log_test.sh:${BASH_LINENO[-2]}: $1" >&2
   cat "$log" >&2
   exit 1
 }

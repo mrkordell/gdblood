@@ -1,0 +1,59 @@
+name: Tools
+description: Installs Blood and Godot, and gets what Blood has built before on a main line
+
+inputs:
+  blood:
+    description: "`newest` for the last release of Blood instead of ours"
+    default: ""
+  godot:
+    description: Versions as in toolchain.env
+    default: ""
+  template:
+    description: Whether to get the export template of the newest Godot
+    default: "false"
+  gdb:
+    description: Whether to install gdb
+    default: "false"
+  token:
+    description: To ask for the newest Blood
+    default: ""
+
+outputs:
+  store-key:
+    description: The name under which a main line keeps Blood's store
+    value: ${{ steps.key.outputs.key }}
+  has-store:
+    description: Whether exactly this store is kept already
+    value: ${{ steps.store.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install tools
+      shell: bash
+      env:
+        BLOOD: ${{ inputs.blood }}
+        GODOTS: ${{ inputs.godot }}
+        TEMPLATE: ${{ inputs.template }}
+        GDB: ${{ inputs.gdb }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: .github/actions/setup/install.sh
+    - name: Name Blood's store
+      id: key
+      shell: bash
+      run: |
+        version="$(blood --version | tr -c 'a-zA-Z0-9.\n' - | head -n 1)"
+        echo "BLOOD_CACHE_DIR=$HOME/blood-store" >>"$GITHUB_ENV"
+        {
+          echo "prefix=store-$version-"
+          echo "key=store-$version-$(git rev-parse HEAD:pkg HEAD:examples HEAD:starter | sha256sum | cut -c 1-16)"
+        } >>"$GITHUB_OUTPUT"
+    # Only a push to a main line saves one, so nothing that a pull request has built gets here. The results of tests are in
+    # it too, and `verify.py` tells Blood to leave those.
+    - name: Get Blood's store
+      id: store
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/blood-store
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
