@@ -323,7 +323,7 @@ PARTS = [
     Part("docs", "gdblood docs, and the guides' examples", [
         Check("a game with the docs", '[[ -e "$work/docs-game" ]] || ./gdblood new "$work/docs-game"', ("docs", "bindings", "runtime", "cli"), makes=True),
         Check("docs", 'python3 scripts/check_docs_test.py "$work/docs-game"', ("docs", "bindings", "runtime", "cli"), 900, godot="one"),
-        Check("docs, every class", 'python3 scripts/check_docs_test.py "$work/docs-game" all', timeout=5000, godot="one", is_nightly=True),
+        Check("docs, every class", './gdblood new "$work/every-class" && python3 scripts/check_docs_test.py "$work/every-class" all', timeout=5000, godot="one", is_nightly=True),
     ]),
 ]
 
@@ -373,8 +373,7 @@ def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
             for piece in range(1, pieces + 1):
                 arguments = [part.name + (f"={piece}/{pieces}" if pieces > 1 else "") for part in parts if choose(part, areas)]
                 name = title + (f" {piece}/{pieces}" if pieces > 1 else "") + (f", Godot {some[0].split('-')[0]}" if len(some) == 1 and "*2" in words else "")
-                # The newest Godot takes what a change needs only once.
-                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments), "godot": " ".join(some), "newest": plain[-1]})
+                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments), "godot": " ".join(some)})
     return jobs
 
 

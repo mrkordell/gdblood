@@ -1,0 +1,80 @@
+name: Nightly
+
+# What takes too long for a change or depends on luck, and the whole of CI with the newest Blood. It stops nobody.
+# GitHub only starts it from the default branch.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  long:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "Every command at once, for ten minutes", part: at-once }
+          - { name: A large game, part: big-game }
+          - { name: "Objects under stress, new seeds", part: stress-more }
+          - { name: The docs of every class, part: docs }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the tools
+        uses: ./.github/actions/setup
+        with:
+          godot: ${{ contains(fromJSON('["big-game", "docs"]'), matrix.part) && 'newest' || '' }}
+      - name: Check
+        env:
+          PART: ${{ matrix.part }}
+          LOGS: ${{ runner.temp }}/logs
+          MAX_FPS: "60"
+          AT_ONCE: "3"
+        run: |
+          # Another number each day, which a failure names.
+          SEED="$(date +%Y%m%d)" scripts/verify.sh "$PART" --nightly
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ matrix.part }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 14
+
+  newest:
+    name: Is there a newer Blood?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      is-newer: ${{ steps.ask.outputs.is-newer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .github/toolchain.env
+          newest="$(gh api repos/anomalyco/blood/releases/latest --jq .tag_name)"
+          echo "We use Blood $BLOOD_VERSION. The newest is ${newest#v}." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "is-newer=$([[ "${newest#v}" != "$BLOOD_VERSION" ]] && echo true || echo false)" >>"$GITHUB_OUTPUT"
+
+  newest-blood:
+    name: Newest Blood
+    needs: newest
+    if: needs.newest.outputs.is-newer == 'true'
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: ./.github/workflows/ci.yml
+    with:
+      blood: newest

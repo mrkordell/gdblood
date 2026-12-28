@@ -23,8 +23,9 @@ mkdir blood
 tar -xzf blood.tar.gz -C blood
 echo "$tools/blood" >>"$GITHUB_PATH"
 
+newest="${GODOTS##* }"
 programs=()
-for godot in $wanted_godots; do
+for godot in ${wanted_godots/newest/$newest}; do
   case "$godot" in
     *_mono) archive="Godot_v${godot}_linux_x86_64" program="Godot_v${godot}_linux_x86_64/Godot_v${godot}_linux.x86_64" ;;
     *) archive="Godot_v${godot}_linux.x86_64" program="$archive" ;;
@@ -35,10 +36,10 @@ for godot in $wanted_godots; do
   unzip -q "$godot.zip" -d "$godot"
   programs+=("$tools/$godot/$program")
 done
+echo "NEWEST_GODOT=$newest" >>"$GITHUB_ENV"
 if ((${#programs[@]})); then (IFS=: && echo "GODOT=${programs[*]}" >>"$GITHUB_ENV"); fi
 
 if [[ "${TEMPLATE:-}" == true ]]; then
-  newest="${GODOTS##* }"
   fetch "https://github.com/godotengine/godot/releases/download/$newest/Godot_v${newest}_export_templates.tpz" templates.tpz
   sha512sum -c - <<<"$TEMPLATES_SHA512  templates.tpz"
   unzip -q -j templates.tpz templates/linux_release.x86_64

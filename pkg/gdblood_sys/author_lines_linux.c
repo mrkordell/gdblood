@@ -121,15 +121,20 @@ typedef struct {
 } gdblood_step_t;
 
 #ifdef __x86_64__
-static _Unwind_Ptr (*g_get_ip)(struct _Unwind_Context *);
-static _Unwind_Word (*g_get_register)(struct _Unwind_Context *, int);
-static _Unwind_Word (*g_get_top)(struct _Unwind_Context *);
+typedef struct {
+    gdblood_step_t last;
+    // Of the unwinder. Threads look at once, so nothing of this is shared.
+    _Unwind_Ptr (*get_ip)(struct _Unwind_Context *);
+    _Unwind_Word (*get_register)(struct _Unwind_Context *, int);
+    _Unwind_Word (*get_top)(struct _Unwind_Context *);
+} gdblood_walk_t;
 
-static _Unwind_Reason_Code gdblood_keep_step(struct _Unwind_Context *context, void *last) {
+static _Unwind_Reason_Code gdblood_keep_step(struct _Unwind_Context *context, void *data) {
+    gdblood_walk_t *walk = data;
     // The numbers of registers in unwind tables: 6 is rbp.
-    const gdblood_step_t step = {g_get_ip(context), g_get_top(context), g_get_register(context, 6)};
+    const gdblood_step_t step = {walk->get_ip(context), walk->get_top(context), walk->get_register(context, 6)};
     if (step.code != 0) {
-        *(gdblood_step_t *)last = step;
+        walk->last = step;
     }
     return _URC_NO_REASON;
 }
@@ -141,14 +146,16 @@ static int gdblood_last_step(gdblood_step_t *last) {
     if (!unwinder) {
         return 0;
     }
-    _Unwind_Reason_Code (*walk)(_Unwind_Trace_Fn, void *);
-    *(void **)&walk = dlsym(unwinder, "_Unwind_Backtrace");
-    *(void **)&g_get_ip = dlsym(unwinder, "_Unwind_GetIP");
-    *(void **)&g_get_register = dlsym(unwinder, "_Unwind_GetGR");
-    *(void **)&g_get_top = dlsym(unwinder, "_Unwind_GetCFA");
-    const int is_there = walk && g_get_ip && g_get_register && g_get_top;
+    gdblood_walk_t walk = {.last = {0, 0, 0}};
+    _Unwind_Reason_Code (*take_steps)(_Unwind_Trace_Fn, void *);
+    *(void **)&take_steps = dlsym(unwinder, "_Unwind_Backtrace");
+    *(void **)&walk.get_ip = dlsym(unwinder, "_Unwind_GetIP");
+    *(void **)&walk.get_register = dlsym(unwinder, "_Unwind_GetGR");
+    *(void **)&walk.get_top = dlsym(unwinder, "_Unwind_GetCFA");
+    const int is_there = take_steps && walk.get_ip && walk.get_register && walk.get_top;
     if (is_there) {
-        walk(gdblood_keep_step, last);
+        take_steps(gdblood_keep_step, &walk);
+        *last = walk.last;
     }
     dlclose(unwinder);
     return is_there;
