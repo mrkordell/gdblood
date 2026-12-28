@@ -649,3 +649,27 @@ test "a build shows what is wrong in its own packages, and one line for each oth
 
     assert plan.messages(games, ["shop", "till", "bank", "spare"]).len() == plan.problems.len()
 }
+
+priv fn needs_of(text: str) -> str {
+    let list = list_named(plan_with(text), "shop.Counter_members.blood")
+    if list.contains("gdblood.System") { "system" } else { "engine" }
+}
+
+test "only a class with a function that needs the rest of the system has it" {
+    let group = "pub bundle Files = { std.sys.Fs, gdblood.Godot }\npub bundle Screen = { gdblood.Godot }\npub bundle Both = { Screen, shop.Files }"
+    let method = "\n/// @method\npub fn Counter.save(me: Counter)"
+    assert needs_of("") == "engine"
+    assert needs_of("$method {}") == "engine"
+    assert needs_of("$method needs { gdblood.Godot } {}") == "engine"
+    assert needs_of("$method needs { gdblood.Godot, gdblood.System } {}") == "system"
+    assert needs_of("$method needs { gdblood.Godot, std.tasks.Tasks } {}") == "system"
+    assert needs_of("$group$method needs { Screen } {}") == "engine"
+    assert needs_of("$group$method needs { shop.Screen } {}") == "engine"
+    assert needs_of("$group$method needs { Both } {}") == "system"
+    // Nobody here knows this one.
+    assert needs_of("$method needs { other.Group } {}") == "system"
+    assert needs_of("\n/// @method\npub fn Counter.save(me: Counter, at: i64 = now()) {}") == "system"
+    // Godot does not call these two.
+    assert needs_of("pub fn Counter.save(me: Counter) needs { std.sys.Fs } {}\n/// @background\npub fn work(n: i64) -> i64 needs { std.sys.Fs } { n }") == "engine"
+    assert needs_of("pub fn Counter._ready(me: Counter) needs { gdblood.Godot, std.sys.Fs } {}") == "system"
+}

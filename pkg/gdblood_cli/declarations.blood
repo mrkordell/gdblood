@@ -33,6 +33,8 @@ pub struct FunctionDeclaration {
     pub parameters: Vec<Parameter> = []
     /// `()` when the function returns nothing.
     pub result: str = "()"
+    /// The services in its `needs`, as they are written there.
+    pub needs: Vec<str> = []
     pub markers: Vec<Marker> = []
     /// Its documentation without the markers.
     pub doc: str = ""
@@ -102,6 +104,13 @@ pub struct ExportDeclaration {
     pub namespace_name: str
 }
 
+/// Several services under one name: `pub bundle Files = { std.sys.Fs, std.sys.Env }`.
+pub struct BundleDeclaration {
+    pub namespace_name: str
+    pub name: str
+    pub services: Vec<str>
+}
+
 /// A marker that is above nothing which can have one.
 pub struct StrayMarker {
     pub file: u64
@@ -132,6 +141,7 @@ pub struct Declarations {
     pub exports: Vec<ExportDeclaration> = []
     pub stray_markers: Vec<StrayMarker> = []
     pub traits: Vec<TraitDeclaration> = []
+    pub bundles: Vec<BundleDeclaration> = []
     /// Types with an `impl gdblood.GodotType` written by hand, as they are named there.
     pub converted_types: Vec<str> = []
     /// Types with an `impl` of `std.Hash` or `std.Eq` written by hand, which a `Map` calls for its keys.
@@ -211,6 +221,14 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
                     markers: above.markers.clone()
                 })
                 at = next
+                above = Preamble {}
+            }
+            "bundle" if named => {
+                d.report_stray(index, above)
+                let (name, next) = read_path(file, at + 1)
+                at = if file.token_is(next, "=") { next + 1 } else { next }
+                d.bundles.push(BundleDeclaration { namespace_name: namespace_name.clone(), name, services: read_services(file, at) })
+                if file.token_is(at, "{") { at = after_brackets(file, at) }
                 above = Preamble {}
             }
             "impl" => {
@@ -379,6 +397,19 @@ priv fn read_path(file: SourceFile, first: u64) -> (str, u64) {
     (path, at)
 }
 
+/// `gdblood.Godot` and `std.sys.Fs` for the braces at `first` that hold these, or for the one name there.
+priv fn read_services(file: SourceFile, first: u64) -> Vec<str> {
+    let end = if file.token_is(first, "{") { after_brackets(file, first) } else { first + 1 }
+    let services: Vec<str> = []
+    let at = first
+    while at < end {
+        let (path, next) = read_path(file, at)
+        if path != "" { services.push(path) }
+        at = std.num.max(next, at + 1)
+    }
+    services
+}
+
 /// The place after the bracket that closes the one at `opening`. `<` counts as one here.
 priv fn after_brackets(file: SourceFile, opening: u64) -> u64 {
     let depth: u64 = 0
@@ -497,6 +528,7 @@ priv fn Declarations.read_function(
     }
     while file.token_is(at, "needs") || file.token_is(at, "fails") || file.token_is(at, "from") {
         if file.token_is(at, "fails") { function.can_fail = true }
+        if file.token_is(at, "needs") { for service in read_services(file, at + 1) { function.needs.push(service.clone()) } }
         at = if file.token_is(at + 1, "{") { after_brackets(file, at + 1) } else { after_type(file, at + 1) }
     }
     d.functions.push(function)

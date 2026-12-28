@@ -22,6 +22,12 @@ priv const MAX_BOUND_VALUES: u64 = 4
 // package of the game.
 priv const SYSTEM_LAYERS: str = "std.tasks.PoolTasks, std.sys.Threads.Live, std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.Net.Live, std.sys.SystemProcess, std.sys.Random.Live, std.sys.SystemStdio"
 
+// The names for the engine in a `needs`. Every class gets it.
+priv const ENGINE_SERVICES: Vec<str> = ["gdblood.Godot", "gdblood.GodotCalls", "gdblood_sys.GdExtensionDispatch"]
+
+// A bundle of bundles ends somewhere, but Blood says so only later.
+priv const MAX_BUNDLES: u64 = 16
+
 // The start of the entry file, up to its list of classes.
 priv const ENTRY_START: str = """
 
@@ -1484,6 +1490,38 @@ priv fn Source.write_jobs(source: Source, jobs: Vec<JobLine>, mut plan: Generate
     }
 }
 
+/// The `needs` of the functions that list a class and call its functions. The rest of the system is only there if one of
+/// those needs it, because Blood takes some memory for each service in each of these functions.
+priv fn Source.needs_of(source: Source, lines: ClassLines) -> str {
+    for member in lines.members {
+        let index = member.function ?? continue
+        let function = source.declared.functions[index]
+        // A call in a default value may need anything.
+        let has_call = function.parameters.any({ parameter => parameter.default_text.contains("(") })
+        if has_call || source.needs_system(function.namespace_name, function.needs, MAX_BUNDLES) { return "needs { gdblood.Godot, gdblood.System }" }
+    }
+    "needs { gdblood.Godot }"
+}
+
+/// Whether `services` may have more than the engine. Of a name that is not in the workspace nobody knows, so it may.
+priv fn Source.needs_system(source: Source, namespace_name: str, services: Vec<str>, depth: u64) -> bool {
+    for service in services {
+        if ENGINE_SERVICES.contains(service) { continue }
+        if depth == 0 { return true }
+        let found: Option<u64> = .None
+        for i in 0..source.declared.bundles.len() {
+            let bundle = source.declared.bundles[i]
+            let name = full_name(bundle.namespace_name, bundle.name)
+            // The nearer one counts.
+            if name == full_name(namespace_name, service) || (found is .None && name == service) { found = .Some(i) }
+        }
+        let place = found ?? return true
+        let bundle = source.declared.bundles[place]
+        if source.needs_system(bundle.namespace_name, bundle.services, depth - 1) { return true }
+    }
+    false
+}
+
 priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, mut list: GeneratedFile) {
     let constants = lines.constants.clone()
     constants.sort_by() { a, b => std.text.cmp(a.sort_key, b.sort_key) }
@@ -1499,8 +1537,9 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
         if source.signal_owner(declared) == .Some(lines.class) { signals.push(declared.name.clone()) }
     }
     signals.sort()
+    let needs = source.needs_of(lines)
     let receiver = if members.is_empty() && signals.is_empty() { "mut _m" } else { "mut m" }
-    list.push_line("pub fn $class_name.$MEMBERS_FUNCTION($receiver: gdblood.Members<$class_name>) needs { gdblood.Godot, gdblood.System } {")
+    list.push_line("pub fn $class_name.$MEMBERS_FUNCTION($receiver: gdblood.Members<$class_name>) $needs {")
     let is_split = members.len() > MAX_LISTED
     let parts = part_count(members.len())
     if is_split {
@@ -1511,7 +1550,7 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     for signal in signals { list.push_line("    m.signals.add<$signal>()") }
     list.push_line("}")
     if !is_split {
-        if has_calls(lines) { source.write_calls(members, 0, "pub fn $class_name.$CALL_FUNCTION", class_name, mut list) }
+        if has_calls(lines) { source.write_calls(members, 0, "pub fn $class_name.$CALL_FUNCTION", class_name, needs, mut list) }
         return
     }
 
@@ -1519,22 +1558,22 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     let ends: Vec<i64> = []
     for part in 0..parts {
         let listed = members.slice(part * MAX_LISTED, std.num.min((part + 1) * MAX_LISTED, members.len()))
-        list.push_line("\npriv fn $class_name.$MEMBERS_FUNCTION$part(mut m: gdblood.Members<$class_name>) needs { gdblood.Godot, gdblood.System } {")
+        list.push_line("\npriv fn $class_name.$MEMBERS_FUNCTION$part(mut m: gdblood.Members<$class_name>) $needs {")
         for line in listed { source.write_line(line, "    ", mut list) }
         list.push_line("}")
-        source.write_calls(listed, first, "priv fn $class_name.$CALL_FUNCTION$part", class_name, mut list)
+        source.write_calls(listed, first, "priv fn $class_name.$CALL_FUNCTION$part", class_name, needs, mut list)
         for line in listed { if line.is_callable { first += 1 } }
         ends.push(first)
     }
     if !has_calls(lines) { return }
-    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64, cell: u64) needs { gdblood.Godot, gdblood.System } {")
+    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64, cell: u64) $needs {")
     for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object, cell) }") }
     list.push_line("}")
 }
 
 /// Writes the function that goes straight to one of `members`, of which the first has the number after `before`.
-priv fn Source.write_calls(source: Source, members: Vec<ListLine>, before: i64, start: str, class_name: str, mut list: GeneratedFile) {
-    list.push_line("\n$start(member: i64, instance: u64, object: u64, cell: u64) needs { gdblood.Godot, gdblood.System } {")
+priv fn Source.write_calls(source: Source, members: Vec<ListLine>, before: i64, start: str, class_name: str, needs: str, mut list: GeneratedFile) {
+    list.push_line("\n$start(member: i64, instance: u64, object: u64, cell: u64) $needs {")
     list.push_line("    let m: gdblood.Members<$class_name> = gdblood.member_call(member, instance, object, cell)")
     list.push_line("    match member {")
     let number = before
