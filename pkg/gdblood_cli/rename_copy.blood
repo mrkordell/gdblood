@@ -11,6 +11,7 @@ priv const ENGINE_IN_COPY: str = "gdblood_engine"
 /// Makes the copy of what `generate_files` has brought up to date.
 pub fn GameWorkspace.make_rename_copy(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
     workspace.remove_rename_copy()?
+    write_own_list(own_folder(workspace.root, RENAME_COPY)?, Set.new())?
     let members = read_file(std.path.join(workspace.root, "workspace.blood"))?.replace("\"$ENGINE_FOLDER/", "\"$ENGINE_IN_COPY/")
     workspace.write_to_copy("workspace.blood", std.bytes.of_str(members))?
     if exists(std.path.join(workspace.root, "package.lock")) { workspace.copy_file("package.lock", "package.lock")? }
@@ -21,6 +22,9 @@ pub fn GameWorkspace.make_rename_copy(workspace: GameWorkspace) needs { std.sys.
 pub fn GameWorkspace.remove_rename_copy(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
     let copy = std.path.join(workspace.root, RENAME_COPY)
     if !exists(copy) { return }
+    // The list names no files, because Blood writes there too. It shows whose the folder is.
+    let _ = own_folder(workspace.root, RENAME_COPY)?
+    let _ = read_own_list(copy)?
     std.sys.Fs.remove_tree(copy) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }
 

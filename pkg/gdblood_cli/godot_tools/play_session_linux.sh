@@ -6,11 +6,14 @@
 #   play_session_linux.sh stop FOLDER                              ends a game that no longer answers
 set -euo pipefail
 
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../scripts/own_files.sh"
+
 case "$1" in
   start)
     # Only this user can enter the folder, so only this user can give the game commands or see its screen. A path in
     # the game's own folder could be longer than the 107 bytes a socket may have.
     folder="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/gdblood-XXXXXX")"
+    list_own_files "$folder" pid screen play
     log="$2"
     shift 2
     # The game and its screen come after everything else on the machine.
@@ -23,8 +26,8 @@ case "$1" in
     end() {
       [[ -z "$game" ]] || kill -KILL "$game" 2>/dev/null || true
       [[ -z "$screen" ]] || kill "$screen" 2>/dev/null || true
-      # `play` takes a folder that is gone for a game that has ended.
-      rm -rf "$folder"
+      # `play` takes a folder without its list for a game that has ended.
+      remove_own_folder "$folder" || true
     }
     trap end EXIT
     trap 'exit 1' TERM INT HUP
@@ -71,6 +74,6 @@ case "$1" in
   stop)
     pid="$(cat "$2/pid" 2>/dev/null || true)"
     # Another program may have the number by now.
-    if [[ -n "$pid" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qF "run $2 "; then kill "$pid"; else rm -rf "$2"; fi
+    if [[ -n "$pid" ]] && tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -qF "run $2 "; then kill "$pid"; else remove_own_folder "$2"; fi
     ;;
 esac

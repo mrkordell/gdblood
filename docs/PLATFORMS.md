@@ -16,9 +16,9 @@ loaded the library there.
 
 ## Debug and release builds
 
-`gdblood run` and `gdblood watch` make a debug build, which is also what the editor loads. In it every error names your
-line, and a debugger can stop at one. `gdblood build` makes that and the release build for exported games. The starter
-names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
+`gdblood build`, `run` and `watch` make a debug build, which is also what the editor loads. In it every error names your
+line, and a debugger can stop at one. An exported game gets a release build, which the [export](#exporting) makes. The
+starter names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
 
 A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
 fast the game is. After a change both take the same work to build.
@@ -39,23 +39,33 @@ A script can read all this from a [`Logger`](https://docs.godotengine.org/en/sta
 
 ## Exporting
 
-Export from Godot's window or with `--export-release`, without building first: the plugin `gdblood` builds the library if
-its source, gdblood or Blood has changed, and Godot waits for that. If it cannot be built, the export fails, shows why,
-and on the command line ends with exit code 1. Do not use what a failed export wrote: Godot leaves a program or a pack
+Run `gdblood build`, then export from Godot's window or with `--export-release`. The plugin `gdblood` builds the library of
+the exported game by itself, and Godot waits for that. If something is wrong, the export fails, shows why, and on the
+command line ends with exit code 1. Do not use what a failed export wrote: Godot leaves a program or a pack
 that looks finished.
 
 - **If the export got another library than the one built for it**, it fails too, and that library or the zip with it is
   renamed to end in `.wrong`.
+- **If the source has changed since the build**, the export fails too, and so it does if Godot was open during the build
+  and still runs the older one: restart it then. Godot converts the scenes for an export with the classes of the editor's
+  library, and drops the value of a field that one does not have, without a word.
+- **Every build deletes a library for exports that its source has outrun**, so that no old one is shipped. The next export
+  makes a new one.
+- **If `.godot` is a link**, gdblood deletes nothing behind it. After a change to your code the export then asks you to
+  delete `.godot/exported` yourself.
 - **Two exports at once** need two target folders.
 - **A game from before this plugin** gets it from the next `gdblood build` once it has an `export_presets.cfg`. Turn it on
-  in Project Settings > Plugins; every build reminds you until you do.
-- **To export without Blood installed**, copy the library and the file beside it that ends in `.made-from`, for example
-  from a build server. If your source is the one it was made from, it is exported. Line endings count, so do not let git
-  change them.
-- **A library without that file** stops the export, because it may be old. Delete it to have it built.
-- **A library for players' machines**, built with `BLOOD_CC` as [below](#glibc), is exported as long as the source has not
-  changed. After that the export fails until you build it that way again, or start Godot with the same variables. To go
-  back to a plain one, delete it and build.
+  in Project Settings > Plugins; every build reminds you until you do, and makes the library for exports too.
+- **To export without Blood installed**, run `gdblood build --exports` where it is, for example on a build server. Copy
+  both libraries, the editor's and the release one, and the files beside them that end in `.made-from`. If your source is
+  the one they were made from, the game is exported. Line endings count, so do not let git change them. In a fresh clone
+  also run this in the Godot project, or Godot [crashes](RULES.md#when-godots-import-crashes) after the export:
+  `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
+- **A library without that file** stops the export, because it may be old. If it is a build of this game,
+  move it to another place and build again.
+- **A library for players' machines**, built with `--exports` and `BLOOD_CC` as [below](#glibc), is exported as long as
+  the source has not changed. After that the export fails until you build it that way again, or start Godot with the same
+  variables. To go back to a plain one, delete it and its `.made-from`.
 - **For another platform than this one**, the library has to be there with its `.made-from`, or the export fails.
 - **Godot started from a desktop icon** may not have Blood on its PATH. gdblood then takes the Blood it used last.
 - **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
@@ -76,7 +86,7 @@ libc.so.6: version `GLIBC_ABI_DT_RELR' not found
 
 ```sh
 GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/gdblood/scripts/steam_linux_clang.sh" \
-  gdblood/gdblood build
+  gdblood/gdblood build --exports
 ```
 
 With a glibc 2.31 sysroot the library needs only glibc 2.17, and the exported example passes its

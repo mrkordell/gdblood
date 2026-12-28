@@ -4,7 +4,7 @@ priv const USAGE: str = """
     Usage: gdblood COMMAND
 
       new FOLDER                      make a game in a new folder
-      build [GAME]                    build the extension, for the editor and for exported games
+      build [GAME]                    build the extension for the editor
       run   [GAME] [-- GODOT ARGS]    build for the editor, then start the game
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
                                       To tune numbers without a restart, put them in a `.tres` file
@@ -21,9 +21,10 @@ priv const USAGE: str = """
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line, and a debugger can
-    stop at it. `--release` makes it as fast as in an exported game. `build --debug` builds nothing for exports.
-    `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`. The
-    plugin in `addons/gdblood` runs that when you export from Godot.
+    stop at it. `--release` makes it as fast as in an exported game.
+    When you export from Godot, the plugin in `addons/gdblood` makes the library for that. `build --exports` makes it
+    beforehand, together with the editor's, to export where Blood is not installed. Without the plugin every `build` does.
+    `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`.
     `--in FOLDER` before or after any command works as if it was started in FOLDER.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     Each Godot gets a cache folder of its own; GODOT_CACHE names another, or none if it is empty.
@@ -87,6 +88,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             read.is_clean = true
         } else if word == "--debug" || word == "--release" {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
+        } else if word == "--exports" {
+            read.wanted = .Some(.Every)
         } else if word.starts_with("-") && word != "--help" && word != "-h" {
             fail Stopped { reason: "unknown option $word\n$USAGE" }
         } else if read.command == "" {
@@ -101,6 +104,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if !read.passed_on.is_empty() && !takes_more && !reads_own_options(read.command) { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
     let builds = read.command == "build" || read.command == "run" || read.command == "watch"
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
+    if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
     // In another folder's store Blood 0.0.25 checks that folder's code, says so in a warning, and ends well.
     if read.command == "test" && read.passed_on.any({ word => word == "--db" || word.starts_with("--db=") }) {
@@ -126,14 +130,17 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
     let here = std.sys.Fs.resolve(arguments.folder)?
-    let builds = arguments.wanted.clone() ?? (if arguments.command == "build" { WantedBuilds.Every } else { WantedBuilds.Debug })
+    let builds_for_author = arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
+    let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
-        let kind: BuildKind = if builds is .Debug { .Debug } else { .Release }
+        let kind: BuildKind = if arguments.wanted is .Some(.Debug) { .Debug } else { .Release }
         builds = .Place { kind, path: std.path.join(std.sys.Fs.resolve(".")?, arguments.output) }
+    } else if builds_for_author {
+        let exports_build = update_export_plugin(arguments.gdblood, here, arguments.name)?
+        // Without the plugin nothing else would keep the library of exports up to date.
+        if arguments.command == "build" && arguments.wanted is .None { builds = if exports_build { .Editor } else { .Every } }
     }
     let wanted = WantedGame { gdblood: arguments.gdblood.clone(), here: here.clone(), name: arguments.name.clone(), builds, is_watched: arguments.command == "watch" }
-    let builds_for_author = arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
-    if builds_for_author && arguments.output == "" { update_export_plugin(arguments.gdblood, here, arguments.name)? }
     match arguments.command {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }

@@ -17,9 +17,9 @@ pub fn generate_files(
     is_clean: bool = false,
 ) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     refuse_unfinished_rename(workspace.root)?
-    let folder = std.path.join(workspace.root, ".gdblood")
+    workspace.stop_at_older_files()?
+    let folder = own_folder(workspace.root, ".gdblood")?
     try {
-        std.sys.Fs.make_dir_all(folder)?
         std.sys.Fs.with_lock(std.path.join(folder, "generate.lock"), .Exclusive) {
             let plan = update_generated(workspace, gdblood, needed, mut unread, mut said)?
             update_engine(workspace, gdblood, is_clean)?
@@ -29,13 +29,13 @@ pub fn generate_files(
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
-/// Games used to be compiled in a copy. Removes it, and names the line for gdb that led from the copy to the author's files.
-priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, Stopped } {
+/// Games used to be compiled in a copy. Says that it can go, and names the line for gdb that led from the copy to the author's files.
+priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let copy = std.path.join(root, ".gdblood/workspace")
-    if exists(copy) { std.sys.Fs.remove_tree(copy)? }
+    if exists(copy) { std.sys.Stdio.eprintln("gdblood: $copy is not used any more. Delete it") }
     let launch = std.path.join(root, ".vscode/launch.json")
     if !exists(launch) || !read_file(launch)?.contains("/.gdblood/workspace ") { return }
-    std.sys.Stdio.eprintln(".vscode/launch.json: remove the line with `set substitute-path`: .gdblood/workspace is gone, and gdb finds your files without it")
+    std.sys.Stdio.eprintln(".vscode/launch.json: remove the line with `set substitute-path`: .gdblood/workspace is not used any more, and gdb finds your files without it")
 }
 
 /// Reads the source, reports what is wrong with it and brings the generated files up to date. Returns
@@ -121,11 +121,13 @@ priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { s
         if plan.has_errors_in(package.name) { continue }
         let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
         let current: Set<str> = Set.new()
+        if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood replaces what is in that folder. Remove the link" } }
         for file in plan.files {
             if file.package != package.name { continue }
             let path = std.path.join(folder, file.file_name)
             current.insert(path.clone())
             if exists(path) && read_file(path)? == file.text { continue }
+            stop_unless_marked(path)?
             std.sys.Fs.make_dir_all(folder)?
             std.sys.Fs.write_atomic(path, std.bytes.of_str(file.text).view_of())?
         }

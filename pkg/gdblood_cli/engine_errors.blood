@@ -232,19 +232,7 @@ priv fn callers_in(log: str, title: str) -> Vec<Caller> {
 
 /// The files of the Godot project whose names end with `ending`, from the workspace's folder.
 pub fn GameKnowledge.project_files(k: GameKnowledge, ending: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
-    let found: Vec<str> = []
-    let pending: Vec<str> = [k.game.project_folder.clone()]
-    while !pending.is_empty() {
-        let folder = pending.pop() catch { NotFound { .. } => break }
-        if exists(std.path.join(k.workspace.root, "$folder/.gdignore")) { continue }
-        for entry in list_folder(std.path.join(k.workspace.root, folder))? {
-            if entry.name.starts_with(".") { continue }
-            let child = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
-            if entry.kind is .Dir { pending.push(child) } else if entry.name.ends_with(ending) { found.push(child) }
-        }
-    }
-    found.sort()
-    found
+    project_files(k.workspace.root, k.game.project_folder, [ending.clone()])?
 }
 
 priv fn GameKnowledge.find_in_scenes(k: GameKnowledge, text: str) -> Option<(str, u64)> needs { std.sys.Fs } fails { Stopped } {

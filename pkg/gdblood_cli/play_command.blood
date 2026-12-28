@@ -56,6 +56,9 @@ priv const ANSWER_TIMEOUT_MS: u64 = 600000
 /// A game that was started, for the commands after it.
 @derive(std.Json)
 pub struct PlaySession {
+    /// The real path of the workspace. The file with this is copied along with the game's folder, and a copy must not
+    /// steer or end the game of the original.
+    pub workspace: str = ""
     pub game: str = ""
     /// Exists while the game runs. Its file `play` is the socket.
     pub folder: str = ""
@@ -117,13 +120,10 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         return 0
     }
     let workspace = GameWorkspace.open(find_workspace(here)?)?
-    let folder = std.path.join(workspace.root, ".gdblood/play")
-    std.sys.Fs.make_dir_all(folder)?
-    let saved = std.path.join(folder, "session.json")
-    let was_started = exists(saved)
-    let text = if was_started { read_file(saved)? } else { "" }
-    // One that an older gdblood wrote may have another form.
-    let session = if was_started { std.json.decode<PlaySession>(text) catch { std.json.Bad { .. } => PlaySession {} } } else { PlaySession {} }
+    let _ = own_folder(workspace.root, ".gdblood/play")?
+    let earlier = read_session(workspace.root)?
+    let was_started = earlier is .Some(_)
+    let session = earlier ?? PlaySession {}
     let verb = left[0].clone()
     let commands: Vec<str> = []
     let was_said: u64 = 0
@@ -145,15 +145,18 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
 
     let game = workspace.choose_game(session.game, here)?
     session.game = game.package.clone()
+    session.workspace = std.sys.Fs.resolve(workspace.root)?
     let player = Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {})?, gdblood: gdblood.clone(), is_json, session }
     if verb == "stop" {
         let lock = player.lock()?
         defer lock.release()
         player.session.folder = player.saved_folder()?
+        if player.session.folder == "" || is_session_over(player.session.folder) { std.sys.Stdio.eprintln("gdblood: no game is running here") }
         player.stop()?
         return 0
     }
     if verb == "log" {
+        if !was_started { fail Stopped { reason: "no game has run here" } }
         let count: u64 = if left.len() > 1 { number_in(left[1]) ?? 40 } else { 40 }
         std.sys.Stdio.write_out("${player.log(count)?}\n")?
         return 0
@@ -257,10 +260,18 @@ priv fn Player.lock(p: Player) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys
 
 /// The folder of the game that runs now, which another command may have started.
 priv fn Player.saved_folder(p: Player) -> str needs { std.sys.Fs } fails { Stopped } {
-    if !exists(p.file("session.json")) { return "" }
-    let text = read_file(p.file("session.json"))?
-    let session = std.json.decode<PlaySession>(text) catch { std.json.Bad { .. } => return "" }
-    session.folder
+    (read_session(p.root())? ?? PlaySession {}).folder
+}
+
+/// The last session of the workspace. One that was started at another path is none of its own, and one that an older
+/// gdblood wrote may have another form.
+priv fn read_session(root: str) -> Option<PlaySession> needs { std.sys.Fs } fails { Stopped } {
+    let path = std.path.join(root, ".gdblood/play/session.json")
+    if !exists(path) { return .None }
+    let text = read_file(path)?
+    let session = std.json.decode<PlaySession>(text) catch { std.json.Bad { .. } => return .None }
+    let here = std.sys.Fs.resolve(root) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    if session.workspace == here { .Some(session) } else { .None }
 }
 
 /// Writes down a command for `again`, unless somebody else has started another game.
@@ -300,7 +311,7 @@ priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys
     p.launch(godot, project)?
     for _wait in 0..START_TIMEOUT_MS / PAUSE_MS {
         if p.is_running() { return p.ask("status")? }
-        if !exists(p.session.folder) {
+        if is_session_over(p.session.folder) {
             if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
             fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
         }
@@ -337,21 +348,24 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.save()?
 }
 
+/// The list goes last of what `play_session_linux.sh` writes. The folder stays if somebody has put a file in it.
+priv fn is_session_over(folder: str) -> bool needs { std.sys.Fs } { !exists(std.path.join(folder, OWN_LIST)) }
+
 priv fn Player.stop(mut p: Player) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
     if folder == "" || !exists(folder) { return }
     p.save()?
-    // Whatever it answers, it has ended when its folder is gone.
+    // Whatever it answers, it has ended when the list in its folder is gone.
     let _ = p.send("{\"words\":[\"stop\"]}\n", 5000) catch { Stopped { reason } => reason, std.sys.IoError { path, .. } => path }
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if !exists(folder) { return }
+        if is_session_over(folder) { return }
         pause()
     }
     // It hangs, or its script was killed and could not clean up.
     let _ = std.sys.Process.run_status(command_in(p.root(), std.path.join(p.gdblood, "$GODOT_TOOLS/play_session_linux.sh"), ["stop", folder.clone()]))?
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if !exists(folder) { return }
+        if is_session_over(folder) { return }
         pause()
     }
     fail Stopped { reason: "the last game does not end. Its folder is $folder" }

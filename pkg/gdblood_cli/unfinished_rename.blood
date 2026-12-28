@@ -59,7 +59,7 @@ pub fn UnfinishedRename.end(_rename: UnfinishedRename, root: str) needs { std.sy
 /// Removes the half-written copies that killed runs left beside the files.
 pub fn UnfinishedRename.remove_leftovers(rename: UnfinishedRename, workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     let paths: Vec<str> = [file.path.clone() for file in rename.code]
-    for project in rename.projects { for path in workspace.project_files(project, [""])? { paths.push(path.clone()) } }
+    for project in rename.projects { for path in project_files(workspace.root, project, [""], true)? { paths.push(path.clone()) } }
     let folders: Set<str> = Set.new()
     for path in paths { folders.insert(std.path.parent(std.path.join(workspace.root, path)) catch { NotFound { .. } => workspace.root.clone() }) }
     for folder in folders.items_view() {

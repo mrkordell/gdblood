@@ -40,6 +40,8 @@ expect_refusal() {
 cd "$game"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
+[[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
+gdblood/gdblood build --exports
 gdblood/gdblood test
 # The classes in AGENTS.md are the first ones that many games will copy.
 awk '/^```blood$/ { n++; inside = 1; next } /^```$/ { inside = 0 } inside { print > "space_race/example" n ".blood" }' AGENTS.md
@@ -86,11 +88,11 @@ mkdir "$work/bin"
 ln -s /usr/bin/* "$work/bin/"
 rm "$work/bin/objdump"
 rm "$library"
-PATH="$work/bin" BLOOD="$(command -v "${BLOOD:-blood}")" gdblood/gdblood build 2>&1 | tee "$work/log"
+PATH="$work/bin" BLOOD="$(command -v "${BLOOD:-blood}")" gdblood/gdblood build --exports 2>&1 | tee "$work/log"
 grep -q "will not name your lines" "$work/log" || fail "did not say that lines will be missing"
 table "$library" | grep -qx "build $build space_race" || fail "a library without lines does not know its source"
 rm -r "$work/bin" "$library"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 
 echo "\`test\` finds a mistake in a function that nothing uses, and a file with a class needs a namespace"
 printf '\npub fn unused() -> i64 { "text" }\n' >> "$source"
@@ -182,7 +184,8 @@ mkdir -p .gdblood/workspace/space_race
 launch="$(cat .vscode/launch.json)"
 sed -i 's|"text": "set breakpoint pending on"|"text": "set substitute-path ${workspaceFolder}/.gdblood/workspace ${workspaceFolder}"|' .vscode/launch.json
 gdblood/gdblood generate 2>"$work/log"
-[[ ! -e .gdblood/workspace ]] || fail "the old copy of the source is still there"
+[[ -d .gdblood/workspace ]] && grep -q "gdblood/workspace is not used any more. Delete it" "$work/log" || fail "the old copy was not left to the author"
+rm -r .gdblood/workspace
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
 
@@ -256,6 +259,7 @@ expect_refusal '".gdblood/engine/gdblood_sys"'
 printf '%s\n' "$members" > workspace.blood
 
 echo "Without the \`ffi\` lines a build is refused, and says which to add"
+gdblood/gdblood build --exports
 before="$(sha256sum "$library")"
 manifest="$(cat space_race/package.blood)"
 sed -i '/ffi: Ffi {/,/^    }/d' space_race/package.blood
@@ -273,6 +277,147 @@ gdblood/gdblood build
 [[ "$(cat space_race/gdblood_generated/*)" == "$list" ]] || fail "CRLF changed the generated files"
 printf '%s\n' "$good" > "$source"
 
+echo "Godot knows every extension before it can meet one in an import"
+mkdir -p godot/addons/other godot/drafts godot/inner
+touch godot/drafts/{.gdignore,draft.gdextension} godot/inner/{project.godot,inner.gdextension}
+printf '[libraries]\nwindows.x86_64 = "res://other.dll"\n' >godot/addons/other/other.gdextension
+printf '[libraries]\nlinux = "libfar.so"\n' >"$work/far.gdextension"
+mkdir "$work/shared" godot/shut
+printf '[libraries]\nlinux = "here.so"\n' >"$work/shared/UPPER.GDEXTENSION"
+touch "$work/shared/here.so"
+ln -s "$work/shared" godot/linked
+ln -s "$work/far.gdextension" godot/far.gdextension
+ln -s .. godot/addons/up
+chmod 000 godot/shut
+# The last line has no end, and its extension is gone.
+printf 'res://space_race.gdextension\nres://gone.gdextension' >godot/.godot/extension_list.cfg
+gdblood/gdblood build 2>"$work/log" || fail "a folder that cannot be read stopped the build"
+[[ "$(sort godot/.godot/extension_list.cfg)" == "$(printf 'res://%s\n' addons/other/other.gdextension far.gdextension linked/UPPER.GDEXTENSION space_race.gdextension)" ]] ||
+  fail "Godot's list has $(cat godot/.godot/extension_list.cfg)"
+[[ "$(grep -c 'has no library here' "$work/log")" == 2 ]] && grep -q 'warning: res://addons/other/other.gdextension has' "$work/log" &&
+  grep -q 'warning: res://far.gdextension has' "$work/log" || fail "did not name the two extensions that cannot load"
+chmod 700 godot/shut
+rm -r godot/addons/{other,up} godot/{drafts,inner,shut,linked,far.gdextension}
+chmod 500 godot/.godot
+gdblood/gdblood build 2>"$work/log" || fail "a .godot that is read-only stopped the build"
+[[ "$(id -u)" == 0 ]] || grep -q 'warning: Godot may crash' "$work/log" || fail "did not say that the list was not written"
+chmod 700 godot/.godot
+rm -r godot/.godot
+gdblood/gdblood build
+
+echo "gdblood does not write over or delete what is not its own"
+mine="$work/mine"
+mkdir "$mine"
+echo mine >"$mine/mine.blood"
+is_untouched() { [[ "$(ls -A "$mine")" == mine.blood && "$(<"$mine/mine.blood")" == mine ]] || fail "$1"; }
+mv .gdblood/engine "$work/engine"
+ln -s "$mine" .gdblood/engine
+expect_refusal ".gdblood/engine is a link"
+rm .gdblood/engine
+is_untouched "wrote through a link in place of the engine's packages"
+mkdir .gdblood/engine
+cp "$mine/mine.blood" .gdblood/engine/
+expect_refusal "nothing shows that gdblood made"
+[[ -e .gdblood/engine/mine.blood ]] || fail "deleted a folder that has no list"
+rm -r .gdblood/engine
+mv "$work/engine" .gdblood/engine
+cp "$mine/mine.blood" .gdblood/engine/gdblood/
+gdblood/gdblood generate --clean
+[[ -e .gdblood/engine/gdblood/mine.blood ]] || fail "deleted the author's file among the engine's"
+rm .gdblood/engine/gdblood/mine.blood
+mv .gdblood "$work/hidden"
+ln -s "$mine" .gdblood
+expect_refusal ".gdblood is a link"
+rm .gdblood
+mv "$work/hidden" .gdblood
+is_untouched "wrote through a link in place of .gdblood"
+mv space_race/gdblood_generated "$work/lists"
+ln -s "$mine" space_race/gdblood_generated
+expect_refusal "gdblood_generated is a link"
+rm space_race/gdblood_generated
+is_untouched "wrote through a link in place of the generated files"
+mv "$work/lists" space_race/gdblood_generated
+list="$(ls space_race/gdblood_generated/*.blood | head -n 1)"
+cp "$mine/mine.blood" "$list"
+expect_refusal "nothing shows that gdblood wrote"
+[[ "$(<"$list")" == mine ]] || fail "wrote over the author's file $list"
+rm "$list"
+before="$(sha256sum "$source")"
+if gdblood/gdblood build --to space_race/main.blood 2>"$work/log"; then fail "\`--to\` took a source file"; fi
+if grep -qi "delete" "$work/log"; then fail "advises to delete a file of the author's"; fi
+grep -q "is not a file of gdblood's.*Name another file" "$work/log" && [[ "$(sha256sum "$source")" == "$before" ]] || fail "\`--to\` wrote over a source file"
+mv "$debug_library" "$work/ours.so"
+mv "$debug_library.made-from" "$work/ours.made-from"
+mv "$debug_library.xml" "$work/ours.xml"
+for ending in "" .made-from .xml; do
+  cp "$mine/mine.blood" "$debug_library$ending"
+  if [[ "$ending" == .xml ]]; then expect_refusal "nothing shows that gdblood wrote"; else expect_refusal "is not a file of gdblood's"; fi
+  if grep -qi "delete" "$work/log"; then fail "advises to delete a file of the author's"; fi
+  [[ "$(<"$debug_library$ending")" == mine ]] || fail "wrote over the author's $debug_library$ending"
+  rm -f "$debug_library"{,.made-from,.xml}
+done
+mv "$work/ours.so" "$debug_library"
+mv "$work/ours.made-from" "$debug_library.made-from"
+mv "$work/ours.xml" "$debug_library.xml"
+# Stopped between the notes and the library, and right after the library.
+hash="$(sha256sum <"$debug_library" | cut -d ' ' -f 1)"
+echo 'printf "" # another' >"$work/next.so"
+gdblood/scripts/library_source.sh claim "$debug_library" "$(sha256sum <"$work/next.so" | cut -d ' ' -f 1)"
+gdblood/scripts/library_source.sh own "$debug_library" || fail "does not know its library after a stop before the new one"
+cp "$work/next.so" "$debug_library"
+gdblood/gdblood build || fail "does not know its library after a stop before the notes"
+[[ "$(sha256sum <"$debug_library" | cut -d ' ' -f 1)" == "$hash" ]] || fail "did not build the library again"
+session="$work/gdblood-engine"
+cp -r "$mine" "$session"
+if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi
+[[ -e "$session/mine.blood" ]] || fail "\`play\` deleted a folder that is not of a session"
+(source gdblood/scripts/own_files.sh && list_own_files "$session" pid play && touch "$session/pid")
+cp -r "$session" "$work/gdblood-copied"
+if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$work/gdblood-copied" 2>"$work/log"; then fail "\`play\` believed a copied list"; fi
+gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"
+[[ "$(ls -A "$session")" == mine.blood ]] || fail "\`play\` deleted more or less than its files: $(ls -A "$session")"
+mkdir -p godot/addons
+[[ ! -e godot/addons/gdblood ]] || mv godot/addons/gdblood "$work/plugin"
+ln -s "$mine" godot/addons/gdblood
+expect_refusal "godot/addons/gdblood is a link"
+rm godot/addons/gdblood
+mkdir godot/addons/gdblood
+cp "$mine/mine.blood" godot/addons/gdblood/export_plugin.gd
+expect_refusal "nothing shows that gdblood wrote"
+[[ "$(<godot/addons/gdblood/export_plugin.gd)" == mine ]] || fail "wrote over the author's plugin"
+rm -r godot/addons/gdblood
+[[ ! -e "$work/plugin" ]] || mv "$work/plugin" godot/addons/gdblood
+is_untouched "wrote the plugin through a link"
+gdblood/gdblood build
+
+echo "A game from an older gdblood is stopped once, with one command to copy"
+rm .gdblood/engine/.made-by-gdblood
+sed -i 1d godot/addons/gdblood/{plugin.cfg,export_plugin.gd} "$debug_library.xml"
+# A page that somebody else wrote is not in the command.
+cp "$debug_library.xml" "$work/page.xml"
+printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_description>\n' >"$debug_library.xml"
+expect_refusal "an older gdblood made these files"
+if grep -q "\.xml'" "$work/log"; then fail "advises to delete a page that somebody else wrote"; fi
+cp "$work/page.xml" "$debug_library.xml"
+expect_refusal "an older gdblood made these files"
+command="$(grep '^    rm -r ' "$work/log")"
+[[ "$(grep -o "'[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
+eval "$command"
+gdblood/gdblood build 2>"$work/log" || fail "stopped again after the command"
+
+echo "A game that was copied or renamed goes on without a question"
+cp -r . "$work/copied"
+mv "$work/copied" "$work/another name"
+text="$(<.gdblood/engine/gdblood/text_files.blood)"
+(
+  cd "$work/another name"
+  echo "// Changed." >>.gdblood/engine/gdblood/text_files.blood
+  gdblood/gdblood build --exports
+  gdblood/gdblood generate --clean
+  [[ "$(<.gdblood/engine/gdblood/text_files.blood)" == "$text" ]]
+) >"$work/log" 2>&1 || fail "a game in another place was stopped, or its engine was not made anew"
+rm -r "$work/another name"
+
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
 cp -r space_race_rules tank_race_rules
@@ -289,15 +434,15 @@ for name in space tank; do
 done
 written() { stat -c '%n %y %i' "$1"_race/gdblood_generated/* "$library" tank_project/bin/*; }
 exports() { nm -D --defined-only "$1" | awk '{ print $3 }' | grep -v '^blood_' | sort | tr '\n' ' '; }
-gdblood/gdblood build space_race
-gdblood/gdblood build tank_race
+gdblood/gdblood build --exports space_race
+gdblood/gdblood build --exports tank_race
 [[ "$(exports "$library")" == "gdblood_background gdblood_dispatch gdblood_library_init space_score " ]] ||
   fail "space_race exports $(exports "$library")"
 [[ "$(exports tank_project/bin/libtank_race.so)" == "gdblood_background gdblood_dispatch gdblood_library_init tank_score " ]] ||
   fail "tank_race exports $(exports tank_project/bin/libtank_race.so)"
 both="$(written space; written tank)"
-gdblood/gdblood build space_race
-gdblood/gdblood build tank_race
+gdblood/gdblood build --exports space_race
+gdblood/gdblood build --exports tank_race
 [[ "$(written space; written tank)" == "$both" ]] || fail "building one game wrote files of the other"
 mkdir godot/tank
 sed 's|/libspace_race|/tank/libspace_race|' godot/space_race.gdextension >godot/tank/tank_race.gdextension
@@ -306,7 +451,7 @@ expect_refusal "both have a library called libspace_race.debug.so, and an export
 mv "$work/tank_race.gdextension" tank_project/
 rm -r godot/tank
 printf '\n/// @method\npriv fn Main.hidden(me: Main) {}\n' >> tank_race/main.blood
-gdblood/gdblood build space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
+gdblood/gdblood build --exports space_race 2>"$work/log" || fail "a mistake in one game stopped the other"
 grep -qxF "gdblood: tank_race has errors too. \`gdblood build tank_race\` shows them" "$work/log" || fail "the mistake was not reported"
 if grep -q "tank_race/main.blood" "$work/log"; then fail "a build of one game shows the errors of the other"; fi
 if gdblood/gdblood build tank_race 2>"$work/log"; then fail "built in spite of a mistake"; fi
@@ -420,13 +565,13 @@ expect_answer() {
   [[ "$code" == "$1" && "$(<"$work/log")" == *"$2"* ]] || fail "answered $code about the library, not $1 with: $2"
 }
 library_name="${library#"$game/"}"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 expect_answer 0 ""
 built="$(stat -c '%i' "$library")"
 before_change="$(cat "$rules")"
 (cd / && export_build) || fail "an export cannot build"
 cmp "$for_export" "$library" || fail "an export gets another library than a build makes"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 [[ "$(stat -c '%i' "$library")" == "$built" ]] || fail "built a library again that was not outdated"
 for changed in "$rules" gdblood/pkg/gdblood_sys/gdextension_dispatch.c gdblood/pkg/gdblood/class_derive.blood gdblood/pkg/gdblood_cli/class_docs.blood; do
   cp -p "$changed" "$work/unchanged"
@@ -459,7 +604,7 @@ expect_answer 0 ""
 (BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.26\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
 (unset BLOOD; expect_answer 0 "")
 printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
-gdblood/gdblood build
+gdblood/gdblood build --exports
 expect_answer 0 ""
 
 cp "$library" "$library.made-from" "$work/"
@@ -472,7 +617,7 @@ expect_answer 4 "libspace_race.so.made-from"
 rm "$library"
 export_build || fail "an export cannot build a library that is missing"
 [[ ! -e "$library" ]] || fail "an export wrote into the project"
-gdblood/gdblood build
+gdblood/gdblood build --exports
 before_export="$(in_project)"
 sed -i 's/Clicked one time/Clicked for an export/' "$rules"
 export_build || fail "an export cannot build after a change"
@@ -481,13 +626,22 @@ if is_debug "$for_export"; then fail "an export gets a debug build"; fi
 gdblood/scripts/library_source.sh check . "$for_export" release || fail "nothing says what the library of an export was made from"
 export_build --debug && is_debug "$for_export" || fail "a debug export gets no debug build"
 [[ "$(in_project)" == "$before_export" ]] || fail "an export changed the project"
-BLOOD_CC="$(command -v clang)" gdblood/gdblood build
+BLOOD_CC="$(command -v clang)" gdblood/gdblood build --exports
 expect_answer 0 ""
 printf '\n// A change.\n' >> "$rules"
 expect_answer 5 "built with BLOOD_CC=clang"
-printf '%s\n' "$before_change" > "$rules"
+# A build leaves no outdated library that an export could ship, and an export does not make a plain one of it.
 gdblood/gdblood build
+[[ ! -e "$library" ]] || fail "an outdated library for exports is still there"
+expect_answer 5 "built with BLOOD_CC=clang"
+printf '%s\n' "$before_change" > "$rules"
+gdblood/gdblood build --exports
 expect_answer 0 ""
+printf '\n// A change.\n' >> "$rules"
+gdblood/gdblood build
+[[ ! -e "$library" && ! -e "$library.made-from" ]] || fail "an outdated library for exports is still there"
+printf '%s\n' "$before_change" > "$rules"
+gdblood/gdblood build --exports
 
 echo "Blood is found again without the PATH and the variable that named it"
 env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail "forgot where Blood is"
@@ -495,8 +649,10 @@ env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail
 touch godot/export_presets.cfg
 sed -i.on '/^enabled=/d' godot/project.godot
 rm godot/addons/gdblood/export_plugin.gd
-gdblood/gdblood build --debug 2>&1 | tee "$work/log"
+rm "$library"
+gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "turn on the plugin" "$work/log" || fail "did not say that the plugin is off"
+[[ -f "$library" ]] || fail "without the plugin nothing makes the library of exports"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
 rm godot/export_presets.cfg
 mv godot/project.godot.on godot/project.godot
@@ -518,7 +674,7 @@ linux.release.$cpu.double = "res://bin/double.so"
 windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
 sed -i 's/Clicked one time/Clicked another time/' "$rules"
-gdblood/gdblood build 2>&1 | tee "$work/log"
+gdblood/gdblood build --exports 2>&1 | tee "$work/log"
 cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
 grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
 if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi
@@ -601,6 +757,18 @@ if [[ "$(id -u)" != 0 ]]; then
   chmod 755 parts
   [[ -z "$(git status --porcelain)" ]] || fail "a rename that could not write left changes: $(git status --porcelain)"
 fi
+if [[ "$(id -u)" != 0 ]]; then
+  # A build leaves out a folder that it cannot read. A rename would miss the scenes in it.
+  mkdir godot/shut
+  chmod 000 godot/shut
+  expect_no_rename "godot/shut" PressCounter Main
+  rmdir godot/shut
+fi
+mkdir .gdblood/rename
+echo mine >.gdblood/rename/mine.blood
+if gdblood/gdblood rename PressCounter Main >"$work/log" 2>&1; then fail "\`rename\` took a folder that is not its own"; fi
+grep -q "nothing shows that gdblood made" "$work/log" && [[ "$(<.gdblood/rename/mine.blood)" == mine ]] || fail "\`rename\` deleted a folder that is not its own"
+rm -r .gdblood/rename
 before="$(game_files)"
 gdblood/gdblood rename PressCounter Main --dry-run >"$work/log" 2>&1
 [[ "$(game_files)" == "$before" ]] || fail "\`--dry-run\` changed a file"

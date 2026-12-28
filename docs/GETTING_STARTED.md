@@ -25,7 +25,7 @@ default, because it can crash the editor when scripts call scene objects from th
 |---|---|
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
-| `gdblood/gdblood build` | Build only, for the editor and for exported games. An export does this by itself |
+| `gdblood/gdblood build` | Build only, for the editor. An export makes [a library of its own](PLATFORMS.md#exporting) |
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |

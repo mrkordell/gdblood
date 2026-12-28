@@ -1,7 +1,8 @@
 namespace gdblood_cli
 
-/// The files of a Godot project with one of these endings, from the workspace's folder. Like Godot, it follows links.
-pub fn GameWorkspace.project_files(workspace: GameWorkspace, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+/// The files of a Godot project with one of these endings, from the workspace's folder `root`. As Godot does, this goes
+/// through links, takes endings in capitals and leaves out a folder that cannot be read. With `needs_all` it fails there.
+pub fn project_files(root: str, project: str, endings: Vec<str>, needs_all: bool = false) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let files: Vec<str> = []
     // Each with the real folders on the way to it, so that a link to one of them does not lead round for ever.
     let folders: Vec<(str, Vec<str>)> = [(project.clone(), [])]
@@ -9,19 +10,21 @@ pub fn GameWorkspace.project_files(workspace: GameWorkspace, project: str, endin
     while at < folders.len() {
         let (folder, above) = folders[at].clone()
         at += 1
-        let here = std.path.join(workspace.root, folder)
-        // Godot leaves such a folder out of the project.
+        let here = std.path.join(root, folder)
+        // Godot leaves such a folder out of the project, and also another project inside this one.
         if exists(std.path.join(here, ".gdignore")) { continue }
+        if folder != project && exists(std.path.join(here, "project.godot")) { continue }
         let real = std.sys.Fs.resolve(here) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-        if above.contains(real) { continue }
+        if above.any({ other => other == real || other.starts_with("$real/") }) { continue }
         above.push(real)
-        for entry in list_folder(here)? {
+        let entries = list_folder(here) catch { Stopped { reason } => if needs_all || folder == project { fail Stopped { reason } } else { continue } }
+        for entry in entries {
             // Godot does not see it.
             if entry.name.starts_with(".") { continue }
             let path = std.path.join(folder, entry.name)
             match kind_behind(std.path.join(here, entry.name), entry.kind) {
                 .Dir => { folders.push((path, above.clone())) }
-                .File => { if endings.any({ ending => entry.name.ends_with(ending) }) { files.push(path) } }
+                .File => { if endings.any({ ending => entry.name.lower().ends_with(ending) }) { files.push(path) } }
                 _ => {}
             }
         }
@@ -42,9 +45,9 @@ pub enum SavedAs { Text, Binary }
 
 /// The scenes and resources of a Godot project, from the workspace's folder. A resource may have an ending of its own,
 /// such as `.material`, `.theme` or one that a plugin chose, so the start of each file tells.
-pub fn GameWorkspace.saved_files(workspace: GameWorkspace, project: str) -> Vec<(str, SavedAs)> needs { std.sys.Fs } fails { Stopped } {
+pub fn GameWorkspace.saved_files(workspace: GameWorkspace, project: str, needs_all: bool = false) -> Vec<(str, SavedAs)> needs { std.sys.Fs } fails { Stopped } {
     let files: Vec<(str, SavedAs)> = []
-    for path in workspace.project_files(project, [""])? {
+    for path in project_files(workspace.root, project, [""], needs_all)? {
         if saved_as(path, start_of_file(std.path.join(workspace.root, path))?) is .Some(kind) { files.push((path.clone(), kind)) }
     }
     files
@@ -53,8 +56,9 @@ pub fn GameWorkspace.saved_files(workspace: GameWorkspace, project: str) -> Vec<
 pub fn saved_as(path: str, start: str) -> Option<SavedAs> {
     if start.starts_with("RSRC") || start.starts_with("RSCC") { return .Some(.Binary) }
     let text = start.trim_start()
-    if text.starts_with("[gd_scene") || text.starts_with("[gd_resource") || path.ends_with(".tscn") || path.ends_with(".tres") { return .Some(.Text) }
-    if path.ends_with(".scn") || path.ends_with(".res") { .Some(.Binary) } else { .None }
+    let name = path.lower()
+    if text.starts_with("[gd_scene") || text.starts_with("[gd_resource") || name.ends_with(".tscn") || name.ends_with(".tres") { return .Some(.Text) }
+    if name.ends_with(".scn") || name.ends_with(".res") { .Some(.Binary) } else { .None }
 }
 
 priv fn start_of_file(path: str) -> str needs { std.sys.Fs } fails { Stopped } {
@@ -90,16 +94,16 @@ pub fn GameWorkspace.check_scenes(workspace: GameWorkspace, classes: SceneClasse
 
 pub fn GameWorkspace.read_project(workspace: GameWorkspace, folder: str, classes: GameClasses) -> SceneProject needs { std.sys.Fs } fails { Stopped } {
     let project = SceneProject {}
-    for path in workspace.project_files(folder, [".tscn", ".gd", ".cs"])? {
+    for path in project_files(workspace.root, folder, [".tscn", ".gd", ".cs"])? {
         let resource = "res://${if folder == "" { path.clone() } else { path[folder.len() + 1..path.len()].clone() }}"
         let text = read_file(std.path.join(workspace.root, path))?
-        if path.ends_with(".tscn") {
+        if path.lower().ends_with(".tscn") {
             let file = read_scene(text)
             file.path = path.clone()
             file.resource = resource
             project.files.push(file)
         } else {
-            let parent = if path.ends_with(".gd") { extended_class(text) } else { "" }
+            let parent = if path.lower().ends_with(".gd") { extended_class(text) } else { "" }
             let is_known = parent == "" || classes.parents.contains(parent)
             project.scripts.insert(resource, if is_known { read_making(text, EARLY_IN_SCRIPTS) } else { .Early })
         }

@@ -429,7 +429,7 @@ priv fn GameWorkspace.plan_project_field(workspace: GameWorkspace, project: str,
     for path in workspace.text_files(project, [".gd", ".cs"])? {
         let text = read_file(std.path.join(workspace.root, path))?
         if !text.contains(old) { continue }
-        if path.ends_with(".gd") || path.ends_with(".cs") {
+        if path.lower().ends_with(".gd") || path.lower().ends_with(".cs") {
             for word in script_lines_with_field(text, extended_class(text) == class, old) { plan.left.push(LeftLine { path: path.clone(), word: word.clone() }) }
             continue
         }
@@ -579,8 +579,8 @@ priv fn RenamePlan.leave_words(mut plan: RenamePlan, file: SourceFile, word: str
 
 /// The scenes and resources that are text, and the files with one of these endings.
 priv fn GameWorkspace.text_files(workspace: GameWorkspace, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
-    let files = workspace.project_files(project, endings)?
-    for (path, kind) in workspace.saved_files(project)? { if kind == .Text && !files.contains(path) { files.push(path.clone()) } }
+    let files = project_files(workspace.root, project, endings, true)?
+    for (path, kind) in workspace.saved_files(project, true)? { if kind == .Text && !files.contains(path) { files.push(path.clone()) } }
     files.sort()
     files
 }
@@ -590,7 +590,7 @@ priv const AS_TEXT: str = "In Godot, save it as .tscn or .tres and use that inst
 /// Names the binary scenes and resources that have all these words, and stops.
 priv fn GameWorkspace.refuse_binary_files(workspace: GameWorkspace, project: str, options: RenameOptions, words: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
     let binary: Vec<str> = []
-    for (path, kind) in workspace.saved_files(project)? {
+    for (path, kind) in workspace.saved_files(project, true)? {
         if kind != .Binary { continue }
         let has_all = binary_has_words(std.path.join(workspace.root, path), words) catch {
             std.Malformed { .. } => fail options.refusal("gdblood cannot read $path, which may have a `${words[0]}`. $AS_TEXT")
@@ -610,9 +610,9 @@ priv fn GameWorkspace.plan_project(workspace: GameWorkspace, project: str, optio
         for name in [options.old.clone(), options.new.clone()] {
             if declares_script_class(path, text, name) { fail options.refusal("$path declares a class `$name` too. Give one of them another name") }
         }
-        let renamed = if path.ends_with(".gd") {
+        let renamed = if path.lower().ends_with(".gd") {
             rename_in_gdscript(text, options.old, options.new)
-        } else if path.ends_with(".gdextension") {
+        } else if path.lower().ends_with(".gdextension") {
             rename_in_extension_file(text, options.old, options.new)
         } else if saved_as(path, text) is .Some(_) {
             rename_in_scene(text, options.old, options.new)
@@ -628,8 +628,8 @@ priv fn GameWorkspace.plan_project(workspace: GameWorkspace, project: str, optio
 /// Whether a script gives Godot a class of this name.
 priv fn declares_script_class(path: str, text: str, name: str) -> bool {
     for line in text.lines() {
-        if path.ends_with(".gd") && line.trim().starts_with("class_name $name") && is_word_at(line, name, line.len() - line.trim_start().len() + 11) { return true }
-        if path.ends_with(".cs") && text.contains("[GlobalClass]") && "$line ".contains(" class $name ") { return true }
+        if path.lower().ends_with(".gd") && line.trim().starts_with("class_name $name") && is_word_at(line, name, line.len() - line.trim_start().len() + 11) { return true }
+        if path.lower().ends_with(".cs") && text.contains("[GlobalClass]") && "$line ".contains(" class $name ") { return true }
     }
     false
 }
