@@ -18,6 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WALKER, COUNTER = "ball/walker.blood", "ball/click_counter.blood"
 HUD, SCENE = "godot/hud.gd", "godot/main.tscn"
+SKIN, LAMP = "godot/skin.tres", "godot/lamp.tres"
 MOVE = "me.node().set_position(position)"
 COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
@@ -94,6 +95,17 @@ MISTAKES = {
         "scenes", SCENE, "_on_walker_moved", "takes 2"),
     "property that the class lacks": ([(SCENE, 'text = "', 'texxt = "')], "scenes", SCENE, "texxt", "Did you mean `text`?"),
     "property with another type": ([(SCENE, 'text = "', 'visible = Vector2(1, 2)\ntext = "')], "scenes", SCENE, "visible", "is a bool, and the scene gives it a Vector2"),
+    "property that a resource lacks": ([(SKIN, "bg_color", "bg_colour")], "scenes", SKIN, "bg_colour", "Did you mean `bg_color`?"),
+    "property of a resource with another type": ([(SKIN, "top_left = 4", 'top_left = "4px"')], "scenes", SKIN, "4px", "is a int, and the file gives it a String"),
+    "resource of another class": ([(SKIN, 'gradient = SubResource("dusk")', 'gradient = SubResource("panel")')],
+        "scenes", SKIN, "gradient = ", "is a Gradient, and the file gives it a StyleBoxFlat"),
+    "name in a theme": ([(SKIN, "Panel/styles/", "Panel/style/")], "scenes", SKIN, "Panel/style/", "has no property `Panel/style/panel`"),
+    "name for a resource that nothing else has": ([(SKIN, 'gradient = Sub', 'gradiant = Sub')], "scenes", SKIN, "gradiant", "Did you mean `gradient`?"),
+    "resource in a scene": ([(SCENE, "[node ", '[sub_resource type="LabelSettings" id="big"]\nfont_sise = 30\n\n[node ')],
+        "scenes", SCENE, "font_sise", "Did you mean `font_size`?"),
+    "property that a resource's script lacks": ([(LAMP, "price", "cost")], "scenes", LAMP, "cost", "has no property `cost`"),
+    "value above the script": ([(LAMP, 'script = ExtResource("1")\nprice = 12\n', 'price = 12\nscript = ExtResource("1")\n')],
+        "scenes", LAMP, "price", "Move `script` to the top"),
     "mistake in a script": ([(HUD, "(steps: int)", "()")], "scenes", HUD, "text = ", "steps"),
     "class of a scene": ([(SCENE, 'type="Walker"', 'type="Waker"')], "scenes", SCENE, 'type="Waker"', "ClickCounter, Walker"),
     "misspelled node": ([(WALKER, 'get_node("Label")', 'get_node("Lable")')],
@@ -152,13 +164,14 @@ pub fn ClickCounter.fine(me: ClickCounter) needs { gdblood.Godot } {
 }
 """
 
-TAKES_MANA = '\n\nfunc _set(property: StringName, _value: Variant) -> bool:\n\treturn property == &"mana"\n'
+TAKES_MANA = '\n\nfunc _set(property: StringName, _value: Variant) -> bool:\n\treturn %s\n'
 
 # Name: what to append to which file, the header in the scene below which `mana = 3` stands, and why nobody can be sure
-# that it is a mistake.
+# that it is a mistake. Empty where Godot says that the value was taken.
 UNSURE = {
-    "`_set` in a script": (HUD, TAKES_MANA, '[node name="Hud" type="Label" parent="."]', "its script has a `_set`"),
-    "`_set` in a Blood class": (WALKER, "\npub fn Walker._set(me: Walker, property: str, value: gdblood.Variant) -> bool { property == \"mana\" }\n",
+    "`_set` that takes it": (HUD, TAKES_MANA % 'property == &"mana"', '[node name="Hud" type="Label" parent="."]', ""),
+    "`_set` in a script": (HUD, TAKES_MANA % "false", '[node name="Hud" type="Label" parent="."]', "its script has a `_set`"),
+    "`_set` in a Blood class": (WALKER, "\npub fn Walker._set(me: Walker, property: str, value: gdblood.Variant) -> bool { false }\n",
         '[node name="Walker" type="Walker" parent="."]', "`Walker` has a `_set`"),
 }
 
@@ -230,7 +243,7 @@ def main() -> int:
     game = work / "ball"
     subprocess.run([ROOT / "gdblood", "new", game], check=True)
     source = ROOT / "scripts/check_command"
-    good = {WALKER: "walker.blood", COUNTER: "click_counter.blood", HUD: "hud.gd", SCENE: "main.tscn"}
+    good = {WALKER: "walker.blood", COUNTER: "click_counter.blood", HUD: "hud.gd", SCENE: "main.tscn", SKIN: "skin.tres", LAMP: "lamp.tres", "godot/wares.gd": "wares.gd"}
     (game / "ball/main.blood").unlink()
     for path, name in good.items():
         shutil.copy(source / name, game / path)
@@ -280,9 +293,9 @@ def main() -> int:
         (game / SCENE).write_text(scene.replace(header, header + "\nmana = 3"))
         status, answer = check(game)
         said = [found for found in answer["warnings"] if "no property `mana`" in found["message"]]
-        if status != 0 or len(said) != 1 or said[0]["file"] != SCENE or reason not in said[0]["message"]:
+        if status != 0 or len(said) != (1 if reason else 0) or reason and (said[0]["file"] != SCENE or reason not in said[0]["message"]):
             failures += 1
-            print(f"FAILED {name}: not a warning with its reason\n{json.dumps(answer, indent=2)}")
+            print(f"FAILED {name}: not {'a warning with its reason' if reason else 'silent'}\n{json.dumps(answer, indent=2)}")
         if told := repeated(game):
             failures += 1
             print(f"FAILED {name}: not told once\n{told}")
