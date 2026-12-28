@@ -101,6 +101,8 @@ priv struct CompiledGame {
     builds: Vec<PlannedBuild>
     /// What Blood wrote for each of `builds`.
     compiled: Vec<str>
+    /// The pages of the editor's help.
+    class_docs: str
 }
 
 priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
@@ -118,7 +120,9 @@ priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds) -> 
     let compiled: Vec<str> = []
     for build in builds { compiled.push(compile_library(workspace, copy, plan, game, blood, build)?) }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
-    CompiledGame { game, libraries, builds, compiled }
+    let class_docs = ""
+    for i in 0..plan.class_docs.len() { if workspace.games[i].package == game.package { class_docs = plan.class_docs[i].clone() } }
+    CompiledGame { game, libraries, builds, compiled, class_docs }
 }
 
 /// Builds in `copy`, the workspace that Blood works in. Returns the path of the library.
@@ -159,6 +163,13 @@ priv fn install_library(root: str, compiled: CompiledGame) -> BuiltGame needs { 
     let game = compiled.game.clone()
     try {
         list_extension(std.path.join(root, game.project_folder), game.extension)?
+        // First, because a new library is what makes an open editor read them.
+        for named in compiled.libraries.for_editor {
+            let docs = std.path.join(root, "$named.xml")
+            if exists(docs) && read_file(docs)? == compiled.class_docs { continue }
+            std.sys.Fs.make_dir_all(std.path.parent(docs) catch { NotFound { .. } => "/" })?
+            std.sys.Fs.write_atomic(docs, std.bytes.of_str(compiled.class_docs).view_of())?
+        }
         let is_new = false
         for i in 0..compiled.builds.len() {
             let bytes = std.sys.Fs.read(compiled.compiled[i])?

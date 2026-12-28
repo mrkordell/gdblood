@@ -253,6 +253,29 @@ test "a file that stops halfway is not read" {
     assert std.text.join(accepted, "|") == "$header|$header"
 }
 
+test "comments become pages of Godot's help" {
+    let plan = plan_files([("shop/lamp.blood", "shop", """
+        namespace shop
+        /// Gives `light` & <warmth>.
+        ///
+        /// See [Shop]
+        /// for "more".
+        @derive(gdblood.Class)
+        pub struct Lamp {
+            pub node: gdblood.Button
+            /// In watts.
+            @gdblood.Class(export) pub power: f64 = 1.0
+        }
+        /// Turns it on.
+        /// @method
+        pub fn Lamp.turn_on(me: gdblood.Instance<Lamp>, level: i64) -> bool needs { gdblood.Godot } { true }
+        """)])
+    let page = plan.class_docs[0]
+    assert page.contains("<brief_description>Gives [code]light[/code] &amp; &lt;warmth&gt;.</brief_description><description>See [lb]Shop[rb] for \"more\".</description>")
+    assert page.contains("<member name=\"power\" type=\"float\" setter=\"\" getter=\"\">In watts.</member>")
+    assert page.contains("<method name=\"turn_on\"><return type=\"bool\" /><param index=\"0\" name=\"level\" type=\"int\" /><description>Turns it on.</description></method>")
+}
+
 priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till", "bank"].any() { package => plan.has_errors_in(package) } }
 
 priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {

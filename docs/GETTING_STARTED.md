@@ -98,6 +98,10 @@ pub fn ClickCounter.reset(me: gdblood.Instance<ClickCounter>) needs { gdblood.Go
 }
 ```
 
+The `///` comments above a class, its methods, signals, properties and `export` fields appear in the editor: in
+the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/ClickCounter.svg` in the
+Godot project becomes the icon of that class. The editor reads both when it opens, and again when it reloads the library.
+
 In GDScript, a Blood class looks like any other:
 
 ```gdscript

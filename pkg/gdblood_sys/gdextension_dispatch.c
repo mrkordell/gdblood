@@ -29,6 +29,7 @@
 #define GDBLOOD_HASH_OBJECT_IS_CLASS 2619796661LL
 #define GDBLOOD_HASH_NODE_GET_NAME 2002593661LL
 #define GDBLOOD_HASH_CLASSDB_CLASS_EXISTS 2619796661LL
+#define GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS 2323990056LL
 #define GDBLOOD_HASH_CLASSDB_IS_PARENT_CLASS 471820014LL
 #define GDBLOOD_PROPERTY_USAGE_NIL_IS_VARIANT (1u << 17)
 
@@ -2699,6 +2700,27 @@ void gdblood_sys_set_extended_callbacks(
     g_rt.method_ptrcall_cb = method_ptrcall_cb;
 }
 
+static uint8_t gdblood_ask_engine(const char *method, void *argument);
+
+// Makes `out` the path of `icons/Class.svg` in the project, if there is such a file. Only the editor shows it.
+static uint8_t gdblood_find_icon(const uint8_t *class_name, size_t class_len, gdblood_string_t *out) {
+    if (!gdblood_ask_engine("is_editor_hint", NULL)) {
+        return 0;
+    }
+    char path[GDBLOOD_MAX_NAME_BYTES + 32];
+    const int length = snprintf(path, sizeof(path), "res://icons/%.*s.svg", (int)class_len, (const char *)class_name);
+    void *file_exists = gdblood_sys_get_method_bind(
+        (const uint8_t *)"FileAccess", 10, (const uint8_t *)"file_exists", 11, GDBLOOD_HASH_FILE_ACCESS_FILE_EXISTS);
+    if (length >= (int)sizeof(path) || !file_exists) {
+        return 0;
+    }
+    gdblood_sys_string_new_utf8(out, (const uint8_t *)path, (size_t)length);
+    GDExtensionConstTypePtr args[1] = {out};
+    GDExtensionBool exists = 0;
+    g_rt.object_ptrcall(file_exists, NULL, args, &exists);
+    return exists;
+}
+
 void gdblood_sys_register_class(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *parent_name, size_t parent_len,
@@ -2738,8 +2760,13 @@ void gdblood_sys_register_class(
     info.get_virtual_call_data_func = g_rt.virtual_data_cb;
     info.call_virtual_with_data_func = g_rt.virtual_call_cb;
     info.class_userdata = (void *)(intptr_t)class_tag;
+    gdblood_string_t icon = {{0}};
+    if (gdblood_find_icon(class_name, class_len, &icon)) {
+        info.icon_path = &icon;
+    }
 
     g_rt.classdb_register_class6(g_rt.library, &cls_sn, &parent_sn, &info);
+    gdblood_destroy_string_safe(&icon);
     gdblood_destroy_string_name_safe(&cls_sn);
     gdblood_destroy_string_name_safe(&parent_sn);
 }
@@ -3551,6 +3578,22 @@ static void gdblood_variant_call(
     if (err.error != GDEXTENSION_CALL_OK) {
         gdblood_report_internal_error("builtin method call failed", method);
     }
+}
+
+// Calls a method of the `Engine` singleton that takes `argument`, or nothing. Returns whether it answered true.
+static uint8_t gdblood_ask_engine(const char *method, void *argument) {
+    gdblood_variant_t engine;
+    gdblood_variant_t value;
+    gdblood_variant_t result = {{0}};
+    gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
+    gdblood_variant_from_object(&value, argument);
+    gdblood_variant_call(&engine, method, argument ? &value : NULL, &result);
+    const uint8_t answer = gdblood_sys_variant_get_type(&result) == GDEXTENSION_VARIANT_TYPE_BOOL &&
+        gdblood_sys_variant_to_bool(&result);
+    gdblood_destroy_variant_safe(&result);
+    gdblood_destroy_variant_safe(&value);
+    gdblood_destroy_variant_safe(&engine);
+    return answer;
 }
 
 void gdblood_sys_value_push_too_deep(void) {
@@ -4944,22 +4987,6 @@ static GDExtensionClassCallVirtual gdblood_language_virtual(
     return gdblood_language_nothing;
 }
 
-// Calls a method of the `Engine` singleton that takes `argument`, or nothing. Returns whether it answered true.
-static uint8_t gdblood_ask_engine(const char *method, void *argument) {
-    gdblood_variant_t engine;
-    gdblood_variant_t value;
-    gdblood_variant_t result = {{0}};
-    gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
-    gdblood_variant_from_object(&value, argument);
-    gdblood_variant_call(&engine, method, argument ? &value : NULL, &result);
-    const uint8_t answer = gdblood_sys_variant_get_type(&result) == GDEXTENSION_VARIANT_TYPE_BOOL &&
-        gdblood_sys_variant_to_bool(&result);
-    gdblood_destroy_variant_safe(&result);
-    gdblood_destroy_variant_safe(&value);
-    gdblood_destroy_variant_safe(&engine);
-    return answer;
-}
-
 static void gdblood_add_language(void) {
     // Another game's extension in the same project may have added it.
     if (g_language || gdblood_ask_engine("is_editor_hint", NULL)) {
@@ -5007,6 +5034,41 @@ static void gdblood_add_language(void) {}
 static void gdblood_remove_language(void) {}
 
 #endif
+
+// ---------------------------------------------------------------------------
+// The author's comments and icons in the editor
+// ---------------------------------------------------------------------------
+
+// The `gdblood` command writes the pages of the help into a file beside the library.
+static void gdblood_add_class_docs(void) {
+    GDExtensionInterfaceGetLibraryPath get_library_path = NULL;
+    GDExtensionsInterfaceEditorHelpLoadXmlFromUtf8CharsAndLen load = NULL;
+    gdblood_load_symbol((void **)&get_library_path, "get_library_path");
+    gdblood_load_symbol((void **)&load, "editor_help_load_xml_from_utf8_chars_and_len");
+    if (!get_library_path || !load) {
+        return;
+    }
+    gdblood_string_t library = {{0}};
+    char path[4096];
+    get_library_path(g_rt.library, &library);
+    const GDExtensionInt length = g_rt.string_to_utf8(&library, path, sizeof(path) - 5);
+    gdblood_destroy_string_safe(&library);
+    if (length <= 0 || length > (GDExtensionInt)sizeof(path) - 5) {
+        return;
+    }
+    strcpy(path + length, ".xml");
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        return;
+    }
+    long size = fseek(file, 0, SEEK_END) == 0 ? ftell(file) : 0;
+    char *text = size > 0 && fseek(file, 0, SEEK_SET) == 0 ? (char *)malloc((size_t)size) : NULL;
+    if (text && fread(text, 1, (size_t)size, file) == (size_t)size) {
+        load(text, (GDExtensionInt)size);
+    }
+    free(text);
+    fclose(file);
+}
 
 // Records of instances. Their memory is used again but never given back, so that a thread still running a method of
 // an object that another thread freed reads a record that names no object, or another one, and not something else.
@@ -5244,6 +5306,9 @@ static void gdblood_free_unused_blocks(void) {
 }
 
 static void gdblood_blood_init_level(int32_t level) {
+    if (level == GDEXTENSION_INITIALIZATION_EDITOR) {
+        gdblood_add_class_docs();
+    }
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
         gdblood_add_language();

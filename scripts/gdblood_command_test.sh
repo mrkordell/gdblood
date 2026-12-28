@@ -43,6 +43,8 @@ gdblood/gdblood test
 is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 is_debug "$debug_library" || fail "the editor's library is not a debug build"
 if is_debug "$library"; then fail "the library of exported games is a debug build"; fi
+grep -q '<brief_description>A button that counts its clicks.</brief_description>' "$debug_library.xml" ||
+  fail "the comments are not beside the library for the editor's help"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 good="$(cat "$source")"
 good_rules="$(cat "$rules")"
@@ -169,7 +171,7 @@ gdblood/gdblood build
 
 echo "A build writes each library it can make where Godot looks for it, and names the lines it left alone"
 extension="$(cat godot/space_race.gdextension)"
-rm "$debug_library"
+rm "$debug_library" "$debug_library.xml"
 case "$(uname -m)" in x86_64) cpu=x86_64 other=arm64 ;; *) cpu=arm64 other=x86_64 ;; esac
 cat > godot/space_race.gdextension <<EOF
 [configuration]
@@ -194,7 +196,7 @@ done
 grep -qF "linux.release.$other" "$work/log" && grep -qF "linux.release.$cpu.double" "$work/log" ||
   fail "did not name the libraries it left alone"
 if grep -q windows "$work/log"; then fail "warned about a library for Windows"; fi
-[[ "$(find godot -name '*.so*' | wc -l)" == 3 ]] || fail "wrote other files: $(find godot -name '*.so*')"
+[[ -f "$library.xml" && "$(find godot -name '*.so*' | wc -l)" == 4 ]] || fail "wrote other files: $(find godot -name '*.so*')"
 sed -i "s|^linux.release.$cpu = .*|linux.release.$cpu = res://bin/a.so|" godot/space_race.gdextension
 expect_refusal "space_race.gdextension:7: "
 printf '%s\n' "$extension" > godot/space_race.gdextension

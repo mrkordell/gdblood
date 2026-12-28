@@ -80,6 +80,8 @@ pub struct GeneratedPlan {
     pub files: Vec<GeneratedFile> = []
     /// What the objects of each class can be asked for, to explain a method that is missing.
     pub offers: Vec<ClassOffer> = []
+    /// The pages of the editor's help, for each game in turn.
+    pub class_docs: Vec<str> = []
     /// Every Blood class in the workspace.
     pub class_count: u64 = 0
     pub problems: Vec<Problem> = []
@@ -147,7 +149,10 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     plan.class_count = classes.len()
     source.write_namespaces(classes, mut plan)
     source.write_fields(classes, mut plan)
-    for game in games { source.write_entry(classes, game, mut plan) }
+    for game in games {
+        source.write_entry(classes, game, mut plan)
+        plan.class_docs.push(source.class_docs(classes, game))
+    }
     source.check_namespaces(mut plan)
     plan.problems.sort_by() { a, b => compare_places(a, b) }
     plan
@@ -233,7 +238,7 @@ priv fn Source.check_signals(source: Source, mut plan: GeneratedPlan) {
     }
 }
 
-priv fn Source.signal_owner(source: Source, signal: TypeDeclaration) -> Option<u64> {
+pub fn Source.signal_owner(source: Source, signal: TypeDeclaration) -> Option<u64> {
     let (owner, _) = split_owner(signal.name)
     if owner.is_empty() { return .None }
     let found = source.find_type(signal.namespace_name, owner) ?? return .None
@@ -518,7 +523,7 @@ priv fn constant_name(name: str) -> str {
 }
 
 /// The engine class in `node: gdblood.Button`.
-priv fn Source.engine_base(source: Source, lines: ClassLines) -> str {
+pub fn Source.engine_base(source: Source, lines: ClassLines) -> str {
     let declared = source.declared.types[lines.class]
     if declared.fields.is_empty() { return "" }
     let base = declared.fields[0].type_text.clone()

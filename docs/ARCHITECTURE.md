@@ -192,6 +192,9 @@ A notification is an event of its own. C asks for it only when the class listed
   `blood_store.blood`.
 - **A store of another folder is refused**, whether `BLOOD_DB` or `--db` names it. Blood 0.0.25 only warns, checks the
   other folder's code, and says `ok`.
+- **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
+  editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
+  every game would carry them.
 - **An old file is deleted** when nothing writes it any more.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.

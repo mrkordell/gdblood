@@ -30,6 +30,8 @@ pub struct FunctionDeclaration {
     /// `()` when the function returns nothing.
     pub result: str = "()"
     pub markers: Vec<Marker> = []
+    /// Its documentation without the markers.
+    pub doc: str = ""
 }
 
 pub struct TypeDeclaration {
@@ -46,6 +48,7 @@ pub struct TypeDeclaration {
     pub fields: Vec<FieldDeclaration> = []
     /// The types named in an enum's variants, or the one that `type Percent = u64` stands for.
     pub mentions: Vec<str> = []
+    pub doc: str = ""
 }
 
 /// A field of a struct.
@@ -56,6 +59,7 @@ pub struct FieldDeclaration {
     pub is_private: bool
     /// Whether it is marked `@gdblood.Class(export)`.
     pub is_exported: bool
+    pub doc: str = ""
 }
 
 pub struct ConstantDeclaration {
@@ -108,6 +112,7 @@ priv struct Preamble {
     is_export: bool = false
     /// The words in `@gdblood.Class(export, range: "0,1")`.
     options: Vec<str> = []
+    doc: str = ""
 }
 
 /// Adds what `file`, number `index`, declares.
@@ -118,7 +123,7 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
     while at < file.tokens.len() {
         let token = file.tokens[at]
         if token.kind is .DocLine {
-            if marker_on_line(file, at) is .Some(marker) { above.markers.push(marker) }
+            if marker_on_line(file, at) is .Some(marker) { above.markers.push(marker) } else { above.add_doc_line(file, at) }
             at += 1
             continue
         }
@@ -194,6 +199,13 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
 
 priv fn Declarations.report_stray(mut d: Declarations, file: u64, above: Preamble) {
     for marker in above.markers { d.stray_markers.push(StrayMarker { file, marker: marker.clone() }) }
+}
+
+/// Keeps a `///` line, without the slashes and the space after them.
+priv fn Preamble.add_doc_line(mut above: Preamble, file: SourceFile, at: u64) {
+    let text: str = file.text[file.tokens[at].start + 3..file.tokens[at].end].trim()
+    if above.doc != "" { above.doc.push("\n") }
+    above.doc.push(text)
 }
 
 /// Reads `@handler with number` from a `///` line. Other documentation has no marker.
@@ -319,6 +331,7 @@ priv fn Declarations.read_function(
         is_generic
         can_fail: false
         markers: above.markers.clone()
+        doc: above.doc.trim()
     }
     if file.token_is(at, "(") {
         let end = after_brackets(file, at)
@@ -366,7 +379,10 @@ priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, fi
     let above = Preamble {}
     let at = first
     while at < end {
-        if file.token_is(at, "@") {
+        if file.kind_at(at) is .Some(.DocLine) {
+            above.add_doc_line(file, at)
+            at += 1
+        } else if file.token_is(at, "@") {
             at = read_attribute(file, mut above, at + 1)
         } else if file.token_is(at, "priv") {
             above.is_private = true
@@ -379,6 +395,7 @@ priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, fi
                 type_text: source_of(file, at + 2, type_end)
                 is_private: above.is_private
                 is_exported: above.options.contains("export")
+                doc: above.doc.trim()
             })
             above = Preamble {}
             at = if file.token_is(type_end, "=") { after_value(file, type_end + 1, end) } else { type_end }
@@ -444,6 +461,7 @@ priv fn Declarations.read_type(
         is_alias: file.token_is(keyword, "type")
         is_private: above.is_private
         derives: above.derives.clone()
+        doc: above.doc.trim()
     }
     if declared.is_alias {
         // A refined type may go on with `where`, which is not needed here.

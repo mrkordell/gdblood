@@ -13,7 +13,11 @@
 #endif
 #endif
 
+#ifdef GDBLOOD_HAS_AUTHOR_LINES
 #define GDBLOOD_MAX_STACK 128
+#else
+#define GDBLOOD_MAX_STACK 1
+#endif
 
 typedef struct {
     void *addresses[GDBLOOD_MAX_STACK];
