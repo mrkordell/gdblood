@@ -423,7 +423,7 @@ def choose(part: Part, areas: set[str], words: str = "", is_nightly: bool = Fals
 
 # A place in a file: what Blood, Godot, clang, Python and these scripts write.
 PLACE = re.compile(r"(?:res://|\./)?((?:[\w.+-]+/)*[\w.+-]+\.(?:blood|gd|py|sh|c|h|cs|md|tscn|tres|json|tsv))(?::|\", line )(\d+)")
-PROBLEM = re.compile(r"error|fail|assert|rejected|mismatch|trap|expected|wrong|refus|does not|did not|differs|stopped", re.IGNORECASE)
+PROBLEM = re.compile(r"error|fail|assert|drift|denies|rejected|mismatch|trap|expected|wrong|refus|does not|did not|differs|stopped", re.IGNORECASE)
 COLORS = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 
 
@@ -433,14 +433,22 @@ def places_in(lines: list[str]) -> list[str]:
     if not tracked:
         tracked = git("ls-files").splitlines()
     found: dict[str, int] = {}
-    for age, line in enumerate(reversed(lines[-120:])):
+    last = lines[-120:]
+    # `check --json` has a line for the file and one for its line.
+    last += [f"error: {file}:{line}" for file, line in re.findall(r'"file": "([^"]+)",\s*"line": ([1-9]\d*)', "\n".join(last))]
+    for age, line in enumerate(reversed(last)):
         for match in PLACE.finditer(line):
-            name = match[1].removeprefix(str(ROOT) + "/")
+            # A game has a copy of gdblood's package.
+            name = match[1].removeprefix(str(ROOT).lstrip("/") + "/").replace(".gdblood/engine/gdblood/", "pkg/gdblood/")
             files = [file for file in tracked if file == name] or [file for file in tracked if file.endswith("/" + name) and "/" in name] or \
                 [file for file in tracked if file.endswith("/" + name) and not file.startswith("starter/")]
             if len(files) == 1:
                 place = f"{files[0]}:{match[2]}"
                 found[place] = max(found.get(place, -1000), (0 if PROBLEM.search(line) else -500) - age)
+    if not found:
+        # Some name the file alone.
+        words = {word for line in last[-40:] if PROBLEM.search(line) for word in re.split(r"[\s:`'\"]+", line)}
+        found = {f"{file}:1": 0 for file in tracked if file in words}
     return sorted(found, key=lambda place: -found[place])[:4]
 
 
@@ -656,7 +664,7 @@ def main() -> int:
                 print("Skipped: the C# example, because GODOT names no .NET build of Godot")
                 if IS_CI:
                     results.append(Result(part, some[0], "", 0, "it was skipped, which nobody would see in CI"))
-            is_broken = False
+            is_broken = is_unbuilt = False
             for godot, those in rounds:
                 for check in those:
                     label = f"{part.name}: {check.name}" + (f" [{short_version(godot)}]" if godot else "") + (f" {piece}" if piece else "")
@@ -676,7 +684,8 @@ def main() -> int:
                         if shown := [line for line in result.lines if line.startswith(("measured: ", "Skipped:"))]:
                             report_measures(shown)
                 # What another Godot lacked may work in this one. A library that did not build is missing for all.
-                is_broken = is_broken and not godot
+                is_unbuilt = is_unbuilt or (is_broken and not godot)
+                is_broken = is_unbuilt
 
         if options.at_once > 1:
             # Two commands that both have to build the command first get into each other's way.
