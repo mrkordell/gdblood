@@ -32,7 +32,8 @@ PROFILE = "GDBLOOD_MEASURED_PROFILE"
 def run_blood(arguments: list[str]) -> int:
     """Stands in for `blood`, and keeps the profile of the last build that is not of the `gdblood` command itself."""
     blood = os.environ[BLOOD]
-    if arguments[:1] != ["build"] or "gdblood_cli.main" in arguments:
+    # Options such as `--slot gdblood` may come first.
+    if "build" not in arguments or "gdblood_cli.main" in arguments:
         os.execv(blood, [blood, *arguments])
     done = subprocess.run([blood, *arguments, "--self-profile-json"], stderr=subprocess.PIPE, text=True, check=False)
     for line in done.stderr.splitlines(keepends=True):
