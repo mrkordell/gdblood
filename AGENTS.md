@@ -43,7 +43,7 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/commands_at_once_test.sh` — Runs `watch`, `build`, `test` and Blood at the same time while the source changes.
 - `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.
-- `scripts/big_game_test.sh` — Builds and runs a generated game with more classes, methods and nested state than gdblood once could build, within a memory limit. Its large game is not in `verify.sh`. `make_big_game.py` makes one of any size.
+- `scripts/big_game_test.sh` — Builds and runs a generated game with more classes, methods and nested state than gdblood once could build. It has limits for the memory, the functions and the code, which `measure_build.py` measures, and for what is compiled again after a new method. Its large game is not in `verify.sh`. `make_big_game.py` makes one of any size.
 - `scripts/verify.sh` — Full local verification gate script.
 - `scripts/storage_stress_test.sh` — Many threads change, trap, free and reload objects under TSan and
   AddressSanitizer. Part of `verify.sh`; run it alone with more seeds after a change to how objects are stored.
