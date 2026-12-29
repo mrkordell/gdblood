@@ -1,0 +1,52 @@
+namespace gdblood_state
+
+priv struct Garden { trees: Vec<i64> = [], size: f64 = 0.0 }
+@derive(Copy)
+priv struct Spot { x: f64 = 0.0, y: f64 = 0.0 }
+
+@derive(MemoryByField)
+priv struct Yard {
+    names: Vec<str> = []
+    garden: Garden = Garden {}
+    spot: Spot = Spot {}
+    paths: Map<i64, Vec<i64>> = Map.new()
+    next: Option<str> = .None
+}
+
+priv fn field(use: MemoryUse, path: str) -> u64 {
+    for f in use.fields { if f.path == path { return f.bytes } }
+    0
+}
+
+test "the bytes of every field are those of a copy, and together they are the whole" {
+    let yard = Yard {}
+    let empty = yard.memory_use()
+    assert empty.bytes == std.mem.size_of<Yard>() && empty.bytes == bytes_of(yard)
+
+    for i in 0..1000 { yard.garden.trees.push(i.to_i64()) }
+    for i in 0..50 {
+        yard.names.push("a name that is too long to be inside the text $i")
+        yard.paths.insert(i.to_i64(), [1, 2, 3])
+    }
+    yard.next = .Some("short")
+    let use = yard.memory_use()
+    assert use.bytes == bytes_of(yard)
+    // 8 for each number, 24 for the list, and a few that Blood adds.
+    let trees = field(use, "garden.trees")
+    assert trees >= 8024 && trees < 8100 && use.fields[0].path == "garden.trees"
+    assert use.fields[0].items is .Some(1000) && use.fields[0].spare_items == yard.garden.trees.cap() - 1000
+    // A text of 47 or 48 letters each, and 24 for its place in the list.
+    assert field(use, "names") >= 50 * 71 && field(use, "names") < 50 * 100
+    assert field(use, "paths") >= 50 * 56
+    // Short text is inside the value itself.
+    assert field(use, "next") == std.mem.size_of<Option<str>>() && field(use, "spot") == 16
+}
+
+test "the text has the largest first and the small ones together" {
+    let yard = Yard {}
+    yard.garden.trees = Vec.with_capacity(2000)
+    for i in 0..1000 { yard.garden.trees.push(i.to_i64()) }
+    let lines = yard.memory_use().text().lines()
+    assert lines.len() == 4 && lines[0].starts_with("8.2 KB, and ") && lines[1].starts_with("  garden.trees  ") && lines[1].contains("1000 items, and room for ")
+    assert size_text(999) == "999 bytes" && size_text(1000) == "1.0 KB" && size_text(1250000) == "1.3 MB"
+}
