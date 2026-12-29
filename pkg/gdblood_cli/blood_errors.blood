@@ -240,6 +240,8 @@ priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
     let near = k.api.close_methods(k.workspace, owner, name)?
+    // What every object has, such as `connect`, needs the object also of a class that has only one.
+    if near.contains(name) && k.api.is_singleton(k.workspace, owner)? { return "`$name` needs the object: `gdblood.$owner.singleton().$name(..)`" }
     // Whoever writes `new` wants one, whatever its name is here.
     if name == "new" && near.is_empty() {
         for function in k.api.api.functions_of(owner) { if function.result == owner && !is_method_of(function, owner) { near.push(function.name.clone()) } }
