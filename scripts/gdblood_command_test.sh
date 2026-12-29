@@ -1145,7 +1145,7 @@ gdblood/gdblood rename Main.total Main.sum 2>"$work/log" && fail "renamed a fiel
 sed -i 's/pub total: /pub clicks: /; s/total/clicks/g' "$source"
 gdblood/gdblood rename Main.total Main.sum
 grep -qx 'sum = 3' godot/old.tscn || fail "did not rename the value for a property"
-printf '\n[node name="Button" type="Button" parent="."]\n' >> godot/old.tscn
+sed -n '/^\[node name="Box"/,$ { /^$/! p }' godot/main.tscn >> godot/old.tscn
 gdblood/gdblood generate 2>"$work/log"
 if grep -q warning "$work/log"; then fail "still warns: $(cat "$work/log")"; fi
 gdblood/gdblood test

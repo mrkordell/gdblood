@@ -371,8 +371,8 @@ def main() -> int:
     picture = GAME / "seen.png"
     settings = GAME / "godot/project.godot"
     own_settings = settings.read_text()
-    # Dialogs in windows of their own would be in no picture.
-    settings.write_text(own_settings + "\n[display]\n\nwindow/subwindows/embed_subwindows=false\n")
+    # The stage is laid out for this size. Dialogs in windows of their own would be in no picture.
+    settings.write_text(own_settings + "\n[display]\n\nwindow/size/viewport_width=1152\nwindow/size/viewport_height=648\nwindow/subwindows/embed_subwindows=false\n")
     try:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")

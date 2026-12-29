@@ -214,7 +214,7 @@ A rule has no `me`, so `changed` sends it. GDScript can call `reset`:
 pub fn Main.State.reset(mut s: Main.State) { s.clicks = 0 }
 
 pub fn Main.changed(me: Main, s: Main.State, was: Option<view Main.State>) needs { gdblood.Godot } {
-    s.button.set_text(click_text(s.clicks))
+    s.label.set_text(click_text(s.clicks))
     if was is .Some(old) && old.clicks != s.clicks { me.emit(Main.Counted { count: s.clicks }) }
 }
 ```
