@@ -4481,17 +4481,25 @@ static uint32_t g_free_block_number_count;
 // References on their way to an object, and then those it let go of, until its struct is back in the box and
 // they may be freed.
 static _Thread_local gdblood_references_t g_exchanged;
+// How many references at the beginning and at the end of the object's list stay as they are. `g_exchanged` has only what
+// comes between them, but room for all: a state may hold hundreds of handles, of which a change replaces one.
+static _Thread_local size_t g_kept_before;
+static _Thread_local size_t g_kept_after;
 
-static void gdblood_references_add(gdblood_references_t *list, gdblood_reference_t reference) {
-    if (list->count == list->capacity) {
-        size_t capacity = list->capacity ? list->capacity * 2 : 4;
-        gdblood_reference_t *grown =
-            (gdblood_reference_t *)realloc(list->items, capacity * sizeof(*grown));
+static void gdblood_references_reserve(gdblood_references_t *list, size_t capacity) {
+    if (capacity > list->capacity) {
+        gdblood_reference_t *grown = (gdblood_reference_t *)realloc(list->items, capacity * sizeof(*grown));
         if (!grown) {
             abort();
         }
         list->items = grown;
         list->capacity = capacity;
+    }
+}
+
+static void gdblood_references_add(gdblood_references_t *list, gdblood_reference_t reference) {
+    if (list->count == list->capacity) {
+        gdblood_references_reserve(list, list->capacity ? list->capacity * 2 : 4);
     }
     list->items[list->count++] = reference;
 }
@@ -4505,14 +4513,20 @@ static void gdblood_references_add(gdblood_references_t *list, gdblood_reference
 // ---------------------------------------------------------------------------
 
 typedef struct gdblood_frozen {
-    struct gdblood_frozen *next;
+    struct gdblood_frozen *next;       // In the same slot of the table.
+    struct gdblood_frozen *next_idle;  // In `g_frozen_idle`.
     uint64_t box;
     int64_t references;
+    uint8_t is_idle;  // Is in that list, perhaps with a new reference by now.
 } gdblood_frozen_t;
 
 static atomic_flag g_frozen_lock = ATOMIC_FLAG_INIT;
-static gdblood_frozen_t *g_frozen;
-static _Atomic uint8_t g_frozen_may_go;  // One has no reference, as far as is known.
+// By box. As many slots as values or more, and always a power of two, or none.
+static gdblood_frozen_t **g_frozen;
+static size_t g_frozen_slots;
+static size_t g_frozen_values;
+static gdblood_frozen_t *g_frozen_idle;    // Those that lost their last reference.
+static _Atomic uint8_t g_frozen_may_go;  // There is one in that list.
 // Callbacks that Godot runs on other threads than the main one, whose local variables may name a value too.
 static _Atomic int64_t g_callbacks_elsewhere;
 
@@ -4520,25 +4534,58 @@ static _Atomic int64_t g_callbacks_elsewhere;
 // it out of the number of a box.
 static uint8_t gdblood_is_frozen(uint64_t id) { return id != 0 && id >> 63 == 0; }
 
+// The link that leads to the value in `box`, or to the end of its slot. Needs a table, and the lock.
+static gdblood_frozen_t **gdblood_frozen_link(uint64_t box) {
+    // The low bits of a box say where it is, and those above how often that place was used.
+    gdblood_frozen_t **link = &g_frozen[(box * 0x9E3779B97F4A7C15u >> 32) & (g_frozen_slots - 1)];
+    while (*link && (*link)->box != box) {
+        link = &(*link)->next;
+    }
+    return link;
+}
+
+static void gdblood_frozen_grow(void) {
+    gdblood_frozen_t **old = g_frozen;
+    const size_t old_slots = g_frozen_slots;
+    g_frozen_slots = old_slots ? old_slots * 2 : 64;
+    g_frozen = (gdblood_frozen_t **)calloc(g_frozen_slots, sizeof(*g_frozen));
+    if (!g_frozen) {
+        abort();
+    }
+    for (size_t i = 0; i < old_slots; ++i) {
+        while (old[i]) {
+            gdblood_frozen_t *frozen = old[i];
+            old[i] = frozen->next;
+            gdblood_frozen_t **link = gdblood_frozen_link(frozen->box);
+            frozen->next = *link;
+            *link = frozen;
+        }
+    }
+    free(old);
+}
+
 // The first reference may be the first that is heard of the box: a state that was loaded after a reload has new ones.
 static void gdblood_frozen_count(uint64_t box, int change) {
     gdblood_lock(&g_frozen_lock);
-    gdblood_frozen_t *frozen = g_frozen;
-    while (frozen && frozen->box != box) {
-        frozen = frozen->next;
+    if (g_frozen_values == g_frozen_slots) {
+        gdblood_frozen_grow();
     }
-    if (!frozen && change > 0) {
-        frozen = (gdblood_frozen_t *)calloc(1, sizeof(*frozen));
-        if (!frozen) {
+    gdblood_frozen_t **link = gdblood_frozen_link(box);
+    if (!*link && change > 0) {
+        *link = (gdblood_frozen_t *)calloc(1, sizeof(**link));
+        if (!*link) {
             abort();
         }
-        frozen->box = box;
-        frozen->next = g_frozen;
-        g_frozen = frozen;
+        (*link)->box = box;
+        ++g_frozen_values;
     }
+    gdblood_frozen_t *frozen = *link;
     if (frozen) {
         frozen->references += change;
-        if (frozen->references == 0) {
+        if (frozen->references == 0 && !frozen->is_idle) {
+            frozen->is_idle = 1;
+            frozen->next_idle = g_frozen_idle;
+            g_frozen_idle = frozen;
             atomic_store(&g_frozen_may_go, 1);
         }
     }
@@ -4577,24 +4624,46 @@ static gdblood_instance_t *gdblood_record_in(uint64_t cell) {
 // long happens in `prepare`, with the box closed; the object is marked as being changed meanwhile.
 uint8_t gdblood_sys_state_keeps(uint64_t cell, const uint64_t *object_ids, size_t count) {
     const gdblood_references_t *kept = &gdblood_record_in(cell)->kept;
-    size_t same = 0;
-    while (same < count && same < kept->count && kept->items[same].object_id == object_ids[same]) {
-        ++same;
+    const size_t shorter = count < kept->count ? count : kept->count;
+    size_t before = 0;
+    while (before < shorter && kept->items[before].object_id == object_ids[before]) {
+        ++before;
     }
-    return same == count && same == kept->count;
+    size_t after = 0;
+    while (after < shorter - before && kept->items[kept->count - 1 - after].object_id == object_ids[count - 1 - after]) {
+        ++after;
+    }
+    if (before == count && before == kept->count) {
+        return 1;
+    }
+    g_kept_before = before;
+    g_kept_after = after;
+    return 0;
 }
 
 void gdblood_sys_state_prepare(const uint64_t *object_ids, size_t count) {
-    for (size_t i = 0; i < count; ++i) {
+    gdblood_references_reserve(&g_exchanged, count);
+    for (size_t i = g_kept_before; i < count - g_kept_after; ++i) {
         gdblood_references_add(&g_exchanged, gdblood_reference_to(object_ids[i]));
     }
 }
 
 void gdblood_sys_state_exchange(uint64_t cell) {
-    gdblood_instance_t *instance = gdblood_record_in(cell);
-    const gdblood_references_t old = instance->kept;
-    instance->kept = g_exchanged;
+    gdblood_references_t *kept = &gdblood_record_in(cell)->kept;
+    const gdblood_references_t old = *kept;
+    const size_t before = g_kept_before, after = g_kept_after;
+    const size_t added = g_exchanged.count, removed = old.count - before - after;
+    *kept = g_exchanged;
+    kept->count = before + added + after;
     g_exchanged = old;
+    g_exchanged.count = removed;
+    g_kept_before = g_kept_after = 0;
+    if (before + after > 0) {
+        memmove(kept->items + before, kept->items, added * sizeof(*kept->items));
+        memcpy(kept->items, old.items, before * sizeof(*old.items));
+        memcpy(kept->items + before + added, old.items + before + removed, after * sizeof(*old.items));
+        memmove(old.items, old.items + before, removed * sizeof(*old.items));
+    }
 }
 
 // The callback has the first reference, or the main thread could drop the box before a field of another thread's has it.
@@ -4605,6 +4674,8 @@ void gdblood_sys_frozen_new(uint64_t box) {
 }
 
 void gdblood_sys_state_release_dropped(void) {
+    // If the object was freed meanwhile, or an error came before the exchange.
+    g_kept_before = g_kept_after = 0;
     gdblood_references_release(&g_exchanged);
 }
 
@@ -7104,15 +7175,21 @@ static void gdblood_drop_frozen(void) {
         return;
     }
     atomic_store(&g_frozen_may_go, 0);
-    for (gdblood_frozen_t **link = &g_frozen; *link;) {
-        gdblood_frozen_t *frozen = *link;
-        if (frozen->references > 0) {
-            link = &frozen->next;
-            continue;
+    while (g_frozen_idle) {
+        gdblood_frozen_t *frozen = g_frozen_idle;
+        g_frozen_idle = frozen->next_idle;
+        frozen->is_idle = 0;
+        if (frozen->references == 0) {
+            *gdblood_frozen_link(frozen->box) = frozen->next;
+            --g_frozen_values;
+            frozen->next = gone;
+            gone = frozen;
         }
-        *link = frozen->next;
-        frozen->next = gone;
-        gone = frozen;
+    }
+    if (g_frozen_values == 0) {
+        free(g_frozen);
+        g_frozen = NULL;
+        g_frozen_slots = 0;
     }
     gdblood_unlock(&g_frozen_lock);
     while (gone) {

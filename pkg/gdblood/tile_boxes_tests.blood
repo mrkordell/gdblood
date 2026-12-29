@@ -1,0 +1,50 @@
+namespace gdblood
+
+test "a box has each of its tiles once, in order, and an empty one has none" {
+    let from = Vector3i.new(-1, 0, 5)
+    let found: Vec<Vector3i> = []
+    for tile in from.up_to(from.moved(2, 2, 2)) { found.push(tile) }
+    let same: Vec<Vector3i> = []
+    for z in from.z..from.z + 2 { for y in from.y..from.y + 2 { for x in from.x..from.x + 2 { same.push(Vector3i.new(x, y, z)) } } }
+    assert found == same
+    let flat: Vec<Vector2i> = []
+    for tile in Vector2i.new(3, -1).up_to(Vector2i.new(5, 1)) { flat.push(tile) }
+    assert flat == [Vector2i.new(3, -1), Vector2i.new(4, -1), Vector2i.new(3, 0), Vector2i.new(4, 0)]
+    // Without a width on one axis, or with the end before the start.
+    for end in [from, from.moved(0, 2, 2), from.moved(2, 0, 2), from.moved(2, 2, 0), from.moved(-3, 2, 2), from.moved(2, -3, 2), from.moved(2, 2, -3)] {
+        let first = from.up_to(end)
+        assert first.next() is .None
+    }
+    for end in [Vector2i.ZERO, Vector2i.new(0, 4), Vector2i.new(4, 0), Vector2i.new(-4, 4), Vector2i.new(4, -4)] {
+        let first = Vector2i.ZERO.up_to(end)
+        assert first.next() is .None
+    }
+}
+
+test "tiles are keys, also those below zero and those that only swap their numbers" {
+    let names: Map<Vector3i, i64> = Map.new()
+    let count: i64 = 0
+    for tile in Vector3i.new(-6, -6, -6).up_to(Vector3i.new(6, 6, 6)) {
+        names.insert(tile, count)
+        count += 1
+    }
+    assert names.len() == 12 * 12 * 12
+    let expected: i64 = 0
+    for tile in Vector3i.new(-6, -6, -6).up_to(Vector3i.new(6, 6, 6)) {
+        assert names.get_cloned(tile) == .Some(expected)
+        expected += 1
+    }
+    assert names.get_view(Vector3i.new(6, 0, 0)) is .None
+    assert tells_apart([Rect2i.new(1, 2, 3, 4), Rect2i.new(3, 4, 1, 2), Rect2i.new(-1, 2, 3, 4)])
+    assert tells_apart([Vector2i.new(1, 2), Vector2i.new(2, 1), Vector2i.new(-1, 2), Vector2i.new(1, -2)])
+    assert tells_apart([Vector4i.new(1, 2, 3, 4), Vector4i.new(4, 3, 2, 1), Vector4i.new(1, 2, 3, -4)])
+    assert tells_apart([RID { id: 7 }, RID { id: -7 }, RID {}])
+}
+
+/// Whether a set takes each of these once.
+priv fn tells_apart<T: std.Copy + std.Eq + std.Hash + std.Storable>(values: [T]) -> bool {
+    let seen: Set<T> = Set.new()
+    for value in values { if !seen.insert(value.clone()) { return false } }
+    for value in values { if !seen.contains(value) { return false } }
+    true
+}

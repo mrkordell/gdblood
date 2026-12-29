@@ -48,7 +48,7 @@ IS_CI = os.environ.get("CI") == "true"
 AREAS = [
     (".github/ISSUE_TEMPLATE/*", "docs"), (".github/pull_request_template.md", "docs"),
     (".github/*", "all"), ("scripts/verify*", "all"), ("third_party/*", "all"),
-    ("starter/*", "cli"), ("scripts/check_command/*", "scripts/check_command_test.py"), ("scripts/play_server/*", "scripts/play_server_test.py"),
+    ("starter/*", "cli"), ("starter_existing/*", "cli"), ("scripts/check_command/*", "scripts/check_command_test.py"), ("scripts/play_server/*", "scripts/play_server_test.py"),
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
@@ -299,6 +299,7 @@ PARTS = [
         Check("scene callback_checks, debug", f"{CALLBACKS} --quit-after 100000", GAME, 120, godot="each"),
     ], uses_examples=True),
     Part("game", "A new game: run, mistakes, exports", [
+        Check("a project that was there before", 'mkdir -p "$work/pkg/existing" && scripts/existing_project_test.sh "$work/pkg/existing" "$GODOT"', GAME, 900, godot="one"),
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
     ]),

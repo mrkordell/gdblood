@@ -315,9 +315,7 @@ priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys
     }
     let godot = find_godot()?
     let project = std.path.join(p.root(), game.project_folder)
-    if !exists(std.path.join(project, ".godot/imported")) && !p.knowledge.project_files(".import")?.is_empty() {
-        let _ = run_step(quiet_godot(p.root(), godot, ["--headless", "--path", project.clone(), "--import"], []), "godot --import")?
-    }
+    import_if_needed(p.root(), game.project_folder)?
     p.launch(godot, project)?
     for _wait in 0..START_TIMEOUT_MS / PAUSE_MS {
         if p.is_running() { return p.ask("status")? }

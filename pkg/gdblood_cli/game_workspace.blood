@@ -65,7 +65,7 @@ pub fn find_workspace(start: str) -> str needs { std.sys.Fs } fails { Stopped } 
     loop {
         if exists(std.path.join(folder, "workspace.blood")) { return folder }
         folder = std.path.parent(folder) catch {
-            NotFound { .. } => fail Stopped { reason: "no workspace.blood in $start or above it. Run this in the folder of your game, or make one with `gdblood new`." }
+            NotFound { .. } => fail Stopped { reason: "no workspace.blood in $start or above it. Run this in the folder of your game, make one with `gdblood new`, or give a Godot project Blood with `gdblood add`." }
         }
     }
 }
@@ -225,7 +225,9 @@ priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.F
                 if entry.kind is .Dir {
                     // A copy of gdblood has Godot projects of its own.
                     let is_gdblood = exists(std.path.join(workspace.root, "$child/pkg/gdblood/package.blood"))
-                    if !entry.name.starts_with(".") && !is_gdblood { below.push(child) }
+                    // Another workspace, such as a second clone of this one, has its own games.
+                    let is_other = exists(std.path.join(workspace.root, "$child/workspace.blood"))
+                    if !entry.name.starts_with(".") && !is_gdblood && !is_other { below.push(child) }
                 } else if entry.name.ends_with(".gdextension") {
                     workspace.add_game(folder, entry.name)?
                 }

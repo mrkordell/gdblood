@@ -4,7 +4,7 @@ namespace gdblood_cli
 // what comes later is mostly a consequence, and says what it has not looked at.
 
 pub const CHECK_USAGE: str = """
-    Usage: gdblood check [GAME] [--json] [--frames 120] [--max-fps 10] [--patience 10] [--quick]
+    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--quick]
 
     Steps, each only if the one before found nothing:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
@@ -13,7 +13,8 @@ pub const CHECK_USAGE: str = """
       tests    the game's tests
       build    the library, and the C# project if there is one
       scenes   every script, scene and resource opens; every connection in a scene has its method
-      run      the main scene runs for 120 frames without an error, and nobody touches it
+      run      the main scene runs for 120 frames without an error, and nobody touches it.
+               --scene names another
 
     The run is slow and of low priority, so that it does not get in the way of anything else: 10 frames in a second, or
     as many as --max-fps says. A game that computes for 10 seconds without a frame is ended, and the answer says where it
@@ -30,6 +31,8 @@ priv const LONGEST_RUN: u64 = 900
 
 priv struct CheckOptions {
     game: str = ""
+    /// Empty for the project's main scene.
+    scene: str = ""
     is_json: bool = false
     is_quick: bool = false
     frames: u64 = 120
@@ -62,6 +65,9 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
             options.is_json = true
         } else if word == "--quick" {
             options.is_quick = true
+        } else if word == "--scene" && i < words.len() {
+            options.scene = words[i].clone()
+            i += 1
         } else if word == "--frames" && i < words.len() {
             options.frames = number_in(words[i]) ?? fail Stopped { reason: "--frames needs a number" }
             i += 1
@@ -523,17 +529,15 @@ priv fn GameKnowledge.read_csharp_error(k: GameKnowledge, text: str) -> Option<P
 /// The scripts that Godot runs for `check` and `play`, in gdblood's folder.
 pub const GODOT_TOOLS: str = "pkg/gdblood_cli/godot_tools"
 
-priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, saved: Vec<SavedProblem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, saved: Vec<SavedProblem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = k.workspace.root
     let project = std.path.join(root, k.game.project_folder)
     let godot = find_godot()?
-    if !exists(std.path.join(project, ".godot/imported")) && !k.project_files(".import")?.is_empty() {
-        let _ = run_step(quiet_godot(root, godot, ["--headless", "--path", project.clone(), "--import"], []), "godot --import")?
-    }
+    import_if_needed(root, k.game.project_folder)?
     let report = std.path.join(root, ".gdblood/check_report.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?

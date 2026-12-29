@@ -141,7 +141,7 @@ class LibraryBuilder:
 	# have, and says nothing. Returns why this export would be wrong, or nothing.
 	func _check_editor(library: String) -> String:
 		var project := ProjectSettings.globalize_path("res://")
-		var workspace := _folder_above(project, "workspace.blood")
+		var workspace := _folder_with(project, "workspace.blood")
 		var script := _find_gdblood(project).path_join("scripts/library_source.sh")
 		if workspace.is_empty() or not FileAccess.file_exists(script):
 			return "There is no gdblood in a folder above %s to check the library with." % project
@@ -182,7 +182,7 @@ class LibraryBuilder:
 
 	func _write_converted_by(libraries: String) -> String:
 		var note := _converted_by()
-		var workspace := _folder_above(ProjectSettings.globalize_path("res://"), "workspace.blood")
+		var workspace := _folder_with(ProjectSettings.globalize_path("res://"), "workspace.blood")
 		if workspace.is_empty():
 			return ""  # Then the check has failed already.
 		if not _is_without_links(workspace, ".gdblood") or (FileAccess.file_exists(note) and not _is_marked(note)):
@@ -195,13 +195,13 @@ class LibraryBuilder:
 
 	func _converted_by() -> String:
 		var project := ProjectSettings.globalize_path("res://")
-		return _folder_above(project, "workspace.blood").path_join(".gdblood/converted-" + project.md5_text())
+		return _folder_with(project, "workspace.blood").path_join(".gdblood/converted-" + project.md5_text())
 
 	func _find_gdblood(project: String) -> String:
-		var gdblood := _folder_above(project, "gdblood/gdblood").path_join("gdblood")
+		var gdblood := _folder_with(project, "gdblood/gdblood").path_join("gdblood")
 		if FileAccess.file_exists(gdblood.path_join("gdblood")):
 			return gdblood
-		return _folder_above(project, "gdblood")  # In gdblood's own folder.
+		return _folder_with(project, "gdblood")  # In gdblood's own folder.
 
 	# Returns why the export cannot have the library, or nothing.
 	func _prepare(extension: String, config: ConfigFile, features: PackedStringArray, kind: String) -> String:
@@ -209,7 +209,7 @@ class LibraryBuilder:
 		if library.is_empty():
 			return "%s names no library for this platform." % extension
 		var project := ProjectSettings.globalize_path("res://")
-		var workspace := _folder_above(project, "workspace.blood")
+		var workspace := _folder_with(project, "workspace.blood")
 		var gdblood := _find_gdblood(project)
 		if workspace.is_empty() or gdblood.is_empty():
 			return "There is no gdblood in a folder above %s to check the library with." % project
@@ -355,12 +355,14 @@ class LibraryBuilder:
 					best_count = tags.size()
 		return best if best.is_empty() or not best.is_relative_path() else extension.get_base_dir().path_join(best)
 
-	func _folder_above(folder: String, file: String) -> String:
+	func _folder_with(folder: String, file: String) -> String:
 		folder = folder.trim_suffix("/")
-		while folder != folder.get_base_dir():
-			folder = folder.get_base_dir()
+		while true:
 			if FileAccess.file_exists(folder.path_join(file)):
 				return folder
+			if folder == folder.get_base_dir():
+				return ""
+			folder = folder.get_base_dir()
 		return ""
 
 	# The editor stands still during the build, and what a Control shows waits for the next frame. So this draws at once.
