@@ -45,6 +45,8 @@ pub struct GameCommand {
     pub line: u64
     pub doc: str
     pub arguments: Vec<CommandArgument> = []
+    /// The lists of structs in them, which a file of cases can have as rows.
+    pub row_inputs: Vec<RowInput> = []
     pub result: str = ""
     /// Whether the result is a struct. Any other is the field `result` in its file.
     pub is_object: bool = false
@@ -113,6 +115,7 @@ priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclar
                 return .None
             }
         }
+        source.find_row_inputs(function.namespace_name, parameter.type_text, "input.${argument.name}", 0, mut command.row_inputs)
         command.arguments.push(argument)
     }
     command.result = function.result.clone()
@@ -375,7 +378,7 @@ priv fn Source.write_fills(source: Source, argument: str, value: str, namespace_
 }
 
 /// The struct of the author whose fields are all open, so that they can be written one by one.
-priv fn Source.plain_struct(source: Source, namespace_name: str, type_text: str) -> Option<u64> {
+pub fn Source.plain_struct(source: Source, namespace_name: str, type_text: str) -> Option<u64> {
     let (space, text) = source.without_alias(namespace_name, type_text)
     let found = source.find_type(space, text) ?? return .None
     let declared = source.declared.types[found]
@@ -384,7 +387,7 @@ priv fn Source.plain_struct(source: Source, namespace_name: str, type_text: str)
 }
 
 /// What a `type Percent = u64` stands for, with the namespace it is written in.
-priv fn Source.without_alias(source: Source, namespace_name: str, type_text: str) -> (str, str) {
+pub fn Source.without_alias(source: Source, namespace_name: str, type_text: str) -> (str, str) {
     let (space, text) = (namespace_name.clone(), type_text.clone())
     for _depth in 0..8 {
         let found = source.find_type(space, text) ?? break
