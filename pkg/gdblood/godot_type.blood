@@ -179,10 +179,16 @@ pub fn append_value(move values: Vec<Variant>, move value: Variant) -> Vec<Varia
 
 pub fn array_of(move values: Vec<Variant>) -> Variant { .Array(move values) }
 
-/// The value numbered `index` in an array of exactly `count`.
-pub fn value_in_array(value: Variant, count: u64, index: u64) -> Option<Variant> {
-    let .Array(values) = value else { return .None }
-    if values.len() == count { values.get_cloned(index) } else { .None }
+/// Takes the value numbered `index` out of an array of exactly `count`.
+pub fn value_in_array(mut value: Variant, count: u64, index: u64) -> Option<Variant> {
+    match move std.mem.replace(mut value, .Nil) {
+        .Array(values) => {
+            let part: Option<Variant> = if values.len() == count { .Some(std.mem.replace(mut values[index], .Nil)) } else { .None }
+            value = .Array(move values)
+            move part
+        }
+        _ => .None
+    }
 }
 
 pub fn found_value<T>(move value: T) -> Option<T> { .Some(move value) }

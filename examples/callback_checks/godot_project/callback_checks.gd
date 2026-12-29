@@ -881,6 +881,10 @@ func _check_row_handlers() -> void:
 	await get_tree().process_frame
 	_expect(list.get_child_count() == 4 and rows == PackedInt64Array([1, 2, 3]), "%d rows from %s" % [list.get_child_count(), rows])
 
+	var typed: Array[Vector2] = [Vector2(1, 2), Vector2(3, 4)]
+	var spots: Variant = list.shift_spots(typed, Vector2.ONE)
+	_expect(spots is PackedVector2Array and spots == PackedVector2Array([Vector2(2, 3), Vector2(4, 5)]), "shifted to %s" % [spots])
+
 	# The same handler with another value on each button, and one of them taken off.
 	var buttons: Array[Button] = []
 	for row in 3:
