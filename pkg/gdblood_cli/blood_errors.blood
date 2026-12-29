@@ -163,10 +163,12 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
 }
 
-/// `gdblood.Color.new`, which does not exist.
+/// `gdblood.Color.new` or `League.keep_league(me, ..)`, which do not exist.
 priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
     let name = text_between(r.message, "providing `", "`") ?? return ""
     let full_owner = text_between(r.message, "for `", "`") ?? return ""
+    let class_name = k.source.class_of(full_owner)
+    if class_name != "" { return k.advise_missing_member(class_name, name)? }
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
     let near = k.api.close_methods(k.workspace, owner, name)?

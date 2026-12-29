@@ -122,13 +122,36 @@ test "a marked function that Godot cannot call is an error at its line" {
     assert only_says(plan_with("/// @static\npub fn Counter.State.of() -> i64 { 0 }"), "a function of the state, as `@static`. Name it `Counter.of`.")
     assert only_says(plan_with("/// @method\npriv fn Counter.clicked($me) {}"), "cannot be `priv`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me) fails { NotFound } {}"), "cannot have `fails`")
-    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, move text: str) {}"), "`text` cannot be `move`")
+    assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, mut text: str) {}"), "Write `move text`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, other: Counter.State) {}"), "Pass the object, a `Counter`")
     assert only_says(plan_with("/// @method\npub fn Counter.of(count: i64) {}"), "Mark it `@static` if it needs no object")
     assert only_says(plan_with("pub enum Side { Left }\n/// @method\npub fn Counter.clicked($me, side: Side) {}"), "give the enum `Side` `@derive(gdblood.GodotType)`")
     assert only_says(plan_with("/// @handler with row\npub fn Counter.clicked($me, text: str) {}"), "has to name the last parameters")
     assert problems_of(plan_with("/// @hander\npub fn Counter.clicked($me) {}\nfn f() { Counter.clicked }")).contains("`/// @hander` marks nothing")
     assert only_says(plan_with("/// @property\npub fn Counter.get_side($me) -> i64 { 0 }"), "needs `pub fn Counter.set_side(")
+}
+
+test "a function that Godot calls can keep its arguments" {
+    let plan = plan_with("""
+        /// @method
+        pub fn Counter.keep(me: Counter, move first: Vec<i32>, count: i64) needs { gdblood.Godot } {}
+        /// @static
+        pub fn Counter.joined(move first: Vec<i32>) -> Vec<i32> { first }
+        /// @handler
+        pub fn Counter.State.typed(mut s: Counter.State, move text: str) {}
+        pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot } {}
+        """)
+    assert problems_of(plan) == ""
+    let members = list_named(plan, "shop.Counter_members.blood")
+    assert members.contains("m.taking2(\"keep\", [\"first\", \"count\"], { me, move _1, move _2 => Counter.keep(me, move _1, _2) })")
+    assert members.contains("m.static_taking1(\"joined\", [\"first\"], { move _0 => Counter.joined(move _0) })")
+    assert members.contains("m.taking1(\"typed\", [\"text\"], { me, move _1 => Counter.typed(me, move _1) })")
+    assert only_says(plan_with("/// @steps\npub fn Counter.cycle(me: Counter, move step: i64) -> gdblood.Wait { gdblood.Wait.done() }"), "`step` cannot be `move`")
+    // It compiles only where the closure around the rule is inlined, and that of a rule that reads is not.
+    assert only_says(plan_with("/// @method\npub fn Counter.State.look(s: Counter.State, move text: str) -> u64 { text.len() }"), "`text` cannot be `move`")
+    for marker in ["method", "handler", "steps"] {
+        assert only_says(plan_with("/// @$marker\npub fn Counter.rest(move me: Counter) {}"), "write `me: Counter` in `Counter.rest`, without `move`")
+    }
 }
 
 test "a function that waits between its steps gets a constant" {

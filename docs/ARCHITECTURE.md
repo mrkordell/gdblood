@@ -234,8 +234,9 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
 - **No objects.** The `gdblood` command writes a struct with each job's input and result, and derives `JobValues` for
   it. That deriver looks through the types and refuses an engine object at any depth. It runs only because the entry
   names the struct.
-- **`move result`.** Godot lends every argument, so a handler cannot take one by `move`. A result is the exception: Godot
-  carries the number of its box, and `job_handler` takes the value out.
+- **`move` arguments.** What a method or handler gets is a copy that gdblood made of Godot's value, and nobody else has it.
+  So the function may take it by `move`. A handler of a Blood signal gets a struct that is lent.
+- **`move result`.** Godot carries the number of the result's box, and `job_handler` takes the value out.
 - **Frozen values** are in boxes of their own. Jobs hold a `Shared` reference. Blood has no destructors, so an object's
   fields are counted in C with its resources. A value that no field has is dropped between two frames, when no callback
   runs on any thread. Only Blood code that knows the type can drop a box, so each class is asked, then the jobs.

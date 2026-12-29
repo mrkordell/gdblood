@@ -1,0 +1,69 @@
+namespace gdblood
+
+// Every tile of a box, for a `for`. Godot has nothing like it: there it takes a loop for each axis.
+
+/// What `Vector2i.up_to` gives.
+@derive(Copy)
+pub struct TileRect {
+    priv next_tile: Vector2i
+    priv start: Vector2i
+    priv end: Vector2i
+}
+
+/// Every tile from this one up to `end`, without `end`'s own column and row, as in `0..n`: row by row, with `x` first.
+/// `rect.position.up_to(rect.get_end())` are those of a `Rect2i`.
+///
+/// ```blood
+/// for tile in gdblood.Vector2i.ZERO.up_to(gdblood.Vector2i.new(8, 5)) { free.insert(tile) }
+/// ```
+pub fn Vector2i.up_to(from: Vector2i, end: Vector2i) -> TileRect {
+    TileRect { next_tile: from, start: from, end: if from.x < end.x { end } else { from } }
+}
+
+impl std.Iter<Vector2i> for TileRect {
+    fn next(mut s: TileRect) -> Option<Vector2i> {
+        if s.next_tile.y >= s.end.y { return .None }
+        let tile = s.next_tile
+        s.next_tile.x += 1
+        if s.next_tile.x == s.end.x {
+            s.next_tile.x = s.start.x
+            s.next_tile.y += 1
+        }
+        .Some(tile)
+    }
+}
+
+/// What `Vector3i.up_to` gives.
+@derive(Copy)
+pub struct TileBox {
+    priv next_tile: Vector3i
+    priv start: Vector3i
+    priv end: Vector3i
+}
+
+/// Every tile from this one up to `end`, which is the first that is outside on each axis, as in `0..n`: `x` first, then `y`,
+/// then `z`.
+///
+/// ```blood
+/// for tile in corner.up_to(corner.moved(4, 4, 2)) { blocks.remove(tile) }
+/// ```
+pub fn Vector3i.up_to(from: Vector3i, end: Vector3i) -> TileBox {
+    TileBox { next_tile: from, start: from, end: if from.x < end.x && from.y < end.y { end } else { from } }
+}
+
+impl std.Iter<Vector3i> for TileBox {
+    fn next(mut s: TileBox) -> Option<Vector3i> {
+        if s.next_tile.z >= s.end.z { return .None }
+        let tile = s.next_tile
+        s.next_tile.x += 1
+        if s.next_tile.x == s.end.x {
+            s.next_tile.x = s.start.x
+            s.next_tile.y += 1
+            if s.next_tile.y == s.end.y {
+                s.next_tile.y = s.start.y
+                s.next_tile.z += 1
+            }
+        }
+        .Some(tile)
+    }
+}
