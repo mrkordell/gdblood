@@ -4,10 +4,11 @@ habit from another language.
 
 Then does what the guides tell a reader to do: their names, links, tests, and how to play.
 
-Usage: check_docs_test.py GAME_FOLDER [all]
+Usage: check_docs_test.py GAME_FOLDER [all|page]
 
 GAME_FOLDER is a game that `gdblood new` made and that has one package. Without `all`, only the examples about some
 classes are compiled, picked so that each kind of example is among them. All of them take minutes.
+With `page`, only the length of the game's AGENTS.md is checked, at once.
 """
 
 import json
@@ -65,6 +66,7 @@ pub struct Barrel.State {
     pub node: gdblood.Node2D
     pub strength: i64 = 2
 }
+pub fn Barrel.State._process(mut s: Barrel.State, delta: f64) { if delta > 1.0 { s.strength += 1 } }
 fn show_damage(node: gdblood.Node2D, whole: f32) needs { gdblood.Godot } { node.set_modulate(gdblood.Color.rgb(1.0, whole, whole)) }
 """
 
@@ -81,12 +83,19 @@ def names_of(api: dict) -> list[str]:
     return names
 
 
+def fault_of_page(page: str) -> str:
+    """Returns that the page is too long, or nothing."""
+    if len(page) <= MOST_OF_THE_PAGE:
+        return ""
+    return f"starter/AGENTS.md has {len(page)} characters in a game, and more than {MOST_OF_THE_PAGE} are too many to read before the first line of it: say it in the guides"
+
+
 def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) -> str:
     """Returns what a reader would stumble over, or nothing."""
     start = guides["GETTING_STARTED.md"]
     page = (game / "AGENTS.md").read_text()
-    if len(page) > MOST_OF_THE_PAGE:
-        return f"starter/AGENTS.md has {len(page)} characters, and more than {MOST_OF_THE_PAGE} are too many to read before the first line of a game: say it in the guides"
+    if fault := fault_of_page(page):
+        return fault
     # Not `gdblood.Tree.on_*`, which is for `blood map`.
     names = {name for text in [page, *guides.values()] for name in re.findall(r"\bgdblood\.(?:[A-Z]\w*(?:\.\w+)*\b(?!\*)|[a-z]\w*(?=\())", text)}
     denied = [answer["name"] for answer in map(json.loads, run("docs", "--json", *sorted(names)).stdout.splitlines()) if "error" in answer]
@@ -134,6 +143,8 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
 
 def main() -> int:
     game = Path(sys.argv[1]).resolve()
+    if sys.argv[2:] == ["page"]:
+        sys.exit(fault_of_page((game / "AGENTS.md").read_text()) or 0)
     package = next(path.parent for path in game.glob("*/main.blood"))
     command = game / "gdblood/gdblood"
 

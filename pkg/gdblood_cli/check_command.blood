@@ -141,7 +141,11 @@ pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sy
 priv fn is_about_code(stage: str) -> bool { stage == "markers" || stage == "rules" || stage == "types" }
 
 /// The steps that were not taken because of what the step `stage` found.
-priv fn steps_left(stage: str) -> Vec<str> { steps_after(if is_about_code(stage) { "types" } else { stage }) }
+priv fn CheckState.steps_left(state: CheckState, stage: str) -> Vec<str> {
+    if is_about_code(stage) { return steps_after("types") }
+    // The files of the scenes are compared with the code before the build, and opened after it.
+    [step.clone() for step in STEPS if step != stage && !state.done.contains(step)]
+}
 
 priv fn CheckState.next_step(state: CheckState) -> str {
     for step in STEPS { if !state.done.contains(step) { return step.clone() } }
@@ -160,7 +164,7 @@ priv fn steps_after(stage: str) -> Vec<str> {
 
 priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -> str {
     let stage = bad[0].stage
-    "{\"ok\":false,\"stopped_at\":\"$stage\",\"problems\":${std.json.encode<Vec<Problem>>(bad)},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"checked\":${std.json.encode<Vec<str>>(state.done)},\"not_checked\":${std.json.encode<Vec<str>>(steps_left(stage))},\"may_be_more\":${state.may_be_more}${show_waits(state)}}"
+    "{\"ok\":false,\"stopped_at\":\"$stage\",\"problems\":${std.json.encode<Vec<Problem>>(bad)},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"checked\":${std.json.encode<Vec<str>>(state.done)},\"not_checked\":${std.json.encode<Vec<str>>(state.steps_left(stage))},\"may_be_more\":${state.may_be_more}${show_waits(state)}}"
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
@@ -182,7 +186,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
         for i in 0..std.num.min(bad.len(), MAX_SHOWN) { out.push("${bad[i].show()}\n") }
         if bad.len() > MAX_SHOWN { out.push("and ${bad.len() - MAX_SHOWN} more; --json has all\n") }
         if state.may_be_more { out.push("There may be more mistakes in the code. These hide them\n") }
-        let left = steps_left(bad[0].stage)
+        let left = state.steps_left(bad[0].stage)
         if !left.is_empty() { out.push("not checked yet: ${std.text.join(left, ", ")}\n") }
         return out
     }
@@ -254,7 +258,8 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     }
     let found = checked.found
     let .Some(knowledge) = checked.knowledge else { return found }
-    if options.is_quick { return found }
+    for problem in workspace.check_scenes(knowledge.plan.scene_classes, [game.package.clone()])? { if knowledge.source.find_file(problem.file) is .Some(_) { found.push(problem.clone()) } }
+    if options.is_quick || has_error(found) { return found }
     let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
             found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
@@ -264,7 +269,6 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     for problem in check_csharp(knowledge)? { found.push(problem.clone()) }
     if has_error(found) { return found }
     state.done.push("build")
-    for problem in workspace.check_scenes(knowledge.plan.scene_classes, [game.package.clone()])? { if knowledge.source.find_file(problem.file) is .Some(_) { found.push(problem.clone()) } }
     // What the files say, whether or not Godot can open them, and with the cure.
     let saved = workspace.find_old_names(knowledge.plan, [game.package.clone()])?
     for problem in check_scenes(knowledge, gdblood, options, saved, mut state)? { found.push(problem.clone()) }
