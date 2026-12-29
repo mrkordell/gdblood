@@ -233,8 +233,9 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
         "add" => run_add(arguments.gdblood, here, arguments.root, arguments.passed_on)?
         "setup" => {
             let built = build_and_say(wanted)?
-            import_if_needed(built.root, built.game.project_folder)?
-            std.sys.Stdio.eprintln("gdblood: ready. `gdblood/gdblood run` starts the game, `run -- res://some_scene.tscn` another scene")
+            let waits: Vec<Wait> = []
+            import_if_needed(built.root, built.game.project_folder, mut waits)?
+            tell("gdblood: ready. `gdblood/gdblood run` starts the game, `run -- res://some_scene.tscn` another scene")
             0
         }
         "build" => {
@@ -291,10 +292,10 @@ priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sy
         let is_stopped = !(status is .Ok(0)) && said.any({ text => has_no_answer(text) })
         if (is_outdated || is_stopped) && tries < MAX_TRIES {
             let why = if is_outdated { "the source changed during the test" } else { "another command stopped Blood" }
-            std.sys.Stdio.eprintln("gdblood: $why. The test starts over")
+            tell("gdblood: $why. The test starts over")
             continue
         }
-        for text in said { std.sys.Stdio.eprintln(text) }
+        for text in said { tell(text) }
         if is_outdated { fail give_up(status is .Ok(0), if status is .Err(Stopped { reason }) { reason } else { "" }) }
         return status?
     }
@@ -332,8 +333,8 @@ pub fn run_blood(
     for package in packages { blood_arguments.push(package.clone()) }
     for argument in passed_on { blood_arguments.push(argument.clone()) }
     let command = command_in(workspace.root, blood_program()?, blood_arguments)
-    command.stdout = .Inherit
-    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let waits: Vec<Wait> = []
+    let output = run_long(command, Watched { what: "blood $verb", folder: own_folder(workspace.root, ".gdblood")?, is_shown: true, has_limit: false }, mut waits)?
     let errors = with_real_names(output.stderr)
     explain_first(plan, errors, mut said)
     if errors != "" { said.push(errors.trim_end()) }
@@ -347,7 +348,7 @@ pub fn run_blood(
 pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let said: Vec<str> = []
     let written = try in_turn(find_workspace(here)?) { generate_only(gdblood, here, is_clean, mut said)? }
-    for text in said { std.sys.Stdio.eprintln(text) }
+    for text in said { tell(text) }
     written?
 }
 
@@ -359,6 +360,6 @@ priv fn generate_only(gdblood: str, here: str, is_clean: bool, mut said: Vec<str
     for package in workspace.packages { every.push(package.name.clone()) }
     let plan = generate_files(workspace, gdblood, every, mut unread, mut said, is_clean)?
     if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
-    std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
+    tell("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
     (move workspace, move plan)
 }

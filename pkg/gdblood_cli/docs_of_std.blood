@@ -4,7 +4,7 @@ namespace gdblood_cli
 // In the author's folder it would read the whole project first, so it is asked once from a package with nothing in it.
 
 /// Asks the installed Blood, and keeps the answer beside what else is cached for it.
-pub fn StdNames.ask() -> StdNames needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+pub fn StdNames.ask() -> StdNames needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let blood = blood_program()?
     let folder = cache_of(blood, "blood")
     if folder == "" { return StdNames {} }
@@ -12,7 +12,7 @@ pub fn StdNames.ask() -> StdNames needs { std.sys.Env, std.sys.Fs, std.sys.Proce
     if exists(kept) { return StdNames.parse(read_file(kept)?) }
     std.sys.Fs.make_dir_all(folder)?
     std.sys.Fs.write_atomic(std.path.join(folder, "package.blood"), std.bytes.of_str("Package { name: \"nothing\" }\n").view_of())?
-    let output = run_step(command_in(folder, blood, ["map", "--sig", "--docs", "std.*"]), "blood map")?
+    let output = run_step(folder, command_in(folder, blood, ["map", "--sig", "--docs", "std.*"]), "blood map")?
     if !(output.status is .Code { code: 0 }) { return StdNames {} }
     std.sys.Fs.write_atomic(kept, std.bytes.of_str(output.stdout).view_of())?
     StdNames.parse(output.stdout)

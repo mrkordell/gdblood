@@ -547,25 +547,34 @@ priv fn SceneFile.nodes_below(file: SceneFile, start: str) -> Vec<str> {
     found
 }
 
-/// What is wrong with a field whose name says which node it is. gdblood looks for it among the nodes that the scenes name,
-/// so nothing that code does while the game runs makes this right.
-priv fn SceneProject.fault_of_name(project: SceneProject, scene: u64, holder: SceneNode, field: SceneFieldUse, classes: GameClasses, uses: SceneUses) -> Option<Problem> {
-    let wanted = letters_of(field.name)
-    let below = project.files[scene].nodes_below(holder.path)
-    let same = below.filter() { path => letters_of(last_name(path)) == wanted }
-    let place = "${project.files[scene].path}:${holder.line}"
-    let is_added = false
-    for change in uses.changed[scene] {
-        // What another scene adds inside an instance belongs to that scene, and so does the instance itself, but not what is in it.
-        // A scene that inherits this one is the same scene in the game.
-        if change.depth > (if holder.path == "" { 1 } else { 0 }) { continue }
-        let added = paths_below(change.added, holder.path).filter() { path => letters_of(last_name(path)) == wanted }
-        if added.is_empty() { continue }
-        is_added = true
-        if same.len() + added.len() < 2 || same.len() > 1 { continue }
-        for path in added { same.push(path.clone()) }
-        place = project.files[change.scene].path.clone()
+/// The nodes named `wanted` that a field of the node `holder` in scene `inner` may mean, as they are in scene `outer`, which has
+/// that scene at `place`: its own, those of `inner`, and those of every scene between them.
+priv fn SceneProject.named_between(project: SceneProject, outer: u64, place: str, inner: u64, holder: str, wanted: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let scene = outer
+    let below = place.clone()
+    for _step in 0..DEEPEST_SCENE * 2 {
+        let file = project.files[scene]
+        let here = file.nodes_below(join_path(below, holder)).filter() { path => letters_of(last_name(path)) == wanted }
+        // Godot gives a second node at the same place another name.
+        for path in found { if !here.contains(path) { here.push(path.clone()) } }
+        found = here
+        if scene == inner && below == "" { break }
+        let above = below.clone()
+        let instance = (file.node_at(above) ?? SceneNode { path: "", line: 0 }).instance
+        while above != "" && instance == "" {
+            above = parent_path(above)
+            instance = (file.node_at(above) ?? SceneNode { path: "", line: 0 }).instance
+        }
+        scene = project.scene_named(instance) ?? break
+        if above != "" { below = if above.len() == below.len() { "" } else { below[above.len() + 1..below.len()].clone() } }
     }
+    found
+}
+
+/// What is wrong with a field that finds the nodes `same`, from the one at `start` of this scene. Nothing if there are none.
+priv fn SceneProject.fault_of_found(project: SceneProject, scene: u64, start: str, place: str, same: Vec<str>, field: SceneFieldUse, classes: GameClasses) -> Option<Problem> {
+    if same.is_empty() { return .None }
     let problem = Problem { file: field.path.clone(), line: field.line, message: "", stage: "scenes" }
     if same.len() > 1 {
         let paths: Vec<str> = [("`$path`") for path in same]
@@ -574,14 +583,35 @@ priv fn SceneProject.fault_of_name(project: SceneProject, scene: u64, holder: Sc
         problem.kind = "node_twice"
         return .Some(problem)
     }
-    if same.len() == 1 {
-        let .Found(found) = project.look_up(scene, join_path(holder.path, same[0]), 0) else { return .None }
-        if classes.is_a(found, field.wanted) != .Some(false) { return .None }
-        problem.message = "`${field.name}` needs a ${field.wanted}, and `${same[0]}` in $place is a $found"
-        problem.kind = "node_type"
-        return .Some(problem)
+    let .Found(found) = project.look_up(scene, join_path(start, same[0]), 0) else { return .None }
+    if classes.is_a(found, field.wanted) != .Some(false) { return .None }
+    problem.message = "`${field.name}` needs a ${field.wanted}, and `${same[0]}` in $place is a $found"
+    problem.kind = "node_type"
+    .Some(problem)
+}
+
+/// What is wrong with a field whose name says which node it is. gdblood looks for it among the nodes that the scenes name,
+/// so nothing that code does while the game runs makes this right.
+priv fn SceneProject.fault_of_name(project: SceneProject, scene: u64, holder: SceneNode, field: SceneFieldUse, classes: GameClasses, uses: SceneUses) -> Option<Problem> {
+    let wanted = letters_of(field.name)
+    let below = project.files[scene].nodes_below(holder.path)
+    let same = below.filter() { path => letters_of(last_name(path)) == wanted }
+    let place = "${project.files[scene].path}:${holder.line}"
+    if project.fault_of_found(scene, holder.path, place, same, field, classes) is .Some(problem) { return .Some(problem) }
+    let is_there = !same.is_empty()
+    for change in uses.changed[scene] {
+        // What another scene adds inside an instance belongs to that scene, and so does the instance itself, but not what is in it.
+        // A scene that inherits this one is the same scene in the game.
+        if change.depth > (if holder.path == "" { 1 } else { 0 }) { continue }
+        // One that adds none has what the scene before it has.
+        if !paths_below(change.added, holder.path).any({ path => letters_of(last_name(path)) == wanted }) { continue }
+        is_there = true
+        let all = project.named_between(change.scene, change.path, scene, holder.path, wanted)
+        let start = join_path(change.path, holder.path)
+        if project.fault_of_found(change.scene, start, project.files[change.scene].path, all, field, classes) is .Some(problem) { return .Some(problem) }
     }
-    if field.is_optional || is_added { return .None }
+    if field.is_optional || is_there { return .None }
+    let problem = Problem { file: field.path.clone(), line: field.line, message: "", stage: "scenes" }
     let names: Vec<str> = []
     for path in below { if !names.contains(last_name(path)) { names.push(last_name(path)) } }
     let shown: Vec<str> = [("`$name`") for name in names.slice(0, std.num.min(names.len(), 8))]

@@ -32,7 +32,7 @@ priv fn parts_of(type_text: str) -> Option<(str, str)> {
 }
 
 /// `add_offset_x` is about the `x` of an `offset`, or about an `offset_x`. Only a class knows which.
-priv fn changes_named(name: str) -> Vec<PropertyChange> {
+pub fn changes_named(name: str) -> Vec<PropertyChange> {
     let adds = name.starts_with("add_")
     let reads = name.starts_with("get_")
     if name.len() < 5 || (!adds && !reads && !name.starts_with("set_")) { return [] }
@@ -139,10 +139,10 @@ pub fn ApiLookup.find_change(lookup: ApiLookup, workspace: GameWorkspace, owner:
 /// What there is beside `get_position` and `set_position`: `add_position(step: Vector2)` and those for its parts, on one line.
 pub fn ApiLookup.list_changes(lookup: ApiLookup, workspace: GameWorkspace, owner: str, property: str) -> str needs { std.sys.Fs } fails { Stopped } {
     let found: Vec<str> = []
-    if lookup.find_change(workspace, owner, "add_$property")? is .Some(whole) { found.push("$owner.${whole.1.name}${signature_of(whole.1, 1)}") }
+    if lookup.find_change(workspace, owner, "add_$property")? is .Some(whole) { found.push("$owner.${whole.1.name}${called_signature(whole.1)}") }
     for part in "x y z r g b a".split(" ") {
         for way in ["get", "set", "add"] {
-            if lookup.find_change(workspace, owner, "${way}_${property}_$part")? is .Some(one) { found.push("${one.1.name}${signature_of(one.1, 1)}") }
+            if lookup.find_change(workspace, owner, "${way}_${property}_$part")? is .Some(one) { found.push("${one.1.name}${called_signature(one.1)}") }
         }
     }
     std.text.join(found, ", ")
