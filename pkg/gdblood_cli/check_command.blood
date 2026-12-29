@@ -10,7 +10,7 @@ pub const CHECK_USAGE: str = """
     Steps. The first three find all mistakes in the code at once, and each of the others waits for those before it:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
       rules    mistakes that compile and go wrong later
-      types    all of the game's Blood code, also functions that nothing uses
+      types    all of the game's Blood code, also functions that nothing uses, and that nothing in an `edit` calls Godot
       tests    the game's tests
       build    the library, and the C# project if there is one
       scenes   every script, scene and resource opens; every connection in a scene has its method
@@ -290,6 +290,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
     if has_error(found) {
         let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() })
         for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
+        knowledge.add_edits(mut found)?
         return CheckedCode { found }
     }
     state.done.push("markers")
@@ -299,12 +300,32 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
     }
     state.done.push("rules")
     for problem in check_types(mut knowledge, false, mut state)? { found.push(problem.clone()) }
+    knowledge.add_edits(mut found)?
     if has_error(found) { return CheckedCode { found } }
     state.done.push("types")
     for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("tests")
     CheckedCode { found, knowledge: .Some(knowledge) }
+}
+
+/// Adds the calls inside `edit`. A mistake elsewhere does not hide them.
+priv fn GameKnowledge.add_edits(mut k: GameKnowledge, mut found: Vec<Problem>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let is_right = !has_error(found)
+    for problem in k.check_edits()? {
+        // With a mistake elsewhere, that Blood has something to say is no news.
+        if !problem.is_error() && !is_right { continue }
+        if found.any({ known => known.is_error() && known.file == problem.file && known.line == problem.line }) { continue }
+        // The rules warn of some of them already.
+        found.retain() { known => known.file != problem.file || known.line != problem.line || (!known.message.contains("inside `edit`") && !known.message.contains(OWNER_IS_LOCKED)) }
+        found.push(problem.clone())
+    }
+    // A build only warns of these, since it does not stop for what gdblood reads in the text.
+    for i in 0..found.len() {
+        if !found[i].message.contains(OWNER_IS_LOCKED) { continue }
+        found[i].kind = "godot_in_edit"
+        found[i].stage = "types"
+    }
 }
 
 priv fn has_error(problems: Vec<Problem>) -> bool {
@@ -427,7 +448,7 @@ priv fn refuse_other_folder(said: str) fails { Stopped } {
 }
 
 /// Adds a problem unless it is there already.
-priv fn add_once(mut list: Vec<Problem>, problem: Problem) {
+pub fn add_once(mut list: Vec<Problem>, problem: Problem) {
     for i in 0..list.len() {
         if list[i].file == problem.file && list[i].line == problem.line && list[i].kind == problem.kind && list[i].fix == problem.fix {
             list[i].count = .Some((list[i].count ?? 1) + (problem.count ?? 1))

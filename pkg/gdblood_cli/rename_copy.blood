@@ -28,19 +28,24 @@ pub fn GameWorkspace.remove_rename_copy(workspace: GameWorkspace) needs { std.sy
     std.sys.Fs.remove_tree(copy) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }
 
-/// Copies a folder without the hidden ones in it, other packages and Godot projects.
 priv fn GameWorkspace.copy_folder(workspace: GameWorkspace, folder: str, to: str) needs { std.sys.Fs } fails { Stopped } {
+    let paths: Vec<str> = []
+    workspace.add_files_below(folder, mut paths)?
+    for path in paths { workspace.copy_file(path, std.path.normalize(std.path.join(to, std.path.relative(folder, path))))? }
+}
+
+/// Adds the files in a folder, without the hidden folders in it, other packages and Godot projects.
+pub fn GameWorkspace.add_files_below(workspace: GameWorkspace, folder: str, mut paths: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
     for entry in list_folder(std.path.join(workspace.root, folder))? {
         let child = std.path.normalize(std.path.join(folder, entry.name))
-        let place = std.path.normalize(std.path.join(to, entry.name))
         if !(entry.kind is .Dir) {
-            workspace.copy_file(child, place)?
+            paths.push(child)
             continue
         }
         let here = std.path.join(workspace.root, child)
         let is_other = exists(std.path.join(here, "project.godot")) || exists(std.path.join(here, "package.blood"))
         if is_other || entry.name.starts_with(".") { continue }
-        workspace.copy_folder(child, place)?
+        workspace.add_files_below(child, mut paths)?
     }
 }
 
