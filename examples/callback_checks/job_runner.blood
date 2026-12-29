@@ -224,6 +224,32 @@ pub fn JobRunner.paths_found(me: JobRunner, result: gdblood.JobResult<Paths>) ne
     me.emit(JobRunner.Named { names: found.names })
 }
 
+/// `between` makes the field let go of the paths.
+///
+/// @method
+pub fn JobRunner.give_paths_after(me: JobRunner, between: gdblood.Callable) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    between.call([]).release()
+    paths
+}
+
+/// @background
+pub fn make_deep(levels: i64) -> gdblood.GodotValue<gdblood.Variant> needs { gdblood.ForGodot } {
+    let deep: gdblood.Variant = .Int(1)
+    for _ in 0..levels { deep = .Array([deep]) }
+    gdblood.GodotValue.new(move deep)
+}
+
+/// @method
+pub fn JobRunner.make_deep(me: JobRunner, levels: i64) needs { gdblood.Godot } {
+    let _ = me.start_job(MAKE_DEEP, levels, JobRunner.DEEP_MADE)
+}
+
+/// @handler
+pub fn JobRunner.deep_made(me: JobRunner, result: gdblood.JobResult<gdblood.GodotValue<gdblood.Variant>>) needs { gdblood.Godot } {
+    me.push_heard(if result is .Done(_) { "deep" } else { "not deep" })
+}
+
 @derive(gdblood.Signal)
 pub struct JobRunner.Named { pub names: gdblood.GodotValue<Vec<str>> }
 
