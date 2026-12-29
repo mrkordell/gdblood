@@ -433,7 +433,8 @@ enum {
     GDBLOOD_EVENT_CALL = 5,
     GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
     GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
-    GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
+    // Hand the text in the box `instance` to gdblood_sys_frame_explain. The box goes, unless `member` is 1.
+    GDBLOOD_EVENT_EXPLAIN = 8,
     GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
     GDBLOOD_EVENT_FREE_BLOCK = 10,  // Free the box `instance`, whose objects are all gone.
     // A trap may have ended this thread's change of a field: return the id of the object in the box `instance`
@@ -576,12 +577,16 @@ void gdblood_sys_frozen_new(uint64_t box);
 // How often Blood has the value that begins with `mark`; puts `value` there unless it is 0.
 uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
-// `input`. `name` is what errors call the job. Returns the number of the run, or 0 after reporting an error.
+// `input`, or 0 if there was no room for one: then its handler hears that the job failed. `name` is what errors call the
+// job. Returns the number of the run, or 0 after reporting an error.
 uint64_t gdblood_sys_job_start(
     uint64_t function, uint64_t input, uint64_t frozen, uint64_t object_id, const uint8_t *name, size_t name_len);
 uint8_t gdblood_sys_job_is_running(uint64_t run);
 double gdblood_sys_job_progress(uint64_t run);
 void gdblood_sys_job_cancel(uint64_t run);
+// What the object's fields for a run now have. A job that was in one of them and is in none now is let go: it is cancelled,
+// and nobody hears of its end.
+void gdblood_sys_job_fields(uint64_t object_id, const uint64_t *runs, size_t count);
 // Runs jobs on a thread of their own until none waits.
 void gdblood_sys_job_work(uint64_t thread);
 // The same job as its own thread sees it.

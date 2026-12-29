@@ -164,6 +164,13 @@ pub fn Source.may_hold_resource(source: Source, namespace_name: str, type_text: 
     source.reaches(namespace_name, names_in_type(type_text), .Resource, [])
 }
 
+/// Whether the field is for a background job, which replaces the one that was there.
+pub fn Source.is_run(source: Source, namespace_name: str, type_text: str) -> bool {
+    if type_text == "gdblood.Run" { return true }
+    let declared = source.declaration(namespace_name, type_text) ?? return false
+    declared.is_alias && !declared.mentions.is_empty() && source.is_run(declared.namespace_name, declared.mentions[0])
+}
+
 pub fn Source.is_hashed_by_author(source: Source, namespace_name: str, type_text: str) -> bool {
     source.reaches(namespace_name, names_in_type(type_text), .HashedByHand, [])
 }

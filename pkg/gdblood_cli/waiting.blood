@@ -178,7 +178,7 @@ pub struct Watched {
 }
 
 /// Runs a program that ends by itself. The limit is one that only a program that hangs should reach.
-pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>) -> std.sys.Output needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     clear_left_files(watched.folder)
     // Another command may run something in the same folder.
     let files = std.path.join(watched.folder, "step-${std.os.current_pid()}")
@@ -187,9 +187,9 @@ pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>
     defer { for path in [out.clone(), errors.clone()] { let _ = try std.sys.Fs.remove(path) } }
     try {
         let options = std.sys.SpawnOptions { stdin: .Null, stdout: if watched.is_shown { .Inherit } else { .File { path: out.clone() } }, stderr: .File { path: errors.clone() }, own_group: false, reset_sigpipe: true }
-        let child = std.sys.spawn_io(command, options)?
+        let child = std.sys.spawn_io(tied_to_us(command), options)?
         let ended = await_end(mut child, watched, mut waits)
-        // Ends it if it still runs.
+        if ended is .None { ask_to_end(mut child) }
         child.abort()
         let status = ended ?? fail Stopped { reason: took_too_long(watched.what) }
         let stdout = if watched.is_shown { "" } else { std.text.from_utf8_lossy(std.sys.Fs.read(out)?) }
@@ -238,4 +238,34 @@ pub fn owner_of(name: str) -> Option<u64> {
 priv fn is_running(process: u64) -> bool needs { std.sys.Process } {
     // Nothing is sent. One of another user's may not be asked, but it is there.
     try { std.sys.Process.kill(process, 0)?; true } catch { errno => errno.code != std.os.ESRCH }
+}
+
+/// The same command, asked to end when this process does, also after a `kill -9`. Asked and not killed, because a launcher
+/// in `GODOT` has to end its Godot first. What the command itself starts is its own affair. Linux only.
+pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
+    // That of BusyBox and of older distributions does not know the option, and would not start the command at all.
+    let question = std.sys.command(program)
+    for word in ["--pdeathsig", "TERM", "true"] { std.sys.arg(mut question, word) }
+    let answer = (try std.sys.Process.run_status(question)).ok() ?? return command.clone()
+    if !(answer.status is .Code { code: 0 }) { return command.clone() }
+    let tied = command.clone()
+    tied.args = ["--pdeathsig", "TERM", command.program.clone()]
+    for argument in command.args { tied.args.push(argument.clone()) }
+    tied.program = program
+    tied
+}
+
+priv const SIGTERM: i32 = 15
+
+// A launcher may have to tell another program, and wait for that.
+priv const END_TIMEOUT_NS: u64 = 5 * SECOND_NS
+
+/// Gives a program that still runs the time to end itself and what it has started. `abort` ends the rest.
+pub fn ask_to_end(mut child: std.sys.IoChild) needs { std.sys.Process } {
+    let number = child.pid().to_u64()
+    // Of one that has ended. As a number for a signal, 0 means this command and all that belong to it.
+    if number == 0 { return }
+    let _ = (try std.sys.Process.kill(number, SIGTERM)).is_ok()
+    let _ = (try child.wait_within(END_TIMEOUT_NS)).is_ok()
 }
