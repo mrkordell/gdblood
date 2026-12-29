@@ -553,7 +553,11 @@ test "a line that is almost a marker is an error, and a plain comment a warning"
         assert only_says(plan_with("$line\n$method"), "Write `/// @method`, on a line of its own")
     }
     assert only_says(plan_with("// @handler with row\n$method"), "warning: `// @handler` marks nothing")
-    for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @hander with row"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
+    for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @hander with row", "/// @handler(with: row)", "/// @handler()"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
+    assert only_says(plan_with("/// @gdblood.handler\n$method"), "Write `/// @handler`")
+    // A file of rules says nothing of gdblood itself.
+    let rules = plan_files([("shop/counter.blood", "shop", COUNTER), ("shop/rules.blood", "shop", "namespace shop\n\n/// @Handler\npub fn Counter.State.count(mut s: Counter.State) {}")])
+    assert problems_of(rules).contains("shop/rules.blood:3: error: `/// @Handler` marks nothing")
     let used = "pub fn Counter.shown(me: Counter) {}\nfn g() { Counter.SHOWN }"
     assert only_says(plan_with("/// @hander\n$used"), "Write `/// @handler`")
     assert problems_of(plan_with("// @handler\n$used")).contains("needs a function marked `/// @handler`")

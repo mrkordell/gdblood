@@ -540,12 +540,17 @@ priv fn looks_like_marker(word: str) -> bool {
     word != ""
 }
 
+/// Whether a package has to do with Godot. A file of rules for a class of another file need not say so itself.
+priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
+    source.files.any() { file => file.package == package && file.text.contains("gdblood") }
+}
+
 /// Reports a marker in a place where it would do nothing. A comment may start a line with `@` for a reason of its own,
 /// so only a word that is almost a marker is an error: its function would never run.
 priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
     let file = source.files[index]
     if marker.meant != "" {
-        if !file.text.contains("gdblood") { return }
+        if !source.uses_gdblood(file.package) { return }
         if marker.is_plain {
             plan.report(file, marker.line, "`${marker.word}` marks nothing: a plain comment is no marker. Did you mean `/// @${marker.meant}`?", true)
         } else {
@@ -559,7 +564,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
-            if !looks_like_marker(marker.word) || !file.text.contains("gdblood") { return }
+            if !looks_like_marker(marker.word) || !source.uses_gdblood(file.package) { return }
             plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing happens. It knows $MARKER_PLACES.", true)
             return
         }
