@@ -141,10 +141,10 @@ priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env
         let is_outdated = hash_source(root)? != source
         if is_outdated && wanted.is_watched { fail Stopped { reason: OVERTAKEN } }
         if is_outdated && tries < MAX_TRIES {
-            std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
+            tell("gdblood: the source changed during the build, which starts over")
             continue
         }
-        if !wanted.is_reported || is_outdated || tried is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
+        if !wanted.is_reported || is_outdated || tried is .Err(_) { for text in said { tell(text) } }
         if is_outdated { fail give_up(tried is .Ok(_), if tried is .Err(Stopped { reason }) { reason } else { "" }) }
         return install_library(root, tried?, source, wanted.builds is .Place { .. })?
     }
@@ -205,7 +205,7 @@ priv fn compile_library(
     library: str,
     source: str,
     mut said: Vec<str>,
-) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = workspace.root
     let is_debug = build_kind is .Debug
     try {
@@ -217,10 +217,12 @@ priv fn compile_library(
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
         if has_lines { command.env = .Some(release_environment()?) }
-        let output = std.sys.Process.run_status(command)?
+        let watched = Watched { what: "blood build", folder: own_folder(root, ".gdblood")?, has_limit: false }
+        let waits: Vec<Wait> = []
+        let output = run_long(command, watched, mut waits)?
         for _try in 0..MAX_TRIES {
             if !has_no_answer(output.stderr) { break }
-            output = std.sys.Process.run_status(command)?
+            output = run_long(command, watched, mut waits)?
         }
         if !(output.status is .Code { code: 0 }) {
             let errors = with_real_names("${output.stdout}${output.stderr}".trim())
@@ -332,7 +334,7 @@ priv fn CompiledGame.forget_outdated(compiled: CompiledGame, root: str, source: 
         let library = std.path.join(root, path)
         if compiled.builds.any({ build => build.paths.contains(path) }) || !exists(library) { continue }
         stop_unless_agreed(["forget", root.clone(), library.clone(), source.clone()])?
-        if !exists(library) { std.sys.Stdio.eprintln("gdblood: deleted $path, which was made from older source. An export makes a new one") }
+        if !exists(library) { tell("gdblood: deleted $path, which was made from older source. An export makes a new one") }
     }
 }
 
@@ -393,17 +395,17 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     }
     let libraries = std.text.join(written, " and ")
     let what = if built.is_new { "built $libraries" } else { "up to date: $libraries" }
-    std.sys.Stdio.eprintln("gdblood: $what in $milliseconds ms")
+    tell("gdblood: $what in $milliseconds ms")
     let has_debug = false
     let has_release = false
     for build in built.builds { if build.kind is .Debug { has_debug = true } else { has_release = true } }
     if has_release && !can_read_lines()? {
-        std.sys.Stdio.eprintln("gdblood: errors in exported games will not name your lines, because `objdump`, `addr2line` or `strip` is missing. Install binutils, delete the library and build again.")
+        tell("gdblood: errors in exported games will not name your lines, because `objdump`, `addr2line` or `strip` is missing. Install binutils, delete the library and build again.")
     }
     if has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
-        std.sys.Stdio.eprintln("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
+        tell("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
     }
-    for line in built.libraries.left_alone { std.sys.Stdio.eprintln("gdblood: $line") }
+    for line in built.libraries.left_alone { tell("gdblood: $line") }
     built
 }
 
@@ -418,7 +420,7 @@ priv fn list_extensions(root: str, project: str, built: str) needs { std.sys.Env
     let listed = ""
     if exists(path) {
         listed = read_file(path) catch { Stopped { reason } => {
-            std.sys.Stdio.eprintln("gdblood: warning: Godot's list of extensions stays as it is: $reason")
+            tell("gdblood: warning: Godot's list of extensions stays as it is: $reason")
             return
         } }
     }
@@ -441,7 +443,7 @@ priv fn list_extensions(root: str, project: str, built: str) needs { std.sys.Env
         std.sys.Fs.make_dir_all(std.path.join(at, ".godot"))?
         std.sys.Fs.write_atomic(path, std.bytes.of_str(list).view_of())?
     } catch { std.sys.IoError { kind, path: named } => {
-        std.sys.Stdio.eprintln("gdblood: warning: Godot may crash at the end of its next import, because its list of extensions could not be written: ${stop_on_io(std.sys.IoError { kind, path: named }).reason}")
+        tell("gdblood: warning: Godot may crash at the end of its next import, because its list of extensions could not be written: ${stop_on_io(std.sys.IoError { kind, path: named }).reason}")
     } }
 }
 
@@ -450,5 +452,5 @@ priv fn warn_if_unloadable(project: str, file: str, extension: str) needs { std.
     let text = read_file(file) catch { Stopped { .. } => return }
     let libraries = read_libraries(text) catch { Stopped { .. } => return }
     if !no_library_loads(libraries, this_processor()?, project, file) { return }
-    std.sys.Stdio.eprintln("gdblood: warning: $extension has no library here that the editor can load. Godot 4.7 crashes at the end of every `--import` because of that, after it has imported everything")
+    tell("gdblood: warning: $extension has no library here that the editor can load. Godot 4.7 crashes at the end of every `--import` because of that, after it has imported everything")
 }
