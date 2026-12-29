@@ -26,10 +26,10 @@ pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) ->
         let said: Vec<str> = []
         let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
         if hash_source(root)? != source && tries < MAX_TRIES {
-            std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
+            tell("gdblood: the source changed during the build, which starts over")
             continue
         }
-        if tried is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
+        if tried is .Err(_) { for text in said { tell(text) } }
         return tried?
     }
     fail Stopped { reason: "the source keeps changing" }
@@ -54,13 +54,13 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
         return GameProgram { path, source: source.clone(), commands }
     }
     if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands } }
-    std.sys.Stdio.eprintln("gdblood: building the commands of ${game.package}")
+    tell("gdblood: building the commands of ${game.package}")
     let begin = std.sys.Clock.now()
     // Another command may build the same.
     let output = "$path.${std.sys.Process.pid()}.new"
     let entry = "${game.package}.$COMMANDS_NAMESPACE.main"
     let command = command_in(root, blood, ["--slot", BUILD_SLOT, "build", entry, "-o", output.clone(), "--release", "--symbols"])
-    let built = run_step(command, "blood build")?
+    let built = run_step(own_folder(root, ".gdblood")?, command, "blood build")?
     if !(built.status is .Code { code: 0 }) {
         let errors = with_real_names("${built.stdout}${built.stderr}".trim())
         explain_first(plan, errors, mut said)
@@ -100,7 +100,7 @@ pub fn clean_programs(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { Sto
         let _ = own_folder(root, COMMANDS_FOLDER)?
         std.sys.Fs.remove_tree(folder) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     }
-    std.sys.Stdio.eprintln("gdblood: deleted the programs that it had kept in $COMMANDS_FOLDER")
+    tell("gdblood: deleted the programs that it had kept in $COMMANDS_FOLDER")
 }
 
 /// A commit, as compared with.
@@ -287,7 +287,7 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
     if output.spawn is .Some(_) { return CaseEnd { status: 2, why: "its program could not be started" } }
     match output.status {
         .Code { code: 0 } => {
-            if errors != "" { std.sys.Stdio.eprintln(errors.trim_end()) }
+            if errors != "" { tell(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
             let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
             CaseEnd { status: 0, ns: measured.ns, memory: measured.memory }
