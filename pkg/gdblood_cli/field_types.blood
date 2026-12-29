@@ -64,13 +64,49 @@ pub fn Source.is_copied(source: Source, namespace_name: str, type_text: str) -> 
     if source.engine_class(type_text) is .Some(_) || source.is_engine_enum(type_text) { return true }
     let declared = source.declaration(namespace_name, type_text) ?? return false
     if declared.is_alias { return !declared.mentions.is_empty() && source.is_copied(declared.namespace_name, declared.mentions[0]) }
-    declared.derives.contains("Copy") || declared.derives.contains("std.Copy")
+    has_plain_derive(declared, "Copy")
 }
+
+/// For a derive of Blood itself.
+priv fn has_plain_derive(declared: TypeDeclaration, name: str) -> bool { declared.derives.contains(name) || declared.derives.contains("std.$name") }
 
 /// Whether a copy costs so little that `me.title()` may make one.
 pub fn Source.is_small(source: Source, namespace_name: str, type_text: str) -> bool {
     if type_arguments(type_text, "Option") is .Some(inner) { return source.is_small(namespace_name, inner[0]) }
     type_text == "str" || source.is_copied(namespace_name, type_text)
+}
+
+/// Whether the type is one of Blood's with a `len()`, and empty by default.
+pub fn is_container(type_text: str) -> bool {
+    for container in ["Vec", "Map", "Set", "OrderedMap"] { if type_arguments(type_text, container) is .Some(_) { return true } }
+    false
+}
+
+/// Whether the type has a value that `me.take_rows()` can leave in the field.
+pub fn Source.has_default(source: Source, namespace_name: str, type_text: str) -> bool {
+    if is_container(type_text) || type_arguments(type_text, "Option") is .Some(_) { return true }
+    let declared = source.declaration(namespace_name, type_text) ?? return false
+    if declared.is_alias { return !declared.mentions.is_empty() && source.has_default(declared.namespace_name, declared.mentions[0]) }
+    has_plain_derive(declared, "Default") || source.has_written_default(declared)
+}
+
+/// Whether an `impl std.Default for Table` is for just this type, and in the build. Another one would leave code that does not
+/// compile in a file that the author cannot change.
+priv fn Source.has_written_default(source: Source, declared: TypeDeclaration) -> bool {
+    let path = full_name(declared.namespace_name, declared.name)
+    for written in source.declared.traits {
+        if written.target == "" || source.files[written.file].is_test() { continue }
+        let is_blood = written.name == "std.Default" || written.name == "Default" && !source.has_own_default(source.files[written.file].package)
+        if !is_blood { continue }
+        let target = source.declaration(written.namespace_name, written.target) ?? continue
+        if full_name(target.namespace_name, target.name) == path { return true }
+    }
+    false
+}
+
+/// Whether the package has a trait of its own that is called `Default`.
+priv fn Source.has_own_default(source: Source, package: str) -> bool {
+    source.declared.traits.any({ written => written.target == "" && written.name == "Default" && source.files[written.file].package == package })
 }
 
 /// What to look for among the types that make up another.
@@ -107,7 +143,7 @@ priv fn Source.reaches(source: Source, namespace_name: str, names: Vec<str>, wan
         if seen.contains(path) { continue }
         let inner = seen.clone()
         inner.push(path)
-        if wanted == .HashedByHand && source.is_hashed_by_hand(declared) { return true }
+        if wanted == .HashedByHand && is_named_in(declared, source.declared.hashed_types) { return true }
         let parts: Vec<str> = []
         for mentioned in declared.mentions { for part in names_in_type(mentioned) { parts.push(part.clone()) } }
         for field in declared.fields {
@@ -120,13 +156,19 @@ priv fn Source.reaches(source: Source, namespace_name: str, names: Vec<str>, wan
     false
 }
 
-priv fn Source.is_hashed_by_hand(source: Source, declared: TypeDeclaration) -> bool {
-    for name in source.declared.hashed_types { if name == declared.name || name == full_name(declared.namespace_name, declared.name) { return true } }
-    false
+priv fn is_named_in(declared: TypeDeclaration, names: Vec<str>) -> bool {
+    names.contains(declared.name) || names.contains(full_name(declared.namespace_name, declared.name))
 }
 
 pub fn Source.may_hold_resource(source: Source, namespace_name: str, type_text: str) -> bool {
     source.reaches(namespace_name, names_in_type(type_text), .Resource, [])
+}
+
+/// Whether the field is for a background job, which replaces the one that was there.
+pub fn Source.is_run(source: Source, namespace_name: str, type_text: str) -> bool {
+    if type_text == "gdblood.Run" { return true }
+    let declared = source.declaration(namespace_name, type_text) ?? return false
+    declared.is_alias && !declared.mentions.is_empty() && source.is_run(declared.namespace_name, declared.mentions[0])
 }
 
 pub fn Source.is_hashed_by_author(source: Source, namespace_name: str, type_text: str) -> bool {

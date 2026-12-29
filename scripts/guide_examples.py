@@ -77,6 +77,11 @@ pub fn Stock.sell(mut stock: Stock, item: i64) { stock.coins += item }
     "let angle = gdblood.deg_to_rad": ("", STEPS.format("from: gdblood.Vector2, to: gdblood.Vector2")),
     "let roof = blocks.contains": ("", STEPS.format("blocks: Set<gdblood.Vector3i>, mut free: Set<gdblood.Vector3i>, tile: gdblood.Vector3i, corner: gdblood.Vector3i")),
     "label.set_focus_mode(.NONE)": ("fn fire() {}\n", STEPS.format("label: gdblood.Label, event: gdblood.InputEventMouseButton")),
+    # Stands for the package of that name, which the game would list.
+    "pub fn make_waves(": ("""
+pub struct my_game_rules {}
+pub fn my_game_rules.height_at(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) * 3.0 }
+""", ""),
     "pub fn Walker._notification": ("@derive(gdblood.Class)\npub struct Walker.State { pub node: gdblood.Node2D, pub speed: f64 = 200.0 }\n", ""),
     "let best = me.read()": ("""
 @derive(gdblood.Class)

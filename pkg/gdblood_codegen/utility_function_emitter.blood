@@ -68,7 +68,9 @@ priv fn emit_blood_utility(
     } else if map_return_type(api, allowlist, f.return_type) is .Mapped(t) {
         out.push_str("pub fn ${name}(${utility_parameters(api, allowlist, f, false)}) -> ${t} {")
     }
-    out.push_str(" blood_${f.name}(${std.text.join(args, ", ")}) }\n")
+    // Those for numbers alone are in gdblood_state, which rules without the engine can call too.
+    let place = if value_trait(f.name) is .Some(_) || f.name == "rid_from_int64" { "blood_" } else { "gdblood_state." }
+    out.push_str(" ${place}${f.name}(${std.text.join(args, ", ")}) }\n")
 }
 
 priv fn emit_utility(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, f: UtilityFunctionSpec) {
