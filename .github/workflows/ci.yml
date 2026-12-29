@@ -59,8 +59,18 @@ jobs:
               ;;
             push\ dev | push\ next | push\ next-round | push\ v[0-9]* | "newest Blood "*) kind=full ;;
             *)
-              open="$(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq length)"
-              if [[ "$open" != 0 ]]; then kind=none; fi
+              # GitHub starts no run for a pull request with a conflict. Until it knows of one, it says `null`.
+              for number in $(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[].number'); do
+                for _ in $(seq 20); do
+                  can_merge="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq 'select(.head.sha == env.GITHUB_SHA) | .mergeable')"
+                  if [[ "$can_merge" == true || "$can_merge" == false ]]; then break; fi
+                  sleep 3
+                done
+                if [[ "$can_merge" == true ]]; then kind=none; else conflict="$number"; fi
+              done
+              if [[ "$kind" != none && -n "${conflict:-}" ]]; then
+                echo "::warning::GitHub cannot merge pull request #$conflict, so it does not check it. This run checks what the branch can affect."
+              fi
               ;;
           esac
           if [[ "$kind" == full ]]; then changed=(); fi
