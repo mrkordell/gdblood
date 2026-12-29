@@ -139,6 +139,20 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
+### How much memory a value takes
+
+`gdblood_state.bytes_of(town)` is what a copy of any value takes with everything it owns, such as one step of an undo. To see where it
+goes, write `@derive(gdblood_state.MemoryByField)` on the struct and show `town.memory_use().text()`:
+
+```text
+58.1 KB, and 25.5 KB that its lists keep free
+  plan.streets  40.0 KB  2500 items, and room for 1596 more: 25.5 KB
+  houses        18.0 KB  120 items
+```
+
+A list that grew keeps room for more, also after you moved it into the undo. A `clone()` has no such room. What a `gdblood.Frozen` has is
+not counted, because others have it too: `me.league().read() { league => gdblood_state.bytes_of(league) }`.
+
 ### Angles in rules
 
 `gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
