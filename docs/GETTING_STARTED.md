@@ -386,6 +386,19 @@ error, as it does for a plain whole number. Godot's log then names your method, 
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
+### Changing a property, or one part of it
+
+| GDScript | Blood |
+|---|---|
+| `tug.position.x += way` | `tug.add_position_x(way)` |
+| `tug.position += step` | `tug.add_position(step)` |
+| `tug.position.x = 5` | `tug.set_position_x(5.0)` |
+| `sprite.modulate.a = 0.5` | `sprite.set_modulate_a(0.5)` |
+| `bar.value += 1` | `bar.add_value(1.0)` |
+
+Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
+One part of a vector or a color takes `f64`, as `delta` and most numbers of Godot's are. `gdblood generate` writes the ones that your code names.
+
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i` and `Rect2i` can be keys of a `Map` or a `Set`. Those with decimals cannot, because `NAN` is not

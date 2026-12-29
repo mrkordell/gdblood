@@ -1,0 +1,113 @@
+namespace gdblood_cli
+
+// `tug.position.x += way` of GDScript is `tug.add_position_x(way)` here, and `tug.position.x = 5` is `tug.set_position_x(5.0)`.
+//
+// Godot has no such methods. The bindings do not list them either: for each property of each class that has it they would be
+// 20,000 functions. gdblood writes those that the author's code names, into the class whose `get_position` and
+// `set_position` they call.
+
+/// What a name such as `add_position_x` may be about: the property `position`, and its part `x` or the whole of it.
+pub struct PropertyChange {
+    name: str
+    property: str
+    part: str = ""
+    adds: bool = false
+}
+
+/// The types that can be added to, with their parts and the type of those that an author gives. It is what Godot's own numbers
+/// are, so that `delta` needs no conversion.
+priv fn parts_of(type_text: str) -> Option<(str, str)> {
+    match type_text {
+        "f64" | "i64" => .Some(("", ""))
+        "Vector2" => .Some(("xy", "f64"))
+        "Vector3" => .Some(("xyz", "f64"))
+        "Vector2i" => .Some(("xy", "i32"))
+        "Vector3i" => .Some(("xyz", "i32"))
+        "Color" => .Some(("rgba", "f64"))
+        _ => .None
+    }
+}
+
+/// `add_offset_x` is about the `x` of an `offset`, or about an `offset_x`. Only a class knows which.
+priv fn changes_named(name: str) -> Vec<PropertyChange> {
+    let adds = name.starts_with("add_")
+    if name.len() < 6 || (!adds && !name.starts_with("set_")) { return [] }
+    let out: Vec<PropertyChange> = []
+    if adds { out.push(PropertyChange { name: name.clone(), property: name[4..name.len()].clone(), adds }) }
+    let end = name.len() - 2
+    if end > 4 && name.byte(end) == '_' && "xyzrgba".contains(name[end + 1..name.len()]) {
+        out.push(PropertyChange { name: name.clone(), property: name[4..end].clone(), part: name[end + 1..name.len()].clone(), adds })
+    }
+    out
+}
+
+/// The changes that `words` may name.
+pub fn property_changes(words: Set<str>) -> Vec<PropertyChange> {
+    let out: Vec<PropertyChange> = []
+    for word in words.items_view() { for change in changes_named(word) { out.push(change.clone()) } }
+    out.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    out
+}
+
+/// The function that `change` is in a class with these lines, on one line. Nothing if the class has no such property, or has
+/// a method of that name: `RigidBody2D.add_constant_force` is Godot's own.
+pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Option<str> {
+    let property = change.property
+    if text.contains("pub fn $class.${change.name}(") || text.contains("pub fn $class.${change.name}<") { return .None }
+    let kind = between(text, "pub fn $class.get_$property(obj: $class) -> ", " needs ") ?? return .None
+    let taken = between(text, "pub fn $class.set_$property(obj: $class, ", ") needs ") ?? return .None
+    // `Control.set_position` has another parameter, with a default. One without could only be guessed.
+    let parameters = taken.split(", ")
+    if !parameters[0].ends_with(": $kind") { return .None }
+    for other in parameters[1..parameters.len()] { if !other.contains(" = ") { return .None } }
+    let (parts, number) = parts_of(kind) ?? return .None
+    if change.part == "" {
+        if kind == "Color" { return .None }
+        let sum = if parts == "" { "obj.get_$property() + step" } else { "obj.get_$property().add(step)" }
+        return .Some("pub fn $class.${change.name}(obj: $class, step: $kind) needs { Godot } { obj.set_$property($sum) }")
+    }
+    if !parts.contains(change.part) { return .None }
+    let given = if change.adds { "step" } else { change.part.clone() }
+    let sign = if change.adds { "+=" } else { "=" }
+    let value = if number == "f64" { "$given.to_f32()" } else { given.clone() }
+    .Some("pub fn $class.${change.name}(obj: $class, $given: $number) needs { Godot } { let now = obj.get_$property(); now.${change.part} $sign $value; obj.set_$property(now) }")
+}
+
+/// What is between the first `start` and the `end` after it.
+priv fn between(text: str, start: str, end: str) -> Option<str> {
+    let from = (try text.find(start)).ok() ?? return .None
+    let to = (try text.find_from(end, from + start.len())).ok() ?? return .None
+    .Some(text[from + start.len()..to].clone())
+}
+
+/// `add_position_x` of `owner`, with the class that has the property.
+pub fn ApiLookup.find_change(lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> Option<(str, FunctionDeclaration)> needs { std.sys.Fs } fails { Stopped } {
+    let wanted = changes_named(name)
+    if wanted.is_empty() { return .None }
+    let class = owner.clone()
+    for _step in 0..64 {
+        let path = lookup.class_files.get_cloned(class.lower()) ?? return .None
+        // What it inherits is told of the class that has it.
+        let text = read_file(std.path.join(workspace.root, path))?.split("\n// Inherited from ")[0]
+        for change in wanted {
+            let .Some(line) = change.write(class, text) else { continue }
+            let declared = Declarations {}
+            declared.add_file(SourceFile.read(path, "gdblood", "namespace gdblood\n\n$line\n"), 0)
+            for function in declared.functions { return .Some((class.clone(), function.clone())) }
+        }
+        class = lookup.bindings.parents.get_cloned(class) ?? return .None
+    }
+    .None
+}
+
+/// What there is beside `set_position` to change it: `add_position(step: Vector2)` and those for its parts, on one line.
+pub fn ApiLookup.list_changes(lookup: ApiLookup, workspace: GameWorkspace, owner: str, property: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let found: Vec<str> = []
+    if lookup.find_change(workspace, owner, "add_$property")? is .Some(whole) { found.push("$owner.${whole.1.name}${signature_of(whole.1, 1)}") }
+    for part in "x y z r g b a".split(" ") {
+        for way in ["add", "set"] {
+            if lookup.find_change(workspace, owner, "${way}_${property}_$part")? is .Some(one) { found.push("${one.1.name}${signature_of(one.1, 1)}") }
+        }
+    }
+    std.text.join(found, ", ")
+}

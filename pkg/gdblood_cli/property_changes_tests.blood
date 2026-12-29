@@ -1,0 +1,40 @@
+namespace gdblood_cli
+
+priv const CHANGED_CLASS: str = """
+    pub fn Gauge.set_position(obj: Gauge, position: Vector2, keep: bool = false) needs { Godot } {
+    pub fn Gauge.get_position(obj: Gauge) -> Vector2 needs { Godot } {
+    pub fn Gauge.set_value(obj: Gauge, value: f64) needs { Godot } {
+    pub fn Gauge.get_value(obj: Gauge) -> f64 needs { Godot } {
+    pub fn Gauge.set_tint(obj: Gauge, tint: Color) needs { Godot } {
+    pub fn Gauge.get_tint(obj: Gauge) -> Color needs { Godot } {
+    pub fn Gauge.set_cell(obj: Gauge, cell: Vector2i) needs { Godot } {
+    pub fn Gauge.get_cell(obj: Gauge) -> Vector2i needs { Godot } {
+    pub fn Gauge.set_offset_x(obj: Gauge, x: f64) needs { Godot } {
+    pub fn Gauge.get_offset_x(obj: Gauge) -> f64 needs { Godot } {
+    pub fn Gauge.set_pin(obj: Gauge, pin: Vector2, index: i64) needs { Godot } {
+    pub fn Gauge.get_pin(obj: Gauge) -> Vector2 needs { Godot } {
+    pub fn Gauge.add_force(obj: Gauge, force: Vector2, position: Vector2) needs { Godot } {
+    pub fn Gauge.set_force(obj: Gauge, force: Vector2) needs { Godot } {
+    pub fn Gauge.get_force(obj: Gauge) -> Vector2 needs { Godot } {
+    """
+
+/// The line that one name gives in the class above.
+priv fn change_line(name: str) -> str {
+    let words: Set<str> = Set.new()
+    words.insert(name.clone())
+    let found = ""
+    for change in property_changes(words) { if change.write("Gauge", CHANGED_CLASS) is .Some(line) { found.push(line) } }
+    found
+}
+
+test "a property is changed by its name, whole or in one part" {
+    let head = "pub fn Gauge."
+    assert change_line("add_position") == "${head}add_position(obj: Gauge, step: Vector2) needs { Godot } { obj.set_position(obj.get_position().add(step)) }"
+    assert change_line("add_position_x") == "${head}add_position_x(obj: Gauge, step: f64) needs { Godot } { let now = obj.get_position(); now.x += step.to_f32(); obj.set_position(now) }"
+    assert change_line("set_position_y") == "${head}set_position_y(obj: Gauge, y: f64) needs { Godot } { let now = obj.get_position(); now.y = y.to_f32(); obj.set_position(now) }"
+    assert change_line("add_value") == "${head}add_value(obj: Gauge, step: f64) needs { Godot } { obj.set_value(obj.get_value() + step) }"
+    assert change_line("set_tint_a").contains("now.a = a.to_f32()") && change_line("add_cell_y").contains("step: i32") && change_line("add_cell_y").contains("now.y += step;")
+    // The property `offset_x`, once.
+    assert change_line("add_offset_x").contains("obj.get_offset_x() + step") && change_line("set_offset_x") == ""
+    for name in ["add_tint", "add_position_z", "add_pin", "add_force", "add_", "set_x", "add_x", "set_value", "set_position"] { assert change_line(name) == "" }
+}

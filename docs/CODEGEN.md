@@ -109,6 +109,9 @@ aborts if any mismatch is found.
 - **Enums** are described in [Enums and flags](#enums-and-flags).
 - **Inherited methods** are repeated on each class, so `button.hide()` works. Those of `Object` are
   not: write `button.as_object().get_class()`.
+- **Changes of a property**, such as `add_position_x` for `position.x += ..`, are not in the bindings: for all classes they would be
+  20,000 functions. The `gdblood` command writes those that a game names (`property_changes.blood`), from the pair `get_position` and
+  `set_position`. A method of Godot's with such a name stays what it is.
 - **Object arguments** take any class that extends the wanted one: `row.add_child(button)`. In your own
   functions, write `fn add_title<P: gdblood.IsNode>(parent: P)` and `parent.to_node()`.
 - **Nodes** are not reference counted. `T.new()` returns a plain handle that
