@@ -31,6 +31,8 @@ pub struct FunctionDeclaration {
     pub is_generic: bool
     /// `A` with `IsNode` in `fn add<A: IsNode>(..)`.
     pub bounds: Vec<Parameter> = []
+    /// Its type parameters without a bound.
+    pub unbounded: Vec<str> = []
     pub can_fail: bool
     pub parameters: Vec<Parameter> = []
     /// `()` when the function returns nothing.
@@ -492,11 +494,13 @@ priv fn Declarations.read_function(
     let at = next
     let is_generic = file.token_is(at, "<")
     let bounds: Vec<Parameter> = []
+    let unbounded: Vec<str> = []
     if is_generic {
         at = after_brackets(file, at)
         for part in split_outside_brackets(source_of(file, next + 1, at - 1)) {
             let halves = part.split(":")
             if halves.len() == 2 { bounds.push(Parameter { name: halves[0].trim(), convention: "", type_text: halves[1].trim() }) }
+            if halves.len() == 1 && part.trim() != "" { unbounded.push(part.trim()) }
         }
     }
     let line = file.tokens[keyword].line
@@ -510,6 +514,7 @@ priv fn Declarations.read_function(
         is_private: above.is_private
         is_generic
         bounds
+        unbounded
         can_fail: false
         markers: above.markers.clone()
         doc: above.doc.trim()

@@ -288,8 +288,10 @@ priv fn AuthorSource.advise_storable(source: AuthorSource, r: Rejection) -> str 
     let f = source.function_at(r.path, r.line) ?? return ""
     let unbound: Vec<str> = []
     for bound in f.bounds { if !bound.type_text.contains("Storable") { unbound.push("`${bound.name}: ${bound.type_text} + std.Storable`") } }
+    for name in f.unbounded { unbound.push("`$name: std.Storable`") }
     if unbound.is_empty() { return "" }
-    "no parameter is the problem here. A `${f.bounds[0].name}` that a call returned could be a view into something else, which cannot be handed on. Say in the `<..>` of `${f.name}` that it is a value of its own: ${std.text.join(unbound, " or ")}"
+    let which = if unbound.len() == 1 { "" } else { ", for the type that the call returned" }
+    "no parameter is the problem here. What a call returned could be a view into something else, which cannot be handed on. Say in the `<..>` of `${f.name}` that it is a value of its own$which: ${std.text.join(unbound, " or ")}"
 }
 
 /// The errors in what `blood check` or `blood build` wrote, each with all of its lines.
