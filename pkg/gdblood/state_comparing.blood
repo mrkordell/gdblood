@@ -43,6 +43,8 @@ pub trait StateComparison {}
 pub struct StateComparisonAttrs {
     /// Whether this type, not the first, has a `gdblood_state.ComparedPart`, because its package does without the engine.
     pub plain: bool = false
+    /// Whether this type, not the first, has no `ComparedPart` at all, as in `gdblood_state.StateComparisonAttrs`.
+    pub unsaved: bool = false
 }
 
 pub const ALL_FIELDS: u64 = gdblood_state.ALL_FIELDS
@@ -73,6 +75,7 @@ priv fn plan_state_comparison(s: std.meta.Schema) -> std.meta.DerivePlan fails {
     let walk = gdblood_state.StateWalk {}
     for f in fields[1..fields.len()] {
         let .Named { def: part, .. } = gdblood_state.type_node(b, f.ty) else { continue }
+        if std.meta.attr_bool(f.attrs, "unsaved")? { continue }
         if std.meta.attr_bool(f.attrs, "plain")? { walk.plain_parts.push(part.id) } else { walk.parts.push(part.id) }
     }
     let same = gdblood_state.same_function(s, mut b, fields[0].ty, walk)?

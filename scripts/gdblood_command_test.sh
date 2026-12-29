@@ -53,6 +53,10 @@ is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
 if is_part build; then
+printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n' >"$work/old_blood"
+chmod +x "$work/old_blood"
+if BLOOD="$work/old_blood" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with an old Blood"; fi
+grep -q "old_blood is Blood 0.0.9, and gdblood needs [0-9.]*[.] Install Blood" "$work/log" || fail "did not say that Blood is old"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 [[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
@@ -578,7 +582,17 @@ sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' 
 expect_rules space_race_rules.Row_state.blood
 rules_manifest="$(cat space_race_rules/package.blood)"
 printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
-expect_refusal "Add this to the \`deps\` of space_race_rules/package.blood"
+gdblood/gdblood build >"$work/log" 2>&1 || fail "rules that cannot save their types stop a build"
+grep -q "^space_race_rules/clicks.blood:[0-9]*: warning: .*start fresh after a live reload" "$work/log" || fail "did not say that a type of the rules starts fresh"
+[[ ! -e "$written_rules/space_race_rules.Row_state.blood" ]] || fail "wrote code into rules that cannot have it"
+mkdir helper
+printf 'Package {\n    name: "helper"\n    deps: [Dep { name: "gdblood", allow_ffi: true }]\n}\n' > helper/package.blood
+printf 'namespace helper\n\npub bundle Engine = { gdblood.Godot }\n' > helper/engine.blood
+printf 'Package {\n    name: "space_race_rules"\n    deps: [Dep { name: "helper", allow_ffi: true }]\n}\n' > space_race_rules/package.blood
+sed -i 's/"space_race_rules"/&\n        "helper"/' workspace.blood
+expect_refusal "space_race_rules/package.blood does not list gdblood, so space_race_rules has to do without Godot, but its \`deps\` lead there: space_race_rules -> helper -> gdblood"
+sed -i '/"helper"/d' workspace.blood
+rm -r helper
 printf '%s\n' "$rules_manifest" > space_race_rules/package.blood
 cp "$rules" "$work/rules"
 printf '\npub fn add_row(parent: gdblood.Node) needs { gdblood.Godot } { parent.add_child(gdblood.Node.new()) }\n' >> "$rules"

@@ -29,21 +29,17 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
         let part = source.declared.types[parts[next]]
         let is_compared = compared.contains(parts[next])
         next += 1
+        let plain = source.plain_package(part)
+        if plain is .Some(package) && !package.can_save {
+            if told.insert(package.name.clone()) {
+                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it. So fields with types of this package start fresh after a live reload. To keep them, add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n", true)
+            }
+            continue
+        }
         let file = begin_file(source.files[part.file].package, "${full_name(part.namespace_name, part.name)}_state.blood", part.namespace_name)
         let own: Vec<u64> = []
         source.find_parts(part, mut own)
         for found in own { if !parts.contains(found) { parts.push(found) } }
-        let plain = source.plain_package(part)
-        if plain is .Some(package) {
-            if !package.can_save && told.insert(package.name.clone()) {
-                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it when the editor reloads. Add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n")
-            }
-            for found in own {
-                let inner = source.declared.types[found]
-                if source.plain_package(inner) is .Some(_) { continue }
-                plan.report(source.files[part.file], part.line, "`${part.name}` holds a `${inner.name}`, whose package uses gdblood, so ${package.manifest} has to list gdblood too. Or move `${inner.name}` to a package without it")
-            }
-        }
         source.write_state_type(part, "", is_compared, own, mut file)
         let name = part.name.clone()
         // Blood takes the whole name of a `priv` type only in the file that declares it.
@@ -98,27 +94,33 @@ pub fn Source.write_class_state(source: Source, class: TypeDeclaration, is_compa
 priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, is_compared: bool, parts: Vec<u64>, mut file: GeneratedFile) {
     let name = if declared.is_state { state_type(declared.name) } else { declared.name.clone() }
     let is_plain = source.plain_package(declared) is .Some(_)
-    let from = if is_plain { STATE_PACKAGE } else { "gdblood" }
-    let derives = if is_compared { "$from.StateCode, $from.StateComparison" } else { "$from.StateCode" }
-    for line in ["", "@derive($derives)", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
+    let from: str = if is_plain { STATE_PACKAGE } else { "gdblood" }
+    let derivers: Vec<str> = if is_compared { ["$from.StateCode", "$from.StateComparison"] } else { ["$from.StateCode"] }
+    for line in ["", "@derive(${std.text.join(derivers, ", ")})", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
     file.sources.push(GeneratedLine {
         number: file.line_count
         path: source.files[declared.file].path.clone()
         line: declared.line
         meaning: "`$name`, which is in the state of a class: gdblood cannot save it when the editor reloads"
     })
-    let names: Vec<str> = []
-    let plain: Set<str> = Set.new()
+    // Each with what the deriver has to know about it.
+    let listed: Vec<(str, str)> = []
     for found in parts {
         let part = source.declared.types[found]
         // Blood takes the whole name of a `priv` type only in the file that declares it.
         let name = if part.namespace_name == declared.namespace_name { part.name.clone() } else { full_name(part.namespace_name, part.name) }
-        if !is_plain && source.plain_package(part) is .Some(_) { plain.insert(name.clone()) }
-        names.push(name)
+        let attribute = match source.plain_package(part) {
+            .Some(package) => if !package.can_save { "unsaved: true" } else if is_plain { "" } else { "plain: true" }
+            .None => ""
+        }
+        listed.push((name, attribute))
     }
-    names.sort_by() { a, b => std.text.cmp(a, b) }
-    let is_without_engine = if is_compared { "@gdblood.StateCode(plain: true) @gdblood.StateComparison(plain: true) " } else { "@gdblood.StateCode(plain: true) " }
-    for i in 0..names.len() { file.push_line("    ${if plain.contains(names[i]) { is_without_engine } else { "" }}part$i: ${names[i]}") }
+    listed.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    for i in 0..listed.len() {
+        let attributes = ""
+        if listed[i].1 != "" { for deriver in derivers { attributes.push("@$deriver(${listed[i].1}) ") } }
+        file.push_line("    ${attributes}part$i: ${listed[i].0}")
+    }
     file.push_line("}")
     file.push_line("")
 }

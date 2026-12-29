@@ -287,6 +287,42 @@ pub fn GameWorkspace.check_symbols(workspace: GameWorkspace) fails { Stopped } {
     }
 }
 
+/// Fails when a package that a game uses does without gdblood, and one that it uses does not. Blood only looks at the
+/// names in the code, and the other package may hand out Godot under a name of its own, as with
+/// `pub bundle Engine = { gdblood.Godot }`.
+pub fn GameWorkspace.check_plain_packages(workspace: GameWorkspace) fails { Stopped } {
+    let used: Set<str> = Set.new()
+    for game in workspace.games { for name in workspace.packages_of(game) { used.insert(name.clone()) } }
+    for package in workspace.packages {
+        if package.is_extension_code() || !used.contains(package.name) { continue }
+        let way = workspace.way_to_engine(package)
+        if way.is_empty() { continue }
+        let path = std.path.join(package.folder, "package.blood")
+        fail Stopped {
+            reason: "$path does not list gdblood, so ${package.name} has to do without Godot, but its `deps` lead there: ${std.text.join(way, " -> ")}. Take `${way[1]}` out of them, and hand ${package.name} plain values. Or, if it may use Godot, add this to them:\n\n        Dep { name: \"gdblood\", allow_ffi: true }\n"
+        }
+    }
+}
+
+/// The names of the packages from this one to gdblood, or nothing if none of them uses it.
+priv fn GameWorkspace.way_to_engine(workspace: GameWorkspace, package: Package) -> Vec<str> {
+    let ways: Vec<Vec<str>> = [[package.name.clone()]]
+    let seen: Set<str> = Set.new()
+    let next: u64 = 0
+    while next < ways.len() {
+        let way = ways[next].clone()
+        next += 1
+        let at = workspace.find_package(way[way.len() - 1]) ?? continue
+        for dependency in at.dependencies {
+            let further = way.clone()
+            further.push(dependency.clone())
+            if dependency == "gdblood" || dependency == "gdblood_sys" { return further }
+            if seen.insert(dependency.clone()) { ways.push(further) }
+        }
+    }
+    []
+}
+
 /// Fails when two games in one Godot project have a library with the same file name. Godot puts all libraries of an
 /// export into one folder, so one of the two would be lost.
 pub fn GameWorkspace.check_library_names(workspace: GameWorkspace) fails { Stopped } {

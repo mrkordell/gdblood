@@ -16,6 +16,7 @@ pub trait ComparedPart {
 /// with `ALL_FIELDS`. The others are types with a `ComparedPart`.
 @deriver(
     gdblood_state.derive_state_comparison,
+    attrs: gdblood_state.StateComparisonAttrs,
     uses: [
         gdblood_state.ComparedPart,
         gdblood_state.same_f64,
@@ -30,6 +31,13 @@ pub trait ComparedPart {
     outputs: ["fn {T}.same"],
 )
 pub trait StateComparison {}
+
+@derive(Copy)
+pub struct StateComparisonAttrs {
+    /// Whether this type, not the first, has no `ComparedPart`: its package lists nothing that has the trait. Then its fields
+    /// are compared from here, and if one is `priv` the whole value counts as different.
+    pub unsaved: bool = false
+}
 
 pub const ALL_FIELDS: u64 = 0xFFFFFFFFFFFFFFFF
 
@@ -48,7 +56,10 @@ priv fn plan_state_comparison(s: std.meta.Schema) -> std.meta.DerivePlan fails {
     let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("a type that stands for a state must be a struct") }
     let b = std.meta.builder(s)
     let walk = StateWalk {}
-    for f in fields[1..fields.len()] { if type_node(b, f.ty) is .Named { def, .. } { walk.parts.push(def.id) } }
+    for f in fields[1..fields.len()] {
+        let .Named { def, .. } = type_node(b, f.ty) else { continue }
+        if !std.meta.attr_bool(f.attrs, "unsaved")? { walk.parts.push(def.id) }
+    }
     let same = same_function(s, mut b, fields[0].ty, walk)?
     std.meta.items(b, [same])
 }
