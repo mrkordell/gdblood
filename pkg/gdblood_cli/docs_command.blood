@@ -41,7 +41,7 @@ pub struct DocsValues {
     pub constants: Vec<str>
 }
 
-/// Reads the bindings, and Godot's descriptions if there is a Godot.
+/// Reads the bindings, and Godot's descriptions when a name may need them.
 priv struct DocsReader {
     workspace: GameWorkspace
     api: ApiLookup
@@ -73,14 +73,8 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let docs = DocsReader { workspace: workspace.clone(), api: ApiLookup.open(workspace, gdblood)? }
     let library = StdNames.ask()?
     let guides = read_guides(gdblood)?
-    let needs_godot = false
-    for name in names { if !name.starts_with("std.") && !is_guide_topic(name) { needs_godot = true } }
-    if needs_godot || mode != "" {
-        docs.api.learn_descriptions(workspace) catch {
-            // Signatures and examples need no Godot.
-            Stopped { reason } => std.sys.Stdio.eprintln("gdblood: there are no descriptions. $reason")
-        }
-    }
+    let needs_descriptions = mode != "" || names.any({ name => !name.starts_with("std.") && !is_guide_topic(name) })
+    if needs_descriptions { docs.api.learn_descriptions(gdblood)? }
     if mode == "--find" {
         let found = topics_with(guides, names[0])
         for name in docs.find_names(names[0].lower()) { found.push(name.clone()) }

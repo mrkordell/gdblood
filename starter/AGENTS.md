@@ -12,7 +12,7 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 | `blood show --callers Harbour.State.send` | Who uses a function |
 
-`check` and `play` build it. Don't edit `gdblood/`, `gdblood_generated/`.
+`check` and `play` build it and start Godot. Don't edit `gdblood/`, `gdblood_generated/`.
 
 ## A whole class
 
@@ -57,7 +57,7 @@ pub fn Harbour.State.send(mut s: Harbour.State, id: i64) {
 }
 
 pub fn Harbour.changed(me: Harbour, s: Harbour.State) needs { gdblood.Godot } {
-    // A row for each ship: its key, how to make one, and what it shows.
+    // For each ship: its key, how to make a row, what it shows.
     gdblood.show_rows(s.rows, s.ships, { ship => ship.id },
         { id => let row = gdblood.Button.new(); row.on_pressed(me, Harbour.SEND.with(id)); row },
         { row, ship => row.set_text("Ship ${ship.id}, ${ship.crates} crates") })
