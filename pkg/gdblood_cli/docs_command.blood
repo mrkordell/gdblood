@@ -139,6 +139,7 @@ priv fn without_engine(name: str) -> str {
         "sin" | "cos" | "tan" | "sinh" | "cosh" | "tanh" | "asin" | "acos" | "atan" | "asinh" | "acosh" | "atanh" | "exp" | "log" =>
             "gdblood_state.Libm.$name(x)` in a function that `needs { gdblood_state.Libm }"
         "linear_to_db" | "db_to_linear" => "gdblood_state.$name(x)` in a function that `needs { gdblood_state.Libm }"
+        "randi" | "randf" | "randi_range" | "randf_range" | "seed" => "gdblood_state.RandomNumberGenerator`, the numbers of Godot's class of that name, in `let rng = gdblood_state.RandomNumberGenerator.with_seed(5)"
         "atan2" => "gdblood_state.Libm.atan2(y, x)` in a function that `needs { gdblood_state.Libm }"
         _ => return ""
     }
@@ -299,9 +300,10 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
     if parent != "" && !shows_all { for name in docs.api.method_names(docs.workspace, parent)? { inherited.insert(name.clone()) } }
     let own: Vec<FunctionDeclaration> = []
     let names: Set<str> = Set.new()
-    let is_singleton = false
+    let is_singleton = docs.api.is_singleton(docs.workspace, class_name)?
+    // A method has the object as its first parameter, and one of a singleton does not.
+    let object: u64 = if is_singleton { 0 } else { 1 }
     for function in docs.api.api.functions_of(class_name) {
-        if function.name == "singleton" { is_singleton = true }
         if function.name != "new" && (is_per_class(function.name) || inherited.contains(function.name)) { continue }
         own.push(function.clone())
         names.insert(function.name.clone())
@@ -318,16 +320,16 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
         }
         // `get_text` and `set_text` are one property to the reader.
         let property = if name.starts_with("get_") { name[4..name.len()].clone() } else if name.starts_with("is_") { name[3..name.len()].clone() } else { "" }
-        if property != "" && function.parameters.len() == 1 && names.contains("set_$property") {
+        if property != "" && function.parameters.len() == object && names.contains("set_$property") {
             pairs.push("$name/set_$property: ${function.result}")
             continue
         }
-        let is_paired = name.starts_with("set_") && function.parameters.len() == 2 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
+        let is_paired = name.starts_with("set_") && function.parameters.len() == object + 1 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
         if is_paired { continue }
-        methods.push("  $name${signature_of(function, if is_method(function) { 1 } else { 0 })}")
+        methods.push("  $name${called_signature(function)}")
     }
     let lines: Vec<str> = [std.text.join(line, " extends ")]
-    if is_singleton { lines.push("  a singleton: gdblood.$class_name.singleton()") }
+    if is_singleton { lines.push("  there is only one: gdblood.$class_name.method(..). For its signals, and as an object: gdblood.$class_name.singleton()") }
     if !pairs.is_empty() { lines.push("  pairs: ${std.text.join(pairs, "; ")}") }
     for shown in methods { lines.push(shown.clone()) }
     for shown in signals { lines.push(shown.clone()) }
@@ -363,7 +365,7 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
         let (from, change) = found
         return .Some(DocsAnswer {
             name: name.clone()
-            signature: "$owner.$member${signature_of(change, 1)}"
+            signature: "$owner.$member${called_signature(change)}"
             from: if from == owner { "" } else { from.clone() }
             about: "gdblood's own. Every property with a number, a vector or a color has `add_NAME(..)` for `+=`, and for one part of it, such as x, `get_NAME_x()`, `set_NAME_x(..)` and `add_NAME_x(..)`."
             example: example_of_method(owner, change, [])
@@ -374,7 +376,7 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
     if !ways.is_empty() {
         let answer = docs.describe_method(name, owner, ways[0].0, ways[0].1)?
         let lines: Vec<str> = ["a property, so a function for each way:"]
-        for way in ways { lines.push("$owner.${way.1.name}${signature_of(way.1, 1)}") }
+        for way in ways { lines.push("$owner.${way.1.name}${called_signature(way.1)}") }
         let changes = docs.api.list_changes(docs.workspace, owner, member)?
         if changes != "" { lines.push(changes) }
         answer.signature = std.text.join(lines, "\n")
@@ -425,8 +427,9 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
     for way in [setter.clone(), getter.clone()] {
         if way == "" { continue }
         let found = docs.find_method(owner, way)? ?? continue
-        lines.push("$owner.$way${signature_of(found.1, 1)}")
-        if found.1.parameters.len() > 1 { kind = found.1.parameters[1].type_text.clone() }
+        lines.push("$owner.$way${called_signature(found.1)}")
+        let first: u64 = if is_method(found.1) { 1 } else { 0 }
+        if found.1.parameters.len() > first { kind = found.1.parameters[first].type_text.clone() }
         if answer is .None { answer = .Some(docs.describe_method(name, owner, found.0, found.1)?) }
     }
     let .Some(described) = answer else {
@@ -528,7 +531,7 @@ priv fn DocsReader.describe_method(mut docs: DocsReader, name: str, owner: str, 
     let entries = docs.api.find(docs.workspace, key)?
     let answer = DocsAnswer {
         name: name.clone()
-        signature: "$owner.${function.name}${signature_of(function, if is_method(function) { 1 } else { 0 })}"
+        signature: "$owner.${function.name}${called_signature(function)}"
         from: if from == owner { "" } else { from.clone() }
         about: docs.api.index.description(docs.api.bindings, key)
     }

@@ -28,6 +28,8 @@ const STEPS := [0.5, 0.3, 0.7, 0.1, 0.9]
 var play: SceneTree              # play_server.gd
 var changes: RefCounted
 var names: RefCounted            # play_names.gd
+var things: RefCounted           # play_things.gd
+var is_hovering := false
 var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
@@ -58,10 +60,15 @@ func turn(button: int, is_down: bool, at: Vector2, outlet: Viewport = null) -> v
 
 func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 	modify(event, modifiers)
+	# A mouse that only passes by lights things up, and nobody meant that.
+	var counts := not event is InputEventMouseMotion or held != 0 or is_hovering
 	if outlet:
 		event.position = at
 		event.global_position = at
-		outlet.push_input(event, true)
+		if counts:
+			play.proofs.around(outlet.push_input.bind(event, true), outlet, control_at(at, outlet))
+		else:
+			outlet.push_input(event, true)
 		return
 	var to_window: Transform2D = play.root.get_final_transform()
 	event.position = to_window * at
@@ -69,6 +76,13 @@ func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 	if event is InputEventMouseMotion:
 		event.relative = to_window.basis_xform(event.relative)
 		event.screen_relative = event.relative
+	if counts:
+		play.proofs.around(give.bind(event), play.root, control_at(at, null))
+	else:
+		give(event)
+
+
+func give(event: InputEvent) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -80,8 +94,7 @@ func send_key(code: int, is_down: bool, unicode := 0) -> void:
 	modify(event, code | modifiers)
 	event.unicode = unicode
 	event.pressed = is_down
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
+	play.proofs.around(give.bind(event), play.root, null)
 
 
 func modify(event: InputEventWithModifiers, mask: int) -> void:
@@ -159,7 +172,8 @@ func shown_called(text: String) -> Array[Node]:
 
 
 func unquoted(text: String) -> String:
-	return text.substr(1, text.length() - 2) if text.length() > 2 and text[0] in "\"'" and text[-1] == text[0] else text
+	# An answer writes a quote in a name as `\"`.
+	return text.substr(1, text.length() - 2).replace("\\\"", "\"") if text.length() > 2 and text[0] in "\"'" and text[-1] == text[0] else text
 
 
 # Places
@@ -302,12 +316,21 @@ func scroll_to(control: Control) -> String:
 func place_of(text: String) -> Dictionary:
 	var parts := text.split(",")
 	if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float() and not is_called(text):
+		if play.proofs.is_asked and not play.proofs.is_anywhere:
+			play.reply.error = "nothing is called \"%s\", and a place in the window is another thing as soon as something moves. End the line with `anywhere` if any spot will do" % text
+			return {}
 		var at := Vector2(float(parts[0]), float(parts[1]))
 		var size: Vector2 = play.root.get_visible_rect().size
 		if not Rect2(Vector2.ZERO, size).has_point(at):
 			play.reply.error = "%s is outside the window of %dx%d" % [at, size.x, size.y]
 			return {}
 		return {"at": at, "outlet": null, "node": null}
+	if text == "nothing" and not is_called(text):
+		var free: Dictionary = things.nothing()
+		if free.has("error"):
+			play.reply.error = free.error
+			return {}
+		return {"at": free.at, "outlet": null, "node": null}
 	var buttons := buttons_called(text)
 	if buttons.size() > 1:
 		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [buttons.size(), text, ", ".join(buttons.map(name_of))]
@@ -323,12 +346,24 @@ func place_of(text: String) -> Dictionary:
 			return {}
 		if rows:
 			return await place_of_part(rows[0][0], rows[0][1])
+		var thing: Dictionary = {} if others else things.place_of(text)
+		if thing:
+			if thing.has("error"):
+				play.reply.error = thing.error
+				return {}
+			thing.outlet = null
+			return thing
 		if not others:
 			var near: PackedStringArray = names.with_part(text)
-			if not near and Array(parts).any(func(one): return one.strip_edges().is_valid_float()):
+			var kinds: String = things.kinds()
+			if Array(parts).any(func(one): return one.strip_edges().is_valid_float()) and not near and not kinds:
 				play.reply.error = "`%s` is no place, and nothing is called that. Write a place as x,y, such as 320,200" % text
 				return {}
-			play.reply.error = unknown + (". On the screen, this has it as a part: %s" % ", ".join(near) if near else "")
+			play.reply.error = unknown
+			if near:
+				play.reply.error += ". On the screen, this has it as a part: %s" % ", ".join(near)
+			elif kinds:
+				play.reply.error += ". The game itself names, with the tool in hand: %s. `look KIND` lists them, and x,y is a place in the window. What is smaller than 6 pixels needs `/// @places`" % kinds
 			return {}
 		node = others[0]
 	if node is Control:
@@ -400,7 +435,7 @@ func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
 	for at in free:
 		move(at)
 		var hit := control_at(at, null)
-		if not hit:
+		if not things.stops(hit):
 			return {"at": at, "world": ", where %s is in front, as at %d of %d places tried%s" % [name, free.size(), tried, "" if free.size() * 5 > tried else ". Little of it is in sight"]}
 		over = hit if not over else over
 	if free:
@@ -507,6 +542,9 @@ func there_is(node: Node) -> String:
 func in_world(place: Dictionary) -> String:
 	if place.outlet or place.has("world"):
 		return place.get("world", "")
+	var thing: Dictionary = things.at(place.at, null)
+	if thing:
+		return ". The game calls it %s" % names.quoted(thing.text)
 	var first := drawn_at(place.at)
 	return there_is(first if first else body_at(place.at))
 
@@ -595,8 +633,11 @@ func with_changes(act: Callable) -> void:
 	var earlier: Dictionary = changes.look()
 	await play.frames(1)
 	var before: Dictionary = changes.look()
-	changes.count(earlier, before)
+	changes.ahead = changes.count(earlier, before)
+	play.proofs.ask_before()
+	play.proofs.watch_bodies()
 	await act.call()
+	play.proofs.leave_bodies()
 	# A new scene comes a frame later.
 	for _wait in 3:
 		if play.current_scene:
@@ -718,6 +759,14 @@ func press(wanted: String, frames: int) -> void:
 		var others := (shown.filter(is_in_sight) + shown.filter(func(node): return not is_in_sight(node))).slice(0, MOST_NAMED).map(listed)
 		if shown.size() > MOST_NAMED:
 			others.append(".. %d in all" % shown.size())
+		var thing: Dictionary = things.place_of(wanted)
+		if thing.has("at"):
+			thing.outlet = null
+			await with_changes(click_at.bind(thing, read_hands([]), frames))
+			return
+		if thing:
+			play.reply.error = thing.error
+			return
 		var near: PackedStringArray = names.with_part(wanted)
 		play.reply.error = "no button, menu item, tab or row is called or says \"%s\". %sVisible buttons: %s. `click` takes any other node" % [
 			wanted, "This has it as a part: %s. " % ", ".join(near) if near else "", ", ".join(others) if others else "none"]
@@ -747,13 +796,37 @@ func press_listener(control: Control, frames: int) -> void:
 	await with_changes(click_at.bind(way, read_hands([]), frames))
 
 
+# A button that nobody listens to does nothing, however well it fired.
+func note_fired(button: Variant) -> void:
+	if not is_instance_valid(button):
+		play.proofs.note("the button went away")
+	elif button.get_script() or ClassDB.class_get_api_type(button.get_class()) == ClassDB.API_EXTENSION or ["pressed", "toggled", "button_down", "button_up"].any(func(one): return button.get_signal_connection_list(one)):
+		play.proofs.note("the button fired")
+
+
 func can_press(button: BaseButton) -> bool:
 	if not button.is_visible_in_tree():
 		play.reply.error = "the button %s is hidden" % name_of(button)
 	elif button.disabled:
-		var tip: String = names.clean(button.tooltip_text)
-		play.reply.error = "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % names.quoted(tip) if tip and tip != names.words(button) else ""]
+		play.reply.error = is_disabled(button)
 	return not play.reply.has("error")
+
+
+# Often the only place where a game says why.
+func is_disabled(button: BaseButton) -> String:
+	var tip := tip_of(button)
+	return "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % JSON.stringify(tip) if tip and tip != names.words(button) else ", and has no tooltip that says why"]
+
+
+# What Godot would show over the middle of a control: its own tooltip, or that of what it lies in.
+func tip_of(control: Control) -> String:
+	var at := control.get_global_transform_with_canvas() * (control.size / 2)
+	while control:
+		var tip: String = names.clean(control.get_tooltip(control.get_global_transform_with_canvas().affine_inverse() * at))
+		if tip:
+			return tip
+		control = control.get_parent_control()
+	return ""
 
 
 func press_button(button: BaseButton, frames := 0) -> void:
@@ -783,6 +856,7 @@ func press_button(button: BaseButton, frames := 0) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	if "pressed" in ear.heard:
+		note_fired(button)
 		play.reply.text = "pressed %s%s%s%s" % [name, scrolled, ", with the right mouse button" if index == MOUSE_BUTTON_RIGHT else "",
 			", in a viewport of its own" if is_instance_valid(way.outlet) else ""]
 		if is_instance_valid(button) and (button is OptionButton or button is MenuButton) and button.get_popup().visible:
@@ -817,7 +891,7 @@ func choose(menu: PopupMenu, index: int) -> void:
 	var event := InputEventKey.new()
 	event.keycode = KEY_ENTER
 	event.pressed = true
-	holder.push_input(event)
+	play.proofs.around(holder.push_input.bind(event), holder, null)
 	await play.frames(1)
 	stop_listening(ear)
 	if "index_pressed" in ear.heard or "id_pressed" in ear.heard:
@@ -919,15 +993,20 @@ func click(what: String, frames: int) -> void:
 func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 	var index: int = MOUSE_BUTTONS[hands.button]
 	move(place.at, place.outlet)
+	if not things.is_still(place):
+		return
 	var hit := control_at(place.at, place.outlet)
 	var name := name_of(hit) if hit else ""
 	var kind: String = play.kind_of(hit) if hit else ""
 	# It may free itself when it is clicked, and then only this is left of it.
 	var is_hit := hit != null
 	var is_button := hit is BaseButton
+	if is_button and hit.disabled:
+		play.reply.error = is_disabled(hit)
+		return
 	var exclusive := taker()
 	var popups := open_popups()
-	var below := in_world(place) if not hit or place.has("world") else ""
+	var below := (in_world(place) if not things.stops(hit) or place.has("world") else "") + str(place.get("remark", ""))
 	var ear := listen(hit)
 	turn(index, true, place.at, place.outlet)
 	await play.frames(maxi(frames, 1))
@@ -953,12 +1032,16 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 
 # Moves the mouse there and leaves it.
 func hover(what: String, frames: int) -> void:
-	var place: Dictionary = await place_of(unquoted(what))
-	if place:
-		await with_changes(hover_at.bind(place, frames))
+	# To find the place moves the mouse already, and what that does may stay. So all of it comes after the questions.
+	is_hovering = true
+	await with_changes(hover_at.bind(unquoted(what), frames))
+	is_hovering = false
 
 
-func hover_at(place: Dictionary, frames: int) -> void:
+func hover_at(what: String, frames: int) -> void:
+	var place: Dictionary = await place_of(what)
+	if not place:
+		return
 	move(place.at, place.outlet)
 	await play.frames(maxi(frames, 2))
 	var hit := control_at(place.at, place.outlet)
@@ -967,7 +1050,7 @@ func hover_at(place: Dictionary, frames: int) -> void:
 		return
 	var text := "the mouse is at %s, on %s (%s)" % [place.at, name_of(hit), play.kind_of(hit)]
 	var tip := tooltip_at(hit)
-	play.reply.text = text + (", whose tooltip says %s" % names.quoted(tip) if tip else ", which has no tooltip")
+	play.reply.text = text + (", whose tooltip says %s" % JSON.stringify(tip) if tip else ", which has no tooltip")
 
 
 # Godot shows a tooltip after half a second. One that a game builds itself says more than its text, once it is there.
@@ -987,14 +1070,18 @@ func tooltip_at(hit: Control) -> String:
 
 # `drag Crate 500,300`, `drag "Row 3" "Row 5" shift`, `drag 700,400 900,400 right`
 func drag(what: String, frames: int) -> void:
-	var parts := RegEx.create_from_string("\"[^\"]+\"|(?<!\\S)'[^']+'(?!\\S)|\\S+").search_all(what).map(func(part): return unquoted(part.get_string()))
+	var parts := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)+\"|(?<!\\S)'[^']+'(?!\\S)|\\S+").search_all(what).map(func(part): return unquoted(part.get_string()))
 	var hands := read_hands(parts.slice(2))
 	if parts.size() < 2 or not hands:
 		play.reply.error = "write it as: drag Crate 500,300. Names with a space need quotes: drag \"Row 3\" \"Row 5\". After that may come right or middle for the mouse button, and shift, ctrl, alt or meta"
 		return
 	# Both have to be there before the mouse goes down.
-	var to: Dictionary = await place_of(parts[1])
-	var from: Dictionary = await place_of(parts[0]) if to else {}
+	var is_offset := RegEx.create_from_string("^[+-]\\d+,[+-]\\d+$").search(parts[1]) != null
+	var to: Dictionary = {} if is_offset else await place_of(parts[1])
+	var from: Dictionary = await place_of(parts[0]) if to or is_offset else {}
+	if from and is_offset:
+		var way: PackedStringArray = parts[1].split(",")
+		to = {"at": from.at + Vector2(float(way[0]), float(way[1])), "outlet": from.outlet, "node": null}
 	if not from:
 		return
 	if from.outlet != to.outlet:
@@ -1007,6 +1094,8 @@ func drag_between(from: Dictionary, to: Dictionary, hands: Dictionary, frames: i
 	var index: int = MOUSE_BUTTONS[hands.button]
 	var viewport: Viewport = from.outlet if from.outlet else play.root
 	move(from.at, from.outlet)
+	if not things.is_still(from) or not things.is_still(to):
+		return
 	var hit := control_at(from.at, from.outlet)
 	var name := name_of(hit) if hit else ""
 	var kind: String = play.kind_of(hit) if hit else ""
@@ -1026,6 +1115,7 @@ func drag_between(from: Dictionary, to: Dictionary, hands: Dictionary, frames: i
 	await play.frames(1)
 	stop_listening(ear)
 	var text := "%s%s from %s%s to %s" % [did("dragged", hands), with_keys(hands), from.at, ", on %s (%s)," % [name, kind] if is_hit else ", on no Control,", to.at]
+	text += str(from.get("remark", "")) + str(to.get("remark", ""))
 	if data:
 		text += ". " + ("%s took what was dropped" % below_name if is_taken else "%s did not take what was dropped" % below_name if below_name else "There is no Control to drop it on")
 	elif is_instance_valid(hit) and hit.global_position != before:
@@ -1057,6 +1147,8 @@ func wheel(what: String) -> void:
 
 func wheel_at(place: Dictionary, hands: Dictionary, index: int, count: int) -> void:
 	move(place.at, place.outlet)
+	if not things.is_still(place):
+		return
 	var hit := control_at(place.at, place.outlet)
 	var scrolls: Array[ScrollContainer] = []
 	if hit:
@@ -1098,6 +1190,10 @@ func focused() -> Control:
 
 
 func type(text: String) -> void:
+	await with_changes(type_letters.bind(text))
+
+
+func type_letters(text: String) -> void:
 	var control := focused()
 	var ear := listen(control)
 	for letter in text:
@@ -1148,8 +1244,7 @@ func hold_action(action: String, frames: int) -> void:
 		event.action = action
 		event.pressed = is_down
 		event.strength = 1.0 if is_down else 0.0
-		Input.parse_input_event(event)
-		Input.flush_buffered_events()
+		play.proofs.around(give.bind(event), play.root, null)
 		await play.frames(frames if is_down else 1)
 
 

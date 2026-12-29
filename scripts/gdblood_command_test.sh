@@ -213,6 +213,9 @@ printf '%s\n' "$launch" > .vscode/launch.json
 
 fi
 if is_part docs; then
+echo "The page of a new game is short"
+python3 "$ROOT/scripts/check_docs_test.py" . page || fail "AGENTS.md is too long"
+
 echo "Each whole file in the docs builds by itself"
 package="$(cat space_race/package.blood)"
 grep -q '"gdblood_state"' space_race/package.blood || sed -i 's/^    deps: \[$/&\n        Dep { name: "gdblood_state" }/' space_race/package.blood
@@ -530,6 +533,17 @@ expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
+# What a job makes ready for Godot is made on its thread too, and no scene can set such a value.
+for_godot() { printf '%s\n' "$good" '/// @background' "pub fn work(id: i64) -> gdblood.GodotValue<$1> needs { gdblood.ForGodot } { gdblood.GodotValue.new($2) }" > "$source"; }
+for_godot gdblood.Node 'gdblood.Node.from_id(id.to_u64())'
+expect_refusal "a job cannot have objects"
+for_godot 'Vec<gdblood.GodotValue<Vec<i64>>>' '[gdblood.GodotValue.new([id])]'
+expect_refusal "One is enough"
+printf '%s\n' "$good" > "$source"
+sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(export) pub made: gdblood.GodotValue<Vec<i64>> = gdblood.GodotValue.none()/' "$source"
+expect_refusal "neither a scene nor the inspector can set it"
+sed -i 's/pub made: .*/pub made: Vec<gdblood.GodotValue<Vec<i64>>> = []/' "$source"
+expect_refusal "neither a scene nor the inspector can set it"
 # Nothing counts a job as a reader of a frozen value that it was not started with. So it can have no other, in its input or
 # in the frozen value it shares, whatever that one hides in.
 printf '%s\n' "$good" > "$source"
@@ -969,8 +983,10 @@ pub fn shelf(which: i64 = 0) -> Shelf {
 @derive(std.Json)
 pub enum Kind { Farm, Mill }
 
+@derive(std.Json)
 pub struct Cell { pub x: i64, pub y: i64 }
 
+@derive(std.Json)
 pub struct House { pub cell: Cell, pub kind: Kind }
 
 /// The houses of one street, if it has any.
@@ -979,6 +995,15 @@ pub struct House { pub cell: Cell, pub kind: Kind }
 pub fn street(count: i64) -> Option<Vec<House>> {
     if count == 0 { return .None }
     .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
+}
+
+/// Those houses that are mills.
+///
+/// @command
+pub fn mills(houses: Vec<House>) -> i64 {
+    let count: i64 = 0
+    for house in houses { if house.kind is .Mill { count += 1 } }
+    count
 }
 EOF
 git init -q
@@ -1004,8 +1029,11 @@ found = [run["memory_bytes"] for run in json.load(open(sys.argv[1]))["runs"]]
 assert len(found) == int(sys.argv[2]) and all(bytes is None if len(found) > 8 else bytes > 0 for bytes in found), found
 EOF
 done
-expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}"
-rm towns/copy*
+expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}" --out copies
+gdblood/gdblood game run walk "${towns_named[@]}" --memory --json >"$work/runs.json" 2>"$work/log" || fail "9 cases with --memory did not run"
+grep -q '"memory_bytes":[1-9]' "$work/runs.json" && ! grep -q '"memory_bytes":null' "$work/runs.json" || fail "\`--memory\` did not measure 9 cases"
+expect_status 0 "memory: at most " compare walk "${towns_named[@]}" --with copies --memory
+rm -r towns/copy* copies
 expect_status 2 "nothing changed since" compare walk "$town"
 expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
 expect_status 2 "no field has that name" run walk "$town" --set hight=3
@@ -1106,8 +1134,23 @@ expect_status 0 "same: 1 case" compare street streets.jsonl:136
 rm streets.bin
 expect_status 2 "there is no \`result[].roof\` to compare or to skip" compare street streets.jsonl --skip 'result[].roof'
 expect_status 2 "there is no case after" compare street streets.jsonl:
+python3 - <<'EOF'
+import json
+columns = {"names": ["cell.x", "cell.y", "kind"], "key": 2}
+def write(name, columns):
+    lines = [{"columns": {"house": columns}, "rows": {"input.houses": "house"}, "values": {"kind": ["Farm", "Mill"]}}]
+    lines += [{"case": n, "input": {"houses": [[x, 0, x % 2] for x in range(n)]}, "want": n // 2} for n in range(5)]
+    open(name, "w").write("".join(json.dumps(line) + "\n" for line in lines))
+write("mills.jsonl", columns)
+write("other.jsonl", {"names": ["cell.x", "cell.y", "sort"], "key": 2})
+EOF
+expect_status 0 "same: 5 cases" compare mills mills.jsonl
+expect_status 2 'the column `sort` is no field' compare mills other.jsonl
 cp streets.jsonl streets_2.jsonl
 expect_status 2 "streets.jsonl is not among" compare street streets_2.jsonl
+cp streets_2.jsonl streets_02.jsonl
+expect_status 2 "streets_02.jsonl is part 2 of streets.jsonl" compare street streets_02.jsonl
+rm streets_02.jsonl
 cp streets.jsonl streets_3.jsonl
 sed -i 's/{"case": /{"case": 3000/' streets_3.jsonl
 mv streets_2.jsonl away.jsonl
@@ -1124,6 +1167,47 @@ sed -i '1s/"recording": "May", //' streets_2.jsonl
 expect_status 2 "streets_3.jsonl is not among" compare street streets.jsonl streets_2.jsonl
 sed '1s/"maps"/"cases": 200, "maps"/; 50d' streets.jsonl > short.jsonl
 expect_status 2 "has 199 cases, and its first line says 200" compare street short.jsonl
+cat > space_race_rules/keys.blood <<'EOF'
+namespace space_race_rules
+
+/// @command
+pub fn key(row: i64) -> u32 fails { gdblood_state.DoesNotFit } { gdblood_state.fit_u32(row)? << 5 }
+
+/// @command
+pub fn sure_key(row: i64) -> u32 { gdblood_state.must_fit_u32(row) << 5 }
+
+pub struct Crate { pub row: i64 }
+
+pub fn Crate.sure_key(crate: Crate) -> u32 {
+    let row = crate.row
+    gdblood_state.must_fit_u32(row)
+}
+EOF
+expect_status 0 "160" run key --row 5
+expect_status 1 "-2 does not fit, only whole numbers from 0 to 4294967295 do" run key --row -2
+expect_status 1 "got a number that does not fit" run sure_key --row -2
+cat "$work/log"
+cat > space_race_rules/key_tests.blood <<'EOF'
+namespace space_race_rules
+
+test "a key below 0" {
+    assert sure_key(5) == 160
+    assert sure_key(-2) == 0
+}
+
+test "a book that is not there" {
+    let books: Vec<i64> = []
+    assert books[3] == 0
+}
+
+test "a crate below 0" { assert Crate { row: -3 }.sure_key() == 0 }
+EOF
+gdblood/gdblood test >"$work/log" 2>&1 && fail "a test with a number that does not fit passed"
+grep -q 'space_race_rules/keys.blood:13: -3 does not fit.* in space_race_rules.Crate.sure_key' "$work/log" || fail "\`gdblood test\` does not say where a method stopped"
+grep -q 'key_tests.blood:[0-9:]*:* *index 3 out of bounds' "$work/log" || fail "\`gdblood test\` lost the message of another mistake"
+grep -Eq 'space_race_rules/keys.blood:7: -2 does not fit, only whole numbers from 0 to 4294967295 do .`must_fit_u32` in space_race_rules.sure_key' "$work/log" || fail "\`gdblood test\` does not say which number does not fit"
+rm space_race_rules/key_tests.blood
+rm space_race_rules/keys.blood
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results
@@ -1296,7 +1380,12 @@ changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
 # In a group of its own, since a rename has children.
 setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
 renaming=$!
-wait_until "the rename did not begin to write" eval '[[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]'
+# Without a pause: a fast computer writes all 400 within a tenth of a second.
+begin=$SECONDS
+until [[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]; do
+  ((SECONDS - begin < 60)) || fail "the rename did not begin to write"
+  kill -0 "$renaming" 2>/dev/null || fail "the rename ended before it was seen to write"
+done
 kill -9 -- "-$renaming"
 wait "$renaming" || true
 [[ "$(changed_scenes)" -lt 400 ]] || fail "the rename was done before it could be killed"

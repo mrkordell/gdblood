@@ -222,6 +222,7 @@ func _verify_math() -> void:
 				args[1] = 3
 			_expect_same(checks, function, callable.callv(args), args)
 	_verify_math_without_engine(checks, edges)
+	_verify_random_without_engine(checks)
 	for i in 500:
 		var value := _random_float()
 		var step := randi_range(-9, 9)
@@ -301,6 +302,31 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 			_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
 	for value: Variant in ["", [], [[]], [""], [0], [[], []]]:
 		_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
+
+
+func _verify_random_without_engine(checks: Object) -> void:
+	var ends := [0, 1, -1, 5, 6, 100, -100, 2147483647, -2147483648, 2147483648, 4294967295, -4294967297]
+	var rng := RandomNumberGenerator.new()
+	for i in 20000:
+		var any := func() -> int: return randi() << 32 | randi()
+		var start: int = [0, 1, -1, 9223372036854775807, -9223372036854775808][i] if i < 5 else any.call()
+		var from: int = ends[randi() % ends.size()] if i % 2 else randi_range(-1000, 1000)
+		var to: int = ends[randi() % ends.size()] if i % 4 > 1 else (any.call() if i % 3 == 0 else from + randi() % 100)
+		var args := [start, from, to, _random_float(), [_random_float(), 1.0, 0.1, 1e30, 1e-42][i % 5]]
+		_expect_same(checks, "gdblood_state.RandomNumberGenerator", _random_numbers(rng, args), args)
+
+
+func _random_numbers(rng: RandomNumberGenerator, args: Array) -> Array:
+	rng.seed = args[0]
+	var found := [rng.state]
+	for round in 4:
+		found.append_array([rng.randi(), rng.randf(), rng.randi_range(args[1], args[2]), rng.randf_range(args[3], args[4])])
+	found.append(rng.seed)
+	rng.state = args[2]
+	found.append_array([rng.randi(), rng.state])
+	rng.seed = args[1]
+	found.append(rng.randf())
+	return found
 
 
 # Numbers, texts, vectors, and lists of them inside each other.
