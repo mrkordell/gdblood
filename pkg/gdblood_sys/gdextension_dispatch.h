@@ -565,7 +565,8 @@ int64_t gdblood_sys_steps_new_run(void);
 // Takes over the box of a frozen value until no state has it and no callback runs. state_keep counts it like a resource.
 void gdblood_sys_frozen_new(uint64_t box);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
-// `input`. `name` is what errors call the job. Returns the number of the run, or 0 after reporting an error.
+// `input`, or 0 if there was no room for one: then its handler hears that the job failed. `name` is what errors call the
+// job. Returns the number of the run, or 0 after reporting an error.
 uint64_t gdblood_sys_job_start(
     uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len);
 uint8_t gdblood_sys_job_is_running(uint64_t run);

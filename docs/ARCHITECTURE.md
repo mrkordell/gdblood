@@ -424,6 +424,9 @@ would name no line of the author's. The stack has it.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
+- **A trap in a `par_map` closure** ends on Blood's thread. The one that waits for it traps again, with a message that has no place
+  in Blood 0.0.26. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
+  looks for the first among those since its call or job began. Nothing says which of them it was, so different places are all named.
 - **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
   release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
   the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and

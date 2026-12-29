@@ -116,7 +116,8 @@ It does not see everything. This is up to you:
   goes for fields of the type `gdblood.Run`. One in a list, a struct or a variable is only a number, and its job is heard.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
-An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and
+An error in a `par_map` closure ends the job, not the game. On Linux the log says where it was. If such errors come at the
+same time in several jobs, it may name several places, because Blood does not tell whose is whose. A live reload cancels the jobs of the old build, and
 their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job must have ended before something else.
 
 ## Names

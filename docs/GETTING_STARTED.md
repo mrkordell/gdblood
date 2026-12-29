@@ -898,6 +898,9 @@ asked to stop and its handler is never called.
 - **`Progress.total` takes a `u64`**, which is what `len()` gives. For an `i64` write `count.to_u64()`.
 - **If something goes wrong in it**, the handler gets `.Failed`, and Godot's log says what. Endless recursion is the
   exception: it ends the game, in a job as in a method.
+- **It is the same if the job could not even start**, because there was no room for its input or no thread to have.
+  Two mistakes only show in the log, `start_job` returns `Run.none()`, and no handler is called: the handler is unknown to
+  Godot, or the extension is being unloaded.
 - **If the object is freed**, as when the scene changes, its jobs are asked to stop and no handler is called. If the
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the

@@ -159,12 +159,9 @@ priv linear struct SharedInput<F, A> {
 
 /// `input` is its box, if there was room for one.
 priv fn start(object: Object, id: u64, name: str, input: Option<u64>, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
-    let .Some(box) = input else {
-        print_error("a job cannot start: there is no room for its input", name, "gdblood", 0)
-        return Run.none()
-    }
+    if input is .None { print_error("a job cannot start: there is no room for its input", name, "gdblood", 0) }
     push_value_callable(Callable { object, method: method.clone(), bound: bound.clone() })
-    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, box, object.id, std.bytes.of_str(name).view_of()) }
+    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, input ?? 0, object.id, std.bytes.of_str(name).view_of()) }
 }
 
 // How the C layer passes an ended job to its handler: the box with the result, or one of these. No box has such a

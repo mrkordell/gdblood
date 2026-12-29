@@ -2479,6 +2479,17 @@ static void test_jobs(void) {
     run_frames_until(2);
     assert(g_last_answer == 1);
 
+    // There was no room for the input. The handler hears of it, but not before the next frame.
+    const int run_before = g_jobs_run, dropped_before = g_inputs_dropped;
+    run = start_job(JOB_DOUBLES, 0);
+    start_job(JOB_DOUBLES, 21);
+    assert(run != 0 && gdblood_sys_job_is_running(run) && g_answers == 2);
+    run_frames_until(4);
+    assert(g_answer_sum >= 42 && !gdblood_sys_job_is_running(run));
+    assert(g_jobs_run == run_before + 1 && g_inputs_dropped == dropped_before);
+    g_answers = 2;
+    g_results_dropped = 1;
+
     // A trap, and no thread to have.
     int reports = g_error_reports;
     start_job(JOB_TRAPS, 21);

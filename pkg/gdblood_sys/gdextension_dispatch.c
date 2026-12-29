@@ -498,6 +498,7 @@ typedef struct gdblood_frame {
     gdblood_references_t held;  // Given up by Blood, alive until the callback returns.
     char *text;  // Why the callback is about to trap, or the name Blood was asked for.
     const void **filled_args;  // In place of the caller's, when some were left out.
+    uint64_t traps_before;  // `gdblood_trap_count` as it began.
 } gdblood_frame_t;
 
 static _Thread_local gdblood_frame_t *g_frame;
@@ -4694,7 +4695,9 @@ static int gdblood_place_in(const char *message, char *file, size_t size) {
     const char *start = strstr(message, " at ");
     const char *end = start ? strstr(start, ".blood:") : NULL;
     const char *function = strstr(message, " in ");
-    if (!end || !function || strncmp(message, "trap: ", 6) != 0) {
+    // Further lines are about something else.
+    const char *line_end = strchr(message, '\n');
+    if (!end || (line_end && line_end < end) || !function || strncmp(message, "trap: ", 6) != 0) {
         return 0;
     }
     if (strncmp(function, " in gdblood:", 12) == 0 || strncmp(function, " in gdblood_sys:", 16) == 0) {
@@ -4791,10 +4794,17 @@ static void gdblood_return_zero(gdblood_frame_t *frame);
 // What a trap says in Godot's log. A trap that gdblood caused on purpose in a pure function, which
 // cannot call C, is a wrong index into an empty list: the index is the handle of a box with the text.
 // Blood does not always name the function, so every such index is tried. One that an author got wrong
-// is no box of that kind.
-static char *gdblood_trap_message(const gdblood_frame_t *frame) {
+// is no box of that kind. `stack` is where the trap was, and changes if that was on another thread.
+static char *gdblood_trap_message(const gdblood_frame_t *frame, gdblood_stack_t *stack) {
     const char *text = frame->text ? frame->text : blood_last_trap_msg();
     char *message = gdblood_dup_cstr((const uint8_t *)text, strlen(text));
+    char *elsewhere = gdblood_trap_elsewhere(blood_last_trap_msg(), frame->traps_before, stack);
+    if (elsewhere && !frame->text) {
+        free(message);
+        message = elsewhere;
+    } else {
+        free(elsewhere);
+    }
     const char *index = message && !frame->text && strstr(message, " out of bounds for len 0")
         ? strstr(message, ": index ") : NULL;
     if (index) {
@@ -4926,7 +4936,7 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     const uint8_t had_no_memory = strstr(blood_last_trap_msg(), "out_of_memory") != NULL;
     gdblood_stack_t stack;
     gdblood_stack_take_trap(&stack, frame);
-    char *message = gdblood_trap_message(frame);
+    char *message = gdblood_trap_message(frame, &stack);
     if (had_no_memory) {
         message = gdblood_name_lost_object(message);
     }
@@ -5058,6 +5068,7 @@ static int64_t gdblood_run_frame(
         atomic_fetch_add(&g_callbacks_elsewhere, 1);
     }
     gdblood_stack_forget_trap();
+    frame->traps_before = gdblood_trap_count();
     int64_t result = gdblood_dispatch(event, class_id, member, handle, frame->object_id, cell);
     g_frame = frame->prev;
     if (is_elsewhere) {
@@ -6876,17 +6887,26 @@ uint64_t gdblood_sys_job_start(
         run = job->run = ++g_last_run;
         *(g_last_job ? &g_last_job->next : &g_jobs) = job;
         g_last_job = job;
-        g_waiting_job = g_waiting_job ? g_waiting_job : job;
+        if (input) {
+            g_waiting_job = g_waiting_job ? g_waiting_job : job;
+        } else {
+            // Its handler hears that it failed, after a frame like any other.
+            job->state = GDBLOOD_JOB_HAS_ENDED;
+        }
         atomic_fetch_add(&g_jobs_and_threads, 1);
     }
     gdblood_unlock(&g_jobs_lock);
     if (!is_open) {
         g_rt.print_error("a job cannot start while the extension is being unloaded", job->name, "gdblood", 0, 0);
-        gdblood_background(GDBLOOD_JOB_DROP_INPUT, function, 0, input);
+        if (input) {
+            gdblood_background(GDBLOOD_JOB_DROP_INPUT, function, 0, input);
+        }
         gdblood_free_job(job);
         return 0;
     }
-    gdblood_start_job_thread(job);
+    if (input) {
+        gdblood_start_job_thread(job);
+    }
     return run;
 }
 
@@ -6957,12 +6977,14 @@ static void gdblood_run_job(gdblood_job_t *job) {
         g_stack_floor = gdblood_find_stack_floor();
         gdblood_crash_log_add_thread(&g_frame);
     }
+    const uint64_t traps_before = gdblood_trap_count();
     uint64_t result = gdblood_background(GDBLOOD_JOB_RUN, job->function, (uint64_t)(uintptr_t)job, job->box);
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
         gdblood_frame_t frame = {0};
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
+        frame.traps_before = traps_before;
         gdblood_stack_take_trap(&job->trap, &frame);
-        job->problem = gdblood_trap_message(&frame);
+        job->problem = gdblood_trap_message(&frame, &job->trap);
         result = 0;
     }
     job->has_run = 1;
