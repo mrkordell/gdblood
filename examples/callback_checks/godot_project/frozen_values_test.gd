@@ -17,7 +17,6 @@ var _failures := 0
 
 
 func _initialize() -> void:
-	await _check_lent_by_others()
 	await _check_limit()
 	# The errors are meant to be.
 	Engine.print_error_messages = false
@@ -29,6 +28,8 @@ func _initialize() -> void:
 		chronicle.misread_in_jobs(2)
 		while chronicle.heard < heard:
 			await process_frame)
+	# Last, because what it frees changes how much memory the C library keeps, which the others measure.
+	await _check_lent_by_others()
 	if _failures == 0:
 		print("GDBLOOD_FROZEN_PASS")
 	quit(1 if _failures else 0)
