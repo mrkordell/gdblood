@@ -300,6 +300,9 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
     let within = if options.tolerance is .Some(most) { " within ${float_text(most)}" } else { "" }
     let part = if options.only.is_empty() { "" } else { " in ${std.text.join(options.only, ", ")}" }
     out.push("same$within$part: ${case_count(same)}")
+    // Such as those where the list of `--only houses[].kind` is empty.
+    let bare: Vec<str> = [one.label.clone() for one in answers if one.status == 0 && !options.only.is_empty() && options.only.all({ name => one.unfitting.contains(name) })]
+    if !bare.is_empty() { out.push(", but ${case_count(bare.len())} with nothing there: ${bare[0]}${if bare.len() > 1 { " and others" } else { "" }}") }
     if inexact > 0 { out.push(", $inexact ${if inexact == 1 { "number is" } else { "numbers are" }} not exact") }
     if !left_out.is_empty() { out.push("; not compared: ${std.text.join(left_out, ", ")}") }
     out.push("\n")
@@ -315,7 +318,7 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
             text.push("\"$name\":${std.json.encode<str>(value)},")
         }
-        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
     }
     "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
 }
