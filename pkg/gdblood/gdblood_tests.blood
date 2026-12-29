@@ -534,3 +534,179 @@ test "VariantType raw tags round-trip across all 39 Godot 4.8 variants" {
     assert VariantType.from_raw_tag(-1) is .None
     assert VariantType.from_raw_tag(39) is .None
 }
+
+/// Lists of one type beside each other, which nothing but their names tells apart.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Ways { load: Vec<i32>, wait: Vec<i32>, first: Vec<i32>, pace: f64, note: Option<str>, limit: i64 = 8 }
+
+/// `Ways` a week later: two fields changed places, one has another name, and one is new.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct NewWays { wait: Vec<i32>, load: Vec<i32>, start: Vec<i32>, pace: f64, note: Option<str>, ids: Vec<i32>, limit: i64 = 8 }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct WayPlan { ways: Vec<Ways> }
+
+priv fn some_ways() -> Ways { Ways { load: [1], wait: [2], first: [3], pace: 0.5, note: .None } }
+
+priv fn entries_of(value: Variant) -> Vec<DictionaryEntry> { if value is .Dictionary(entries) { entries.clone() } else { [] } }
+
+priv fn misfit_of<T: GodotType>(value: Variant) -> str { GodotType.misfit<T>(value.clone(), cannot_check) }
+
+test "a struct by name does not depend on the order of its fields" {
+    let entries = entries_of(GodotType.to_variant<Ways>(some_ways()))
+    assert entries.len() == 6
+    // Without the text, which may be missing, and the limit, which has a default.
+    let moved: Vec<DictionaryEntry> = [entries[3].clone(), entries[1].clone(), entries[0].clone(), entries[2].clone()]
+    assert GodotType.from_variant<Ways>(.Dictionary(moved.clone())) is .Some(found) && found.load == [1] && found.wait == [2] && found.first == [3] && found.pace == 0.5 && found.note is .None && found.limit == 8
+    // GDScript writes a whole number where a `float` is wanted.
+    moved[0].value = .Int(2)
+    moved.push(DictionaryEntry { key: .StringName("limit"), value: .Int(9) })
+    assert GodotType.from_variant<Ways>(.Dictionary(move moved)) is .Some(whole) && whole.pace == 2.0 && whole.limit == 9
+}
+
+test "a struct by name refuses what was written for other fields, and says where" {
+    let old = GodotType.to_variant<Ways>(some_ways())
+    assert GodotType.from_variant<NewWays>(old.clone()) is .None
+    let said = misfit_of<NewWays>(old)
+    assert said.starts_with(".start:") && said.contains("`NewWays`") && said.contains("`first`")
+    // A field that may be missing, with its name misspelled.
+    for i in 4..6 {
+        let entries = entries_of(old)
+        entries[i].key = .String("notes")
+        let wrong = Variant.Dictionary(move entries)
+        assert GodotType.from_variant<Ways>(wrong.clone()) is .None
+        assert misfit_of<Ways>(wrong).contains("`notes`")
+        let plan = Variant.Dictionary([DictionaryEntry { key: .String("ways"), value: .Array([old.clone(), move wrong]) }])
+        assert GodotType.from_variant<WayPlan>(plan.clone()) is .None
+        assert misfit_of<WayPlan>(plan).starts_with(".ways[1]:")
+    }
+    let number = Variant.Dictionary([DictionaryEntry { key: .String("ways"), value: .Int(3) }])
+    assert misfit_of<WayPlan>(number).starts_with(".ways:")
+}
+
+/// Beside each other in an `Array`.
+@derive(gdblood.GodotType)
+priv struct Limits { low: f64, high: f64 }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Lists { small: Vec<i32>, bytes: Vec<u8>, parts: Vec<f64>, texts: Vec<str>, spots: Vec<Vector2>, rows: Vec<Vec<i64>>, pair: Limits, by_key: Map<i64, Vec<i32>> }
+
+priv fn some_lists() -> Vec<DictionaryEntry> {
+    [
+        entry("small", Variant.Array([.Int(5), .Int(-5)])), entry("bytes", Variant.Array([.Int(255)])), entry("parts", Variant.Array([.Int(1), .Float(0.5)])), entry("texts", Variant.Array([.String("a")]))
+        entry("spots", Variant.Array([.Vector2(Vector2 { x: 1.0, y: 2.0 })])), entry("rows", Variant.Array([.Array([.Int(7)]), .PackedInt64Array([8]), .Array([])]))
+        entry("pair", Variant.Array([.Float(1.0), .Float(2.0)])), entry("by_key", Variant.Dictionary([entry(3i64, Variant.Array([.Int(4)]))]))
+    ]
+}
+
+test "a list in a struct may be a plain Array" {
+    let read = GodotType.from_variant<Lists>(.Dictionary(some_lists()))
+    assert read is .Some(found) && found.small == [5, -5] && found.bytes == [255] && found.parts == [1.0, 0.5] && found.texts == ["a"]
+    assert read is .Some(rest) && rest.spots.len() == 1 && rest.rows == [[7], [8], []] && rest.by_key.get_cloned(3) == .Some([4])
+    assert GodotType.from_variant<Vec<Variant>>(.Array([.Int(1)])) is .Some(_)
+}
+
+test "the error names the item that does not fit, and what it is" {
+    let wrong: Vec<(u64, Variant, str)> = [
+        (0, .Array([.Int(1), .Int(5000000000)]), ".small[1]: expected an int from -2147483648 to 2147483647, got int 5000000000")
+        (0, .Array([.Int(1), .Nil]), ".small[1]: expected an int from -2147483648 to 2147483647, got null")
+        (0, .String("5"), ".small: expected Array or PackedInt32Array, got String \"5\"")
+        (1, .Array([.Int(256)]), ".bytes[0]: expected an int from 0 to 255, got int 256")
+        (2, .Array([.Float(1.0), .String("x")]), ".parts[1]: expected float, got String \"x\"")
+        (4, .Array([.Vector2i(Vector2i { x: 1, y: 2 })]), ".spots[0]: expected Vector2, got Vector2i")
+        (5, .Array([.Array([.Int(1)]), .Array([.Float(1.5)])]), ".rows[1][0]: expected int, got float 1.5")
+        (6, .Array([.Float(1.0), .Int(2)]), ".pair[1]: expected float, got int 2")
+        (6, .Array([.Float(1.0)]), ".pair: `Limits` has 2 fields, and the Array has 1 items")
+        (7, .Dictionary([entry(3i64, Variant.Array([.Bool(true)]))]), ".by_key[3][0]: expected an int from -2147483648 to 2147483647, got bool")
+        (7, .Dictionary([entry("a", Variant.Array([]))]), ".by_key[\"a\"]: the key: expected int, got String \"a\"")
+    ]
+    for (i, value, said) in wrong {
+        let entries = some_lists()
+        entries[i].value = value.clone()
+        let whole = Variant.Dictionary(move entries)
+        assert GodotType.from_variant<Lists>(whole.clone()) is .None
+        assert misfit_of<Lists>(whole) == said
+    }
+}
+
+/// Every kind of field: needed, one that may be missing, and one with a default.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Mixed { load: Vec<i32>, pace: f64, rate: Option<f64>, limit: i64 = 8, plan: Relaxed = Relaxed {} }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Relaxed { speed: f64 = 1.5, retries: i64 = 3 }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Bare {}
+
+/// The next of a row of numbers that looks random and is the same in every run.
+priv fn draw(mut seed: u64, below: u64) -> u64 {
+    seed = (seed * 48271) % 2147483647
+    seed % below
+}
+
+priv fn drawn_value(mut seed: u64, depth: u64) -> Variant {
+    match draw(mut seed, 8) {
+        0 => .Nil
+        1 => .Int(4)
+        2 => .Float(0.5)
+        3 => .String("load")
+        4 => .PackedInt32Array([1, 2])
+        5 => .Array([.Int(1)])
+        _ => if depth == 0 { .Dictionary([]) } else { drawn_dictionary(mut seed, depth - 1) }
+    }
+}
+
+/// Mostly with the names of the fields, and often with one too many, the name of a struct, or null.
+priv fn drawn_dictionary(mut seed: u64, depth: u64) -> Variant {
+    let names = ["load", "pace", "rate", "limit", "plan", "speed", "retries", "Mixed", "Relaxed", "Bare", "laod"]
+    let entries: Vec<DictionaryEntry> = []
+    let first = draw(mut seed, 3) * 5 % 7
+    for i in 0..draw(mut seed, 7) {
+        let name = if draw(mut seed, 5) == 0 { names[draw(mut seed, names.len())].clone() } else { names[(first + i) % names.len()].clone() }
+        let key: Variant = match draw(mut seed, 12) { 0 => .Nil, 1 => .Int(1), 2 | 3 => .StringName(move name), _ => .String(move name) }
+        // As in Godot, a key is there once.
+        if entries.any({ entry => same_variant(entry.key, key) }) { continue }
+        let right: Variant = match key {
+            .String(text) | .StringName(text) => match text {
+                "load" => .PackedInt32Array([1])
+                "pace" | "rate" | "speed" => if draw(mut seed, 2) == 0 { .Int(2) } else { .Float(2.0) }
+                "limit" | "retries" => .Int(2)
+                _ => drawn_dictionary(mut seed, 0)
+            }
+            _ => .Int(1)
+        }
+        entries.push(DictionaryEntry { key: move key, value: if draw(mut seed, 8) == 0 { drawn_value(mut seed, depth) } else { move right } })
+    }
+    .Dictionary(move entries)
+}
+
+priv fn refused_with_a_reason<T: GodotType>(value: Variant, mut accepted: u64) needs { std.r#test.Asserts } {
+    let fits = GodotType.from_variant<T>(value.clone()) is .Some(_)
+    let said = misfit_of<T>(value)
+    if fits { accepted += 1 }
+    std.r#test.assert_eq("$fits, and the reason is \"$said\"", fits == (said == ""), true)
+}
+
+test "a struct by name is refused exactly when there is something to say about it" {
+    let mixed: u64 = 0
+    let relaxed: u64 = 0
+    let bare: u64 = 0
+    let lists: u64 = 0
+    let seed: u64 = 7
+    for _ in 0..6000 {
+        let value = if draw(mut seed, 20) == 0 { drawn_value(mut seed, 1) } else { drawn_dictionary(mut seed, 1) }
+        refused_with_a_reason<Mixed>(value, mut mixed)
+        refused_with_a_reason<Relaxed>(value, mut relaxed)
+        refused_with_a_reason<Bare>(value, mut bare)
+        let list = Variant.Array([.Dictionary([]), move value])
+        if GodotType.from_variant<Vec<Relaxed>>(list.clone()) is .Some(_) { lists += 1 } else { assert misfit_of<Vec<Relaxed>>(list).starts_with("[1]") }
+    }
+    // Some of each fit, or it would show nothing.
+    assert mixed > 50 && relaxed > 50 && bare > 50 && lists > 50
+    assert GodotType.from_variant<Relaxed>(.Int(42)) is .None && GodotType.from_variant<Bare>(.Nil) is .None
+    let twice: Vec<DictionaryEntry> = [DictionaryEntry { key: .String("speed"), value: .Int(1) }, DictionaryEntry { key: .StringName("speed"), value: .Int(2) }]
+    assert GodotType.from_variant<Relaxed>(.Dictionary(move twice)) is .None
+    let whole: Vec<DictionaryEntry> = [DictionaryEntry { key: .String("load"), value: .PackedInt32Array([]) }, DictionaryEntry { key: .String("pace"), value: .Int(1) }, DictionaryEntry { key: .String("rate"), value: .Int(2) }]
+    assert GodotType.from_variant<Mixed>(.Dictionary(move whole)) is .Some(found) && found.rate == .Some(2.0)
+}

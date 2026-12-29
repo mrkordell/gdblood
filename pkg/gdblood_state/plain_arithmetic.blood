@@ -1,0 +1,222 @@
+// Ported from Godot Engine's `core/math`.
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md in Godot).
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md).
+/// GDScript's functions that only do arithmetic, for code with the engine and without: `gdblood_state.move_toward(x, 1.0, 0.1)`.
+/// `gdblood.move_toward` is the same function.
+///
+/// Each gives Godot's answer to the last bit, so the order of the operations is Godot's and is not to be tidied up.
+/// `examples/hello_ui` compares them with Godot. The formulas are those of `core/math` in Godot Engine, under its MIT License
+/// (see THIRD_PARTY_LICENSES.md). `AllowlistConfig.blood_utilities` lists them, and the generated `gdblood` calls them here.
+/// What needs the C library, such as `sin`, is in `Libm`.
+namespace gdblood_state
+
+/// Godot's `CMP_EPSILON`.
+priv const CLOSE_ENOUGH: f64 = 0.00001
+
+pub fn sqrt(x: f64) -> f64 { std.f64.sqrt(x) }
+pub fn fmod(x: f64, y: f64) -> f64 { x % y }
+
+pub fn fposmod(x: f64, y: f64) -> f64 {
+    let value = x % y
+    if (value < 0.0 && y > 0.0) || (value > 0.0 && y < 0.0) { value += y }
+    // Makes a negative zero positive.
+    value + 0.0
+}
+
+/// 0 for a `y` of 0, where Godot also logs an error.
+@overflow(wrap)
+pub fn posmod(x: i64, y: i64) -> i64 {
+    // The smallest number divided by -1 does not fit.
+    if y == 0 || y == -1 { return 0 }
+    let value = x % y
+    if (value < 0 && y > 0) || (value > 0 && y < 0) { value + y } else { value }
+}
+
+pub fn floorf(x: f64) -> f64 { std.f64.floor(x) }
+pub fn floori(x: f64) -> i64 { std.f64.floor(x).to_i64() }
+pub fn ceilf(x: f64) -> f64 { std.f64.ceil(x) }
+pub fn ceili(x: f64) -> i64 { std.f64.ceil(x).to_i64() }
+pub fn roundf(x: f64) -> f64 { std.f64.round(x) }
+pub fn roundi(x: f64) -> i64 { std.f64.round(x).to_i64() }
+pub fn absf(x: f64) -> f64 { std.f64.abs(x) }
+@overflow(wrap)
+pub fn absi(x: i64) -> i64 { if x < 0 { -x } else { x } }
+pub fn signf(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 } }
+pub fn signi(x: i64) -> i64 { if x > 0 { 1 } else if x < 0 { -1 } else { 0 } }
+
+pub fn snappedf(x: f64, step: f64) -> f64 {
+    if step != 0.0 { std.f64.floor(x / step + 0.5) * step } else { x }
+}
+pub fn snappedi(x: f64, step: i64) -> i64 { snappedf(x, step.to_f64()).to_i64() }
+
+pub fn is_nan(x: f64) -> bool { std.f64.is_nan(x) }
+pub fn is_inf(x: f64) -> bool { std.f64.is_infinite(x) }
+pub fn is_finite(x: f64) -> bool { std.f64.is_finite(x) }
+pub fn is_zero_approx(x: f64) -> bool { std.f64.abs(x) < CLOSE_ENOUGH }
+pub fn is_equal_approx(a: f64, b: f64) -> bool {
+    // Infinities are equal here, and have no difference below.
+    if a == b { return true }
+    let tolerance = CLOSE_ENOUGH * std.f64.abs(a)
+    if tolerance < CLOSE_ENOUGH { tolerance = CLOSE_ENOUGH }
+    std.f64.abs(a - b) < tolerance
+}
+
+pub fn step_decimals(x: f64) -> i64 {
+    // Just under 1, 0.1, 0.01 and so on, because a step like 0.1 is not exact in binary.
+    let limits: [f64; 10] = [
+        0.9999, 0.09999, 0.009999, 0.0009999, 0.00009999,
+        0.000009999, 0.0000009999, 0.00000009999, 0.000000009999, 0.0000000009999,
+    ]
+    let size = std.f64.abs(x)
+    // Godot takes the whole part as a 32-bit number, and finds no decimals above that.
+    if size >= 2147483648.0 { return 0 }
+    let decimals = size - std.f64.trunc(size)
+    for i in 0..10 {
+        if decimals >= limits[i] { return i.to_i64() }
+    }
+    0
+}
+
+pub fn lerpf(from: f64, to: f64, weight: f64) -> f64 { from + (to - from) * weight }
+pub fn inverse_lerp(from: f64, to: f64, weight: f64) -> f64 { (weight - from) / (to - from) }
+pub fn remap(value: f64, istart: f64, istop: f64, ostart: f64, ostop: f64) -> f64 {
+    lerpf(ostart, ostop, inverse_lerp(istart, istop, value))
+}
+
+pub fn cubic_interpolate(from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
+    let first = (-pre + to) * weight
+    let second = (2.0 * pre - 5.0 * from + 4.0 * to - post) * (weight * weight)
+    let third = (-pre + 3.0 * from - 3.0 * to + post) * (weight * weight * weight)
+    0.5 * (from * 2.0 + first + second + third)
+}
+
+/// `to` as the angle nearest to `from`.
+priv fn turn_nearest(from: f64, to: f64) -> f64 {
+    let difference = (to - from) % std.f64.TAU
+    from + (2.0 * difference) % std.f64.TAU - difference
+}
+
+pub fn cubic_interpolate_angle(from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
+    let start = from % std.f64.TAU
+    let end = turn_nearest(start, to)
+    cubic_interpolate(start, end, turn_nearest(start, pre), turn_nearest(end, post), weight)
+}
+
+pub fn cubic_interpolate_in_time(
+    from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64,
+) -> f64 {
+    let t = lerpf(0.0, to_t, weight)
+    let a1 = lerpf(pre, from, if pre_t == 0.0 { 0.0 } else { (t - pre_t) / -pre_t })
+    let a2 = lerpf(from, to, if to_t == 0.0 { 0.5 } else { t / to_t })
+    let a3 = lerpf(to, post, if post_t - to_t == 0.0 { 1.0 } else { (t - to_t) / (post_t - to_t) })
+    let b1 = lerpf(a1, a2, if to_t - pre_t == 0.0 { 0.0 } else { (t - pre_t) / (to_t - pre_t) })
+    let b2 = lerpf(a2, a3, if post_t == 0.0 { 1.0 } else { t / post_t })
+    lerpf(b1, b2, if to_t == 0.0 { 0.5 } else { t / to_t })
+}
+
+pub fn cubic_interpolate_angle_in_time(
+    from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64,
+) -> f64 {
+    let start = from % std.f64.TAU
+    let end = turn_nearest(start, to)
+    cubic_interpolate_in_time(
+        start, end, turn_nearest(start, pre), turn_nearest(end, post), weight, to_t, pre_t, post_t,
+    )
+}
+
+pub fn bezier_interpolate(start: f64, control_1: f64, control_2: f64, end: f64, t: f64) -> f64 {
+    let omt = 1.0 - t
+    let omt2 = omt * omt
+    let omt3 = omt2 * omt
+    let t2 = t * t
+    let t3 = t2 * t
+    start * omt3 + control_1 * omt2 * t * 3.0 + control_2 * omt * t2 * 3.0 + end * t3
+}
+pub fn bezier_derivative(start: f64, control_1: f64, control_2: f64, end: f64, t: f64) -> f64 {
+    let omt = 1.0 - t
+    let omt2 = omt * omt
+    let t2 = t * t
+    (control_1 - start) * 3.0 * omt2 + (control_2 - control_1) * 6.0 * omt * t + (end - control_2) * 3.0 * t2
+}
+
+pub fn angle_difference(from: f64, to: f64) -> f64 {
+    let difference = (to - from) % std.f64.TAU
+    (2.0 * difference) % std.f64.TAU - difference
+}
+pub fn lerp_angle(from: f64, to: f64, weight: f64) -> f64 {
+    from + angle_difference(from, to) * weight
+}
+pub fn rotate_toward(from: f64, to: f64, delta: f64) -> f64 {
+    let difference = angle_difference(from, to)
+    let size = std.f64.abs(difference)
+    // A negative `delta` turns away from `to`, up to the opposite side.
+    from + clampf(delta, size - std.f64.PI, size) * (if difference >= 0.0 { 1.0 } else { -1.0 })
+}
+pub fn move_toward(from: f64, to: f64, delta: f64) -> f64 {
+    if std.f64.abs(to - from) <= delta { to } else { from + signf(to - from) * delta }
+}
+
+pub fn smoothstep(from: f64, to: f64, x: f64) -> f64 {
+    if is_equal_approx(from, to) {
+        if from <= to { return if x <= from { 0.0 } else { 1.0 } }
+        return if x <= to { 1.0 } else { 0.0 }
+    }
+    let s = clampf((x - from) / (to - from), 0.0, 1.0)
+    s * s * (3.0 - 2.0 * s)
+}
+
+pub fn deg_to_rad(deg: f64) -> f64 { deg * (std.f64.PI / 180.0) }
+pub fn rad_to_deg(rad: f64) -> f64 { rad * (180.0 / std.f64.PI) }
+
+@overflow(wrap)
+pub fn wrapi(value: i64, min: i64, max: i64) -> i64 {
+    let range = max - min
+    if range == 0 || range == -1 { return min }
+    min + ((value - min) % range + range) % range
+}
+pub fn wrapf(value: f64, min: f64, max: f64) -> f64 {
+    let range = max - min
+    if is_zero_approx(range) { return min }
+    let result = value - range * std.f64.floor((value - min) / range)
+    if is_equal_approx(result, max) { min } else { result }
+}
+pub fn pingpong(value: f64, length: f64) -> f64 {
+    if length == 0.0 { return 0.0 }
+    let turns = (value - length) / (length * 2.0)
+    std.f64.abs((turns - std.f64.floor(turns)) * length * 2.0 - length)
+}
+
+pub fn maxi(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+pub fn mini(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+pub fn maxf(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+pub fn minf(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+pub fn clampi(value: i64, min: i64, max: i64) -> i64 {
+    if value < min { min } else if value > max { max } else { value }
+}
+pub fn clampf(value: f64, min: f64, max: f64) -> f64 {
+    if value < min { min } else if value > max { max } else { value }
+}
+
+/// The next power of two, or 0 for zero and below.
+@overflow(wrap)
+pub fn nearest_po2(value: i64) -> i64 {
+    let bits = value.to_u64() - 1
+    bits = bits | (bits >> 1)
+    bits = bits | (bits >> 2)
+    bits = bits | (bits >> 4)
+    bits = bits | (bits >> 8)
+    bits = bits | (bits >> 16)
+    bits = bits | (bits >> 32)
+    (bits + 1).to_i64()
+}
+
+/// What `ease` is in GDScript: `x` from 0 to 1 along a curve. A curve below 0 starts and ends slowly.
+pub fn ease(x: f64, curve: f64) -> f64 {
+    let at = if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+    if curve > 0.0 {
+        if curve < 1.0 { 1.0 - pow(1.0 - at, 1.0 / curve) } else { pow(at, curve) }
+    } else if curve < 0.0 {
+        if at < 0.5 { pow(at * 2.0, -curve) * 0.5 } else { (1.0 - pow(1.0 - (at - 0.5) * 2.0, -curve)) * 0.5 + 0.5 }
+    } else { 0.0 }
+}
