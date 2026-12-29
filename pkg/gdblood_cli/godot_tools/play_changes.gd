@@ -150,6 +150,7 @@ func times_alone(key: String) -> int:
 # With `is_over`, it ends in the first frame where that is true.
 func pass_time(frames: int, is_over := Callable()) -> void:
 	last = look()
+	var first := last
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
 		await play.frames(1)
@@ -159,6 +160,10 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 		if (i + 1) % pause == 0 or ends:
 			notice()
 		if ends:
+			# What an input set going may show only now.
+			if play.proofs.is_asked:
+				var found := between(first, last)
+				note(found, found.keys().filter(never_alone))
 			return
 
 
@@ -170,8 +175,21 @@ func tell(before: Dictionary, after: Dictionary) -> void:
 		keys[times_alone(key) >= 2].append(key)
 	play.reply.changed = lines_of(found, keys[false], MOST)
 	play.reply.meanwhile = lines_of(found, keys[true], MOST_MEANWHILE)
+	note(found, found.keys().filter(never_alone))
 	if not keys[false]:
 		play.reply.nothing = true
+
+
+# Whoever proves something cannot take a clock for the work of an input, not even one that was seen only once.
+func never_alone(key: String) -> bool:
+	return times_alone(key) == 0
+
+
+# Under the mouse the world does not count: what lights up there is a node too.
+func note(found: Dictionary, keys: Array) -> void:
+	for key in keys:
+		if found[key].part != WORLD or play.proofs.has_no_mouse:
+			play.proofs.note_late(key, line_of(found, key))
 
 
 func lines_of(found: Dictionary, keys: Array, most: int) -> PackedStringArray:

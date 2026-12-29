@@ -1,0 +1,52 @@
+namespace gdblood_cli
+
+priv const START: str = "start --headless\n"
+
+priv fn refusal(text: str) -> str { match try read_script("a.play", text) { .Ok(_) => "", .Err(Stopped { reason }) => reason } }
+
+test "a session has a start, a check, and no pixel by accident" {
+    assert refusal("press Go\nexpect $$A.b == 1").contains("a.play:1: the first line has to be `start`")
+    assert refusal("${START}press Go").contains("has no `expect`")
+    assert refusal("${START}click 320,200\nexpect $$A.b == 1").contains("a.play:2: a place in the window")
+    assert refusal("${START}drag Crate 320,200\nexpect $$A.b == 1").contains("a.play:2:")
+    assert refusal("${START}stop\nexpect $$A.b == 1").contains("`stop` has no place")
+    for line in ["click 320,200 anywhere", "click \"320,200\"", "click tile 12,4", "drag \"tile 1,2\" +40,+0 right", "drag 1,2 3,4 right anywhere quiet"] {
+        assert refusal("$START$line\nexpect $$A.b == 1") == ""
+    }
+}
+
+test "a line is read without its comment and its last words" {
+    let script = read_script("a.play", "# The shop\nstart --save \"my save.sav\" --seed 2   # own\n\nclick \"#1\" quiet # nothing there\nexpect still $$A.text == \"a # b\"")?
+    assert script.options == ["--save", "my save.sav", "--seed", "2"]
+    assert script.lines[0].command == "click \"#1\"" && script.lines[0].is_quiet && script.lines[0].number == 4
+    assert script.lines[1].command == "expect $$A.text == \"a # b\"" && script.lines[1].is_still
+}
+
+test "only what an input can answer for is asked before it" {
+    let script = read_script("a.play", "${START}press Go\nstep 10\nexpect $$A.b == old\nkeep now = $$A.b\nexpect $$A.b == now\nexpect $$A.nowhere == 2\npress Stop\nexpect $$A.b == 9")?
+    assert script.expected_after(0) == [2, 5]
+    assert script.expected_after(6) == [7]
+}
+
+test "a check that was true before proves nothing" {
+    let line = ScriptLine { number: 1, text: "", verb: "expect", command: "expect x" }
+    assert line.doubt(.Some(false), "press Go") == ""
+    assert line.doubt(.Some(true), "press Go").contains("was true before `press Go` too")
+    assert line.doubt(.None, "press Go") == "" && line.doubt(.None, "").contains("no input came before it")
+    line.is_still = true
+    assert line.doubt(.Some(true), "press Go") == "" && line.doubt(.Some(false), "press Go").contains("leave out `still`")
+}
+
+test "a wait may say what it is for" {
+    assert split_reason("wait $$Day.is_over \"the day is worked out\"") == ("wait $$Day.is_over", "the day is worked out")
+    assert split_reason("wait look \"Build it\" \"the shop\"") == ("wait look \"Build it\"", "the shop")
+    for whole in ["wait look \"Build it\"", "wait $$A.name == \"x\"", "wait $$A.b in \"abc\"", "wait \"Undo\" enabled"] { assert split_reason(whole) == (whole.clone(), "") }
+}
+
+test "a method that only reads can become a rule that `expect` calls" {
+    let me = FunctionDeclaration { file: 0, line: 7, last_line: 9, namespace_name: "a", owner: "Shop", name: "is_full", is_private: false, is_generic: false, can_fail: false, result: "bool", needs: ["gdblood.Godot"], markers: [Marker { word: "method", rest: "", line: 6 }] }
+    me.parameters = [Parameter { name: "me", convention: "", type_text: "Shop" }, Parameter { name: "most", convention: "", type_text: "i64" }]
+    assert way_to_read([me.clone()], "Shop.is_full").contains("in line 7, by\n    pub fn Shop.State.is_full(state: Shop.State, most: i64) -> bool {\n")
+    assert way_to_read([me.clone()], "Shop.open") == ". Read a field instead"
+    assert pure_functions([me]).is_empty()
+}

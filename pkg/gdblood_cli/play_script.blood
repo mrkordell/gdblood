@@ -1,0 +1,247 @@
+// A session of `gdblood play` in a file: one command a line, and what it must prove.
+namespace gdblood_cli
+
+pub struct ScriptLine {
+    pub number: u64
+    /// As it is written, with its comment, for messages.
+    pub text: str
+    pub verb: str
+    /// What the game is asked: without the comment, `quiet`, `anywhere` and `still`.
+    pub command: str
+    /// It may do nothing.
+    pub is_quiet: bool = false
+    /// `expect still`: true before the last input too.
+    pub is_still: bool = false
+}
+
+pub struct PlayScript {
+    pub path: str
+    /// What follows `start` in its first line.
+    pub options: Vec<str> = []
+    pub lines: Vec<ScriptLine> = []
+}
+
+/// What a player does. Each of these has to do something, and an `expect` proves something about the last of them.
+pub const INPUT_VERBS: Vec<str> = ["press", "click", "drag", "wheel", "hover", "key", "type", "action", "set"]
+
+pub fn ScriptLine.is_input(line: ScriptLine) -> bool { INPUT_VERBS.contains(line.verb) }
+
+/// Reads a file, and stops at what could only prove nothing.
+pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
+    let script = PlayScript { path: path.clone() }
+    let is_started = false
+    let checks: u64 = 0
+    let number: u64 = 0
+    for written in text.split("\n") {
+        number += 1
+        let line = script_line(number, written)
+        if line.command == "" { continue }
+        if !is_started {
+            if line.verb != "start" { fail Stopped { reason: "$path:$number: the first line has to be `start`, with the options of `gdblood play start`" } }
+            let words = split_quoted(line.command)
+            script.options = words.slice(1, words.len())
+            is_started = true
+            continue
+        }
+        if line.verb == "start" || line.verb == "stop" || line.verb == "again" || line.verb == "run" || line.verb == "log" {
+            fail Stopped { reason: "$path:$number: `${line.verb}` has no place in a session. Each file is one game, from its start to its end" }
+        }
+        if line.verb == "expect" { checks += 1 }
+        if has_pixel(line) && !written_word(written, "anywhere") {
+            fail Stopped { reason: "$path:$number: a place in the window is another thing as soon as something moves. Name what is there (`look` lists the names), or end the line with `anywhere` if any spot will do" }
+        }
+        script.lines.push(line)
+    }
+    if !is_started { fail Stopped { reason: "$path is empty. Its first line has to be `start`" } }
+    if checks == 0 { fail Stopped { reason: "$path has no `expect`, so it cannot fail. Say what has to be true at the end" } }
+    script
+}
+
+priv fn script_line(number: u64, written: str) -> ScriptLine {
+    let text = written.trim().clone()
+    // Everything after it is what a player writes.
+    if text.starts_with("type ") { return ScriptLine { number, text: text.clone(), verb: "type", command: text } }
+    let command = without_comment(text)
+    let is_quiet = false
+    loop {
+        if command.ends_with(" quiet") {
+            is_quiet = true
+            command = command[0..command.len() - " quiet".len()].trim()
+        } else if command.ends_with(" anywhere") {
+            command = command[0..command.len() - " anywhere".len()].trim()
+        } else {
+            break
+        }
+    }
+    let is_still = command.starts_with("expect still ")
+    if is_still { command = "expect ${command["expect still ".len()..command.len()].trim()}" }
+    ScriptLine { number, text, verb: command.split(" ")[0].clone(), command, is_quiet, is_still }
+}
+
+/// Whether the word is one of those at the end of the line.
+priv fn written_word(written: str, word: str) -> bool {
+    let command = without_comment(written.trim())
+    command.ends_with(" $word") || command.ends_with(" $word quiet")
+}
+
+/// A `#` at the start or after a space begins a comment, but not inside quotes.
+priv fn without_comment(text: str) -> str {
+    let quote: u8 = 0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if quote != 0 {
+            if c == quote { quote = 0 }
+        } else if c == '"' || (c == '\'' && (i == 0 || text.byte(i - 1) == ' ')) {
+            quote = c
+        } else if c == '#' && (i == 0 || text.byte(i - 1) == ' ') {
+            return text[0..i].trim()
+        }
+    }
+    text.trim()
+}
+
+/// Words apart, and what is in quotes as one.
+pub fn split_quoted(text: str) -> Vec<str> {
+    let words: Vec<str> = []
+    let word = std.bytes.Bytes.new()
+    let quote: u8 = 0
+    let is_word = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if quote != 0 {
+            if c == quote { quote = 0 } else { word.push_byte(c) }
+        } else if c == '"' || c == '\'' {
+            quote = c
+            is_word = true
+        } else if c == ' ' {
+            if is_word { words.push(word.clone().into_str_lossy()) }
+            word.clear()
+            is_word = false
+        } else {
+            word.push_byte(c)
+            is_word = true
+        }
+    }
+    if is_word { words.push(word.into_str_lossy()) }
+    words
+}
+
+/// Whether the mouse goes to `320,200`. `+200,+0` is a way from something, and in quotes it is a name.
+priv fn has_pixel(line: ScriptLine) -> bool {
+    if line.verb != "click" && line.verb != "drag" && line.verb != "wheel" && line.verb != "hover" { return false }
+    let words = line.command.split(" ")
+    // `click tile 12,4` is a name too, so only the first word can be a place, or for `drag` the second.
+    let last: u64 = if line.verb == "drag" { 3 } else { 2 }
+    for i in 1..std.num.min(last, words.len()) { if is_place(words[i]) { return true } }
+    false
+}
+
+priv fn is_place(word: str) -> bool {
+    let parts = word.split(",")
+    parts.len() == 2 && number_in(parts[0]) is .Some(_) && number_in(parts[1]) is .Some(_)
+}
+
+/// What the lines after the input `at` expect of it, with the places of these lines. One that uses a value which is
+/// only kept after the input cannot be asked before it.
+pub fn PlayScript.expected_after(script: PlayScript, at: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let kept: Vec<str> = []
+    for i in at + 1..script.lines.len() {
+        let line = script.lines[i]
+        if line.is_input() { break }
+        if line.verb == "keep" { kept.push(kept_name(line.command)) }
+        if line.verb == "expect" && !kept.any({ name => has_name(line.command, name) }) { found.push(i) }
+    }
+    found
+}
+
+/// `before` in `keep before = $$Player.score`.
+priv fn kept_name(command: str) -> str {
+    let words: Vec<str> = []
+    for word in command.replace("=", " ").split(" ") { if word != "" { words.push(word.clone()) } }
+    if words.len() > 1 { words[1].clone() } else { "" }
+}
+
+priv fn has_name(text: str, name: str) -> bool {
+    let from: u64 = 0
+    while from < text.len() {
+        let at = text.find_from(name, from) catch { NotFound {} => return false }
+        let end = at + name.len()
+        let is_start = at == 0 || !is_name_byte(text.byte(at - 1))
+        if is_start && (end == text.len() || !is_name_byte(text.byte(end))) { return true }
+        from = end
+    }
+    false
+}
+
+priv fn is_name_byte(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
+
+/// What a session has shown so far.
+pub struct ScriptScore {
+    pub checks: u64 = 0
+    pub still: u64 = 0
+    pub inputs: u64 = 0
+    pub quiet: u64 = 0
+}
+
+pub fn ScriptScore.show(score: ScriptScore) -> str {
+    let still = if score.still == 0 { "" } else { ", ${score.still} of them `still`" }
+    let did = if score.inputs == 0 { "no input" } else if score.quiet == 0 { "${score.inputs} ${plural("input", score.inputs)}, all did something" } else { "${score.inputs} ${plural("input", score.inputs)}, ${score.quiet} of them quiet" }
+    "${score.checks} ${plural("check", score.checks)}$still, $did"
+}
+
+priv fn plural(word: str, count: u64) -> str { if count == 1 { word.clone() } else { "${word}s" } }
+
+/// Why an `expect` that is true proves nothing, or "". `before` is what it was right before the last input, if it was asked.
+pub fn ScriptLine.doubt(line: ScriptLine, before: Option<bool>, input: str) -> str {
+    if input == "" { return if line.is_still { "" } else { "no input came before it, so it only says how the game starts. If that is meant: `expect still ..`" } }
+    let was = before ?? return ""
+    let condition = line.command["expect ".len()..line.command.len()].trim()
+    if line.is_still && !was { return "`$condition` is true now, and was not before `$input`. If that is meant, leave out `still`" }
+    if !line.is_still && was { return "`$condition` was true before `$input` too, so it does not show that this did anything. If it is meant to stay true: `expect still ..`" }
+    ""
+}
+
+// After these a text is a part of the condition.
+priv const JOINING: Vec<str> = ["wait", "look", "in", "not", "and", "or", "is"]
+
+/// Takes the last words of `wait $$Day.is_over "the day is worked out"` off, which say what it waits for.
+pub fn split_reason(command: str) -> (str, str) {
+    if !command.ends_with("\"") { return (command.clone(), "") }
+    let inner = command[0..command.len() - 1]
+    let at: u64 = inner.len()
+    while at > 0 && inner.byte(at - 1) != '"' { at -= 1 }
+    if at < 2 || inner.byte(at - 2) != ' ' { return (command.clone(), "") }
+    let condition = inner[0..at - 1].trim()
+    let last = condition.byte(condition.len() - 1)
+    let words = condition.split(" ")
+    // Otherwise the text belongs to the condition: `look "Build it"`, `$$A.name == "x"`.
+    let ends_here = is_name_byte(last) || last == ')' || last == ']' || last == '}' || last == '"' || last == '\''
+    if !ends_here || JOINING.contains(words[words.len() - 1]) { return (command.clone(), "") }
+    (condition.clone(), inner[at..inner.len()].clone())
+}
+
+/// `Counter.total` for each function that Godot can call and that can only read: it borrows everything, and has no
+/// service to change something with.
+pub fn pure_functions(functions: Vec<FunctionDeclaration>) -> Vec<str> {
+    let found: Vec<str> = []
+    for function in functions {
+        let is_given = function.markers.any({ marker => marker.word == "method" || marker.word == "static" })
+        if is_given && function.needs.is_empty() && !function.parameters.any({ parameter => parameter.convention == "mut" }) { found.push("${owner_class(function)}.${plain_name(function.name)}") }
+    }
+    found
+}
+
+/// How an `expect` can ask what it refused to call, `Player.is_tired`. With nothing in Blood by that name it says what else is left.
+pub fn way_to_read(functions: Vec<FunctionDeclaration>, called: str) -> str {
+    for function in functions {
+        let class_name = owner_class(function)
+        if "$class_name.${plain_name(function.name)}" != called || function.parameters.is_empty() { continue }
+        if class_of_state(function.owner) is .Some(_) { return ", because it takes something as `mut`. Read a field after the input instead" }
+        let given: Vec<str> = ["state: ${state_type(class_name)}"]
+        for parameter in function.parameters.slice(1, function.parameters.len()) { given.push("${if parameter.convention == "" { "" } else { "${parameter.convention} " }}${parameter.name}: ${parameter.type_text}") }
+        let me = function.parameters[0].name.clone()
+        return ", because it gets the object. If it only reads, make it a rule of the state: replace its first line, in line ${function.line}, by\n    pub fn ${state_type(class_name)}.${function.name}(${std.text.join(given, ", ")})${if function.result == "()" { "" } else { " -> ${function.result}" }} {\nand write `state.score` in it for `$me.score()`. `/// @method` stays above it"
+    }
+    ". Read a field instead"
+}

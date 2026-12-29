@@ -30,7 +30,94 @@ pub struct Slate.State {
 pub fn Slate._gui_input(me: Slate, event: gdblood.InputEvent) needs { gdblood.Godot } {
     if event.is_pressed() { me.set_touches(me.touches() + 1) }
 }
+
+/// @pointed
+pub fn Slate.pointed(me: Slate, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } {
+    if at.x < 25.0 { return gdblood.Pointed { text: "left half", kind: "half", key: "0" } }
+    gdblood.Pointed { text: "right half", kind: "half", key: "1" }
+}
+
+/// @places
+pub fn Slate.places(me: Slate) -> Vec<gdblood.Place> needs { gdblood.Godot } {
+    [gdblood.Place { text: "right half", kind: "half", key: "1", at: gdblood.Vector3.new(40.0, 20.0, 0.0) }]
+}
+
+/// @load_save
+pub fn Slate.load_save(me: Slate, path: str) -> Result<str, str> needs { gdblood.Godot } {
+    let text = gdblood.FileAccess.get_file_as_string(path)
+    if !text.starts_with("touches ") { return .Err("this is no save") }
+    me.set_touches(text["touches ".len()..text.len()].trim().len().to_i64())
+    .Ok("made by an old version")
+}
+
+/// @method
+pub fn Slate.State.is_worn(state: Slate.State, after: i64) -> bool { state.touches > after }
+
+/// @method
+pub fn Slate.wipe(me: Slate) -> bool needs { gdblood.Godot } {
+    me.set_touches(0)
+    true
+}
 """
+# Its clock changes all the time, which must not look like the work of an input.
+SLATE_SCENE = """[gd_scene format=3]
+
+[sub_resource type="GDScript" id="1"]
+script/source = "extends Label
+func _process(_delta):
+	text = str(Engine.get_process_frames())
+"
+
+[sub_resource type="GDScript" id="2"]
+script/source = "extends Label
+func _process(_delta):
+	text = 'Time ' + str(Engine.get_process_frames() / 60)
+"
+
+[node name="Main" type="Node"]
+
+[node name="Clock" type="Label" parent="."]
+offset_left = 200.0
+offset_right = 300.0
+offset_bottom = 30.0
+script = SubResource("1")
+
+[node name="Seconds" type="Label" parent="."]
+offset_top = 200.0
+offset_right = 100.0
+offset_bottom = 230.0
+text = "Time 0"
+script = SubResource("2")
+
+[node name="Slate" type="Slate" parent="."]
+offset_right = 50.0
+offset_bottom = 40.0
+"""
+RUN_START = "start res://slate.tscn"
+RIGHT = """click "right half"\n"""
+# Lines of a session, and what is said of it. One that starts with "ok" passes.
+SESSIONS = [
+    (f"""{RUN_START} --save old.save  # three touches
+keep before = $Slate.touches
+{RIGHT}expect $Slate.touches == before + 1
+expect $Slate.is_worn(3)
+key F9 quiet
+expect still $Slate.touches == 4
+wait $Clock.text.to_int() > 20 "the clock has run"
+""", "ok 3 checks, 1 of them `still`, 2 inputs, 1 of them quiet"),
+    (f"{RUN_START}\nkey F9\nexpect $Slate.touches == 0\n", ":2 `key F9` did nothing"),
+    # Another clock moves only once a second, for the first time during this key.
+    (f"{RUN_START}\nkey F9 --frames 70\nexpect still $Slate.touches == 0\n", ":2 it moves by itself too"),
+    (f"{RUN_START}\nclick 400,300 anywhere\nstep 20\nexpect still $Slate.touches == 0\n", ":2 `click 400,300` did nothing"),
+    (f"{RUN_START}\n{RIGHT}expect $Slate.touches >= 0\n", ":3 was true before"),
+    (f"{RUN_START}\n{RIGHT}expect still $Slate.touches == 1\n", ":3 leave out `still`"),
+    (f"{RUN_START}\n{RIGHT}expect $Slate.touches == 2\n", ":3 $Slate.touches is 1"),
+    (f"{RUN_START}\n{RIGHT}expect $Slate.wipe()\n", ":3 pub fn Slate.State.wipe(state: Slate.State) -> bool {"),
+    (f"{RUN_START}\n{RIGHT}expect $Slade.touches == 1\n", ":3 there is no node Slade"),
+    (f"{RUN_START}\nexpect $Slate.touches == 0\n", ":2 no input came before it"),
+    (f"{RUN_START}\nwait $Slate.touches == 9 \"nine touches\" --frames 20\n{RIGHT}expect $Slate.touches == 1\n", ":2 not yet: nine touches"),
+    (f"{RUN_START} --save none.save\n{RIGHT}expect $Slate.touches == 1\n", ":1 this is no save"),
+]
 
 
 def play(*words: str, game: Path = GAME) -> tuple[int, list[dict], str]:
@@ -120,6 +207,32 @@ def check_plain() -> None:
         shutil.rmtree(project)
 
 
+def check_sessions() -> None:
+    """A session in a file passes only if it shows something, and says at which line it does not."""
+    place = GAME.parent / "sessions"
+    place.mkdir()
+    (GAME / "godot/slate.tscn").write_text(SLATE_SCENE)
+    (place / "old.save").write_text("touches xxx")
+    (place / "none.save").write_text("something else")
+    files = []
+    for i, (text, _) in enumerate(SESSIONS):
+        files.append(place / f"{i}.play")
+        files[-1].write_text(text)
+    status, answers, said = play("run", "--max-fps", os.environ.get("MAX_FPS", "10"), *map(str, files))
+    expect(status == 1 and len(answers) == len(files) and "11 of 12 sessions failed" in said, "`run` does not play every session", (answers, said))
+    for (text, wanted), answer in zip(SESSIONS, answers):
+        at, words = wanted.split(" ", 1)
+        is_right = answer["is_passed"] if at == "ok" else not answer["is_passed"] and f":{answer['line']}" == at
+        expect(is_right and words in answer["text"], f"`run` does not say `{wanted}` of\n{text}", answer)
+    notes = answers[0]["notes"]
+    expect("made by an old version" in notes[0] and "8: the clock has run" in notes[1], "`run` hides what the game says of a save, or a `wait`", notes)
+    (place / "old.play").write_text(f"{RUN_START}\n{RIGHT}")
+    status, _, said = play("run", str(place / "old.play"))
+    expect(status != 0 and "has no `expect`" in said, "`run` plays a session that checks nothing", said)
+    shutil.rmtree(place)
+    (GAME / "godot/slate.tscn").unlink()
+
+
 def try_launcher() -> None:
     """GODOT is a script that waits for its turn, and says so."""
     launcher, godot = GAME.parent / "launcher", os.environ.get("GODOT", "godot")
@@ -188,8 +301,8 @@ def main() -> int:
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
         slate_node = "$Counter.get_child(-1)"
         status, answers, said = play("get $Counter.add_child(ClassDB.instantiate('Slate'))", f"get {slate_node}.set('accessibility_name', 'Tablet')",
-                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", f"get {slate_node}.gdblood_fields", f"get {slate_node}.free()")
-        expect(status == 0 and answers[5]["value"]["touches"] == 1, "does not press a control in Blood that draws itself", (answers, said))
+                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", "press right half", f"get {slate_node}.gdblood_fields", f"get {slate_node}.free()")
+        expect(status == 0 and answers[6]["value"]["touches"] == 2, "does not press a control in Blood that draws itself", (answers, said))
         frame = play("status")[1][0]["frame"]
         # Whoever copies the game's folder gets a game of their own.
         copy = GAME.parent / "ball copied"
@@ -211,6 +324,9 @@ def main() -> int:
             (GAME / "seen.png").unlink()
 
         check_plain()
+        frame = play("status")[1][0]["frame"]
+        check_sessions()
+        expect(play("status")[1][0]["frame"] == frame, "`run` disturbs the game that somebody plays", "")
 
         WALKER.write_text(good.replace(STEP, STEP + "    let none: Vec<str> = []\n    gdblood.print_godot(none[0])\n"))
         expect("files changed" in play("status")[2], "does not notice a changed file", "")

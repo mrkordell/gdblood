@@ -1,0 +1,260 @@
+extends RefCounted
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
+# What only the game can name: a tile of the ground, a plant in a bed, a strip that a Control draws. The game marks the rule that its
+# own mouse uses, `_play_pointed`, and may mark another that lists what there is, `_play_places`.
+
+const COARSE := 12               # Pixels between two places that are asked.
+const FINE := 6
+const LONGEST_US := 500000       # A slow rule is not asked for longer than this.
+const SHOWN := 60                # Things of a kind that `look` lists.
+
+var play: SceneTree
+
+
+# Every node that can say what is at a place. Of what lies in a viewport of its own, `play` does not know where it is seen.
+func askers() -> Array[Node]:
+	var found: Array[Node] = []
+	for node in play.root.find_children("*", "", true, false):
+		if node.has_method("_play_pointed") and node.get_viewport() == play.root and not ((node is CanvasItem or node is Node3D) and not node.is_visible_in_tree()):
+			found.append(node)
+	return found
+
+
+# {"text", "kind", "key"}, or nothing. A struct in Blood comes as a list of its fields.
+func read(answer: Variant) -> Dictionary:
+	var thing := {}
+	if answer is Array and answer.size() >= 3:
+		thing = {"text": str(answer[0]), "kind": str(answer[1]), "key": str(answer[2]), "at": answer[3] if answer.size() > 3 else null}
+	elif answer is Dictionary and answer.get("text"):
+		thing = {"text": str(answer.text), "kind": str(answer.get("kind", "")), "key": str(answer.get("key", answer.text)), "at": answer.get("at")}
+	elif answer is String or answer is StringName:
+		thing = {"text": str(answer), "kind": "", "key": str(answer), "at": null}
+	return thing if thing and thing.text else {}
+
+
+# What this node says is at a place of the window.
+func ask(node: Node, at: Vector2) -> Dictionary:
+	if node is Control:
+		return read(node._play_pointed(node.get_global_transform_with_canvas().affine_inverse() * at))
+	if node.get_method_argument_count("_play_pointed") == 1:
+		return read(node._play_pointed(play.root.canvas_transform.affine_inverse() * at))
+	var camera: Camera3D = play.root.get_camera_3d()
+	return read(node._play_pointed(camera.project_ray_origin(at), camera.project_ray_normal(at))) if camera else {}
+
+
+# Where a listed place is in the window, or null.
+func seen_at(node: Node, at: Variant) -> Variant:
+	if at is Vector3 and (node is Control or node.get_method_argument_count("_play_pointed") == 1):
+		at = Vector2(at.x, at.y)
+	if at is Vector2:
+		return (node.get_global_transform_with_canvas() if node is Control else play.root.canvas_transform) * at
+	var camera: Camera3D = play.root.get_camera_3d()
+	return camera.unproject_position(at) if at is Vector3 and camera and not camera.is_position_behind(at) else null
+
+
+# What the game calls that which is under a place in the window. `hit` is the Control there, if any.
+func at(place: Vector2, hit: Control) -> Dictionary:
+	for node in askers():
+		if (node == hit) if node is Control else not hit:
+			var thing := ask(node, place)
+			if thing:
+				return thing
+	return {}
+
+
+# The parts of the window where a panel takes the mouse from the world. Godot itself only tells for where the mouse is, and
+# to move it there thousands of times would be a player who waves it about, so the place that is chosen is tried again.
+func panels(but: Node) -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	for node in play.root.find_children("*", "Control", true, false):
+		if node == but or node.mouse_filter == Control.MOUSE_FILTER_IGNORE or not node.is_visible_in_tree() or node.get_viewport() != play.root:
+			continue
+		if but is Control and not is_over(node, but):
+			continue
+		var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+		var above: Node = node.get_parent()
+		while above is Control:
+			if above.clip_contents:
+				area = area.intersection(above.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, above.size))
+			above = above.get_parent()
+		if area.has_area():
+			found.append(area)
+	return found
+
+
+# Whether a Control is drawn after another, as far as the order of the tree says.
+func is_over(node: Control, other: Control) -> bool:
+	return node.is_greater_than(other)
+
+
+# All that `node` names, as {key: {"text", "kind", "key", "spots"}}: the places in the window that gave this name.
+func grid(node: Node, step: int, until: int) -> Dictionary:
+	var found := {}
+	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
+	var area := window
+	if node is Control:
+		area = window.intersection(node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size))
+	var covers := panels(node)
+	var y := area.position.y + step / 2.0
+	while y < area.end.y:
+		var row := covers.filter(func(cover): return cover.position.y <= y and y < cover.end.y)
+		var x := area.position.x + step / 2.0
+		while x < area.end.x:
+			var spot := Vector2(x, y)
+			x += step
+			var is_covered := false
+			for cover in row:
+				if cover.has_point(spot):
+					is_covered = true
+					break
+			if is_covered:
+				continue
+			var thing := ask(node, spot)
+			var key: String = thing.get("key", "")
+			if not found.has(key):
+				found[key] = thing
+				thing.spots = PackedVector2Array()
+			found[key].spots.append(spot)
+		if Time.get_ticks_usec() > until:
+			break
+		y += step
+	return found
+
+
+# The things that a node lists itself, each asked for once. {"spots"} is empty for what is covered or not in the window.
+func listed(node: Node) -> Dictionary:
+	var found := {}
+	if not node.has_method("_play_places"):
+		return found
+	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
+	var covers := panels(node)
+	for place in node._play_places():
+		var thing := read(place)
+		if not thing:
+			continue
+		thing.spots = PackedVector2Array()
+		var spot: Variant = seen_at(node, thing.at)
+		if spot == null or not window.has_point(spot):
+			thing.why = "outside the window"
+		elif covers.any(func(cover): return cover.has_point(spot)):
+			thing.why = "behind a panel"
+		else:
+			var there := ask(node, spot)
+			if there.get("key", "") == thing.key:
+				thing.spots.append(spot)
+			else:
+				thing.why = "behind %s" % play.player.names.quoted(there.text) if there else "not where the game says it is"
+		found[thing.key] = thing
+	return found
+
+
+# All things in sight, for `look`.
+func in_sight() -> Array:
+	var found := []
+	var until := Time.get_ticks_usec() + LONGEST_US
+	for node in askers():
+		var things := listed(node) if node.has_method("_play_places") else grid(node, COARSE, until)
+		for thing in things.values():
+			if thing.get("text") and thing.spots:
+				found.append(thing)
+	return found
+
+
+# {"at"} for the thing with these words, or with `key=..` that key. {"error"} if there are several, or it cannot be reached.
+# Empty if no node of the game names things, or none names this one: then `kinds` says what there is.
+func place_of(wanted: String) -> Dictionary:
+	var nodes := askers()
+	var until := Time.get_ticks_usec() + LONGEST_US
+	var why := ""
+	for step in [0, COARSE, FINE]:
+		var found := []
+		for node in nodes:
+			var things := listed(node) if step == 0 else grid(node, step, until)
+			var here := called(wanted, things.values())
+			for thing in here.filter(func(one): return not one.spots):
+				why = thing.why
+			for thing in here.filter(func(one): return one.spots):
+				thing.node = node
+				found.append(thing)
+		if found.size() > 1:
+			return {"error": "%d things are called %s. Take one by its key: %s" % [found.size(), play.player.names.quoted(wanted), ", ".join(found.slice(0, 8).map(func(thing): return "key=%s at %d,%d" % [thing.key, thing.spots[0].x, thing.spots[0].y]))]}
+		if found:
+			return middle(found[0])
+	return {"error": "%s is %s" % [wanted, why]} if why else {}
+
+
+func called(wanted: String, things: Array) -> Array:
+	if wanted.begins_with("key="):
+		return things.filter(func(thing): return thing.get("key") == wanted.trim_prefix("key="))
+	for way in [func(thing): return thing.get("text") == wanted, func(thing): return thing.get("text", "").to_lower() == wanted.to_lower()]:
+		var found := things.filter(way)
+		if found:
+			return found
+	return []
+
+
+# Of the places that gave this name the one nearest to their middle, as the middle of a ring is not on it.
+func middle(thing: Dictionary) -> Dictionary:
+	var spots := Array(thing.spots)
+	var centre: Vector2 = spots.reduce(func(sum, spot): return sum + spot, Vector2.ZERO) / spots.size()
+	spots.sort_custom(func(a, b): return a.distance_squared_to(centre) < b.distance_squared_to(centre))
+	for spot in spots.slice(0, 40):
+		play.player.move(spot)
+		var hit: Control = play.player.control_at(spot, null)
+		if hit == (thing.node if thing.node is Control else null):
+			return {"at": spot, "node": thing.node}
+	return {"error": "%s is behind a panel" % thing.text}
+
+
+# A place where the game names nothing and no panel lies.
+func nothing() -> Dictionary:
+	var nodes := askers().filter(func(node): return not node is Control)
+	if not nodes:
+		return {"error": "nothing in this game says what is at a place, so `play` cannot know where nothing is. Take a place, x,y"}
+	var until := Time.get_ticks_usec() + LONGEST_US
+	var free := {}
+	for i in nodes.size():
+		var spots: PackedVector2Array = grid(nodes[i], COARSE, until).get("", {}).get("spots", [])
+		var both := {}
+		for spot in spots:
+			if i == 0 or free.has(spot):
+				both[spot] = true
+		free = both
+	if not free:
+		return {"error": "there is no place in the window where nothing is"}
+	return middle({"text": "nothing", "spots": free.keys(), "node": nodes[0]})
+
+
+# For `look`: the names by kind, or all of one kind.
+func lines(kind: Variant = null) -> PackedStringArray:
+	var by_kind := {}
+	for thing in in_sight():
+		by_kind.get_or_add(thing.kind, []).append(thing)
+	var said: PackedStringArray = []
+	for one in by_kind:
+		var things: Array = by_kind[one]
+		if kind == null:
+			said.append("%s: %d, such as %s" % [one if one else "in the game's world", things.size(), line_of(things[0])])
+		elif one == kind:
+			for thing in things.slice(0, SHOWN):
+				said.append(line_of(thing))
+			if things.size() > SHOWN:
+				said.append(".. %d in all" % things.size())
+	return said
+
+
+func line_of(thing: Dictionary) -> String:
+	return "%s key=%s at %d,%d" % [play.player.names.quoted(thing.text), thing.key, thing.spots[0].x, thing.spots[0].y]
+
+
+# What to say when nothing has a name.
+func kinds() -> String:
+	var found := {}
+	for thing in in_sight():
+		found[thing.kind if thing.kind else thing.text] = true
+	return ", ".join(found.keys().slice(0, 12))

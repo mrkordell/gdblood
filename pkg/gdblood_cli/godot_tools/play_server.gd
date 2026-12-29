@@ -25,6 +25,7 @@ var frame := 0
 var drawn := 0                   # The frame that was drawn last.
 var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
+var proofs: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -66,7 +67,11 @@ func _initialize() -> void:
 	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
 	player.changes.play = self
 	player.names = load(get_script().resource_path.get_base_dir().path_join("play_names.gd")).new()
+	player.things = load(get_script().resource_path.get_base_dir().path_join("play_things.gd")).new()
 	player.names.play = self
+	proofs = load(get_script().resource_path.get_base_dir().path_join("play_proofs.gd")).new()
+	proofs.play = self
+	player.things.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -189,7 +194,9 @@ func serve() -> bool:
 
 func start_command(ask: Dictionary) -> void:
 	is_busy = true
+	proofs.begin(ask)
 	await run(ask)
+	proofs.tell()
 	player.release_all()
 	is_busy = false
 
@@ -208,6 +215,14 @@ func run(ask: Dictionary) -> void:
 				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
 				return
 			await player.changes.pass_time(int(rest) if rest else 1)
+		"keep":
+			proofs.keep(rest)
+		"expect":
+			proofs.expect(rest)
+		"clocks":
+			await proofs.find_clocks()
+		"load":
+			await proofs.load_save(rest)
 		"wait":
 			await wait_for(rest, count if count else 600)
 		"tree":
@@ -229,15 +244,18 @@ func run(ask: Dictionary) -> void:
 					reply.text = describe(node)
 					reply.value = node_value(node)
 		"set":
+			proofs.ask_before()
+			proofs.note("it was set")
 			await assign(rest)
 		"press":
 			await player.press(rest, count)
 		"hover":
 			await player.hover(rest, count)
 		"look":
-			var part := find(rest) if rest else null
-			if part or not rest:
-				var lines: PackedStringArray = player.names.on_screen(part)
+			var of_kind: PackedStringArray = player.things.lines(rest) if rest else PackedStringArray()
+			var part := find(rest) if rest and not of_kind else null
+			if part or not rest or of_kind:
+				var lines: PackedStringArray = of_kind if of_kind else player.names.on_screen(part)
 				reply.text = "\n".join(lines)
 				reply.value = Array(lines)
 		"click":
@@ -261,7 +279,10 @@ func run(ask: Dictionary) -> void:
 func wait_for(condition: String, most: int) -> void:
 	var began := frame
 	var is_over := func() -> bool:
-		if evaluate(condition):
+		var found: Dictionary = proofs.truth(condition, false)
+		if found.has("error"):
+			reply.error = found.error
+		elif found.is:
 			reply.frames = frame - began
 		return reply.has("frames") or reply.has("error")
 	if is_over.call():
@@ -269,7 +290,7 @@ func wait_for(condition: String, most: int) -> void:
 	await player.changes.pass_time(most, is_over)
 	if reply.has("frames") or reply.has("error"):
 		return
-	reply.error = "after %d frames `%s` is still not true. Now: %s" % [most, condition, parts_of(condition)]
+	reply.error = "after %d frames `%s` is still not true%s" % [most, condition, proofs.now(condition)]
 
 
 # Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
@@ -618,6 +639,9 @@ func evaluate(text: String) -> Variant:
 		if reply.has("error"):
 			return null
 	code += text.substr(from)
+	for name in proofs.names_in(code):
+		names.append(name)
+		values.append(proofs.kept[name])
 	# `Expression` knows Godot's functions, and none of its singletons.
 	for name in Engine.get_singleton_list():
 		if code.contains(name + "."):

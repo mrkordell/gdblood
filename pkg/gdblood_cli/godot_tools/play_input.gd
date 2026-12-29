@@ -28,6 +28,8 @@ const STEPS := [0.5, 0.3, 0.7, 0.1, 0.9]
 var play: SceneTree              # play_server.gd
 var changes: RefCounted
 var names: RefCounted            # play_names.gd
+var things: RefCounted           # play_things.gd
+var is_hovering := false
 var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
@@ -58,10 +60,15 @@ func turn(button: int, is_down: bool, at: Vector2, outlet: Viewport = null) -> v
 
 func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 	modify(event, modifiers)
+	# A mouse that only passes by lights things up, and nobody meant that.
+	var counts := not event is InputEventMouseMotion or held != 0 or is_hovering
 	if outlet:
 		event.position = at
 		event.global_position = at
-		outlet.push_input(event, true)
+		if counts:
+			play.proofs.around(outlet.push_input.bind(event, true), outlet, control_at(at, outlet))
+		else:
+			outlet.push_input(event, true)
 		return
 	var to_window: Transform2D = play.root.get_final_transform()
 	event.position = to_window * at
@@ -69,6 +76,13 @@ func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 	if event is InputEventMouseMotion:
 		event.relative = to_window.basis_xform(event.relative)
 		event.screen_relative = event.relative
+	if counts:
+		play.proofs.around(give.bind(event), play.root, control_at(at, null))
+	else:
+		give(event)
+
+
+func give(event: InputEvent) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
@@ -80,8 +94,7 @@ func send_key(code: int, is_down: bool, unicode := 0) -> void:
 	modify(event, code | modifiers)
 	event.unicode = unicode
 	event.pressed = is_down
-	Input.parse_input_event(event)
-	Input.flush_buffered_events()
+	play.proofs.around(give.bind(event), play.root, null)
 
 
 func modify(event: InputEventWithModifiers, mask: int) -> void:
@@ -308,6 +321,12 @@ func place_of(text: String) -> Dictionary:
 			play.reply.error = "%s is outside the window of %dx%d" % [at, size.x, size.y]
 			return {}
 		return {"at": at, "outlet": null, "node": null}
+	if text == "nothing" and not is_called(text):
+		var free: Dictionary = things.nothing()
+		if free.has("error"):
+			play.reply.error = free.error
+			return {}
+		return {"at": free.at, "outlet": null, "node": null}
 	var buttons := buttons_called(text)
 	if buttons.size() > 1:
 		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [buttons.size(), text, ", ".join(buttons.map(name_of))]
@@ -323,12 +342,23 @@ func place_of(text: String) -> Dictionary:
 			return {}
 		if rows:
 			return await place_of_part(rows[0][0], rows[0][1])
+		var thing: Dictionary = {} if others else things.place_of(text)
+		if thing:
+			if thing.has("error"):
+				play.reply.error = thing.error
+				return {}
+			return {"at": thing.at, "outlet": null, "node": thing.node}
 		if not others:
 			var near: PackedStringArray = names.with_part(text)
-			if not near and Array(parts).any(func(one): return one.strip_edges().is_valid_float()):
+			var kinds: String = things.kinds()
+			if Array(parts).any(func(one): return one.strip_edges().is_valid_float()) and not near and not kinds:
 				play.reply.error = "`%s` is no place, and nothing is called that. Write a place as x,y, such as 320,200" % text
 				return {}
-			play.reply.error = unknown + (". On the screen, this has it as a part: %s" % ", ".join(near) if near else "")
+			play.reply.error = unknown
+			if near:
+				play.reply.error += ". On the screen, this has it as a part: %s" % ", ".join(near)
+			elif kinds:
+				play.reply.error += ". The game itself names, with the tool in hand: %s. `look KIND` lists them, and x,y is a place in the window" % kinds
 			return {}
 		node = others[0]
 	if node is Control:
@@ -507,6 +537,9 @@ func there_is(node: Node) -> String:
 func in_world(place: Dictionary) -> String:
 	if place.outlet or place.has("world"):
 		return place.get("world", "")
+	var thing: Dictionary = things.at(place.at, null)
+	if thing:
+		return ". The game calls it %s" % names.quoted(thing.text)
 	var first := drawn_at(place.at)
 	return there_is(first if first else body_at(place.at))
 
@@ -596,6 +629,7 @@ func with_changes(act: Callable) -> void:
 	await play.frames(1)
 	var before: Dictionary = changes.look()
 	changes.count(earlier, before)
+	play.proofs.ask_before()
 	await act.call()
 	# A new scene comes a frame later.
 	for _wait in 3:
@@ -718,6 +752,13 @@ func press(wanted: String, frames: int) -> void:
 		var others := (shown.filter(is_in_sight) + shown.filter(func(node): return not is_in_sight(node))).slice(0, MOST_NAMED).map(listed)
 		if shown.size() > MOST_NAMED:
 			others.append(".. %d in all" % shown.size())
+		var thing: Dictionary = things.place_of(wanted)
+		if thing.has("at"):
+			await with_changes(click_at.bind({"at": thing.at, "outlet": null, "node": thing.node}, read_hands([]), frames))
+			return
+		if thing:
+			play.reply.error = thing.error
+			return
 		var near: PackedStringArray = names.with_part(wanted)
 		play.reply.error = "no button, menu item, tab or row is called or says \"%s\". %sVisible buttons: %s. `click` takes any other node" % [
 			wanted, "This has it as a part: %s. " % ", ".join(near) if near else "", ", ".join(others) if others else "none"]
@@ -745,6 +786,14 @@ func press_listener(control: Control, frames: int) -> void:
 		play.reply.error = "a player cannot click %s: %s" % [name, way.why]
 		return
 	await with_changes(click_at.bind(way, read_hands([]), frames))
+
+
+# A button that nobody listens to does nothing, however well it fired.
+func note_fired(button: Variant) -> void:
+	if not is_instance_valid(button):
+		play.proofs.note("the button went away")
+	elif button.get_script() or ClassDB.class_get_api_type(button.get_class()) == ClassDB.API_EXTENSION or ["pressed", "toggled", "button_down", "button_up"].any(func(one): return button.get_signal_connection_list(one)):
+		play.proofs.note("the button fired")
 
 
 func can_press(button: BaseButton) -> bool:
@@ -783,6 +832,7 @@ func press_button(button: BaseButton, frames := 0) -> void:
 	await play.frames(1)
 	stop_listening(ear)
 	if "pressed" in ear.heard:
+		note_fired(button)
 		play.reply.text = "pressed %s%s%s%s" % [name, scrolled, ", with the right mouse button" if index == MOUSE_BUTTON_RIGHT else "",
 			", in a viewport of its own" if is_instance_valid(way.outlet) else ""]
 		if is_instance_valid(button) and (button is OptionButton or button is MenuButton) and button.get_popup().visible:
@@ -817,7 +867,7 @@ func choose(menu: PopupMenu, index: int) -> void:
 	var event := InputEventKey.new()
 	event.keycode = KEY_ENTER
 	event.pressed = true
-	holder.push_input(event)
+	play.proofs.around(holder.push_input.bind(event), holder, null)
 	await play.frames(1)
 	stop_listening(ear)
 	if "index_pressed" in ear.heard or "id_pressed" in ear.heard:
@@ -929,6 +979,8 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 	var popups := open_popups()
 	var below := in_world(place) if not hit or place.has("world") else ""
 	var ear := listen(hit)
+	if not hit and not place.outlet:
+		play.proofs.note_body(place.at)
 	turn(index, true, place.at, place.outlet)
 	await play.frames(maxi(frames, 1))
 	turn(index, false, place.at, place.outlet)
@@ -959,8 +1011,10 @@ func hover(what: String, frames: int) -> void:
 
 
 func hover_at(place: Dictionary, frames: int) -> void:
+	is_hovering = true
 	move(place.at, place.outlet)
 	await play.frames(maxi(frames, 2))
+	is_hovering = false
 	var hit := control_at(place.at, place.outlet)
 	if not hit:
 		play.reply.text = "the mouse is at %s, on no Control%s" % [place.at, in_world(place)]
@@ -993,8 +1047,12 @@ func drag(what: String, frames: int) -> void:
 		play.reply.error = "write it as: drag Crate 500,300. Names with a space need quotes: drag \"Row 3\" \"Row 5\". After that may come right or middle for the mouse button, and shift, ctrl, alt or meta"
 		return
 	# Both have to be there before the mouse goes down.
-	var to: Dictionary = await place_of(parts[1])
-	var from: Dictionary = await place_of(parts[0]) if to else {}
+	var is_offset := RegEx.create_from_string("^[+-]\\d+,[+-]\\d+$").search(parts[1]) != null
+	var to: Dictionary = {} if is_offset else await place_of(parts[1])
+	var from: Dictionary = await place_of(parts[0]) if to or is_offset else {}
+	if from and is_offset:
+		var way: PackedStringArray = parts[1].split(",")
+		to = {"at": from.at + Vector2(float(way[0]), float(way[1])), "outlet": from.outlet, "node": null}
 	if not from:
 		return
 	if from.outlet != to.outlet:
@@ -1148,8 +1206,7 @@ func hold_action(action: String, frames: int) -> void:
 		event.action = action
 		event.pressed = is_down
 		event.strength = 1.0 if is_down else 0.0
-		Input.parse_input_event(event)
-		Input.flush_buffered_events()
+		play.proofs.around(give.bind(event), play.root, null)
 		await play.frames(frames if is_down else 1)
 
 

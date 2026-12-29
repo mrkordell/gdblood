@@ -153,8 +153,8 @@ def check_buttons() -> None:
     refuses("the button Locked is disabled", "press", "Locked")
     refuses("a player cannot click Under: it is covered by Cover (ColorRect)", "press", "Under")
     refuses("outside the window", "press", "Far")
-    refuses("`60` is no place, and nothing is called that", "click", "60")
-    refuses("`abc,3` is no place, and nothing is called that", "click", "abc,3")
+    refuses("there is no node 60", "click", "60")
+    refuses("there is no node abc,3", "click", "abc,3")
     expect("a button in a dialog", ask("press", "OK").get("text"), "pressed Dialog/Ok")
     expect("a button in a viewport on the screen", (ask("press", "Deep").get("text"), value("$Stage.deep")), ("pressed Shown/View/Deep", 1))
     expect("a button in a viewport for a texture", (ask("press", "Apart").get("text"), value("$Stage.deep")), ("pressed Canvas/Apart, in a viewport of its own", 11))
@@ -318,6 +318,28 @@ def check_what_it_did_not_do() -> None:
     expect("a clock that a press sets to other words", any(line.startswith('Sign says "6 stones"') for line in answer["changed"]), True)
 
 
+def check_things() -> None:
+    """What has no node of its own, by the names that the game gives it."""
+    says("a part of a Control", "click", "evening", text="clicked (")
+    expect("it was that part", value("$Stage.done[-1]"), "Evening")
+    says("the same with press", "press", "Morning", text="clicked (")
+    expect("it was the other part", value("$Stage.done[-1]"), "Morning")
+    refuses('Night is behind "Evening"', "click", "Night")
+    ask("set", "Stage.mouse_filter = 2")
+    ask("set", "Nothing.visible = false")
+    for wanted, meant in (("tile -5,3", "tile -5,3"), ("key=-4,4", "tile -4,4"), ("nothing", "")):
+        says("a tile", "click", wanted, text="clicked (")
+        expect("it was that tile", value("$Stage.done[-1]"), meant)
+    ask("set", "Nothing.visible = true")
+    refuses("The game itself names, with the tool in hand: ", "click", "tile 9,9")
+    says("from tile to tile", "drag", '"tile -6,3" "tile -4,3"', text="dragged from (")
+    says("so far from a tile", "drag", '"tile -6,3" +40,-10 right', text="right-dragged from (")
+    seen = ask("look")["value"]
+    expect("the kinds", [line.split(",")[0] for line in seen if line.startswith(("tile: ", "time: "))], ["tile: 6", "time: 2"])
+    expect("all of a kind", len(ask("look", "tile")["value"]), 6)
+    ask("set", "Stage.mouse_filter = 0")
+
+
 def check_seeing() -> None:
     says("a tooltip", "hover", "Build", text="the mouse is at (1045.0, 610.0), on Build (Button), whose tooltip says \"Puts six stones there\"")
     says("a tooltip that is drawn", "hover", "Build", text="the mouse is")
@@ -462,7 +484,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_seeing, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_seeing, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
