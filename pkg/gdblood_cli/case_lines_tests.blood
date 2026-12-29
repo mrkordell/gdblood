@@ -135,11 +135,22 @@ test "each line has its own lists of the .bin they share" {
     let short = CaseLines { path: "towns.jsonl", lines: [line.replace(":16,", ":0,")], names: ["1"], bytes: file.bytes.clone(), rows: RowNames.new() }
     assert (try short.check_bytes()).is_err()
     short.lines[0] = line.replace("\"length\":4", "\"length\":4611686018427387904")
-    assert (try short.wanted(0, false)).is_err() && (try short.check_bytes()).is_err()
+    assert (try short.wanted(0, false)).is_err() && (try short.check_bytes()).is_ok()
+    // The reason is with the line, and not that nobody mentions the bytes.
+    short.lines[0] = line.replace(":16,", ":\"x\",")
+    assert (try short.check_bytes()).is_ok()
     let wanted = file.wanted(0, false)?
     assert wanted.show_json(wanted.root) == "{\"houses\":[[4,5],[6,7]]}"
     // Another place has other numbers, and the last one ends after the file.
     assert (try file.wanted(1, false)).is_err() && (try file.wanted(2, false)).is_err()
+}
+
+test "only zeros up to a multiple of 8 may be in a .bin beside its lists" {
+    for (length, last, is_right) in [(12u64, 5u8, true), (13u64, 0u8, false), (16u64, 0u8, true), (16u64, 5u8, false), (24u64, 0u8, false)] {
+        let bytes = Vec.filled<u8>(length, 0)
+        bytes[length - 1] = last
+        assert find_unknown_bytes([(0, 12)], bytes) is .None == is_right
+    }
 }
 
 test "a first line with a mistake is refused" {
