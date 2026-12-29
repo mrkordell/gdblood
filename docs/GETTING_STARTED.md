@@ -165,10 +165,17 @@ They take any number, also a float; only `fit_u64` wants one with a sign and no 
 to nothing where a key is then looked up: 0.60 ns instead of 0.55. A loop that only makes keys goes from 0.07 to 0.40 ns for each.
 
 `gdblood check` warns of a key made of several numbers, where two different things can get the same one: `x.to_u32() << 5`, and
-`(x.to_u64() << 32) | z.to_u64()` with an `i32`, whose sign sets all upper bits. `z.to_u32().to_u64()` is right there. `@overflow(wrap)` above
-the function says that this is wanted, as in a hash; `+` and `*` in it do not stop either then. It only warns if it
-knows the type, from a parameter, a field or a `let`, and if no `assert` or `if` before asks about the number. So it misses keys of what a function returned, keys made with `*`, `let a = x.to_u32()` with
-`a << 5` later, and a bare `.to_u64()` of a number below 0, which only `must_fit_u64` finds. There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
+`(x.to_u64() << 32) | z.to_u64()` with an `i32`, whose sign sets all upper bits. `z.to_u32().to_u64()` is right there. `@overflow(wrap)`
+above the function says that this is wanted, as in a hash; `+` and `*` in it do not stop either then.
+
+It only warns if it knows the type, from a parameter, a field, a `let` or `for c in cells`, and if no `assert` or `if` before asks about
+the number. So it misses:
+
+- keys of what a function returned, of an item such as `cells[i].x`, and those made with `*` or `+`
+- `let a = x.to_u32()` with `a << 5` later
+- a bare `.to_u64()` of a number below 0, which only `must_fit_u64` finds
+
+There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
 
 ### Angles in rules
 

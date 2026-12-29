@@ -90,11 +90,11 @@ priv fn SourceFile.explain_sign(file: SourceFile, dot: u64, first: u64, type_tex
     let (before, after) = (first - 1, dot + 4)
     while before > 1 && file.token_is(before, "(") { before -= 1 }
     while file.token_is(after, ")") { after += 1 }
-    let is_last = file.is_or(before) && !file.token_is(dot + 4, "&")
-    if !is_last && !file.is_or(after) { return .None }
+    let is_last = file.joins(before) && !file.token_is(dot + 4, "&")
+    if !is_last && !file.joins(after) { return .None }
     let is_key = false
     for at in before.saturating_sub(KEY_LENGTH)..std.num.min(after + KEY_LENGTH, file.tokens.len()) {
-        if file.tokens[at].line == file.tokens[dot].line && file.token_is(at, "<") && file.token_is(at + 1, "<") { is_key = true }
+        if file.token_is(at, "<") && file.token_is(at + 1, "<") && file.is_one_value(at, dot) { is_key = true }
     }
     if !is_key { return .None }
     let bits: str = type_text[1..type_text.len()].clone()
@@ -102,8 +102,23 @@ priv fn SourceFile.explain_sign(file: SourceFile, dot: u64, first: u64, type_tex
     .Some("`$call()` of a number below 0 sets all the upper bits, and then two different things have the same key. $cure. If this is wanted, as in a hash, write `@overflow(wrap)` above the function.")
 }
 
-/// Whether there is a `|`, and not `||`.
-priv fn SourceFile.is_or(file: SourceFile, at: u64) -> bool { file.token_is(at, "|") && !file.token_is(at + 1, "|") && !(at > 0 && file.token_is(at - 1, "|")) }
+/// Whether there is what makes one key of two parts: `|` but not `||`, or `^`. A `+` stops by itself if it gives too much.
+priv fn SourceFile.joins(file: SourceFile, at: u64) -> bool {
+    if file.token_is(at, "^") { return !file.token_is(at + 1, "=") }
+    file.token_is(at, "|") && !file.token_is(at + 1, "|") && !(at > 0 && file.token_is(at - 1, "|"))
+}
+
+/// Whether only names, numbers, brackets and the signs of a key are between the two, which may be on several lines.
+priv fn SourceFile.is_one_value(file: SourceFile, from: u64, to: u64) -> bool {
+    for at in std.num.min(from, to)..std.num.max(from, to) {
+        let is_part = file.kind_at(at) is .Some(.Name) || file.kind_at(at) is .Some(.Number) || ["(", ")", ".", "<", "|", "+", "^", "*", "-"].any({ sign => file.token_is(at, sign) })
+        if !is_part { return false }
+        // A new line goes on only after a sign, or with one.
+        let is_new = at > std.num.min(from, to) && file.tokens[at].line != file.tokens[at - 1].line
+        if is_new && !file.joins(at) && !file.joins(at - 1) && !file.token_is(at, ")") && !file.token_is(at - 1, "(") { return false }
+    }
+    true
+}
 
 /// The type of `at.cell.col` in the tokens from `first` to `end`, if the author wrote down that of `at`. Else nothing.
 priv fn Source.type_of_path(source: Source, index: u64, first: u64, end: u64, depth: u64) -> str {
@@ -119,6 +134,15 @@ priv fn Source.type_of_path(source: Source, index: u64, first: u64, end: u64, de
     let at = first
     while at > 1 && file.tokens[at - 1].line >= function.line {
         at -= 1
+        if file.token_is(at, name) && file.token_is(at - 1, "for") {
+            // `for c in cells {`, where `cells` is a `Vec<Cell>`
+            let after = at + 2
+            while file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, ".") { after += 2 }
+            let is_list = file.token_is(at + 1, "in") && file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, "{") && depth < 4
+            let list = if is_list { source.type_of_path(index, at + 2, after + 1, depth + 1) } else { "" }
+            type_text = if list.starts_with("Vec<") && list.ends_with(">") { list[4..list.len() - 1].clone() } else { "" }
+            break
+        }
         if !file.token_is(at, name) || !file.token_is(at - 1, "let") { continue }
         type_text = if file.token_is(at + 1, ":") && file.token_is(at + 3, "=") { file.token_text(at + 2) } else { "" }
         // `let row = at.row` and no more on the line.

@@ -14,7 +14,20 @@ test "a stop of must_fit_ names the function that called it" {
 
     // Another stop with a sentence of its own, and a mistake that has nothing to do with it.
     assert find_unfit_stop(text.replace("must_fit_u32", "other").replace("stop_unfit", "other")) is .None
-    assert find_unfit_stop(text.replace(".gdblood/engine/gdblood_state/trap_reason", "my_farm/keys")) is .None
+    let other = text.replace(".gdblood/engine/gdblood_state/trap_reason", "my_farm/keys")
+    assert find_unfit_stop(other) is .None
+    // Nor does it get the sentence of the next test.
+    assert find_unfit_stop("$other\n  fail cases=1: $sentence\n$text") is .None
+}
+
+test "a stop in a method is not one in a free function of the same name" {
+    for places in ["function key farm/keys.blood:5\nfunction Cell.key farm/keys.blood:9", "function Cell.key farm/keys.blood:9\nfunction key farm/keys.blood:5"] {
+        let plan = GeneratedPlan { places: [places.clone()] }
+        for (function, line) in [("farm.Cell.key", 9u64), ("farm.key", 5u64)] {
+            let .Some(place) = plan.place_of_function(UnfitStop { kind: "u32", function: function.clone() }) else { assert false; return }
+            assert place.0 == "farm/keys.blood" && place.1 == line
+        }
+    }
 }
 
 test "the line of a stop is that of the call, if there is only one" {
