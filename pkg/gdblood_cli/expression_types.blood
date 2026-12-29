@@ -139,6 +139,12 @@ priv fn GameKnowledge.variable_type(mut k: GameKnowledge, file: SourceFile, from
             if file.token_is(at + 1, "=") && at > 0 && file.token_is(at - 1, "let") {
                 return k.type_between(file, at + 2, chain_end(file, at + 2), step + 1)?
             }
+            // `me.edit() { mut s => ..`
+            let opened = if at > 0 && file.token_is(at - 1, "mut") { at - 1 } else { at }
+            if file.token_is(at + 1, "=>") && opened > 5 && file.token_is(opened - 1, "{") && file.token_is(opened - 2, ")") && file.token_is(opened - 3, "(") && gives_state(file.token_text(opened - 4)) && file.token_is(opened - 5, ".") {
+                let object = k.source.class_of(k.type_between(file, chain_start(file, opened - 5), opened - 5, step + 1)?)
+                return if object == "" { "" } else { state_type(object) }
+            }
             let is_taken_out = at > 3 && file.token_is(at - 1, "(") && file.token_is(at - 2, "Some") && file.token_is(at - 3, ".")
             if is_taken_out && file.token_is(at - 4, "is") {
                 return inside_option(k.type_between(file, chain_start(file, at - 4), at - 4, step + 1)?)
@@ -152,6 +158,9 @@ priv fn GameKnowledge.variable_type(mut k: GameKnowledge, file: SourceFile, from
     }
     ""
 }
+
+/// Whether an object's method of this name hands its state to a block.
+priv fn gives_state(method: str) -> bool { method == "edit" || method == "edit_in_place" || method == "read" }
 
 pub fn SourceFile.starts_declaration(file: SourceFile, at: u64) -> bool {
     at == 0 || file.starts_line(at) || file.token_is(at - 1, "pub") || file.token_is(at - 1, "priv")
