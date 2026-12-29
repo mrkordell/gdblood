@@ -665,3 +665,22 @@ test "a struct by name is refused exactly when there is something to say about i
     let whole: Vec<DictionaryEntry> = [DictionaryEntry { key: .String("load"), value: .PackedInt32Array([]) }, DictionaryEntry { key: .String("pace"), value: .Int(1) }, DictionaryEntry { key: .String("rate"), value: .Int(2) }]
     assert GodotType.from_variant<Mixed>(.Dictionary(move whole)) is .Some(found) && found.rate == .Some(2.0)
 }
+
+/// A record of a game, which has more than this.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+priv struct CellRecord { k: str, dir: Option<i64>, step: i64 = 0 }
+
+test "records come from a Dictionary by cell, and an error names the cell" {
+    let at = Vector3i { x: 4, y: -1, z: 2 }
+    let gate = Variant.Dictionary([entry("k", "gate"), entry("dir", 1i64), entry("owner", "nobody")])
+    let cells = Variant.Dictionary([entry(at, move gate)])
+    assert GodotType.from_variant<Map<Vector3i, CellRecord>>(cells.clone()) is .Some(found) && found.lookup(at) is .Some(cell) && cell.k == "gate" && cell.dir == .Some(1) && cell.step == 0
+    assert misfit_of<Vec<CellRecord>>(.Array([move cells])).starts_with("[0].k:")
+    let wrong = Variant.Dictionary([entry(at, Variant.Dictionary([entry("kind", "gate")]))])
+    assert GodotType.from_variant<Map<Vector3i, CellRecord>>(wrong.clone()) is .None
+    assert misfit_of<Map<Vector3i, CellRecord>>(wrong).starts_with("[(4, -1, 2)].k:")
+    let odd = Variant.Dictionary([entry("4", Variant.Dictionary([entry("k", "gate")]))])
+    assert misfit_of<Map<Vector3i, CellRecord>>(odd).starts_with("[\"4\"]: the key")
+    // It does not have to have more, but it has to be a Dictionary.
+    assert GodotType.from_variant<CellRecord>(.Array([])) is .None
+}
