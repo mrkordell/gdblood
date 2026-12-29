@@ -42,8 +42,7 @@ a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` 
 | | |
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
-| `AGENTS.md` | What an AI agent has to know before it writes Blood here: whole examples, and the mistakes it would make |
-| `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes, and because it cannot call Godot by accident. `gdblood_state` in its `deps` only saves its types when the editor reloads your code |
+| `AGENTS.md` | One page with all that an AI agent needs to begin: the commands, a whole class, and how Blood writes what other languages write differently |
 | `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
 | `workspace.blood` | Lists your packages, and gdblood's three in `.gdblood/engine`, which every build writes. Do not edit or commit those |
@@ -59,7 +58,7 @@ next build has it.
 ## What goes where
 
 **Keep the game in plain structs and functions.** Players, matches, rows and prices are plain structs, and what happens to them is
-functions without `needs`, best in `my_game_rules/`. Make a Godot class, a struct with `@derive(gdblood.Class)`, only when
+functions without `needs`. Make a Godot class, a struct with `@derive(gdblood.Class)`, only when
 
 1. Godot must call it: `_process`, `_draw`, input,
 2. a scene, the Inspector or GDScript must name it, or
@@ -82,7 +81,7 @@ first, then `changed`, and the rest last:**
 @derive(gdblood.Class)
 pub struct Shop.State {
     pub node: gdblood.Control
-    pub stock: my_game_rules.Stock = my_game_rules.Stock {}
+    pub stock: Stock = Stock {}
     @gdblood.Class(node: "Panel/Coins") pub coins: gdblood.Label
 }
 
@@ -99,6 +98,21 @@ connects signals. Make nodes in code when their number depends on the state, suc
 
 A test makes a state without Godot: `let s = Shop.State.blank()` has every field as in a new object, and `node` is `none()`. Then
 `s.bought(3)` runs the rule. Write a `blank` of your own to begin with something else.
+
+When there are many rules, give them a package of their own. Their tests then run without checking Godot's classes, and they
+cannot call Godot by accident. Make a folder `my_game_rules/` with your files, which begin with `namespace my_game_rules`, and
+this `package.blood`:
+
+```blood
+Package {
+    name: "my_game_rules"
+    deps: [Dep { name: "gdblood_state" }]
+}
+```
+
+`gdblood_state` only saves its types when the editor reloads your code. Then add `"my_game_rules"` to the `members` in
+`workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
+`my_game_rules.Stock`.
 
 `my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`
 runs. When several classes need the same rule, [make it a trait](#sharing-behaviour-between-classes).
@@ -122,9 +136,9 @@ Make a new project beside your game and move its Blood parts over. Here your gam
 
 ```sh
 gdblood/gdblood new clicker
-mv clicker/clicker clicker/clicker_rules clicker/gdblood clicker/workspace.blood clicker/blood-lint.json clicker/godot/clicker.gdextension old-game/
+mv clicker/clicker clicker/gdblood clicker/workspace.blood clicker/blood-lint.json clicker/godot/clicker.gdextension old-game/
 cd old-game
-touch clicker/.gdignore clicker_rules/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
+touch clicker/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
 printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
 gdblood/gdblood build
 ```
@@ -193,7 +207,7 @@ A rule has no `me`, so `changed` sends it. GDScript can call `reset`:
 pub fn Main.State.reset(mut s: Main.State) { s.clicks = 0 }
 
 pub fn Main.changed(me: Main, s: Main.State, was: Option<view Main.State>) needs { gdblood.Godot } {
-    s.button.set_text(my_game_rules.click_text(s.clicks))
+    s.button.set_text(click_text(s.clicks))
     if was is .Some(old) && old.clicks != s.clicks { me.emit(Main.Counted { count: s.clicks }) }
 }
 ```

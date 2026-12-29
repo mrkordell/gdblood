@@ -148,6 +148,70 @@ NOT_OURS = {
 }
 
 
+# What somebody who knows another language writes, where Blood names no cure: the mistake, what `check` says to it, and the
+# same with the cure in it, which has to compile. In groups, because Blood says nothing of types while there is a text that
+# it cannot read, and so on.
+FORMS = {"forms that Blood cannot read": {
+    "mut alone": ("fn grow(mut a: Vec<i64>) { a.push(1) }\npub fn f() { let a: Vec<i64> = []; grow(mut) }", "`grow(mut items)`",
+        "fn grow(mut a: Vec<i64>) { a.push(1) }\npub fn f() { let a: Vec<i64> = []; grow(mut a) }"),
+    "mut alone in a method": ("pub struct Row { pub a: i64 }\npub fn Row.up(mut r: Row) { r.a += 1 }\npub fn f(mut r: Row) { r.up(mut) }", "`items.grow()`",
+        "pub struct Row { pub a: i64 }\npub fn Row.up(mut r: Row) { r.a += 1 }\npub fn f(mut r: Row) { r.up() }"),
+    "overflow in a function": ("pub fn f(a: u64) -> u64 {\n    @overflow(wrap) {\n        a * 3\n    }\n}", "above a `fn`", "@overflow(wrap)\npub fn f(a: u64) -> u64 { a * 3 }"),
+    "note about a file": ("/// The rules.\n\n/// A step.\npub const STEP: f64 = 0.1", "begins with `//`", "// The rules.\n\n/// A step.\npub const STEP: f64 = 0.1"),
+    "note at the end": ("pub const STEP: f64 = 0.1\n/// The end.", "begins with `//`", "pub const STEP: f64 = 0.1\n// The end."),
+    "constant without a type": ("pub const MOST = 3", "`const LIMIT: i64 = 3`", "pub const MOST: i64 = 3"),
+    "Self as a value": ("pub struct Row { pub a: i64 }\npub fn Row.make(a: i64) -> Row { Self { a } }", "write `Row`", "pub struct Row { pub a: i64 }\npub fn Row.make(a: i64) -> Row { Row { a } }"),
+    "Self as a type": ("pub struct Row { pub a: i64 }\npub fn Row.twice(r: Self) -> i64 { r.a * 2 }", "write `Row`", "pub struct Row { pub a: i64 }\npub fn Row.twice(r: Row) -> i64 { r.a * 2 }"),
+}, "forms with other names": {
+    "Some": ("pub fn f() -> Option<i64> { Some(3) }", "`.Some(value)`", "pub fn f() -> Option<i64> { .Some(3) }"),
+    "None": ("pub fn f() -> Option<i64> { None }", "`.None`", "pub fn f() -> Option<i64> { .None }"),
+    "null": ("pub fn f(a: Option<i64>) -> bool { a == null }", "`if x is .Some(value) { .. }`", "pub fn f(a: Option<i64>) -> bool { a is .Some(_) }"),
+    "void": ("pub fn f() -> void { }", "has no `->`", "pub fn f() { }"),
+    "number of a text": ("pub fn f(a: str) -> i64 { int(a) }", "std.num.parse_i64(text)", "pub fn f(a: str) -> i64 { let n: Option<i64> = try std.num.parse_i64(a); n ?? 0 }"),
+}, "forms that keep what is borrowed": {
+    "part that is borrowed": ("pub fn f(a: str) -> Option<str> { .Some(a[0..1]) }", "`text[a..b].clone()`", "pub fn f(a: str) -> Option<str> { .Some(a[0..1].clone()) }"),
+    "part of a list that is borrowed": ("pub fn f(a: Vec<str>) -> str { a[0] }", "`x.clone()`", "pub fn f(a: Vec<str>) -> str { a[0].clone() }"),
+}, "forms with other types": {
+    "Equal without its enum": ("pub fn f(a: i64) -> bool { let o = if a > 1 { a.cmp(3) } else { .Equal }; o is .Less }", "`Ordering.Equal`",
+        "pub fn f(a: i64) -> bool { let o = if a > 1 { a.cmp(3) } else { Ordering.Equal }; o is .Less }"),
+    "own variant without its enum": ("pub enum Side { Left, Right }\npub fn f() -> bool { let side = .Left; side is .Right }", "`Side.Left`", "pub enum Side { Left, Right }\npub fn f() -> bool { let side = Side.Left; side is .Right }"),
+    "view_of a list in brackets": ("pub fn f() -> u64 { [1u8, 2].view_of().len() }", "`let bytes: Vec<u8> = [1, 2]`", "pub fn f() -> u64 { let bytes: Vec<u8> = [1, 2]; bytes.view_of().len() }"),
+    "contains of a list in brackets": ('pub fn f(a: str) -> bool { ["a", "b"].contains(a) }', "`let xs: Vec<str> =", 'pub fn f(a: str) -> bool { let xs: Vec<str> = ["a", "b"]; xs.contains(a) }'),
+    "list without a type": ("pub fn f() -> u64 { let xs = []; xs.push(1); xs.len() }", "`let xs: Vec<i64> = []`", "pub fn f() -> u64 { let xs: Vec<i64> = []; xs.push(1); xs.len() }"),
+    "to_owned": ("pub fn f(a: str) -> str { a.to_owned() }", "`text.clone()`", "pub fn f(a: str) -> str { a.clone() }"),
+    "to_string of a number": ("pub fn f(a: i64) -> str { a.to_string() }", '`"$n"`', 'pub fn f(a: i64) -> str { "$a" }'),
+    "substr": ("pub fn f(a: str) -> str { a.substr(0, 1) }", "`text[from..to].clone()`", "pub fn f(a: str) -> str { a[0..1].clone() }"),
+    "to_upper": ("pub fn f(a: str) -> str { a.to_upper() }", "`text.upper()`", "pub fn f(a: str) -> str { a.upper() }"),
+    "parse": ("pub fn f(a: str) -> i64 { a.to_i64() }", "std.num.parse_i64(text)", "pub fn f(a: str) -> i64 { let n: Option<i64> = try std.num.parse_i64(a); n ?? 0 }"),
+    "strip_edges": ("pub fn f(a: str) -> str { a.strip_edges() }", "`text.trim()`", "pub fn f(a: str) -> str { a.trim() }"),
+    "push_str": ("pub fn f(mut a: str) { a.push_str(\"b\") }", "`text.push(other)`", "pub fn f(mut a: str) { a.push(\"b\") }"),
+    "smaller of two": ("pub fn f(a: i64) -> i64 { a.min(3) }", "`std.num.min(a, b)`", "pub fn f(a: i64) -> i64 { std.num.clamp(std.num.min(a, 3), 0, std.num.max(a, 1)) }"),
+    "iter": ("pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a.iter() { n += x }; n }", "`for x in xs { .. }`", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a { n += x }; n }"),
+    "enumerate": ("pub fn f(a: Vec<i64>) { for (i, x) in a.enumerate() { } }", "`for i in 0..xs.len() {", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for i in 0..a.len() { n += a[i] }; n }"),
+    "join": ('pub fn f(a: Vec<str>) -> str { a.join(", ") }', '`std.text.join(xs, ", ")`', 'pub fn f(a: Vec<str>) -> str { std.text.join(a, ", ") }'),
+    "first": ("pub fn f(a: Vec<i64>) -> i64 { a.first() ?? 0 }", "`xs.get_cloned(0)`", "pub fn f(a: Vec<i64>) -> i64 { a.get_cloned(0) ?? a[0] }"),
+    "last": ("pub fn f(a: Vec<i64>) -> i64 { a.last() ?? 0 }", "`xs[xs.len() - 1]`", "pub fn f(a: Vec<i64>) -> i64 { if a.is_empty() { 0 } else { a[a.len() - 1] } }"),
+    "append": ("pub fn f(mut a: Vec<i64>) { a.append(1) }", "`xs.push(x)`", "pub fn f(mut a: Vec<i64>) { a.push(1) }"),
+    "position": ("pub fn f(a: Vec<i64>) -> u64 { a.position() { x => x > 1 } ?? 0 }", "`xs.find_index() { x => x > 1 }`", "pub fn f(a: Vec<i64>) -> u64 { a.find_index() { x => x > 1 } ?? a.index_of(3) ?? 0 }"),
+    "remove_at": ("pub fn f(mut a: Vec<i64>) { a.remove_at(1) }", "`let _ = try xs.remove(i)`", "pub fn f(mut a: Vec<i64>) { let _ = try a.remove(1); a.retain() { x => x != 3 } }"),
+    "sum": ("pub fn f(a: Vec<i64>) -> i64 { a.sum() }", "`xs.fold(0) { sum, x => sum + x }`", "pub fn f(a: Vec<i64>) -> i64 { a.fold(0) { sum, x => sum + x } }"),
+    "size": ("pub fn f(a: Vec<i64>) -> i64 { a.size() }", "`.len().to_i64()`", "pub fn f(a: Vec<i64>) -> i64 { a.len().to_i64() }"),
+    "contains_key": ('pub fn f(a: Map<str, i64>) -> bool { a.contains_key("x") }', "`.contains(..)`", 'pub fn f(a: Map<str, i64>) -> bool { a.contains("x") }'),
+    "pairs of a map": ("pub fn f(a: Map<str, i64>) -> i64 { let n: i64 = 0; for (k, x) in a { n += x }; n }", "`for key in m.keys() { .. }`",
+        "pub fn f(a: Map<str, i64>) -> i64 { let n: i64 = 0; for k in a.keys() { n += a.get_cloned(k) ?? 0 }; a.for_each() { k, x => n += x }; n }"),
+    "unwrap": ("pub fn f(a: Option<i64>) -> i64 { a.unwrap() }", "`found ?? other`", "pub fn f(a: Option<i64>) -> i64 { let .Some(n) = a else { return a ?? 0 }; n }"),
+    "place that is an i64": ("pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i] }", "`xs[i.to_u64()]`", "pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i.to_u64()] }"),
+    "place from the end": ("pub fn f(a: Vec<i64>) -> i64 { a[-1] }", "`xs[xs.len() - 1]`", "pub fn f(a: Vec<i64>) -> i64 { a[a.len() - 1] }"),
+    "element that is changed": ("pub struct Foe { pub hp: i64 }\npub fn f(mut a: Vec<Foe>) { for foe in a { foe.hp -= 1 } }", "`for foe in mut xs`", "pub struct Foe { pub hp: i64 }\npub fn f(mut a: Vec<Foe>) { for foe in mut a { foe.hp -= 1 } }"),
+    "default before a comparison": ("pub fn f(a: Option<u64>) -> bool { a ?? 0 == 1 }", "`(x ?? 0) == y`", "pub fn f(a: Option<u64>) -> bool { (a ?? 0) == 1 }"),
+    "try and catch": ("pub fn f(a: str) -> i64 { try std.num.parse_i64(a) catch { _ => 0 } }", "`f(..) catch { _ => .. }`", "pub fn f(a: str) -> i64 { std.num.parse_i64(a) catch { _ => 0 } }"),
+    "remove for nothing": ("pub fn f(mut a: Vec<i64>) { a.remove(0) }", "`let _ = try xs.remove(i)`", "pub fn f(mut a: Vec<i64>) { let _ = try a.remove(0) }"),
+    "enum in a text": ('pub enum Side { Left, Right }\npub fn f(a: Side) -> str { "$a" }', "`@derive(Show)`", '@derive(Show)\npub enum Side { Left, Right }\npub fn f(a: Side) -> str { "$a" }'),
+    "enum that is compared": ("@derive(Show)\npub enum Side { Left, Right }\npub fn f(a: Side) -> bool { a == .Left }", "`@derive(Show, Eq)`", "@derive(Show, Eq)\npub enum Side { Left, Right }\npub fn f(a: Side) -> bool { a == .Left }"),
+    "struct that is sorted": ("pub struct Spot { pub x: i64 }\npub fn f(mut a: Vec<Spot>) { a.sort() }", "`@derive(Eq, Ord)`", "@derive(Eq, Ord)\npub struct Spot { pub x: i64 }\npub fn f(mut a: Vec<Spot>) { a.sort() }"),
+    "struct that is saved": ("pub struct Spot { pub x: i64 }\npub fn f(a: Spot) -> str { std.json.encode(a) }", "`@derive(std.Json)`", "@derive(std.Json)\npub struct Spot { pub x: i64 }\npub fn f(a: Spot) -> str { std.json.encode(a) }"),
+}}
+
 # Calls inside `edit` that are right, though they look like calls into the engine. The first is wrong, and gets a warning.
 CALLS_IN_EDIT = """
 pub fn ClickCounter.slip(me: ClickCounter) needs { gdblood.Godot } {
@@ -428,6 +492,32 @@ def try_hang_without_binutils(game: Path, _name: str) -> str:
     return ""
 
 
+def try_other_languages(game: Path, name: str) -> str:
+    """Each mistake is a file with a namespace of its own, so that one run finds all of them."""
+    forms = FORMS[name]
+
+    def write(which: int) -> dict[str, str]:
+        files = {}
+        for number, (form, said) in enumerate(forms.items()):
+            files[f"ball/form{number}.blood"] = form
+            (game / f"ball/form{number}.blood").write_text(f"namespace ball.form{number}\n\n{said[which]}\n")
+        return files
+
+    files = write(0)
+    _, answer = check(game, "--quick")
+    fixes = {}
+    for found in answer.get("problems", []):
+        fixes[found["file"]] = fixes.get(found["file"], "") + found["fix"]
+    wrong = [f"{form}: {fixes.get(file, 'no error')!r} does not contain {forms[form][1]}" for file, form in files.items() if forms[form][1] not in fixes.get(file, "")]
+    write(2)
+    status, answer = check(game, "--quick")
+    for file in files:
+        (game / file).unlink()
+    if status != 0:
+        wrong.append(f"what is advised does not compile: {json.dumps(answer, indent=2)}")
+    return "\n".join(wrong)
+
+
 def try_killed(game: Path, _name: str) -> str:
     return "Godot goes on" if leaves_godot(game) else ""
 
@@ -456,12 +546,13 @@ CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
     "calls in edit": try_calls_in_edit, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
+    **{name: try_other_languages for name in FORMS},
     "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
 }
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS)
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS)
 
 
 def make_game(work: Path) -> Path:
@@ -476,7 +567,7 @@ def make_game(work: Path) -> Path:
 def line_of(name: str) -> int:
     """Where this file has the mistake."""
     lines = Path(__file__).read_text().split("\n")
-    return next((i for i, line in enumerate(lines, 1) if line.startswith(f'    "{name}":') or f'"{name}": try_' in line), 0)
+    return next((i for i, line in enumerate(lines, 1) if line.startswith(f'    "{name}":') or f'"{name}": {{' in line or f'"{name}": try_' in line), 0)
 
 
 def main() -> int:

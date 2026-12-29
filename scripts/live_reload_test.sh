@@ -12,6 +12,7 @@ library="$game/godot/bin/liblive_reload.so"
 case "$1" in
   build)
     "$ROOT/gdblood" new "$game" 2>/dev/null
+    "$ROOT/scripts/add_rules.sh" "$game"
     rm -r "$game/godot"
     cp -r "$ROOT/examples/live_reload/godot_project" "$game/godot"
     rm -rf "$game/godot/bin" "$game/godot/.godot"

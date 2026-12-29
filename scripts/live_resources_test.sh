@@ -62,13 +62,13 @@ watch_two_games() {
   local first_log first
   make_watched_game
   "$ROOT/gdblood" new "$folder/second" 2>/dev/null
-  mv ../second/second ../second/second_rules .
+  mv ../second/second .
   mv ../second/godot second_godot
   cp "$box" second_godot/
   rm -r ../second
   cp "$ROOT/examples/live_reload/watched/main.blood" second/main.blood
   sed -i 's/^namespace watched/namespace second/; s/title-a/title-two/' second/main.blood
-  sed -i 's/"watched_rules"/"watched_rules"\n        "second"\n        "second_rules"/' workspace.blood
+  sed -i 's/^\( *\)"watched"$/&\n\1"second"/' workspace.blood
   start_watching first watched
   wait_for "title-a"
   first_log="$log"
