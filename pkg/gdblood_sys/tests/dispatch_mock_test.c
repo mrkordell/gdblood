@@ -1978,7 +1978,7 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(g_seen_handle == 0 && gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 0);
 
     memset(init, 0, sizeof(*init));
-    assert(setenv("GDBLOOD_INSPECT", "1", 1) == 0);
+    assert(setenv("GDBLOOD_INSPECT", "1", 1) == 0 && setenv("GDBLOOD_SAY_BUILD", "quietly", 1) == 0);
     assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
     init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
     assert(!g_has_engine_meta && g_told_kind);

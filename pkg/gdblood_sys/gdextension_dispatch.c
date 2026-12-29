@@ -8044,8 +8044,7 @@ static void gdblood_tell_kind(void) {
         gdblood_sys_print((const uint8_t *)text, strlen(text));
     }
     gdblood_say_wrong_kind(kind);
-    const char *asked = getenv("GDBLOOD_INSPECT");
-    if (!asked || strcmp(asked, "1") != 0) {
+    if (!said || strcmp(said, "quietly") != 0) {
         return;
     }
     gdblood_variant_t value = {{0}};
