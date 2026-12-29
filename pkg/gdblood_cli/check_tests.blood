@@ -139,6 +139,9 @@ test "a long list in a function gets a warning, and in a constant none" {
     let file = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub const A: Vec<i64> = [$numbers]\nfn few() -> i64 { 3 }\nfn many() -> Vec<i64> { [$numbers] }\nfn after() -> i64 { 4 }\n")
     let found = find_lists_in_functions([file])
     assert found.len() == 1 && found[0].line == 5
+    let written = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub fn before() -> i64 { 1 }\npub struct Table {\n    pub rows: Vec<i64> = [$numbers]\n}\nfn é() -> Vec<i64> { [$numbers] }\n")
+    let again = find_lists_in_functions([written])
+    assert again.len() == 1 && again[0].line == 7 && again[0].source.len() < 110
 }
 
 test "a printed line is not the place of a failure" {
@@ -158,6 +161,9 @@ test "an error that ended a test gets a way to find it" {
     assert explain_lost_error(line.replace("std.sys.IoError", "std.Malformed"), "/shop") is .Some(_)
     assert explain_lost_error("shop/till.blood:5: a.txt\n${line.trim()}", "/shop") is .None
     assert explain_lost_error(line.trim(), "/shop", "  fail cases=1: shop/till.blood:5: a.txt") is .None
+    assert !(explain_lost_error(line.replace("std.sys.IoError", "gdblood_state.CaseRefused"), "/shop") ?? "derive").contains("derive")
+    let lines: Vec<str> = ["  fail cases=1: blood failure: test shop.b returned error E (tag 1)", "  fail cases=1: shop/till.blood:5: two", "lines", "blood failure: test shop.a returned error E (tag 1)"]
+    assert printed_before(lines, 3).contains("till.blood:5") && printed_before(lines, 0) == "" && printed_before(lines, 1) == ""
     assert explain_lost_error("blood failure: assert failed in shop:shop.a (shop/till.blood:9)", "/shop") is .None
 }
 

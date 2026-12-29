@@ -302,6 +302,9 @@ priv fn SourceFile.is_asked(file: SourceFile, control: TextControl) -> bool {
 /// 6 seconds longer than with a constant, with twice as many more than a minute, and with ten times as many a debug build needs 3 GB.
 priv const MANY_VALUES: u64 = 10000
 
+/// What ends the function before it. A field may have a long list as its default.
+priv const OTHER_DECLARATIONS: Vec<str> = ["const", "struct", "enum", "trait", "impl", "service", "layer"]
+
 /// Warns of a long list written down in a function. Blood makes code for each item there, and for a constant only bytes.
 pub fn find_lists_in_functions(files: Vec<SourceFile>) -> Vec<Problem> {
     let found: Vec<Problem> = []
@@ -311,7 +314,7 @@ pub fn find_lists_in_functions(files: Vec<SourceFile>) -> Vec<Problem> {
         let values: u64 = 0
         for at in 0..file.tokens.len() {
             let is_function = (file.token_is(at, "fn") || file.token_is(at, "test")) && file.starts_declaration(at)
-            if is_function || (file.token_is(at, "const") && file.starts_declaration(at)) {
+            if is_function || (OTHER_DECLARATIONS.any({ word => file.token_is(at, word) }) && file.starts_declaration(at)) {
                 function = if is_function { .Some(at) } else { .None }
                 values = 0
                 continue
@@ -327,9 +330,21 @@ pub fn find_lists_in_functions(files: Vec<SourceFile>) -> Vec<Problem> {
                 fix: "put the list into a constant, which takes a second or two: `pub const POINTS: Vec<f32> = [..]`, and use `POINTS` here"
                 kind: "warning"
                 stage: "rules"
-                source: file.text.lines()[line - 1].trim()
+                source: first_letters(file.text.lines()[line - 1].trim(), 100)
             })
         }
     }
     found
+}
+
+/// The beginning of a line that a program may have written, and which can be endless.
+priv fn first_letters(line: str, most: u64) -> str {
+    let out = ""
+    let count: u64 = 0
+    for letter in line.chars() {
+        if count == most { return "$out.." }
+        out.push_char(letter)
+        count += 1
+    }
+    out
 }
