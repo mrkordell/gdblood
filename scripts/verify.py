@@ -294,6 +294,7 @@ PARTS = [
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
         callbacks("frozen values", "frozen_values_test.gd"),
+        callbacks("memory of objects after errors", "object_memory_test.gd"),
         callbacks("text files", "text_files_test.gd"),
         # Files that cannot grow over 64 KiB, in place of a full disk. `cat` has no limit, so a long log gets the output too.
         Check("text files on a full disk", f"(trap '' XFSZ; ulimit -f 64; {CALLBACKS} --script text_files_test.gd -- full 2>&1) | cat", GAME, 120, godot="one"),
