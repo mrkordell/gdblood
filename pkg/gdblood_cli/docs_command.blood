@@ -1,0 +1,627 @@
+namespace gdblood_cli
+
+// `gdblood docs NAME`: signature, description and an example that compiles, in a few lines. All of it comes from the
+// bindings of this gdblood and from the author's Godot, so it cannot be about another version.
+
+priv const DOCS_USAGE: str = """
+    Usage: gdblood docs NAME .. [--json]
+
+      docs Button.pressed    a signal, a method or a property, inherited ones too
+      docs Button            what a class has itself; with --all what it inherits too
+      docs _process          how to override it
+      docs Vector2.lerp      gdblood's own; also Side.LEFT, clampf, and `edit` of your classes
+      docs Player.take_hit   a class, function or field of your own game, with its place
+      docs std.json.decode   Blood's standard library; also Vec.retain, or all of std.text
+      docs await             how to do here what GDScript or C# does with it
+      docs building-a-list   a section of the guides; docs guides lists all
+      docs --find timer      every name with that in it
+      docs --examples Button every example about a class, as one file of Blood
+    """
+
+/// What `docs` says about one name.
+@derive(std.Json)
+pub struct DocsAnswer {
+    pub name: str
+    pub signature: str = ""
+    /// The class that has it, if the one asked about inherits it.
+    @std.Json(omit_empty) pub from: str = ""
+    @std.Json(omit_empty) pub about: str = ""
+    @std.Json(omit_empty) pub example: str = ""
+    /// A section of a guide, with its code.
+    @std.Json(omit_empty) pub section: str = ""
+    @std.Json(omit_empty) pub file: str = ""
+    @std.Json(omit_empty) pub line: Option<u64> = .None
+    /// The values of a parameter that takes one of Godot's enums.
+    @std.Json(omit_empty) pub values: Vec<DocsValues> = []
+}
+
+@derive(std.Json)
+pub struct DocsValues {
+    pub parameter: str
+    pub constants: Vec<str>
+}
+
+/// Reads the bindings, and Godot's descriptions if there is a Godot.
+priv struct DocsReader {
+    workspace: GameWorkspace
+    api: ApiLookup
+}
+
+/// Returns the exit status: 1 if a name is unknown.
+pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let names: Vec<str> = []
+    let is_json = false
+    let shows_all = false
+    let mode = ""
+    for word in words {
+        match word {
+            "--json" => { is_json = true }
+            "--all" => { shows_all = true }
+            "--find" | "--examples" => { mode = word.clone() }
+            "--help" | "-h" | "help" => {
+                std.sys.Stdio.write_out("$DOCS_USAGE\n")?
+                return 0
+            }
+            _ => {
+                if word.starts_with("--") { fail Stopped { reason: "`docs` does not know `$word`\n$DOCS_USAGE" } }
+                names.push(word.clone())
+            }
+        }
+    }
+    if names.is_empty() { fail Stopped { reason: "name what to look up\n$DOCS_USAGE" } }
+    let workspace = GameWorkspace.open(find_workspace(here)?)?
+    let docs = DocsReader { workspace: workspace.clone(), api: ApiLookup.open(workspace, gdblood)? }
+    let library = StdNames.ask()?
+    let guides = read_guides(gdblood)?
+    let needs_godot = false
+    for name in names { if !name.starts_with("std.") && !is_guide_topic(name) { needs_godot = true } }
+    if needs_godot || mode != "" {
+        docs.api.learn_descriptions(workspace) catch {
+            // Signatures and examples need no Godot.
+            Stopped { reason } => std.sys.Stdio.eprintln("gdblood: there are no descriptions. $reason")
+        }
+    }
+    if mode == "--find" {
+        let found = topics_with(guides, names[0])
+        for name in docs.find_names(names[0].lower()) { found.push(name.clone()) }
+        for name in library.find(names[0].lower()) { found.push(name.clone()) }
+        return show_names(found, is_json)?
+    }
+    if mode == "--examples" {
+        std.sys.Stdio.write_out(docs.all_examples(names)?)?
+        return 0
+    }
+    let status: u8 = 0
+    let source: Option<AuthorSource> = .None
+    let generated = AuthorSource {}
+    for name in names {
+        // `Vec.retain` can only be Blood's, but `Object` or `Range` alone are Godot's first.
+        let found: Option<DocsAnswer> = if name.starts_with("std.") { library.describe(name) } else if is_guide_topic(name) {
+            describe_topic(guides, name)
+        } else { docs.look_up(name, shows_all)? }
+        if found is .None && name.starts_with("gdblood.") { found = describe_core(gdblood, name)? }
+        if found is .None {
+            if source is .None {
+                source = .Some(AuthorSource.read_all(workspace)?)
+                generated = read_generated(workspace, gdblood)?
+            }
+            if source is .Some(read) { found = read.describe(name, generated) }
+        }
+        if found is .None { found = describe_core(gdblood, name)? }
+        if found is .None { found = library.describe(name) }
+        if found is .None { found = describe_topic(guides, name) }
+        if found is .Some(answer) {
+            std.sys.Stdio.write_out(if is_json { "${std.json.encode<DocsAnswer>(answer)}\n" } else { answer.show() })?
+            continue
+        }
+        status = 1
+        let near = topics_with(guides, name)
+        for other in library.guesses(name) { near.push(other.clone()) }
+        if !name.starts_with("std.") { for other in docs.guesses(name)? { near.push(other.clone()) } }
+        if source is .Some(read) { for own in read.guesses(name, generated) { near.push(own.clone()) } }
+        let advice = if near.is_empty() { "Try `gdblood docs --find WORD`." } else { "Did you mean ${one_of(near)}?" }
+        if is_json {
+            std.sys.Stdio.write_out("{\"name\":${std.json.encode<str>(name)},\"error\":\"unknown\",\"near\":${std.json.encode<Vec<str>>(near)}}\n")?
+        } else {
+            std.sys.Stdio.write_out("gdblood has no `$name`. $advice\n")?
+        }
+    }
+    status
+}
+
+priv const MAX_NAMES: u64 = 40
+
+priv fn show_names(found: Vec<str>, is_json: bool) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if is_json {
+        std.sys.Stdio.write_out("${std.json.encode<Vec<str>>(found)}\n")?
+    } else {
+        std.sys.Stdio.write_out("${std.text.join(found.slice(0, std.num.min(found.len(), MAX_NAMES)), "\n")}\n")?
+        if found.len() > MAX_NAMES { std.sys.Stdio.write_out("and ${found.len() - MAX_NAMES} more\n")? }
+    }
+    if found.is_empty() { 1 } else { 0 }
+}
+
+priv fn DocsAnswer.show(answer: DocsAnswer) -> str {
+    let out = answer.section.clone()
+    if answer.signature != "" { out.push("${answer.signature}${if answer.from == "" { "" } else { "   (from ${answer.from})" }}\n") }
+    if answer.about != "" { out.push("${if answer.signature == "" { answer.about.clone() } else { first_part(answer.about) }}\n") }
+    for entry in answer.values {
+        let count = entry.constants.len()
+        let shown = std.text.join(entry.constants.slice(0, std.num.min(count, 12)), ", ")
+        out.push("  ${entry.parameter}: $shown${if count > 12 { ", .. $count in all" } else { "" }}\n")
+    }
+    if answer.example != "" { out.push("\n${answer.example}\n") }
+    if answer.line is .Some(line) { out.push("${answer.file}:$line\n") }
+    out
+}
+
+/// The first sentences of a description, on one line. Godot's can be pages long; an answer without a signature is ours.
+priv fn first_part(text: str) -> str {
+    let limit: u64 = 420
+    let line = std.text.join(text.split("```")[0].replace("**", "").split("\n").map { part => part.trim() }.filter { part => part != "" }, " ")
+    if line.len() <= limit { return line }
+    let cut: str = line[0..line.floor_char_boundary(limit)].clone()
+    let end = (try std.text.rfind(cut, ". ")).ok() ?? 0
+    if end > 80 { cut[0..end + 1].clone() } else { "$cut .." }
+}
+
+/// Finds the function of an engine class, with the class nearest to `Object` that has it.
+priv fn DocsReader.find_method(mut docs: DocsReader, owner: str, name: str) -> Option<(str, FunctionDeclaration)> needs { std.sys.Fs } fails { Stopped } {
+    let found: Option<(str, FunctionDeclaration)> = .None
+    let current = owner.clone()
+    for _step in 0..64 {
+        let _ = docs.api.learn_class(docs.workspace, current)?
+        for function in docs.api.api.functions_of(current) {
+            // `Sprite2D.downcast` gives a `Sprite2D`, not what the one of a class above gives.
+            if function.name == name && (found is .None || !is_per_class(name)) { found = .Some((current.clone(), function.clone())) }
+        }
+        current = docs.api.bindings.parents.get_cloned(current) ?? break
+        if current == "" { break }
+    }
+    found
+}
+
+/// Functions that every class has for itself.
+priv fn is_per_class(name: str) -> bool {
+    name == "downcast" || name == "new" || name == "singleton" || name == "none" || name == "is_null" || name == "is_alive" ||
+        name == "retain" || name == "from_id" || name.starts_with("as_") || name.starts_with("from_")
+}
+
+priv fn DocsReader.look_up(mut docs: DocsReader, asked: str, shows_all: bool) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+    let name = without_prefix(asked).replace("()", "")
+    let (owner, member) = split_owner(name)
+    if docs.describe_enum(name) is .Some(answer) { return .Some(answer) }
+    if owner == "" && docs.api.bindings.has_class(name) { return .Some(docs.describe_class(name, shows_all)?) }
+    if owner == "" && docs.api.api.types.get_cloned(name) is .Some(declared) { return .Some(docs.describe_type(declared)) }
+    if find_habit(name) is .Some(habit) {
+        return .Some(DocsAnswer { name: asked.clone(), about: habit.about.clone(), example: habit.example.clone() })
+    }
+    if docs.api.bindings.has_class(owner) { return docs.describe_member(name, owner, member)? }
+    if name.starts_with("_") {
+        // Most games override the one of these classes.
+        for class_name in ["Node", "CanvasItem", "Control", "BaseButton"] {
+            if docs.api.bindings.find(class_name, name) is .Some(engine) { return .Some(docs.describe_override(name, engine)) }
+        }
+        for class_name in docs.api.bindings.parents.keys() {
+            if docs.api.bindings.find(class_name, name) is .Some(engine) { return .Some(docs.describe_override(name, engine)) }
+        }
+    }
+    if docs.api.bindings.enums.has(owner) { let _ = docs.api.learn_class(docs.workspace, owner)? }
+    for function in docs.api.api.functions_of(owner) {
+        if function.name != member { continue }
+        let about = if function.doc != "" { function.doc.clone() } else { docs.api.index.docs.get_cloned(".$member") ?? "" }
+        let (text, example) = split_example(about)
+        return .Some(DocsAnswer { name: name.clone(), signature: "$name${signature_of(function, 0)}", about: text, example })
+    }
+    if docs.describe_constant(name)? is .Some(answer) { return .Some(answer) }
+    if docs.api.api.types.get_cloned(owner) is .Some(declared) {
+        for field in declared.fields {
+            if field.name == member && !field.is_private { return .Some(DocsAnswer { name: name.clone(), signature: "$name: ${field.type_text}", about: "A field: read it, or set it in a value of your own." }) }
+        }
+        for way in ["get_$member", "is_$member"] {
+            for function in docs.api.api.functions_of(owner) { if function.name == way { return docs.look_up("$owner.$way", shows_all)? } }
+        }
+    }
+    if docs.describe_unbound(name, shows_all)? is .Some(answer) { return .Some(answer) }
+    if owner != "" { return .None }
+    // `emit` is of `Object`, and `add_child` of `Node`.
+    let own: Vec<str> = []
+    for entry in docs.api.api.functions.keys() {
+        if docs.api.bindings.has_class(entry) || entry == "Members" { continue }
+        for function in docs.api.api.functions_of(entry) { if function.name == name { own.push("$entry.$name") } }
+    }
+    if own.is_empty() { for class_name in docs.classes_with(name)? { own.push("$class_name.$name") } }
+    if own.len() == 1 { return docs.look_up(own[0], shows_all)? }
+    if own.is_empty() { return .None }
+    let shown = std.text.join(own.slice(0, std.num.min(own.len(), 12)), ", ")
+    .Some(DocsAnswer { name: name.clone(), signature: "${own.len()} types have it: $shown${if own.len() > 12 { ", .." } else { "" }}", about: "Name one." })
+}
+
+/// The topmost engine classes with a function or a signal of this name.
+priv fn DocsReader.classes_with(docs: DocsReader, name: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let having: Set<str> = Set.new()
+    for class_name in docs.api.bindings.parents.keys() {
+        if docs.api.declares(docs.workspace, class_name, name)? || docs.api.declares(docs.workspace, class_name, "on_$name")? { having.insert(class_name.clone()) }
+    }
+    let top: Vec<str> = []
+    for class_name in docs.api.bindings.parents.keys() {
+        if having.contains(class_name) && !having.contains(docs.api.bindings.parents.get_cloned(class_name) ?? "") { top.push(class_name.clone()) }
+    }
+    top
+}
+
+/// The text before the first code block, and what is in it.
+priv fn split_example(doc: str) -> (str, str) {
+    let parts = doc.split("```")
+    if parts.len() < 3 { return (doc.clone(), "") }
+    let code = if parts[1].starts_with("blood\n") { parts[1][6..parts[1].len()].clone() } else { parts[1].clone() }
+    (parts[0].trim(), code.trim())
+}
+
+priv fn DocsReader.describe_type(docs: DocsReader, declared: TypeDeclaration) -> DocsAnswer {
+    let lines: Vec<str> = []
+    let fields: Vec<str> = []
+    for field in declared.fields { if !field.is_private { fields.push("${field.name}: ${field.type_text}") } }
+    lines.push("${declared.name}${if fields.is_empty() { "" } else { " { ${std.text.join(fields, ", ")} }" }}")
+    if !declared.variants.is_empty() { lines.push("  one of: ${std.text.join(declared.variants, ", ")}") }
+    for function in docs.api.api.functions_of(declared.name) { lines.push("  ${function.name}${signature_of(function, 0)}") }
+    let (about, example) = split_example(if declared.doc != "" { declared.doc.clone() } else { docs.api.index.docs.get_cloned(declared.name) ?? "" })
+    DocsAnswer { name: declared.name.clone(), signature: std.text.join(lines, "\n"), about, example }
+}
+
+priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_all: bool) -> DocsAnswer needs { std.sys.Fs } fails { Stopped } {
+    let line: Vec<str> = [class_name.clone()]
+    let parent = docs.api.bindings.parents.get_cloned(class_name) ?? ""
+    let current = parent.clone()
+    while current != "" {
+        line.push(current.clone())
+        current = docs.api.bindings.parents.get_cloned(current) ?? ""
+    }
+    let _ = docs.api.learn_class(docs.workspace, class_name)?
+    let inherited: Set<str> = Set.new()
+    if parent != "" && !shows_all { for name in docs.api.method_names(docs.workspace, parent)? { inherited.insert(name.clone()) } }
+    let own: Vec<FunctionDeclaration> = []
+    let names: Set<str> = Set.new()
+    let is_singleton = false
+    for function in docs.api.api.functions_of(class_name) {
+        if function.name == "singleton" { is_singleton = true }
+        if function.name != "new" && (is_per_class(function.name) || inherited.contains(function.name)) { continue }
+        own.push(function.clone())
+        names.insert(function.name.clone())
+    }
+    let pairs: Vec<str> = []
+    let methods: Vec<str> = []
+    let signals: Vec<str> = []
+    for function in own {
+        let name = function.name
+        if is_signal(function) {
+            let kinds = signal_kinds(function)
+            signals.push("  signal ${name[3..name.len()]}: ${if kinds.is_empty() { "gives nothing" } else { std.text.join(kinds, ", ") }}")
+            continue
+        }
+        // `get_text` and `set_text` are one property to the reader.
+        let property = if name.starts_with("get_") { name[4..name.len()].clone() } else if name.starts_with("is_") { name[3..name.len()].clone() } else { "" }
+        if property != "" && function.parameters.len() == 1 && names.contains("set_$property") {
+            pairs.push("$name/set_$property: ${function.result}")
+            continue
+        }
+        let is_paired = name.starts_with("set_") && function.parameters.len() == 2 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
+        if is_paired { continue }
+        methods.push("  $name${signature_of(function, if is_method(function) { 1 } else { 0 })}")
+    }
+    let lines: Vec<str> = [std.text.join(line, " extends ")]
+    if is_singleton { lines.push("  a singleton: gdblood.$class_name.singleton()") }
+    if !pairs.is_empty() { lines.push("  pairs: ${std.text.join(pairs, "; ")}") }
+    for shown in methods { lines.push(shown.clone()) }
+    for shown in signals { lines.push(shown.clone()) }
+    for name in docs.api.bindings.own_virtuals(class_name) {
+        if docs.api.bindings.find(class_name, name) is .Some(engine) { lines.push("  ${override_signature(engine)}") }
+    }
+    DocsAnswer { name: class_name.clone(), signature: std.text.join(lines, "\n"), about: docs.api.index.docs.get_cloned(class_name) ?? "" }
+}
+
+priv fn override_signature(engine: EngineVirtual) -> str {
+    "override ${engine.name}(${engine.parameters})${if engine.result == "()" || engine.result == "" { "" } else { " -> ${engine.result}" }}"
+}
+
+priv fn DocsReader.describe_override(docs: DocsReader, name: str, engine: EngineVirtual) -> DocsAnswer {
+    if engine.unbound_reason != "" {
+        return DocsAnswer { name: name.clone(), signature: "override ${engine.name}", from: engine.class_name.clone(), about: "gdblood cannot override it: it ${engine.unbound_reason}" }
+    }
+    DocsAnswer {
+        name: name.clone()
+        signature: override_signature(engine)
+        from: engine.class_name.clone()
+        about: docs.api.index.description(docs.api.bindings, "${engine.class_name}.${engine.name}")
+        example: example_of_override(engine)
+    }
+}
+
+/// `Button.text`, `Button.set_text`, `Button.pressed`, `Button._pressed` or `Button.ALIGN_LEFT`.
+priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, member: str) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+    if docs.find_method(owner, member)? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
+    if docs.find_method(owner, "on_$member")? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
+    if docs.describe_property(name, owner, member)? is .Some(answer) { return .Some(answer) }
+    let ways: Vec<(str, FunctionDeclaration)> = []
+    for way in ["set_$member", "get_$member", "is_$member"] { if docs.find_method(owner, way)? is .Some(found) { ways.push(found) } }
+    if !ways.is_empty() {
+        let answer = docs.describe_method(name, owner, ways[0].0, ways[0].1)?
+        let lines: Vec<str> = ["a property, so a function for each way:"]
+        for way in ways { lines.push("$owner.${way.1.name}${signature_of(way.1, 1)}") }
+        answer.signature = std.text.join(lines, "\n")
+        return .Some(answer)
+    }
+    for virtual_name in [member.clone(), "_$member"] {
+        if docs.api.bindings.find(owner, virtual_name) is .Some(engine) { return .Some(docs.describe_override(name, engine)) }
+    }
+    if docs.describe_constant(name)? is .Some(answer) { return .Some(answer) }
+    // `DirAccess.copy` would be a word of Blood's.
+    if docs.find_method(owner, "${member}_")? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
+    // A class has the enums of those it extends.
+    let above = owner.clone()
+    for _step in 0..64 {
+        if docs.api.bindings.enums.has("$above.$member") { return docs.describe_enum("$above.$member") }
+        above = docs.api.bindings.parents.get_cloned(above) ?? break
+    }
+    if docs.api.godots_number(owner, member) is .Some(number) {
+        return .Some(DocsAnswer { name: name.clone(), signature: "gdblood has no constant for $name, which is newer than its bindings: write $number" })
+    }
+    let text = docs.api.index.description(docs.api.bindings, "$owner.$member")
+    if text == "" { text = docs.api.index.description(docs.api.bindings, "$owner.@$member") }
+    if text == "" && !docs.api.index.bare.contains("$owner.$member") { return .None }
+    .Some(DocsAnswer {
+        name: name.clone()
+        signature: if member.starts_with("_") { "gdblood cannot override $name of Godot" } else {
+            "gdblood has no function for $name of Godot. A method can be called by its name: `x.as_object().call(\"$member\", [..])`"
+        }
+        about: text
+    })
+}
+
+/// A property whose two functions may have other names than it: `AcceptDialog.dialog_text`.
+priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str, member: str) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+    let from = owner.clone()
+    let entry: Option<(str, str, str)> = .None
+    for _step in 0..64 {
+        entry = docs.api.index.properties.get_cloned("$from.$member")
+        if entry is .Some(_) { break }
+        from = docs.api.bindings.parents.get_cloned(from) ?? break
+    }
+    let .Some((setter, getter, index)) = entry else { return .None }
+    let lines: Vec<str> = ["a property, so a function for each way:"]
+    let answer: Option<DocsAnswer> = .None
+    let kind = ""
+    for way in [setter.clone(), getter.clone()] {
+        if way == "" { continue }
+        let found = docs.find_method(owner, way)? ?? continue
+        lines.push("$owner.$way${signature_of(found.1, 1)}")
+        if found.1.parameters.len() > 1 { kind = found.1.parameters[1].type_text.clone() }
+        if answer is .None { answer = .Some(docs.describe_method(name, owner, found.0, found.1)?) }
+    }
+    let .Some(described) = answer else {
+        return .Some(DocsAnswer {
+            name: name.clone()
+            signature: "a property without functions of its own: `x.as_object().get(\"$member\")` and `x.as_object().set(\"$member\", value)`"
+            about: docs.api.index.description(docs.api.bindings, "$from.$getter")
+        })
+    }
+    if index != "" {
+        let constant = if docs.api.path_with_number(kind, index) is .Some(path) { ", `gdblood.$path`" } else { "" }
+        lines.push("`$member` is the one whose first argument is $index$constant")
+    }
+    described.signature = std.text.join(lines, "\n")
+    .Some(described)
+}
+
+/// `Control.LayoutPreset` or `Key`, with its values. One of a newer Godot has only numbers.
+priv fn DocsReader.describe_enum(docs: DocsReader, name: str) -> Option<DocsAnswer> {
+    let paths = docs.api.bindings.enums.paths_of(name)
+    let given = docs.api.index.enums.get_cloned(name) ?? []
+    let (owner, _) = split_owner(name)
+    if paths.is_empty() && (given.is_empty() || (docs.api.index.unbound.contains(owner) && !docs.api.api.types.contains(owner))) { return .None }
+    let lines: Vec<str> = []
+    for path in paths { lines.push("  ${docs.show_constant(path)}") }
+    let numbers = docs.api.index.enum_values.get_cloned(name) ?? []
+    for i in 0..std.num.min(given.len(), numbers.len()) {
+        if docs.api.bindings.enums.path_in(name, given[i]) is .None { lines.push("  ${numbers[i]} for ${given[i]}, which has no name here") }
+    }
+    let shown: Vec<str> = []
+    if paths.is_empty() { shown.push("$name, which is newer than gdblood's bindings, so write the number:") } else {
+        let (_, first) = split_owner(paths[0])
+        shown.push(if docs.api.bindings.enums.is_flags(name) { "$name: flags. A method takes a list, such as `[.$first]`, and returns a set, which `gdblood docs Flags` describes" } else { "$name: an enum. `.$first` is enough where one is expected" })
+    }
+    for line in lines.slice(0, std.num.min(lines.len(), MAX_NAMES)) { shown.push(line.clone()) }
+    if lines.len() > MAX_NAMES { shown.push("  and ${lines.len() - MAX_NAMES} more: `gdblood docs --find WORD`") }
+    .Some(DocsAnswer { name: name.clone(), signature: std.text.join(shown, "\n") })
+}
+
+/// What Godot has and gdblood does not bind. Whoever asks should hear why, and not that there is no such thing.
+priv fn DocsReader.describe_unbound(mut docs: DocsReader, name: str, shows_all: bool) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+    let (first, second) = split_owner(name)
+    let owner = if first == "" { name.clone() } else { first }
+    let member = if first == "" { "" } else { second }
+    if docs.api.index.unbound.get_cloned(owner) is .Some(found) {
+        if member != "" && !found.members.contains(member) {
+            return if found.parent == "" { .None } else { docs.look_up("${found.parent}.$member", shows_all)? }
+        }
+        let about = if member == "" { docs.api.index.docs.get_cloned(owner) ?? "" } else { docs.api.index.docs.get_cloned(name) ?? docs.api.index.docs.get_cloned("$owner.@$member") ?? "" }
+        if found.is_editors { return .Some(DocsAnswer { name: name.clone(), signature: "gdblood does not bind the editor's own classes. Write what needs `$owner` in GDScript", about }) }
+        if found.parent != "" { return .Some(DocsAnswer { name: name.clone(), signature: "gdblood does not bind `$owner`: your Godot is newer than its bindings", about }) }
+        for entry in BLOOD_TYPES {
+            if entry.0 == owner { return .Some(DocsAnswer { name: name.clone(), signature: "Godot's `$owner` is `${entry.1}` here${if member == "" { "" } else { ", without `$member`" }}. `gdblood docs ${entry.2}` lists what that has" }) }
+        }
+        if member != "" { return .Some(DocsAnswer { name: name.clone(), signature: "Godot's `$owner` has it, and gdblood's has not. `gdblood docs $owner` lists what there is" }) }
+    }
+    if first != "" { return .None }
+    // A global constant without one here.
+    for kind in docs.api.index.enums.keys() {
+        let given = docs.api.index.enums.get_cloned(kind) ?? continue
+        if kind.contains(".") && !kind.starts_with("Variant.") { continue }
+        let numbers = docs.api.index.enum_values.get_cloned(kind) ?? continue
+        for i in 0..given.len() {
+            if given[i] == name && i < numbers.len() { return .Some(DocsAnswer { name: name.clone(), signature: "gdblood has no constant for it: write ${numbers[i]}, its value in Godot's `$kind`" }) }
+        }
+    }
+    if docs.api.index.docs.get_cloned(".$name") is .Some(about) { return .Some(DocsAnswer { name: name.clone(), signature: "gdblood has no `$name` of Godot's", about }) }
+    .None
+}
+
+/// A type of Godot's that is one of Blood's here, and what to look up instead.
+priv const BLOOD_TYPES: [(str, str, str); 20] = [
+    ("Nil", "Option<T>", "std.Option"),
+    ("bool", "bool", "std.bool"),
+    ("int", "i64", "std.i64"),
+    ("float", "f64", "std.f64"),
+    ("String", "str", "std.text"),
+    ("StringName", "str", "std.text"),
+    ("NodePath", "str", "std.text"),
+    ("Dictionary", "Vec<gdblood.DictionaryEntry>", "DictionaryEntry"),
+    ("Array", "Vec<T>", "std.Vec"),
+    ("Signal", "gdblood.BoundSignal", "BoundSignal"),
+    ("PackedByteArray", "Vec<u8>", "std.Vec"),
+    ("PackedInt32Array", "Vec<i32>", "std.Vec"),
+    ("PackedInt64Array", "Vec<i64>", "std.Vec"),
+    ("PackedFloat32Array", "Vec<f32>", "std.Vec"),
+    ("PackedFloat64Array", "Vec<f64>", "std.Vec"),
+    ("PackedStringArray", "Vec<str>", "std.Vec"),
+    ("PackedVector2Array", "Vec<gdblood.Vector2>", "std.Vec"),
+    ("PackedVector3Array", "Vec<gdblood.Vector3>", "std.Vec"),
+    ("PackedColorArray", "Vec<gdblood.Color>", "std.Vec"),
+    ("PackedVector4Array", "Vec<gdblood.Vector4>", "std.Vec"),
+]
+
+priv fn DocsReader.describe_method(mut docs: DocsReader, name: str, owner: str, from: str, function: FunctionDeclaration) -> DocsAnswer needs { std.sys.Fs } fails { Stopped } {
+    let key = "$from.${function.name}"
+    let entries = docs.api.find(docs.workspace, key)?
+    let answer = DocsAnswer {
+        name: name.clone()
+        signature: "$owner.${function.name}${signature_of(function, if is_method(function) { 1 } else { 0 })}"
+        from: if from == owner { "" } else { from.clone() }
+        about: docs.api.index.description(docs.api.bindings, key)
+    }
+    let values: Vec<(str, Vec<str>)> = []
+    for entry in entries {
+        if answer.file != "" { continue }
+        answer.file = entry.path.clone()
+        answer.line = .Some(entry.line)
+        for value in entry.values {
+            values.push((value.0.clone(), value.1.clone()))
+            answer.values.push(DocsValues { parameter: value.0.clone(), constants: value.1.clone() })
+        }
+    }
+    if !is_signal(function) {
+        answer.example = example_of_method(owner, function, values)
+        return answer
+    }
+    let signal: str = function.name["on_".len()..function.name.len()].clone()
+    let kinds = signal_kinds(function)
+    answer.signature = "signal $owner.$signal, connected with `on_$signal(me, Game.HANDLER)`. The handler gets ${if kinds.is_empty() { "nothing" } else { std.text.join(kinds, ", ") }}"
+    answer.values = []
+    answer.example = example_of_signal(owner, function, docs.api.index.signal_names.get_cloned("$from.@$signal") ?? [])
+    answer
+}
+
+/// The name and number of a constant as Godot or gdblood writes it: `KEY_SPACE`, `Control.PRESET_CENTER` or `Side.LEFT`.
+priv fn DocsReader.describe_constant(mut docs: DocsReader, asked: str) -> Option<DocsAnswer> needs { std.sys.Fs } fails { Stopped } {
+    // `Vector2.UP` has the same name here.
+    if docs.api.api.constants.contains(asked) { return .Some(DocsAnswer { name: asked.clone(), signature: "gdblood.$asked = ${docs.api.number_of(asked)}" }) }
+    let paths = docs.api.bindings.constant_paths(asked)
+    if paths.is_empty() { return .None }
+    let lines: Vec<str> = []
+    for path in paths.slice(0, std.num.min(paths.len(), MAX_NAMES)) { lines.push(docs.show_constant(path)) }
+    let (kind, member) = split_owner(paths[0])
+    // One that counts the others, or is a second name, has to be written in full.
+    let is_variant = paths.len() == 1 && docs.api.variants_of(docs.workspace, kind)?.contains(".$member")
+    let about = if !is_variant { "" } else if docs.api.bindings.enums.is_flags(kind) {
+        "A flag. A method takes a list, such as `[.$member]`."
+    } else { "`.$member` is enough where a `$kind` is expected." }
+    .Some(DocsAnswer { name: paths[0].clone(), signature: std.text.join(lines, "\n"), about })
+}
+
+/// `gdblood.Side.LEFT = 0`, or without the number if there is no Godot to ask.
+priv fn DocsReader.show_constant(docs: DocsReader, path: str) -> str {
+    let number = docs.api.number_of(path)
+    if number == "" { "gdblood.$path" } else { "gdblood.$path = $number" }
+}
+
+priv fn DocsReader.find_names(docs: DocsReader, part: str) -> Vec<str> {
+    let found: Vec<str> = []
+    for name in docs.api.bindings.parents.keys() { if name.lower().contains(part) { found.push(name.clone()) } }
+    for name in docs.api.api.types.keys() { if name.lower().contains(part) && !found.contains(name) { found.push(name.clone()) } }
+    for owner in docs.api.api.functions.keys() {
+        if owner == "Members" || docs.api.bindings.has_class(owner) { continue }
+        for function in docs.api.api.functions_of(owner) {
+            let name = if owner == "" { function.name.clone() } else { "$owner.${function.name}" }
+            if name.lower().contains(part) { found.push(name) }
+        }
+    }
+    // `BaseButton.@pressed` is a signal, and `.lerp` a function without a class, which is above.
+    for key in docs.api.index.docs.keys() {
+        let (owner, member) = split_owner(key.replace("@", ""))
+        if owner != "" && member.lower().contains(part) { found.push("$owner.$member") }
+    }
+    for key in docs.api.index.properties.keys() {
+        let (_, member) = split_owner(key)
+        if member.lower().contains(part) && !found.contains(key) { found.push(key.clone()) }
+    }
+    for name in docs.api.api.constants { if name.lower().contains(part) { found.push(name.clone()) } }
+    for name in docs.api.bindings.enums.enums.keys() { if name.contains(".") && name.lower().contains(part) { found.push(name.clone()) } }
+    for path in docs.api.bindings.enums.find(part) { if !found.contains(path) { found.push(path.clone()) } }
+    let best: Vec<str> = []
+    for habit in habits() { for name in habit.names { if name == part { best.push(name.clone()) } } }
+    let rest: Vec<str> = []
+    for name in found {
+        let (_, last) = split_owner(name)
+        if last.lower() == part { best.push(name.clone()) } else { rest.push(name.clone()) }
+    }
+    for name in rest { best.push(name.clone()) }
+    best
+}
+
+priv fn DocsReader.guesses(mut docs: DocsReader, asked: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let name = without_prefix(asked).replace("()", "")
+    let (owner, member) = split_owner(name)
+    if owner == "" { return docs.api.close_types(name) }
+    if docs.api.bindings.enums.has(owner) { return closest_names(name, docs.api.bindings.enums.paths_of(owner), 3, 0.9) }
+    if !docs.api.bindings.has_class(owner) && !docs.api.api.types.contains(owner) { return docs.api.close_types(owner) }
+    let near: Vec<str> = []
+    if nearest_of(docs.api.bindings.enums.names_in(owner), member) is .Some(kind) { near.push("$owner.$kind") }
+    for found in docs.api.close_methods(docs.workspace, owner, snake(member))? { near.push("$owner.$found") }
+    near
+}
+
+/// Every example about these classes and the habits, as one file of a package named `game`.
+priv fn DocsReader.all_examples(mut docs: DocsReader, classes: Vec<str>) -> str needs { std.sys.Fs } fails { Stopped } {
+    let out = std.bytes.Bytes.new()
+    let count: u64 = 0
+    out.push_str("@derive(gdblood.Class)\npub struct Game.State { pub node: gdblood.Node2D }\n\n")
+    for habit in habits() {
+        count += 1
+        // Two habits may override the same.
+        let own = if habit.example.contains("fn Game._") { habit.example.replace("Game", "Game$count") } else { habit.example.clone() }
+        if own != habit.example { out.push_str("@derive(gdblood.Class)\npub struct Game$count.State { pub node: gdblood.Node2D }\n") }
+        out.push_str("$own\n\n")
+    }
+    for class_name in classes {
+        if !docs.api.learn_class(docs.workspace, class_name)? { fail Stopped { reason: "`$class_name` is no class" } }
+        let parent = docs.api.bindings.parents.get_cloned(class_name) ?? ""
+        let inherited: Set<str> = Set.new()
+        if parent != "" { for name in docs.api.method_names(docs.workspace, parent)? { inherited.insert(name.clone()) } }
+        for function in docs.api.api.functions_of(class_name) {
+            let is_plain = function.name != "new" && function.name != "downcast" && function.name != "singleton" && is_per_class(function.name)
+            if is_plain || inherited.contains(function.name) { continue }
+            let answer = docs.describe_method("", class_name, class_name, function)?
+            if answer.example == "" { continue }
+            count += 1
+            out.push_str("${answer.example.replace("pub fn example(", "pub fn example_$count(")}\n\n")
+        }
+        for name in docs.api.bindings.own_virtuals(class_name) {
+            let engine = docs.api.bindings.find(class_name, name) ?? continue
+            let example = example_of_override(engine)
+            if engine.unbound_reason != "" || example.ends_with("{ .. }") { continue }
+            count += 1
+            out.push_str("@derive(gdblood.Class)\npub struct Game$count.State { pub node: gdblood.$class_name }\n${example.replace("Game", "Game$count")}\n\n")
+        }
+    }
+    out.into_str_lossy()
+}

@@ -1,6 +1,6 @@
 /// Waiting without `await`: something that happens later, and a function that waits between its steps.
 ///
-/// Blood 0.0.25 cannot stop a running function and go on with it in a later frame. So a wait here is always a
+/// Blood 0.0.26 cannot stop a running function and go on with it in a later frame. So a wait here is always a
 /// connection Godot has, to a method by its name. Godot drops it with the object, as GDScript drops a function that
 /// waits, and it outlasts a reload.
 namespace gdblood
@@ -174,7 +174,7 @@ priv fn connect_timer(seconds: f64, while_paused: bool, callable: Callable) -> b
     }
     let .Some(made) = tree.create_timer(seconds, while_paused) else { return false }
     let timer = made.until_return()
-    timer.as_object().connect_unchecked("timeout", callable, OBJECT_CONNECT_ONE_SHOT) == GODOT_ERROR_OK
+    timer.as_object().connect_unchecked("timeout", callable, mask_of([Object.ConnectFlags.ONE_SHOT])) == .OK
 }
 
 /// Connects `callable` to the next emission of a signal, without the signal's own arguments.
@@ -187,7 +187,7 @@ priv fn connect_once(source: Object, signal: str, callable: Callable) -> bool ne
     let target = if count == 0 { callable.clone() } else { callable.unbind(count) }
     // A run that was given up may still wait here. Godot takes both for one, whatever their bound values.
     if source.is_connected(signal, target) { source.disconnect(signal, target) }
-    source.connect_unchecked(signal, target, OBJECT_CONNECT_ONE_SHOT) == GODOT_ERROR_OK
+    source.connect_unchecked(signal, target, mask_of([Object.ConnectFlags.ONE_SHOT])) == .OK
 }
 
 priv fn argument_count_of(source: Object, signal: str) -> i64 needs { Godot } {

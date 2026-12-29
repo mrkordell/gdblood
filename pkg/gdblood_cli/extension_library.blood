@@ -8,17 +8,18 @@ namespace gdblood_cli
 pub enum BuildKind { Debug, Release }
 
 /// Which libraries a command writes.
-@derive(Copy)
 pub enum WantedBuilds {
     /// The editor's as a debug build, and nothing for exports.
     Debug
+    /// The same, but a release build if exported games load the editor's library too.
+    Editor
     /// All as release builds.
     Release
     /// Each as it is needed: the editor's as a debug build, and those of exported games as release builds. One
     /// library for both is a release build.
     Every
-    /// Only those of exported games, as release builds.
-    Exports
+    /// One at `path`, for an export. Nothing in the project changes, and no other command writes there.
+    Place { kind: BuildKind, path: str }
 }
 
 /// Libraries to write from one build.
@@ -32,14 +33,13 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
     let exports = libraries.for_exports.clone()
     match wanted {
         .Debug => [PlannedBuild { kind: .Debug, paths: editor }]
+        .Editor if libraries.shared is .None => [PlannedBuild { kind: .Debug, paths: editor }]
+        .Editor => [PlannedBuild { kind: .Release, paths: editor }]
         .Every if !exports.is_empty() && libraries.shared is .None => [
             PlannedBuild { kind: .Debug, paths: editor }
             PlannedBuild { kind: .Release, paths: exports }
         ]
-        .Exports => {
-            if libraries.shared is .Some(path) { exports.push(path.clone()) }
-            if exports.is_empty() { [] } else { [PlannedBuild { kind: .Release, paths: exports }] }
-        }
+        .Place { kind, path } => [PlannedBuild { kind, paths: [path.clone()] }]
         _ => {
             for path in exports { editor.push(path.clone()) }
             [PlannedBuild { kind: .Release, paths: editor }]
@@ -47,14 +47,34 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
     }
 }
 
+/// Which game to build, how, and with which gdblood.
+pub struct WantedGame {
+    /// The folder this command belongs to.
+    pub gdblood: str
+    /// The folder the command was started in.
+    pub here: str
+    /// May be empty; see `choose_game`.
+    pub name: str
+    pub builds: WantedBuilds
+    /// Whether the caller looks for changes itself. Then a build that a change has overtaken ends with `OVERTAKEN`.
+    pub is_watched: bool = false
+    /// Whether somebody else says what a build that works warns of.
+    pub is_reported: bool = false
+}
+
+/// The reason why a build ended because the source changed meanwhile.
+pub const OVERTAKEN: str = "the source changed during the build"
+
 /// What `build_game` did.
 pub struct BuiltGame {
     pub game: Game
     pub root: str
     pub libraries: ChosenLibraries
     pub builds: Vec<PlannedBuild>
-    /// Whether a library differs from the one that was there.
+    /// Whether a library differs from the one that was there, which another command can have made from the same source.
     pub is_new: bool
+    /// The number of the file with the library that Godot loads outside an exported game. 0 if somebody has replaced it.
+    pub file: u64
 }
 
 /// The program named by an environment variable, or `fallback` from the `PATH`.
@@ -64,7 +84,7 @@ pub fn program_from(variable: str, fallback: str, about: str) -> str needs { std
 }
 
 pub fn blood_program() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
-    program_from("BLOOD", "blood", "Install Blood 0.0.25 (https://github.com/anomalyco/blood#get-started) and put it on your PATH")?
+    program_from("BLOOD", "blood", "Install Blood 0.0.26 (https://github.com/anomalyco/blood#get-started) and put it on your PATH")?
 }
 
 pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command {
@@ -74,10 +94,26 @@ pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command 
     command
 }
 
-// How often a build starts over because the source changed under it.
-priv const MAX_TRIES: u64 = 10
+/// How often a build or a test starts over because the source changed under it.
+pub const MAX_TRIES: u64 = 10
 
-priv const SUPERSEDED: str = "superseded by a newer owner"
+/// Of the store that builds use in Blood's cache. In one store, a command that starts after a change stops the one that
+/// is running. So a build of `watch` would end the author's `blood test` with an error that is not about their code.
+priv const BUILD_SLOT: str = "gdblood"
+
+/// Whether Blood gave up without an answer about the code: another command, which started after a change of the source,
+/// stopped it or was just writing to the same store.
+pub fn has_no_answer(errors: str) -> bool {
+    for said in [
+        "superseded by a newer owner"
+        "superseded before execution"
+        "refused selection: superseded"
+        "the compiler store could not be read"
+        "the compiler query engine is unavailable"
+        "K2 form unavailable"
+    ] { if errors.contains(said) { return true } }
+    false
+}
 
 /// Writes the generated files, builds the library and puts it wherever the `.gdextension` file says.
 ///
@@ -86,18 +122,40 @@ priv const SUPERSEDED: str = "superseded by a newer owner"
 ///
 /// A file saved during the build may have been read by gdblood before and by Blood after the change, and
 /// the generated files would be wrong without an error. Such a build does not count.
-pub fn build_game(start: str, name: str, wanted: WantedBuilds) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let root = find_workspace(start)?
-    for _try in 0..MAX_TRIES {
+pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let root = find_workspace(wanted.here)?
+    if !(wanted.builds is .Place { .. }) { return build_in(root, wanted)? }
+    // Another build may have another compiler, so this has a folder of its own, for one at a time.
+    let lock = std.path.join(own_folder(root, ".gdblood/to")?, "lock")
+    try { std.sys.Fs.with_lock(lock, .Exclusive) { build_in(root, wanted)? }? } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        _ => ?
+    }
+}
+
+priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    for tries in 1..MAX_TRIES + 1 {
         let source = hash_source(root)?
-        let tried = try compile_game(root, start, name, wanted, source)
-        if hash_source(root)? != source {
+        let said: Vec<str> = []
+        let tried = try compile_game(wanted, root, source, mut said)
+        let is_outdated = hash_source(root)? != source
+        if is_outdated && wanted.is_watched { fail Stopped { reason: OVERTAKEN } }
+        if is_outdated && tries < MAX_TRIES {
             std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
             continue
         }
-        return install_library(root, tried?, source)?
+        if !wanted.is_reported || is_outdated || tried is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
+        if is_outdated { fail give_up(tried is .Ok(_), if tried is .Err(Stopped { reason }) { reason } else { "" }) }
+        return install_library(root, tried?, source, wanted.builds is .Place { .. })?
     }
     fail Stopped { reason: "the source keeps changing" }
+}
+
+/// After the last of `MAX_TRIES`, whose errors the author has just seen. `reason` is why it stopped, if it did.
+pub fn give_up(has_passed: bool, reason: str) -> Stopped {
+    let found = if has_passed { "The last try found nothing wrong" } else { "What the last try found is above" }
+    let why = if reason == "" { "" } else { " ($reason)" }
+    Stopped { reason: "the source keeps changing. $found$why, but in source that has changed since" }
 }
 
 /// The libraries of `game` as Blood wrote them, not yet in the Godot project.
@@ -111,22 +169,24 @@ priv struct CompiledGame {
     class_docs: str
 }
 
-priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds, source: str) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
-    let game = workspace.choose_game(name, start)?
+    let game = workspace.choose_game(wanted.name, wanted.here)?
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
     let blood = blood_program()?
     let unread = ""
-    let plan = update_generated(workspace, workspace.packages_of(game), mut unread)?
-    let copy = update_build_workspace(workspace)?
-    refuse_foreign_store(copy, [])?
+    let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?
 
-    let builds = libraries.plan(wanted)
-    if builds.is_empty() { fail Stopped { reason: "$file names no library for exported games on this system. Add a line for `linux.release`" } }
+    let builds = libraries.plan(wanted.builds)
+    // Before the long part.
+    for build in builds { for path in build.paths { stop_unless_agreed(["own", std.path.join(root, path)])? } }
     let compiled: Vec<Option<str>> = []
     for build in builds {
-        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, copy, plan, game, blood, build)?) })
+        // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
+        let folder = if wanted.builds is .Place { .. } { "to" } else { build.kind_name() }
+        let output = std.path.join(own_folder(root, ".gdblood/$folder")?, file_name(build.paths[0]))
+        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, mut said)?) })
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
@@ -134,51 +194,105 @@ priv fn compile_game(root: str, start: str, name: str, wanted: WantedBuilds, sou
     CompiledGame { game, libraries, builds, compiled, class_docs }
 }
 
-/// Builds in `copy`, the workspace that Blood works in. Returns the path of the library.
+/// Builds from the source with the hash `source`. Returns the path of the library.
 priv fn compile_library(
     workspace: GameWorkspace,
-    copy: str,
+    wanted: WantedGame,
     plan: GeneratedPlan,
     game: Game,
     blood: str,
-    build: PlannedBuild,
-) -> str needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    build_kind: BuildKind,
+    library: str,
+    source: str,
+    mut said: Vec<str>,
+) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let root = workspace.root
-    let is_debug = build.kind is .Debug
-    // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
-    let folder = std.path.join(root, if is_debug { ".gdblood/debug" } else { ".gdblood/release" })
-    let library = std.path.join(folder, file_name(build.paths[0]))
+    let is_debug = build_kind is .Debug
     try {
-        std.sys.Fs.make_dir_all(folder)?
-        let arguments: Vec<str> = ["build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
-        if is_debug { for flag in ["--dev", "--symbols"] { arguments.push(flag.clone()) } }
-        // Blood stops the older of two commands in one workspace, such as this one when an editor checks.
-        let command = command_in(copy, blood, arguments)
+        std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
+        let arguments: Vec<str> = ["--slot", BUILD_SLOT, "build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
+        if is_debug { arguments.push("--dev") }
+        let has_lines = !is_debug && can_read_lines()?
+        if is_debug || has_lines { arguments.push("--symbols") }
+        // Two builds may run at once, such as one of `watch` and one before an export.
+        let command = command_in(root, blood, arguments)
+        if has_lines { command.env = .Some(release_environment()?) }
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
-            if !output.stderr.contains(SUPERSEDED) { break }
+            if !has_no_answer(output.stderr) { break }
             output = std.sys.Process.run_status(command)?
         }
         if !(output.status is .Code { code: 0 }) {
-            explain_first(plan, "${output.stdout}${output.stderr}")
-            std.sys.Stdio.eprintln("${output.stdout}${output.stderr}".trim())
-            explain_errors(workspace, plan, "${output.stdout}${output.stderr}")
+            let errors = with_real_names("${output.stdout}${output.stderr}".trim())
+            explain_first(plan, errors, mut said)
+            said.push(errors.clone())
+            explain_errors(workspace, plan, errors, mut said)
+            explain_build(workspace, wanted.gdblood, game, plan, errors, mut said)?
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    library
+    if is_debug { return library.clone() }
+    add_lines_table(workspace, plan, game, library, source)?
 }
 
-priv fn install_library(root: str, compiled: CompiledGame, source: str) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+/// The variables for a build whose errors name lines: `release_clang.sh` keeps apart the calls that Clang would join.
+/// Without a Clang to run they stay as they are, and Blood says how to install one.
+priv fn release_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let environment: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() {
+        if name != "BLOOD_CC" && name != "GDBLOOD_RELEASE_CLANG" { environment.push("$name=$value") }
+    }
+    environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/release_clang.sh")}")
+    if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_RELEASE_CLANG=$chosen") }
+    let asked = gdblood_script("release_clang.sh", ["--version"])?
+    asked.env = .Some(environment.clone())
+    if std.sys.Process.run_status(asked)?.status is .Code { code: 0 } { return environment }
+    let unchanged: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() { unchanged.push("$name=$value") }
+    unchanged
+}
+
+/// Makes the library that players get. It has no symbols, but a table with the author's lines and a note of its source.
+priv fn add_lines_table(workspace: GameWorkspace, plan: GeneratedPlan, game: Game, library: str, source: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let finished = "$library.finished"
+    let functions = "$library.functions"
+    let places = ""
+    for i in 0..plan.places.len() { if workspace.games[i].package == game.package { places = plan.places[i].clone() } }
+    let command = gdblood_script("author_lines_table.sh", ["add", library.clone(), finished.clone(), workspace.root.clone(), build_name(source), game.package.clone(), functions.clone()])?
+    let output = try {
+        std.sys.Fs.write_atomic(functions, std.bytes.of_str(places).view_of())?
+        let ended = std.sys.Process.run_status(command)?
+        std.sys.Fs.remove(functions)?
+        ended
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "the table of lines could not be made: ${output.stderr.trim()}" } }
+    finished
+}
+
+/// Whether a release build can have the table.
+priv fn can_read_lines() -> bool needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    let command = gdblood_script("author_lines_table.sh", ["can-read"])?
+    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    output.status is .Code { code: 0 }
+}
+
+/// What a game calls its build in the log: the start of the hash of its source.
+pub fn build_name(source: str) -> str { source[0..std.num.min(16, source.len())].clone() }
+
+priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_export: bool) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let game = compiled.game.clone()
-    try {
-        list_extension(std.path.join(root, game.project_folder), game.extension)?
+    // One at a time, because the notes are written in two steps around the library.
+    let lock = std.path.join(own_folder(root, ".gdblood")?, "install.lock")
+    try { std.sys.Fs.with_lock(lock, .Exclusive) {
+        if !is_for_export { list_extensions(root, game.project_folder, game.extension)? }
         // First, because a new library is what makes an open editor read them.
-        for named in compiled.libraries.for_editor {
+        for named in if is_for_export { [] } else { compiled.libraries.for_editor.clone() } {
             let docs = std.path.join(root, "$named.xml")
-            if exists(docs) && read_file(docs)? == compiled.class_docs { continue }
+            let text = "<!-- $OWN_MARK -->\n${compiled.class_docs}"
+            if exists(docs) && read_file(docs)? == text { continue }
+            stop_unless_marked(docs)?
             std.sys.Fs.make_dir_all(std.path.parent(docs) catch { NotFound { .. } => "/" })?
-            std.sys.Fs.write_atomic(docs, std.bytes.of_str(compiled.class_docs).view_of())?
+            std.sys.Fs.write_atomic(docs, std.bytes.of_str(text).view_of())?
         }
         let is_new = false
         for i in 0..compiled.builds.len() {
@@ -191,22 +305,58 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str) -> Built
                 if !exists(library) || std.sys.Fs.read(library)?.view_of() != bytes.view_of() {
                     is_new = true
                     std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
+                    stop_unless_agreed(["claim", library.clone(), library_hash.clone()])?
                     std.sys.Fs.write_atomic(library, bytes.view_of())?
                 }
-                let noted = ask_library_source(["note", library, compiled.builds[i].kind_name(), source.clone(), library_hash.clone()])?
-                if !(noted.status is .Code { code: 0 }) { fail Stopped { reason: noted.stderr.trim().clone() } }
+                stop_unless_agreed(["note", library, compiled.builds[i].kind_name(), source.clone(), library_hash.clone()])?
             }
         }
-        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new }
-    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+        if !is_for_export { compiled.forget_outdated(root, source)? }
+        // The number first: if the file is replaced after that, the number is none that anybody can run.
+        let file = file_number(std.path.join(root, compiled.builds[0].paths[0]))
+        if !compiled.builds[0].is_up_to_date(root, source)? { file = 0 }
+        BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
+    }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// The scripts know from the notes beside a library whether gdblood made it.
+priv fn stop_unless_agreed(arguments: Vec<str>) needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    let output = ask_library_source(arguments)?
+    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "${output.stdout}${output.stderr}".trim().clone() } }
+}
+
+/// Deletes the libraries of exported games that this build leaves outdated. Without the plugin Godot would ship one and say
+/// nothing. An export without a library fails.
+priv fn CompiledGame.forget_outdated(compiled: CompiledGame, root: str, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    for path in compiled.libraries.for_exports {
+        let library = std.path.join(root, path)
+        if compiled.builds.any({ build => build.paths.contains(path) }) || !exists(library) { continue }
+        stop_unless_agreed(["forget", root.clone(), library.clone(), source.clone()])?
+        if !exists(library) { std.sys.Stdio.eprintln("gdblood: deleted $path, which was made from older source. An export makes a new one") }
+    }
+}
+
+/// A file that replaces another has another number, and the number of one that a game has open is not given again.
+/// 0 if there is none.
+priv fn file_number(path: str) -> u64 needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return 0
+    found.inode
 }
 
 /// Runs `library_source.sh`, which an export asks too.
-priv fn ask_library_source(arguments: Vec<str>) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { Stopped } {
-    let folder = std.sys.Env.var("GDBLOOD_FOLDER") ?? fail Stopped { reason: "start this with the script `gdblood`" }
-    let command = std.sys.command(std.path.join(folder, "scripts/library_source.sh"))
-    command.args = arguments.clone()
+pub fn ask_library_source(arguments: Vec<str>) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    let command = gdblood_script("library_source.sh", arguments)?
     std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+}
+
+priv fn gdblood_folder() -> str needs { std.sys.Env } fails { Stopped } {
+    std.sys.Env.var("GDBLOOD_FOLDER") ?? fail Stopped { reason: "start this with the script `gdblood`" }
+}
+
+priv fn gdblood_script(name: str, arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env } fails { Stopped } {
+    let command = std.sys.command(std.path.join(gdblood_folder()?, "scripts/$name"))
+    command.args = arguments.clone()
+    command
 }
 
 priv fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Process } fails { Stopped } {
@@ -226,7 +376,7 @@ priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str) 
 }
 
 /// Builds, and prints how long it took.
-pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame needs {
+pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     std.sys.Clock
     std.sys.Env
     std.sys.Fs
@@ -234,7 +384,7 @@ pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame n
     std.sys.Stdio
 } fails { Stopped } {
     let begin = std.sys.Clock.now()
-    let built = build_game(start, name, wanted)?
+    let built = build_game(wanted)?
     let milliseconds = (std.sys.Clock.now() - begin) / 1000000
     let written: Vec<str> = []
     for build in built.builds {
@@ -245,23 +395,60 @@ pub fn build_and_say(start: str, name: str, wanted: WantedBuilds) -> BuiltGame n
     let what = if built.is_new { "built $libraries" } else { "up to date: $libraries" }
     std.sys.Stdio.eprintln("gdblood: $what in $milliseconds ms")
     let has_debug = false
-    for build in built.builds { if build.kind is .Debug { has_debug = true } }
+    let has_release = false
+    for build in built.builds { if build.kind is .Debug { has_debug = true } else { has_release = true } }
+    if has_release && !can_read_lines()? {
+        std.sys.Stdio.eprintln("gdblood: errors in exported games will not name your lines, because `objdump`, `addr2line` or `strip` is missing. Install binutils, delete the library and build again.")
+    }
     if has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
         std.sys.Stdio.eprintln("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
-    }
-    if wanted is .Debug && built.libraries.shared is .Some(path) {
-        std.sys.Stdio.eprintln("gdblood: exported games load $path too, and an export makes it a release build. Name another file after `linux.debug`.")
     }
     for line in built.libraries.left_alone { std.sys.Stdio.eprintln("gdblood: $line") }
     built
 }
 
-/// Adds the extension to those Godot knows. Godot can crash the first time it imports a project with an
-/// extension it has not listed yet (godotengine/godot#111645).
-priv fn list_extension(project: str, extension: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
-    let path = std.path.join(project, ".godot/extension_list.cfg")
-    let listed = if exists(path) { read_file(path)? } else { "" }
-    if listed.lines().contains(extension) { return }
-    std.sys.Fs.make_dir_all(std.path.join(project, ".godot"))?
-    std.sys.Fs.write_atomic(path, std.bytes.of_str("$listed$extension\n").view_of())?
+/// Makes Godot's list of extensions what its own scan would make it. Up to 4.8 Godot crashes after a headless import that
+/// finds an extension it has not listed yet, whoever made it (godotengine/godot#111645). One that is gone gives errors at
+/// each start until it is off the list.
+///
+/// Nothing here is worth failing a build for. `built` is the extension whose library is about to be written.
+priv fn list_extensions(root: str, project: str, built: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let at = std.path.join(root, project)
+    let path = std.path.join(at, ".godot/extension_list.cfg")
+    let listed = ""
+    if exists(path) {
+        listed = read_file(path) catch { Stopped { reason } => {
+            std.sys.Stdio.eprintln("gdblood: warning: Godot's list of extensions stays as it is: $reason")
+            return
+        } }
+    }
+    let extensions: Vec<str> = []
+    for line in listed.lines() {
+        let extension = line.trim()
+        if extension == "" || extensions.contains(extension) { continue }
+        if extension.starts_with("res://") && !exists(std.path.join(at, extension["res://".len()..extension.len()].clone())) { continue }
+        extensions.push(extension.clone())
+    }
+    for file in project_files(root, project, [".gdextension"])? {
+        let extension = "res://${if project == "" { file.clone() } else { file[project.len() + 1..file.len()].clone() }}"
+        if extension != built { warn_if_unloadable(at, std.path.join(root, file), extension)? }
+        if !extensions.contains(extension) { extensions.push(extension) }
+    }
+    let list = ""
+    for extension in extensions { list.push("$extension\n") }
+    if list == listed { return }
+    try {
+        std.sys.Fs.make_dir_all(std.path.join(at, ".godot"))?
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(list).view_of())?
+    } catch { std.sys.IoError { kind, path: named } => {
+        std.sys.Stdio.eprintln("gdblood: warning: Godot may crash at the end of its next import, because its list of extensions could not be written: ${stop_on_io(std.sys.IoError { kind, path: named }).reason}")
+    } }
+}
+
+/// Godot 4.7 tries such an extension again in each scan, so being listed does not help.
+priv fn warn_if_unloadable(project: str, file: str, extension: str) needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let text = read_file(file) catch { Stopped { .. } => return }
+    let libraries = read_libraries(text) catch { Stopped { .. } => return }
+    if !no_library_loads(libraries, this_processor()?, project, file) { return }
+    std.sys.Stdio.eprintln("gdblood: warning: $extension has no library here that the editor can load. Godot 4.7 crashes at the end of every `--import` because of that, after it has imported everything")
 }

@@ -45,7 +45,7 @@ impl IsAnimation for Animation { fn to_animation(x: Animation) -> Animation { x 
 impl IsResource for Animation { fn to_resource(x: Animation) -> Resource { Animation.as_resource(x) } }
 impl IsObject for Animation { fn to_object(x: Animation) -> Object { Animation.as_object(x) } }
 impl GodotType for Animation {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Animation" }
     fn to_variant(move x: Animation) -> Variant { .Object(Animation.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Animation> {
@@ -57,34 +57,8 @@ impl GodotType for Animation {
     }
 }
 
-pub const ANIMATION_TYPE_VALUE: i64 = 0
-pub const ANIMATION_TYPE_POSITION_3D: i64 = 1
-pub const ANIMATION_TYPE_ROTATION_3D: i64 = 2
-pub const ANIMATION_TYPE_SCALE_3D: i64 = 3
-pub const ANIMATION_TYPE_BLEND_SHAPE: i64 = 4
-pub const ANIMATION_TYPE_METHOD: i64 = 5
-pub const ANIMATION_TYPE_BEZIER: i64 = 6
-pub const ANIMATION_TYPE_AUDIO: i64 = 7
-pub const ANIMATION_TYPE_ANIMATION: i64 = 8
-pub const ANIMATION_INTERPOLATION_NEAREST: i64 = 0
-pub const ANIMATION_INTERPOLATION_LINEAR: i64 = 1
-pub const ANIMATION_INTERPOLATION_CUBIC: i64 = 2
-pub const ANIMATION_INTERPOLATION_LINEAR_ANGLE: i64 = 3
-pub const ANIMATION_INTERPOLATION_CUBIC_ANGLE: i64 = 4
-pub const ANIMATION_UPDATE_CONTINUOUS: i64 = 0
-pub const ANIMATION_UPDATE_DISCRETE: i64 = 1
-pub const ANIMATION_UPDATE_CAPTURE: i64 = 2
-pub const ANIMATION_LOOP_NONE: i64 = 0
-pub const ANIMATION_LOOP_LINEAR: i64 = 1
-pub const ANIMATION_LOOP_PINGPONG: i64 = 2
-pub const ANIMATION_LOOPED_FLAG_NONE: i64 = 0
-pub const ANIMATION_LOOPED_FLAG_END: i64 = 1
-pub const ANIMATION_LOOPED_FLAG_START: i64 = 2
-pub const ANIMATION_FIND_MODE_NEAREST: i64 = 0
-pub const ANIMATION_FIND_MODE_APPROX: i64 = 1
-pub const ANIMATION_FIND_MODE_EXACT: i64 = 2
-pub fn Animation.add_track(obj: Animation, r#type: i64, at_position: i64 = -1) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(1116, "Animation.add_track", 3843682357, obj.id, 5, cell_i64(r#type), cell_i64(at_position), 0, 0)
+pub fn Animation.add_track(obj: Animation, r#type: Animation.TrackType, at_position: i64 = -1) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(1116, "Animation.add_track", 3843682357, obj.id, 5, cell_i64(r#type.to_i64()), cell_i64(at_position), 0, 0)
 }
 pub fn Animation.remove_track(obj: Animation, track_idx: i64) needs { Godot } {
     GodotCalls.call1_i64(1117, "Animation.remove_track", 1286410249, obj.id, track_idx)
@@ -92,8 +66,8 @@ pub fn Animation.remove_track(obj: Animation, track_idx: i64) needs { Godot } {
 pub fn Animation.get_track_count(obj: Animation) -> i64 needs { Godot } {
     GodotCalls.call0_i64(1118, "Animation.get_track_count", 3905245786, obj.id)
 }
-pub fn Animation.track_get_type(obj: Animation, track_idx: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(1119, "Animation.track_get_type", 3445944217, obj.id, 1, cell_i64(track_idx), 0, 0, 0)
+pub fn Animation.track_get_type(obj: Animation, track_idx: i64) -> Animation.TrackType needs { Godot } {
+    Animation.TrackType.from_i64(GodotCalls.call4_i64(1119, "Animation.track_get_type", 3445944217, obj.id, 1, cell_i64(track_idx), 0, 0, 0))
 }
 pub fn Animation.track_get_path(obj: Animation, track_idx: i64) -> str needs { Godot } {
     GodotCalls.begin(1120, "Animation.track_get_path", 408788394, obj.id)
@@ -110,11 +84,11 @@ pub fn Animation.track_set_path(obj: Animation, track_idx: i64, path: str) needs
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn Animation.find_track(obj: Animation, path: str, r#type: i64) -> i64 needs { Godot } {
+pub fn Animation.find_track(obj: Animation, path: str, r#type: Animation.TrackType) -> i64 needs { Godot } {
     GodotCalls.begin(1122, "Animation.find_track", 245376003, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
 pub fn Animation.track_move_up(obj: Animation, track_idx: i64) needs { Godot } {
@@ -210,14 +184,14 @@ pub fn Animation.track_get_key_value(obj: Animation, track_idx: i64, key_idx: i6
 pub fn Animation.track_get_key_time(obj: Animation, track_idx: i64, key_idx: i64) -> f64 needs { Godot } {
     GodotCalls.call4_f64(1148, "Animation.track_get_key_time", 3085491603, obj.id, 5, cell_i64(track_idx), cell_i64(key_idx), 0, 0)
 }
-pub fn Animation.track_find_key(obj: Animation, track_idx: i64, time: f64, find_mode: i64 = 0, limit: bool = false, backward: bool = false) -> i64 needs { Godot } {
-    GodotCalls.call8_i64(1149, "Animation.track_find_key", 4230953007, obj.id, 341, cell_i64(track_idx), cell_f64(time), cell_i64(find_mode), cell_bool(limit), cell_bool(backward), 0, 0, 0)
+pub fn Animation.track_find_key(obj: Animation, track_idx: i64, time: f64, find_mode: Animation.FindMode = .NEAREST, limit: bool = false, backward: bool = false) -> i64 needs { Godot } {
+    GodotCalls.call8_i64(1149, "Animation.track_find_key", 4230953007, obj.id, 341, cell_i64(track_idx), cell_f64(time), cell_i64(find_mode.to_i64()), cell_bool(limit), cell_bool(backward), 0, 0, 0)
 }
-pub fn Animation.track_set_interpolation_type(obj: Animation, track_idx: i64, interpolation: i64) needs { Godot } {
-    GodotCalls.call4_void(1150, "Animation.track_set_interpolation_type", 4112932513, obj.id, 5, cell_i64(track_idx), cell_i64(interpolation), 0, 0)
+pub fn Animation.track_set_interpolation_type(obj: Animation, track_idx: i64, interpolation: Animation.InterpolationType) needs { Godot } {
+    GodotCalls.call4_void(1150, "Animation.track_set_interpolation_type", 4112932513, obj.id, 5, cell_i64(track_idx), cell_i64(interpolation.to_i64()), 0, 0)
 }
-pub fn Animation.track_get_interpolation_type(obj: Animation, track_idx: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(1151, "Animation.track_get_interpolation_type", 1530756894, obj.id, 1, cell_i64(track_idx), 0, 0, 0)
+pub fn Animation.track_get_interpolation_type(obj: Animation, track_idx: i64) -> Animation.InterpolationType needs { Godot } {
+    Animation.InterpolationType.from_i64(GodotCalls.call4_i64(1151, "Animation.track_get_interpolation_type", 1530756894, obj.id, 1, cell_i64(track_idx), 0, 0, 0))
 }
 pub fn Animation.track_set_interpolation_loop_wrap(obj: Animation, track_idx: i64, interpolation: bool) needs { Godot } {
     GodotCalls.call4_void(1152, "Animation.track_set_interpolation_loop_wrap", 300928843, obj.id, 5, cell_i64(track_idx), cell_bool(interpolation), 0, 0)
@@ -228,11 +202,11 @@ pub fn Animation.track_get_interpolation_loop_wrap(obj: Animation, track_idx: i6
 pub fn Animation.track_is_compressed(obj: Animation, track_idx: i64) -> bool needs { Godot } {
     GodotCalls.call4_i64(1154, "Animation.track_is_compressed", 1116898809, obj.id, 1, cell_i64(track_idx), 0, 0, 0) != 0
 }
-pub fn Animation.value_track_set_update_mode(obj: Animation, track_idx: i64, mode: i64) needs { Godot } {
-    GodotCalls.call4_void(1155, "Animation.value_track_set_update_mode", 2854058312, obj.id, 5, cell_i64(track_idx), cell_i64(mode), 0, 0)
+pub fn Animation.value_track_set_update_mode(obj: Animation, track_idx: i64, mode: Animation.UpdateMode) needs { Godot } {
+    GodotCalls.call4_void(1155, "Animation.value_track_set_update_mode", 2854058312, obj.id, 5, cell_i64(track_idx), cell_i64(mode.to_i64()), 0, 0)
 }
-pub fn Animation.value_track_get_update_mode(obj: Animation, track_idx: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(1156, "Animation.value_track_get_update_mode", 1440326473, obj.id, 1, cell_i64(track_idx), 0, 0, 0)
+pub fn Animation.value_track_get_update_mode(obj: Animation, track_idx: i64) -> Animation.UpdateMode needs { Godot } {
+    Animation.UpdateMode.from_i64(GodotCalls.call4_i64(1156, "Animation.value_track_get_update_mode", 1440326473, obj.id, 1, cell_i64(track_idx), 0, 0, 0))
 }
 pub fn Animation.value_track_interpolate(obj: Animation, track_idx: i64, time_sec: f64, backward: bool = false) -> Held<Variant> needs { Godot } {
     GodotCalls.begin(1157, "Animation.value_track_interpolate", 747269075, obj.id)
@@ -395,11 +369,11 @@ pub fn Animation.set_length(obj: Animation, time_sec: f64) needs { Godot } {
 pub fn Animation.get_length(obj: Animation) -> f64 needs { Godot } {
     GodotCalls.call0_f64(1191, "Animation.get_length", 1740695150, obj.id)
 }
-pub fn Animation.set_loop_mode(obj: Animation, loop_mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(1192, "Animation.set_loop_mode", 3155355575, obj.id, loop_mode)
+pub fn Animation.set_loop_mode(obj: Animation, loop_mode: Animation.LoopMode) needs { Godot } {
+    GodotCalls.call1_i64(1192, "Animation.set_loop_mode", 3155355575, obj.id, loop_mode.to_i64())
 }
-pub fn Animation.get_loop_mode(obj: Animation) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(1193, "Animation.get_loop_mode", 1988889481, obj.id)
+pub fn Animation.get_loop_mode(obj: Animation) -> Animation.LoopMode needs { Godot } {
+    Animation.LoopMode.from_i64(GodotCalls.call0_i64(1193, "Animation.get_loop_mode", 1988889481, obj.id))
 }
 pub fn Animation.set_step(obj: Animation, size_sec: f64) needs { Godot } {
     GodotCalls.call1_f64(1194, "Animation.set_step", 373806689, obj.id, size_sec)
@@ -423,10 +397,10 @@ pub fn Animation.compress(obj: Animation, page_size: i64 = 8192, fps: i64 = 120,
 pub fn Animation.is_capture_included(obj: Animation) -> bool needs { Godot } {
     GodotCalls.call0_i64(1200, "Animation.is_capture_included", 36873697, obj.id) != 0
 }
-pub fn Animation.on_changed<T: ClassHandle>(obj: Animation, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Animation.as_object(obj), "Animation", "changed", me, handler, flags) }
-pub fn Animation.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Animation, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Animation.as_object(obj), "Animation", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Resource.
+pub fn Animation.on_changed<T: ClassHandle>(obj: Animation, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Animation.as_object(obj), "Animation", "changed", me, handler, flags) }
+pub fn Animation.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Animation, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Animation.as_object(obj), "Animation", "setup_local_to_scene_requested", me, handler, flags) }
 pub fn Animation.set_path(obj: Animation, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
 pub fn Animation.take_over_path(obj: Animation, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
 pub fn Animation.get_path(obj: Animation) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
@@ -446,8 +420,8 @@ pub fn Animation.set_scene_unique_id(obj: Animation, id: str) needs { Godot } { 
 pub fn Animation.get_scene_unique_id(obj: Animation) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
 pub fn Animation.emit_changed(obj: Animation) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
 pub fn Animation.duplicate(obj: Animation, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn Animation.duplicate_deep(obj: Animation, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn Animation.copy_from_resource<A0: IsResource>(obj: Animation, resource: A0) -> i64 needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn Animation.duplicate_deep(obj: Animation, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Animation.copy_from_resource<A0: IsResource>(obj: Animation, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
 pub fn Animation.init_ref(obj: Animation) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }

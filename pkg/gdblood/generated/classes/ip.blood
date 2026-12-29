@@ -33,7 +33,7 @@ pub fn IP.as_object(obj: IP) -> Object { Object { id: obj.id } }
 
 impl IsObject for IP { fn to_object(x: IP) -> Object { IP.as_object(x) } }
 impl GodotType for IP {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "IP" }
     fn to_variant(move x: IP) -> Variant { .Object(IP.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<IP> {
@@ -45,40 +45,32 @@ impl GodotType for IP {
     }
 }
 
-pub const IP_RESOLVER_MAX_QUERIES: i64 = 256
-pub const IP_RESOLVER_INVALID_ID: i64 = -1
-pub const IP_RESOLVER_STATUS_NONE: i64 = 0
-pub const IP_RESOLVER_STATUS_WAITING: i64 = 1
-pub const IP_RESOLVER_STATUS_DONE: i64 = 2
-pub const IP_RESOLVER_STATUS_ERROR: i64 = 3
-pub const IP_TYPE_NONE: i64 = 0
-pub const IP_TYPE_IPV4: i64 = 1
-pub const IP_TYPE_IPV6: i64 = 2
-pub const IP_TYPE_ANY: i64 = 3
-pub fn IP.resolve_hostname(obj: IP, host: str, ip_type: i64 = 3) -> str needs { Godot } {
+pub const IP.RESOLVER_MAX_QUERIES: i64 = 256
+pub const IP.RESOLVER_INVALID_ID: i64 = -1
+pub fn IP.resolve_hostname(obj: IP, host: str, ip_type: IP.Type = .ANY) -> str needs { Godot } {
     GodotCalls.begin(6266, "IP.resolve_hostname", 4283295457, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(host)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ip_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ip_type.to_i64())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn IP.resolve_hostname_addresses(obj: IP, host: str, ip_type: i64 = 3) -> Vec<str> needs { Godot } {
+pub fn IP.resolve_hostname_addresses(obj: IP, host: str, ip_type: IP.Type = .ANY) -> Vec<str> needs { Godot } {
     GodotCalls.begin(6267, "IP.resolve_hostname_addresses", 773767525, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(host)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ip_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ip_type.to_i64())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn IP.resolve_hostname_queue_item(obj: IP, host: str, ip_type: i64 = 3) -> i64 needs { Godot } {
+pub fn IP.resolve_hostname_queue_item(obj: IP, host: str, ip_type: IP.Type = .ANY) -> i64 needs { Godot } {
     GodotCalls.begin(6268, "IP.resolve_hostname_queue_item", 1749894742, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(host)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ip_type)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(ip_type.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn IP.get_resolve_item_status(obj: IP, id: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(6269, "IP.get_resolve_item_status", 3812250196, obj.id, 1, cell_i64(id), 0, 0, 0)
+pub fn IP.get_resolve_item_status(obj: IP, id: i64) -> IP.ResolverStatus needs { Godot } {
+    IP.ResolverStatus.from_i64(GodotCalls.call4_i64(6269, "IP.get_resolve_item_status", 3812250196, obj.id, 1, cell_i64(id), 0, 0, 0))
 }
 pub fn IP.get_resolve_item_address(obj: IP, id: i64) -> str needs { Godot } {
     GodotCalls.begin(6270, "IP.get_resolve_item_address", 844755477, obj.id)

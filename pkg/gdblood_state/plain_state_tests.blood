@@ -1,0 +1,83 @@
+namespace gdblood_state
+
+@derive(Copy)
+priv enum Weather { Dry, Wet { hours: i64 } }
+
+priv struct Pitch {
+    priv name: str = ""
+    priv size: (u32, f32) = no_size()
+    priv weather: Weather = .Dry
+    priv scores: Map<str, Vec<i64>> = Map.new()
+}
+
+priv fn no_size() -> (u32, f32) { (0, 0.0) }
+
+@derive(StateCode)
+priv struct Pitch.GdbloodStateCode { whole: Pitch }
+
+/// The next build's.
+priv struct NewPitch {
+    priv name: str = ""
+    priv size: str = "small"
+    priv weather: Weather = .Dry
+    priv seats: i64 = 5
+}
+
+@derive(StateCode)
+priv struct NewPitch.GdbloodStateCode { whole: NewPitch }
+
+priv fn full_pitch() -> Pitch {
+    let pitch = Pitch { name: "North", size: (4000000000, 0.5), weather: .Wet { hours: 3 } }
+    pitch.scores.insert("home", [2, 1])
+    pitch
+}
+
+test "a struct comes back from what it was saved as" {
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let .Some(back) = Pitch.GdbloodStateCode.load(Pitch.GdbloodStateCode.save(full_pitch(), 1), mut outer, mut limits) else { assert false; return }
+    assert back.name == "North" && back.size == (4000000000, 0.5) && back.weather is .Wet { hours: 3 }
+    assert (back.scores.lookup("home") ?? []) == [2, 1]
+    assert outer.notes.is_empty()
+}
+
+test "a struct that changed takes what it still has a place for, and notes the rest" {
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let .Some(back) = NewPitch.GdbloodStateCode.load(Pitch.GdbloodStateCode.save(full_pitch(), 1), mut outer, mut limits) else { assert false; return }
+    assert back.name == "North" && back.size == "small" && back.seats == 5 && back.weather is .Wet { .. }
+    assert outer.notes.len() == 2
+    assert NewPitch.GdbloodStateCode.load(.Int(3), mut outer, mut limits) is .None
+}
+
+/// Its field has a type that nothing can save.
+priv struct Club {
+    priv pitches: Map<str, Pitch> = Map.new()
+    priv founded: i64 = 0
+}
+
+@derive(StateCode)
+priv struct Club.GdbloodStateCode {
+    whole: Club
+    @StateCode(unsaved: true) part0: Pitch
+}
+
+/// The same, once its pitches can be saved.
+@derive(StateCode)
+priv struct ClubLater.GdbloodStateCode { whole: Club }
+
+test "what holds a type that nothing can save starts fresh, and the rest is kept" {
+    let club = Club { founded: 1900 }
+    club.pitches.insert("home", full_pitch())
+    let whole = ClubLater.GdbloodStateCode.save(club, 1)
+    for saved in [Club.GdbloodStateCode.save(club, 1), whole.clone()] {
+        let outer = SavedFields.new()
+        let limits = SavedLimits {}
+        let .Some(back) = Club.GdbloodStateCode.load(saved, mut outer, mut limits) else { assert false; return }
+        assert back.founded == 1900 && back.pitches.is_empty() && outer.notes.len() == 1
+    }
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let .Some(later) = ClubLater.GdbloodStateCode.load(Club.GdbloodStateCode.save(club, 1), mut outer, mut limits) else { assert false; return }
+    assert later.founded == 1900 && later.pitches.is_empty() && outer.notes.len() == 1
+}

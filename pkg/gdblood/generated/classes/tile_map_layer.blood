@@ -37,7 +37,7 @@ pub fn TileMapLayer.as_object(obj: TileMapLayer) -> Object { Object { id: obj.id
 impl IsNode for TileMapLayer { fn to_node(x: TileMapLayer) -> Node { TileMapLayer.as_node(x) } }
 impl IsObject for TileMapLayer { fn to_object(x: TileMapLayer) -> Object { TileMapLayer.as_object(x) } }
 impl GodotType for TileMapLayer {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "TileMapLayer" }
     fn to_variant(move x: TileMapLayer) -> Variant { .Object(TileMapLayer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TileMapLayer> {
@@ -49,9 +49,6 @@ impl GodotType for TileMapLayer {
     }
 }
 
-pub const TILE_MAP_LAYER_DEBUG_VISIBILITY_MODE_DEFAULT: i64 = 0
-pub const TILE_MAP_LAYER_DEBUG_VISIBILITY_MODE_FORCE_HIDE: i64 = 2
-pub const TILE_MAP_LAYER_DEBUG_VISIBILITY_MODE_FORCE_SHOW: i64 = 1
 pub const SIGNAL_TILE_MAP_LAYER_CHANGED: str = "changed"
 pub const VIRTUAL_HASH_TILE_MAP_LAYER_USE_TILE_DATA_RUNTIME_UPDATE: u32 = 3715736492
 pub const VIRTUAL_HASH_TILE_MAP_LAYER_TILE_DATA_RUNTIME_UPDATE: u32 = 1627322126
@@ -163,8 +160,8 @@ pub fn TileMapLayer.get_surrounding_cells(obj: TileMapLayer, coords: Vector2i) -
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn TileMapLayer.get_neighbor_cell(obj: TileMapLayer, coords: Vector2i, neighbor: i64) -> Vector2i needs { Godot } {
-    GodotCalls.call4_vector2i(13516, "TileMapLayer.get_neighbor_cell", 986575103, obj.id, 5, cell_i32x2(coords.x, coords.y), cell_i64(neighbor), 0, 0)
+pub fn TileMapLayer.get_neighbor_cell(obj: TileMapLayer, coords: Vector2i, neighbor: TileSet.CellNeighbor) -> Vector2i needs { Godot } {
+    GodotCalls.call4_vector2i(13516, "TileMapLayer.get_neighbor_cell", 986575103, obj.id, 5, cell_i32x2(coords.x, coords.y), cell_i64(neighbor.to_i64()), 0, 0)
 }
 pub fn TileMapLayer.map_to_local(obj: TileMapLayer, map_position: Vector2i) -> Vector2 needs { Godot } {
     GodotCalls.call4_vector2(13517, "TileMapLayer.map_to_local", 108438297, obj.id, 1, cell_i32x2(map_position.x, map_position.y), 0, 0, 0)
@@ -229,11 +226,11 @@ pub fn TileMapLayer.set_use_kinematic_bodies(obj: TileMapLayer, use_kinematic_bo
 pub fn TileMapLayer.is_using_kinematic_bodies(obj: TileMapLayer) -> bool needs { Godot } {
     GodotCalls.call0_i64(13534, "TileMapLayer.is_using_kinematic_bodies", 36873697, obj.id) != 0
 }
-pub fn TileMapLayer.set_collision_visibility_mode(obj: TileMapLayer, visibility_mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(13535, "TileMapLayer.set_collision_visibility_mode", 3508099847, obj.id, visibility_mode)
+pub fn TileMapLayer.set_collision_visibility_mode(obj: TileMapLayer, visibility_mode: TileMapLayer.DebugVisibilityMode) needs { Godot } {
+    GodotCalls.call1_i64(13535, "TileMapLayer.set_collision_visibility_mode", 3508099847, obj.id, visibility_mode.to_i64())
 }
-pub fn TileMapLayer.get_collision_visibility_mode(obj: TileMapLayer) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(13536, "TileMapLayer.get_collision_visibility_mode", 338220793, obj.id)
+pub fn TileMapLayer.get_collision_visibility_mode(obj: TileMapLayer) -> TileMapLayer.DebugVisibilityMode needs { Godot } {
+    TileMapLayer.DebugVisibilityMode.from_i64(GodotCalls.call0_i64(13536, "TileMapLayer.get_collision_visibility_mode", 338220793, obj.id))
 }
 pub fn TileMapLayer.set_physics_quadrant_size(obj: TileMapLayer, size: i64) needs { Godot } {
     GodotCalls.call1_i64(13537, "TileMapLayer.set_physics_quadrant_size", 1286410249, obj.id, size)
@@ -259,29 +256,14 @@ pub fn TileMapLayer.set_navigation_map(obj: TileMapLayer, map: RID) needs { Godo
 pub fn TileMapLayer.get_navigation_map(obj: TileMapLayer) -> RID needs { Godot } {
     RID { id: GodotCalls.call0_i64(13544, "TileMapLayer.get_navigation_map", 2944877500, obj.id) }
 }
-pub fn TileMapLayer.set_navigation_visibility_mode(obj: TileMapLayer, show_navigation: i64) needs { Godot } {
-    GodotCalls.call1_i64(13545, "TileMapLayer.set_navigation_visibility_mode", 3508099847, obj.id, show_navigation)
+pub fn TileMapLayer.set_navigation_visibility_mode(obj: TileMapLayer, show_navigation: TileMapLayer.DebugVisibilityMode) needs { Godot } {
+    GodotCalls.call1_i64(13545, "TileMapLayer.set_navigation_visibility_mode", 3508099847, obj.id, show_navigation.to_i64())
 }
-pub fn TileMapLayer.get_navigation_visibility_mode(obj: TileMapLayer) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(13546, "TileMapLayer.get_navigation_visibility_mode", 338220793, obj.id)
+pub fn TileMapLayer.get_navigation_visibility_mode(obj: TileMapLayer) -> TileMapLayer.DebugVisibilityMode needs { Godot } {
+    TileMapLayer.DebugVisibilityMode.from_i64(GodotCalls.call0_i64(13546, "TileMapLayer.get_navigation_visibility_mode", 338220793, obj.id))
 }
 /// Runs `handler` of `me` on every `changed()`.
-pub fn TileMapLayer.on_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "changed", me, handler, flags) }
-pub fn TileMapLayer.on_draw<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "draw", me, handler, flags) }
-pub fn TileMapLayer.on_visibility_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "visibility_changed", me, handler, flags) }
-pub fn TileMapLayer.on_hidden<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "hidden", me, handler, flags) }
-pub fn TileMapLayer.on_item_rect_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "item_rect_changed", me, handler, flags) }
-pub fn TileMapLayer.on_ready<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "ready", me, handler, flags) }
-pub fn TileMapLayer.on_renamed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "renamed", me, handler, flags) }
-pub fn TileMapLayer.on_tree_entered<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "tree_entered", me, handler, flags) }
-pub fn TileMapLayer.on_tree_exiting<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "tree_exiting", me, handler, flags) }
-pub fn TileMapLayer.on_tree_exited<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "tree_exited", me, handler, flags) }
-pub fn TileMapLayer.on_child_entered_tree<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "child_entered_tree", me, handler, flags) }
-pub fn TileMapLayer.on_child_exiting_tree<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "child_exiting_tree", me, handler, flags) }
-pub fn TileMapLayer.on_child_order_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "child_order_changed", me, handler, flags) }
-pub fn TileMapLayer.on_replacing_by<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "replacing_by", me, handler, flags) }
-pub fn TileMapLayer.on_editor_description_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "editor_description_changed", me, handler, flags) }
-pub fn TileMapLayer.on_editor_state_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "editor_state_changed", me, handler, flags) }
+pub fn TileMapLayer.on_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "changed", me, handler, flags) }
 
 // Inherited from Node2D.
 pub fn TileMapLayer.set_position(obj: TileMapLayer, position: Vector2) needs { Godot } { Node2D.set_position(Node2D.from_id(obj.id), position) }
@@ -319,6 +301,10 @@ pub fn TileMapLayer.to_global(obj: TileMapLayer, local_point: Vector2) -> Vector
 pub fn TileMapLayer.get_relative_transform_to_parent<A0: IsNode>(obj: TileMapLayer, parent: A0) -> Transform2D needs { Godot } { Node2D.get_relative_transform_to_parent(Node2D.from_id(obj.id), parent) }
 
 // Inherited from CanvasItem.
+pub fn TileMapLayer.on_draw<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "draw", me, handler, flags) }
+pub fn TileMapLayer.on_visibility_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "visibility_changed", me, handler, flags) }
+pub fn TileMapLayer.on_hidden<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "hidden", me, handler, flags) }
+pub fn TileMapLayer.on_item_rect_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "item_rect_changed", me, handler, flags) }
 pub fn TileMapLayer.get_canvas_item(obj: TileMapLayer) -> RID needs { Godot } { CanvasItem.get_canvas_item(CanvasItem.from_id(obj.id)) }
 pub fn TileMapLayer.set_visible(obj: TileMapLayer, visible: bool) needs { Godot } { CanvasItem.set_visible(CanvasItem.from_id(obj.id), visible) }
 pub fn TileMapLayer.is_visible(obj: TileMapLayer) -> bool needs { Godot } { CanvasItem.is_visible(CanvasItem.from_id(obj.id)) }
@@ -363,10 +349,10 @@ pub fn TileMapLayer.draw_style_box<A0: IsStyleBox>(obj: TileMapLayer, style_box:
 pub fn TileMapLayer.draw_primitive(obj: TileMapLayer, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2>, texture: Texture2D = Texture2D { id: 0 }) needs { Godot } { CanvasItem.draw_primitive(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
 pub fn TileMapLayer.draw_polygon(obj: TileMapLayer, points: Vec<Vector2>, colors: Vec<Color>, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { Godot } { CanvasItem.draw_polygon(CanvasItem.from_id(obj.id), points, colors, uvs, texture) }
 pub fn TileMapLayer.draw_colored_polygon(obj: TileMapLayer, points: Vec<Vector2>, color: Color, uvs: Vec<Vector2> = [], texture: Texture2D = Texture2D { id: 0 }) needs { Godot } { CanvasItem.draw_colored_polygon(CanvasItem.from_id(obj.id), points, color, uvs, texture) }
-pub fn TileMapLayer.draw_string<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn TileMapLayer.draw_multiline_string<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
-pub fn TileMapLayer.draw_string_outline<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
-pub fn TileMapLayer.draw_multiline_string_outline<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: i64 = 0, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: i64 = 3, justification_flags: i64 = 3, direction: i64 = 0, orientation: i64 = 0, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn TileMapLayer.draw_string<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: HorizontalAlignment = .LEFT, width: f64 = -1.0, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: [TextServer.JustificationFlag] = [.KASHIDA, .WORD_BOUND], direction: TextServer.Direction = .AUTO, orientation: TextServer.Orientation = .HORIZONTAL, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn TileMapLayer.draw_multiline_string<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: HorizontalAlignment = .LEFT, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: [TextServer.LineBreakFlag] = [.MANDATORY, .WORD_BOUND], justification_flags: [TextServer.JustificationFlag] = [.KASHIDA, .WORD_BOUND], direction: TextServer.Direction = .AUTO, orientation: TextServer.Orientation = .HORIZONTAL, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_multiline_string(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
+pub fn TileMapLayer.draw_string_outline<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: HorizontalAlignment = .LEFT, width: f64 = -1.0, font_size: i64 = 16, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, justification_flags: [TextServer.JustificationFlag] = [.KASHIDA, .WORD_BOUND], direction: TextServer.Direction = .AUTO, orientation: TextServer.Orientation = .HORIZONTAL, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, size, modulate, justification_flags, direction, orientation, oversampling) }
+pub fn TileMapLayer.draw_multiline_string_outline<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, text: str, alignment: HorizontalAlignment = .LEFT, width: f64 = -1.0, font_size: i64 = 16, max_lines: i64 = -1, size: i64 = 1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, brk_flags: [TextServer.LineBreakFlag] = [.MANDATORY, .WORD_BOUND], justification_flags: [TextServer.JustificationFlag] = [.KASHIDA, .WORD_BOUND], direction: TextServer.Direction = .AUTO, orientation: TextServer.Orientation = .HORIZONTAL, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_multiline_string_outline(CanvasItem.from_id(obj.id), font, pos, text, alignment, width, font_size, max_lines, size, modulate, brk_flags, justification_flags, direction, orientation, oversampling) }
 pub fn TileMapLayer.draw_char<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, char: str, font_size: i64 = 16, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_char(CanvasItem.from_id(obj.id), font, pos, char, font_size, modulate, oversampling) }
 pub fn TileMapLayer.draw_char_outline<A0: IsFont>(obj: TileMapLayer, font: A0, pos: Vector2, char: str, font_size: i64 = 16, size: i64 = -1, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }, oversampling: f64 = 0.0) needs { Godot } { CanvasItem.draw_char_outline(CanvasItem.from_id(obj.id), font, pos, char, font_size, size, modulate, oversampling) }
 pub fn TileMapLayer.draw_mesh<A0: IsMesh, A1: IsTexture2D>(obj: TileMapLayer, mesh: A0, texture: A1, transform: Transform2D = Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.0, y: 0.0 } }, modulate: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 }) needs { Godot } { CanvasItem.draw_mesh(CanvasItem.from_id(obj.id), mesh, texture, transform, modulate) }
@@ -404,20 +390,31 @@ pub fn TileMapLayer.set_visibility_layer(obj: TileMapLayer, r#layer: i64) needs 
 pub fn TileMapLayer.get_visibility_layer(obj: TileMapLayer) -> i64 needs { Godot } { CanvasItem.get_visibility_layer(CanvasItem.from_id(obj.id)) }
 pub fn TileMapLayer.set_visibility_layer_bit(obj: TileMapLayer, r#layer: i64, enabled: bool) needs { Godot } { CanvasItem.set_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer, enabled) }
 pub fn TileMapLayer.get_visibility_layer_bit(obj: TileMapLayer, r#layer: i64) -> bool needs { Godot } { CanvasItem.get_visibility_layer_bit(CanvasItem.from_id(obj.id), r#layer) }
-pub fn TileMapLayer.set_texture_filter(obj: TileMapLayer, mode: i64) needs { Godot } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_texture_filter(obj: TileMapLayer) -> i64 needs { Godot } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
-pub fn TileMapLayer.set_texture_repeat(obj: TileMapLayer, mode: i64) needs { Godot } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_texture_repeat(obj: TileMapLayer) -> i64 needs { Godot } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
-pub fn TileMapLayer.set_clip_children_mode(obj: TileMapLayer, mode: i64) needs { Godot } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_clip_children_mode(obj: TileMapLayer) -> i64 needs { Godot } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
-pub fn TileMapLayer.set_oversampling_with_scale(obj: TileMapLayer, enabled: i64) needs { Godot } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
-pub fn TileMapLayer.get_oversampling_with_scale(obj: TileMapLayer) -> i64 needs { Godot } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
+pub fn TileMapLayer.set_texture_filter(obj: TileMapLayer, mode: CanvasItem.TextureFilter) needs { Godot } { CanvasItem.set_texture_filter(CanvasItem.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_texture_filter(obj: TileMapLayer) -> CanvasItem.TextureFilter needs { Godot } { CanvasItem.get_texture_filter(CanvasItem.from_id(obj.id)) }
+pub fn TileMapLayer.set_texture_repeat(obj: TileMapLayer, mode: CanvasItem.TextureRepeat) needs { Godot } { CanvasItem.set_texture_repeat(CanvasItem.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_texture_repeat(obj: TileMapLayer) -> CanvasItem.TextureRepeat needs { Godot } { CanvasItem.get_texture_repeat(CanvasItem.from_id(obj.id)) }
+pub fn TileMapLayer.set_clip_children_mode(obj: TileMapLayer, mode: CanvasItem.ClipChildrenMode) needs { Godot } { CanvasItem.set_clip_children_mode(CanvasItem.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_clip_children_mode(obj: TileMapLayer) -> CanvasItem.ClipChildrenMode needs { Godot } { CanvasItem.get_clip_children_mode(CanvasItem.from_id(obj.id)) }
+pub fn TileMapLayer.set_oversampling_with_scale(obj: TileMapLayer, enabled: CanvasItem.OversamplingWithScale) needs { Godot } { CanvasItem.set_oversampling_with_scale(CanvasItem.from_id(obj.id), enabled) }
+pub fn TileMapLayer.get_oversampling_with_scale(obj: TileMapLayer) -> CanvasItem.OversamplingWithScale needs { Godot } { CanvasItem.get_oversampling_with_scale(CanvasItem.from_id(obj.id)) }
 
 // Inherited from Node.
+pub fn TileMapLayer.on_ready<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "ready", me, handler, flags) }
+pub fn TileMapLayer.on_renamed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "renamed", me, handler, flags) }
+pub fn TileMapLayer.on_tree_entered<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "tree_entered", me, handler, flags) }
+pub fn TileMapLayer.on_tree_exiting<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "tree_exiting", me, handler, flags) }
+pub fn TileMapLayer.on_tree_exited<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "tree_exited", me, handler, flags) }
+pub fn TileMapLayer.on_child_entered_tree<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "child_entered_tree", me, handler, flags) }
+pub fn TileMapLayer.on_child_exiting_tree<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "child_exiting_tree", me, handler, flags) }
+pub fn TileMapLayer.on_child_order_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "child_order_changed", me, handler, flags) }
+pub fn TileMapLayer.on_replacing_by<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "replacing_by", me, handler, flags) }
+pub fn TileMapLayer.on_editor_description_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(TileMapLayer.as_object(obj), "TileMapLayer", "editor_description_changed", me, handler, flags) }
+pub fn TileMapLayer.on_editor_state_changed<T: ClassHandle>(obj: TileMapLayer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TileMapLayer.as_object(obj), "TileMapLayer", "editor_state_changed", me, handler, flags) }
 pub fn TileMapLayer.add_sibling<A0: IsNode>(obj: TileMapLayer, sibling: A0, force_readable_name: bool = false) needs { Godot } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
 pub fn TileMapLayer.set_name(obj: TileMapLayer, name: str) needs { Godot } { Node.set_name(Node.from_id(obj.id), name) }
 pub fn TileMapLayer.get_name(obj: TileMapLayer) -> str needs { Godot } { Node.get_name(Node.from_id(obj.id)) }
-pub fn TileMapLayer.add_child<A0: IsNode>(obj: TileMapLayer, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn TileMapLayer.add_child<A0: IsNode>(obj: TileMapLayer, node: A0, force_readable_name: bool = false, internal: Node.InternalMode = .DISABLED) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
 pub fn TileMapLayer.remove_child<A0: IsNode>(obj: TileMapLayer, node: A0) needs { Godot } { Node.remove_child(Node.from_id(obj.id), node) }
 pub fn TileMapLayer.reparent<A0: IsNode>(obj: TileMapLayer, new_parent: A0, keep_global_transform: bool = true) needs { Godot } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
 pub fn TileMapLayer.get_child_count(obj: TileMapLayer, include_internal: bool = false) -> i64 needs { Godot } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
@@ -472,13 +469,13 @@ pub fn TileMapLayer.set_process_unhandled_input(obj: TileMapLayer, enable: bool)
 pub fn TileMapLayer.is_processing_unhandled_input(obj: TileMapLayer) -> bool needs { Godot } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
 pub fn TileMapLayer.set_process_unhandled_key_input(obj: TileMapLayer, enable: bool) needs { Godot } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
 pub fn TileMapLayer.is_processing_unhandled_key_input(obj: TileMapLayer) -> bool needs { Godot } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
-pub fn TileMapLayer.set_process_mode(obj: TileMapLayer, mode: i64) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_process_mode(obj: TileMapLayer) -> i64 needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn TileMapLayer.set_process_mode(obj: TileMapLayer, mode: Node.ProcessMode) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_process_mode(obj: TileMapLayer) -> Node.ProcessMode needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
 pub fn TileMapLayer.can_process(obj: TileMapLayer) -> bool needs { Godot } { Node.can_process(Node.from_id(obj.id)) }
-pub fn TileMapLayer.set_process_thread_group(obj: TileMapLayer, mode: i64) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_process_thread_group(obj: TileMapLayer) -> i64 needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
-pub fn TileMapLayer.set_process_thread_messages(obj: TileMapLayer, flags: i64) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
-pub fn TileMapLayer.get_process_thread_messages(obj: TileMapLayer) -> i64 needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn TileMapLayer.set_process_thread_group(obj: TileMapLayer, mode: Node.ProcessThreadGroup) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_process_thread_group(obj: TileMapLayer) -> Node.ProcessThreadGroup needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn TileMapLayer.set_process_thread_messages(obj: TileMapLayer, flags: [Node.ProcessThreadMessages]) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn TileMapLayer.get_process_thread_messages(obj: TileMapLayer) -> Flags<Node.ProcessThreadMessages> needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
 pub fn TileMapLayer.set_process_thread_group_order(obj: TileMapLayer, order: i64) needs { Godot } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
 pub fn TileMapLayer.get_process_thread_group_order(obj: TileMapLayer) -> i64 needs { Godot } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
 pub fn TileMapLayer.queue_accessibility_update(obj: TileMapLayer) needs { Godot } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
@@ -489,13 +486,13 @@ pub fn TileMapLayer.set_process_internal(obj: TileMapLayer, enable: bool) needs 
 pub fn TileMapLayer.is_processing_internal(obj: TileMapLayer) -> bool needs { Godot } { Node.is_processing_internal(Node.from_id(obj.id)) }
 pub fn TileMapLayer.set_physics_process_internal(obj: TileMapLayer, enable: bool) needs { Godot } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
 pub fn TileMapLayer.is_physics_processing_internal(obj: TileMapLayer) -> bool needs { Godot } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
-pub fn TileMapLayer.set_physics_interpolation_mode(obj: TileMapLayer, mode: i64) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_physics_interpolation_mode(obj: TileMapLayer) -> i64 needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn TileMapLayer.set_physics_interpolation_mode(obj: TileMapLayer, mode: Node.PhysicsInterpolationMode) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_physics_interpolation_mode(obj: TileMapLayer) -> Node.PhysicsInterpolationMode needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
 pub fn TileMapLayer.is_physics_interpolated(obj: TileMapLayer) -> bool needs { Godot } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
 pub fn TileMapLayer.is_physics_interpolated_and_enabled(obj: TileMapLayer) -> bool needs { Godot } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
 pub fn TileMapLayer.reset_physics_interpolation(obj: TileMapLayer) needs { Godot } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
-pub fn TileMapLayer.set_auto_translate_mode(obj: TileMapLayer, mode: i64) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
-pub fn TileMapLayer.get_auto_translate_mode(obj: TileMapLayer) -> i64 needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn TileMapLayer.set_auto_translate_mode(obj: TileMapLayer, mode: Node.AutoTranslateMode) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn TileMapLayer.get_auto_translate_mode(obj: TileMapLayer) -> Node.AutoTranslateMode needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
 pub fn TileMapLayer.can_auto_translate(obj: TileMapLayer) -> bool needs { Godot } { Node.can_auto_translate(Node.from_id(obj.id)) }
 pub fn TileMapLayer.set_translation_domain_inherited(obj: TileMapLayer) needs { Godot } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
 pub fn TileMapLayer.get_window(obj: TileMapLayer) -> Option<Window> needs { Godot } { Node.get_window(Node.from_id(obj.id)) }
@@ -524,8 +521,8 @@ pub fn TileMapLayer.set_unique_name_in_owner(obj: TileMapLayer, enable: bool) ne
 pub fn TileMapLayer.is_unique_name_in_owner(obj: TileMapLayer) -> bool needs { Godot } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
 pub fn TileMapLayer.atr(obj: TileMapLayer, message: str, context: str = "") -> str needs { Godot } { Node.atr(Node.from_id(obj.id), message, context) }
 pub fn TileMapLayer.atr_n(obj: TileMapLayer, message: str, plural_message: str, n: i64, context: str = "") -> str needs { Godot } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
-pub fn TileMapLayer.rpc(obj: TileMapLayer, method: str, varargs: Vec<Variant> = []) -> i64 needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
-pub fn TileMapLayer.rpc_id(obj: TileMapLayer, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn TileMapLayer.rpc(obj: TileMapLayer, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn TileMapLayer.rpc_id(obj: TileMapLayer, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
 pub fn TileMapLayer.update_configuration_warnings(obj: TileMapLayer) needs { Godot } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
 pub fn TileMapLayer.call_deferred_thread_group(obj: TileMapLayer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
 pub fn TileMapLayer.set_deferred_thread_group(obj: TileMapLayer, property: str, value: Variant) needs { Godot } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
@@ -533,6 +530,7 @@ pub fn TileMapLayer.notify_deferred_thread_group(obj: TileMapLayer, what: i64) n
 pub fn TileMapLayer.call_thread_safe(obj: TileMapLayer, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
 pub fn TileMapLayer.set_thread_safe(obj: TileMapLayer, property: str, value: Variant) needs { Godot } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
 pub fn TileMapLayer.notify_thread_safe(obj: TileMapLayer, what: i64) needs { Godot } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
+pub fn TileMapLayer.get_node_as<T: GodotType>(obj: TileMapLayer, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }
 
 /// Overrides `TileMapLayer._use_tile_data_runtime_update(coords)`.
 @inline(always)

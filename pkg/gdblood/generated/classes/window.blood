@@ -36,7 +36,7 @@ pub fn Window.as_object(obj: Window) -> Object { Object { id: obj.id } }
 impl IsNode for Window { fn to_node(x: Window) -> Node { Window.as_node(x) } }
 impl IsObject for Window { fn to_object(x: Window) -> Object { Window.as_object(x) } }
 impl GodotType for Window {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Window" }
     fn to_variant(move x: Window) -> Variant { .Object(Window.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Window> {
@@ -48,50 +48,8 @@ impl GodotType for Window {
     }
 }
 
-pub const WINDOW_NOTIFICATION_VISIBILITY_CHANGED: i64 = 30
-pub const WINDOW_NOTIFICATION_THEME_CHANGED: i64 = 32
-pub const WINDOW_MODE_WINDOWED: i64 = 0
-pub const WINDOW_MODE_MINIMIZED: i64 = 1
-pub const WINDOW_MODE_MAXIMIZED: i64 = 2
-pub const WINDOW_MODE_FULLSCREEN: i64 = 3
-pub const WINDOW_MODE_EXCLUSIVE_FULLSCREEN: i64 = 4
-pub const WINDOW_FLAG_RESIZE_DISABLED: i64 = 0
-pub const WINDOW_FLAG_BORDERLESS: i64 = 1
-pub const WINDOW_FLAG_ALWAYS_ON_TOP: i64 = 2
-pub const WINDOW_FLAG_TRANSPARENT: i64 = 3
-pub const WINDOW_FLAG_NO_FOCUS: i64 = 4
-pub const WINDOW_FLAG_POPUP: i64 = 5
-pub const WINDOW_FLAG_EXTEND_TO_TITLE: i64 = 6
-pub const WINDOW_FLAG_MOUSE_PASSTHROUGH: i64 = 7
-pub const WINDOW_FLAG_SHARP_CORNERS: i64 = 8
-pub const WINDOW_FLAG_EXCLUDE_FROM_CAPTURE: i64 = 9
-pub const WINDOW_FLAG_POPUP_WM_HINT: i64 = 10
-pub const WINDOW_FLAG_MINIMIZE_DISABLED: i64 = 11
-pub const WINDOW_FLAG_MAXIMIZE_DISABLED: i64 = 12
-pub const WINDOW_FLAG_MAX: i64 = 13
-pub const WINDOW_CONTENT_SCALE_MODE_DISABLED: i64 = 0
-pub const WINDOW_CONTENT_SCALE_MODE_CANVAS_ITEMS: i64 = 1
-pub const WINDOW_CONTENT_SCALE_MODE_VIEWPORT: i64 = 2
-pub const WINDOW_CONTENT_SCALE_ASPECT_IGNORE: i64 = 0
-pub const WINDOW_CONTENT_SCALE_ASPECT_KEEP: i64 = 1
-pub const WINDOW_CONTENT_SCALE_ASPECT_KEEP_WIDTH: i64 = 2
-pub const WINDOW_CONTENT_SCALE_ASPECT_KEEP_HEIGHT: i64 = 3
-pub const WINDOW_CONTENT_SCALE_ASPECT_EXPAND: i64 = 4
-pub const WINDOW_CONTENT_SCALE_STRETCH_FRACTIONAL: i64 = 0
-pub const WINDOW_CONTENT_SCALE_STRETCH_INTEGER: i64 = 1
-pub const WINDOW_LAYOUT_DIRECTION_INHERITED: i64 = 0
-pub const WINDOW_LAYOUT_DIRECTION_APPLICATION_LOCALE: i64 = 1
-pub const WINDOW_LAYOUT_DIRECTION_LTR: i64 = 2
-pub const WINDOW_LAYOUT_DIRECTION_RTL: i64 = 3
-pub const WINDOW_LAYOUT_DIRECTION_SYSTEM_LOCALE: i64 = 4
-pub const WINDOW_LAYOUT_DIRECTION_MAX: i64 = 5
-pub const WINDOW_LAYOUT_DIRECTION_LOCALE: i64 = 1
-pub const WINDOW_WINDOW_INITIAL_POSITION_ABSOLUTE: i64 = 0
-pub const WINDOW_WINDOW_INITIAL_POSITION_CENTER_PRIMARY_SCREEN: i64 = 1
-pub const WINDOW_WINDOW_INITIAL_POSITION_CENTER_MAIN_WINDOW_SCREEN: i64 = 2
-pub const WINDOW_WINDOW_INITIAL_POSITION_CENTER_OTHER_SCREEN: i64 = 3
-pub const WINDOW_WINDOW_INITIAL_POSITION_CENTER_SCREEN_WITH_MOUSE_FOCUS: i64 = 4
-pub const WINDOW_WINDOW_INITIAL_POSITION_CENTER_SCREEN_WITH_KEYBOARD_FOCUS: i64 = 5
+pub const Window.NOTIFICATION_VISIBILITY_CHANGED: i64 = 30
+pub const Window.NOTIFICATION_THEME_CHANGED: i64 = 32
 pub const SIGNAL_WINDOW_WINDOW_INPUT: str = "window_input"
 pub const SIGNAL_WINDOW_NONCLIENT_WINDOW_INPUT: str = "nonclient_window_input"
 pub const SIGNAL_WINDOW_FILES_DROPPED: str = "files_dropped"
@@ -119,11 +77,11 @@ pub fn Window.get_title(obj: Window) -> str needs { Godot } {
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn Window.set_initial_position(obj: Window, initial_position: i64) needs { Godot } {
-    GodotCalls.call1_i64(158, "Window.set_initial_position", 4084468099, obj.id, initial_position)
+pub fn Window.set_initial_position(obj: Window, initial_position: Window.WindowInitialPosition) needs { Godot } {
+    GodotCalls.call1_i64(158, "Window.set_initial_position", 4084468099, obj.id, initial_position.to_i64())
 }
-pub fn Window.get_initial_position(obj: Window) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(159, "Window.get_initial_position", 4294066647, obj.id)
+pub fn Window.get_initial_position(obj: Window) -> Window.WindowInitialPosition needs { Godot } {
+    Window.WindowInitialPosition.from_i64(GodotCalls.call0_i64(159, "Window.get_initial_position", 4294066647, obj.id))
 }
 pub fn Window.set_current_screen(obj: Window, index: i64) needs { Godot } {
     GodotCalls.call1_i64(160, "Window.set_current_screen", 1286410249, obj.id, index)
@@ -167,17 +125,17 @@ pub fn Window.set_min_size(obj: Window, min_size: Vector2i) needs { Godot } {
 pub fn Window.get_min_size(obj: Window) -> Vector2i needs { Godot } {
     GodotCalls.call0_vector2i(173, "Window.get_min_size", 3690982128, obj.id)
 }
-pub fn Window.set_mode(obj: Window, mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(174, "Window.set_mode", 3095236531, obj.id, mode)
+pub fn Window.set_mode(obj: Window, mode: Window.Mode) needs { Godot } {
+    GodotCalls.call1_i64(174, "Window.set_mode", 3095236531, obj.id, mode.to_i64())
 }
-pub fn Window.get_mode(obj: Window) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(175, "Window.get_mode", 2566346114, obj.id)
+pub fn Window.get_mode(obj: Window) -> Window.Mode needs { Godot } {
+    Window.Mode.from_i64(GodotCalls.call0_i64(175, "Window.get_mode", 2566346114, obj.id))
 }
-pub fn Window.set_flag(obj: Window, flag: i64, enabled: bool) needs { Godot } {
-    GodotCalls.call4_void(176, "Window.set_flag", 3426449779, obj.id, 5, cell_i64(flag), cell_bool(enabled), 0, 0)
+pub fn Window.set_flag(obj: Window, flag: Window.Flags, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(176, "Window.set_flag", 3426449779, obj.id, 5, cell_i64(flag.to_i64()), cell_bool(enabled), 0, 0)
 }
-pub fn Window.get_flag(obj: Window, flag: i64) -> bool needs { Godot } {
-    GodotCalls.call4_i64(177, "Window.get_flag", 3062752289, obj.id, 1, cell_i64(flag), 0, 0, 0) != 0
+pub fn Window.get_flag(obj: Window, flag: Window.Flags) -> bool needs { Godot } {
+    GodotCalls.call4_i64(177, "Window.get_flag", 3062752289, obj.id, 1, cell_i64(flag.to_i64()), 0, 0, 0) != 0
 }
 pub fn Window.set_hdr_output_requested(obj: Window, requested: bool) needs { Godot } {
     GodotCalls.call4_void(178, "Window.set_hdr_output_requested", 2586408642, obj.id, 1, cell_bool(requested), 0, 0, 0)
@@ -197,8 +155,8 @@ pub fn Window.request_attention(obj: Window) needs { Godot } {
 pub fn Window.set_taskbar_progress_value(obj: Window, value: f64) needs { Godot } {
     GodotCalls.call1_f64(183, "Window.set_taskbar_progress_value", 373806689, obj.id, value)
 }
-pub fn Window.set_taskbar_progress_state(obj: Window, state: i64) needs { Godot } {
-    GodotCalls.call1_i64(184, "Window.set_taskbar_progress_state", 824071031, obj.id, state)
+pub fn Window.set_taskbar_progress_state(obj: Window, state: DisplayServer.ProgressState) needs { Godot } {
+    GodotCalls.call1_i64(184, "Window.set_taskbar_progress_state", 824071031, obj.id, state.to_i64())
 }
 pub fn Window.move_to_foreground(obj: Window) needs { Godot } {
     GodotCalls.call0_void(185, "Window.move_to_foreground", 3218959716, obj.id)
@@ -248,8 +206,8 @@ pub fn Window.grab_focus(obj: Window) needs { Godot } {
 pub fn Window.start_drag(obj: Window) needs { Godot } {
     GodotCalls.call0_void(200, "Window.start_drag", 3218959716, obj.id)
 }
-pub fn Window.start_resize(obj: Window, edge: i64) needs { Godot } {
-    GodotCalls.call1_i64(201, "Window.start_resize", 122288853, obj.id, edge)
+pub fn Window.start_resize(obj: Window, edge: DisplayServer.WindowResizeEdge) needs { Godot } {
+    GodotCalls.call1_i64(201, "Window.start_resize", 122288853, obj.id, edge.to_i64())
 }
 pub fn Window.set_ime_active(obj: Window, active: bool) needs { Godot } {
     GodotCalls.call4_void(202, "Window.set_ime_active", 2586408642, obj.id, 1, cell_bool(active), 0, 0, 0)
@@ -275,23 +233,23 @@ pub fn Window.set_content_scale_size(obj: Window, size: Vector2i) needs { Godot 
 pub fn Window.get_content_scale_size(obj: Window) -> Vector2i needs { Godot } {
     GodotCalls.call0_vector2i(209, "Window.get_content_scale_size", 3690982128, obj.id)
 }
-pub fn Window.set_content_scale_mode(obj: Window, mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(210, "Window.set_content_scale_mode", 2937716473, obj.id, mode)
+pub fn Window.set_content_scale_mode(obj: Window, mode: Window.ContentScaleMode) needs { Godot } {
+    GodotCalls.call1_i64(210, "Window.set_content_scale_mode", 2937716473, obj.id, mode.to_i64())
 }
-pub fn Window.get_content_scale_mode(obj: Window) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(211, "Window.get_content_scale_mode", 161585230, obj.id)
+pub fn Window.get_content_scale_mode(obj: Window) -> Window.ContentScaleMode needs { Godot } {
+    Window.ContentScaleMode.from_i64(GodotCalls.call0_i64(211, "Window.get_content_scale_mode", 161585230, obj.id))
 }
-pub fn Window.set_content_scale_aspect(obj: Window, aspect: i64) needs { Godot } {
-    GodotCalls.call1_i64(212, "Window.set_content_scale_aspect", 2370399418, obj.id, aspect)
+pub fn Window.set_content_scale_aspect(obj: Window, aspect: Window.ContentScaleAspect) needs { Godot } {
+    GodotCalls.call1_i64(212, "Window.set_content_scale_aspect", 2370399418, obj.id, aspect.to_i64())
 }
-pub fn Window.get_content_scale_aspect(obj: Window) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(213, "Window.get_content_scale_aspect", 4158790715, obj.id)
+pub fn Window.get_content_scale_aspect(obj: Window) -> Window.ContentScaleAspect needs { Godot } {
+    Window.ContentScaleAspect.from_i64(GodotCalls.call0_i64(213, "Window.get_content_scale_aspect", 4158790715, obj.id))
 }
-pub fn Window.set_content_scale_stretch(obj: Window, stretch: i64) needs { Godot } {
-    GodotCalls.call1_i64(214, "Window.set_content_scale_stretch", 349355940, obj.id, stretch)
+pub fn Window.set_content_scale_stretch(obj: Window, stretch: Window.ContentScaleStretch) needs { Godot } {
+    GodotCalls.call1_i64(214, "Window.set_content_scale_stretch", 349355940, obj.id, stretch.to_i64())
 }
-pub fn Window.get_content_scale_stretch(obj: Window) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(215, "Window.get_content_scale_stretch", 536857316, obj.id)
+pub fn Window.get_content_scale_stretch(obj: Window) -> Window.ContentScaleStretch needs { Godot } {
+    Window.ContentScaleStretch.from_i64(GodotCalls.call0_i64(215, "Window.get_content_scale_stretch", 536857316, obj.id))
 }
 pub fn Window.set_nonclient_area(obj: Window, area: Rect2i) needs { Godot } {
     GodotCalls.call4_void(216, "Window.set_nonclient_area", 1763793166, obj.id, 1, cell_i32x2(area.position.x, area.position.y), cell_i32x2(area.size.x, area.size.y), 0, 0)
@@ -570,11 +528,11 @@ pub fn Window.get_focused_window() -> Option<Window> needs { Godot } {
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(Window.from_id(_id)) }
 }
-pub fn Window.set_layout_direction(obj: Window, direction: i64) needs { Godot } {
-    GodotCalls.call1_i64(272, "Window.set_layout_direction", 3094704184, obj.id, direction)
+pub fn Window.set_layout_direction(obj: Window, direction: Window.LayoutDirection) needs { Godot } {
+    GodotCalls.call1_i64(272, "Window.set_layout_direction", 3094704184, obj.id, direction.to_i64())
 }
-pub fn Window.get_layout_direction(obj: Window) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(273, "Window.get_layout_direction", 3909617982, obj.id)
+pub fn Window.get_layout_direction(obj: Window) -> Window.LayoutDirection needs { Godot } {
+    Window.LayoutDirection.from_i64(GodotCalls.call0_i64(273, "Window.get_layout_direction", 3909617982, obj.id))
 }
 pub fn Window.is_layout_rtl(obj: Window) -> bool needs { Godot } {
     GodotCalls.call0_i64(274, "Window.is_layout_rtl", 36873697, obj.id) != 0
@@ -627,52 +585,41 @@ pub fn Window.popup_exclusive_centered_clamped<A0: IsNode>(obj: Window, from_nod
     GodotCalls.call4_void(288, "Window.popup_exclusive_centered_clamped", 2612708785, obj.id, 22, _from_node.id, cell_i32x2(minsize.x, minsize.y), cell_f64(fallback_ratio), 0)
 }
 /// Runs `handler` of `me` on every `window_input(event)`.
-pub fn Window.on_window_input<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, InputEvent>, flags: i64 = 0) needs { Godot } { connect_handler<T, InputEvent>(Window.as_object(obj), "Window", "window_input", me, handler, flags) }
+pub fn Window.on_window_input<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, InputEvent>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, InputEvent>(Window.as_object(obj), "Window", "window_input", me, handler, flags) }
 /// Runs `handler` of `me` on every `nonclient_window_input(event)`.
-pub fn Window.on_nonclient_window_input<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, InputEvent>, flags: i64 = 0) needs { Godot } { connect_handler<T, InputEvent>(Window.as_object(obj), "Window", "nonclient_window_input", me, handler, flags) }
+pub fn Window.on_nonclient_window_input<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, InputEvent>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, InputEvent>(Window.as_object(obj), "Window", "nonclient_window_input", me, handler, flags) }
 /// Runs `handler` of `me` on every `files_dropped(files)`.
-pub fn Window.on_files_dropped<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Vec<str>>, flags: i64 = 0) needs { Godot } { connect_handler<T, Vec<str>>(Window.as_object(obj), "Window", "files_dropped", me, handler, flags) }
+pub fn Window.on_files_dropped<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Vec<str>>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Vec<str>>(Window.as_object(obj), "Window", "files_dropped", me, handler, flags) }
 /// Runs `handler` of `me` on every `mouse_entered()`.
-pub fn Window.on_mouse_entered<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "mouse_entered", me, handler, flags) }
+pub fn Window.on_mouse_entered<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "mouse_entered", me, handler, flags) }
 /// Runs `handler` of `me` on every `mouse_exited()`.
-pub fn Window.on_mouse_exited<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "mouse_exited", me, handler, flags) }
+pub fn Window.on_mouse_exited<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "mouse_exited", me, handler, flags) }
 /// Runs `handler` of `me` on every `focus_entered()`.
-pub fn Window.on_focus_entered<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "focus_entered", me, handler, flags) }
+pub fn Window.on_focus_entered<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "focus_entered", me, handler, flags) }
 /// Runs `handler` of `me` on every `focus_exited()`.
-pub fn Window.on_focus_exited<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "focus_exited", me, handler, flags) }
+pub fn Window.on_focus_exited<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "focus_exited", me, handler, flags) }
 /// Runs `handler` of `me` on every `close_requested()`.
-pub fn Window.on_close_requested<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "close_requested", me, handler, flags) }
+pub fn Window.on_close_requested<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "close_requested", me, handler, flags) }
 /// Runs `handler` of `me` on every `go_back_requested()`.
-pub fn Window.on_go_back_requested<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "go_back_requested", me, handler, flags) }
+pub fn Window.on_go_back_requested<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "go_back_requested", me, handler, flags) }
 /// Runs `handler` of `me` on every `visibility_changed()`.
-pub fn Window.on_visibility_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "visibility_changed", me, handler, flags) }
+pub fn Window.on_visibility_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "visibility_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `about_to_popup()`.
-pub fn Window.on_about_to_popup<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "about_to_popup", me, handler, flags) }
+pub fn Window.on_about_to_popup<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "about_to_popup", me, handler, flags) }
 /// Runs `handler` of `me` on every `theme_changed()`.
-pub fn Window.on_theme_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "theme_changed", me, handler, flags) }
+pub fn Window.on_theme_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "theme_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `dpi_changed()`.
-pub fn Window.on_dpi_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "dpi_changed", me, handler, flags) }
+pub fn Window.on_dpi_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "dpi_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `titlebar_changed()`.
-pub fn Window.on_titlebar_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "titlebar_changed", me, handler, flags) }
+pub fn Window.on_titlebar_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "titlebar_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `title_changed()`.
-pub fn Window.on_title_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "title_changed", me, handler, flags) }
+pub fn Window.on_title_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "title_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `output_max_linear_value_changed(output_max_linear_value)`.
-pub fn Window.on_output_max_linear_value_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, f64>, flags: i64 = 0) needs { Godot } { connect_handler<T, f64>(Window.as_object(obj), "Window", "output_max_linear_value_changed", me, handler, flags) }
-pub fn Window.on_size_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "size_changed", me, handler, flags) }
-pub fn Window.on_gui_focus_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Control>, flags: i64 = 0) needs { Godot } { connect_handler<T, Control>(Window.as_object(obj), "Window", "gui_focus_changed", me, handler, flags) }
-pub fn Window.on_ready<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "ready", me, handler, flags) }
-pub fn Window.on_renamed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "renamed", me, handler, flags) }
-pub fn Window.on_tree_entered<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "tree_entered", me, handler, flags) }
-pub fn Window.on_tree_exiting<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "tree_exiting", me, handler, flags) }
-pub fn Window.on_tree_exited<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "tree_exited", me, handler, flags) }
-pub fn Window.on_child_entered_tree<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "child_entered_tree", me, handler, flags) }
-pub fn Window.on_child_exiting_tree<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "child_exiting_tree", me, handler, flags) }
-pub fn Window.on_child_order_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "child_order_changed", me, handler, flags) }
-pub fn Window.on_replacing_by<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "replacing_by", me, handler, flags) }
-pub fn Window.on_editor_description_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: i64 = 0) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "editor_description_changed", me, handler, flags) }
-pub fn Window.on_editor_state_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "editor_state_changed", me, handler, flags) }
+pub fn Window.on_output_max_linear_value_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, f64>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, f64>(Window.as_object(obj), "Window", "output_max_linear_value_changed", me, handler, flags) }
 
 // Inherited from Viewport.
+pub fn Window.on_size_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "size_changed", me, handler, flags) }
+pub fn Window.on_gui_focus_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Control>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Control>(Window.as_object(obj), "Window", "gui_focus_changed", me, handler, flags) }
 pub fn Window.set_world_2d<A0: IsWorld2D>(obj: Window, world_2d: A0) needs { Godot } { Viewport.set_world_2d(Viewport.from_id(obj.id), world_2d) }
 pub fn Window.get_world_2d(obj: Window) -> Option<Ref<World2D>> needs { Godot } { Viewport.get_world_2d(Viewport.from_id(obj.id)) }
 pub fn Window.find_world_2d(obj: Window) -> Option<Ref<World2D>> needs { Godot } { Viewport.find_world_2d(Viewport.from_id(obj.id)) }
@@ -688,26 +635,26 @@ pub fn Window.set_transparent_background(obj: Window, enable: bool) needs { Godo
 pub fn Window.has_transparent_background(obj: Window) -> bool needs { Godot } { Viewport.has_transparent_background(Viewport.from_id(obj.id)) }
 pub fn Window.set_use_hdr_2d(obj: Window, enable: bool) needs { Godot } { Viewport.set_use_hdr_2d(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_using_hdr_2d(obj: Window) -> bool needs { Godot } { Viewport.is_using_hdr_2d(Viewport.from_id(obj.id)) }
-pub fn Window.set_msaa_2d(obj: Window, msaa: i64) needs { Godot } { Viewport.set_msaa_2d(Viewport.from_id(obj.id), msaa) }
-pub fn Window.get_msaa_2d(obj: Window) -> i64 needs { Godot } { Viewport.get_msaa_2d(Viewport.from_id(obj.id)) }
-pub fn Window.set_msaa_3d(obj: Window, msaa: i64) needs { Godot } { Viewport.set_msaa_3d(Viewport.from_id(obj.id), msaa) }
-pub fn Window.get_msaa_3d(obj: Window) -> i64 needs { Godot } { Viewport.get_msaa_3d(Viewport.from_id(obj.id)) }
-pub fn Window.set_screen_space_aa(obj: Window, screen_space_aa: i64) needs { Godot } { Viewport.set_screen_space_aa(Viewport.from_id(obj.id), screen_space_aa) }
-pub fn Window.get_screen_space_aa(obj: Window) -> i64 needs { Godot } { Viewport.get_screen_space_aa(Viewport.from_id(obj.id)) }
+pub fn Window.set_msaa_2d(obj: Window, msaa: Viewport.MSAA) needs { Godot } { Viewport.set_msaa_2d(Viewport.from_id(obj.id), msaa) }
+pub fn Window.get_msaa_2d(obj: Window) -> Viewport.MSAA needs { Godot } { Viewport.get_msaa_2d(Viewport.from_id(obj.id)) }
+pub fn Window.set_msaa_3d(obj: Window, msaa: Viewport.MSAA) needs { Godot } { Viewport.set_msaa_3d(Viewport.from_id(obj.id), msaa) }
+pub fn Window.get_msaa_3d(obj: Window) -> Viewport.MSAA needs { Godot } { Viewport.get_msaa_3d(Viewport.from_id(obj.id)) }
+pub fn Window.set_screen_space_aa(obj: Window, screen_space_aa: Viewport.ScreenSpaceAA) needs { Godot } { Viewport.set_screen_space_aa(Viewport.from_id(obj.id), screen_space_aa) }
+pub fn Window.get_screen_space_aa(obj: Window) -> Viewport.ScreenSpaceAA needs { Godot } { Viewport.get_screen_space_aa(Viewport.from_id(obj.id)) }
 pub fn Window.set_use_taa(obj: Window, enable: bool) needs { Godot } { Viewport.set_use_taa(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_using_taa(obj: Window) -> bool needs { Godot } { Viewport.is_using_taa(Viewport.from_id(obj.id)) }
 pub fn Window.set_use_debanding(obj: Window, enable: bool) needs { Godot } { Viewport.set_use_debanding(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_using_debanding(obj: Window) -> bool needs { Godot } { Viewport.is_using_debanding(Viewport.from_id(obj.id)) }
 pub fn Window.set_use_occlusion_culling(obj: Window, enable: bool) needs { Godot } { Viewport.set_use_occlusion_culling(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_using_occlusion_culling(obj: Window) -> bool needs { Godot } { Viewport.is_using_occlusion_culling(Viewport.from_id(obj.id)) }
-pub fn Window.set_debug_draw(obj: Window, debug_draw: i64) needs { Godot } { Viewport.set_debug_draw(Viewport.from_id(obj.id), debug_draw) }
-pub fn Window.get_debug_draw(obj: Window) -> i64 needs { Godot } { Viewport.get_debug_draw(Viewport.from_id(obj.id)) }
+pub fn Window.set_debug_draw(obj: Window, debug_draw: Viewport.DebugDraw) needs { Godot } { Viewport.set_debug_draw(Viewport.from_id(obj.id), debug_draw) }
+pub fn Window.get_debug_draw(obj: Window) -> Viewport.DebugDraw needs { Godot } { Viewport.get_debug_draw(Viewport.from_id(obj.id)) }
 pub fn Window.set_use_oversampling(obj: Window, enable: bool) needs { Godot } { Viewport.set_use_oversampling(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_using_oversampling(obj: Window) -> bool needs { Godot } { Viewport.is_using_oversampling(Viewport.from_id(obj.id)) }
 pub fn Window.set_oversampling_override(obj: Window, oversampling: f64) needs { Godot } { Viewport.set_oversampling_override(Viewport.from_id(obj.id), oversampling) }
 pub fn Window.get_oversampling_override(obj: Window) -> f64 needs { Godot } { Viewport.get_oversampling_override(Viewport.from_id(obj.id)) }
 pub fn Window.get_oversampling(obj: Window) -> f64 needs { Godot } { Viewport.get_oversampling(Viewport.from_id(obj.id)) }
-pub fn Window.get_render_info(obj: Window, r#type: i64, info: i64) -> i64 needs { Godot } { Viewport.get_render_info(Viewport.from_id(obj.id), r#type, info) }
+pub fn Window.get_render_info(obj: Window, r#type: Viewport.RenderInfoType, info: Viewport.RenderInfo) -> i64 needs { Godot } { Viewport.get_render_info(Viewport.from_id(obj.id), r#type, info) }
 pub fn Window.get_texture(obj: Window) -> Option<Ref<ViewportTexture>> needs { Godot } { Viewport.get_texture(Viewport.from_id(obj.id)) }
 pub fn Window.set_physics_object_picking(obj: Window, enable: bool) needs { Godot } { Viewport.set_physics_object_picking(Viewport.from_id(obj.id), enable) }
 pub fn Window.get_physics_object_picking(obj: Window) -> bool needs { Godot } { Viewport.get_physics_object_picking(Viewport.from_id(obj.id)) }
@@ -745,14 +692,14 @@ pub fn Window.set_snap_2d_transforms_to_pixel(obj: Window, enabled: bool) needs 
 pub fn Window.is_snap_2d_transforms_to_pixel_enabled(obj: Window) -> bool needs { Godot } { Viewport.is_snap_2d_transforms_to_pixel_enabled(Viewport.from_id(obj.id)) }
 pub fn Window.set_snap_2d_vertices_to_pixel(obj: Window, enabled: bool) needs { Godot } { Viewport.set_snap_2d_vertices_to_pixel(Viewport.from_id(obj.id), enabled) }
 pub fn Window.is_snap_2d_vertices_to_pixel_enabled(obj: Window) -> bool needs { Godot } { Viewport.is_snap_2d_vertices_to_pixel_enabled(Viewport.from_id(obj.id)) }
-pub fn Window.set_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64, subdiv: i64) needs { Godot } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant, subdiv) }
-pub fn Window.get_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64) -> i64 needs { Godot } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant) }
+pub fn Window.set_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64, subdiv: Viewport.PositionalShadowAtlasQuadrantSubdiv) needs { Godot } { Viewport.set_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant, subdiv) }
+pub fn Window.get_positional_shadow_atlas_quadrant_subdiv(obj: Window, quadrant: i64) -> Viewport.PositionalShadowAtlasQuadrantSubdiv needs { Godot } { Viewport.get_positional_shadow_atlas_quadrant_subdiv(Viewport.from_id(obj.id), quadrant) }
 pub fn Window.set_input_as_handled(obj: Window) needs { Godot } { Viewport.set_input_as_handled(Viewport.from_id(obj.id)) }
 pub fn Window.is_input_handled(obj: Window) -> bool needs { Godot } { Viewport.is_input_handled(Viewport.from_id(obj.id)) }
 pub fn Window.set_handle_input_locally(obj: Window, enable: bool) needs { Godot } { Viewport.set_handle_input_locally(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_handling_input_locally(obj: Window) -> bool needs { Godot } { Viewport.is_handling_input_locally(Viewport.from_id(obj.id)) }
-pub fn Window.set_default_canvas_item_texture_filter(obj: Window, mode: i64) needs { Godot } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_id(obj.id), mode) }
-pub fn Window.get_default_canvas_item_texture_filter(obj: Window) -> i64 needs { Godot } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_id(obj.id)) }
+pub fn Window.set_default_canvas_item_texture_filter(obj: Window, mode: Viewport.DefaultCanvasItemTextureFilter) needs { Godot } { Viewport.set_default_canvas_item_texture_filter(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_default_canvas_item_texture_filter(obj: Window) -> Viewport.DefaultCanvasItemTextureFilter needs { Godot } { Viewport.get_default_canvas_item_texture_filter(Viewport.from_id(obj.id)) }
 pub fn Window.set_embedding_subwindows(obj: Window, enable: bool) needs { Godot } { Viewport.set_embedding_subwindows(Viewport.from_id(obj.id), enable) }
 pub fn Window.is_embedding_subwindows(obj: Window) -> bool needs { Godot } { Viewport.is_embedding_subwindows(Viewport.from_id(obj.id)) }
 pub fn Window.get_embedded_subwindows(obj: Window) -> Vec<Window> needs { Godot } { Viewport.get_embedded_subwindows(Viewport.from_id(obj.id)) }
@@ -762,12 +709,12 @@ pub fn Window.set_canvas_cull_mask(obj: Window, mask: i64) needs { Godot } { Vie
 pub fn Window.get_canvas_cull_mask(obj: Window) -> i64 needs { Godot } { Viewport.get_canvas_cull_mask(Viewport.from_id(obj.id)) }
 pub fn Window.set_canvas_cull_mask_bit(obj: Window, r#layer: i64, enable: bool) needs { Godot } { Viewport.set_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer, enable) }
 pub fn Window.get_canvas_cull_mask_bit(obj: Window, r#layer: i64) -> bool needs { Godot } { Viewport.get_canvas_cull_mask_bit(Viewport.from_id(obj.id), r#layer) }
-pub fn Window.set_default_canvas_item_texture_repeat(obj: Window, mode: i64) needs { Godot } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_id(obj.id), mode) }
-pub fn Window.get_default_canvas_item_texture_repeat(obj: Window) -> i64 needs { Godot } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_id(obj.id)) }
-pub fn Window.set_sdf_oversize(obj: Window, oversize: i64) needs { Godot } { Viewport.set_sdf_oversize(Viewport.from_id(obj.id), oversize) }
-pub fn Window.get_sdf_oversize(obj: Window) -> i64 needs { Godot } { Viewport.get_sdf_oversize(Viewport.from_id(obj.id)) }
-pub fn Window.set_sdf_scale(obj: Window, scale: i64) needs { Godot } { Viewport.set_sdf_scale(Viewport.from_id(obj.id), scale) }
-pub fn Window.get_sdf_scale(obj: Window) -> i64 needs { Godot } { Viewport.get_sdf_scale(Viewport.from_id(obj.id)) }
+pub fn Window.set_default_canvas_item_texture_repeat(obj: Window, mode: Viewport.DefaultCanvasItemTextureRepeat) needs { Godot } { Viewport.set_default_canvas_item_texture_repeat(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_default_canvas_item_texture_repeat(obj: Window) -> Viewport.DefaultCanvasItemTextureRepeat needs { Godot } { Viewport.get_default_canvas_item_texture_repeat(Viewport.from_id(obj.id)) }
+pub fn Window.set_sdf_oversize(obj: Window, oversize: Viewport.SDFOversize) needs { Godot } { Viewport.set_sdf_oversize(Viewport.from_id(obj.id), oversize) }
+pub fn Window.get_sdf_oversize(obj: Window) -> Viewport.SDFOversize needs { Godot } { Viewport.get_sdf_oversize(Viewport.from_id(obj.id)) }
+pub fn Window.set_sdf_scale(obj: Window, scale: Viewport.SDFScale) needs { Godot } { Viewport.set_sdf_scale(Viewport.from_id(obj.id), scale) }
+pub fn Window.get_sdf_scale(obj: Window) -> Viewport.SDFScale needs { Godot } { Viewport.get_sdf_scale(Viewport.from_id(obj.id)) }
 pub fn Window.set_mesh_lod_threshold(obj: Window, pixels: f64) needs { Godot } { Viewport.set_mesh_lod_threshold(Viewport.from_id(obj.id), pixels) }
 pub fn Window.get_mesh_lod_threshold(obj: Window) -> f64 needs { Godot } { Viewport.get_mesh_lod_threshold(Viewport.from_id(obj.id)) }
 pub fn Window.set_as_audio_listener_2d(obj: Window, enable: bool) needs { Godot } { Viewport.set_as_audio_listener_2d(Viewport.from_id(obj.id), enable) }
@@ -787,28 +734,39 @@ pub fn Window.set_disable_3d(obj: Window, disable: bool) needs { Godot } { Viewp
 pub fn Window.is_3d_disabled(obj: Window) -> bool needs { Godot } { Viewport.is_3d_disabled(Viewport.from_id(obj.id)) }
 pub fn Window.set_use_xr(obj: Window, use: bool) needs { Godot } { Viewport.set_use_xr(Viewport.from_id(obj.id), use) }
 pub fn Window.is_using_xr(obj: Window) -> bool needs { Godot } { Viewport.is_using_xr(Viewport.from_id(obj.id)) }
-pub fn Window.set_scaling_3d_mode(obj: Window, scaling_3d_mode: i64) needs { Godot } { Viewport.set_scaling_3d_mode(Viewport.from_id(obj.id), scaling_3d_mode) }
-pub fn Window.get_scaling_3d_mode(obj: Window) -> i64 needs { Godot } { Viewport.get_scaling_3d_mode(Viewport.from_id(obj.id)) }
+pub fn Window.set_scaling_3d_mode(obj: Window, scaling_3d_mode: Viewport.Scaling3DMode) needs { Godot } { Viewport.set_scaling_3d_mode(Viewport.from_id(obj.id), scaling_3d_mode) }
+pub fn Window.get_scaling_3d_mode(obj: Window) -> Viewport.Scaling3DMode needs { Godot } { Viewport.get_scaling_3d_mode(Viewport.from_id(obj.id)) }
 pub fn Window.set_scaling_3d_scale(obj: Window, scale: f64) needs { Godot } { Viewport.set_scaling_3d_scale(Viewport.from_id(obj.id), scale) }
 pub fn Window.get_scaling_3d_scale(obj: Window) -> f64 needs { Godot } { Viewport.get_scaling_3d_scale(Viewport.from_id(obj.id)) }
 pub fn Window.set_fsr_sharpness(obj: Window, fsr_sharpness: f64) needs { Godot } { Viewport.set_fsr_sharpness(Viewport.from_id(obj.id), fsr_sharpness) }
 pub fn Window.get_fsr_sharpness(obj: Window) -> f64 needs { Godot } { Viewport.get_fsr_sharpness(Viewport.from_id(obj.id)) }
 pub fn Window.set_texture_mipmap_bias(obj: Window, texture_mipmap_bias: f64) needs { Godot } { Viewport.set_texture_mipmap_bias(Viewport.from_id(obj.id), texture_mipmap_bias) }
 pub fn Window.get_texture_mipmap_bias(obj: Window) -> f64 needs { Godot } { Viewport.get_texture_mipmap_bias(Viewport.from_id(obj.id)) }
-pub fn Window.set_anisotropic_filtering_level(obj: Window, anisotropic_filtering_level: i64) needs { Godot } { Viewport.set_anisotropic_filtering_level(Viewport.from_id(obj.id), anisotropic_filtering_level) }
-pub fn Window.get_anisotropic_filtering_level(obj: Window) -> i64 needs { Godot } { Viewport.get_anisotropic_filtering_level(Viewport.from_id(obj.id)) }
-pub fn Window.set_vrs_mode(obj: Window, mode: i64) needs { Godot } { Viewport.set_vrs_mode(Viewport.from_id(obj.id), mode) }
-pub fn Window.get_vrs_mode(obj: Window) -> i64 needs { Godot } { Viewport.get_vrs_mode(Viewport.from_id(obj.id)) }
-pub fn Window.set_vrs_update_mode(obj: Window, mode: i64) needs { Godot } { Viewport.set_vrs_update_mode(Viewport.from_id(obj.id), mode) }
-pub fn Window.get_vrs_update_mode(obj: Window) -> i64 needs { Godot } { Viewport.get_vrs_update_mode(Viewport.from_id(obj.id)) }
+pub fn Window.set_anisotropic_filtering_level(obj: Window, anisotropic_filtering_level: Viewport.AnisotropicFiltering) needs { Godot } { Viewport.set_anisotropic_filtering_level(Viewport.from_id(obj.id), anisotropic_filtering_level) }
+pub fn Window.get_anisotropic_filtering_level(obj: Window) -> Viewport.AnisotropicFiltering needs { Godot } { Viewport.get_anisotropic_filtering_level(Viewport.from_id(obj.id)) }
+pub fn Window.set_vrs_mode(obj: Window, mode: Viewport.VRSMode) needs { Godot } { Viewport.set_vrs_mode(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_vrs_mode(obj: Window) -> Viewport.VRSMode needs { Godot } { Viewport.get_vrs_mode(Viewport.from_id(obj.id)) }
+pub fn Window.set_vrs_update_mode(obj: Window, mode: Viewport.VRSUpdateMode) needs { Godot } { Viewport.set_vrs_update_mode(Viewport.from_id(obj.id), mode) }
+pub fn Window.get_vrs_update_mode(obj: Window) -> Viewport.VRSUpdateMode needs { Godot } { Viewport.get_vrs_update_mode(Viewport.from_id(obj.id)) }
 pub fn Window.set_vrs_texture<A0: IsTexture2D>(obj: Window, texture: A0) needs { Godot } { Viewport.set_vrs_texture(Viewport.from_id(obj.id), texture) }
 pub fn Window.get_vrs_texture(obj: Window) -> Option<Ref<Texture2D>> needs { Godot } { Viewport.get_vrs_texture(Viewport.from_id(obj.id)) }
 
 // Inherited from Node.
+pub fn Window.on_ready<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "ready", me, handler, flags) }
+pub fn Window.on_renamed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "renamed", me, handler, flags) }
+pub fn Window.on_tree_entered<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "tree_entered", me, handler, flags) }
+pub fn Window.on_tree_exiting<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "tree_exiting", me, handler, flags) }
+pub fn Window.on_tree_exited<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "tree_exited", me, handler, flags) }
+pub fn Window.on_child_entered_tree<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "child_entered_tree", me, handler, flags) }
+pub fn Window.on_child_exiting_tree<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "child_exiting_tree", me, handler, flags) }
+pub fn Window.on_child_order_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "child_order_changed", me, handler, flags) }
+pub fn Window.on_replacing_by<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "replacing_by", me, handler, flags) }
+pub fn Window.on_editor_description_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Window.as_object(obj), "Window", "editor_description_changed", me, handler, flags) }
+pub fn Window.on_editor_state_changed<T: ClassHandle>(obj: Window, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Window.as_object(obj), "Window", "editor_state_changed", me, handler, flags) }
 pub fn Window.add_sibling<A0: IsNode>(obj: Window, sibling: A0, force_readable_name: bool = false) needs { Godot } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
 pub fn Window.set_name(obj: Window, name: str) needs { Godot } { Node.set_name(Node.from_id(obj.id), name) }
 pub fn Window.get_name(obj: Window) -> str needs { Godot } { Node.get_name(Node.from_id(obj.id)) }
-pub fn Window.add_child<A0: IsNode>(obj: Window, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Window.add_child<A0: IsNode>(obj: Window, node: A0, force_readable_name: bool = false, internal: Node.InternalMode = .DISABLED) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
 pub fn Window.remove_child<A0: IsNode>(obj: Window, node: A0) needs { Godot } { Node.remove_child(Node.from_id(obj.id), node) }
 pub fn Window.reparent<A0: IsNode>(obj: Window, new_parent: A0, keep_global_transform: bool = true) needs { Godot } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
 pub fn Window.get_child_count(obj: Window, include_internal: bool = false) -> i64 needs { Godot } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
@@ -863,13 +821,13 @@ pub fn Window.set_process_unhandled_input(obj: Window, enable: bool) needs { God
 pub fn Window.is_processing_unhandled_input(obj: Window) -> bool needs { Godot } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
 pub fn Window.set_process_unhandled_key_input(obj: Window, enable: bool) needs { Godot } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
 pub fn Window.is_processing_unhandled_key_input(obj: Window) -> bool needs { Godot } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
-pub fn Window.set_process_mode(obj: Window, mode: i64) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
-pub fn Window.get_process_mode(obj: Window) -> i64 needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Window.set_process_mode(obj: Window, mode: Node.ProcessMode) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Window.get_process_mode(obj: Window) -> Node.ProcessMode needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
 pub fn Window.can_process(obj: Window) -> bool needs { Godot } { Node.can_process(Node.from_id(obj.id)) }
-pub fn Window.set_process_thread_group(obj: Window, mode: i64) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
-pub fn Window.get_process_thread_group(obj: Window) -> i64 needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
-pub fn Window.set_process_thread_messages(obj: Window, flags: i64) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
-pub fn Window.get_process_thread_messages(obj: Window) -> i64 needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Window.set_process_thread_group(obj: Window, mode: Node.ProcessThreadGroup) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Window.get_process_thread_group(obj: Window) -> Node.ProcessThreadGroup needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Window.set_process_thread_messages(obj: Window, flags: [Node.ProcessThreadMessages]) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Window.get_process_thread_messages(obj: Window) -> Flags<Node.ProcessThreadMessages> needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
 pub fn Window.set_process_thread_group_order(obj: Window, order: i64) needs { Godot } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
 pub fn Window.get_process_thread_group_order(obj: Window) -> i64 needs { Godot } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
 pub fn Window.queue_accessibility_update(obj: Window) needs { Godot } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
@@ -880,13 +838,13 @@ pub fn Window.set_process_internal(obj: Window, enable: bool) needs { Godot } { 
 pub fn Window.is_processing_internal(obj: Window) -> bool needs { Godot } { Node.is_processing_internal(Node.from_id(obj.id)) }
 pub fn Window.set_physics_process_internal(obj: Window, enable: bool) needs { Godot } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
 pub fn Window.is_physics_processing_internal(obj: Window) -> bool needs { Godot } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
-pub fn Window.set_physics_interpolation_mode(obj: Window, mode: i64) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
-pub fn Window.get_physics_interpolation_mode(obj: Window) -> i64 needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Window.set_physics_interpolation_mode(obj: Window, mode: Node.PhysicsInterpolationMode) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Window.get_physics_interpolation_mode(obj: Window) -> Node.PhysicsInterpolationMode needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
 pub fn Window.is_physics_interpolated(obj: Window) -> bool needs { Godot } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
 pub fn Window.is_physics_interpolated_and_enabled(obj: Window) -> bool needs { Godot } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
 pub fn Window.reset_physics_interpolation(obj: Window) needs { Godot } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
-pub fn Window.set_auto_translate_mode(obj: Window, mode: i64) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
-pub fn Window.get_auto_translate_mode(obj: Window) -> i64 needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Window.set_auto_translate_mode(obj: Window, mode: Node.AutoTranslateMode) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Window.get_auto_translate_mode(obj: Window) -> Node.AutoTranslateMode needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
 pub fn Window.can_auto_translate(obj: Window) -> bool needs { Godot } { Node.can_auto_translate(Node.from_id(obj.id)) }
 pub fn Window.set_translation_domain_inherited(obj: Window) needs { Godot } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
 pub fn Window.get_window(obj: Window) -> Option<Window> needs { Godot } { Node.get_window(Node.from_id(obj.id)) }
@@ -915,8 +873,8 @@ pub fn Window.set_unique_name_in_owner(obj: Window, enable: bool) needs { Godot 
 pub fn Window.is_unique_name_in_owner(obj: Window) -> bool needs { Godot } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
 pub fn Window.atr(obj: Window, message: str, context: str = "") -> str needs { Godot } { Node.atr(Node.from_id(obj.id), message, context) }
 pub fn Window.atr_n(obj: Window, message: str, plural_message: str, n: i64, context: str = "") -> str needs { Godot } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
-pub fn Window.rpc(obj: Window, method: str, varargs: Vec<Variant> = []) -> i64 needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
-pub fn Window.rpc_id(obj: Window, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Window.rpc(obj: Window, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Window.rpc_id(obj: Window, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
 pub fn Window.update_configuration_warnings(obj: Window) needs { Godot } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
 pub fn Window.call_deferred_thread_group(obj: Window, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
 pub fn Window.set_deferred_thread_group(obj: Window, property: str, value: Variant) needs { Godot } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
@@ -924,6 +882,7 @@ pub fn Window.notify_deferred_thread_group(obj: Window, what: i64) needs { Godot
 pub fn Window.call_thread_safe(obj: Window, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
 pub fn Window.set_thread_safe(obj: Window, property: str, value: Variant) needs { Godot } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
 pub fn Window.notify_thread_safe(obj: Window, what: i64) needs { Godot } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
+pub fn Window.get_node_as<T: GodotType>(obj: Window, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }
 
 /// Overrides `Window._get_contents_minimum_size()`.
 @inline(always)

@@ -57,6 +57,9 @@ static struct {
 #define GDBLOOD_PASSED_ON_LEVEL 0x67646276
 #define GDBLOOD_PASSED_ON_USERDATA ((void *)(uintptr_t)0x67646c6f6f647631ULL)
 
+// What Linux writes behind the path of a mapped file that is gone or replaced.
+static const char gdblood_deleted[] = " (deleted)\n";
+
 static uint8_t gdblood_file_id(const char *path, gdblood_file_id_t *out) {
     struct stat info;
     if (stat(path, &info) != 0) {
@@ -93,6 +96,28 @@ static uint8_t gdblood_spell_path(char *out, size_t cap, uint32_t number) {
     return 1;
 }
 
+// Whether the file that this build is mapped from is still the one at its path. Another command can replace it at
+// any moment, also between Godot's call of `dlopen` and the first look at the path here.
+static uint8_t gdblood_is_file_in_place(void) {
+    FILE *maps = fopen("/proc/self/maps", "r");
+    char line[GDBLOOD_MAX_PATH_BYTES + 256];
+    uint8_t is_in_place = 0;
+    while (maps && fgets(line, sizeof(line), maps)) {
+        unsigned long first = 0;
+        unsigned long end = 0;
+        // A constant of this file, since the memory of variables can be mapped apart from any file.
+        if (sscanf(line, "%lx-%lx", &first, &end) == 2 && first <= (unsigned long)gdblood_deleted &&
+            (unsigned long)gdblood_deleted < end) {
+            is_in_place = strstr(line, gdblood_deleted) == NULL;
+            break;
+        }
+    }
+    if (maps) {
+        fclose(maps);
+    }
+    return is_in_place;
+}
+
 static void gdblood_hold_first_build(void) {
     Dl_info self;
     if (!dladdr((void *)&g_builds, &self) || !self.dli_fname || !strchr(self.dli_fname, '/') ||
@@ -103,6 +128,10 @@ static void gdblood_hold_first_build(void) {
     // before the last thread that used it is gone, such as one with a background job that does not stop.
     if (!dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD)) {
         return;
+    }
+    if (!gdblood_is_file_in_place()) {
+        // Then nobody can say which file runs, and the one at the path is another.
+        memset(&g_builds.file, 0, sizeof(g_builds.file));
     }
     strcpy(g_builds.path, self.dli_fname);
     g_builds.count = 1;
@@ -158,6 +187,8 @@ static uint8_t gdblood_pass_on(gdblood_entry_fn entry, void *get_proc_address, v
 }
 
 const char *gdblood_first_build_path(void) { return g_builds.path; }
+
+uint64_t gdblood_running_file(void) { return (uint64_t)g_builds.file.inode; }
 
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report) {

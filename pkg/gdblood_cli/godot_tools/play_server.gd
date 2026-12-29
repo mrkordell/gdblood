@@ -1,0 +1,609 @@
+extends SceneTree
+# Runs a game for `gdblood play`: it stands still between commands, and answers on a socket only this user can open.
+
+const IDLE_MS := 15 * 60 * 1000
+const READ_MS := 5000            # A command is sent in one piece. Whoever sends half of one must not stop the game for good.
+const MAX_ERRORS := 50
+const MAX_SIBLINGS := 12
+const MAX_CHILDREN := 200        # Of the node that `tree` was asked for.
+const MAX_ITEMS := 1000
+
+signal passed                    # At the start of each frame while a command runs.
+
+var limit: RefCounted
+var watch: RefCounted
+
+var server := UDSServer.new()
+var peer: StreamPeerUDS          # Who waits for the running command.
+var frame := 0
+var drawn := 0                   # The frame that was drawn last.
+var is_busy := true              # A command runs, or the game starts.
+var player: RefCounted
+var reply := {}
+var errors: Array[Dictionary] = []
+var prints: PackedStringArray = []
+var lock := Mutex.new()
+var catcher: Logger
+
+
+func keep_message(message: String) -> void:
+	lock.lock()
+	prints.append(message.strip_edges(false, true))
+	lock.unlock()
+
+
+func keep_error(error: Dictionary) -> void:
+	lock.lock()
+	var is_known := false
+	for old in errors:
+		if old.message == error.message and old.file == error.file and old.line == error.line and old.blood == error.blood and old.scripts == error.scripts:
+			old.count += 1
+			is_known = true
+			break
+	if not is_known and errors.size() < MAX_ERRORS:
+		error.count = 1
+		error.frame = frame
+		errors.append(error)
+	lock.unlock()
+
+
+func _initialize() -> void:
+	limit = load(get_script().resource_path.get_base_dir().path_join("frame_limit.gd")).new()
+	catcher = load(get_script().resource_path.get_base_dir().path_join("error_catcher.gd")).new()
+	catcher.on_error = keep_error
+	catcher.on_message = keep_message
+	OS.add_logger(catcher)
+	watch = load(get_script().resource_path.get_base_dir().path_join("hang_watch.gd")).new()
+	watch.start()
+	player = load(get_script().resource_path.get_base_dir().path_join("play_input.gd")).new()
+	player.play = self
+	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
+	player.changes.play = self
+	# A dialog in a window of its own would be in no picture, and out of reach.
+	root.gui_embed_subwindows = true
+	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
+	var scene := OS.get_environment("GDBLOOD_PLAY_SCENE")
+	if not scene:
+		scene = str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	# `check` names scenes from the workspace's folder: `godot/main.tscn`.
+	var folder := ProjectSettings.globalize_path("res://").trim_suffix("/").get_file() + "/"
+	if scene.begins_with(folder) and not ResourceLoader.exists(scene):
+		scene = scene.trim_prefix(folder)
+	if not scene:
+		push_error("this project has no main scene, so name one: play start --scene res://some.tscn")
+	elif change_scene_to_file(scene) != OK:
+		push_error("cannot open %s" % scene)
+	var path := OS.get_environment("GDBLOOD_PLAY_SOCKET")
+	# A socket has its name before it takes connections. Whoever sees it under the final name can connect.
+	if server.listen(path + ".new") != OK or DirAccess.rename_absolute(path + ".new", path) != OK:
+		printerr("gdblood play: cannot listen on ", path)
+		quit(3)
+	if DisplayServer.get_name() == "headless":
+		# A window that is not there has 64 x 64 pixels, and no button would be inside.
+		var size := OS.get_environment("GDBLOOD_PLAY_SIZE").split("x")
+		root.content_scale_size = Vector2i(int(size[0]), int(size[1]))
+		root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_IGNORE
+	# The scene exists after one frame, and its containers are laid out after two.
+	await frames(2)
+	is_busy = false
+
+
+# Lets the game go on. The caller is at the start of a frame again after it.
+func frames(count: int) -> void:
+	for _i in count:
+		await passed
+
+
+func _process(_delta: float) -> bool:
+	watch.beat += 1
+	# This comes before everything else in a frame, so what the last frame put off until its end is done by now.
+	if RenderingServer.frame_pre_draw.get_connections() or RenderingServer.frame_post_draw.get_connections():
+		draw()
+	if is_busy:
+		passed.emit()
+		if is_busy and not passed.get_connections():
+			reply.error = "`play` itself has a mistake, and gave up on this command. `gdblood play log` has the error"
+			is_busy = false
+	if not is_busy:
+		answer()
+		if not serve():
+			return true
+	limit.wait()
+	frame += 1
+	return false
+
+
+func _finalize() -> void:
+	if peer:
+		reply.ended = true
+		answer()
+	server.stop()
+	var socket := OS.get_environment("GDBLOOD_PLAY_SOCKET")
+	if socket.is_absolute_path() and socket.get_file() == "play":
+		DirAccess.remove_absolute(socket)
+	OS.remove_logger(catcher)
+	watch.stop()
+
+
+func answer() -> void:
+	if not peer:
+		return
+	lock.lock()
+	reply.errors = errors
+	reply.printed = prints
+	errors = []
+	prints = []
+	lock.unlock()
+	reply.frame = frame
+	peer.put_data((JSON.stringify(reply) + "\n").to_utf8_buffer())
+	peer.disconnect_from_host()
+	peer = null
+	reply = {}
+
+
+# Takes commands until one lets the game go on. False ends the game.
+func serve() -> bool:
+	var since := Time.get_ticks_msec()
+	watch.is_resting = true
+	while Time.get_ticks_msec() - since < IDLE_MS:
+		if not server.is_connection_available():
+			OS.delay_msec(50)    # Most of the time nobody asks, and then the game should cost nothing.
+			continue
+		peer = server.take_connection()
+		var text := PackedByteArray()
+		var until := Time.get_ticks_msec() + READ_MS
+		while peer.get_status() == StreamPeerSocket.STATUS_CONNECTED and (text.is_empty() or text[-1] != 10) and Time.get_ticks_msec() < until:
+			peer.poll()
+			if peer.get_available_bytes() > 0:
+				text.append_array(peer.get_data(peer.get_available_bytes())[1])
+			else:
+				OS.delay_msec(5)
+		var ask: Variant = JSON.parse_string(text.get_string_from_utf8())
+		reply = {}
+		if ask is Dictionary and ask.get("words") is Array and ask.words:
+			watch.beat += 1
+			watch.is_resting = false
+			start_command(ask)
+		else:
+			reply.error = "this is no command: %s" % JSON.stringify(text.get_string_from_utf8().left(200))
+		if reply.get("stops", false):
+			answer()
+			return false
+		if is_busy:
+			return true
+		answer()
+		watch.is_resting = true
+		since = Time.get_ticks_msec()
+	return false
+
+
+func start_command(ask: Dictionary) -> void:
+	is_busy = true
+	await run(ask)
+	is_busy = false
+
+
+func run(ask: Dictionary) -> void:
+	var words: PackedStringArray = ask.words
+	var rest := " ".join(words.slice(1))
+	var count := int(ask.get("frames", 0))
+	match words[0]:
+		"status":
+			pass
+		"stop":
+			reply.stops = true
+		"step":
+			if rest and (not rest.is_valid_int() or int(rest) < 1):
+				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
+				return
+			await player.changes.pass_time(int(rest) if rest else 1)
+		"wait":
+			await wait_for(rest, count if count else 600)
+		"tree":
+			var top := find(rest) if rest else root
+			if top:
+				var lines: PackedStringArray = []
+				write_tree(top, 0, count if count else 8, lines)
+				reply.text = "\n".join(lines)
+				reply.value = tree_value(top, count if count else 8)
+		"get":
+			if rest.contains("$") or rest.contains("(") or rest[0] in "[{":
+				await look_at(rest)
+			elif rest.trim_prefix(".").contains(".") and not rest.contains(".."):
+				# No name of a node has a dot, so this is `Player.score` without its `$`.
+				await look_at("$" + rest)
+			else:
+				var node := find(rest)
+				if node:
+					reply.text = describe(node)
+					reply.value = node_value(node)
+		"set":
+			await assign(rest)
+		"press":
+			await player.press(rest, count)
+		"click":
+			await player.click(rest, count)
+		"drag":
+			await player.drag(rest, count)
+		"wheel":
+			await player.wheel(rest)
+		"action":
+			await player.act(rest, count if count else 2)
+		"key":
+			await player.key(rest, count if count else 2)
+		"type":
+			await player.type(rest)
+		"shot":
+			shoot(words[1] if words.size() > 1 else "")
+		_:
+			reply.error = "there is no command `%s`" % words[0]
+
+
+func wait_for(condition: String, most: int) -> void:
+	for passed_frames in most + 1:
+		if passed_frames > 0:
+			await player.changes.pass_time(1)
+		if evaluate(condition):
+			reply.frames = passed_frames
+		if reply.has("frames") or reply.has("error"):
+			return
+	reply.error = "after %d frames `%s` is still not true. Now: %s" % [most, condition, parts_of(condition)]
+
+
+# Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
+# while it is drawn, such as `TIME` in a shader.
+func draw() -> void:
+	RenderingServer.force_draw(false, float(frame - drawn) / Engine.physics_ticks_per_second)
+	drawn = frame
+
+
+func shoot(path: String) -> void:
+	if DisplayServer.get_name() == "headless":
+		reply.error = "a game started with --headless draws nothing. Start it without that for pictures"
+		return
+	draw()
+	# What a SubViewport shows is only drawn if the picture before had it, and there may be one inside another.
+	if root.find_children("*", "SubViewport", true, false):
+		draw()
+		draw()
+	var image := root.get_texture().get_image()
+	var failed := image.save_png(path)
+	if failed:
+		reply.error = "cannot write %s: %s" % [path, error_string(failed)]
+	else:
+		reply.text = "%s, %dx%d" % [path, image.get_width(), image.get_height()]
+		var own := root.get_visible_rect().size
+		if Vector2i(own) != image.get_size():
+			reply.text += ". `click` and `tree` count in the game's own %dx%d" % [own.x, own.y]
+
+
+# Looking
+
+func short_path(node: Node) -> String:
+	if current_scene and (node == current_scene or current_scene.is_ancestor_of(node)):
+		return str(current_scene.get_path_to(node)) if node != current_scene else str(node.name)
+	return str(node.get_path())
+
+
+# A path from the scene, a full path, or just a name that only one node has.
+func find(path: String) -> Node:
+	if current_scene:
+		if path == str(current_scene.name) or path == ".":
+			return current_scene
+		var there := current_scene.get_node_or_null(path)
+		if there:
+			return there
+	if path.begins_with("/root") and root.has_node(path):
+		return root.get_node(path)
+	var same := root.find_children(path.get_file(), "", true, false).filter(func(n): return ("/" + str(n.get_path())).ends_with("/" + path))
+	if same.size() == 1:
+		return same[0]
+	if same.size() > 1:
+		reply.error = "%d nodes are called %s: %s" % [same.size(), path, ", ".join(same.slice(0, 8).map(short_path))]
+		return null
+	var close: Array[String] = []
+	for node in root.find_children("*", "", true, false):
+		if str(node.name).similarity(path.get_file()) >= 0.5 and close.size() < 5:
+			close.append(short_path(node))
+	reply.error = "there is no node %s%s" % [path, ". Did you mean %s?" % ", ".join(close) if close else ". `tree` lists them"]
+	return null
+
+
+func kind_of(node: Object) -> String:
+	var script: Script = node.get_script()
+	if script:
+		return "%s, %s" % [node.get_class(), script.resource_path.get_file()]
+	return node.get_class()
+
+
+# Every field of a Blood object, exported or not. Null for anything else.
+func fields_of(object: Object) -> Variant:
+	var fields: Variant = object.get("gdblood_fields")
+	return shown_fields(object, fields) if fields is Dictionary else null
+
+
+# A job is only a number in there, and what gdblood cannot save has only a mark.
+func shown_fields(object: Object, value: Variant) -> Variant:
+	if value is Dictionary:
+		if value.size() == 1 and value.has("gdblood.Run"):
+			var progress: Variant = object.get("gdblood_run_%d" % value["gdblood.Run"])
+			if value["gdblood.Run"] == 0:
+				return {"is_running": false, "progress": 0.0}
+			return {"is_running": progress != null, "progress": progress if progress != null else 1.0}
+		var fields := {}
+		for key in value:
+			fields[key] = shown_fields(object, value[key])
+		return fields
+	if value is Array and value.size() <= MAX_ITEMS:
+		return value.map(func(item): return shown_fields(object, item))
+	if value is StringName and value == &"not kept":
+		return "a value of this type cannot be shown"
+	return value
+
+
+# `is Object` says no to one that was freed, and `== null` says yes.
+func is_freed(value: Variant) -> bool:
+	return typeof(value) == TYPE_OBJECT and not is_instance_valid(value) and str(value) == "<Freed Object>"
+
+
+func show(value: Variant, depth := 0) -> String:
+	if is_freed(value):
+		return "<freed object>"
+	if value is Object:
+		if value is Node:
+			return "<%s %s>" % [value.get_class(), short_path(value) if value.is_inside_tree() else "outside the tree"]
+		return "<%s%s>" % [value.get_class(), " " + value.resource_path if value is Resource and value.resource_path else ""]
+	if value is Array:
+		var items := PackedStringArray()
+		for item in value.slice(0, 20):
+			items.append(show(item, depth + 1))
+		return "[%s%s]" % [", ".join(items), ", .. %d in all" % value.size() if value.size() > 20 else ""]
+	if value is Dictionary:
+		var items := PackedStringArray()
+		for k in value.keys().slice(0, 20):
+			items.append("%s: %s" % [k, show(value[k], depth + 1)])
+		return "{%s%s}" % [", ".join(items), ", .. %d in all" % value.size() if value.size() > 20 else ""]
+	if value is String or value is StringName:
+		return JSON.stringify(value.left(200))
+	if value is float:
+		return str(snappedf(value, 0.0001))
+	return str(value).left(300)
+
+
+func look_at(expression: String) -> void:
+	var found: Variant = evaluate(expression)
+	reply.text = show(found)
+	if not reply.has("error"):
+		reply.value = plain(found)
+		if calls_game(expression):
+			await frames(1)
+
+
+# Whether the expression calls a method of an object, which may change the game. Then a frame has to pass, as after
+# `set`: a game shows much of what changed only at the end of a frame.
+func calls_game(expression: String) -> bool:
+	for found in part.search_all(expression):
+		var called := method.search(expression, found.get_end())
+		if called and called.get_start() == found.get_end() and read_part(found) is Object:
+			return true
+	for found in function.search_all(expression):
+		if current_scene and current_scene.has_method(found.get_string(1)):
+			return true
+	return false
+
+
+# The value as JSON can hold it: a vector is {"x": 1, "y": 2}, a node {"node": "Shop/Buy", "class": "Button"}.
+func plain(value: Variant) -> Variant:
+	if is_freed(value):
+		return {"freed": true}
+	if value is Object:
+		if value is Node:
+			return {"node": short_path(value) if value.is_inside_tree() else "", "class": value.get_class()}
+		return {"class": value.get_class(), "resource": value.resource_path if value is Resource else ""}
+	if value is Dictionary:
+		var entries := {}
+		for key in value.keys().slice(0, MAX_ITEMS):
+			entries[str(key)] = plain(value[key])
+		return entries
+	if value is Array or typeof(value) >= TYPE_PACKED_BYTE_ARRAY:
+		var items := []
+		for item in value.slice(0, MAX_ITEMS):
+			items.append(plain(item))
+		return items
+	if value is Vector2 or value is Vector2i:
+		return {"x": value.x, "y": value.y}
+	if value is Vector3 or value is Vector3i:
+		return {"x": value.x, "y": value.y, "z": value.z}
+	if value is Rect2 or value is Rect2i:
+		return {"position": plain(value.position), "size": plain(value.size)}
+	if value is Color:
+		return {"r": value.r, "g": value.g, "b": value.b, "a": value.a}
+	if value == null or value is bool or value is int or value is String or (value is float and is_finite(value)):
+		return value
+	return str(value)
+
+
+func tree_value(node: Node, deepest: int) -> Dictionary:
+	var entry := {"name": str(node.name), "class": node.get_class()}
+	if "text" in node and str(node.text):
+		entry.text = str(node.text)
+	if node is CanvasItem or node is Node3D:
+		entry.visible = node.is_visible_in_tree()
+	if node is BaseButton:
+		entry.disabled = node.disabled
+	if node is Control:
+		entry.position = plain(node.global_position)
+		entry.size = plain(node.size)
+	elif node is Node2D or node is Node3D:
+		entry.position = plain(node.position)
+	var fields: Variant = fields_of(node)
+	if fields is Dictionary:
+		entry.fields = plain(fields)
+	if deepest > 0 and node.get_child_count() > 0:
+		entry.children = node.get_children().slice(0, MAX_ITEMS).map(tree_value.bind(deepest - 1))
+	return entry
+
+
+func node_value(node: Node) -> Dictionary:
+	var entry := tree_value(node, 0)
+	entry.path = short_path(node)
+	entry.properties = {}
+	for property in node.get_property_list():
+		var is_own: bool = property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE
+		if property.name != "script" and (is_own or property.usage & PROPERTY_USAGE_STORAGE):
+			var value: Variant = node.get(property.name)
+			if is_own or value != ClassDB.class_get_property_default_value(node.get_class(), property.name):
+				entry.properties[property.name] = plain(value)
+	return entry
+
+
+func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) -> void:
+	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
+	if "text" in node and str(node.text):
+		line += " " + show(node.text)
+	if (node is CanvasItem or node is Node3D) and not node.visible:
+		line += " HIDDEN"
+	if node is BaseButton and node.disabled:
+		line += " DISABLED"
+	if node.has_method("get_item_text") and "item_count" in node and node.item_count > 0:
+		var items: PackedStringArray = []
+		for i in mini(node.item_count, MAX_SIBLINGS):
+			items.append(show(node.get_item_text(i)))
+		line += " items %s%s" % [", ".join(items), ", .. %d in all" % node.item_count if node.item_count > MAX_SIBLINGS else ""]
+	if node is Node2D or node is Node3D:
+		line += " at %s" % node.position
+	elif node is Control:
+		line += " at %s size %s" % [node.global_position, node.size]
+	if node.is_queued_for_deletion():
+		line += " FREED THIS FRAME"
+	lines.append(line)
+	if depth >= deepest and node.get_child_count() > 0:
+		lines.append("  ".repeat(depth + 1) + ".. %d children: `tree %s`" % [node.get_child_count(), short_path(node)])
+		return
+	var most := MAX_CHILDREN if depth == 0 else MAX_SIBLINGS
+	for i in mini(node.get_child_count(), most):
+		write_tree(node.get_child(i), depth + 1, deepest, lines)
+	if node.get_child_count() > most:
+		lines.append("  ".repeat(depth + 1) + ".. %d more. %s" % [node.get_child_count() - most,
+			"One of them: `get $%s.get_child(%d)`" % [short_path(node), most] if depth == 0 else "All of them: `tree %s`" % short_path(node)])
+
+
+func describe(node: Node) -> String:
+	var lines := PackedStringArray(["%s (%s)" % [node.get_path(), kind_of(node)]])
+	var fields: Variant = fields_of(node)
+	if fields is Dictionary:
+		for name in fields:
+			lines.append("  .%s = %s" % [name, show(fields[name])])
+	for property in node.get_property_list():
+		if property.name in ["script", "name", "owner"] or (fields is Dictionary and fields.has(property.name)):
+			continue
+		var is_own: bool = property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE
+		if not is_own and not (property.usage & PROPERTY_USAGE_STORAGE):
+			continue
+		var value: Variant = node.get(property.name)
+		if is_own or value != ClassDB.class_get_property_default_value(node.get_class(), property.name):
+			lines.append("  %s = %s" % [property.name, show(value)])
+	var groups := node.get_groups().filter(func(g): return not str(g).begins_with("_"))
+	if groups:
+		lines.append("  groups: %s" % ", ".join(groups))
+	for described in node.get_signal_list():
+		for link in node.get_signal_connection_list(described.name):
+			var to: Object = link.callable.get_object()
+			if to is Node and to.is_inside_tree() and not str(link.callable.get_method()).contains("::"):
+				lines.append("  signal %s -> %s.%s" % [described.name, short_path(to), link.callable.get_method()])
+	return "\n".join(lines)
+
+
+func assign(rest: String) -> void:
+	var parts := rest.split("=", true, 1)
+	var target := parts[0].strip_edges().trim_prefix("$")
+	var dot := target.rfind(".")
+	if parts.size() < 2 or dot < 0:
+		reply.error = "write it as: set Player.position = Vector2(10, 20)"
+		return
+	var node := find(target.left(dot))
+	if not node:
+		return
+	var name := target.substr(dot + 1)
+	if not name in node:
+		reply.error = "%s has no property `%s` that can be set%s" % [short_path(node), name,
+			". It is a field of the Blood struct; only exported ones can be set from outside" if fields_of(node) is Dictionary and fields_of(node).has(name) else ""]
+		return
+	var value: Variant = evaluate(parts[1].strip_edges())
+	if reply.has("error"):
+		return
+	node.set(name, value)
+	reply.text = "%s = %s" % [target, show(node.get(name))]
+	await frames(1)
+
+
+# Expressions: GDScript's operators and functions, and `$Player.health`, which also reads fields of Blood objects.
+
+var part := RegEx.create_from_string("\\$(?:\"([^\"]+)\"|([A-Za-z0-9_%@/]+))((?:\\.[A-Za-z_]\\w*(?!\\w*\\())*)")
+
+
+var method := RegEx.create_from_string("\\s*\\.\\s*\\w+\\s*\\(")
+var function := RegEx.create_from_string("(?<![.\\w])([A-Za-z_]\\w*)\\s*\\(")
+
+
+func read_part(found: RegExMatch) -> Variant:
+	var node := find(found.get_string(1) + found.get_string(2))
+	if not node:
+		return null
+	var value: Variant = node
+	var where := short_path(node)
+	for name in found.get_string(3).split(".", false):
+		if value is Object:
+			var fields: Variant = fields_of(value)
+			if fields is Dictionary and fields.has(name):
+				value = fields[name]
+			elif name in value:
+				value = value.get(name)
+			else:
+				reply.error = "%s has no `%s`%s" % [where, name, ". Its fields: %s" % ", ".join(fields.keys()) if fields is Dictionary else ""]
+				return null
+		elif value is Dictionary:
+			value = value.get(name)
+		else:
+			value = value[name] if value != null else null
+		where += "." + name
+	return value
+
+
+func evaluate(text: String) -> Variant:
+	var names := PackedStringArray()
+	var values := []
+	var code := ""
+	var from := 0
+	for found in part.search_all(text):
+		code += text.substr(from, found.get_start() - from) + "v%d" % names.size()
+		from = found.get_end()
+		names.append("v%d" % names.size())
+		values.append(read_part(found))
+		if reply.has("error"):
+			return null
+	code += text.substr(from)
+	# `Expression` knows Godot's functions, and none of its singletons.
+	for name in Engine.get_singleton_list():
+		if code.contains(name + "."):
+			names.append(name)
+			values.append(Engine.get_singleton(name))
+	var expression := Expression.new()
+	if expression.parse(code, names) != OK:
+		reply.error = "cannot read `%s`: %s" % [text, expression.get_error_text().strip_edges()]
+		return null
+	var result: Variant = expression.execute(values, current_scene, false)
+	if expression.has_execute_failed():
+		reply.error = "`%s` failed: %s" % [text, expression.get_error_text().strip_edges()]
+		if from == 0:
+			reply.error += ". A node needs a $ before its name: $Player.score"
+		return null
+	return result
+
+
+func parts_of(text: String) -> String:
+	var said := PackedStringArray()
+	for found in part.search_all(text):
+		said.append("%s is %s" % [found.get_string(), show(read_part(found))])
+	return ", ".join(said) if said else "nothing with a $ in it"

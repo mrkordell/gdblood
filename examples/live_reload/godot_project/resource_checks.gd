@@ -207,6 +207,12 @@ theme_override_styles/panel = ExtResource("box")
 	await _wait_for_looks()
 	_expect_equal(await _change({"res://local.tres": box.replace("3.0", "4.0")}), "live 0", "a local resource that nobody has loaded")
 	await _wait_for_looks()
+	_expect(ResourceLoader.exists("res://local.tres"), "Godot finds a file that nobody has loaded")
+	_expect_equal(ResourceLoader.get_dependencies("res://local.tres").size(), 0, "and what it needs")
+	_expect(not ResourceLoader.exists("res://nothing.tres"), "Godot does not find a file that is not there")
+	_expect_equal(await _change({"res://local.tres": box.replace("3.0", "5.0")}), "live 0", "one that the game only looked for")
+	await _wait_for_looks()
+	await _wait_for_looks()
 	var panels: Array[Node] = []
 	for name: String in ["local", "freed", "shared"]:
 		panels.append((load("res://%s.tscn" % name) as PackedScene).instantiate())

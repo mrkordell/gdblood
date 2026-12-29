@@ -1,0 +1,115 @@
+namespace gdblood_cli
+
+test "an error of Blood's is read, whatever its text contains" {
+    let text = "[check] rejected type_mismatch: expected `f64`, found `u64`: convert it with `.to_f64()` (ball.Walker._process) at ball/walker.blood:28:28 (expr 9)\n   --> ball/walker.blood:28:28\n    |\n 28 |     me.node().set_rotation(1)\n  hint: write `1.0`"
+    let .Some(r) = Rejection.read(text) else { assert false; return }
+    assert r.code == "type_mismatch"
+    assert r.message == "expected `f64`, found `u64`: convert it with `.to_f64()`"
+    assert r.path == "ball/walker.blood" && r.line == 28 && r.column == 28
+    let .Some(bare) = Rejection.read("[check] rejected invalid_operator (ball.f) at ball/walker.blood:27:20 (expr 30)\n  --> ball/walker.blood:27:20") else { assert false; return }
+    assert bare.code == "invalid_operator" && bare.message == "" && bare.line == 27
+    assert Rejection.read("the store is locked") is .None
+}
+
+test "names are compared by whole words first" {
+    let names: Vec<str> = ["set_process", "set_position", "get_position", "queue_free"]
+    assert closest_names("set_pos", names, 1, 1.0) == ["set_position"]
+    assert closest_names("_raedy", ["_draw", "_ready", "_process"], 1, 1.0) == ["_ready"]
+    assert closest_names("txet", ["set_text", "set_theme"], 1, 1.0) == ["set_text"]
+    assert closest_names("banana", names, 3, 1.0).is_empty()
+    assert one_of(["a", "b", "c"]) == "`a`, `b` or `c`"
+}
+
+test "types are split outside of their brackets" {
+    assert split_outside_brackets("shop.Hud, (i64, str)") == ["shop.Hud", "(i64, str)"]
+    assert split_outside_brackets("fn(a) -> b, Vec<c>") == ["fn(a) -> b", "Vec<c>"]
+    assert split_outside_brackets("").is_empty()
+    assert as_author_writes("Option<Ref<Node>>") == "Option<gdblood.Ref<gdblood.Node>>"
+    assert inside("std.Option<gdblood.Node>", "Option") == "gdblood.Node"
+}
+
+priv const EDITS: str = """
+    namespace shop
+
+    @derive(gdblood.Class)
+    pub struct Till.State {
+        pub node: gdblood.Node
+        pub label: gdblood.Label = gdblood.Label.none()
+        pub place: gdblood.Vector2 = gdblood.Vector2.ZERO
+        pub rows: Vec<str> = []
+        pub total: i64 = 0
+    }
+
+    pub struct Drawer { pub label: gdblood.Label, pub total: i64 = 0 }
+
+    pub trait Named { fn title(x: Self) -> str { "a" } }
+
+    pub fn Till.double(me: Till, a: i64) -> i64 { a * 2 }
+
+    pub fn Till.f(me: Till, other: Drawer) {
+        LINE
+    }
+
+    test "a" { me.edit() { mut s => s.label.set_text("a") } }
+    """
+
+priv fn calls_found(line: str, more: str = "") -> u64 {
+    let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", "${EDITS.replace("LINE", line)}\n$more")])
+    let found = find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n"))
+    assert found.all({ problem => problem.kind == "warning" })
+    found.len()
+}
+
+test "a call into the engine inside `edit` gets a warning" {
+    for inside in ["s.label.set_text(\"a\")", "me.set_place(s.place)", "s.total = me.total()", "me.node().hide()", "me.emit(Till.Sold {})", "s.total += 1; me.node().add_child(s.label)"] {
+        assert calls_found("me.edit() { mut s => $inside }") == 1
+        assert calls_found("start(me, 1)\n    me.edit_in_place() { mut s => $inside }") == 1
+    }
+}
+
+test "nothing is said of a call inside `edit` that may be right" {
+    for inside in [
+        "s.place = s.place.add(gdblood.Vector2.new(1.0, 2.0))", "s.label = gdblood.Label.none()", "s.label = pick(me.node(), me.as_object())"
+        "s.is_shown = s.label.is_alive()", "s.total = me.double(2)", "s.name = me.title()", "s.node = me.to_node()", "s.node = s.label.to_node()"
+        "let input = gdblood.Input.singleton()", "s.rows.map() { s => s.label.set_text(\"a\") }", "if a is .Some(me) { me.total() }", "let me = other; me.total()"
+        "match a { (me, 1) => me.total() }", "for s in s.rows { s.label.hide() }"
+    ] { assert calls_found("me.edit() { mut s => $inside }") == 0 }
+    for line in [
+        "other.edit() { mut s => s.label.set_text(\"a\") }", "let it = me; it.edit() { mut s => it.total() }", "me.edit() { mut me => me.total() }"
+        "let me = other; me.edit() { mut s => me.total() }", "me.edit() { mut other => other.rows.push(\"a\") }", "x.me.edit() { mut s => me.total() }"
+        "if a is .Some(me) { me.edit() { mut s => me.total() } }"
+    ] { assert calls_found(line) == 0 }
+    let hides = "me.edit() { mut s => me.node().hide(); me.total() }"
+    assert calls_found(hides, "pub trait Shy { fn hide(x: Self); fn total(x: Self) -> i64 }") == 0
+    assert calls_found(hides, "pub fn Drawer.edit(mut d: Drawer, f: |mut Drawer|) { f(mut d) }") == 0
+    assert calls_found(hides, "@derive(gdblood.Class)\npub struct Till.State { pub node: gdblood.Node }") == 0
+    assert calls_found("me.edit() { mut s => s.label.set_text(\"a\") }", "pub fn gdblood.Label.set_text(x: gdblood.Label) {}") == 0
+}
+
+test "a report of failed tests gives the place of each" {
+    let text = "{\"picked\":2,\"passed\":1,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
+    let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
+    assert report.picked == 2 && report.passed == 1 && report.failures.len() == 1 && report.right == ["shop.a"]
+    let (path, line) = report.failures[0].place()
+    assert path == "shop/till.blood" && line == 14
+}
+
+test "a hang told from the watching thread is told nowhere" {
+    let log = "gdblood: no frame ended within 12 seconds, 10 of them computing\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
+    assert hang_is_nowhere(log)
+    assert !hang_is_nowhere(log.replace("watch (/a/godot_tools/hang_watch.gd", "_ready (res://hud.gd"))
+}
+
+priv fn shown_core(file: SourceFile, name: str) -> str {
+    let found = find_core(file, name) ?? return ""
+    "${found.signature.split("\n")[0]} ${found.about}"
+}
+
+test "`docs` finds what is no type and no function" {
+    let file = SourceFile.read("a.blood", "gdblood", "namespace gdblood\n\n/// Says how far it is.\npub shareable service Progress {\n    /// One step.\n    fn step() -> bool\n}\n\n/// For a test.\npub layer Progress.Quiet: Progress {\n    fn step() -> bool { true }\n}\n\n/// A class.\n@deriver(\n    gdblood.derive_class,\n)\npub trait Class {\n    fn name() -> str\n}\n")
+    assert shown_core(file, "Progress") == "service Progress { Says how far it is."
+    assert shown_core(file, "Progress.Quiet") == "layer Progress.Quiet: Progress { For a test."
+    assert shown_core(file, "Progress.step") == "gdblood.Progress.step() -> bool One step."
+    assert shown_core(file, "Class") == "@derive(gdblood.Class) A class."
+    assert shown_core(file, "Progress.steps") == ""
+}

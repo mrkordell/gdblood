@@ -155,18 +155,26 @@ const HERO_PROPERTIES := [
 	["hits", TYPE_INT, &"", PROPERTY_HINT_LAYERS_2D_PHYSICS, ""],
 	["level", TYPE_INT, &"", PROPERTY_HINT_RANGE, "0,255"],
 	["odds", TYPE_PACKED_FLOAT64_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "3/1:0,1,0.05"],
+	["focus", TYPE_INT, &"Control.FocusMode", PROPERTY_HINT_ENUM, "None:0,Click:1,All:2,Accessibility:3"],
+	["grows", TYPE_INT, &"Control.SizeFlags", PROPERTY_HINT_FLAGS, "Fill:1,Expand:2,Expand Fill:3,Shrink Center:4,Shrink End:8"],
 ]
 
 
 func _check_property_list() -> void:
 	var listed := ClassDB.class_get_property_list("Hero", true).filter(
 			func(p: Dictionary) -> bool: return p.name != "Hero")
+	# The last has every key, too many to write down here.
+	var hotkey: Dictionary = listed.pop_back()
+	_expect_equal([hotkey.name, String(hotkey["class_name"]), hotkey.hint], ["hotkey", "Key", PROPERTY_HINT_ENUM], "a property for a key")
+	_expect(",Space:32," in hotkey.hint_string and ",F1:4194332," in hotkey.hint_string, "the keys: " + hotkey.hint_string)
 	_expect_equal(listed.size(), HERO_PROPERTIES.size(), "number of properties")
 	for i in mini(listed.size(), HERO_PROPERTIES.size()):
 		var p: Dictionary = listed[i]
 		_expect_equal([p.name, p.type, StringName(p["class_name"]), p.hint, p.hint_string], HERO_PROPERTIES[i], "property %d" % i)
 	_expect_equal(listed[9].usage, PROPERTY_USAGE_GROUP, "a group")
 	_expect_equal(listed[13].usage, PROPERTY_USAGE_SUBGROUP, "a subgroup")
+	_expect_equal(listed[-2].usage, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CLASS_IS_ENUM, "one of Godot's enums")
+	_expect_equal(listed[-1].usage, PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CLASS_IS_BITFIELD, "a list of Godot's flags")
 
 
 # Which control the inspector makes for a property, and what the picker in it accepts.
@@ -177,7 +185,7 @@ func _check_editors() -> void:
 		"bag": "EditorPropertyArray", "goal": "EditorPropertyNodePath", "prices": "EditorPropertyDictionary",
 		"tint": "EditorPropertyColor", "story": "EditorPropertyMultilineText", "stats_file": "EditorPropertyPath",
 		"voice_folder": "EditorPropertyPath", "elements": "EditorPropertyFlags", "hits": "EditorPropertyLayers",
-		"level": "EditorPropertyInteger",
+		"level": "EditorPropertyInteger", "focus": "EditorPropertyEnum", "grows": "EditorPropertyFlags",
 	}
 	for p in hero.get_property_list():
 		if not expected.has(p.name):
@@ -195,6 +203,9 @@ func _check_exported_values() -> void:
 	var root := await _edit_new([&"Hero", &"Waypoint"])
 	var hero := root.get_node(^"Hero")
 	_expect_equal(hero.get("rarity"), 1, "the default of an enum")
+	_expect_equal([hero.get("focus"), hero.get("grows"), hero.get("hotkey")], [Control.FOCUS_ALL, Control.SIZE_FILL, KEY_SPACE], "the defaults of Godot's enums")
+	hero.set("hotkey", KEY_F1)
+	hero.set("grows", Control.SIZE_EXPAND | Control.SIZE_SHRINK_END)
 	_expect(not is_instance_valid(hero.get("goal")), "the default of an object is null")
 	var sword: Resource = ClassDB.instantiate("Item")
 	_expect_equal(sword.get("title"), "Item", "the default of a resource's field")
@@ -224,6 +235,7 @@ func _check_exported_values() -> void:
 	GDExtensionManager.reload_extension(EXTENSION)
 	_expect_equal(hero.get("bag")[0].get("title"), "Sword", "a list of resources after a reload")
 	_expect_equal(hero.get("rarity"), 2, "an enum after a reload")
+	_expect_equal([hero.get("hotkey"), hero.get("grows")], [KEY_F1, Control.SIZE_EXPAND | Control.SIZE_SHRINK_END], "Godot's enums after a reload")
 
 
 func _check_dynamic_properties() -> void:

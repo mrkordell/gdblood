@@ -21,13 +21,38 @@ gdblood_sys (extern service GdExtensionDispatch + gdextension_dispatch.c)
 Godot 4.7+ C ABI (gdextension_interface.h / GDExtensionClassCreationInfo6)
 ```
 
+A game lists `gdblood` and not `gdblood_sys`. What its generated entry point has to provide has names in `gdblood` for that,
+`gdblood.Godot` and `gdblood.JobThreads`, and so has `gdblood.VariantType` for a `GodotType` written by hand.
+
+### Rules without the engine
+
+```text
+my_game (classes) ──► gdblood ──► gdblood_state
+     │                                 ▲
+     └──► my_game_rules (no Godot) ────┘
+```
+
+A package that does not list `gdblood` cannot call Godot: Blood refuses a name from a package that is not in `deps`. Another
+package could still hand Godot out under a name of its own, as with `pub bundle Engine = { gdblood.Godot }`. So the command
+follows the `deps` through the workspace, and refuses a package of a game without `gdblood` that leads to one with it. The
+rules stay code that a test runs in a moment. But their types are in the state of classes, and have to outlast a live reload.
+
+Only a type's own package can save it: Blood lets no other read its `priv` fields, refuses an `impl` of gdblood's trait
+for a type of the rules in the package of the game, and two games with the same rules would both write that one. So the
+command writes the code there, against `gdblood_state`: a trait, a derive and a `SavedValue`, which knows numbers, text, lists
+and fields and nothing of Godot. In the state of a class, `save_plain_part` and `load_plain_part` turn it into Godot's values and
+back (`plain_parts.blood`), so a type is saved the same way in either kind of package.
+
+Both derives write the same code, from `state_deriver.blood` in `gdblood_state`. It calls functions by name, and each derive
+lists its own.
+
 ### Why `gdblood_sys` keeps a small C11 dispatch file
 
 Godot exposes its GDExtension API as 179 runtime function pointers returned by
 `GDExtensionInterfaceGetProcAddress`, and passes 23-field structs such as
 `GDExtensionClassCreationInfo6` across the C boundary.
 
-In Blood `0.0.25`:
+In Blood `0.0.26`:
 
 1. `@export` functions may only list `extern service`s without `@indirect` in
    their `needs` row, and `std.ffi.CFn<F>` exposes no call operation.
@@ -58,7 +83,7 @@ official header.
 Compiling `pkg/gdblood_sys/gdextension_dispatch.c` against Godot's official
 header guarantees exact struct layout, padding, and calling conventions while
 keeping zero C++, zero `godot-cpp`, and zero game logic in C. It also hosts
-the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.25` does
+the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.26` does
 not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 `provide { std.Unsafe }` inside ordinary library functions.
 
@@ -145,7 +170,7 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 ### Functions that take a closure
 
 `me.edit() { .. }` is written into the caller: `edit` and `edit_in_place` are `@inline(always)` and call the closure
-themselves, between `begin_edit` and `end_edit`. This is for the author's builds. After a small change Blood 0.0.25 usually
+themselves, between `begin_edit` and `end_edit`. This is for the author's builds. After a small change Blood 0.0.26 usually
 keeps its plan of what the library needs. But a closure counts as new when it, or something before it in the same function, changes, and so
 does every function made for it. Then Blood reads the whole program again. With 300 classes, one changed line in an `edit` took
 3.6 GB, and 1.6 GB with this.
@@ -179,6 +204,11 @@ member, so the `gdblood` command writes a second function for that, `godot_call`
 number of classes or members. Errors and traps go to Godot's log under the name of the
 class and member, and the failed call returns a zero of its declared type.
 
+Blood compiles a generic function again for every class, and most classes have no exported fields and no nodes of the
+scene. So only the entry of a class with exported fields goes on with `ext.properties`, and only that of one with nodes
+with `ext.scene_fields`. For the same reason a closure in such a function, which is one more function for every class,
+should be there once and not in two branches.
+
 Blood refuses a function in which it has to expand more than 256 inlined functions that
 take a closure, and each line of these lists is one. So the command writes a list of more
 than 200 classes or members as several functions, `classes0`, `classes1` and so on, which
@@ -194,9 +224,10 @@ service, and this one provides everything but `gdblood.Godot`. That is the whole
 cannot reach the scene: Blood refuses the export if any of its jobs needs the engine.
 
 - **Who owns what.** The C layer keeps the jobs in the order they came. Up to 16 OS threads take them from there and
-  end when none waits, so 15 long jobs still let short ones through. `par_map` uses Blood's own
-  pool, which starts with the first use and lasts as long as the process. Both are Blood's. The list is in
-  C because Blood has no globals.
+  end when none waits. If jobs wait and none could begin for a second, one more thread is allowed until fewer
+  than 16 run again. So jobs that never end cannot block the rest, and an author need not know the number or say which
+  kind a job is. `par_map` uses Blood's own pool, which starts with the first use and lasts as long as the process.
+  Both are Blood's. The list is in C because Blood has no globals.
 - **No objects.** The `gdblood` command writes a struct with each job's input and result, and derives `JobValues` for
   it. That deriver looks through the types and refuses an engine object at any depth. It runs only because the entry
   names the struct.
@@ -263,31 +294,95 @@ one trait.
   types it reads gdblood's source, so there is no second list of them.
 - **Unchanged files are not written again**, so an edit inside a function costs Blood nothing extra. For the
   same reason the lists name the author's file but not the line; the command adds the line to an error.
-- **Blood does not work in the author's workspace, but in a copy**, `.gdblood/workspace`, whose gdblood has only the engine
-  classes, methods and constants that the source names, and what those need themselves. The starter uses 22 of 954 classes.
-  Blood reads every file again whenever a definition is added, so this is most of the time a build takes. The choice goes
-  by names alone: too much may be kept, but nothing the source names is missing. `generated/class_names.tsv` says which
-  file has a name. The author's workspace keeps all classes, for editors and for looking things up.
-- **`warm` copies Blood's store** from another copy of the game. Blood does not promise that this works, so the command
-  makes sure that no Blood writes meanwhile, that Blood then reads every file of this workspace, and that it finds a
-  mistake put into the copy on purpose. If not, the store is deleted. All that depends on how Blood 0.0.25 keeps its stores is in
-  `blood_store.blood`.
-- **A store of another folder is refused**, whether `BLOOD_DB` or `--db` names it. Blood 0.0.25 only warns, checks the
-  other folder's code, and says `ok`.
 - **The author's comments** become pages of Godot's help in an XML file beside the editor's library, which the
   editor reads as it loads the library. Inside the library they would make each changed comment a slow build, and
   every game would carry them.
-- **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --exports` in
+- **gdblood deletes and replaces only what it can show that it made**, because names and folders prove nothing: an export
+  once deleted the author's project, since Godot takes an empty path for `res://`. Everything else it refuses, with the
+  path and what to do. `own_files.sh`, `own_files.blood` and the export plugin each do this in one place:
+  - A text file has the mark `Written by gdblood.` in its first line.
+  - A library has notes beside it, `.made-from`, with its hash. They name the next one before it is written, so that a
+    build which is stopped in between does not lose the proof.
+  - A folder whose files gdblood deletes has the list `.made-by-gdblood`. Only the files in it go, and the folder only if
+    it is empty then. The list is written before the files.
+  - The copy of the game in which `rename` tries the new name has that list too, but goes as a whole, because Blood
+    writes there as well.
+  - No part of the path below the workspace may be a link.
+  - What Godot converted for exports cannot have our list. There the place is the proof, and the names Godot gives.
+- **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --to FILE` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
+  So a plain `gdblood build` makes the editor's library only, not both. A project where the plugin is off
+  still gets both, or it would ship an old library without a word.
+- **An export needs the editor's library to be up to date and loaded.** Godot loads each scene, packs it again and keeps the
+  result in `.godot/exported` until the scene's file changes. A value whose field the library lacks is lost there for
+  good. Godot does not ask whether a class has changed, so the plugin notes in `.gdblood` which library converted
+  them, and deletes them when it is another. It asks for the whole library to be the same, since nothing tells whether an
+  edit changed a field.
+- **An export uses a library of its own**, in `.gdblood/export`, because any other command may replace the one in the
+  project between the check and Godot's copy, even with a debug build. Godot's plugin for extensions always names the one in
+  the project, and nothing can take that back. But Godot copies in the order in which files are named, and asks its own
+  plugins first. So ours names its file for the same `.gdextension` file and overwrites the other. It compares
+  the result afterwards, also inside a zip, because another plugin may add a library later. It deletes nothing, since the
+  target may hold files of someone else: a wrong library, or the zip it is in, only gets another name.
+- **Two games in one Godot project cannot have libraries with one file name.** Godot puts all libraries of an export
+  into one folder, and the later would replace the earlier without a word. `gdblood build` and the plugin both refuse.
 - **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
-  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, but nothing that a build writes, and
+  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
   compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
   answer where there is no Blood, and the command is written in Blood.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
   copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
-  copies none and reports success, so the plugin also deletes what a failed export wrote.
+  copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
+  `SceneTree.quit(1)`, which then runs after Godot's own `quit(0)`.
+- **gdblood is trimmed, and the game is not copied.** The command writes gdblood's three packages into the game's
+  workspace, `.gdblood/engine`, with only the engine classes that the source names, and those that these name, in turn. The starter gets 102 of 954.
+  Each has all methods of its own. An enum has a file of its own: `RenderingDevice.DataFormat`
+  is in the methods of textures, and would bring all of `RenderingDevice`. They are members like the author's own packages, so a build, `blood check`,
+  `blood test` and an editor share the author's files and one `package.lock`, and errors and debug information name the file
+  the author wrote. Blood reads every file again whenever a definition is added, so the classes left out save most of the
+  time a build of a small game takes, and most of the memory. The choice goes by names alone: too much may be kept, but nothing the source
+  names is missing. `generated/class_names.tsv` says which file has a name.
+  `text_files.blood` and its two classes are always there, since nearly every game saves something, and they cost a
+  check of a new game 0.05 seconds at most.
+- **An inherited method comes once its name occurs in the code**, then for every class in the engine that inherits it. The same
+  goes for `on_<signal>`. Two thirds of the bindings are such copies. The choice goes by name alone, because the command does not know
+  types. About 120 names are there from the start (`INHERITED_FROM_THE_START`), and `generated/inherited_names.txt` in the
+  engine remembers the rest.
+- **The engine only grows while the author works.** A class or an inherited method stays when no code names it any more, until `generate --clean`.
+  Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
+  correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what
+  they name, a check after an edit takes 1.4 instead of 0.8 seconds of CPU time, and 480 instead of 350 MB.
+- **A new class can cost a whole check, once.** Blood 0.0.26 checks everything again when too much is new at the same time: more
+  than 512 constants or generic functions, about 410 methods, or about 148 small enums with what they derive. In a game of 60
+  classes that takes about 30 seconds of CPU time for the check and 35 for the build. Without the unused copies a first
+  `RayCast2D` costs 1.4 and 3.4 seconds, like any other change. Some classes bring many others. Twelve of those are there from
+  the start (`CLASSES_FROM_THE_START`), so that the first body, mesh, animation or scroll container of a game stays below, and
+  a test weighs that. They cost a small game about 0.1 seconds in each check. `TextEdit` is too large by itself. A new inherited
+  name brings one definition for each class that inherits it. With 259 engine classes, one name at a time is cheap and five
+  at once cost a whole check.
+- **One command at a time writes these files**, under a lock on `.gdblood/generate.lock`, and each file appears whole. New
+  classes come before the list of absent ones, so Blood finds a class in one of the two at any moment.
+- **What that costs.** Blood by itself does not know a class that is named for the first time. The command always
+  writes the packages before it calls Blood, so only a plain `blood check` or an editor can see that, until the next
+  `generate` or build. Blood's error then says `did you mean gdblood.run_gdblood_generate.Timer`, because the
+  package declares the classes it lacks in a namespace of that name. Otherwise Blood would suggest `std.time.Timer`. After
+  the command has written the packages, the same hint can only mean a misspelled class, so it shows `gdblood.Timer`.
+  `gdblood docs` reads all of Godot's classes, in the copy of gdblood, and never those in the workspace.
+- **Builds have a store of their own** in Blood's cache, `--slot gdblood`. In one store, Blood ends a command when
+  another starts after a change: a build of `watch` and the author's `blood test` would stop each other with
+  `source was superseded by a newer owner`. `gdblood test` uses the author's store, and starts over when that happens. The price is one more check, and disk. The compiled objects are shared.
+- **`BLOOD_DB` is not passed on.** It names one store for every folder, and Blood refuses to use another folder's.
 - **An old file is deleted** when nothing writes it any more.
+- **`rename` lets Blood say what a name means.** A class goes through `blood rewrite`, in a copy of the workspace that
+  is only there meanwhile, `.gdblood/rename`. That has no rule for a field, so the copy gets the new declaration, and
+  each use that `blood check` then refuses gets the new name, until nothing is refused. In scenes a word changes only
+  where the format says it is the class or its property. Scripts do not say what `x.health` belongs to, so those lines
+  are listed, and so are those of a node whose scene is not found. Every file has to be committed to git first, and all
+  are written or none.
+- **`.gdblood/names.tsv` remembers every class and exported field** that the code had, until no scene uses it. A build
+  warns of those that are gone. The scenes alone would not tell: an unknown class may be another extension's. For
+  `check` they are errors, and what Godot says about the same line when it opens the scene is added to them, not repeated.
 - **Blood's errors get a second line** when they are about a generated file, or about a method that `me` does
   not have.
 - **A file saved during a build** may have been read by the command before the change and by Blood after it.
@@ -299,21 +394,46 @@ one trait.
 ### The author's lines in errors
 
 Blood names the line of a trap, and cannot ask for the line of a caller, so an error found in gdblood or in Godot
-would name no line of the author's. The stack has it. All of this is in debug builds only; C sees one by
-`__OPTIMIZE__`, since Blood passes on no other sign of it.
+would name no line of the author's. The stack has it.
 
-- `author_lines_linux.c` takes stacks and turns them into lines with `addr2line`, once for each address. It is the one
-  place for that, whoever has a stack to explain.
+- `author_lines_linux.c` takes stacks and turns them into lines. It is the one place for that, whoever has a stack to
+  explain. A debug build asks `addr2line`, once for each address. C sees a release build by `__OPTIMIZE__`, since Blood
+  passes on no other sign of it.
+- **A release build has a table** of the author's lines at every call, because a player has no `addr2line`, and symbols are five
+  times as large as the library. `scripts/author_lines_table.sh` makes it from a build with symbols, which it then takes away.
+  It is behind the end of the file, where the system's loader does not look, so it needs no program to put it there and
+  the hash of the source is there even without binutils.
+- **The function of a line** comes from the command, which knows where each starts. Blood puts small functions into others before the
+  compiler sees them, so the symbols often name the one around it.
+- **Clang joins equal calls** of a function, and the one that is left has no line. `set_text` in two branches of a `match` is enough,
+  and Blood may have put one of them there from another function. So a build with a table goes through
+  `scripts/release_clang.sh`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
+  full of equal calls 5.5 %. If a call is joined all the same, the error names only the class.
+- **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
+  come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
+  library is a new one after every change of the source, even of a comment.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
+- **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
+  release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
+  the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and
+  cannot name lines when the crash is in Godot's code, which has none. It does nothing where somebody handles the signal
+  already. .NET comes later and is asked first, so its null exceptions never get here, and an overflow of its main
+  thread comes as an `abort` or as a crash in its own code.
 - **Whose code it is** says the symbol, which starts with the package. A path or a class name alone would mistake
   one thing for another, and a wrong line is worse than none.
-- **A program that does not answer** within 3 s is stopped, and none is started again until the game ends.
+- **An `addr2line` that does not answer** within 3 s is stopped, and none is started again until the game ends.
 - **Godot prints and hands out** a backtrace for each script language, so a running game gets one named Blood that
   answers where Blood code is and does nothing else.
 - The library is held open from the start. After a rebuild, another file with other lines is at its path.
-- Another Blood may unwind in another way. Then errors are as in a release build, and `author_lines_test.gd` fails.
+- Another Blood may unwind in another way. Then errors name only the class and method, and `author_lines_test.gd` fails.
+
+### Looking at a running game
+
+A debug build started with `GDBLOOD_INSPECT=1` answers `object.get("gdblood_fields")` with a dictionary of every field,
+exported or not. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
+`state_is_moving` tells Blood to save and drop nothing. That C code is left out of a release build, like the lines above.
 
 ### Reloading in the editor
 
@@ -322,15 +442,23 @@ its engine half and gets a new struct through `recreate_instance_func`.
 
 - `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
-  call on. The usual way, unloading, is not safe with Blood 0.0.25: a thread that ran the library crashes when
+  call on. The usual way, unloading, is not safe with Blood 0.0.26: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. The code for that is written by the derive
-  `gdblood.StateCode` (`state_saving_derive.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share
+  `gdblood.StateCode` (`state_parts.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share
   no types. Between the builds the values are in the metadata of the `Engine` singleton, which no scene saves.
 - The new build fills all structs before the first call that could see one, on the main thread. It waits until
   every object has its struct, because objects refer to each other.
-- The new build names its classes before it starts. If one is missing that an open object has, it does not
-  start and the old build goes on, since Godot would make a plain engine object of it.
+- The new build names its classes before it starts. For each one that is missing it registers a stand-in in C, with the old
+  name, exported properties, defaults and signals, since Godot would make plain engine objects of the open ones. A stand-in
+  holds the values it is given and does nothing else. It ends when a build has the class again.
+- In the editor, objects of a class without `@tool` are Godot's placeholders. An extension cannot list them, and Godot gives
+  them back only the values that the class has a property for. So a property that the new build lacks is registered all the
+  same, for storage only, with its old default.
+- Where a stand-in could not keep the values, the new build does not start and the old one goes on: a class with another
+  engine base, a missing `@tool` class whose own code listed its properties, and a field that held an object of a missing
+  class. For the last, the new build loads every saved state into a struct that it throws away, with those objects taken as
+  gone (`GDBLOOD_EVENT_TRY`), and looks for each of them among the values that found no place.
 - `free_instance` saves what the object's `StateCell` holds. An `edit` on another thread gets a second to end;
   after that the state from before it is saved, and what it still changes is lost, with a warning.
 - The replaced build refuses every call from then on. Its boxes are freed, but its records of objects are kept,
@@ -342,16 +470,28 @@ In a game that `gdblood watch` started, the library looks for changed `.tres` fi
 `GDBLOOD_LIVE` in the environment turns that on, for the library that `GDBLOOD_LIVE_LIBRARY` names. The library removes
 both, so that a game started by the game does not answer too.
 
-- The command and the game talk through files in `.gdblood`: `live` with the answer, which names the file it is about
-  by its inode, and `live-resources` with the `.tres` files that changed (`live_answers.c`).
+- The command and the game talk through files in `.gdblood`, which each game of a workspace has for itself:
+  `live-my_game` with the answer, which names the file it is about by its inode, `live-my_game-running` with the inode of
+  the library that the game runs, and `live-my_game-resources` with the `.tres` files that changed (`live_answers.c`).
+- **`watch` compares with what the game runs, never with what it built itself.** Another command can install the same
+  build first, and then `watch` finds nothing new to build while the game runs the old one. So the game starts again
+  unless it says that it runs the file whose source `watch` has read. After five such starts in a row, `watch` stops.
 - Godot can load a file into the resource it has, but leaves what the file does not mention, though a default is never
   written, and undoes what the game has set. `live_resources.c` loads the old and the new file apart and gives the
   game's resource only the differences. The old one is the file as it was when Godot loaded it, which can be half of
   one: Godot takes `25` cut after the 2 for a 2.
 - **So the library has to know of every load.** Looking at Godot's cache missed resources that were gone by the next
-  frame, though a scene had its own copy of them. Godot asks each `ResourceFormatLoader` whether it takes a path before
-  it opens the file. The library adds one in front that takes nothing, and keeps the text of each `.tres` file it is asked for.
+  frame, though a scene had its own copy of them. Godot has each `ResourceFormatLoader` try a file
+  until one returns a resource. The library adds one in front that returns nothing, and keeps the text of each `.tres`
+  file it is to load. Its `_recognize_path` cannot do that, since Godot calls it for `ResourceLoader.exists()` too.
   It does this only in a game that `watch` started, and looks at no file that the game does not load.
+
+**Why a running game does not take new code.** We built that, for changes to code that the game had not run yet, and
+dropped it. With 100 and 300 classes a restart takes 1.1 to 1.2 seconds beyond the build, and finding out what a change
+affects takes one more Blood command, 0.9 to 1.4 seconds, so it saves no time. About 3 of 10 ordinary edits qualified at
+best, and hardly ever the ones that somebody was looking at. And it lost state without saying so: after a changed comment, a
+`Vec<Branch>` and a struct with a private field had their defaults again. Four reviews each found another way for the
+screen to be wrong. A restart is always right.
 
 ### Why it works this way
 

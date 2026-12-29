@@ -29,10 +29,16 @@ pub struct FunctionDeclaration {
     pub name: str
     pub is_private: bool
     pub is_generic: bool
+    /// `A` with `IsNode` in `fn add<A: IsNode>(..)`.
+    pub bounds: Vec<Parameter> = []
+    /// Its type parameters without a bound.
+    pub unbounded: Vec<str> = []
     pub can_fail: bool
     pub parameters: Vec<Parameter> = []
     /// `()` when the function returns nothing.
     pub result: str = "()"
+    /// The services in its `needs`, as they are written there.
+    pub needs: Vec<str> = []
     pub markers: Vec<Marker> = []
     /// Its documentation without the markers.
     pub doc: str = ""
@@ -82,6 +88,8 @@ pub struct ConstantDeclaration {
     pub namespace_name: str
     pub name: str
     pub type_text: str = ""
+    /// What stands after its `=`.
+    pub value: str = ""
     pub is_private: bool = false
     pub markers: Vec<Marker> = []
 }
@@ -100,6 +108,13 @@ pub struct ExportDeclaration {
     pub file: u64
     pub line: u64
     pub namespace_name: str
+}
+
+/// Several services under one name: `pub bundle Files = { std.sys.Fs, std.sys.Env }`.
+pub struct BundleDeclaration {
+    pub namespace_name: str
+    pub name: str
+    pub services: Vec<str>
 }
 
 /// A marker that is above nothing which can have one.
@@ -122,6 +137,8 @@ pub struct TraitDeclaration {
     pub target: str = ""
     /// The methods written there. Of a trait itself, those with a body, which an `impl` may leave out.
     pub methods: Vec<str> = []
+    /// The name and the line of every method there.
+    pub functions: Vec<(str, u64)> = []
 }
 
 pub struct Declarations {
@@ -132,6 +149,7 @@ pub struct Declarations {
     pub exports: Vec<ExportDeclaration> = []
     pub stray_markers: Vec<StrayMarker> = []
     pub traits: Vec<TraitDeclaration> = []
+    pub bundles: Vec<BundleDeclaration> = []
     /// Types with an `impl gdblood.GodotType` written by hand, as they are named there.
     pub converted_types: Vec<str> = []
     /// Types with an `impl` of `std.Hash` or `std.Eq` written by hand, which a `Map` calls for its keys.
@@ -201,16 +219,30 @@ pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) 
             "const" if named => {
                 let (name, next) = read_path(file, at + 1)
                 let type_text = if file.token_is(next, ":") { source_of(file, next + 1, after_type(file, next + 1)) } else { "" }
+                let equals = next
+                while equals < file.tokens.len() && file.tokens[equals].line == token.line && !file.token_is(equals, "=") { equals += 1 }
+                let end = equals
+                while end < file.tokens.len() && file.tokens[end].line == token.line { end += 1 }
+                let value = if equals < end { source_of(file, equals + 1, end) } else { "" }
                 d.constants.push(ConstantDeclaration {
                     file: index
                     line: token.line
                     namespace_name: namespace_name.clone()
                     name
                     type_text
+                    value
                     is_private: above.is_private
                     markers: above.markers.clone()
                 })
                 at = next
+                above = Preamble {}
+            }
+            "bundle" if named => {
+                d.report_stray(index, above)
+                let (name, next) = read_path(file, at + 1)
+                at = if file.token_is(next, "=") { next + 1 } else { next }
+                d.bundles.push(BundleDeclaration { namespace_name: namespace_name.clone(), name, services: read_services(file, at) })
+                if file.token_is(at, "{") { at = after_brackets(file, at) }
                 above = Preamble {}
             }
             "impl" => {
@@ -379,6 +411,19 @@ priv fn read_path(file: SourceFile, first: u64) -> (str, u64) {
     (path, at)
 }
 
+/// `gdblood.Godot` and `std.sys.Fs` for the braces at `first` that hold these, or for the one name there.
+priv fn read_services(file: SourceFile, first: u64) -> Vec<str> {
+    let end = if file.token_is(first, "{") { after_brackets(file, first) } else { first + 1 }
+    let services: Vec<str> = []
+    let at = first
+    while at < end {
+        let (path, next) = read_path(file, at)
+        if path != "" { services.push(path) }
+        at = std.num.max(next, at + 1)
+    }
+    services
+}
+
 /// The place after the bracket that closes the one at `opening`. `<` counts as one here.
 priv fn after_brackets(file: SourceFile, opening: u64) -> u64 {
     let depth: u64 = 0
@@ -448,7 +493,16 @@ priv fn Declarations.read_function(
     let (owner, name) = split_owner(path)
     let at = next
     let is_generic = file.token_is(at, "<")
-    if is_generic { at = after_brackets(file, at) }
+    let bounds: Vec<Parameter> = []
+    let unbounded: Vec<str> = []
+    if is_generic {
+        at = after_brackets(file, at)
+        for part in split_outside_brackets(source_of(file, next + 1, at - 1)) {
+            let halves = part.split(":")
+            if halves.len() == 2 { bounds.push(Parameter { name: halves[0].trim(), convention: "", type_text: halves[1].trim() }) }
+            if halves.len() == 1 && part.trim() != "" { unbounded.push(part.trim()) }
+        }
+    }
     let line = file.tokens[keyword].line
     if above.is_export { d.exports.push(ExportDeclaration { file: index, line, namespace_name: namespace_name.clone() }) }
     let function = FunctionDeclaration {
@@ -459,6 +513,8 @@ priv fn Declarations.read_function(
         name
         is_private: above.is_private
         is_generic
+        bounds
+        unbounded
         can_fail: false
         markers: above.markers.clone()
         doc: above.doc.trim()
@@ -497,6 +553,7 @@ priv fn Declarations.read_function(
     }
     while file.token_is(at, "needs") || file.token_is(at, "fails") || file.token_is(at, "from") {
         if file.token_is(at, "fails") { function.can_fail = true }
+        if file.token_is(at, "needs") { for service in read_services(file, at + 1) { function.needs.push(service.clone()) } }
         at = if file.token_is(at + 1, "{") { after_brackets(file, at + 1) } else { after_type(file, at + 1) }
     }
     d.functions.push(function)
@@ -573,7 +630,7 @@ priv fn after_value(file: SourceFile, first: u64, end: u64) -> u64 {
     at
 }
 
-priv fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
+pub fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
     at > 0 && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
 }
 
@@ -667,11 +724,13 @@ priv fn Declarations.read_trait(
     let end = d.read_body(file, index, namespace_name, opening)
     for i in first_marker..d.stray_markers.len() { d.stray_markers[i].is_in_trait = true }
     let methods: Vec<str> = []
+    let functions: Vec<(str, u64)> = []
     let open = ""
     let at = opening + 1
     while at < end {
         if file.token_is(at, "fn") && file.kind_at(at + 1) is .Some(.Name) {
             open = file.token_text(at + 1)
+            functions.push((open.clone(), file.tokens[at].line))
             if target != "" { methods.push(open.clone()) }
             at += 2
         } else if file.token_is(at, "{") {
@@ -691,6 +750,7 @@ priv fn Declarations.read_trait(
         name: name.clone()
         target: target.clone()
         methods
+        functions
     })
     end
 }
@@ -699,7 +759,7 @@ priv fn Declarations.read_trait(
 priv fn plain_name(name: str) -> str { if name.starts_with("r#") { name[2..name.len()].clone() } else { name.clone() } }
 
 /// Whether a name is written as constants are: `CUT_PLAYER`.
-priv fn is_constant_name(name: str) -> bool {
+pub fn is_constant_name(name: str) -> bool {
     let has_letter = false
     for i in 0..name.len() {
         let c = name.byte(i)
@@ -707,4 +767,32 @@ priv fn is_constant_name(name: str) -> bool {
         if c >= 'A' && c <= 'Z' { has_letter = true }
     }
     has_letter && name.len() > 1
+}
+
+/// `me.node().get_node_as<gdblood.Label>("Panel/Name")` in a function of a class.
+pub struct NodeCall {
+    pub line: u64
+    pub type_text: str
+    pub path: str
+}
+
+/// The calls of `get_node_as` on the class's own node, with the type and the path written out.
+pub fn find_node_calls(file: SourceFile, class_name: str) -> Vec<NodeCall> {
+    let calls: Vec<NodeCall> = []
+    let owner = ""
+    for i in 0..file.tokens.len() {
+        if file.token_is(i, "fn") && file.kind_at(i + 1) is .Some(.Name) { owner = split_owner(read_path(file, i + 1).0).0 }
+        if owner != class_name || i < 6 || !file.token_is(i, "get_node_as") || !file.token_is(i + 1, "<") { continue }
+        let words = ["me", ".", "node", "(", ")", "."].to_vec()
+        let is_own = true
+        for k in 0..words.len() { is_own = is_own && file.token_is(i - 6 + k, words[k]) }
+        let after = after_brackets(file, i + 1)
+        if !is_own || i >= 7 && file.token_is(i - 7, ".") || !file.token_is(after, "(") || !(file.kind_at(after + 1) is .Some(.Text)) || !file.token_is(after + 2, ")") { continue }
+        let written = file.token_text(after + 1)
+        // `$name` in a string is filled in when the game runs, and in a raw one it is only text.
+        if !written.starts_with("r") && written.replace("$$$$", "").contains("$$") { continue }
+        let path = unquoted(written)
+        calls.push(NodeCall { line: file.tokens[i].line, type_text: file.text[file.tokens[i + 1].end..file.tokens[after - 1].start].clone(), path })
+    }
+    calls
 }

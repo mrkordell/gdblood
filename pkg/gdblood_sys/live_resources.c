@@ -14,8 +14,8 @@
 // - The game can have copies: a scene makes one of a resource that is local to it, and code can duplicate one. So a
 //   file only counts as unused if Godot never loaded it.
 //
-// Both need every load, also one whose resource is gone before the next frame. Godot asks its loaders in turn who
-// takes a file, on whatever thread it loads. The one here comes first, takes none, and notes what it was asked for.
+// Both need every load, also one whose resource is gone before the next frame. Godot has its loaders
+// try a file in turn, on whatever thread it loads. The one here comes first, notes the file, and returns nothing.
 
 #ifdef __linux__
 #define _GNU_SOURCE
@@ -367,7 +367,7 @@ typedef struct used {
 
 static struct {
     void *loader;   // ResourceLoader.
-    void *hook;     // The loader that takes no file. ResourceLoader keeps it alive.
+    void *hook;     // The loader that returns nothing. ResourceLoader keeps it alive.
     char root[4096];  // The folder that is `res://`.
     used_t *files[GDBLOOD_FILE_BUCKETS];
     used_t *unsettled;
@@ -470,13 +470,9 @@ static uint8_t is_same_text(const char *a, size_t a_len, const char *b, size_t b
     return a && b && a_len == b_len && memcmp(a, b, a_len) == 0;
 }
 
-// Godot asks this before it opens the file.
+// Comes before Godot opens the file.
 static void note_load(const char *path) {
     const size_t len = strlen(path);
-    if (len < 5 || strcmp(path + len - 5, ".tres") != 0 || strncmp(path, "res://", 6) != 0 ||
-        (g_own_path && strcmp(g_own_path, path) == 0)) {
-        return;
-    }
     load_t *load = calloc(1, sizeof(*load) + len + 1);
     char file[4096];
     if (!load) {
@@ -680,15 +676,37 @@ static void update_resources(const char *list_path, const struct stat *changes) 
     }
 }
 
+static uint8_t is_resource_file(const char *path) {
+    const size_t len = strlen(path);
+    return len > 11 && strncmp(path, "res://", 6) == 0 && strcmp(path + len - 5, ".tres") == 0;
+}
+
+static uint8_t read_path(const void *string_ptr, char *out, size_t capacity) {
+    return gdblood_read_string(string_ptr, out, capacity) < (int64_t)capacity && is_resource_file(out);
+}
+
+// Godot asks this for `exists()` too.
 static void recognize_path(GDExtensionClassInstancePtr instance, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
     (void)instance;
     char path[4096];
-    const int64_t len = gdblood_read_string(args[0], path, sizeof(path));
-    if (len < (int64_t)sizeof(path)) {
+    *(GDExtensionBool *)ret = read_path(args[0], path, sizeof(path));
+}
+
+// Leaves the answer empty, and then Godot asks the next loader, which reads the file.
+static void load_nothing(GDExtensionClassInstancePtr instance, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {
+    (void)instance;
+    (void)ret;
+    char path[4096];
+    if (read_path(args[0], path, sizeof(path)) && !(g_own_path && strcmp(g_own_path, path) == 0)) {
         note_load(path);
     }
-    *(GDExtensionBool *)ret = 0;
 }
+
+static const gdblood_own_method_t g_loader_methods[] = {
+    {"_recognize_path", recognize_path},
+    {"_load", load_nothing},
+    {NULL, NULL},
+};
 
 void gdblood_resources_begin(void) {
     char path[4200];
@@ -712,7 +730,7 @@ void gdblood_resources_add_loader(void) {
     gdblood_sys_variant_box_free(settings);
     gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ResourceLoader", 14));
     g_resources.loader = gdblood_value_take_box();
-    g_resources.hook = gdblood_make_own_object(GDBLOOD_LOADER_CLASS, "ResourceFormatLoader", "_recognize_path", recognize_path);
+    g_resources.hook = gdblood_make_own_object(GDBLOOD_LOADER_CLASS, "ResourceFormatLoader", g_loader_methods);
     gdblood_value_push_copy(g_resources.hook);
     gdblood_sys_value_push_bool(1);
     gdblood_sys_variant_box_free(gdblood_call_box(g_resources.loader, "add_resource_format_loader", 2));

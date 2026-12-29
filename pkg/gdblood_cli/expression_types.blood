@@ -1,0 +1,222 @@
+namespace gdblood_cli
+
+// The type of a simple expression in the author's code. Blood names it only when the author wrote it down, and an
+// explanation of a missing method needs to know what the method was wanted of. Whatever is not simple has no type here.
+
+/// What an explanation knows: the author's code, and the bindings of gdblood.
+pub struct GameKnowledge {
+    pub workspace: GameWorkspace
+    pub game: Game
+    pub source: AuthorSource
+    pub api: ApiLookup
+    /// What gdblood writes for this code.
+    pub plan: GeneratedPlan = GeneratedPlan {}
+}
+
+pub fn GameKnowledge.open(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan) -> GameKnowledge needs { std.sys.Fs } fails { Stopped } {
+    GameKnowledge {
+        workspace: workspace.clone()
+        game: game.clone()
+        source: AuthorSource.read(workspace, game)?
+        api: ApiLookup.open(workspace, gdblood)?
+        plan: plan.clone()
+    }
+}
+
+// How many variables may lead to each other.
+priv const MAX_STEPS: u64 = 8
+
+/// The type of what stands before `.name` in the expression at `line` and `column`, or nothing.
+pub fn GameKnowledge.receiver_type(mut k: GameKnowledge, path: str, line: u64, column: u64, name: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let index = k.source.find_file(path) ?? return ""
+    let file = k.source.files[index].clone()
+    for at in 1..file.tokens.len() {
+        let token = file.tokens[at]
+        if token.line < line || !file.token_is(at, name) || !file.token_is(at - 1, ".") { continue }
+        if token.line == line && column_of(file, token.start) < column { continue }
+        return k.type_between(file, chain_start(file, at - 1), at - 1, 0)?
+    }
+    ""
+}
+
+/// The type of the names and calls that begin at `line` and `column`, or nothing.
+pub fn GameKnowledge.type_at(mut k: GameKnowledge, path: str, line: u64, column: u64) -> str needs { std.sys.Fs } fails { Stopped } {
+    let index = k.source.find_file(path) ?? return ""
+    let file = k.source.files[index].clone()
+    for at in 0..file.tokens.len() {
+        if file.tokens[at].line == line && column_of(file, file.tokens[at].start) == column { return k.type_between(file, at, chain_end(file, at), 0)? }
+    }
+    ""
+}
+
+/// The type of the variable `name` in the function around `line`, or nothing.
+pub fn GameKnowledge.type_of_variable(mut k: GameKnowledge, path: str, line: u64, name: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let index = k.source.find_file(path) ?? return ""
+    let file = k.source.files[index].clone()
+    let after: u64 = 0
+    while after < file.tokens.len() && file.tokens[after].line <= line { after += 1 }
+    k.variable_type(file, after, name, 0)?
+}
+
+priv fn column_of(file: SourceFile, at: u64) -> u64 {
+    let start = at
+    while start > 0 && file.text.byte(start - 1) != '\n' { start -= 1 }
+    at - start + 1
+}
+
+/// Where the names and calls with dots between them begin that end before `end`.
+priv fn chain_start(file: SourceFile, end: u64) -> u64 {
+    let at = end
+    loop {
+        if at == 0 { return at }
+        // Back over `(..)`.
+        if file.token_is(at - 1, ")") || file.token_is(at - 1, ">") {
+            let closing = file.token_text(at - 1)
+            let opening = if closing == ")" { "(" } else { "<" }
+            let depth: u64 = 0
+            loop {
+                if at == 0 { return at }
+                at -= 1
+                if file.token_is(at, closing) { depth += 1 }
+                if file.token_is(at, opening) { depth -= 1 }
+                if depth == 0 { break }
+            }
+            if at == 0 { return at }
+            if !(file.kind_at(at - 1) is .Some(.Name)) { return at }
+        }
+        if !(file.kind_at(at - 1) is .Some(.Name)) { return at }
+        at -= 1
+        if at == 0 || !file.token_is(at - 1, ".") { return at }
+        at -= 1
+    }
+}
+
+/// The type of the tokens from `first` to `end`, as an author writes it: `gdblood.Label`.
+priv fn GameKnowledge.type_between(mut k: GameKnowledge, file: SourceFile, first: u64, end: u64, step: u64) -> str needs { std.sys.Fs } fails { Stopped } {
+    if first >= end || step > MAX_STEPS { return "" }
+    let names: Vec<str> = []
+    let at = first
+    while at < end {
+        if !(file.kind_at(at) is .Some(.Name)) { return "" }
+        names.push(file.token_text(at))
+        at += 1
+        if file.token_is(at, "<") { at = after_brackets(file, at) }
+        if file.token_is(at, "(") { at = after_brackets(file, at) }
+        if at < end && !file.token_is(at, ".") { return "" }
+        at += 1
+    }
+    let current = ""
+    let used: u64 = 1
+    let own_class = k.source.class_of(names[0])
+    if names[0] == "gdblood" {
+        if names.len() < 3 { return "" }
+        current = if names[2] == "none" { "gdblood.${names[1]}" } else if names[2] == "downcast" { "Option<gdblood.${names[1]}>" } else { k.result_of("gdblood.${names[1]}", names[2])? }
+        used = 3
+    } else if own_class != "" && names.len() > 1 {
+        current = match names[1] {
+            "none" => names[0].clone()
+            "new" => if k.api.bindings.is_counted(k.source.base_of(own_class)) { "gdblood.Ref<${names[0]}>" } else { names[0].clone() }
+            "downcast" => "Option<${names[0]}>"
+            _ => return ""
+        }
+        used = 2
+    } else {
+        current = k.variable_type(file, first, names[0], step)?
+    }
+    for i in used..names.len() { current = k.result_of(current, names[i])? }
+    current
+}
+
+/// The type of the variable or parameter `name` where token `from` uses it.
+priv fn GameKnowledge.variable_type(mut k: GameKnowledge, file: SourceFile, from: u64, name: str, step: u64) -> str needs { std.sys.Fs } fails { Stopped } {
+    let at = from
+    while at > 0 {
+        at -= 1
+        if file.token_is(at, name) {
+            if file.token_is(at + 1, ":") {
+                return source_of(file, at + 2, after_type(file, at + 2))
+            }
+            if file.token_is(at + 1, "=") && at > 0 && file.token_is(at - 1, "let") {
+                return k.type_between(file, at + 2, chain_end(file, at + 2), step + 1)?
+            }
+            let is_taken_out = at > 3 && file.token_is(at - 1, "(") && file.token_is(at - 2, "Some") && file.token_is(at - 3, ".")
+            if is_taken_out && file.token_is(at - 4, "is") {
+                return inside_option(k.type_between(file, chain_start(file, at - 4), at - 4, step + 1)?)
+            }
+            if is_taken_out && file.token_is(at - 4, "let") && file.token_is(at + 2, "=") {
+                return inside_option(k.type_between(file, at + 3, chain_end(file, at + 3), step + 1)?)
+            }
+        }
+        // A function knows no variables of the one before it.
+        if file.token_is(at, "fn") && file.starts_declaration(at) { break }
+    }
+    ""
+}
+
+pub fn SourceFile.starts_declaration(file: SourceFile, at: u64) -> bool {
+    at == 0 || file.starts_line(at) || file.token_is(at - 1, "pub") || file.token_is(at - 1, "priv")
+}
+
+/// The place after the names and calls with dots between them that begin at `first`.
+priv fn chain_end(file: SourceFile, first: u64) -> u64 {
+    let at = first
+    while file.kind_at(at) is .Some(.Name) {
+        at += 1
+        if file.token_is(at, "<") { at = after_brackets(file, at) }
+        if file.token_is(at, "(") { at = after_brackets(file, at) }
+        if !file.token_is(at, ".") { break }
+        at += 1
+    }
+    at
+}
+
+priv fn inside_option(type_text: str) -> str { inside(type_text, "Option") }
+
+/// `T` in `Option<T>` or `std.Option<T>`; nothing if it is something else.
+pub fn inside(type_text: str, outer: str) -> str {
+    let plain = if type_text.starts_with("std.") { type_text[4..type_text.len()].clone() } else { type_text.clone() }
+    if !plain.starts_with("$outer<") || !plain.ends_with(">") { return "" }
+    plain[outer.len() + 1..plain.len() - 1].clone()
+}
+
+/// What `.member` of a value of this type gives.
+priv fn GameKnowledge.result_of(mut k: GameKnowledge, type_text: str, member: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let class_name = k.source.class_of(type_text)
+    if class_name != "" {
+        if member == "as_object" { return "gdblood.Object" }
+        let base = k.source.base_of(class_name)
+        if member == "node" { return if base == "" { "" } else { "gdblood.$base" } }
+        let class = k.source.find_type(class_name) ?? return ""
+        for field in class.fields { if field.name == member { return field.type_text.clone() } }
+        return ""
+    }
+    let counted = inside(without_prefix(type_text), "Ref")
+    if counted != "" { return if member == "until_return" { counted } else { "" } }
+    if !type_text.starts_with("gdblood.") { return "" }
+    let owner = without_prefix(type_text)
+    if !k.api.has_name(owner) { return "" }
+    let function = k.api.method(k.workspace, owner, member)? ?? return ""
+    if function.result == "()" { "" } else { as_author_writes(function.result) }
+}
+
+/// `Option<gdblood.Node>` for `Option<Node>`, as gdblood's own source has it.
+pub fn as_author_writes(type_text: str) -> str {
+    let out = ""
+    let at: u64 = 0
+    while at < type_text.len() {
+        let end = at
+        while end < type_text.len() && (is_name_start(type_text.byte(end)) || is_digit(type_text.byte(end)) || type_text.byte(end) == '.') { end += 1 }
+        if end == at {
+            out.push(type_text[at..at + 1])
+            at += 1
+            continue
+        }
+        let word: str = type_text[at..end].clone()
+        let is_type = word.byte(0) >= 'A' && word.byte(0) <= 'Z'
+        let is_std = word == "Vec" || word == "Option" || word == "Map" || word == "Set"
+        if is_type && !is_std { out.push("gdblood.") }
+        out.push(word)
+        at = end
+    }
+    out
+}

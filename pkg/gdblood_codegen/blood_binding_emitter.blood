@@ -9,8 +9,7 @@ priv fn push_header_banner(mut out: std.bytes.Bytes, api: ExtensionApi, section:
     out.push_str("// Do not edit by hand; re-run `blood run gdblood_codegen.main`.\n\n")
 }
 
-/// Emits allowlisted Godot global enums and (optionally) global constants as
-/// typed constant groups (safe for bitfields and duplicate alias values).
+/// Emits the enums that belong to no class, such as `MouseButton`, and (optionally) the global constants.
 pub fn emit_global_enums(api: ExtensionApi, allowlist: AllowlistConfig) -> str {
     let out = std.bytes.Bytes.new()
     push_header_banner(mut out, api, "global_enums")
@@ -28,28 +27,7 @@ pub fn emit_global_enums(api: ExtensionApi, allowlist: AllowlistConfig) -> str {
         out.push_str("\n")
     }
 
-    for spec in api.global_enums {
-        if !allowlist.includes_global_enum(spec.name) {
-            continue
-        }
-        out.push_str("/// Godot global ")
-        if spec.is_bitfield {
-            out.push_str("bitfield `")
-        } else {
-            out.push_str("enum `")
-        }
-        out.push_str(spec.name)
-        out.push_str("`.\n")
-        for ev in spec.values {
-            out.push_str("pub const ")
-            out.push_str(format_enum_constant_name(spec.name, ev.name))
-            out.push_str(": i64 = ")
-            out.push_i64(ev.value)
-            out.push_str("\n")
-        }
-        out.push_str("\n")
-    }
-
+    for spec in api.global_enums { emit_enum(mut out, EnumBinding.new(spec.name, spec)) }
     out.into_str_lossy()
 }
 

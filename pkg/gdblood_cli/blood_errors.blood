@@ -1,0 +1,421 @@
+namespace gdblood_cli
+
+// Adds to an error of Blood's what it means with Godot.
+//
+// Blood's own text always stays, first and whole. A cure is added only where the type is known to be one of gdblood's:
+// a wrong cure costs more than none, and Blood explains itself better. `scripts/check_command_test.py` makes these
+// mistakes with the installed Blood, and fails if its words changed.
+
+pub const ENGINE_NEEDS: str = "needs { gdblood.Godot }"
+
+/// "[check] rejected dot_call: no method `.jump` on `gdblood.Label` (game.f) at game/a.blood:3:5"
+pub struct Rejection {
+    pub code: str
+    pub message: str
+    pub path: str
+    pub line: u64
+    pub column: u64
+    /// Blood's text up to its first line break.
+    pub first_line: str = ""
+}
+
+/// Reads one error of `blood check --json`. `.None` if it has no code or place.
+pub fn Rejection.read(text: str) -> Option<Rejection> {
+    let start = (try text.find("] rejected ")).ok() ?? return .None
+    let rest: str = text[start + "] rejected ".len()..text.len()].clone()
+    // "invalid_operator (game.f) at .." has no words at all.
+    let code: str = rest.split(" ")[0].replace(":", "")
+    if code == "" { return .None }
+    // Below the message, an arrow points at the place. Errors in what `@derive` wrote have none.
+    let (path, line, column) = place_after(rest, "\n  --> ") ?? place_after(rest, " --> ") ?? place_after(rest, "(in ") ?? return .None
+    let message: str = rest[code.len()..rest.len()].clone()
+    for before in [" at $path:$line:$column", " (in $path:$line:$column"] {
+        if (try message.find(before)).ok() is .Some(end) { message = message[0..end].clone() }
+    }
+    // The function it is in: "(game.f)".
+    if message.ends_with(")") {
+        let open = (try std.text.rfind(message, " (")).ok() ?? message.len()
+        let name: str = message[open..message.len()].trim()
+        if !name.contains(" ") { message = message[0..open].clone() }
+    }
+    if message.starts_with(":") { message = message[1..message.len()].clone() }
+    .Some(Rejection { code, message: message.trim(), path, line, column, first_line: text.lines()[0].clone() })
+}
+
+/// Reads `game/a.blood:3:5` after the first `before`.
+priv fn place_after(text: str, before: str) -> Option<(str, u64, u64)> {
+    let start = ((try text.find(before)).ok() ?? return .None) + before.len()
+    let end = start
+    while end < text.len() && text.byte(end) > ' ' && text.byte(end) != ')' { end += 1 }
+    let parts = text[start..end].trim().split(":")
+    if parts.len() < 3 { return .None }
+    .Some((parts[0].clone(), number_in(parts[1]) ?? return .None, number_in(parts[2]) ?? return .None))
+}
+
+pub fn number_in(text: str) -> Option<u64> {
+    let found: Option<u64> = try std.text.parse_u64(text)
+    found
+}
+
+/// Splits at the commas that are in no brackets: `a.B<C, D>, (i64, str)` has two parts.
+pub fn split_outside_brackets(text: str) -> Vec<str> {
+    let parts: Vec<str> = []
+    let depth: u64 = 0
+    let start: u64 = 0
+    for at in 0..text.len() {
+        let c = text.byte(at)
+        if c == '(' || c == '<' || c == '[' || c == '{' { depth += 1 }
+        let is_arrow = c == '>' && at > 0 && (text.byte(at - 1) == '-' || text.byte(at - 1) == '=')
+        if (c == ')' || c == '>' || c == ']' || c == '}') && depth > 0 && !is_arrow { depth -= 1 }
+        if c == ',' && depth == 0 {
+            parts.push(text[start..at].trim())
+            start = at + 1
+        }
+    }
+    let last = text[start..text.len()].trim()
+    if last != "" { parts.push(last) }
+    parts
+}
+
+/// One error of Blood's, with its text as it is.
+pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
+    let .Some(r) = Rejection.read(text) else { return Problem { message: text.trim(), stage: stage.clone() } }
+    let problem = Problem {
+        file: r.path.clone()
+        line: r.line
+        message: text.trim()
+        fix: k.advise(r)?
+        kind: r.code.clone()
+        stage: stage.clone()
+        column: .Some(r.column)
+    }
+    // Blood points at the `@derive`, and the field is what to change.
+    if r.code == "derive_attr" && k.source.find_field(r) is .Some(line) {
+        problem.line = line
+        problem.column = .None
+    }
+    problem
+}
+
+/// What to change, if the error is about something of gdblood's. Otherwise nothing.
+priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    let source = k.source.line(r.path, r.line)
+    if k.plan.explain_engine_in_trait(r.first_line) is .Some(text) { return text_between("$text\n", "error: ", "\n") ?? text }
+    if k.plan.enums.advise(after_code(r.first_line), source) is .Some(text) { return text }
+    match r.code {
+        "dot_call" => k.advise_method(r)?
+        "trait_impl" if r.message.contains("gdblood.GodotType") && r.message.contains("`u64`") =>
+            "Godot has no `u64`: write `i64` for whatever Godot or a signal hands over, and `x.to_u64()` where a list needs its place"
+        "trait_impl" => k.advise_function(r)?
+        "invalid_operator" => {
+            // Between two calls, Blood says no more than that.
+            let is_godots = r.message.contains("`gdblood.") || (r.message == "" && k.type_at(r.path, r.line, r.column)?.starts_with("gdblood."))
+            if is_godots { "Godot's vectors and colors have no operators here: write `a.add(b)` for a + b and `a.scale(2.0)` for a * 2.0" } else { "" }
+        }
+        "undeclared_dep" if r.message.contains("package `gdblood`,") =>
+            "this package does without Godot, so its code can be tested in a moment. Move what calls Godot to the package of the game, and hand this one plain values. Only if it is not meant to be that way, list gdblood"
+        "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
+        "invalid_place" | "cannot_mutate_immutable_borrow" | "field" => k.advise_assignment(r, source)?
+        "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
+            "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
+        "type_mismatch" => k.advise_type(r, source)?
+        "unbound_name" => k.advise_name(r)
+        "linear_not_consumed" => {
+            let name = text_between(r.message, "`", "`") ?? return ""
+            let kind = k.type_of_variable(r.path, r.line, name)?
+            if kind.starts_with("gdblood.Ref<") {
+                "`$name` is a `$kind`: its object is `$name.object`. End it with `$name.release()`, or write `let object = $name.until_return()`"
+            } else if kind.starts_with("gdblood.Held<") {
+                "`$name` is a `$kind`: read `$name.value`, then `$name.release()`"
+            } else { "" }
+        }
+        "derive_attr" if r.message.contains("default") => "for example `= 0` or `= gdblood.Label.none()` after its type"
+        _ => ""
+    }
+}
+
+/// The line of the field that "clicks: give this field a default value" is about.
+priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u64> {
+    let name: str = r.message.split(":")[0].clone()
+    let index = source.find_file(r.path) ?? return .None
+    for declared in source.declared.types {
+        if declared.file != index { continue }
+        for field in declared.fields { if field.name == name && field.line >= r.line { return .Some(field.line) } }
+    }
+    .None
+}
+
+priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    // Blood names no type when the code does not either: then the message is only the method.
+    let name = text_between(r.message, "no method `.", "`") ?? r.message.clone()
+    if name == "" || name.contains(" ") { return "" }
+    let said = text_between(r.message, "on `", "`") ?? ""
+    let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
+    if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
+    let advice = k.advise_missing_method(receiver, name)?
+    if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
+}
+
+/// `gdblood.Color.new`, which does not exist.
+priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    let name = text_between(r.message, "providing `", "`") ?? return ""
+    let full_owner = text_between(r.message, "for `", "`") ?? return ""
+    let owner = without_prefix(full_owner)
+    if owner == full_owner || !k.api.has_name(owner) { return "" }
+    let near = k.api.close_methods(k.workspace, owner, name)?
+    // Whoever writes `new` wants one, whatever its name is here.
+    if name == "new" && near.is_empty() {
+        for function in k.api.api.functions_of(owner) { if function.result == owner && !is_method_of(function, owner) { near.push(function.name.clone()) } }
+    }
+    let full: Vec<str> = []
+    for found in near { if full.len() < 3 { full.push("gdblood.$owner.$found") } }
+    let guess = if full.is_empty() { "" } else { ". Did you mean ${one_of(full)}?" }
+    "there is no `gdblood.$owner.$name`$guess `gdblood docs $owner` lists all"
+}
+
+/// Whether the first parameter is one of `owner`.
+priv fn is_method_of(function: FunctionDeclaration, owner: str) -> bool { !function.parameters.is_empty() && function.parameters[0].type_text == owner }
+
+priv fn GameKnowledge.advise_missing_method(mut k: GameKnowledge, receiver: str, name: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let class_name = k.source.class_of(receiver)
+    if class_name != "" { return k.advise_missing_member(class_name, name)? }
+    let maybe = inside(receiver, "Option")
+    if maybe != "" {
+        let object = without_prefix(inside(without_prefix(maybe), "Ref"))
+        let owner = if object == "" { without_prefix(maybe) } else { object }
+        let from_ref = if object == "" { "" } else { " (`until_return()` on it first)" }
+        let is_there = k.api.bindings.has_class(owner) && !(k.api.method(k.workspace, owner, name)? is .None)
+        let below = if k.api.bindings.has_class(owner) && !is_there { k.api.classes_below_with(k.workspace, owner, name)? } else { [] }
+        let cast = if below.is_empty() { "" } else {
+            ". It is a `$owner`, and only ${one_of(below)} can do that: `if gdblood.${below[0]}.downcast(found.as_object()) is .Some(it) { it.$name(..) }`"
+        }
+        return "it may be missing, so take it out first: `let .Some(found) = .. else { return }`, then `found.$name(..)`$from_ref$cast"
+    }
+    if without_prefix(receiver).starts_with("Ref<") {
+        if name == "get" || name == "value" || name == "unwrap" { return "a `Ref` has its object in the field `.object`: `file.object.get_length()`. When you are done: `file.release()`" }
+        return "a `Ref` has its object in the field `.object`: `x.object.$name(..)`, and `x.release()` when you are done. Or let it live until this call ends: `let object = x.until_return()`"
+    }
+    if without_prefix(receiver).starts_with("Held<") || without_prefix(receiver) == "Held" {
+        return "read `.value` of it, for example `held.value.to<i64>()`, then `held.release()`"
+    }
+    let owner = without_prefix(receiver)
+    if name == "free" && k.api.bindings.has_class(owner) { return "write `queue_free()`" }
+    if !k.api.bindings.has_class(owner) {
+        let own = k.api.api.functions_of(owner)
+        if own.is_empty() { return "" }
+        let near = k.api.close_methods(k.workspace, owner, name)?
+        return if near.is_empty() { "`gdblood docs $owner` lists what it has" } else { "did you mean ${one_of(near)}? `gdblood docs $owner` lists all" }
+    }
+    let below = k.api.classes_below_with(k.workspace, owner, name)?
+    if !below.is_empty() {
+        let have = if below.len() == 1 { "has" } else { "have" }
+        let likely = below[0].clone()
+        for class_name in below { if k.source.mentions("gdblood.$class_name.") { likely = class_name.clone() } }
+        return "only ${one_of(below)} $have it. If this is one: `if gdblood.$likely.downcast(x.as_object()) is .Some(it) { it.$name(..) }`"
+    }
+    // Classes inherit in Blood what Godot's have, but not from `Object`.
+    if owner != "Object" && !(k.api.method(k.workspace, "Object", name)? is .None) { return "`$name` is a method of `gdblood.Object`: write `x.as_object().$name(..)`" }
+    let near = k.api.close_methods(k.workspace, owner, name)?
+    if near.is_empty() { "`gdblood docs $owner --all` lists what it has" } else { "did you mean ${one_of(near)}? `gdblood docs $owner` lists all" }
+}
+
+/// A member that `me` does not have.
+priv fn GameKnowledge.advise_missing_member(mut k: GameKnowledge, class_name: str, name: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    if name == "object" { return "write `as_object()`" }
+    if k.source.find_function("$class_name.$name") is .Some(_) {
+        return "`$class_name.$name` does not take `me: $class_name` first: call it as `$class_name.$name(..)`"
+    }
+    let near: Vec<str> = []
+    for offer in k.plan.offers {
+        if offer.name != class_name { continue }
+        if offer.explain_missing(name) is .Some(why) { return why }
+        for field in offer.fields { for method in field.methods { near.push(method.clone()) } }
+    }
+    let class = k.source.find_type(class_name) ?? return ""
+    let fields: Vec<str> = []
+    for field in class.fields { fields.push(field.name.clone()) }
+    let base = k.source.base_of(class_name)
+    if base != "" && !(k.api.method(k.workspace, base, name)? is .None) { return "`$name` is the engine's: write `me.node().$name(..)`" }
+    let meant = closest_names(name, near, 2, 1.1)
+    if !meant.is_empty() { return "did you mean ${one_of(meant)}?" }
+    let engines = if base == "" { [] } else { k.api.close_methods(k.workspace, base, name)? }
+    let engine = if engines.is_empty() { "" } else { ". Its node has ${one_of(engines)}: `me.node().${engines[0]}(..)`" }
+    "the fields of $class_name are ${std.text.join(fields, ", ")}$engine"
+}
+
+/// `me.clicks += 1` and `label.text = "a"`.
+priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, source: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let line = SourceFile.read("", "", source)
+    for at in 2..line.tokens.len() {
+        // The bracket of a function on one line is no value.
+        if !line.token_is(at, "=") || line.token_is(at + 1, "=") { continue }
+        let sign = line.token_text(at - 1)
+        let is_sum = sign == "+" || sign == "-" || sign == "*" || sign == "/"
+        let field_at = if is_sum { at - 2 } else { at - 1 }
+        if field_at < 2 || !(line.kind_at(field_at) is .Some(.Name)) || !line.token_is(field_at - 1, ".") { continue }
+        let owner_start = chain_start(line, field_at - 1)
+        let owner: str = source[line.tokens[owner_start].start..line.tokens[field_at - 1].start].clone()
+        let field = line.token_text(field_at)
+        let value_end = at + 1
+        let depth: u64 = 0
+        while value_end < line.tokens.len() {
+            if line.token_is(value_end, "(") || line.token_is(value_end, "{") || line.token_is(value_end, "[") { depth += 1 }
+            if line.token_is(value_end, ")") || line.token_is(value_end, "}") || line.token_is(value_end, "]") {
+                if depth == 0 { break }
+                depth -= 1
+            }
+            if depth == 0 && line.token_is(value_end, ";") { break }
+            value_end += 1
+        }
+        if value_end == at + 1 { continue }
+        let kind = k.receiver_type(r.path, r.line, 0, field)?
+        let is_own = k.source.class_of(kind) != ""
+        if !is_own && !(kind.starts_with("gdblood.") && k.api.bindings.has_class(without_prefix(kind))) { return "" }
+        let value: str = source[line.tokens[at + 1].start..line.tokens[value_end - 1].end].clone()
+        if is_own {
+            let use = if sign == "+" { "$owner.add_$field($value)" } else if sign == "-" { "$owner.add_$field(-$value)" } else if is_sum { "$owner.set_$field($owner.$field() $sign $value)" } else { "$owner.set_$field($value)" }
+            return "`$owner` is an object: write `$use`, or several fields at once with `$owner.edit() { mut s => s.$field = .. }`"
+        }
+        let new = if is_sum { "$owner.get_$field() $sign $value" } else { value.clone() }
+        return "write `$owner.set_$field($new)`. Every property of Godot is `get_x()` and `set_x(value)` here"
+    }
+    ""
+}
+
+/// In a function with type parameters, Blood takes what a call returned for a view into something else, unless the type
+/// says that it is none. Its words are about a parameter, and there may not even be one.
+priv fn AuthorSource.advise_storable(source: AuthorSource, r: Rejection) -> str {
+    let f = source.function_at(r.path, r.line) ?? return ""
+    let unbound: Vec<str> = []
+    for bound in f.bounds { if !bound.type_text.contains("Storable") { unbound.push("`${bound.name}: ${bound.type_text} + std.Storable`") } }
+    for name in f.unbounded { unbound.push("`$name: std.Storable`") }
+    if unbound.is_empty() { return "" }
+    let which = if unbound.len() == 1 { "" } else { ", for the type that the call returned" }
+    "no parameter is the problem here. What a call returned could be a view into something else, which cannot be handed on. Say in the `<..>` of `${f.name}` that it is a value of its own$which: ${std.text.join(unbound, " or ")}"
+}
+
+/// The errors in what `blood check` or `blood build` wrote, each with all of its lines.
+pub fn split_rejections(output: str) -> Vec<str> {
+    let rejections: Vec<str> = []
+    for line in output.lines() {
+        if line.starts_with("[") && line.contains("] rejected ") {
+            rejections.push(line.clone())
+        } else if !rejections.is_empty() {
+            let last = rejections.len() - 1
+            rejections[last].push("\n$line")
+        }
+    }
+    rejections
+}
+
+/// Adds to what Blood said about a failed build what to change, where that is about gdblood.
+pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan, output: str, mut said: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
+    let k = GameKnowledge.open(workspace, gdblood, game, plan)?
+    let explained: Set<str> = Set.new()
+    for text in split_rejections(output) {
+        let r = Rejection.read(text) ?? continue
+        if k.source.find_file(r.path) is .None { continue }
+        // `explain_first` and `explain_errors` have said it.
+        let is_said = !(plan.explain_engine_in_trait(r.first_line) is .None) || !(explain_missing_method(plan, r.first_line) is .None) ||
+            !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None)
+        if is_said { continue }
+        let advice = k.advise(r)?
+        if advice != "" && explained.insert("${r.path}:${r.line}: fix: $advice") { said.push("${r.path}:${r.line}: fix: $advice") }
+    }
+}
+
+priv fn GameKnowledge.advise_type(mut k: GameKnowledge, r: Rejection, source: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    // "expected `gdblood.Handler<game.Hud, ()>`, found `gdblood.Handler<game.Hud, i64, ()>`"
+    if text_between(r.message, "found `gdblood.Handler<", ">`") is .Some(found) && source.contains(".on_") {
+        let parts = split_outside_brackets(found)
+        if parts.len() >= 2 { return k.advise_handler(r, source, parts[0], parts[1])? }
+    }
+    ""
+}
+
+/// A signal connected to a handler with other arguments.
+priv fn GameKnowledge.advise_handler(mut k: GameKnowledge, r: Rejection, source: str, owner: str, given: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let (_, class_name) = split_owner(owner)
+    let signal = text_between(source, ".on_", "(") ?? return ""
+    let connected = text_between(source, ".on_$signal(", ")") ?? ""
+    let arguments = split_outside_brackets(connected)
+    let handler = if arguments.len() > 1 { arguments[1].split(".with")[0].clone() } else { "" }
+    let (_, constant) = split_owner(handler)
+    let function = if constant == "" { "the handler" } else { "$class_name.${constant.lower()}" }
+    let wants = k.signal_arguments(r, signal)? ?? return "$function takes ${says(given)}, and the signal `$signal` gives something else. `gdblood docs CLASS.$signal` shows what"
+    let parameters: str = ""
+    let kinds = split_outside_brackets(strip_brackets(wants))
+    for i in 0..kinds.len() {
+        parameters.push(", value${if i == 0 { "" } else { "$i" }}: ${as_author_writes(kinds[i])}")
+    }
+    "the signal `$signal` gives ${says(wants)}, and `$function` takes ${says(given)}: write `pub fn $function(me: ${object_type(class_name)}$parameters)`. For a value of your own, mark it `/// @handler with NAME` and connect `$handler.with(value)`"
+}
+
+priv fn strip_brackets(kinds: str) -> str { if kinds.starts_with("(") && kinds.ends_with(")") { kinds[1..kinds.len() - 1].clone() } else { kinds.clone() } }
+
+priv fn says(kinds: str) -> str {
+    let plain = strip_brackets(kinds).replace("gdblood.", "")
+    if plain == "" { "nothing" } else { "`$plain`" }
+}
+
+/// What a signal of the engine gives, as in `Handler<T, (i64, str)>`.
+priv fn GameKnowledge.signal_arguments(mut k: GameKnowledge, r: Rejection, signal: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    let emitter = without_prefix(k.receiver_type(r.path, r.line, 0, "on_$signal")?)
+    let function = k.api.method(k.workspace, emitter, "on_$signal")? ?? return .None
+    for parameter in function.parameters {
+        if parameter.name != "handler" { continue }
+        let kinds = split_outside_brackets(inside(parameter.type_text, "Handler"))
+        if kinds.len() == 2 { return .Some(kinds[1].clone()) }
+    }
+    .None
+}
+
+/// `print` or `Label` without `gdblood.`. Plain code that has nothing to do with Godot gets Blood's words alone.
+priv fn GameKnowledge.advise_prefix(k: GameKnowledge, r: Rejection, name: str) -> str {
+    for function in k.api.api.functions_of("") {
+        if function.name != name { continue }
+        if !k.source.may_call_engine(r.path, r.line) { return "" }
+        if name == "print" { return "write `gdblood.print_godot(\"..\")`, with values in it as `$$name` or `$${a.b}`" }
+        return "Godot's functions need their prefix: `gdblood.$name${signature_of(function, 0)}`"
+    }
+    if k.api.has_name(name) && k.source.uses_gdblood(r.path) { "Godot's and gdblood's names need their prefix: `gdblood.$name`" } else { "" }
+}
+
+/// Whether the function around the line says `needs { gdblood.Godot }`.
+priv fn AuthorSource.may_call_engine(source: AuthorSource, path: str, line: u64) -> bool {
+    let index = source.find_file(path) ?? return false
+    let file = source.files[index].clone()
+    let at: u64 = 0
+    while at < file.tokens.len() && file.tokens[at].line <= line { at += 1 }
+    while at > 0 {
+        at -= 1
+        if file.token_is(at, "Godot") && file.token_is(at - 1, ".") && file.token_is(at - 2, "gdblood") { return true }
+        if (file.token_is(at, "fn") || file.token_is(at, "test")) && file.starts_declaration(at) { return false }
+    }
+    false
+}
+
+/// Whether the package of a file is one that names gdblood at all.
+priv fn AuthorSource.uses_gdblood(source: AuthorSource, path: str) -> bool {
+    let index = source.find_file(path) ?? return false
+    let package = source.files[index].package.clone()
+    for file in source.files { if file.package == package && file.text.contains("gdblood.") { return true } }
+    false
+}
+
+/// A name of Godot's without its prefix, or misspelled after it.
+priv fn GameKnowledge.advise_name(k: GameKnowledge, r: Rejection) -> str {
+    let end: u64 = 0
+    while end < r.message.len() && (is_name_start(r.message.byte(end)) || is_digit(r.message.byte(end)) || r.message.byte(end) == '.') { end += 1 }
+    let whole: str = r.message[0..end].clone()
+    let has_prefix = whole.starts_with("gdblood.")
+    let name = without_prefix(whole).split(".")[0].clone()
+    if name == "" { return "" }
+    if !has_prefix { return k.advise_prefix(r, name) }
+    // Blood's own guess only knows the classes that this game uses already.
+    let near = k.api.close_types(name)
+    if near.is_empty() { return "" }
+    let full: Vec<str> = []
+    for found in near { full.push("gdblood.$found") }
+    "did you mean ${one_of(full)}?"
+}

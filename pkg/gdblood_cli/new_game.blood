@@ -13,7 +13,15 @@ pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } f
     try {
         copy_starter(std.path.join(gdblood, "starter"), folder, name)?
         std.sys.Fs.make_dir_all(std.path.join(folder, "gdblood/scripts"))?
-        for part in ["gdblood", "pkg", "starter", "scripts/library_source.sh", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
+        std.sys.Fs.make_dir_all(std.path.join(folder, "gdblood/docs"))?
+        // The guides link to these two.
+        for example in [("inspector", "backpack.blood"), ("callback_checks", "shared_behaviour.blood")] {
+            let to = std.path.join(folder, "gdblood/examples/${example.0}")
+            std.sys.Fs.make_dir_all(to)?
+            copy_tree(std.path.join(gdblood, "examples/${example.0}/${example.1}"), std.path.join(to, example.1))?
+        }
+        for guide in GUIDES { copy_tree(std.path.join(gdblood, "docs/$guide.md"), std.path.join(folder, "gdblood/docs/$guide.md"))? }
+        for part in ["gdblood", "workspace.blood", "pkg", "starter", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/author_lines_table.sh", "scripts/release_clang.sh", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
             copy_tree(std.path.join(gdblood, part), std.path.join(folder, "gdblood/$part"))?
         }
     } catch {
@@ -33,7 +41,7 @@ pub fn package_name(folder_name: str) -> str fails { Stopped } {
     let text = name.into_str_lossy()
     let is_plain = !text.is_empty() && !is_digit(text.byte(0))
     if is_plain { for i in 0..text.len() { if text.byte(i) >= 128 { is_plain = false } } }
-    let reserved: Vec<str> = ["gdblood", "gdblood_sys", "gdblood_cli", "std", "blood"]
+    let reserved: Vec<str> = ["gdblood", "gdblood_sys", "gdblood_state", "gdblood_cli", "std", "blood"]
     if !is_plain || reserved.contains(text) { fail Stopped { reason: "a package cannot be named after `$folder_name`. Use letters, digits and `_`, with a letter first." } }
     text
 }

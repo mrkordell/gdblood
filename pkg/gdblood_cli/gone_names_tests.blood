@@ -1,0 +1,31 @@
+namespace gdblood_cli
+
+priv fn names(words: Vec<str>) -> Vec<KnownName> { [KnownName { project: "game", name: word.clone() } for word in words] }
+
+priv fn gone(names: Vec<KnownName>) -> Vec<str> { ["${name.name} ${name.new_name}" for name in names if name.is_gone] }
+
+test "a name that went is remembered with the one that came" {
+    let after = compare_names(names(["Hero", "Hero.health", "Hero.speed"]), names(["Hero", "Hero.life", "Hero.speed"]))
+    assert gone(after) == ["Hero.health Hero.life"]
+    // The next build still knows it, and what came since is not its new name.
+    assert gone(compare_names(after, names(["Hero", "Hero.life", "Hero.speed", "Hero.name_tag"]))) == ["Hero.health Hero.life"]
+    // Taken back.
+    assert gone(compare_names(after, names(["Hero", "Hero.health", "Hero.speed"]))) == ["Hero.life Hero.health"]
+}
+
+test "a new name is only named if no other can be meant" {
+    assert gone(compare_names(names(["Hero", "Item"]), names(["Knight", "Thing"]))) == ["Hero ", "Item "]
+    // The class comes first; its fields are asked for once it has its name.
+    assert gone(compare_names(names(["Hero", "Hero.health"]), names(["Knight", "Knight.life"]))) == ["Hero Knight"]
+}
+
+test "what Godot says about a line that gdblood has found is the same problem" {
+    let value = SavedProblem { problem: Problem { file: "godot/a.tscn", line: 4, message: "", stage: "scenes" }, lines: [4, 9] }
+    assert value.covers(Problem { file: "godot/a.tscn", line: 9, message: "Hero has no property `hp`", stage: "scenes" })
+    assert !value.covers(Problem { file: "godot/a.tscn", line: 5, message: "", stage: "scenes" })
+    assert !value.covers(Problem { file: "godot/b.tscn", line: 4, message: "", stage: "scenes" })
+    // Godot names no line for a class.
+    let class = SavedProblem { problem: Problem { file: "godot/a.tscn", line: 3, message: "", stage: "scenes" }, lines: [3], gone_class: "Hero" }
+    assert class.covers(Problem { message: "Cannot get class 'Hero'.", stage: "scenes" })
+    assert !class.covers(Problem { file: "godot/a.tscn", line: 3, message: "Cannot get class 'Heron'.", stage: "scenes" })
+}

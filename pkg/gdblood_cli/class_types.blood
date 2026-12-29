@@ -116,7 +116,7 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         pub fn $name.emit<S: gdblood.Signal>(me: $name, signal: S) needs { gdblood.Godot } { me.place.object.emit(signal) }
 
         /// Runs `handler` of `me` on every signal `S` of this object.
-        pub fn $name.on<S: gdblood.Signal, U: gdblood.ClassHandle>(source: $name, me: U, handler: gdblood.Handler<U, S>, flags: i64 = 0) needs { gdblood.Godot } {
+        pub fn $name.on<S: gdblood.Signal, U: gdblood.ClassHandle>(source: $name, me: U, handler: gdblood.Handler<U, S>, flags: [gdblood.Object.ConnectFlags] = []) needs { gdblood.Godot } {
             gdblood.connect_signal<$name, S, U>(source, me, handler, flags)
         }
 
@@ -125,7 +125,8 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
             gdblood.call_after<$name>(me, seconds, handler, while_paused)
         }
 
-        /// Runs a function marked `@background` on another thread. `handler` gets its result on the main thread.
+        /// Runs a function marked `@background` on another thread. `handler` gets its result on the main thread. Sixteen
+        /// jobs run at once and the others wait, but jobs that never end do not block them.
         pub fn $name.start_job<A: std.Storable + std.Portable, R>(
             me: $name, job: gdblood.Background<A, R>, move input: A, handler: gdblood.Handler<$name, gdblood.JobResult<R>>,
         ) -> gdblood.Run needs { gdblood.Godot } { gdblood.start_job<$name, A, R>(me, job, move input, handler) }

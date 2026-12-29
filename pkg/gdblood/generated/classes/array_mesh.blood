@@ -47,7 +47,7 @@ impl IsMesh for ArrayMesh { fn to_mesh(x: ArrayMesh) -> Mesh { ArrayMesh.as_mesh
 impl IsResource for ArrayMesh { fn to_resource(x: ArrayMesh) -> Resource { ArrayMesh.as_resource(x) } }
 impl IsObject for ArrayMesh { fn to_object(x: ArrayMesh) -> Object { ArrayMesh.as_object(x) } }
 impl GodotType for ArrayMesh {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "ArrayMesh" }
     fn to_variant(move x: ArrayMesh) -> Variant { .Object(ArrayMesh.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ArrayMesh> {
@@ -82,22 +82,22 @@ pub fn ArrayMesh.set_blend_shape_name(obj: ArrayMesh, index: i64, name: str) nee
 pub fn ArrayMesh.clear_blend_shapes(obj: ArrayMesh) needs { Godot } {
     GodotCalls.call0_void(1641, "ArrayMesh.clear_blend_shapes", 3218959716, obj.id)
 }
-pub fn ArrayMesh.set_blend_shape_mode(obj: ArrayMesh, mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(1642, "ArrayMesh.set_blend_shape_mode", 227983991, obj.id, mode)
+pub fn ArrayMesh.set_blend_shape_mode(obj: ArrayMesh, mode: Mesh.BlendShapeMode) needs { Godot } {
+    GodotCalls.call1_i64(1642, "ArrayMesh.set_blend_shape_mode", 227983991, obj.id, mode.to_i64())
 }
-pub fn ArrayMesh.get_blend_shape_mode(obj: ArrayMesh) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(1643, "ArrayMesh.get_blend_shape_mode", 836485024, obj.id)
+pub fn ArrayMesh.get_blend_shape_mode(obj: ArrayMesh) -> Mesh.BlendShapeMode needs { Godot } {
+    Mesh.BlendShapeMode.from_i64(GodotCalls.call0_i64(1643, "ArrayMesh.get_blend_shape_mode", 836485024, obj.id))
 }
-pub fn ArrayMesh.add_surface_from_arrays(obj: ArrayMesh, primitive: i64, arrays: Vec<Variant>, blend_shapes: Vec<Vec<Variant>> = [], lods: Vec<DictionaryEntry> = [], flags: i64 = 0) needs { Godot } {
+pub fn ArrayMesh.add_surface_from_arrays(obj: ArrayMesh, primitive: Mesh.PrimitiveType, arrays: Vec<Variant>, blend_shapes: Vec<Vec<Variant>> = [], lods: Vec<DictionaryEntry> = [], flags: [Mesh.ArrayFormat] = []) needs { Godot } {
     GodotCalls.begin(1644, "ArrayMesh.add_surface_from_arrays", 1796411378, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(primitive)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(primitive.to_i64())
     push_value_array(arrays)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     push_value_elements(blend_shapes) { _e => push_value_array(_e) }
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     push_value_dictionary(lods)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(27)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask_of(flags))
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
 pub fn ArrayMesh.clear_surfaces(obj: ArrayMesh) needs { Godot } {
@@ -136,11 +136,11 @@ pub fn ArrayMesh.surface_get_array_len(obj: ArrayMesh, surf_idx: i64) -> i64 nee
 pub fn ArrayMesh.surface_get_array_index_len(obj: ArrayMesh, surf_idx: i64) -> i64 needs { Godot } {
     GodotCalls.call4_i64(1651, "ArrayMesh.surface_get_array_index_len", 923996154, obj.id, 1, cell_i64(surf_idx), 0, 0, 0)
 }
-pub fn ArrayMesh.surface_get_format(obj: ArrayMesh, surf_idx: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(1652, "ArrayMesh.surface_get_format", 3718287884, obj.id, 1, cell_i64(surf_idx), 0, 0, 0)
+pub fn ArrayMesh.surface_get_format(obj: ArrayMesh, surf_idx: i64) -> Flags<Mesh.ArrayFormat> needs { Godot } {
+    Flags.from_mask<Mesh.ArrayFormat>(GodotCalls.call4_i64(1652, "ArrayMesh.surface_get_format", 3718287884, obj.id, 1, cell_i64(surf_idx), 0, 0, 0))
 }
-pub fn ArrayMesh.surface_get_primitive_type(obj: ArrayMesh, surf_idx: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(1653, "ArrayMesh.surface_get_primitive_type", 4141943888, obj.id, 1, cell_i64(surf_idx), 0, 0, 0)
+pub fn ArrayMesh.surface_get_primitive_type(obj: ArrayMesh, surf_idx: i64) -> Mesh.PrimitiveType needs { Godot } {
+    Mesh.PrimitiveType.from_i64(GodotCalls.call4_i64(1653, "ArrayMesh.surface_get_primitive_type", 4141943888, obj.id, 1, cell_i64(surf_idx), 0, 0, 0))
 }
 pub fn ArrayMesh.surface_find_by_name(obj: ArrayMesh, name: str) -> i64 needs { Godot } {
     GodotCalls.begin(1654, "ArrayMesh.surface_find_by_name", 1321353865, obj.id)
@@ -162,11 +162,11 @@ pub fn ArrayMesh.surface_get_name(obj: ArrayMesh, surf_idx: i64) -> str needs { 
 pub fn ArrayMesh.regen_normal_maps(obj: ArrayMesh) needs { Godot } {
     GodotCalls.call0_void(1657, "ArrayMesh.regen_normal_maps", 3218959716, obj.id)
 }
-pub fn ArrayMesh.lightmap_unwrap(obj: ArrayMesh, transform: Transform3D, texel_size: f64) -> i64 needs { Godot } {
+pub fn ArrayMesh.lightmap_unwrap(obj: ArrayMesh, transform: Transform3D, texel_size: f64) -> Error needs { Godot } {
     GodotCalls.begin(1658, "ArrayMesh.lightmap_unwrap", 1476641071, obj.id)
     GodotCalls.push_transform3d(transform, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(texel_size)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn ArrayMesh.set_custom_aabb(obj: ArrayMesh, aabb: AABB) needs { Godot } {
     GodotCalls.call1_aabb(1659, "ArrayMesh.set_custom_aabb", 259215842, obj.id, aabb)
@@ -182,8 +182,6 @@ pub fn ArrayMesh.get_shadow_mesh(obj: ArrayMesh) -> Option<Ref<ArrayMesh>> needs
     let _id = GodotCalls.call0_object(1662, "ArrayMesh.get_shadow_mesh", 3206942465, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(ArrayMesh.from_id(_id), _id)) }
 }
-pub fn ArrayMesh.on_changed<T: ClassHandle>(obj: ArrayMesh, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(ArrayMesh.as_object(obj), "ArrayMesh", "changed", me, handler, flags) }
-pub fn ArrayMesh.on_setup_local_to_scene_requested<T: ClassHandle>(obj: ArrayMesh, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(ArrayMesh.as_object(obj), "ArrayMesh", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Mesh.
 pub fn ArrayMesh.set_lightmap_size_hint(obj: ArrayMesh, size: Vector2i) needs { Godot } { Mesh.set_lightmap_size_hint(Mesh.from_id(obj.id), size) }
@@ -202,6 +200,8 @@ pub fn ArrayMesh.create_outline(obj: ArrayMesh, margin: f64) -> Option<Ref<Mesh>
 pub fn ArrayMesh.generate_triangle_mesh(obj: ArrayMesh) -> Option<Ref<TriangleMesh>> needs { Godot } { Mesh.generate_triangle_mesh(Mesh.from_id(obj.id)) }
 
 // Inherited from Resource.
+pub fn ArrayMesh.on_changed<T: ClassHandle>(obj: ArrayMesh, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(ArrayMesh.as_object(obj), "ArrayMesh", "changed", me, handler, flags) }
+pub fn ArrayMesh.on_setup_local_to_scene_requested<T: ClassHandle>(obj: ArrayMesh, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(ArrayMesh.as_object(obj), "ArrayMesh", "setup_local_to_scene_requested", me, handler, flags) }
 pub fn ArrayMesh.set_path(obj: ArrayMesh, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
 pub fn ArrayMesh.take_over_path(obj: ArrayMesh, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
 pub fn ArrayMesh.get_path(obj: ArrayMesh) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
@@ -221,8 +221,8 @@ pub fn ArrayMesh.set_scene_unique_id(obj: ArrayMesh, id: str) needs { Godot } { 
 pub fn ArrayMesh.get_scene_unique_id(obj: ArrayMesh) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
 pub fn ArrayMesh.emit_changed(obj: ArrayMesh) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
 pub fn ArrayMesh.duplicate(obj: ArrayMesh, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn ArrayMesh.duplicate_deep(obj: ArrayMesh, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn ArrayMesh.copy_from_resource<A0: IsResource>(obj: ArrayMesh, resource: A0) -> i64 needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn ArrayMesh.duplicate_deep(obj: ArrayMesh, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn ArrayMesh.copy_from_resource<A0: IsResource>(obj: ArrayMesh, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
 pub fn ArrayMesh.init_ref(obj: ArrayMesh) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }

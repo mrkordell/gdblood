@@ -354,6 +354,10 @@ func _check_callables() -> void:
 	_expect(keeper.get_meta("answered") == "why 1 b 2.5 true" and keeper.get_meta("partly") == "why 1 b 2.5"
 			and keeper.get_meta("four") == "7 8 9 ten", "three and four bound values")
 	_expect_errors([], "bound values")
+	keeper.hear_renamed()
+	_expect_errors(["For several values give the handler a list"], "a second connection to a handler")
+	keeper.renamed.emit()
+	_expect(keeper.get_meta("renamed_one") == 7 and keeper.get_meta("renamed_all") == 216, "one connection with a list of values")
 	keeper.free()
 
 
@@ -434,6 +438,17 @@ func _check_jobs() -> void:
 	_expect_errors([], "a frozen value")
 	runner.venues()
 	_expect_errors(["`Frozen.none()` has no value to read"], "a field without a frozen value")
+
+	# Jobs that never end hold up the others for a moment only.
+	var endless := JobRunner.new()
+	for i in 20:
+		endless.wait_for_cancel()
+	runner.count_many(3)
+	heard = await _hear(runner, 3)
+	heard.sort()
+	_expect(heard == PackedStringArray(["job 0: 0", "job 1: 1", "job 2: 4"]), "twenty endless jobs let others pass: %s" % heard)
+	endless.free()
+	_expect_errors([], "endless jobs")
 
 	# A paused scene still hears.
 	get_tree().paused = true

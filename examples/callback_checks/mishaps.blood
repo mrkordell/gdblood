@@ -2,7 +2,7 @@ namespace callback_checks
 
 /// Makes mistakes on purpose, for `author_lines_test.gd`. A class starts at its first comment: // declared: class
 @derive(gdblood.Class)
-pub struct Mishaps.State {
+pub struct Mishaps.State { // declared: struct
     pub node: gdblood.Node
     @gdblood.Class(export) pub picture: gdblood.Sprite2D = gdblood.Sprite2D.none()
     pub names: Vec<str> = ["Ada", "Bo"]
@@ -15,7 +15,7 @@ pub fn Mishaps.begin(me: Mishaps, kind: str) needs { gdblood.Godot } {
     me.make(kind) // caller
 }
 
-pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } {
+pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } { // declared: make
     let nobody: Mishaps = Mishaps.none()
     match kind {
         "assert" => {
@@ -28,7 +28,7 @@ pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } {
         "field index" => gdblood.print_godot(me.names_at(9)) // field index
         "overflow" => me.add_small(1) // overflow
         "no object" => gdblood.print_godot("${nobody.small()}") // no object
-        "call in edit" => me.edit() { mut s => s.node.set_name("x") } // call in edit
+        "call in edit" => me.edit() { mut s => rename(s.node) } // calls rename
         "null" => me.label().set_text("x") // null
         "generic" => {
             let none: Vec<i64> = []
@@ -44,6 +44,7 @@ pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } {
         }
         "recursion" => me.down(1) // recursion
         "round" => me.node().as_object().call("begin", [.String("round")]).release() // round
+        "endless" => gdblood.print_godot("${fall(100000000)}") // endless
         "missing node" => {
             let found = me.node().get_node("Nope") // missing node
             assert found is .None
@@ -52,8 +53,18 @@ pub fn Mishaps.make(me: Mishaps, kind: str) needs { gdblood.Godot } {
     }
 }
 
+// In a function of its own, so that `gdblood` does not warn of the call in an `edit`.
+pub fn rename(node: gdblood.Node) needs { gdblood.Godot } {
+    node.set_name("x") // call in edit
+}
+
 pub fn pick<T: Clone>(items: Vec<T>, index: u64) -> T {
     items[index].clone() // pick
+}
+
+/// Goes too deep for any stack.
+pub fn fall(n: i64) -> i64 {
+    if n == 0 { 0 } else { fall(n - 1) + fall(n / 1000) } // fall
 }
 
 pub fn Mishaps.down(me: Mishaps, steps: i64) needs { gdblood.Godot } {

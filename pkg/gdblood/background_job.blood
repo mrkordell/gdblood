@@ -33,6 +33,9 @@ pub shareable service Progress {
     fn is_cancelled() -> bool
 }
 
+/// What the entry point of a game provides so that its background jobs can run.
+pub bundle JobThreads = { gdblood_sys.Jobs }
+
 /// For the job that the exported function runs.
 pub layer Progress.OfJob(job: u64): Progress needs { gdblood_sys.Jobs } {
     fn total(steps: u64) { gdblood_sys.Jobs.job_total(job, steps) }
@@ -63,6 +66,7 @@ pub struct BackgroundSharing<F, A, R> {
 
 /// What a handler gets when a job has ended. With `move result` as its parameter, the handler can keep what the job made
 /// without a copy.
+@derive(Copy)
 pub enum JobResult<T> {
     /// The job made it on its own thread. Now it belongs to the handler alone.
     Done(T)
@@ -96,9 +100,10 @@ pub fn Run.cancel(run: Run) needs { Godot } { gdblood_sys.GdExtensionDispatch.jo
 /// frames, also while the scene is paused.
 ///
 /// The job belongs to `me`. Once `me` is freed the job is cancelled, no handler is called, and the
-/// result is dropped. Closing the game cancels every job and waits for them, five seconds at most.
+/// result is dropped. Closing the game cancels them and waits, five seconds at most.
 ///
-/// Sixteen jobs run at once, and the others wait for their turn. For many small tasks start one job, and use
+/// Sixteen jobs run at once and the others wait, but not for jobs that never end: whenever none could begin for a
+/// second, one more may run. For many small tasks start one job, and use
 /// `std.tasks.par_map` in it.
 pub fn start_job<T: ClassHandle, A: std.Storable + std.Portable, R>(
     me: T,
@@ -162,7 +167,7 @@ priv const RESULT_CANCELLED: i64 = 1
 
 /// Takes the result out of its box as the handler's argument is read.
 impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn variant_type() -> Option<VariantType> { .Some(.Int) }
     fn to_variant(move x: JobResult<T>) -> Variant { .Nil }
     fn from_variant(move value: Variant) -> Option<JobResult<T>> {
         let .Int(box) = value else { return .None }
@@ -176,9 +181,11 @@ impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
 }
 
 /// What the C layer wants from the exported function: to run a job, or to drop a value whose type only the job knows.
+@derive(Copy)
 priv enum JobRequest { Run, DropInput, DropResult, DropFrozen }
 
 /// One call of the exported `gdblood_background`, offered to every job of the game in turn.
+@derive(Copy)
 pub struct JobCall {
     priv request: JobRequest
     priv id: u64
@@ -265,12 +272,15 @@ pub fn Extension.jobs(mut ext: Extension) needs { Godot, std.sys.Threads, gdbloo
             // Nobody releases the semaphore; see `ThreadWait.pause`.
             let nobody = std.sync.Semaphore.new(0)
             let _ = nobody.acquire_timeout(1, std.time.Duration { ns: 1000000 })
-            ext.answer = (std.perf.now_ns() / 1000000).to_i64()
+            ext.answer = clock_ms()
         }
+        .Some(.ClockForJobs) => ext.answer = clock_ms()
         .Some(.Explain) => explain_trap(ext.instance)
         _ => {}
     }
 }
+
+priv fn clock_ms() -> i64 { (std.perf.now_ns() / 1000000).to_i64() + 1 }
 
 /// The box with the thread, or 0 if there is none to have.
 priv fn start_job_thread(job: u64) -> i64 needs { std.sys.Threads, gdblood_sys.Jobs } {

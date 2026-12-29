@@ -38,7 +38,7 @@ pub fn Script.as_object(obj: Script) -> Object { Object { id: obj.id } }
 impl IsResource for Script { fn to_resource(x: Script) -> Resource { Script.as_resource(x) } }
 impl IsObject for Script { fn to_object(x: Script) -> Object { Script.as_object(x) } }
 impl GodotType for Script {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Script" }
     fn to_variant(move x: Script) -> Variant { .Object(Script.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Script> {
@@ -66,8 +66,8 @@ pub fn Script.set_source_code(obj: Script, source: str) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(source)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn Script.reload(obj: Script, keep_state: bool = false) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(5423, "Script.reload", 1633102583, obj.id, 1, cell_bool(keep_state), 0, 0, 0)
+pub fn Script.reload(obj: Script, keep_state: bool = false) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call4_i64(5423, "Script.reload", 1633102583, obj.id, 1, cell_bool(keep_state), 0, 0, 0))
 }
 pub fn Script.get_base_script(obj: Script) -> Option<Ref<Script>> needs { Godot } {
     let _id = GodotCalls.call0_object(5424, "Script.get_base_script", 278624046, obj.id)
@@ -134,10 +134,10 @@ pub fn Script.instance_has<A0: IsObject>(obj: Script, base_object: A0) -> bool n
     let _base_object = IsObject.to_object(base_object)
     GodotCalls.call4_i64(5437, "Script.instance_has", 397768994, obj.id, 2, _base_object.id, 0, 0, 0) != 0
 }
-pub fn Script.on_changed<T: ClassHandle>(obj: Script, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Script.as_object(obj), "Script", "changed", me, handler, flags) }
-pub fn Script.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Script, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Script.as_object(obj), "Script", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Resource.
+pub fn Script.on_changed<T: ClassHandle>(obj: Script, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Script.as_object(obj), "Script", "changed", me, handler, flags) }
+pub fn Script.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Script, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Script.as_object(obj), "Script", "setup_local_to_scene_requested", me, handler, flags) }
 pub fn Script.set_path(obj: Script, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
 pub fn Script.take_over_path(obj: Script, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
 pub fn Script.get_path(obj: Script) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
@@ -157,8 +157,8 @@ pub fn Script.set_scene_unique_id(obj: Script, id: str) needs { Godot } { Resour
 pub fn Script.get_scene_unique_id(obj: Script) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
 pub fn Script.emit_changed(obj: Script) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
 pub fn Script.duplicate(obj: Script, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn Script.duplicate_deep(obj: Script, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn Script.copy_from_resource<A0: IsResource>(obj: Script, resource: A0) -> i64 needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn Script.duplicate_deep(obj: Script, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Script.copy_from_resource<A0: IsResource>(obj: Script, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
 pub fn Script.init_ref(obj: Script) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }

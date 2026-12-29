@@ -88,3 +88,22 @@ pub fn CallableKeeper.partly_answered(me: CallableKeeper, signal: CallableKeeper
 pub fn CallableKeeper.four_came(me: CallableKeeper, a: i64, b: i64, c: i64, d: str) needs { gdblood.Godot } {
     me.as_object().set_meta("four", .String("$a $b $c $d"))
 }
+
+/// @handler with number
+pub fn CallableKeeper.renamed_one(me: CallableKeeper, number: i64) needs { gdblood.Godot } {
+    me.as_object().set_meta("renamed_one", .Int(number))
+}
+
+/// @handler with numbers
+pub fn CallableKeeper.renamed_all(me: CallableKeeper, numbers: Vec<i64>) needs { gdblood.Godot } {
+    me.as_object().set_meta("renamed_all", .Int(numbers.len().to_i64() * 100 + numbers[0] + numbers[1]))
+}
+
+/// One signal of one object: twice to one handler, which is refused, and once with both values.
+///
+/// @method
+pub fn CallableKeeper.hear_renamed(me: CallableKeeper) needs { gdblood.Godot } {
+    me.node().on_renamed(me, CallableKeeper.RENAMED_ONE.with(7))
+    me.node().on_renamed(me, CallableKeeper.RENAMED_ONE.with(9))
+    me.node().on_renamed(me, CallableKeeper.RENAMED_ALL.with([7, 9]))
+}

@@ -3,19 +3,29 @@
 # this, so that they never disagree. It needs no Blood: a teammate or a build server may only have the library.
 #
 #   library_source.sh hash WORKSPACE                      print the hash of everything the libraries are made from
+#   library_source.sh own LIBRARY                         0 if gdblood made the library that is there, or there is none
+#   library_source.sh claim LIBRARY LIBRARY_HASH          note what is about to be written, if gdblood may
 #   library_source.sh note LIBRARY KIND HASH LIBRARY_HASH write beside the library what it was made from. The last is
 #                                                         of what was written, since another build may have replaced it
 #   library_source.sh check WORKSPACE LIBRARY KIND [HASH] 0 if it is up to date, else the reason and one of the codes below
+#   library_source.sh find WORKSPACE BUILD                say where the source of a build is, by the start of its hash or by
+#                                                         a log that names it. 1 if it is nowhere
+#   library_source.sh loaded LIBRARY PROCESS              0 if the process runs the library that is there now
+#   library_source.sh forget WORKSPACE LIBRARY HASH       delete a release library that is outdated
 #
-# KIND is `debug` or `release`. BLOOD and BLOOD_CC mean what they mean to a build.
+# KIND is `debug` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+source "$here/scripts/own_files.sh"
 OUTDATED=3
 NOT_OURS=4
 OTHER_COMPILER=5
 # Whoever has no Blood trusts libraries of the one that this gdblood is made for.
-BLOOD_VERSION="blood 0.0.25"
+BLOOD_VERSION="blood 0.0.26"
 export LC_ALL=C
+
+# The folders of the workspace whose file `workspace.blood` is on the standard input.
+list_members() { sed 's|//.*||' | grep -o '"[^"]*"' | tr -d '"' | sed 's|/\*\**$||' | grep -v '^\.gdblood/' || true; }
 
 # Every file in the packages of the workspace, and all of gdblood's own. Not what a build writes, among it the packages in
 # `.gdblood`, nor a Godot project in a package.
@@ -23,13 +33,11 @@ hash_source() {
   local root="$1" member
   local -a folders=()
   while IFS= read -r member; do
-    member="${member%/\*}"
-    member="${member%/\*\*}"
-    if [[ "$member" != .gdblood/* && -d "$root/$member" ]]; then folders+=("$member"); fi
-  done < <(sed 's|//.*||' "$root/workspace.blood" | grep -o '"[^"]*"' | tr -d '"')
+    if [[ -d "$root/$member" ]]; then folders+=("$member"); fi
+  done < <(list_members <"$root/workspace.blood")
   {
     (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
-    (cd "$here" && hash_files pkg)
+    (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/release_clang.sh)
   } | sha256sum | cut -d ' ' -f 1
 }
 
@@ -39,18 +47,21 @@ hash_files() {
     -o \( -type f -o -type l \) -print0 | sort -zu | xargs -0r sha256sum
 }
 
-hash_of_file() { sha256sum <"$1" | cut -d ' ' -f 1; }
-
 field() { sed -n "s/^$2 //p" "$1" | head -n 1; }
 
 check() {
   local root="$1" library="$2" kind="$3" source="${4:-}" notes="$2.made-from" blood
   if [[ ! -e "$library" ]]; then
+    # `forget` leaves the notes of such a library, or an export would build a plain one in its place.
+    if [[ "$kind" == release && -z "${BLOOD_CC:-}" && -n "$(field "$notes" compiler 2>/dev/null)" ]]; then
+      echo "$library was built with BLOOD_CC=$(field "$notes" compiler), which is not set now. Run \`gdblood build --exports\` as you did then, and export again. Or delete $(basename "$notes") for a plain one."
+      return "$OTHER_COMPILER"
+    fi
     echo "There is no $library."
     return "$OUTDATED"
   fi
   if [[ ! -f "$notes" || "$(field "$notes" library)" != "$(hash_of_file "$library")" ]]; then
-    echo "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $(basename "$notes") that was beside it too. Or delete the library to have it built."
+    echo "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $(basename "$notes") that was beside it too. If it is an old build of this game, move it to another place and build again."
     return "$NOT_OURS"
   fi
   blood="$(field "$notes" blood)"
@@ -61,26 +72,136 @@ check() {
   fi
   local compiler wanted_compiler="${BLOOD_CC:-}"
   compiler="$(field "$notes" compiler)"
+  if [[ "$kind" == any ]]; then
+    kind="$(field "$notes" kind)" wanted_compiler="" compiler=""
+  fi
   if [[ -z "$blood" && "$(field "$notes" kind)" == "$kind" && "$(field "$notes" source)" == "${source:-$(hash_source "$root")}" ]] &&
     [[ -z "$wanted_compiler" || "${wanted_compiler##*/}" == "$compiler" ]]; then
     return 0
   fi
   if [[ -n "$compiler" && -z "$wanted_compiler" ]]; then
-    echo "$library is outdated, and was built with BLOOD_CC=$compiler, which is not set now. Run \`gdblood build\` as you did then, and export again."
+    echo "$library is outdated, and was built with BLOOD_CC=$compiler, which is not set now. Run \`gdblood build --exports\` as you did then, and export again."
     return "$OTHER_COMPILER"
   fi
   echo "$library was made from other source than what is there now."
   return "$OUTDATED"
 }
 
+# How many commits a search looks at, the newest first, on this branch and then on others. Each takes a moment.
+MOST_COMMITS=200
+
+# Prints the newest commit whose source has a hash that starts with BUILD. Fails if there is none.
+find_commit() {
+  local root="$1" build="$2" inside="" work member commit script
+  local -a paths counted=(.)
+  if [[ "$here/" == "$root"/* ]]; then inside="${here#"$root"}"; fi
+  inside="${inside#/}"
+  work="$(mktemp -d)"
+  # shellcheck disable=SC2064 # The folder is known now.
+  trap "rm -rf '$work'" EXIT
+  cd "$root"
+  # Most commits of a game change only its Godot project, which is no source of a library.
+  while IFS= read -r member; do counted+=(":(exclude)$(dirname "$member")"); done < <(git ls-files '*/project.godot' 2>/dev/null)
+  while IFS= read -r commit; do
+    paths=()
+    while IFS= read -r member; do
+      if git cat-file -e "$commit:./$member" 2>/dev/null; then paths+=("$member"); fi
+    done < <(
+      echo workspace.blood
+      if [[ "$here/" == "$root"/* ]]; then printf '%s\n' "${inside:+$inside/}pkg" "${inside:+$inside/}scripts"; fi
+      git show "$commit:./workspace.blood" 2>/dev/null | list_members
+    )
+    if [[ ${#paths[@]} == 0 || "${paths[0]}" != workspace.blood ]]; then continue; fi
+    rm -rf "$work/source"
+    mkdir "$work/source"
+    git archive "$commit" -- "${paths[@]}" | tar -x -C "$work/source"
+    # A commit names that of a submodule.
+    if [[ -n "$inside" && "$(git ls-tree "$commit" "./$inside")" =~ ^160000\ commit\ ([0-9a-f]+) ]]; then
+      mkdir -p "$work/source/$inside"
+      git -C "$here" archive "${BASH_REMATCH[1]}" -- pkg scripts 2>/dev/null | tar -x -C "$work/source/$inside" || continue
+    fi
+    # A commit has the gdblood of its time, which may have counted other files.
+    script="$work/source/${inside:+$inside/}scripts/library_source.sh"
+    if [[ ! -x "$script" ]]; then script="$here/scripts/library_source.sh"; fi
+    if [[ "$("$script" hash "$work/source" 2>/dev/null)" == "$build"* ]]; then
+      echo "$commit"
+      return
+    fi
+  done < <(
+    git log --format=%H -n "$MOST_COMMITS" HEAD -- "${counted[@]}" 2>/dev/null
+    git log --format=%H -n "$MOST_COMMITS" --all --not HEAD -- "${counted[@]}" 2>/dev/null
+  )
+  return 1
+}
+
+BLOOD_ONLY="That is the Blood code: a build does not say which scripts, scenes and other files the game had."
+
+find_build() {
+  local root build="$2" commit
+  root="$(cd "$1" && pwd -P)"
+  if [[ -f "$build" ]]; then
+    build="$(grep -o 'gdblood: .* is build [0-9a-f]*' "$build" | sed 's/.* //' | sort -u || true)"
+    if [[ -z "$build" ]]; then
+      echo "$2 names no build. A release build made with this gdblood prints a line about it when the game starts."
+      return 1
+    fi
+    if [[ "$build" == *$'\n'* ]]; then
+      echo "$2 names several builds. Give one of them: ${build//$'\n'/ }"
+      return 1
+    fi
+  fi
+  if [[ ! "$build" =~ ^[0-9a-f]{7,64}$ ]]; then
+    echo "$build is no log, and no build, which has at least 7 of the digits 0 to 9 and a to f."
+    return 1
+  fi
+  if [[ "$(hash_source "$root")" == "$build"* ]]; then
+    echo "Build $build was made from the source that is here now. $BLOOD_ONLY"
+  elif commit="$(find_commit "$root" "$build")"; then
+    echo "Build $build was made from other source than what is here now, that of commit $(git -C "$root" log -1 --format='%h (%cs, %s)' "$commit"). $BLOOD_ONLY"
+    echo "To read it beside yours: git worktree add ../build-${build:0:7} ${commit:0:12}"
+  else
+    echo "Build $build was made from other source than what is here now. None of the newest commits in git has it, so its changes were not committed, or it was built from another copy."
+    return 1
+  fi
+}
+
 case "${1:-}" in
   hash) hash_source "$2" ;;
+  own) is_own_library "$2" ;;
+  claim)
+    is_own_library "$2" || exit 1
+    {
+      echo "$OWN_MARK"
+      if [[ -f "$2.made-from" ]]; then grep -vF -e "$OWN_MARK" "$2.made-from" | grep -v '^next ' || true; fi
+      echo "next $3"
+    } >"$2.made-from.$$"
+    mv "$2.made-from.$$" "$2.made-from"
+    ;;
   note)
+    is_own_library "$2" || exit 1
     compiler="${BLOOD_CC:-}"
-    printf 'library %s\nsource %s\nkind %s\nblood %s\ncompiler %s\n' \
-      "$5" "$4" "$3" "$("${BLOOD:-blood}" --version)" "${compiler##*/}" >"$2.made-from.$$"
+    printf '%s\nlibrary %s\nsource %s\nkind %s\nblood %s\ncompiler %s\n' \
+      "$OWN_MARK" "$5" "$4" "$3" "$("${BLOOD:-blood}" --version)" "${compiler##*/}" >"$2.made-from.$$"
     mv "$2.made-from.$$" "$2.made-from"
     ;;
   check) check "${@:2}" ;;
-  *) sed -n '2,10s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  find) find_build "${@:2}" ;;
+  loaded)
+    [[ -r "/proc/$3/maps" ]] || exit 0
+    # What Linux names there is the file itself, with " (deleted)" once another has taken its place, and \012 for a line break.
+    running="$(readlink -f "$2")"
+    running="${running//$'\n'/\\012}"
+    if sed -E 's/^([^ ]+ +){5}//' "/proc/$3/maps" | grep -xF -- "$running" >/dev/null; then exit 0; fi
+    echo "Godot runs an older build of $2."
+    exit "$OUTDATED"
+    ;;
+  forget)
+    is_own_library "$3" >/dev/null || exit 0
+    code=0
+    check "$2" "$3" release "$4" >/dev/null || code=$?
+    if [[ "$code" != "$OUTDATED" && "$code" != "$OTHER_COMPILER" ]]; then exit 0; fi
+    rm -f "$3"
+    if [[ -z "$(field "$3.made-from" compiler)" ]]; then rm -f "$3.made-from"; fi
+    ;;
+  *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
 esac

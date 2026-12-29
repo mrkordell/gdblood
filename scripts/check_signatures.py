@@ -3,7 +3,7 @@
 
 Godot trusts the bytes that a call hands it, and hands over the arguments of a virtual method
 without their types. A float sent as an integer, two arguments in the wrong order or a result
-read as another type does not fail: it gives a wrong value. So this
+read as another type does not fail: it gives a wrong value. So does an enum with a wrong number. So this
 works out from extension_api.json what each binding has to say, without the generator's code.
 
     scripts/check_signatures.py [folder with the generated bindings]
@@ -80,6 +80,24 @@ def is_integer(kind: str) -> bool:
     return kind == "int" or kind.startswith(("enum::", "bitfield::"))
 
 
+def enum_name(kind: str) -> str:
+    """`Control.SizeFlags` for `bitfield::Control.SizeFlags`, and nothing for a plain `int`."""
+    return kind.partition("::")[2] if kind.startswith(("enum::", "bitfield::")) else ""
+
+
+def number(kind: str, value: str) -> str:
+    """The number that Godot gets for an argument, which Blood has as one of Godot's enums or a list of flags."""
+    if kind.startswith("bitfield::"):
+        return f"mask_of({value})"
+    return f"{value}.to_i64()" if enum_name(kind) else value
+
+
+def from_number(kind: str, value: str) -> str:
+    if kind.startswith("bitfield::"):
+        return f"Flags.from_mask<{enum_name(kind)}>({value})"
+    return f"{enum_name(kind)}.from_i64({value})" if enum_name(kind) else value
+
+
 def is_typed_container(kind: str) -> bool:
     return kind.startswith(("typedarray::", "typeddictionary::"))
 
@@ -138,18 +156,22 @@ class Checker:
             return blood in (kind, f"Is{kind}") or bool(re.fullmatch(r"A\d+", blood))
         if is_typed_container(kind):
             return blood.startswith("Vec<")
+        if kind.startswith("bitfield::"):
+            return blood == f"[{enum_name(kind)}]"
         return blood == self.blood_type(kind)
 
     def blood_type(self, kind: str) -> str:
+        if kind.startswith("bitfield::"):
+            return f"Flags<{enum_name(kind)}>"
         if is_integer(kind):
-            return "i64"
+            return enum_name(kind) or "i64"
         if kind in TEXT:
             return "str"
         return {"float": "f64"}.get(kind) or (VALUES[kind][1] if kind in VALUES else kind)
 
     def cells(self, kind: str, value: str) -> list[str]:
         if is_integer(kind):
-            return [f"cell_i64({value})"]
+            return [f"cell_i64({number(kind, value)})"]
         if kind in ("float", "bool"):
             return [f"cell_{'f64' if kind == 'float' else 'bool'}({value})"]
         if kind == "RID":
@@ -168,7 +190,7 @@ class Checker:
             return [re.escape(DISPATCH + text)]
 
         if is_integer(kind):
-            return line(f"ptrcall_push_i64({value})")
+            return line(f"ptrcall_push_i64({number(kind, value)})")
         if kind == "float":
             return line(f"ptrcall_push_f64({value})")
         if kind == "bool":
@@ -239,7 +261,7 @@ class Checker:
         if not kind:
             return [f"let _ = {commit('void()')}"]
         if is_integer(kind):
-            return [commit("i64()")]
+            return [from_number(kind, commit("i64()"))]
         if kind == "float":
             return [commit("f64()")]
         if kind == "bool":
@@ -283,7 +305,7 @@ class Checker:
             expect(len(arguments) == 1 and not result, f"{form} for {len(arguments)} arguments")
             expect(arguments[0] not in ("bool", "RID") and arguments[0] not in self.classes, f"{form} sends {arguments[0]}")
             expect(suffix == form_of(arguments[0]), f"{form} sends {arguments[0]}")
-            expect(extra[1:] == values, "sends another value")
+            expect(extra[1:] == [number(arguments[0], values[0])], "sends another value")
         else:
             expect(suffix == form_of(result), f"{form} reads {result or 'nothing'}")
             expected = []
@@ -301,6 +323,9 @@ class Checker:
             expect(line.startswith("GodotCalls.") and tail == "!= 0", "reads no bool")
         elif result == "RID":
             expect(line.startswith("RID { id: GodotCalls."), "reads no RID")
+        elif enum_name(result):
+            before, after = from_number(result, "|").split("|")
+            expect(line.startswith(f"{before}GodotCalls.") and tail == after, f"reads no {enum_name(result)}")
         else:
             expect(line.startswith("GodotCalls.") and not tail, "changes the result")
 
@@ -330,7 +355,7 @@ class Checker:
             return f"{DISPATCH}frame_arg_{what}({i})"
 
         if is_integer(kind):
-            return read(take("i64"))
+            return read(from_number(kind, take("i64")))
         if kind == "float":
             return read(take("f64"))
         if kind == "bool":
@@ -357,7 +382,7 @@ class Checker:
         if not kind:
             lines = [call]
         elif is_integer(kind):
-            lines = [give(f"i64({call})")]
+            lines = [give(f"i64({call}.mask)" if kind.startswith("bitfield::") else f"i64({number(kind, call)})")]
         elif kind == "float":
             lines = [give(f"f64({call})")]
         elif kind == "bool":
@@ -411,7 +436,7 @@ class Checker:
         for argument, value in zip(fixed, values):
             kind = argument["type"]
             name = {"String": "str", "StringName": "string_name"}.get(kind) or ("i64" if is_integer(kind) else VALUES[kind][2])
-            wanted.append(f"push_value_{name}({value})")
+            wanted.append(f"push_value_{name}({number(kind, value)})")
         rest = split(parameters)[-1].partition(":")
         expect(rest[2].strip() == "Vec<Variant> = []", f"takes the other arguments as {rest[2].strip()}")
         wanted += [f"for _arg in {rest[0]} {{", "push_value_variant(_arg)", "}"]
@@ -419,7 +444,7 @@ class Checker:
         count = f"{len(fixed)} + {rest[0]}.len().to_i64()"
         expect(f"object_call_values(_mb, obj.id, {count})" in body, "another number of arguments")
         result = method.get("return_value", {}).get("type", "")
-        reader = "read_variant_i64(" if is_integer(result) else self.reader(result)[1] if result else ""
+        reader = from_number(result, "read_variant_i64(|").split("|")[0] if is_integer(result) else self.reader(result)[1] if result else ""
         expect(reader in body and (bool(result) or "read_variant" not in body), f"reads no {result}")
 
     def check(self, name: tuple[str, str], owner: str, parameters: str, blood_result: str, body: list[str]) -> None:
@@ -462,6 +487,51 @@ class Checker:
             self.check_staged(method, form, extra, body[at], after, values)
 
 
+def check_enums(api: dict, source: str, is_whole: bool) -> tuple[int, list[str]]:
+    """Whether each enum has every value of Godot's, under a name that is the end of Godot's, and turns into the same
+    number and back. Returns how many there are. Only gdblood itself, `is_whole`, has them all."""
+    described = {entry["name"]: entry for entry in api["global_enums"]}
+    # gdblood has no classes that only the editor has.
+    for owner in [cls for cls in api["classes"] if cls["api_type"] == "core"] + api["builtin_classes"]:
+        described |= {f"{owner['name']}.{entry['name']}": entry for entry in owner.get("enums", [])}
+    problems = []
+    written = dict(re.findall(r"^pub enum ([\w.]+) \{\n(.*?)\n\}", source, re.S | re.M))
+    to_number = dict(re.findall(r"^pub fn ([\w.]+)\.to_i64\(.*?\{\n    match value \{\n(.*?)\n    \}", source, re.S | re.M))
+    to_enum = dict(re.findall(r"^pub fn ([\w.]+)\.from_i64\(.*?\{\n    match number \{\n(.*?)\n    \}", source, re.S | re.M))
+    flags = set(re.findall(r"^impl Flag for ([\w.]+) \{", source, re.M))
+    aliases = collections.defaultdict(list)
+    for owner, name, kind, variant in re.findall(r"^pub const ([\w.]+)\.(\w+): ([\w.]+) = \.(\w+)$", source, re.M):
+        if owner == kind:
+            aliases[owner].append((name, variant))
+    counts = collections.defaultdict(list)
+    for owner, name, value in re.findall(r"^pub const ([\w.]+)\.(\w+): i64 = (-?\d+)$", source, re.M):
+        if owner in written:
+            counts[owner].append((name, int(value)))
+    for name in sorted(described.keys() | written.keys()):
+        if name not in written and not is_whole:
+            continue
+        if name not in written or name not in described:
+            problems.append(f"enum {name}: only {'Godot' if name in described else 'gdblood'} has it")
+            continue
+        variants = [line.strip() for line in written[name].split("\n") if not line.strip().startswith("//")]
+        numbers = {variant: int(value) for variant, value in re.findall(r"^ *\.(\w+) => (-?\d+)$", to_number.get(name, ""), re.M)}
+        back = {variant: int(value) for value, variant in re.findall(r"^ *(-?\d+) => \.(\w+)$", to_enum.get(name, ""), re.M)}
+        godot = [(value["name"], value["value"]) for value in described[name]["values"]]
+        names = [*numbers.items(), *((alias, numbers.get(variant)) for alias, variant in aliases[name]), *counts[name]]
+        try:
+            expect(variants == [*numbers, "Other(UnknownValue)"], "a variant without a number")
+            expect(numbers == back, "another number on the way back")
+            expect(".Other(unknown) => unknown.number" in to_number[name] and "_ => .Other(UnknownValue { number })" in to_enum[name], "loses an unknown number")
+            expect(set(numbers.values()) | {value for _, value in counts[name]} == {value for _, value in godot} and len(set(numbers.values())) == len(numbers), "other numbers than Godot")
+            expect(len(names) == len(godot), f"{len(names)} names, not {len(godot)}")
+            for full, value in godot:
+                expect(any(value == own and (full == short or full.endswith(f"_{short}")) for short, own in names), f"{full} has no name")
+            expect((name in flags) == described[name].get("is_bitfield", False), "flags, or not, wrongly")
+        except Wrong as wrong:
+            problems.append(f"enum {name}: {wrong}")
+    return len(written), problems
+
+
 def functions(source: str):
     """Yields each generated function that calls Godot: its match, its lines, and its calls."""
     lines = source.split("\n")
@@ -476,8 +546,11 @@ def functions(source: str):
 
 def main() -> int:
     generated = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "pkg/gdblood/generated"
-    checker = Checker(json.loads(API.read_text(encoding="utf-8")))
-    problems, seen, sites = [], collections.Counter(), 0
+    api = json.loads(API.read_text(encoding="utf-8"))
+    checker = Checker(api)
+    seen, sites = collections.Counter(), 0
+    everything = "\n".join(path.read_text(encoding="utf-8") for path in sorted(generated.rglob("*.blood")))
+    enums, problems = check_enums(api, everything, len(sys.argv) == 1)
     overrides, override_sites = collections.Counter(), 0
     for path in sorted(generated.rglob("*.blood")):
         source = path.read_text(encoding="utf-8")
@@ -509,7 +582,7 @@ def main() -> int:
     if problems:
         print(f"{len(problems)} problems in {len(seen)} methods and {len(overrides)} overrides", file=sys.stderr)
         return 1
-    print(f"ok: {len(seen)} generated methods and {len(overrides)} overrides agree with Godot's description")
+    print(f"ok: {len(seen)} generated methods and {len(overrides)} overrides and {enums} enums agree with Godot's description")
     return 0
 
 

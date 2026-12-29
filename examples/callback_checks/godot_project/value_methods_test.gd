@@ -24,6 +24,7 @@ func _initialize() -> void:
 	var failures: Array[String] = []
 	var compared := 0
 	var constants: Array[String] = []
+	var godot_constants: Array[String] = []
 	# Godot reports a negative size, a normal of the wrong length and so on for many of these.
 	Engine.print_error_messages = false
 	for row in rows:
@@ -31,6 +32,7 @@ func _initialize() -> void:
 		var types := parts[2].split(" ", false)
 		if types.is_empty():
 			constants.append(parts[0])
+			godot_constants.append(parts[1])
 			continue
 		var names := PackedStringArray()
 		for i in types.size():
@@ -62,7 +64,7 @@ func _initialize() -> void:
 		compared += used
 	# `Expression` cannot read a constant, and a script can.
 	var script := GDScript.new()
-	script.source_code = "static func values() -> Array:\n\treturn [%s]\n" % ", ".join(constants)
+	script.source_code = "static func values() -> Array:\n\treturn [%s]\n" % ", ".join(godot_constants)
 	script.reload()
 	var values: Array = script.values()
 	for i in constants.size():

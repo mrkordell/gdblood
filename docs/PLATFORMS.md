@@ -1,6 +1,6 @@
 # Platforms
 
-What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.25`; Windows and macOS were last
+What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.26`; Windows and macOS were last
 tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
 or macOS.
 
@@ -16,35 +16,56 @@ loaded the library there.
 
 ## Debug and release builds
 
-`gdblood run` and `gdblood watch` make a debug build, which is also what the editor loads. In it every error names your
-line, and a debugger can stop at one. `gdblood build` makes that and the release build for exported games. The starter
-names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
+`gdblood build`, `run` and `watch` make a debug build, which is also what the editor loads. In it every error names your
+line, and a debugger can stop at one. An exported game gets a release build, which the [export](#exporting) makes. The
+starter names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
 
 A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
 fast the game is. After a change both take the same work to build.
 
-A release build knows the line only of a trap in your own code, such as a failed `assert`. Other errors name the class and
-method. Lines need Linux with glibc, and `addr2line` (binutils) or `llvm-symbolizer` on the machine where the game runs.
-The first error at each place starts that program, which stops the game for a moment.
+Lines need Linux with glibc. A debug build looks them up with `addr2line` (binutils) or `llvm-symbolizer`; the first error
+at each place starts that program, which stops the game for a moment.
+
+A release build names your lines too, on any player's machine: `gdblood build` puts a table of them into the library,
+for which it needs `objdump`, `addr2line` and `strip` (binutils). Without them it says so, and errors name only the class and
+method. The table is about 3 KB for a small game, and what comes with it makes the library 65 KB larger. It has the paths
+from your workspace's folder and the names of your functions, and nothing about your computer. So that every engine call keeps its
+own line, equal calls are not joined, which makes your code 1 to 4 % larger. If the compiler joins some all the same, the error
+names the class with "line unknown". The backtrace can leave out a function whose last step is the call that leads to the
+error: the compiler lets the called function take its place.
 
 A script can read all this from a [`Logger`](https://docs.godotengine.org/en/stable/classes/class_logger.html):
 `_log_error` gets the file and line, and among its `script_backtraces` one whose `get_language_name()` is `Blood`.
 
 ## Exporting
 
-Export from Godot's window or with `--export-release`, without building first: the plugin `gdblood` builds the library if
-its source, gdblood or Blood has changed, and Godot waits for that. If it cannot be built, the export fails, shows why,
-and leaves no program and no pack. `--export-pack` still ends with exit code 0 then, but there is no file.
+Run `gdblood build`, then export from Godot's window or with `--export-release`. The plugin `gdblood` builds the library of
+the exported game by itself, and Godot waits for that. If something is wrong, the export fails, shows why, and on the
+command line ends with exit code 1. Do not use what a failed export wrote: Godot leaves a program or a pack
+that looks finished.
 
+- **If the export got another library than the one built for it**, it fails too, and that library or the zip with it is
+  renamed to end in `.wrong`.
+- **If the source has changed since the build**, the export fails too, and so it does if Godot was open during the build
+  and still runs the older one: restart it then. Godot converts the scenes for an export with the classes of the editor's
+  library, and drops the value of a field that one does not have, without a word.
+- **Every build deletes a library for exports that its source has outrun**, so that no old one is shipped. The next export
+  makes a new one.
+- **If `.godot` is a link**, gdblood deletes nothing behind it. After a change to your code the export then asks you to
+  delete `.godot/exported` yourself.
+- **Two exports at once** need two target folders.
 - **A game from before this plugin** gets it from the next `gdblood build` once it has an `export_presets.cfg`. Turn it on
-  in Project Settings > Plugins; every build reminds you until you do.
-- **To export without Blood installed**, copy the library and the file beside it that ends in `.made-from`, for example
-  from a build server. If your source is the one it was made from, it is exported. Line endings count, so do not let git
-  change them.
-- **A library without that file** stops the export, because it may be old. Delete it to have it built.
-- **A library for players' machines**, built with `BLOOD_CC` as [below](#glibc), is exported as long as the source has not
-  changed. After that the export fails until you build it that way again, or start Godot with the same variables. To go
-  back to a plain one, delete it and build.
+  in Project Settings > Plugins; every build reminds you until you do, and makes the library for exports too.
+- **To export without Blood installed**, run `gdblood build --exports` where it is, for example on a build server. Copy
+  both libraries, the editor's and the release one, and the files beside them that end in `.made-from`. If your source is
+  the one they were made from, the game is exported. Line endings count, so do not let git change them. In a fresh clone
+  also run this in the Godot project, or Godot [crashes](RULES.md#when-godots-import-crashes) after the export:
+  `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
+- **A library without that file** stops the export, because it may be old. If it is a build of this game,
+  move it to another place and build again.
+- **A library for players' machines**, built with `--exports` and `BLOOD_CC` as [below](#glibc), is exported as long as
+  the source has not changed. After that the export fails until you build it that way again, or start Godot with the same
+  variables. To go back to a plain one, delete it and its `.made-from`.
 - **For another platform than this one**, the library has to be there with its `.made-from`, or the export fails.
 - **Godot started from a desktop icon** may not have Blood on its PATH. gdblood then takes the Blood it used last.
 - **If the program ends with signal 11** after the export failed over a missing library, that is Godot before 4.8. The
@@ -65,7 +86,7 @@ libc.so.6: version `GLIBC_ABI_DT_RELR' not found
 
 ```sh
 GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/gdblood/scripts/steam_linux_clang.sh" \
-  gdblood/gdblood build
+  gdblood/gdblood build --exports
 ```
 
 With a glibc 2.31 sysroot the library needs only glibc 2.17, and the exported example passes its
@@ -118,7 +139,7 @@ Set `reloadable = true` in the `.gdextension` file, and the Godot editor takes a
 window gets the focus back. Open scenes stay open, and their objects keep their state. This works on
 Linux only. `gdblood watch --build-only` makes the builds.
 
-`examples/live_reload` runs 100 reloads in one editor on Godot 4.7.2 and 4.8.0. Two builds with
+[`examples/live_reload`](https://github.com/mrkordell/gdblood/tree/main/examples/live_reload) runs 100 reloads in one editor on Godot 4.7.2 and 4.8.0. Two builds with
 different fields, methods, signals and classes take turns, each time while four threads are in a method of an
 open object, and a timer, a tween and drawing go on calling it.
 
@@ -128,26 +149,46 @@ What crosses to the new build, by field name:
   short arrays, structs and enums of those. Resources stay alive.
 - Exported fields, which Godot restores itself. One that nobody changed takes the new default.
 - A new field starts from its default. A field that was removed or renamed, or has another type now, is
-  dropped with a warning in the log. So is a value of a type that directly
-  contains itself, as in `children: Vec<Branch>` in a `Branch`.
+  dropped with a warning in the log.
+- A type may contain itself, as in `children: Vec<Branch>` in a `Branch`. Godot takes no value that is nested over
+  100 deep, which is 50 levels of such a tree, and 33 if the children are in a `Map` or an `Option<Vec<..>>`. An error names the
+  field that loses what is deeper. In a generic type, as in `inner: Vec<Nest<T>>` in a `Nest<T>`, such a field starts
+  from its default, with a warning. A type that contains itself cannot hold objects, and the build says so.
 
 Nothing is added to scene files.
 
 What to know before turning it on:
 
-- **After you remove or rename a class, or make it extend another one, the editor has to start again.** Without the
-  class, its objects would turn into plain engine objects, and saving would lose their exported values. The old build
-  keeps running, and an error names the class. Save your scenes, then choose Project > Reload Current Project. This is
-  so for every class without `/// @tool`: Godot does not tell `gdblood` whether Undo or the clipboard still holds an
-  object of it. A `@tool` class that no object is left of can go in a live reload.
-- **Rename a class in your scene files too, before you open them.** `gdblood build` names each `.tscn` and `.tres` that
-  still has the old name. Godot keeps an object whose class it does not know, and a field that holds one, but it drops
-  a list or dictionary of them as it opens the scene. That is so for the classes of every extension. A GDScript class
-  has no such trouble, because a scene names its file.
+- **A class that you removed or renamed leaves a stand-in in the editor.** Its objects, also those that Undo or the
+  clipboard holds, keep their type, their exported values and their connections, so saving a scene loses nothing. The
+  log names the class. When a later build has the class again, the objects are whole again.
+- **The editor has to start again after a class extends another engine class.** Godot does not let an object change that.
+  The old build goes on, and an error names the class. The same goes for a `@tool` class that is gone and had a
+  `_get_property_list`: only its code knew those values. And the same for a `@tool` class with a field that held such an
+  object, as `Vec<Thing>` did before you renamed `Thing`: the error names each field that would lose it.
+- **A field that is gone from a class without `@tool`** keeps its values in the open objects until the editor closes, hidden
+  from the inspector, and scenes still save them. A warning names the class and the field, so that you can rename instead.
+- A class with exported fields that gets `@tool` while the editor runs needs Project > Reload Current Project. Until then the
+  old build goes on, because Godot would not give the open objects their values back.
+- **Rename a class with `gdblood rename Old New`**, which changes your scenes too. Godot keeps an object whose class it does
+  not know, and a field that holds one, but it drops a list or dictionary of them as it opens the scene. That is so for the
+  classes of every extension. An exported field has the same trouble: `gdblood rename Hero.health Hero.life`. If you
+  renamed either by hand, each build names the scenes that still have the old name, and the same command changes the rest.
+  For a class, do not count on that warning: gdblood only knows its old name from earlier builds in the same folder, so a
+  fresh clone does not warn. `gdblood rename` is the way to rename.
+- **Values without a field.** Each build looks through the text scenes and resources for values that your class has no
+  field for, or a field of another type, such as `hp = 8` where `hp` is a `str` now. Godot drops them without a word,
+  so the build warns with the file and the line. Where something else may take the value, it prints a note that says
+  what: a script on the node (if some script of the game declares that variable, it says nothing), a `_set` or
+  `_get_property_list` of yours, or an engine class that makes up properties while it runs, such as `TileMap` or
+  `SoftBody3D`. A field that gdblood remembers from an earlier build is a warning there too. Binary files are only
+  searched for names that it remembers.
+- **If `rename` is interrupted,** builds stop until the same command has finished it. It keeps what you have changed since,
+  and follows the Godot project if you have moved it inside the workspace.
 - A field with `node: "Panel/Bar"` keeps its node, and a new one is filled right after the reload. If you change the path
   of a field, its old node stays until the scene is opened again.
 - `_ready` does not run again. A class that has to set something up again can do so in its `_notification`,
-  on `OBJECT_NOTIFICATION_EXTENSION_RELOADED`.
+  on `Object.NOTIFICATION_EXTENSION_RELOADED`.
 - **A tool script that calls scene objects from a thread of its own can crash the editor during a reload.**
   Godot 4.7 and 4.8 look the method up while the class is being replaced. Under constant calls from four
   threads the editor crashed there 3 times in about 800 reloads. Code that is already running in a method is safe: it finishes in the
@@ -164,11 +205,26 @@ What to know before turning it on:
 
 On Windows and macOS `gdblood` leaves this off, because nobody has tried it there.
 
+## Playing without a screen
+
+Linux only: `gdblood play` starts Xvfb and a process of its own, and talks over a Unix socket. The first two are in
+`godot_tools/play_session_linux.sh`. `gdblood docs` needs nothing of the kind.
+
+`gdblood check` uses two things of Linux: `setpriv` (`tied_to_us` in `check_command.blood`) ends Godot when `check` is
+killed, and `godot_tools/hang_watch.gd` reads `/proc` to see that a game hangs, then ends it with a signal, so that
+Godot says where it was.
+
 ## A running game
 
-Godot never reloads an extension in a running game, so `gdblood watch` starts the game again after each build. On Linux
-the game takes changed `.tres` files while it runs, if `gdblood watch` started it. Other games, such as the ones you
-ship, contain the code for it but never use it.
+Godot never reloads an extension in a running game, so `gdblood watch` starts the game again whenever the library has
+changed. On Linux the game takes changed `.tres` files while it runs, if `gdblood watch` started it. Other games, such as
+the ones you ship, contain the code for it but never use it.
+
+A changed comment starts nothing if the code after it stays on its lines. Otherwise the game does start again, because
+errors name the lines. With `--release` every change of the source starts it again, even one of a comment, because a release
+library names the source it was built from.
+
+**To tune numbers while the game runs, [put them in a resource](GETTING_STARTED.md#tuning-numbers-while-the-game-runs).**
 
 When a `.tres` file changes, a resource that the game has loaded from it gets the values that differ from what the file
 said when it was loaded, in place, and sends `changed`. So do the resources written inside the file. Whatever holds them

@@ -14,9 +14,9 @@ is the struct with all fields. `me.read() { s => .. }` only looks at them. For o
   button.set_text("$clicks")
   ```
   Godot may call your object back during an engine call, while the `edit` is not finished. Blood's compiler
-  cannot see this, so gdblood logs an error each time. It names the class and method, but not the line. The engine
-  call still runs, but a call back into the object fails. Engine calls inside `read` are fine: it keeps the
-  values it began with.
+  cannot see this. So Godot's log gets an error each time, which names the class, method and line.
+  Every `gdblood` command also warns of the plainest cases before the game runs. The engine call still runs, but a call
+  back into the object fails. Engine calls inside `read` are fine: it keeps the values it began with.
 - **At most 256 calls of `edit` and `edit_in_place` in one function.** With more, Blood says that `edit` "takes a block and
   reaches itself". Change several fields in one `edit`, or use a loop.
 - **Every field needs a default value**, because Godot creates objects without arguments. Only a field with
@@ -41,8 +41,9 @@ It does not see everything. This is up to you:
 
 - **Ask `Progress` now and then** in a long job. One that never asks cannot be stopped. When the game quits, it is left
   behind with a warning after five seconds, and what it was writing to a file may be cut off.
-- **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. After an error inside its `read`,
-  or in a job that shares it, its memory is only given back when the game quits.
+- **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
+  a job that shares it, costs its memory until the game quits. That happens once for each value, however many errors
+  follow.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and
@@ -50,13 +51,18 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 
 ## Names
 
-- **A class needs a name that is free in Godot.** One named like an engine class, or like a class of another
-  extension, is refused when the game starts, with an error.
+- **A class needs a name that is free in Godot,** which knows no namespaces. The build refuses a second `Box` in one game,
+  and a class named like one of Godot 4.7's. A newer Godot, its editor and other extensions can have more
+  names. If one is taken, an error at the start of the game says by whom, and your class is missing. A script
+  whose `class_name` repeats yours is what Godot refuses: `hides a native class`. Of a C# class with
+  `[GlobalClass]` it says nothing, and GDScript then gets yours, so gdblood warns when the game starts. It knows the scripts
+  of the last import.
 - **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
   `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
-  `hide` on a `Button` then answers some callers, and the engine's own answers others. An exported `name`
-  hides `Node.name`, and an exported `path` is refused, because `Node` has a `get_path`. Only names you give
-  to Godot matter: a function without a marker, such as `Roster.hide`, is free.
+  `hide` on a `Button` then answers some callers, and the engine's own answers others. `gdblood` refuses a property
+  such as `name` on a `Node`, as GDScript does. An exported `index` or `path` is fine, and `get_index` stays the
+  engine's: scripts read and set `counter.index`, and no `set_index` is added. Only names you give to Godot
+  matter: a function without a marker, such as `Roster.hide`, is free.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 
@@ -69,7 +75,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
   without a word. In that function itself the call would never end. gdblood refuses such a pair.
 - **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
-  my_game.Barrel.State`. Otherwise Blood 0.0.25 says that the second `impl` is a duplicate definition.
+  my_game.Barrel.State`. Otherwise Blood 0.0.26 says that the second `impl` is a duplicate definition.
 - **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
 
 ## Exported fields
@@ -142,19 +148,23 @@ type. It calls this a trap.
   file again.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
-- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.25 has fibers, but in a built library
+- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.26 has fibers, but in a built library
   one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
 
 ## When Godot's import crashes
 
-`godot --headless --import` can crash as it exits, on Godot 4.7 and 4.8. The cause is one of two bugs in Godot.
-Playing the game is not affected.
+`godot --headless --import` can crash as it exits, on Godot 4.7 and 4.8. The cause is one of two bugs in Godot, both
+[fixed for 4.9](https://github.com/godotengine/godot/pull/126531). The import itself is complete by then, and playing the
+game is not affected.
 
 - **The first import of a project with a new extension**
-  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)). `gdblood build` avoids it: it adds the
-  extension to `.godot/extension_list.cfg`. So build before you import, also in a fresh clone and after you delete
-  `.godot`. If it has crashed already, import again.
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)), whoever made the extension.
+  `gdblood build` avoids it: it adds every extension in the project to `.godot/extension_list.cfg`. So build before you
+  import, also in a fresh clone, after you delete `.godot`, and after you add someone else's extension. If it has crashed
+  already, import again.
+- **On 4.7, every import of a project with an extension that cannot load here**, such as one for Windows only or one whose
+  library is missing. Nothing in `gdblood` prevents that, but `gdblood build` names the extension. It is the same bug.
 - **The first import after another Godot build with the same minor version**, such as 4.7.0 and then 4.7.2. It
-  happens without any extension too
-  ([godotengine/godot#126531](https://github.com/godotengine/godot/pull/126531), fixed for 4.9). Run the import again, or
-  give each Godot build its own `XDG_CACHE_HOME`.
+  happens without any extension too. The commands of `gdblood` avoid it: they give each Godot build a cache folder of its
+  own. If you start Godot yourself, run the import again, or set `XDG_CACHE_HOME` for that one command. Never set it for
+  the whole shell: Blood keeps its packages there too, and a build would stop with `is not cached`.

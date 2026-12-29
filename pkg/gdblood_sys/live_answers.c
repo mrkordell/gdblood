@@ -22,6 +22,20 @@ void gdblood_answers_begin(void) {}
 
 static char g_answer_path[4096];
 
+// `watch` compares this with the library that is there now, whoever made that.
+static void gdblood_say_what_runs(void) {
+    char path[4200];
+    char next[4200];
+    snprintf(path, sizeof(path), "%s-running", g_answer_path);
+    snprintf(next, sizeof(next), "%s-running.next", g_answer_path);
+    FILE *out = fopen(next, "w");
+    if (out) {
+        fprintf(out, "%llu\n", (unsigned long long)gdblood_running_file());
+        fclose(out);
+        rename(next, path);
+    }
+}
+
 void gdblood_answers_begin(void) {
     const char *path = getenv("GDBLOOD_LIVE");
     const char *wanted = getenv("GDBLOOD_LIVE_LIBRARY");
@@ -37,6 +51,7 @@ void gdblood_answers_begin(void) {
     unsetenv("GDBLOOD_LIVE");
     unsetenv("GDBLOOD_LIVE_LIBRARY");
     gdblood_resources_begin();
+    gdblood_say_what_runs();
 }
 
 uint8_t gdblood_live_file(const char *suffix, char *path, size_t capacity, struct stat *out) {

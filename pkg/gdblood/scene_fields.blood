@@ -11,6 +11,7 @@ pub struct SceneField {
 }
 
 /// A node that was looked for, before the state is opened to keep it.
+@derive(Copy)
 priv struct FoundNode {
     /// Place in the class's list of scene fields.
     index: u64
@@ -82,6 +83,18 @@ priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable
     }
 }
 
+/// The node at `path`, or a trap that says what is there instead.
+priv fn find_node_as<T: GodotType>(owner: Node, path: str) -> T needs { Godot } {
+    let object = if owner.get_node_or_null(path) is .Some(node) { node.as_object() } else { Object.none() }
+    if !object.is_null() {
+        let node: Option<T> = GodotType.from_godot<T>(.Object(object)) { found, class_name, kind => find_object(found, class_name, kind) }
+        if node is .Some(found) { return found }
+    }
+    let wanted = GodotType.object_class<T>()
+    trap_with("`get_node_as` needs a $wanted at `$path` of ${owner.get_path()}, but ${describe_found(owner, path, wanted, object)}")
+    no_node<T>()
+}
+
 /// Names the line of the field, as the place Godot's log gives for the error.
 priv fn report_scene_field(owner: Node, class_name: str, field: SceneField, found: Object) needs { Godot } {
     let box = gdblood_sys.GdExtensionDispatch.scene_places_box()
@@ -97,11 +110,17 @@ priv fn report_scene_field(owner: Node, class_name: str, field: SceneField, foun
         line = (std.num.parse_i64(parts[1]) catch { std.Malformed => 0, std.Overflow => 0 }).to_i32()
     }
     let wanted = field.shape.object_class.clone()
-    let there = if found.is_null() { describe_gap(owner, field.path) } else { "there is a ${found.get_class()}" }
+    let there = describe_found(owner, field.path, wanted, found)
+    print_error("`${field.name}` needs a $wanted at `${field.path}` of ${owner.get_path()}, but $there", class_name, file, line)
+}
+
+/// Says what is at a path instead of a `wanted`.
+priv fn describe_found(owner: Node, path: str, wanted: str, found: Object) -> str needs { Godot } {
+    let there = if found.is_null() { describe_gap(owner, path) } else { "there is a ${found.get_class()}" }
     if gdblood_sys.GdExtensionDispatch.class_is_dormant(wanted) != 0 {
         there.push(". `$wanted` does not run in the editor; mark it `/// @tool` to use it there")
     }
-    print_error("`${field.name}` needs a $wanted at `${field.path}` of ${owner.get_path()}, but $there", class_name, file, line)
+    there
 }
 
 /// Says how far a path leads, and what is there instead.

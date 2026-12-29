@@ -1,0 +1,136 @@
+namespace gdblood_cli
+
+// `gdblood docs` about the classes of the game. It reads the code and not the XML that a build leaves for the editor:
+// that has only what the editor shows, and only as of the last build.
+
+/// Reads the packages of every game in the workspace.
+pub fn AuthorSource.read_all(workspace: GameWorkspace) -> AuthorSource needs { std.sys.Fs } fails { Stopped } {
+    let packages: Set<str> = Set.new()
+    for game in workspace.games { for package in workspace.packages_of(game) { packages.insert(package.clone()) } }
+    let files: Vec<SourceFile> = []
+    for entry in workspace.source_paths()? {
+        if packages.contains(entry.1) { files.push(SourceFile.read(entry.0, entry.1, read_file(std.path.join(workspace.root, entry.0))?)) }
+    }
+    AuthorSource.from_files(move files)
+}
+
+/// What gdblood writes for the classes of every game: `Player.edit`, `Player.set_health`. Empty while the code has an
+/// error that hides its classes.
+pub fn read_generated(workspace: GameWorkspace, gdblood: str) -> AuthorSource needs { std.sys.Fs } fails { Stopped } {
+    let unread = ""
+    let files: Vec<SourceFile> = []
+    for file in plan_workspace(workspace, gdblood, mut unread)?.files { files.push(SourceFile.read(file.file_name, file.package, file.text)) }
+    AuthorSource.from_files(move files)
+}
+
+/// The function that gdblood writes for a class: `Player.edit`, or `edit` alone, which is the same for all.
+priv fn AuthorSource.find_generated(generated: AuthorSource, name: str) -> Option<FunctionDeclaration> {
+    let (owner, member) = split_owner(name)
+    for function in generated.declared.functions {
+        if function.name == member && function.owner != "" && (owner == "" || owner == function.owner) { return .Some(function.clone()) }
+    }
+    .None
+}
+
+/// What the author wrote about `Player`, `Player.take_hit`, `Player.health` or a function without an owner, and what
+/// gdblood adds to it.
+pub fn AuthorSource.describe(source: AuthorSource, asked: str, generated: AuthorSource) -> Option<DocsAnswer> {
+    let name = asked.replace("()", "")
+    if source.find_type(name) is .Some(declared) { return .Some(source.describe_own_type(declared, generated)) }
+    if source.find_function(name) is .Some(function) {
+        return .Some(DocsAnswer {
+            name: asked.clone(), signature: "${function_name(function)}${signature_of(function, 0)}", about: function.doc.clone()
+            file: source.files[function.file].path.clone(), line: .Some(function.line)
+        })
+    }
+    if generated.find_generated(name) is .Some(function) {
+        return .Some(DocsAnswer { name: asked.clone(), signature: "${function_name(function)}${signature_of(function, 0)}", about: function.doc.clone() })
+    }
+    if source.describe_constant(asked, name) is .Some(answer) { return .Some(answer) }
+    if generated.describe_constant(asked, name) is .Some(answer) { return .Some(answer) }
+    let (owner, member) = split_owner(name)
+    if owner == "" { return .None }
+    let declared = source.find_type(owner) ?? return .None
+    // Whoever writes `me.edit() { mut s => s.sail(step) }` thinks of it as the class's.
+    if !owner.ends_with(".State") && source.find_function("$owner.State.$member") is .Some(_) { return source.describe("$owner.State.$member", generated) }
+    for field in declared.fields {
+        if field.name != member { continue }
+        return .Some(DocsAnswer {
+            name: asked.clone(), signature: "${declared.name}.$member: ${field.type_text}${exported_note(field)}", about: field.doc.clone()
+            file: source.files[declared.file].path.clone(), line: .Some(field.line)
+        })
+    }
+    .None
+}
+
+/// A constant of the author's, or one that gdblood writes for a handler, a job or steps: `Main.CLICKED`.
+priv fn AuthorSource.describe_constant(source: AuthorSource, asked: str, name: str) -> Option<DocsAnswer> {
+    for constant in source.declared.constants {
+        if constant.name != name && "${constant.namespace_name}.${constant.name}" != name { continue }
+        let file = source.files[constant.file]
+        let answer = DocsAnswer { name: asked.clone(), signature: "${constant.name}: ${constant.type_text}" }
+        if file.text.starts_with(GENERATED_BANNER) {
+            answer.about = "gdblood writes it for the function `${function_of_constant(constant.name)}`."
+            return .Some(answer)
+        }
+        if constant.value != "" { answer.signature.push(" = ${constant.value}") }
+        answer.file = file.path.clone()
+        answer.line = .Some(constant.line)
+        return .Some(answer)
+    }
+    .None
+}
+
+/// `Main.clicked` for `Main.CLICKED`.
+priv fn function_of_constant(name: str) -> str {
+    let (owner, member) = split_owner(name)
+    if owner == "" { member.lower() } else { "$owner.${member.lower()}" }
+}
+
+priv fn function_name(function: FunctionDeclaration) -> str { if function.owner == "" { function.name.clone() } else { "${function.owner}.${function.name}" } }
+
+priv fn exported_note(field: FieldDeclaration) -> str { if field.is_exported { ", in the inspector" } else { "" } }
+
+priv fn AuthorSource.describe_own_type(source: AuthorSource, declared: TypeDeclaration, generated: AuthorSource) -> DocsAnswer {
+    let base = source.base_of(declared.name)
+    let lines: Vec<str> = [if base == "" { declared.name.clone() } else { "${declared.name} extends $base" }]
+    if !declared.variants.is_empty() { lines.push("  one of: ${std.text.join(declared.variants, ", ")}") }
+    for field in declared.fields { lines.push("  ${field.name}: ${field.type_text}${exported_note(field)}") }
+    for function in source.declared.functions {
+        if function.namespace_name != declared.namespace_name { continue }
+        if function.owner == declared.name { lines.push("  ${function.name}${signature_of(function, 0)}") }
+        if function.owner == state_type(declared.name) { lines.push("  State.${function.name}${signature_of(function, 0)}") }
+    }
+    for other in source.declared.types {
+        // `Moth.Left` belongs to `Moth`.
+        if other.name.starts_with("${declared.name}.") {
+            let fields: Vec<str> = []
+            for field in other.fields { fields.push("${field.name}: ${field.type_text}") }
+            lines.push("  ${if has_derive(other, "Signal") { "signal " } else { "" }}${other.name}${if fields.is_empty() { "" } else { " { ${std.text.join(fields, ", ")} }" }}")
+        }
+    }
+    let added: Vec<str> = []
+    if has_derive(declared, "Class") {
+        for function in generated.declared.functions { if function.owner == declared.name && !added.contains(function.name) { added.push(function.name.clone()) } }
+    }
+    if !added.is_empty() { lines.push("  from gdblood: ${std.text.join(added, ", ")}") }
+    DocsAnswer {
+        name: declared.name.clone(), signature: std.text.join(lines, "\n"), about: declared.doc.clone()
+        file: source.files[declared.file].path.clone(), line: .Some(declared.line)
+    }
+}
+
+/// Names of the game that look like the one asked for.
+pub fn AuthorSource.guesses(source: AuthorSource, asked: str, generated: AuthorSource) -> Vec<str> {
+    let (owner, member) = split_owner(asked)
+    let names: Vec<str> = []
+    if owner != "" && source.find_type(owner) is .Some(declared) {
+        for field in declared.fields { names.push(field.name.clone()) }
+        for function in source.declared.functions { if function.owner == declared.name { names.push(function.name.clone()) } }
+        for function in generated.declared.functions { if function.owner == declared.name { names.push(function.name.clone()) } }
+        return closest_names(member, names, 3, 1.1).map { found => "$owner.$found" }
+    }
+    for declared in source.declared.types { names.push(declared.name.clone()) }
+    for function in source.declared.functions { if function.owner == "" { names.push(function.name.clone()) } }
+    closest_names(asked, names, 3, 1.1)
+}

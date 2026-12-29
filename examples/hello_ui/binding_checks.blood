@@ -59,7 +59,7 @@ pub fn BindingChecks.math(
     math_on_floats(function, args)
 }
 
-priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy + std.Storable>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
     let .Some(x) = args[0].to<T>() else { return .Nil }
     gdblood.GodotType.to_variant(match function {
         "floor" => gdblood.floor(x)
@@ -71,7 +71,7 @@ priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy>(
     })
 }
 
-priv fn math_on_numbers<T: gdblood.Number + gdblood.GodotType + std.Copy>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+priv fn math_on_numbers<T: gdblood.Number + gdblood.GodotType + std.Copy + std.Storable>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
     let .Some(a) = args[0].to<T>() else { return .Nil }
     let .Some(b) = args[1].to<T>() else { return .Nil }
     let c = if args.len() > 2 { args[2].to<T>() ?? b } else { b }
@@ -83,7 +83,7 @@ priv fn math_on_numbers<T: gdblood.Number + gdblood.GodotType + std.Copy>(functi
     })
 }
 
-priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy>(args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy + std.Storable>(args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
     let .Some(from) = args[0].to<T>() else { return .Nil }
     let .Some(to) = args[1].to<T>() else { return .Nil }
     gdblood.GodotType.to_variant(gdblood.lerp(from, to, float_at(args, 2)))
@@ -290,7 +290,7 @@ priv fn check_held_objects() -> str needs { gdblood.Godot } {
 /// Packed arrays, typed arrays, static methods and vararg calls.
 priv fn check_arrays_and_calls() -> str needs { gdblood.Godot } {
     let pixels: Vec<u8> = [255, 0, 0, 255, 0, 128, 0, 255]
-    let .Some(image) = gdblood.Image.create_from_data(2, 1, false, gdblood.IMAGE_FORMAT_RGBA8, pixels) else {
+    let .Some(image) = gdblood.Image.create_from_data(2, 1, false, .RGBA8, pixels) else {
         return "no image from valid pixels"
     }
     defer image.release()
@@ -344,16 +344,16 @@ priv fn check_utility_functions() -> str needs { gdblood.Godot } {
     for i in 0..20 { numbers.push(.Int(i.to_i64())) }
     if gdblood.str(numbers) != "012345678910111213141516171819" { return "str gave ${gdblood.str(numbers)}" }
     gdblood.print_verbose([.String("printed by "), .StringName("Blood")])
-    if gdblood.error_string(gdblood.GODOT_ERR_FILE_NOT_FOUND) != "File not found" { return "error_string is wrong" }
+    if gdblood.error_string(.ERR_FILE_NOT_FOUND) != "File not found" { return "error_string is wrong" }
     let parsed = gdblood.str_to_var("{\"a\": [1, 2]}")
     let text = gdblood.var_to_str(parsed.value)
     parsed.release()
     if !text.contains("[1, 2]") { return "str_to_var and var_to_str gave ${text}" }
 
-    let converted = gdblood.type_convert(.String("12"), gdblood.TYPE_INT)
+    let converted = gdblood.type_convert(.String("12"), .INT)
     let whole = converted.value.to<i64>() ?? 0
     converted.release()
-    if whole != 12 || gdblood.typeof(.Float(1.0)) != gdblood.TYPE_FLOAT || gdblood.type_string(gdblood.TYPE_RID) != "RID" {
+    if whole != 12 || gdblood.typeof(.Float(1.0)) != .FLOAT || gdblood.type_string(.RID) != "RID" {
         return "type_convert gave ${whole}"
     }
     let bytes = gdblood.var_to_bytes(.String("a"))

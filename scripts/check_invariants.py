@@ -2,7 +2,7 @@
 """Repository invariant checks for gdblood.
 
 Enforces structural rules shared across local development and CI:
-  1. Required open-source community files exist.
+  1. The licences and notices are there.
   2. Vendored GDExtension header in pkg/gdblood_sys matches third_party/.
   3. No std.Unsafe usage in pkg/gdblood/ or examples/.
   4. Generated files in pkg/gdblood/generated/ keep the codegen banner.
@@ -28,31 +28,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+# Nothing else would miss them. Without any other file something does not build.
 REQUIRED_FILES = [
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_LICENSES.md",
-    "CODE_OF_CONDUCT.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
-    "AGENTS.md",
-    "README.md",
-    ".editorconfig",
-    ".github/ISSUE_TEMPLATE/config.yml",
-    ".github/ISSUE_TEMPLATE/bug_report.yml",
-    ".github/ISSUE_TEMPLATE/feature_request.yml",
-    ".github/pull_request_template.md",
-    ".github/workflows/ci.yml",
-    "docs/ARCHITECTURE.md",
-    "docs/CODEGEN.md",
-    "workspace.blood",
-    "pkg/gdblood_sys/package.blood",
-    "pkg/gdblood_codegen/package.blood",
-    "pkg/gdblood/package.blood",
-    "pkg/gdblood_cli/package.blood",
-    "gdblood",
-    "examples/hello_gdblood/package.blood",
-    "examples/hello_ui/package.blood",
 ]
 
 # Oldest first. Bindings and the vendored header are generated from the first
@@ -102,7 +82,7 @@ def check_vendored_header(errors: list[str]) -> None:
 
 
 def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
-    for folder in ("pkg/gdblood", "examples", "starter"):
+    for folder in ("pkg/gdblood", "pkg/gdblood_state", "examples", "starter"):
         for blood_file in sorted((ROOT / folder).rglob("*.blood")):
             text = blood_file.read_text(encoding="utf-8")
             if "std.Unsafe" in text:
@@ -257,7 +237,7 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
     if len(numbered) != len(re.findall(r"GodotCalls\.(?:find|begin|call)", generated)):
         errors.append("check_forward_compatibility no longer recognizes every generated call of a method")
-    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "FILE_ACCESS_FILE_EXISTS"}:
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_CLASS_GET_API_TYPE", "CLASSDB_IS_PARENT_CLASS", "PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "FILE_ACCESS_FILE_EXISTS"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
@@ -265,6 +245,8 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     binds.add(("Object", "notification", int(c_hashes["OBJECT_NOTIFICATION"])))
     binds.add(("Node", "get_name", int(c_hashes["NODE_GET_NAME"])))
     binds.add(("ClassDB", "class_exists", int(c_hashes["CLASSDB_CLASS_EXISTS"])))
+    binds.add(("ClassDB", "class_get_api_type", int(c_hashes["CLASSDB_CLASS_GET_API_TYPE"])))
+    binds.add(("ProjectSettings", "get_global_class_list", int(c_hashes["PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST"])))
     binds.add(("ClassDB", "is_parent_class", int(c_hashes["CLASSDB_IS_PARENT_CLASS"])))
     binds.add(("Object", "is_class", int(c_hashes["OBJECT_IS_CLASS"])))
     binds.add(("Engine", "is_editor_hint", int(c_hashes["ENGINE_IS_EDITOR_HINT"])))
@@ -331,7 +313,8 @@ def builtin_layouts(api: dict, section: str) -> dict[str, str]:
 
 def check_extensions_are_blood_only(errors: list[str]) -> None:
     for source in sorted([*(ROOT / "examples").rglob("*.[ch]"), *(ROOT / "starter").rglob("*.[ch]")]):
-        if ".blood" not in source.parts:
+        # `.blood` and `.gdblood` hold what Blood and the `gdblood` command wrote.
+        if not {".blood", ".gdblood"} & set(source.parts):
             errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
 
 

@@ -33,7 +33,7 @@ pub fn OS.as_object(obj: OS) -> Object { Object { id: obj.id } }
 
 impl IsObject for OS { fn to_object(x: OS) -> Object { OS.as_object(x) } }
 impl GodotType for OS {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "OS" }
     fn to_variant(move x: OS) -> Variant { .Object(OS.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<OS> {
@@ -45,23 +45,6 @@ impl GodotType for OS {
     }
 }
 
-pub const OS_RENDERING_DRIVER_VULKAN: i64 = 0
-pub const OS_RENDERING_DRIVER_OPENGL3: i64 = 1
-pub const OS_RENDERING_DRIVER_D3D12: i64 = 2
-pub const OS_RENDERING_DRIVER_METAL: i64 = 3
-pub const OS_SYSTEM_DIR_DESKTOP: i64 = 0
-pub const OS_SYSTEM_DIR_DCIM: i64 = 1
-pub const OS_SYSTEM_DIR_DOCUMENTS: i64 = 2
-pub const OS_SYSTEM_DIR_DOWNLOADS: i64 = 3
-pub const OS_SYSTEM_DIR_MOVIES: i64 = 4
-pub const OS_SYSTEM_DIR_MUSIC: i64 = 5
-pub const OS_SYSTEM_DIR_PICTURES: i64 = 6
-pub const OS_SYSTEM_DIR_RINGTONES: i64 = 7
-pub const OS_STD_HANDLE_INVALID: i64 = 0
-pub const OS_STD_HANDLE_CONSOLE: i64 = 1
-pub const OS_STD_HANDLE_FILE: i64 = 2
-pub const OS_STD_HANDLE_PIPE: i64 = 3
-pub const OS_STD_HANDLE_UNKNOWN: i64 = 4
 pub fn OS.get_entropy(obj: OS, size: i64) -> Vec<u8> needs { Godot } {
     GodotCalls.begin(8476, "OS.get_entropy", 47165747, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size)
@@ -174,14 +157,14 @@ pub fn OS.read_buffer_from_stdin(obj: OS, buffer_size: i64 = 1024) -> Vec<u8> ne
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_stdin_type(obj: OS) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(8497, "OS.get_stdin_type", 1704816237, obj.id)
+pub fn OS.get_stdin_type(obj: OS) -> OS.StdHandleType needs { Godot } {
+    OS.StdHandleType.from_i64(GodotCalls.call0_i64(8497, "OS.get_stdin_type", 1704816237, obj.id))
 }
-pub fn OS.get_stdout_type(obj: OS) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(8498, "OS.get_stdout_type", 1704816237, obj.id)
+pub fn OS.get_stdout_type(obj: OS) -> OS.StdHandleType needs { Godot } {
+    OS.StdHandleType.from_i64(GodotCalls.call0_i64(8498, "OS.get_stdout_type", 1704816237, obj.id))
 }
-pub fn OS.get_stderr_type(obj: OS) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(8499, "OS.get_stderr_type", 1704816237, obj.id)
+pub fn OS.get_stderr_type(obj: OS) -> OS.StdHandleType needs { Godot } {
+    OS.StdHandleType.from_i64(GodotCalls.call0_i64(8499, "OS.get_stderr_type", 1704816237, obj.id))
 }
 pub fn OS.execute(obj: OS, path: str, arguments: Vec<str>, output: Vec<Variant> = [], read_stderr: bool = false, open_console: bool = false) -> i64 needs { Godot } {
     GodotCalls.begin(8500, "OS.execute", 1488299882, obj.id)
@@ -217,26 +200,26 @@ pub fn OS.create_instance(obj: OS, arguments: Vec<str>) -> i64 needs { Godot } {
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn OS.open_with_program(obj: OS, program_path: str, paths: Vec<str>) -> i64 needs { Godot } {
+pub fn OS.open_with_program(obj: OS, program_path: str, paths: Vec<str>) -> Error needs { Godot } {
     GodotCalls.begin(8504, "OS.open_with_program", 2848259907, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(program_path)
     push_value_packed_string_array(paths)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn OS.kill(obj: OS, pid: i64) -> i64 needs { Godot } {
-    GodotCalls.call4_i64(8505, "OS.kill", 844576869, obj.id, 1, cell_i64(pid), 0, 0, 0)
+pub fn OS.kill(obj: OS, pid: i64) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call4_i64(8505, "OS.kill", 844576869, obj.id, 1, cell_i64(pid), 0, 0, 0))
 }
-pub fn OS.shell_open(obj: OS, uri: str) -> i64 needs { Godot } {
+pub fn OS.shell_open(obj: OS, uri: str) -> Error needs { Godot } {
     GodotCalls.begin(8506, "OS.shell_open", 166001499, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(uri)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn OS.shell_show_in_file_manager(obj: OS, file_or_dir_path: str, open_folder: bool = true) -> i64 needs { Godot } {
+pub fn OS.shell_show_in_file_manager(obj: OS, file_or_dir_path: str, open_folder: bool = true) -> Error needs { Godot } {
     GodotCalls.begin(8507, "OS.shell_show_in_file_manager", 3565188097, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file_or_dir_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if open_folder { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn OS.is_process_running(obj: OS, pid: i64) -> bool needs { Godot } {
     GodotCalls.call4_i64(8508, "OS.is_process_running", 1116898809, obj.id, 1, cell_i64(pid), 0, 0, 0) != 0
@@ -368,19 +351,19 @@ pub fn OS.get_memory_info(obj: OS) -> Held<Vec<DictionaryEntry>> needs { Godot }
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn OS.move_to_trash(obj: OS, path: str) -> i64 needs { Godot } {
+pub fn OS.move_to_trash(obj: OS, path: str) -> Error needs { Godot } {
     GodotCalls.begin(8536, "OS.move_to_trash", 2113323047, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn OS.get_user_data_dir(obj: OS) -> str needs { Godot } {
     GodotCalls.begin(8537, "OS.get_user_data_dir", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_system_dir(obj: OS, dir: i64, shared_storage: bool = true) -> str needs { Godot } {
+pub fn OS.get_system_dir(obj: OS, dir: OS.SystemDir, shared_storage: bool = true) -> str needs { Godot } {
     GodotCalls.begin(8538, "OS.get_system_dir", 3073895123, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(dir)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(dir.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if shared_storage { 1 } else { 0 })
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
@@ -410,27 +393,27 @@ pub fn OS.get_unique_id(obj: OS) -> str needs { Godot } {
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_keycode_string(obj: OS, code: i64) -> str needs { Godot } {
+pub fn OS.get_keycode_string(obj: OS, code: Key) -> str needs { Godot } {
     GodotCalls.begin(8544, "OS.get_keycode_string", 2261993717, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(code)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(code.to_i64())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
 pub fn OS.is_keycode_unicode(obj: OS, code: i64) -> bool needs { Godot } {
     GodotCalls.call4_i64(8545, "OS.is_keycode_unicode", 1116898809, obj.id, 1, cell_i64(code), 0, 0, 0) != 0
 }
-pub fn OS.find_keycode_from_string(obj: OS, string: str) -> i64 needs { Godot } {
+pub fn OS.find_keycode_from_string(obj: OS, string: str) -> Key needs { Godot } {
     GodotCalls.begin(8546, "OS.find_keycode_from_string", 1084858572, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(string)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Key.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn OS.set_use_file_access_save_and_swap(obj: OS, enabled: bool) needs { Godot } {
     GodotCalls.call4_void(8547, "OS.set_use_file_access_save_and_swap", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn OS.set_thread_name(obj: OS, name: str) -> i64 needs { Godot } {
+pub fn OS.set_thread_name(obj: OS, name: str) -> Error needs { Godot } {
     GodotCalls.begin(8548, "OS.set_thread_name", 166001499, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn OS.get_thread_caller_id(obj: OS) -> i64 needs { Godot } {
     GodotCalls.call0_i64(8549, "OS.get_thread_caller_id", 3905245786, obj.id)

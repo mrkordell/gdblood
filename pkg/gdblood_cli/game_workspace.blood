@@ -25,6 +25,7 @@ pub struct Game {
 pub struct GameWorkspace {
     /// The absolute folder of `workspace.blood`.
     pub root: str
+    /// The author's. gdblood's own, in `ENGINE_FOLDER`, are not among them.
     pub packages: Vec<Package> = []
     pub games: Vec<Game> = []
 }
@@ -68,13 +69,26 @@ pub fn find_workspace(start: str) -> str needs { std.sys.Fs } fails { Stopped } 
 }
 
 pub fn GameWorkspace.open(root: str) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
-    let workspace = GameWorkspace { root: root.clone() }
-    let manifest = SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?)
+    let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?))
+    check_engine_members(members)?
+    GameWorkspace.with_members(root, members)?
+}
+
+/// The `members` of a `workspace.blood`.
+pub fn members_in(manifest: SourceFile) -> Vec<str> {
     let members: Vec<str> = []
     for i in 0..manifest.tokens.len() {
         if manifest.token_is(i, "members") && manifest.token_is(i + 1, ":") { members = texts_in_brackets(manifest, i + 2) }
     }
+    members
+}
+
+/// The workspace with these members, whatever its file says.
+pub fn GameWorkspace.with_members(root: str, members: Vec<str>) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
+    let workspace = GameWorkspace { root: root.clone() }
     for member in members {
+        // It may not be there yet.
+        if member.starts_with("$ENGINE_FOLDER/") { continue }
         for folder in expand_member(root, member)? { workspace.packages.push(read_package(root, folder)?) }
     }
     workspace.find_games()?
@@ -90,7 +104,15 @@ priv fn texts_in_brackets(file: SourceFile, opening: u64) -> Vec<str> {
     texts
 }
 
-priv fn unquoted(text: str) -> str { if text.len() >= 2 { text[1..text.len() - 1].clone() } else { text.clone() } }
+/// What a string says: `Box/L` for `"Box/L"`, `r"Box/L"` and `r#"Box/L"#`. Escapes with a backslash stay as they are written.
+priv fn unquoted(text: str) -> str {
+    if text.len() < 2 { return text.clone() }
+    if !text.starts_with("r") { return text[1..text.len() - 1].clone().replace("$$$$", "$$") }
+    let hashes: u64 = 0
+    while byte_at(text, 1 + hashes) == '#' { hashes += 1 }
+    if text.len() < 3 + 2 * hashes { return text.clone() }
+    text[2 + hashes..text.len() - 1 - hashes].clone()
+}
 
 /// `pkg/*` is every package one level below `pkg`, and `pkg/**` every one below it.
 priv fn expand_member(root: str, member: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
@@ -125,7 +147,13 @@ pub fn list_folder(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fail
 
 priv fn read_package(root: str, folder: str) -> Package needs { std.sys.Fs } fails { Stopped } {
     let path = std.path.join(folder, "package.blood")
-    let manifest = SourceFile.read(path, "", read_file(std.path.join(root, path))?)
+    let package = package_in(SourceFile.read(path, "", read_file(std.path.join(root, path))?), folder)
+    if package.name == "" { fail Stopped { reason: "$path has no name" } }
+    package
+}
+
+/// What a `package.blood` says. The name is empty if it has none.
+pub fn package_in(manifest: SourceFile, folder: str) -> Package {
     let package = Package { name: "", folder: folder.clone() }
     let i: u64 = 0
     while i < manifest.tokens.len() {
@@ -145,7 +173,6 @@ priv fn read_package(root: str, folder: str) -> Package needs { std.sys.Fs } fai
         }
         i += 1
     }
-    if package.name == "" { fail Stopped { reason: "$path has no name" } }
     package
 }
 
@@ -157,20 +184,34 @@ pub fn GameWorkspace.find_package(workspace: GameWorkspace, name: str) -> Option
 /// Whether the author writes the package, and it can have Blood classes.
 pub fn Package.is_extension_code(package: Package) -> bool { package.dependencies.contains("gdblood") }
 
+/// The author's packages that do without the engine.
+pub fn GameWorkspace.plain_packages(workspace: GameWorkspace) -> Vec<PlainPackage> {
+    let plain: Vec<PlainPackage> = []
+    for package in workspace.packages {
+        if package.is_extension_code() { continue }
+        plain.push(PlainPackage {
+            name: package.name.clone()
+            manifest: std.path.join(package.folder, "package.blood")
+            can_save: package.dependencies.contains(STATE_PACKAGE)
+        })
+    }
+    plain
+}
+
 /// Fills in `games`: each package that uses gdblood and has a `.gdextension` file with its name.
 priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
-    // The checkout of gdblood has Godot projects of its own.
-    let skipped = ""
-    if workspace.find_package("gdblood") is .Some(package) { skipped = std.path.normalize("${package.folder}/../..") }
     let folders: Vec<str> = [""]
     for _depth in 0..MAX_PROJECT_DEPTH + 1 {
         let below: Vec<str> = []
         for folder in folders {
             let path = std.path.join(workspace.root, folder)
-            for entry in list_folder(path)? {
+            let entries = list_folder(path) catch { Stopped { reason } => if folder == "" { fail Stopped { reason } } else { continue } }
+            for entry in entries {
                 let child = if folder == "" { entry.name.clone() } else { "$folder/${entry.name}" }
                 if entry.kind is .Dir {
-                    if !entry.name.starts_with(".") && child != skipped { below.push(child) }
+                    // A copy of gdblood has Godot projects of its own.
+                    let is_gdblood = exists(std.path.join(workspace.root, "$child/pkg/gdblood/package.blood"))
+                    if !entry.name.starts_with(".") && !is_gdblood { below.push(child) }
                 } else if entry.name.ends_with(".gdextension") {
                     workspace.add_game(folder, entry.name)?
                 }
@@ -229,14 +270,14 @@ pub fn GameWorkspace.choose_game(workspace: GameWorkspace, name: str, folder: st
     fail Stopped { reason: "this workspace has several games. Name one: $known" }
 }
 
-/// The game's own package first, then every package of the workspace it uses, except gdblood's.
+/// The game's own package first, then every other package of the author it uses.
 pub fn GameWorkspace.packages_of(workspace: GameWorkspace, game: Game) -> Vec<str> {
     let names: Vec<str> = [game.package.clone()]
     let next: u64 = 0
     while next < names.len() {
         if workspace.find_package(names[next]) is .Some(package) {
             for dependency in package.dependencies {
-                let is_authors = dependency != "gdblood" && dependency != "gdblood_sys" && workspace.find_package(dependency) is .Some(_)
+                let is_authors = workspace.find_package(dependency) is .Some(_)
                 if is_authors && !names.contains(dependency) { names.push(dependency.clone()) }
             }
         }
@@ -261,6 +302,61 @@ pub fn GameWorkspace.check_symbols(workspace: GameWorkspace) fails { Stopped } {
     }
 }
 
+/// Fails when a package that a game uses does without gdblood, and one that it uses does not. Blood only looks at the
+/// names in the code, and the other package may hand out Godot under a name of its own, as with
+/// `pub bundle Engine = { gdblood.Godot }`.
+pub fn GameWorkspace.check_plain_packages(workspace: GameWorkspace) fails { Stopped } {
+    let used: Set<str> = Set.new()
+    for game in workspace.games { for name in workspace.packages_of(game) { used.insert(name.clone()) } }
+    for package in workspace.packages {
+        if package.is_extension_code() || !used.contains(package.name) { continue }
+        let way = workspace.way_to_engine(package)
+        if way.is_empty() { continue }
+        let path = std.path.join(package.folder, "package.blood")
+        fail Stopped {
+            reason: "$path does not list gdblood, so ${package.name} has to do without Godot, but its `deps` lead there: ${std.text.join(way, " -> ")}. Take `${way[1]}` out of them, and hand ${package.name} plain values. Or, if it may use Godot, add this to them:\n\n        Dep { name: \"gdblood\", allow_ffi: true }\n"
+        }
+    }
+}
+
+/// The names of the packages from this one to gdblood, or nothing if none of them uses it.
+priv fn GameWorkspace.way_to_engine(workspace: GameWorkspace, package: Package) -> Vec<str> {
+    let ways: Vec<Vec<str>> = [[package.name.clone()]]
+    let seen: Set<str> = Set.new()
+    let next: u64 = 0
+    while next < ways.len() {
+        let way = ways[next].clone()
+        next += 1
+        let at = workspace.find_package(way[way.len() - 1]) ?? continue
+        for dependency in at.dependencies {
+            let further = way.clone()
+            further.push(dependency.clone())
+            if dependency == "gdblood" || dependency == "gdblood_sys" { return further }
+            if seen.insert(dependency.clone()) { ways.push(further) }
+        }
+    }
+    []
+}
+
+/// Fails when two games in one Godot project have a library with the same file name. Godot puts all libraries of an
+/// export into one folder, so one of the two would be lost.
+pub fn GameWorkspace.check_library_names(workspace: GameWorkspace) fails { Stopped } {
+    for i in 0..workspace.games.len() {
+        for other in 0..i {
+            if workspace.games[i].project_folder != workspace.games[other].project_folder { continue }
+            for library in workspace.games[i].libraries {
+                let name = file_name(library.path)
+                for taken in workspace.games[other].libraries {
+                    if file_name(taken.path) != name { continue }
+                    fail Stopped {
+                        reason: "${workspace.games[other].extension} and ${workspace.games[i].extension} both have a library called $name, and an export has room for one. Rename one of them."
+                    }
+                }
+            }
+        }
+    }
+}
+
 priv fn admits(symbols: Vec<str>, name: str) -> bool {
     for symbol in symbols {
         let is_open = symbol.ends_with("*")
@@ -277,22 +373,29 @@ pub fn GameWorkspace.source_paths(workspace: GameWorkspace) -> Vec<(str, str)> n
     for game in workspace.games { for name in workspace.packages_of(game) { used.push(name.clone()) } }
     for package in workspace.packages {
         if !package.is_extension_code() && !used.contains(package.name) { continue }
-        let folders: Vec<str> = [package.folder.clone()]
-        while !folders.is_empty() {
-            let folder = folders.pop() catch { NotFound { .. } => break }
-            for entry in list_folder(std.path.join(workspace.root, folder))? {
-                let child = std.path.join(folder, entry.name)
-                if entry.kind is .Dir {
-                    let is_other = entry.name.starts_with(".") || entry.name == GENERATED_FOLDER ||
-                        exists(std.path.join(workspace.root, std.path.join(child, "package.blood")))
-                    if !is_other { folders.push(child) }
-                } else if entry.name.ends_with(".blood") && entry.name != "package.blood" {
-                    paths.push((child, package.name.clone()))
-                }
+        for path in workspace.blood_files_of(package, GENERATED_FOLDER)? { paths.push((path.clone(), package.name.clone())) }
+    }
+    paths.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    paths
+}
+
+/// The Blood files of a package, without its manifest and the folders called `skipped`.
+pub fn GameWorkspace.blood_files_of(workspace: GameWorkspace, package: Package, skipped: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let paths: Vec<str> = []
+    let folders: Vec<str> = [package.folder.clone()]
+    while !folders.is_empty() {
+        let folder = folders.pop() catch { NotFound { .. } => break }
+        for entry in list_folder(std.path.join(workspace.root, folder))? {
+            let child = std.path.join(folder, entry.name)
+            if entry.kind is .Dir {
+                let is_other = entry.name.starts_with(".") || entry.name == skipped ||
+                    exists(std.path.join(workspace.root, std.path.join(child, "package.blood")))
+                if !is_other { folders.push(child) }
+            } else if entry.name.ends_with(".blood") && entry.name != "package.blood" {
+                paths.push(child)
             }
         }
     }
-    paths.sort_by() { a, b => std.text.cmp(a.0, b.0) }
     paths
 }
 

@@ -39,7 +39,7 @@ pub trait IsMultiplayerAPI { fn to_multiplayer_api(x: Self) -> MultiplayerAPI }
 impl IsMultiplayerAPI for MultiplayerAPI { fn to_multiplayer_api(x: MultiplayerAPI) -> MultiplayerAPI { x } }
 impl IsObject for MultiplayerAPI { fn to_object(x: MultiplayerAPI) -> Object { MultiplayerAPI.as_object(x) } }
 impl GodotType for MultiplayerAPI {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "MultiplayerAPI" }
     fn to_variant(move x: MultiplayerAPI) -> Variant { .Object(MultiplayerAPI.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<MultiplayerAPI> {
@@ -51,9 +51,6 @@ impl GodotType for MultiplayerAPI {
     }
 }
 
-pub const MULTIPLAYER_API_RPC_MODE_DISABLED: i64 = 0
-pub const MULTIPLAYER_API_RPC_MODE_ANY_PEER: i64 = 1
-pub const MULTIPLAYER_API_RPC_MODE_AUTHORITY: i64 = 2
 pub const SIGNAL_MULTIPLAYER_API_PEER_CONNECTED: str = "peer_connected"
 pub const SIGNAL_MULTIPLAYER_API_PEER_DISCONNECTED: str = "peer_disconnected"
 pub const SIGNAL_MULTIPLAYER_API_CONNECTED_TO_SERVER: str = "connected_to_server"
@@ -79,10 +76,10 @@ pub fn MultiplayerAPI.is_server(obj: MultiplayerAPI) -> bool needs { Godot } {
 pub fn MultiplayerAPI.get_remote_sender_id(obj: MultiplayerAPI) -> i64 needs { Godot } {
     GodotCalls.call0_i64(7513, "MultiplayerAPI.get_remote_sender_id", 2455072627, obj.id)
 }
-pub fn MultiplayerAPI.poll(obj: MultiplayerAPI) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(7514, "MultiplayerAPI.poll", 166280745, obj.id)
+pub fn MultiplayerAPI.poll(obj: MultiplayerAPI) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call0_i64(7514, "MultiplayerAPI.poll", 166280745, obj.id))
 }
-pub fn MultiplayerAPI.rpc<A1: IsObject>(obj: MultiplayerAPI, peer: i64, object: A1, method: str, arguments: Vec<Variant> = []) -> i64 needs { Godot } {
+pub fn MultiplayerAPI.rpc<A1: IsObject>(obj: MultiplayerAPI, peer: i64, object: A1, method: str, arguments: Vec<Variant> = []) -> Error needs { Godot } {
     let _object = IsObject.to_object(object)
     GodotCalls.begin(7515, "MultiplayerAPI.rpc", 2077486355, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(peer)
@@ -90,23 +87,23 @@ pub fn MultiplayerAPI.rpc<A1: IsObject>(obj: MultiplayerAPI, peer: i64, object: 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(method)
     push_value_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn MultiplayerAPI.object_configuration_add<A0: IsObject>(obj: MultiplayerAPI, object: A0, configuration: Variant) -> i64 needs { Godot } {
+pub fn MultiplayerAPI.object_configuration_add<A0: IsObject>(obj: MultiplayerAPI, object: A0, configuration: Variant) -> Error needs { Godot } {
     let _object = IsObject.to_object(object)
     GodotCalls.begin(7516, "MultiplayerAPI.object_configuration_add", 1171879464, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     push_value_variant(configuration)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn MultiplayerAPI.object_configuration_remove<A0: IsObject>(obj: MultiplayerAPI, object: A0, configuration: Variant) -> i64 needs { Godot } {
+pub fn MultiplayerAPI.object_configuration_remove<A0: IsObject>(obj: MultiplayerAPI, object: A0, configuration: Variant) -> Error needs { Godot } {
     let _object = IsObject.to_object(object)
     GodotCalls.begin(7517, "MultiplayerAPI.object_configuration_remove", 1171879464, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
     push_value_variant(configuration)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn MultiplayerAPI.get_peers(obj: MultiplayerAPI) -> Vec<i32> needs { Godot } {
     GodotCalls.begin(7518, "MultiplayerAPI.get_peers", 969006518, obj.id)
@@ -131,15 +128,15 @@ pub fn MultiplayerAPI.create_default_interface() -> Option<Ref<MultiplayerAPI>> 
     if _id == 0 { .None } else { .Some(adopt_ref(MultiplayerAPI.from_id(_id), _id)) }
 }
 /// Runs `handler` of `me` on every `peer_connected(id)`.
-pub fn MultiplayerAPI.on_peer_connected<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "peer_connected", me, handler, flags) }
+pub fn MultiplayerAPI.on_peer_connected<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, i64>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, i64>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "peer_connected", me, handler, flags) }
 /// Runs `handler` of `me` on every `peer_disconnected(id)`.
-pub fn MultiplayerAPI.on_peer_disconnected<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, i64>, flags: i64 = 0) needs { Godot } { connect_handler<T, i64>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "peer_disconnected", me, handler, flags) }
+pub fn MultiplayerAPI.on_peer_disconnected<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, i64>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, i64>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "peer_disconnected", me, handler, flags) }
 /// Runs `handler` of `me` on every `connected_to_server()`.
-pub fn MultiplayerAPI.on_connected_to_server<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "connected_to_server", me, handler, flags) }
+pub fn MultiplayerAPI.on_connected_to_server<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "connected_to_server", me, handler, flags) }
 /// Runs `handler` of `me` on every `connection_failed()`.
-pub fn MultiplayerAPI.on_connection_failed<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "connection_failed", me, handler, flags) }
+pub fn MultiplayerAPI.on_connection_failed<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "connection_failed", me, handler, flags) }
 /// Runs `handler` of `me` on every `server_disconnected()`.
-pub fn MultiplayerAPI.on_server_disconnected<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "server_disconnected", me, handler, flags) }
+pub fn MultiplayerAPI.on_server_disconnected<T: ClassHandle>(obj: MultiplayerAPI, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(MultiplayerAPI.as_object(obj), "MultiplayerAPI", "server_disconnected", me, handler, flags) }
 
 // Inherited from RefCounted.
 pub fn MultiplayerAPI.init_ref(obj: MultiplayerAPI) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }

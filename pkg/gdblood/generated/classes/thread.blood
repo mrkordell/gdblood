@@ -40,7 +40,7 @@ pub fn Thread.as_object(obj: Thread) -> Object { Object { id: obj.id } }
 
 impl IsObject for Thread { fn to_object(x: Thread) -> Object { Thread.as_object(x) } }
 impl GodotType for Thread {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Thread" }
     fn to_variant(move x: Thread) -> Variant { .Object(Thread.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Thread> {
@@ -52,15 +52,12 @@ impl GodotType for Thread {
     }
 }
 
-pub const THREAD_PRIORITY_LOW: i64 = 0
-pub const THREAD_PRIORITY_NORMAL: i64 = 1
-pub const THREAD_PRIORITY_HIGH: i64 = 2
-pub fn Thread.start(obj: Thread, callable: Callable, priority: i64 = 1) -> i64 needs { Godot } {
+pub fn Thread.start(obj: Thread, callable: Callable, priority: Thread.Priority = .NORMAL) -> Error needs { Godot } {
     GodotCalls.begin(13370, "Thread.start", 1327203254, obj.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(priority)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(priority.to_i64())
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
 pub fn Thread.get_id(obj: Thread) -> str needs { Godot } {
     GodotCalls.begin(13371, "Thread.get_id", 201670096, obj.id)

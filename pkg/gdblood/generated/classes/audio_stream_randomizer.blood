@@ -44,7 +44,7 @@ impl IsAudioStream for AudioStreamRandomizer { fn to_audio_stream(x: AudioStream
 impl IsResource for AudioStreamRandomizer { fn to_resource(x: AudioStreamRandomizer) -> Resource { AudioStreamRandomizer.as_resource(x) } }
 impl IsObject for AudioStreamRandomizer { fn to_object(x: AudioStreamRandomizer) -> Object { AudioStreamRandomizer.as_object(x) } }
 impl GodotType for AudioStreamRandomizer {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "AudioStreamRandomizer" }
     fn to_variant(move x: AudioStreamRandomizer) -> Variant { .Object(AudioStreamRandomizer.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AudioStreamRandomizer> {
@@ -56,9 +56,6 @@ impl GodotType for AudioStreamRandomizer {
     }
 }
 
-pub const AUDIO_STREAM_RANDOMIZER_PLAYBACK_RANDOM_NO_REPEATS: i64 = 0
-pub const AUDIO_STREAM_RANDOMIZER_PLAYBACK_RANDOM: i64 = 1
-pub const AUDIO_STREAM_RANDOMIZER_PLAYBACK_SEQUENTIAL: i64 = 2
 pub fn AudioStreamRandomizer.add_stream<A1: IsAudioStream>(obj: AudioStreamRandomizer, index: i64, stream: A1, weight: f64 = 1.0) needs { Godot } {
     let _stream = IsAudioStream.to_audio_stream(stream)
     GodotCalls.call4_void(2319, "AudioStreamRandomizer.add_stream", 1892018854, obj.id, 25, cell_i64(index), _stream.id, cell_f64(weight), 0)
@@ -107,17 +104,15 @@ pub fn AudioStreamRandomizer.set_random_volume_offset_db(obj: AudioStreamRandomi
 pub fn AudioStreamRandomizer.get_random_volume_offset_db(obj: AudioStreamRandomizer) -> f64 needs { Godot } {
     GodotCalls.call0_f64(2333, "AudioStreamRandomizer.get_random_volume_offset_db", 1740695150, obj.id)
 }
-pub fn AudioStreamRandomizer.set_playback_mode(obj: AudioStreamRandomizer, mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(2334, "AudioStreamRandomizer.set_playback_mode", 3950967023, obj.id, mode)
+pub fn AudioStreamRandomizer.set_playback_mode(obj: AudioStreamRandomizer, mode: AudioStreamRandomizer.PlaybackMode) needs { Godot } {
+    GodotCalls.call1_i64(2334, "AudioStreamRandomizer.set_playback_mode", 3950967023, obj.id, mode.to_i64())
 }
-pub fn AudioStreamRandomizer.get_playback_mode(obj: AudioStreamRandomizer) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(2335, "AudioStreamRandomizer.get_playback_mode", 3943055077, obj.id)
+pub fn AudioStreamRandomizer.get_playback_mode(obj: AudioStreamRandomizer) -> AudioStreamRandomizer.PlaybackMode needs { Godot } {
+    AudioStreamRandomizer.PlaybackMode.from_i64(GodotCalls.call0_i64(2335, "AudioStreamRandomizer.get_playback_mode", 3943055077, obj.id))
 }
-pub fn AudioStreamRandomizer.on_parameter_list_changed<T: ClassHandle>(obj: AudioStreamRandomizer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(AudioStreamRandomizer.as_object(obj), "AudioStreamRandomizer", "parameter_list_changed", me, handler, flags) }
-pub fn AudioStreamRandomizer.on_changed<T: ClassHandle>(obj: AudioStreamRandomizer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(AudioStreamRandomizer.as_object(obj), "AudioStreamRandomizer", "changed", me, handler, flags) }
-pub fn AudioStreamRandomizer.on_setup_local_to_scene_requested<T: ClassHandle>(obj: AudioStreamRandomizer, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(AudioStreamRandomizer.as_object(obj), "AudioStreamRandomizer", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from AudioStream.
+pub fn AudioStreamRandomizer.on_parameter_list_changed<T: ClassHandle>(obj: AudioStreamRandomizer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AudioStreamRandomizer.as_object(obj), "AudioStreamRandomizer", "parameter_list_changed", me, handler, flags) }
 pub fn AudioStreamRandomizer.get_length(obj: AudioStreamRandomizer) -> f64 needs { Godot } { AudioStream.get_length(AudioStream.from_id(obj.id)) }
 pub fn AudioStreamRandomizer.is_monophonic(obj: AudioStreamRandomizer) -> bool needs { Godot } { AudioStream.is_monophonic(AudioStream.from_id(obj.id)) }
 pub fn AudioStreamRandomizer.instantiate_playback(obj: AudioStreamRandomizer) -> Option<Ref<AudioStreamPlayback>> needs { Godot } { AudioStream.instantiate_playback(AudioStream.from_id(obj.id)) }
@@ -126,6 +121,8 @@ pub fn AudioStreamRandomizer.generate_sample(obj: AudioStreamRandomizer) -> Opti
 pub fn AudioStreamRandomizer.is_meta_stream(obj: AudioStreamRandomizer) -> bool needs { Godot } { AudioStream.is_meta_stream(AudioStream.from_id(obj.id)) }
 
 // Inherited from Resource.
+pub fn AudioStreamRandomizer.on_changed<T: ClassHandle>(obj: AudioStreamRandomizer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AudioStreamRandomizer.as_object(obj), "AudioStreamRandomizer", "changed", me, handler, flags) }
+pub fn AudioStreamRandomizer.on_setup_local_to_scene_requested<T: ClassHandle>(obj: AudioStreamRandomizer, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AudioStreamRandomizer.as_object(obj), "AudioStreamRandomizer", "setup_local_to_scene_requested", me, handler, flags) }
 pub fn AudioStreamRandomizer.set_path(obj: AudioStreamRandomizer, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
 pub fn AudioStreamRandomizer.take_over_path(obj: AudioStreamRandomizer, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
 pub fn AudioStreamRandomizer.get_path(obj: AudioStreamRandomizer) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
@@ -145,8 +142,8 @@ pub fn AudioStreamRandomizer.set_scene_unique_id(obj: AudioStreamRandomizer, id:
 pub fn AudioStreamRandomizer.get_scene_unique_id(obj: AudioStreamRandomizer) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
 pub fn AudioStreamRandomizer.emit_changed(obj: AudioStreamRandomizer) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
 pub fn AudioStreamRandomizer.duplicate(obj: AudioStreamRandomizer, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn AudioStreamRandomizer.duplicate_deep(obj: AudioStreamRandomizer, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn AudioStreamRandomizer.copy_from_resource<A0: IsResource>(obj: AudioStreamRandomizer, resource: A0) -> i64 needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn AudioStreamRandomizer.duplicate_deep(obj: AudioStreamRandomizer, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn AudioStreamRandomizer.copy_from_resource<A0: IsResource>(obj: AudioStreamRandomizer, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
 pub fn AudioStreamRandomizer.init_ref(obj: AudioStreamRandomizer) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }

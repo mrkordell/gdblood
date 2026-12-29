@@ -320,7 +320,10 @@ void gdblood_sys_signal_spec_begin(
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type,
-    const uint8_t *object_class, size_t object_class_len);
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage);
 int32_t gdblood_sys_signal_spec_commit(void);
 
 // Staged signal emission (avoids raw Variant** pointer arrays in Blood callers).
@@ -436,10 +439,14 @@ enum {
     GDBLOOD_EVENT_FIND_LOST = 11,
     GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
     GDBLOOD_EVENT_DROP_FROZEN = 16,  // Drop the value in the box `member` if a field of the class can have it; answers 1.
+    // This build may replace another one: try the saved state, and call state_refuse for each object that no field can
+    // take back. Answer 1.
+    GDBLOOD_EVENT_TRY = 18,
     // With GDBLOOD_JOBS_CLASS_ID as the class:
     GDBLOOD_EVENT_START_JOB_THREAD = 13,  // Call job_work(`member`) on a new thread; answers a handle to join.
     GDBLOOD_EVENT_JOIN_JOB_THREAD = 14,   // The thread with the handle `member` is done.
     GDBLOOD_EVENT_REST_FOR_JOBS = 15,     // Sleep for a moment and answer the time in milliseconds.
+    GDBLOOD_EVENT_CLOCK_FOR_JOBS = 17,    // Answer the time in milliseconds, which is never 0.
 };
 
 #define GDBLOOD_JOBS_CLASS_ID (-1)
@@ -524,10 +531,20 @@ void gdblood_sys_state_exchange(uint64_t cell);
 void gdblood_sys_state_release_dropped(void);
 // Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
 // first: push one value that holds its fields and call state_save.
+enum {
+    GDBLOOD_STATE_IS_DROPPED = 0,
+    GDBLOOD_STATE_IS_MOVING = 1,
+    // Only in debug builds: a tool asked for the fields. Save them and drop nothing.
+    GDBLOOD_STATE_IS_READ = 2,
+};
 uint8_t gdblood_sys_state_is_moving(void);
 void gdblood_sys_state_save(const uint8_t *too_deep, size_t len);
-// That value, boxed, during GDBLOOD_EVENT_RESTORE; nil if the last build saved none.
+// That value, boxed, during GDBLOOD_EVENT_RESTORE and GDBLOOD_EVENT_TRY; nil if the last build saved none.
 void *gdblood_sys_state_saved_box(void);
+// Whether the object had a class that this build lacks. No field of this build can hold it.
+uint8_t gdblood_sys_state_object_is_lost(uint64_t object_id);
+// During GDBLOOD_EVENT_TRY: `field` of the class being served holds that object. Refuses this build.
+void gdblood_sys_state_refuse(uint64_t object_id, const uint8_t *field, size_t field_len);
 // Says once, after the reload, what became of the objects of the class being served.
 void gdblood_sys_reload_note(const uint8_t *utf8, size_t len);
 // The run of the `@steps` function `name` of an object: 0 if there was none, negative while no step is to come. Kept
@@ -651,6 +668,10 @@ int32_t gdblood_open_build(
 uint8_t gdblood_can_reload(void);
 // Where the library lies that Godot has loaded; empty where that is not known.
 const char *gdblood_first_build_path(void);
+#ifdef __linux__
+// The inode of the library that runs, or 0 if somebody replaced it while Godot loaded it.
+uint64_t gdblood_running_file(void);
+#endif
 
 // The last value that was pushed, in a box, and the other way round.
 void *gdblood_value_take_box(void);
@@ -659,9 +680,14 @@ void gdblood_value_push_copy(const void *var_ptr);
 void *gdblood_call_box(void *box, const char *method, int64_t arg_count);
 // By value, also in lists and dictionaries. Objects are equal if they are the same one.
 uint8_t gdblood_boxes_equal(const void *a, const void *b);
-// A box with a new object of a class made for it, which extends a RefCounted class of Godot's and has one virtual method.
+// A box with a new object of a class made for it, which extends a RefCounted class of Godot's and has the virtual methods
+// in `methods`. The last of those has no name, and the list has to stay.
 typedef void (*gdblood_virtual_fn)(void *instance, const void *const *args, void *ret);
-void *gdblood_make_own_object(const char *class_name, const char *parent, const char *method, gdblood_virtual_fn body);
+typedef struct {
+    const char *name;
+    gdblood_virtual_fn body;
+} gdblood_own_method_t;
+void *gdblood_make_own_object(const char *class_name, const char *parent, const gdblood_own_method_t *methods);
 // Returns the length of the whole text. `out` ends with a zero.
 int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity);
 // Whether this thread is in Blood code, which can run frames of its own.

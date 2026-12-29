@@ -1,6 +1,6 @@
 namespace gdblood_cli
 
-priv const OVERRIDES: str = "class\tObject\t\nclass\tNode\tObject\nvirtual\t_ready\tready\t\t()\nclass\tButton\tNode\nvirtual\t_toggled\tbase_button_toggled\ttoggled_on: bool\t()\nunbound\t_mix\tuses a raw C pointer\n"
+priv const OVERRIDES: str = "type\tColor\nclass\tObject\t\nnames\tscript\nclass\tNode\tObject\nvirtual\t_ready\tready\t\t()\nclass\tButton\tNode\nnames\ttheme pressed show set_flat\nvirtual\t_toggled\tbase_button_toggled\ttoggled_on: bool\t()\nunbound\t_mix\tuses a raw C pointer\n"
 
 priv const COUNTER: str = """
     namespace shop
@@ -33,6 +33,11 @@ priv fn problems_of(plan: GeneratedPlan) -> str {
 /// Whether the plan has exactly one problem, which says `text`.
 priv fn only_says(plan: GeneratedPlan, text: str) -> bool { plan.problems.len() == 1 && problems_of(plan).contains(text) }
 
+/// Whether one line has all of these. How the line is written is up to the command.
+priv fn has_line(text: str, parts: Vec<str>) -> bool {
+    text.lines().any() { line => parts.all() { part => line.contains(part) } }
+}
+
 test "each marker becomes a line of the list" {
     let plan = plan_with("""
         pub fn Counter._ready(me: Counter) needs { gdblood.Godot } {}
@@ -52,20 +57,22 @@ test "each marker becomes a line of the list" {
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].file_name == "shop.Counter_members.blood"
-    let expected: Vec<str> = [
-        "pub const Counter.CLICKED: gdblood.Handler<Counter, ()> = gdblood.Handler { name: \"clicked\" }"
-        "pub const Counter.MOVED: gdblood.Handler<Counter, str, (i64, str)> = gdblood.Handler { name: \"moved\" }"
-        "pub const Counter.OTHER_COUNTED: gdblood.Handler<Counter, Counter.Counted> = gdblood.Handler { name: \"other_counted\" }"
-        "    m.ready(Counter._ready)"
-        "    m.method0(\"clicked\", Counter.clicked)"
-        "    m.method3(\"moved\", \"text\", \"row\", \"side\", Counter.moved)"
-        "    m.signal_handler(Counter.OTHER_COUNTED, Counter.other_counted)"
-        "    m.method1(\"total\", \"scale\", Counter.total)"
-        "    m.method1(\"set_count\", \"count\", Counter.set_count)"
-        "    m.property<Counter, i64>(\"count\", \"0,10,1\")"
-        "    m.signals.add<Counter.Counted>()"
+    // What a line has to name: the member, how many parameters it has and their names, and the function.
+    let expected: Vec<Vec<str>> = [
+        ["Counter.CLICKED", "Handler<Counter, ()>", "\"clicked\""]
+        ["Counter.MOVED", "Handler<Counter, str, (i64, str)>", "\"moved\""]
+        ["Counter.OTHER_COUNTED", "Handler<Counter, Counter.Counted>", "\"other_counted\""]
+        ["ready(", "Counter._ready"]
+        ["method0(", "\"clicked\"", "Counter.clicked"]
+        ["method3(", "\"moved\"", "[\"text\", \"row\", \"side\"]", "Counter.moved"]
+        ["signal_handler(", "Counter.OTHER_COUNTED", "Counter.other_counted"]
+        ["method1(", "\"total\"", "[\"scale\"]", "Counter.total"]
+        ["method0(", "Counter.get_count"]
+        ["method1(", "[\"count\"]", "Counter.set_count"]
+        ["property<Counter, i64>(", "\"count\"", "\"0,10,1\""]
+        ["signals.add<Counter.Counted>("]
     ]
-    for line in expected { assert plan.files[0].text.contains("\n$line") }
+    for names in expected { assert has_line(plan.files[0].text, names) }
     assert entry_of(plan, "shop").contains("ext.class<shop.Counter, shop.Counter.State>(shop.Counter.godot_members)")
 
     // Godot calls a member by its place in the list. A property has none, since Godot calls its methods.
@@ -260,13 +267,13 @@ test "each game has an entry file with its own classes" {
     let label = "\n@derive(gdblood.Class)\npub struct Tag.State { pub node: gdblood.Node }"
     let plan = plan_files([
         ("shop/tag.blood", "shop", "namespace shop$label")
-        ("till/tag.blood", "till", "namespace till$label")
+        ("till/tag.blood", "till", "namespace till${label.replace("Tag", "Drawer")}")
         ("bank/tag.blood", "bank", "namespace bank$label")
     ])
     assert problems_of(plan) == ""
     assert plan.class_count == 3
     let shop = entry_of(plan, "shop")
-    assert shop.contains("ext.class<shop.Tag, shop.Tag.State>(shop.Tag.godot_members)") && shop.contains("ext.class<till.Tag, till.Tag.State>(till.Tag.godot_members)")
+    assert shop.contains("ext.class<shop.Tag, shop.Tag.State>(shop.Tag.godot_members)") && shop.contains("ext.class<till.Drawer, till.Drawer.State>(till.Drawer.godot_members)")
     assert !shop.contains("bank.Tag")
     let bank = entry_of(plan, "bank")
     assert bank.contains("ext.class<bank.Tag, bank.Tag.State>(bank.Tag.godot_members)") && !bank.contains("shop.Tag")
@@ -307,9 +314,9 @@ priv const ODD_LAYOUT: str = """
     pub fn shop.back.Shelf.r#match(me: shop.back.Shelf, r#if: i64) {}
     fn larger<T: std.Ord>(a: T, b: T) -> T { if a > b { a } else { b } }
     namespace shop.front
-    @derive(gdblood.Class) pub struct Shelf.State { pub node: gdblood.Node }
+    @derive(gdblood.Class) pub struct Rack.State { pub node: gdblood.Node }
     /// @method
-    pub fn Shelf.r#match(me: Shelf) {}
+    pub fn Rack.r#match(me: Rack) {}
     """
 
 test "names, comments and brackets in odd places do not change the list" {
@@ -317,11 +324,11 @@ test "names, comments and brackets in odd places do not change the list" {
     assert problems_of(plan) == ""
     assert plan.class_count == 2
     let back = list_named(plan, "shop.back.Shelf_members.blood")
-    assert back.contains("m.method1(\"match\", \"if\", ")
-    assert back.contains("m.method2(\"moved\", \"text\", \"row\", Shelf.moved)")
-    assert back.contains("Shelf.MOVED: gdblood.Handler<Shelf, str, i64> = gdblood.Handler { name: \"moved\" }")
+    assert has_line(back, ["method1(", "\"match\"", "[\"if\"]"])
+    assert has_line(back, ["method2(", "\"moved\"", "[\"text\", \"row\"]", "Shelf.moved"])
+    assert has_line(back, ["Shelf.MOVED", "Handler<Shelf, str, i64>", "\"moved\""])
     assert !back.contains("fake")
-    assert list_named(plan, "shop.front.Shelf_members.blood").contains("m.method0(\"match\", Shelf.r#match)")
+    assert has_line(list_named(plan, "shop.front.Rack_members.blood"), ["method0(", "\"match\"", "Rack.r#match"])
 }
 
 test "a file with CRLF line endings gives the same lists" {
@@ -336,7 +343,7 @@ test "one class can be spread over several files" {
     let more = "namespace shop\n/// @method\npub fn Counter.reset(me: Counter) {}"
     let plan = plan_files([("shop/more.blood", "shop", more), ("shop/counter.blood", "shop", COUNTER)])
     assert problems_of(plan) == ""
-    assert list_named(plan, "shop.Counter_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
+    assert has_line(list_named(plan, "shop.Counter_members.blood"), ["method0(", "\"reset\"", "Counter.reset", "more.blood"])
 }
 
 test "a class marked `@tool` also runs in the editor" {
@@ -365,7 +372,7 @@ test "defaults, constants and enums go to Godot" {
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains(
-        "    if m.is_registering() { m.add_default<Counter, i64>(2); m.add_default<Counter, gdblood.Vector2>(gdblood.Vector2.new(1.0, -2.0)) }\n    m.method3(\"repeat\", \"text\", \"times\", \"at\", Counter.repeat)",
+        "    if m.is_registering() { m.add_default<Counter, i64>(2); m.add_default<Counter, gdblood.Vector2>(gdblood.Vector2.new(1.0, -2.0)) }\n    m.method3(\"repeat\", [\"text\", \"times\", \"at\"], Counter.repeat)",
     )
     assert plan.files[0].text.contains("    m.constant(\"LIMIT\", Counter.LIMIT)") && plan.files[0].text.contains("(\"SMALL\", Counter.SMALL.to_i64())")
     assert plan.files[0].text.contains("    m.enum_constants<Counter, Counter.Mode>(\"Mode\")")
@@ -386,8 +393,8 @@ test "Blood objects, static functions and many arguments go to Godot" {
         pub fn Counter.nine(me: Counter, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, i: i64) {}
         """)
     assert problems_of(plan) == ""
-    assert plan.files[0].text.contains("m.method1(\"join\", \"all\", Counter.join)")
-    assert plan.files[0].text.contains("m.static2(\"of\", \"count\", \"other\", Counter.of)")
+    assert plan.files[0].text.contains("m.method1(\"join\", [\"all\"], Counter.join)")
+    assert plan.files[0].text.contains("m.static2(\"of\", [\"count\", \"other\"], Counter.of)")
     assert plan.files[0].text.contains("m.method9(\"nine\", ")
 }
 
@@ -443,6 +450,23 @@ test "comments become pages of Godot's help" {
     assert page.contains("<method name=\"turn_on\"><return type=\"bool\" /><param index=\"0\" name=\"level\" type=\"int\" /><description>Turns it on.</description></method>")
 }
 
+test "a library learns where every function of its game is" {
+    let plan = plan_files([("shop/lamp.blood", "shop", """
+        namespace shop
+        @derive(gdblood.Class)
+        pub struct Lamp.State { pub node: gdblood.Button }
+        /// @method
+        pub fn Lamp.turn_on(me: Lamp) needs { gdblood.Godot } {}
+        priv fn double(x: i64) -> i64 { x * 2 }
+        pub trait Shines { fn shine(self: Self) {} }
+        """)])
+    let places = plan.places[0].lines()
+    for line in ["declared Lamp shop/lamp.blood:3", "declared Lamp.turn_on shop/lamp.blood:5", "function Lamp shop/lamp.blood:3", "function double shop/lamp.blood:6", "function Shines.shine shop/lamp.blood:7"] {
+        assert places.contains(line)
+    }
+    assert !places.contains("declared double shop/lamp.blood:6")
+}
+
 priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till", "bank"].any() { package => plan.has_errors_in(package) } }
 
 priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
@@ -490,6 +514,19 @@ test "a game with more classes than Blood takes in one function has its library 
     assert listed.len() == 450
     // Every class has the number of its place in the whole list.
     for i in 0..listed.len() { assert entry.contains("\n                ${i + 1} => ${listed[i]}.godot_call(") }
+}
+
+test "only a class with exported fields or nodes of the scene has the code for them" {
+    let fields = "namespace shop\n@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    FIELD\n}"
+    let class = "ext.class<shop.Dial, shop.Dial.State>(shop.Dial.godot_members)"
+    for (field, added) in [
+        ("pub turns: i64 = 0", "")
+        ("@gdblood.Class(export: true, range: \"0,9\") priv turns: i64 = 0", "; ext.properties<shop.Dial.State>()")
+        ("@gdblood.Class(node: \"Box/On\") pub on_switch: gdblood.Button", "; ext.scene_fields<shop.Dial.State>()")
+    ] {
+        let entry = entry_of(plan_files([("shop/dial.blood", "shop", fields.replace("FIELD", field))]), "shop")
+        assert entry.contains("\n        $class$added\n")
+    }
 }
 
 test "a line that looks like a marker but marks nothing is an error" {
@@ -559,6 +596,7 @@ test "a field for a node of the scene is listed with its line" {
     assert list_named(plan, "shop.Dial_members.blood").contains("    m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
     assert plan.scene_classes.fields.len() == 2 && plan.scene_classes.fields[0].wanted == "Button" && plan.scene_classes.fields[1].wanted == "Counter"
     assert plan.scene_classes.fields[1].is_optional && plan.scene_classes.fields[1].node_path == "%Next"
+    for raw in ["r\"Box/On\"", "r#\"Box/On\"#"] { assert plan_with(class.replace("\"Box/On\"", raw)).scene_classes.fields[0].node_path == "Box/On" }
     assert only_says(plan_with(class.replace("node: gdblood.Button\n", "node: gdblood.Object\n")), "is no node itself")
     assert only_says(plan_with(class.replace("On\") pub on_switch: gdblood.Button", "On\") pub on_switch: gdblood.Object")), "`Object` is no node")
 }
@@ -603,4 +641,86 @@ test "Godot in a method of a trait is explained before Blood advises `needs`" {
     assert (plan.explain_engine_in_trait(error) ?? "").starts_with("shop/counter.blood:18: error: a method of the trait `Hittable` cannot use Godot, nor the fields of an object. Do not add `needs`")
     assert plan.explain_engine_in_trait(error.replace(":18:", ":21:")) is .None
     assert plan.explain_engine_in_trait(error.replace("gdblood_sys.GdExtensionDispatch", "std.sys.Fs")) is .None
+}
+
+test "a class whose name Godot has, or another class of the same game, is an error at its line" {
+    let box = "@derive(gdblood.Class)\npub struct Box.State { pub node: gdblood.Node }"
+    let files: Vec<(str, str, str)> = [("shop/box.blood", "shop", "namespace shop\n$box"), ("till/box.blood", "till", "namespace till.old_drawer\n\n$box")]
+    let plan = plan_files(files)
+    assert only_says(plan, "till/box.blood:4: error: the class `shop.Box` in shop/box.blood:3 is a `Box` for Godot too,")
+    assert problems_of(plan).contains("to `TillOldDrawerBox`") && plan.has_errors_in("shop") && !plan.has_errors_in("till")
+
+    // Another game never meets the class of this one.
+    files[1] = ("bank/box.blood", "bank", "namespace bank\n$box")
+    assert problems_of(plan_files(files)) == ""
+
+    let button = plan_files([("shop/button.blood", "shop", "namespace shop\n@derive(gdblood.Class)\npub struct Button.State { pub node: gdblood.Node }")])
+    assert only_says(button, "shop/button.blood:3: error: Godot has a class `Button` of its own")
+    let color = plan_files([("shop/color.blood", "shop", "namespace shop\n@derive(gdblood.Class)\npub struct Color.State { pub node: gdblood.Node }")])
+    assert only_says(color, "shop/color.blood:3: error: Godot has a type `Color` of its own")
+
+    // Godot leaves out what is in front of the name.
+    let row = "@derive(gdblood.Class)\npub struct Door.Box.State { pub node: gdblood.Node }"
+    assert problems_of(plan_files([("shop/box.blood", "shop", "namespace shop\n$box\n$row")])).contains("such as this one to `DoorBox`")
+}
+
+test "a build shows what is wrong in its own packages, and one line for each other game with errors" {
+    let hidden = "pub fn Counter.hidden(me: Counter) {}"
+    let wrong = "$COUNTER\n/// @method\npriv fn Counter.hidden(me: Counter) {}"
+    let games: Vec<GamePackages> = [GamePackages { packages: ["shop", "till"] }, GamePackages { packages: ["bank", "till"] }]
+    let plan = plan_files([
+        ("shop/counter.blood", "shop", "$COUNTER\n$hidden")
+        ("till/drawer.blood", "till", wrong.replace("namespace shop", "namespace till").replace("Counter", "Drawer"))
+        ("bank/vault.blood", "bank", wrong.replace("namespace shop", "namespace bank").replace("Counter", "Vault"))
+        ("spare/box.blood", "spare", wrong.replace("namespace shop", "namespace spare").replace("Counter", "Crate"))
+    ])
+    let warning = "nothing calls `Counter.hidden`"
+    let bank = "gdblood: bank has errors too. `gdblood build bank` shows them"
+    let spare = "gdblood: spare, which no game uses, has errors too. `gdblood generate` shows them"
+
+    let shown = plan.messages(games, ["shop", "till"])
+    assert shown.len() == 4 && shown[0].contains(warning) && shown[1].starts_with("till/drawer.blood:")
+    assert shown[2] == bank && shown[3] == spare
+
+    // What both use is shown in full for the other game too, and a warning gets no line.
+    let shown = plan.messages(games, ["bank", "till"])
+    assert !std.text.join(shown, "\n").contains(warning) && shown.any({ line => line.starts_with("till/drawer.blood:") })
+    assert shown.any({ line => line.starts_with("bank/vault.blood:") }) && !shown.any({ line => line.contains("shop") })
+
+    assert plan.messages(games, ["shop", "till", "bank", "spare"]).len() == plan.problems.len()
+}
+
+priv fn needs_of(text: str) -> str {
+    let list = list_named(plan_with(text), "shop.Counter_members.blood")
+    if list.contains("gdblood.System") { "system" } else { "engine" }
+}
+
+test "only a class with a function that needs the rest of the system has it" {
+    let group = "pub bundle Files = { std.sys.Fs, gdblood.Godot }\npub bundle Screen = { gdblood.Godot }\npub bundle Both = { Screen, shop.Files }"
+    let method = "\n/// @method\npub fn Counter.save(me: Counter)"
+    assert needs_of("") == "engine"
+    assert needs_of("$method {}") == "engine"
+    assert needs_of("$method needs { gdblood.Godot } {}") == "engine"
+    assert needs_of("$method needs { gdblood.Godot, gdblood.System } {}") == "system"
+    assert needs_of("$method needs { gdblood.Godot, std.tasks.Tasks } {}") == "system"
+    assert needs_of("$group$method needs { Screen } {}") == "engine"
+    assert needs_of("$group$method needs { shop.Screen } {}") == "engine"
+    assert needs_of("$group$method needs { Both } {}") == "system"
+    // Nobody here knows this one.
+    assert needs_of("$method needs { other.Group } {}") == "system"
+    assert needs_of("\n/// @method\npub fn Counter.save(me: Counter, at: i64 = now()) {}") == "system"
+    // Godot does not call these two.
+    assert needs_of("pub fn Counter.save(me: Counter) needs { std.sys.Fs } {}\n/// @background\npub fn work(n: i64) -> i64 needs { std.sys.Fs } { n }") == "engine"
+    assert needs_of("pub fn Counter._ready(me: Counter) needs { gdblood.Godot, std.sys.Fs } {}") == "system"
+}
+
+test "an exported field cannot hide a name of the engine class" {
+    for name in ["theme", "pressed", "show", "script"] {
+        let source = COUNTER.replace("pub count: i64 = 0", "@gdblood.Class(export) pub $name: i64 = 0")
+        assert only_says(plan_files([("shop/counter.blood", "shop", source)]), "already, so `Counter` cannot have a property of that name")
+    }
+    // A `set_flat` of Godot's is another name, as in GDScript.
+    assert plan_files([("shop/counter.blood", "shop", COUNTER.replace("pub count: i64 = 0", "@gdblood.Class(export) pub flat: i64 = 0"))]).problems.is_empty()
+    // Godot never sees this one.
+    assert plan_files([("shop/counter.blood", "shop", COUNTER.replace("pub count: i64", "pub theme: i64"))]).problems.is_empty()
 }

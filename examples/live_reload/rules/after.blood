@@ -1,0 +1,69 @@
+/// `Row.coach` is gone, and `Table.season` has another type. Rules without Godot, whose package lists no more than `gdblood_state`. What they keep outlasts a reload all the same.
+namespace live_reload_rules
+
+pub enum Result {
+    Won
+    Lost { by: i64 }
+    Drawn(i64, str)
+}
+
+/// Only this package can read what is in it.
+pub struct Table {
+    priv rows: Vec<Row> = []
+    priv places: Map<str, u64> = Map.new()
+    priv marks: Set<u64> = Set.new()
+    priv sizes: ([u8; 2], f32) = no_sizes()
+    pub season: str = "none"
+}
+
+priv struct Row {
+    name: str
+    points: i64 = 0
+    results: Vec<Result> = []
+    weights: Vec<f64> = []
+    seed: Option<u32> = .None
+    /// A row can hold others.
+    rivals: Vec<Row> = []
+    rank: i64 = 7
+}
+
+priv fn no_sizes() -> ([u8; 2], f32) { ([0, 0], 0.0) }
+
+pub fn new_table() -> Table { Table {} }
+
+pub fn filled_table() -> Table {
+    let table = Table { season: "1998", sizes: ([3, 250], 0.5) }
+    let rival = Row { name: "Rovers", points: 2 }
+    table.rows.push(Row {
+        name: "United"
+        points: 61
+        results: [.Won, .Lost { by: 3 }, .Drawn(2, "late")]
+        weights: [0.25, 1.5]
+        seed: .Some(4000000000)
+        rivals: [rival]
+    })
+    table.places.insert("United", 1)
+    table.marks.insert(18446744073709551615)
+    table
+}
+
+pub fn Table.describe(table: Table) -> str {
+    let rows = std.text.join([row_text(row) for row in table.rows], " ")
+    "$rows place ${table.places.lookup("United") ?? 0} ${table.marks.contains(18446744073709551615)} ${table.sizes.0[1]} ${table.sizes.1} season ${table.season}"
+}
+
+priv fn row_text(row: Row) -> str {
+    let results = std.text.join([result_text(result) for result in row.results], ",")
+    let weights: f64 = 0.0
+    for weight in row.weights { weights += weight }
+    let rivals = std.text.join([row_text(rival) for rival in row.rivals], " ")
+    "${row.name} ${row.points} [$results] $weights ${row.seed ?? 0} ($rivals)"
+}
+
+priv fn result_text(result: Result) -> str {
+    match result {
+        .Won => "won"
+        .Lost { by } => "lost $by"
+        .Drawn(goals, how) => "drawn $goals $how"
+    }
+}

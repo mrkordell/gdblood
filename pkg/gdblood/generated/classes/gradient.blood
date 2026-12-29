@@ -45,7 +45,7 @@ impl IsGradient for Gradient { fn to_gradient(x: Gradient) -> Gradient { x } }
 impl IsResource for Gradient { fn to_resource(x: Gradient) -> Resource { Gradient.as_resource(x) } }
 impl IsObject for Gradient { fn to_object(x: Gradient) -> Object { Gradient.as_object(x) } }
 impl GodotType for Gradient {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Gradient" }
     fn to_variant(move x: Gradient) -> Variant { .Object(Gradient.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Gradient> {
@@ -57,12 +57,6 @@ impl GodotType for Gradient {
     }
 }
 
-pub const GRADIENT_GRADIENT_INTERPOLATE_LINEAR: i64 = 0
-pub const GRADIENT_GRADIENT_INTERPOLATE_CONSTANT: i64 = 1
-pub const GRADIENT_GRADIENT_INTERPOLATE_CUBIC: i64 = 2
-pub const GRADIENT_GRADIENT_COLOR_SPACE_SRGB: i64 = 0
-pub const GRADIENT_GRADIENT_COLOR_SPACE_LINEAR_SRGB: i64 = 1
-pub const GRADIENT_GRADIENT_COLOR_SPACE_OKLAB: i64 = 2
 pub fn Gradient.add_point(obj: Gradient, offset: f64, color: Color) needs { Godot } {
     GodotCalls.call4_void(5900, "Gradient.add_point", 3629403827, obj.id, 5, cell_f64(offset), cell_f32x2(color.r, color.g), cell_f32x2(color.b, color.a), 0)
 }
@@ -116,22 +110,22 @@ pub fn Gradient.get_colors(obj: Gradient) -> Vec<Color> needs { Godot } {
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn Gradient.set_interpolation_mode(obj: Gradient, interpolation_mode: i64) needs { Godot } {
-    GodotCalls.call1_i64(5913, "Gradient.set_interpolation_mode", 1971444490, obj.id, interpolation_mode)
+pub fn Gradient.set_interpolation_mode(obj: Gradient, interpolation_mode: Gradient.InterpolationMode) needs { Godot } {
+    GodotCalls.call1_i64(5913, "Gradient.set_interpolation_mode", 1971444490, obj.id, interpolation_mode.to_i64())
 }
-pub fn Gradient.get_interpolation_mode(obj: Gradient) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(5914, "Gradient.get_interpolation_mode", 3674172981, obj.id)
+pub fn Gradient.get_interpolation_mode(obj: Gradient) -> Gradient.InterpolationMode needs { Godot } {
+    Gradient.InterpolationMode.from_i64(GodotCalls.call0_i64(5914, "Gradient.get_interpolation_mode", 3674172981, obj.id))
 }
-pub fn Gradient.set_interpolation_color_space(obj: Gradient, interpolation_color_space: i64) needs { Godot } {
-    GodotCalls.call1_i64(5915, "Gradient.set_interpolation_color_space", 3685995981, obj.id, interpolation_color_space)
+pub fn Gradient.set_interpolation_color_space(obj: Gradient, interpolation_color_space: Gradient.ColorSpace) needs { Godot } {
+    GodotCalls.call1_i64(5915, "Gradient.set_interpolation_color_space", 3685995981, obj.id, interpolation_color_space.to_i64())
 }
-pub fn Gradient.get_interpolation_color_space(obj: Gradient) -> i64 needs { Godot } {
-    GodotCalls.call0_i64(5916, "Gradient.get_interpolation_color_space", 1538296000, obj.id)
+pub fn Gradient.get_interpolation_color_space(obj: Gradient) -> Gradient.ColorSpace needs { Godot } {
+    Gradient.ColorSpace.from_i64(GodotCalls.call0_i64(5916, "Gradient.get_interpolation_color_space", 1538296000, obj.id))
 }
-pub fn Gradient.on_changed<T: ClassHandle>(obj: Gradient, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Gradient.as_object(obj), "Gradient", "changed", me, handler, flags) }
-pub fn Gradient.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Gradient, me: T, handler: Handler<T, ()>, flags: i64 = 0) needs { Godot } { connect_handler<T, ()>(Gradient.as_object(obj), "Gradient", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Resource.
+pub fn Gradient.on_changed<T: ClassHandle>(obj: Gradient, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Gradient.as_object(obj), "Gradient", "changed", me, handler, flags) }
+pub fn Gradient.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Gradient, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Gradient.as_object(obj), "Gradient", "setup_local_to_scene_requested", me, handler, flags) }
 pub fn Gradient.set_path(obj: Gradient, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
 pub fn Gradient.take_over_path(obj: Gradient, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
 pub fn Gradient.get_path(obj: Gradient) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
@@ -151,8 +145,8 @@ pub fn Gradient.set_scene_unique_id(obj: Gradient, id: str) needs { Godot } { Re
 pub fn Gradient.get_scene_unique_id(obj: Gradient) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
 pub fn Gradient.emit_changed(obj: Gradient) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
 pub fn Gradient.duplicate(obj: Gradient, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn Gradient.duplicate_deep(obj: Gradient, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn Gradient.copy_from_resource<A0: IsResource>(obj: Gradient, resource: A0) -> i64 needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn Gradient.duplicate_deep(obj: Gradient, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Gradient.copy_from_resource<A0: IsResource>(obj: Gradient, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
 pub fn Gradient.init_ref(obj: Gradient) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }

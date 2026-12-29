@@ -1,0 +1,32 @@
+namespace ball
+
+/// A button that counts its clicks.
+@derive(gdblood.Class)
+pub struct ClickCounter.State {
+    pub node: gdblood.CenterContainer
+    pub clicks: i64 = 0
+    pub button: gdblood.Button = gdblood.Button.none()
+}
+
+pub fn ClickCounter._ready(me: ClickCounter) needs { gdblood.Godot } {
+    let button = gdblood.Button.new()
+    button.set_text("Click me")
+    button.on_pressed(me, ClickCounter.CLICKED)
+    me.set_button(button)
+    me.node().add_child(button)
+}
+
+/// @handler
+pub fn ClickCounter.clicked(me: ClickCounter) needs { gdblood.Godot } {
+    me.set_clicks(me.clicks() + 1)
+    me.button().set_text(click_text(me.clicks()))
+}
+
+pub fn click_text(clicks: i64) -> str {
+    if clicks == 1 { "Clicked once" } else { "Clicked $clicks times" }
+}
+
+test "one click is not `1 times`" {
+    assert click_text(1) == "Clicked once"
+    assert click_text(2) == "Clicked 2 times"
+}

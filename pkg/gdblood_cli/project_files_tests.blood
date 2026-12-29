@@ -21,8 +21,12 @@ test "the editor gets a debug build, and an exported game a release build" {
     assert every[1].kind is .Release && every[1].paths == ["b.so"]
     let debug = planned(two, .Debug)?
     assert debug.len() == 1 && debug[0].kind is .Debug && debug[0].paths == ["a.so"]
-    let one = planned("linux.debug = \"res://a.so\"\nlinux.release = \"res://a.so\"", .Every)?
-    assert one.len() == 1 && one[0].kind is .Release && one[0].paths == ["a.so"]
+    let editor = planned(two, .Editor)?
+    assert editor.len() == 1 && editor[0].kind is .Debug && editor[0].paths == ["a.so"]
+    for wanted in [WantedBuilds.Every, WantedBuilds.Editor] {
+        let one = planned("linux.debug = \"res://a.so\"\nlinux.release = \"res://a.so\"", wanted)?
+        assert one.len() == 1 && one[0].kind is .Release && one[0].paths == ["a.so"]
+    }
 }
 
 test "a build writes the editor's library, then those of exported games for the same machine" {
@@ -71,8 +75,23 @@ test "arguments after -- belong to Godot" {
 
 test "a scene names the line of an object whose class is gone" {
     let scene = "[gd_scene format=3]\n[sub_resource type=\"Item\" id=\"a\"]\ntitle = \"a type=\\\"Hero\\\" of\"\n[node name=\"H\" type=\"Hero\" parent=\".\"]\n"
-    assert first_use_of(scene, "Item") is .Some(2)
-    assert first_use_of(scene, "Hero") is .Some(4)
-    assert first_use_of(scene, "Her") is .None
-    assert class_of_fields_file("my_game.Hero_fields.blood") == "Hero"
+    assert uses_of(scene, "Item") == [2]
+    assert uses_of(scene, "Hero") == [4]
+    assert uses_of(scene, "Her").is_empty()
+}
+
+test "a scene or resource is known by how it starts" {
+    assert saved_as("a/skin.material", "RSRC\x00\x00") == .Some(.Binary)
+    assert saved_as("a/look.theme", "RSCC\x02") == .Some(.Binary)
+    assert saved_as("a/walk.anim", "\n[gd_resource type=\"Animation\"") == .Some(.Text)
+    assert saved_as("a/old.tscn", "") == .Some(.Text) && saved_as("a/new.res", "RSRC") == .Some(.Binary)
+    assert saved_as("a/icon.png", "\u{89}PNG") is .None && saved_as("a/x.cfg", "[gd]") is .None
+}
+
+test "a workspace lists the gdblood that this command writes, and no other" {
+    let engine: Vec<str> = [".gdblood/engine/gdblood_sys", ".gdblood/engine/gdblood_state", ".gdblood/engine/gdblood"]
+    assert (try check_engine_members([engine[0].clone(), engine[1].clone(), engine[2].clone(), "my_game"])).is_ok()
+    assert (try check_engine_members([engine[0].clone(), "my_game"])).is_err()
+    let old = try check_engine_members(["gdblood/pkg/gdblood_sys", "gdblood/pkg/gdblood", "my_game"])
+    assert old is .Err(stopped) && stopped.reason.contains("instead of \"gdblood/pkg/gdblood_sys\" and \"gdblood/pkg/gdblood\"")
 }

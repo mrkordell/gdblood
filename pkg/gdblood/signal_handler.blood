@@ -14,7 +14,7 @@ namespace gdblood
 /// ```
 ///
 /// A misspelled name does not compile, and neither does a handler whose arguments are not the
-/// signal's. Blood 0.0.25 cannot store a function with `needs` in a value, which is why the signal
+/// signal's. Blood 0.0.26 cannot store a function with `needs` in a value, which is why the signal
 /// takes the name and not the method itself.
 ///
 /// `X` is what the method needs besides the signal's arguments, such as the row a button is in: one
@@ -104,7 +104,7 @@ pub fn Handler.disconnect<T: ClassHandle, A, X, O: IsObject>(
 }
 
 /// `source.on()`: runs `handler` of `me` on every signal `S` of an object written in Blood.
-pub fn connect_signal<T: ClassHandle, S: Signal, U: ClassHandle>(source: T, me: U, handler: Handler<U, S>, flags: i64) needs { Godot } {
+pub fn connect_signal<T: ClassHandle, S: Signal, U: ClassHandle>(source: T, me: U, handler: Handler<U, S>, flags: [Object.ConnectFlags]) needs { Godot } {
     let place = ClassHandle.place_of<T>(source)
     connect_handler<U, S>(place.object, ClassHandle.class_name<T>(), Signal.signal_name<S>(), me, handler, flags)
 }
@@ -116,16 +116,16 @@ priv fn connect_handler<T: ClassHandle, A>(
     signal: str,
     me: T,
     handler: Handler<T, A>,
-    flags: i64,
+    flags: [Object.ConnectFlags],
 ) needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     let class_name = ClassHandle.class_name<T>()
     if !has_handler(object, class_name, handler.name, "connect it to `$source_class.$signal`") { return }
-    // Godot compares only the object and the method. With `CONNECT_REFERENCE_COUNTED` it would accept
+    // Godot compares only the object and the method. With `REFERENCE_COUNTED` it would accept
     // the second connection and go on sending the first value.
     if !handler.bound.is_empty() && source.is_connected(signal, Callable.new(object, handler.name)) {
         print_error(
-            "`$source_class.$signal` of this object is already connected to this method, and Godot keeps one connection to a method whatever values come with it. Call `Handler.disconnect` first.",
+            "`$source_class.$signal` of this object is already connected to this method, and Godot keeps one connection to a method whatever values come with it. For several values give the handler a list, for several actions write a second handler, and to change the value call `Handler.disconnect` first.",
             "$class_name.${handler.name}",
             "gdblood",
             0,
@@ -133,19 +133,19 @@ priv fn connect_handler<T: ClassHandle, A>(
         return
     }
     let callable = Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
-    let _ = source.connect_unchecked(signal, callable, flags)
+    let _ = source.connect_unchecked(signal, callable, mask_of(flags))
 }
 
 /// Connects a signal to a method by name. Prefer `on_<signal>` and a `Handler`, which the compiler
 /// checks. Godot accepts a method that does not exist and says so only when the signal is emitted;
-/// this reports it now and returns `GODOT_ERR_METHOD_NOT_FOUND`.
-pub fn Object.connect(obj: Object, signal: str, callable: Callable, flags: i64 = 0) -> i64 needs { Godot } {
+/// this reports it now and returns `.ERR_METHOD_NOT_FOUND`.
+pub fn Object.connect(obj: Object, signal: str, callable: Callable, flags: [Object.ConnectFlags] = []) -> Error needs { Godot } {
     let target = callable.object
     if callable.keeper.is_null() && callable.method != "" && !target.is_null() {
         let purpose = "connect it to `${obj.get_class()}.$signal`"
-        if !has_handler(target, target.get_class(), callable.method, purpose) { return GODOT_ERR_METHOD_NOT_FOUND }
+        if !has_handler(target, target.get_class(), callable.method, purpose) { return .ERR_METHOD_NOT_FOUND }
     }
-    obj.connect_unchecked(signal, callable, flags)
+    obj.connect_unchecked(signal, callable, mask_of(flags))
 }
 
 priv fn has_handler(object: Object, class_name: str, method: str, purpose: str) -> bool needs { Godot } {

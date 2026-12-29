@@ -1,0 +1,58 @@
+/// Shows what the source and a resource say, for `scripts/live_resources_test.sh`, which changes both.
+namespace watched
+
+pub struct Tuning { pub speed: i64 = 5 }
+
+pub trait Naming { fn label(x: Self) -> str }
+
+impl Naming for Tuning { fn label(x: Tuning) -> str { let _ = x.speed; "label-a" } }
+
+const NAME: str = "title-a"
+
+fn title(before: str) -> str { "$before$NAME" }
+
+@derive(gdblood.Class)
+pub struct Main.State {
+    pub node: gdblood.CenterContainer
+    pub frames: i64 = 0
+    pub tuning: Tuning = Tuning {}
+    pub tag: str = ""
+    pub label: str = ""
+    pub title: str = ""
+    pub group: str = ""
+    pub box: gdblood.StyleBox = gdblood.StyleBox.none()
+}
+
+pub fn Main._ready(me: Main) needs { gdblood.Godot } {
+    let tuning = Tuning {}
+    me.set_label(tuning.label())
+    me.set_title(title(""))
+    me.node().add_to_group("panels")
+    if me.node().get_tree() is .Some(tree) { tree.call_group("panels", "refreshed", []) }
+    if gdblood.ResourceLoader.singleton().load("res://box.tres") is .Some(found) {
+        if gdblood.StyleBox.downcast(found.until_return().as_object()) is .Some(box) { me.set_box(box) }
+    }
+}
+
+pub fn Main._notification(me: Main, what: i64) needs { gdblood.Godot } {
+    if what == gdblood.Node.NOTIFICATION_READY { me.set_tag("tag-a") }
+}
+
+pub fn Main._process(me: Main, _delta: f64) needs { gdblood.Godot } {
+    me.add_frames(1)
+    if me.frames() % 5 != 0 { return }
+    let detail = if gdblood.StyleBoxFlat.downcast(me.box().as_object()) is .Some(flat) { flat.get_corner_detail() } else { 0 }
+    let text = "v0 speed ${me.tuning_copy().speed} ${me.tag()} ${me.label()} ${me.title()} ${me.group()} ${me.box().as_object().get_class()} $detail |"
+    gdblood.print([.String(text)])
+}
+
+/// @method
+pub fn Main.refreshed(me: Main) needs { gdblood.Godot } { me.set_group("group-a") }
+
+/// Nothing calls it.
+///
+/// @method
+pub fn Main.bonus(_me: Main) -> i64 needs { gdblood.Godot } {
+    let bonus = 1
+    bonus
+}

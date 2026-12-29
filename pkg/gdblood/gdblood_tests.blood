@@ -86,7 +86,7 @@ test "a derived class knows its names, defaults and exported fields" {
     Class.properties<TestDoor.State>(mut properties)
     assert properties.len() == 3
     assert properties[0].name == "width" && properties[0].hint.text == "0,10,0.5"
-    assert properties[1].name == "material" && properties[1].hint.kind == PROPERTY_HINT_ENUM
+    assert properties[1].name == "material" && properties[1].hint.kind == .ENUM
     assert properties[2].name == "label" && properties[2].shape.variant_type is .Some(.String)
 }
 
@@ -154,6 +154,7 @@ priv struct Pool<T> {
 
 priv fn Pool.new<T>() -> Pool<T> { Pool { first: .None, spares: [] } }
 
+@derive(Copy)
 priv struct Kit {
     pub icon: Option<Texture2D> = .None
 }
@@ -464,4 +465,61 @@ test "an Option is null or a value" {
     assert GodotType.from_variant<Option<i64>>(Variant.Int(3)) is .Some(.Some(3))
     assert GodotType.from_variant<Option<i64>>(Variant.String("3")) is .None
     assert GodotType.to_variant<Option<str>>(.None) is .Nil
+}
+
+test "a value of Godot's enums that gdblood does not know keeps its number" {
+    assert Control.FocusMode.from_i64(2) == .ALL && Control.FocusMode.ALL.to_i64() == 2
+    let unknown = Control.FocusMode.from_i64(99)
+    assert unknown is .Other(value) && value.to_i64() == 99
+    assert unknown.to_i64() == 99 && unknown == Control.FocusMode.from_i64(99)
+    assert GodotType.from_variant<Control.FocusMode>(.Int(-7)) == .Some(Control.FocusMode.from_i64(-7))
+    assert GodotType.from_variant<Control.FocusMode>(.Bool(true)) == .None
+    // Two names for one value are the same variant.
+    assert ColorPicker.ColorModeType.LINEAR == .RAW
+    // The number after the last one is a format in a newer Godot.
+    assert Image.Format.from_i64(Image.Format.MAX) is .Other(_)
+}
+
+priv fn sizes(mask: i64) -> Flags<Control.SizeFlags> { Flags.from_mask(mask) }
+
+test "flags are a set" {
+    let both: Flags<Control.SizeFlags> = Flags.of([.EXPAND, .FILL])
+    assert both.is([.FILL, .EXPAND]) && both.is([.EXPAND_FILL]) && !both.is([.FILL]) && both == sizes(3)
+    assert both.contains(.EXPAND) && both.contains(.EXPAND_FILL) && !sizes(1).contains(.EXPAND_FILL)
+    assert !both.contains(.SHRINK_BEGIN) && sizes(0).contains(.SHRINK_BEGIN) && sizes(0).is_empty()
+    assert both.without(.EXPAND).mask == 1 && both.without(.EXPAND_FILL).is_empty() && both.with(.SHRINK_END).mask == 11
+}
+
+test "a list of flags has every bit once" {
+    assert sizes(3).list() == [.FILL, .EXPAND] && sizes(0).list().is_empty()
+    // Leaving one out of the list leaves it out for Godot.
+    let kept: Vec<Control.SizeFlags> = []
+    for flag in sizes(11).list() { if flag != .EXPAND { kept.push(flag) } }
+    assert mask_of(kept) == 9
+    assert sizes(1 | 1024 | 2048).list() == [.FILL, Control.SizeFlags.from_i64(3072)]
+    for mask in [std.i64.MIN, std.i64.MAX, -1, 5, 7] { assert mask_of(sizes(mask).list()) == mask }
+    let format: Flags<Mesh.ArrayFormat> = Flags.from_mask(7 | (13 << 13))
+    assert mask_of(format.list()) == format.mask
+}
+
+@budget(max_heap_allocs: 0)
+priv fn asks_twice(flags: Flags<Control.SizeFlags>) -> bool { flags.contains(.EXPAND) && !flags.without(.EXPAND).contains(.EXPAND) }
+
+test "asking a set of flags takes no memory" { assert asks_twice(sizes(3)) }
+
+test "the inspector knows the values of Godot's enums" {
+    let mode = GodotType.shape<Control.FocusMode>()
+    assert mode.engine_enum == "Control.FocusMode" && !mode.is_flags
+    let flags = GodotType.shape<Flags<Control.SizeFlags>>()
+    assert flags.engine_enum == "Control.SizeFlags" && flags.is_flags && flags.variant_type == .Some(.Int)
+}
+
+test "VariantType raw tags round-trip across all 39 Godot 4.8 variants" {
+    for i in 0..39 {
+        let tag = i.to_i32()
+        let vt = VariantType.from_raw_tag(tag)
+        assert vt is .Some(parsed) && parsed.to_raw_tag() == tag
+    }
+    assert VariantType.from_raw_tag(-1) is .None
+    assert VariantType.from_raw_tag(39) is .None
 }

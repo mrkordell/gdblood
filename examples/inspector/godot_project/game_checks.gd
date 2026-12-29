@@ -32,6 +32,7 @@ func _ready() -> void:
 	_check_lifecycle()
 	_check_exports()
 	_check_defaults_and_constants()
+	_check_engine_enums()
 	_check_objects_in_structs()
 	_check_objects_and_statics()
 	_check_dynamic_properties()
@@ -52,11 +53,23 @@ func _check_lifecycle() -> void:
 func _check_exports() -> void:
 	var hero := $Hero
 	_expect_equal(hero.describe(), "very rare hero with Sword and [Sword, nothing] on the way to Waypoint", "the values of the scene")
-	_expect_equal(hero.get_route(), [$Waypoint] as Array[Node2D], "a list of nodes")
-	_expect_equal(hero.get_prices(), {"rope": 3}, "a dictionary")
-	var bag: Array[Item] = hero.get_bag()
+	_expect_equal(hero.route, [$Waypoint] as Array[Node2D], "a list of nodes")
+	_expect_equal(hero.prices, {"rope": 3}, "a dictionary")
+	var bag: Array[Item] = hero.bag
 	_expect_equal(bag.size(), 2, "a list that GDScript keeps as `Array[Item]`")
 	_expect_errors([], "values that fit")
+
+	var bay := DockingBay.new()
+	$Marker.add_child(bay)
+	bay.index = 7
+	bay.path = "left"
+	bay.parent = "station"
+	_expect_equal([bay.index, bay.path, bay.parent], [7, "left", "station"], "properties named like a getter of the engine's")
+	_expect_equal([bay.get_index(), str(bay.get_path()), bay.get_parent()],
+			[$Marker.get_child_count() - 1, str($Marker.get_path()) + "/" + bay.name, $Marker], "the engine's own getters")
+	_expect(not bay.has_method("set_index"), "a property adds no method")
+	bay.free()
+	_expect_errors([], "names that the engine has a getter for")
 
 	hero.set("weapon", Resource.new())
 	_expect_errors(["expected a Item, got a Resource"], "an object of another class")
@@ -96,6 +109,32 @@ func _check_defaults_and_constants() -> void:
 
 
 signal greeted(text: String)
+
+
+# Godot's own enums, and lists of its flags, are numbers here.
+func _check_engine_enums() -> void:
+	var hero: Hero = $Hero
+	_expect_equal([hero.focus, hero.grows, hero.hotkey], [Control.FOCUS_CLICK, Control.SIZE_SHRINK_END, KEY_F1], "the values of the scene")
+	_expect_equal(hero.turn(SIDE_LEFT), SIDE_RIGHT, "an enum as argument and result")
+	_expect_equal([hero.focus, hero.grows], [Control.FOCUS_CLICK, Control.SIZE_EXPAND_FILL], "flags with their default")
+	hero.turn(SIDE_TOP, 0)
+	_expect_equal(hero.grows, 0, "no flags")
+	hero.turn(SIDE_TOP, Control.SIZE_FILL | 1024)
+	_expect_equal(hero.grows, Control.SIZE_FILL | 1024, "a flag that gdblood does not know")
+	_expect_equal(hero.call("turn", 77), 77, "a value that gdblood does not know")
+	hero.set("hotkey", 123456)
+	_expect_equal(hero.hotkey, 123456, "a value that gdblood does not know in a field")
+	var sent := []
+	hero.turned.connect(func(side: Side, grows: int) -> void: sent.append([side, grows]))
+	hero.turn(SIDE_TOP, Control.SIZE_EXPAND)
+	hero.send_turned(SIDE_BOTTOM)
+	_expect_equal(sent, [[SIDE_BOTTOM, Control.SIZE_EXPAND]], "a signal with an enum and flags")
+	var arguments: Array = hero.get_signal_list().filter(func(s: Dictionary) -> bool: return s.name == "turned")[0].args
+	_expect_equal(arguments.map(func(a: Dictionary) -> String: return a["class_name"]), ["Side", "Control.SizeFlags"], "the enums of a signal")
+	_expect(arguments[0].usage & PROPERTY_USAGE_CLASS_IS_ENUM and arguments[1].usage & PROPERTY_USAGE_CLASS_IS_BITFIELD, "GDScript knows the enums of a signal")
+	hero.set("focus", "all")
+	_expect_equal(hero.focus, Control.FOCUS_CLICK, "a text changes nothing")
+	_expect_errors([], "Godot's enums")
 
 
 # Whatever is in a value, an object of another class never reaches the author's code.
@@ -231,6 +270,14 @@ func _check_scene_fields() -> void:
 	first.get_node(^"Right").turn(45.0)
 	_expect_equal([first.get_node(^"Left/Needle").rotation_degrees, first.get_node(^"Right/Needle").rotation_degrees,
 			second.get_node(^"Right/Needle").rotation_degrees].map(roundi), [30, 45, 0], "a class without `_ready`")
+
+	_expect_equal(first.look_around(), "40.0 Needle Cockpit", "nodes that no field keeps")
+	first.look_for_label("Panel/Fual")
+	first.look_for_label("Panel")
+	_expect_errors([
+		"`get_node_as` needs a Label at `Panel/Fual` of %s, but `Panel` has no `Fual`, only `Fuel`" % first.get_path(),
+		"`get_node_as` needs a Label at `Panel` of %s, but there is a Panel" % first.get_path(),
+	], "nodes to look for that are not there")
 
 	# As with `@onready`, a node that leaves the tree and comes back keeps its fields.
 	var fuel: ProgressBar = first.get_node(^"Panel/Fuel")

@@ -37,7 +37,7 @@ pub trait Class {
     fn create(object: Object) -> Self
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
-    fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
+    fn property_type(index: u64) -> Option<VariantType>
     fn property_shape(index: u64) -> TypeShape
     fn get_property(state: Self, index: u64) -> Variant
     /// False if the value does not fit. `find` answers what only the engine knows about an object.
@@ -100,16 +100,16 @@ pub struct ClassAttrs {
 pub struct Property {
     pub name: str
     pub shape: TypeShape
-    /// What the author asked for, or `PROPERTY_HINT_NONE`.
-    pub hint: PropertyHint
+    /// What the author asked for, or `PropertyHint.NONE`.
+    pub hint: InspectorHint
     /// The headings that begin with this field.
     pub group: str = ""
     pub subgroup: str = ""
 }
 
-/// How the inspector edits a value: a `PROPERTY_HINT_` number and the text that goes with it.
-pub struct PropertyHint {
-    pub kind: i64 = PROPERTY_HINT_NONE
+/// How the inspector edits a value: the kind of editor and the text that goes with it.
+pub struct InspectorHint {
+    pub kind: PropertyHint = .NONE
     pub text: str = ""
 }
 
@@ -125,7 +125,7 @@ pub fn describe_property<T: GodotType>(
     out.push(Property {
         name: name.clone()
         shape: GodotType.shape<T>()
-        hint: PropertyHint { kind: hint.to_i64(), text: hint_text.clone() }
+        hint: InspectorHint { kind: PropertyHint.from_i64(hint.to_i64()), text: hint_text.clone() }
         group: group.clone()
         subgroup: subgroup.clone()
     })
@@ -170,6 +170,10 @@ pub struct Extension {
     priv answer: i64 = 0
     /// Whether the class whose turn it is runs in the editor too.
     priv is_tool: bool = false
+    /// Whether Godot took the class whose turn it was. It refuses one whose name it already has.
+    priv is_registered: bool = false
+    /// The fields that an object has again after a reload.
+    priv kept: Vec<str> = []
 }
 
 pub fn Extension.from_callback(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> Extension {
@@ -224,8 +228,39 @@ priv fn Extension.take_turn<H: ClassHandle, T: Class + std.Storable + std.Portab
     if ext.turn == ext.class_id || ext.class_id == 0 {
         if ext.begin_members<H, T>(ext.turn) is .Some(pass) {
             members(mut pass)
-            ext.finish_members<H, T>(pass)
+            if pass.pass is .FindVirtual { ext.answer = pass.found }
         }
+    }
+}
+
+/// The exported fields of the class that `class` has just added. The generated entry has this line, and that for `scene_fields`, only
+/// for a class with such fields, because Blood compiles the functions behind it again for each class.
+@inline(always)
+pub fn Extension.properties<T: Class + std.Storable + std.Portable + std.Shareable>(mut ext: Extension) needs { Godot } {
+    if ext.turn == ext.class_id || ext.class_id == 0 { ext.serve_properties<T>() }
+}
+
+priv fn Extension.serve_properties<T: Class + std.Storable + std.Portable + std.Shareable>(ext: Extension) needs { Godot } {
+    match ext.event {
+        .Some(.Load) if ext.is_registered => register_properties<T>(Class.class_name<T>())
+        .Some(.Call) if ext.member < 0 => call_property<T>(ext.member, ext.instance, ext.object, ext.cell)
+        .Some(.Describe) if ext.member < 0 => explain("property accessor")
+        _ => {}
+    }
+}
+
+/// The fields for nodes of the scene, of the class that `class` has just added.
+@inline(always)
+pub fn Extension.scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(mut ext: Extension) needs { Godot } {
+    if ext.turn == ext.class_id { ext.serve_scene_fields<T>() }
+}
+
+priv fn Extension.serve_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(ext: Extension) needs { Godot } {
+    let me = running_place(ext.instance, ext.object, ext.cell)
+    match ext.event {
+        .Some(.Fill) => fill_before_ready<T>(me)
+        .Some(.Restore) => fill_after_reload<T>(me, ext.kept)
+        _ => {}
     }
 }
 
@@ -239,12 +274,13 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
     match event {
         .Load => {
             let name = Class.class_name<T>()
-            if gdblood_sys.GdExtensionDispatch.register_blood_class(
+            ext.is_registered = gdblood_sys.GdExtensionDispatch.register_blood_class(
                 class_id,
                 name,
                 Class.base_name<T>(),
                 if ext.is_tool { 1 } else { 0 },
-            ) == 0 { return .None }
+            ) != 0
+            if !ext.is_registered { return .None }
             .Some(Members { pass: .Register, class_id, signals: SignalList { class_name: name.clone() } })
         }
         .Unload => {
@@ -272,11 +308,13 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             .None
         }
         .Restore => {
-            restore_state<T>(running_place(ext.instance, ext.object, ext.cell))
+            ext.kept = restore_state<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
         }
-        .Fill => {
-            fill_before_ready<T>(running_place(ext.instance, ext.object, ext.cell))
+        .Try => {
+            try_state<T>()
+            // The end was reached, and no error ended it.
+            ext.answer = 1
             .None
         }
         .Explain => {
@@ -290,20 +328,13 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             .None
         }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
-        // For `Extension.jobs`.
-        .StartJobThread | .JoinJobThread | .RestForJobs => .None
-        .Describe | .Call if ext.member < 0 => {
-            if event is .Call { call_property<T>(ext.member, ext.instance, ext.object, ext.cell) } else { explain("property accessor") }
-            .None
-        }
+        // For `Extension.scene_fields` and `Extension.jobs`.
+        .Fill | .StartJobThread | .JoinJobThread | .RestForJobs | .ClockForJobs => .None
+        // For `Extension.properties`.
+        .Describe if ext.member < 0 => .None
         .Describe => .Some(Members { pass: .Describe, member: ext.member })
         .Call => .None
     }
-}
-
-priv fn Extension.finish_members<H: ClassHandle, T: Class>(mut ext: Extension, pass: Members<H>) needs { Godot } {
-    if pass.pass is .FindVirtual { ext.answer = pass.found }
-    if pass.pass is .Register { register_properties<T>(pass.signals.class_name) }
 }
 
 /// The object whose callback is being served.
@@ -325,6 +356,10 @@ priv fn explain(text: str) needs { Godot } {
 priv fn setter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 1) }
 priv fn getter_member(index: u64) -> i64 { - (index.to_i64() * 2 + 2) }
 
+/// Godot wants two methods for each property. An own name keeps them from hiding the engine's: with a property `index`,
+/// a `get_index` would hide the one of `Node`.
+priv const ACCESSOR_START: str = "_gdblood_"
+
 priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     let properties: Vec<Property> = []
     Class.properties<T>(mut properties)
@@ -332,10 +367,10 @@ priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     for p in properties {
         if p.group != "" { register_property_group(class_name, p.group, false) }
         if p.subgroup != "" { register_property_group(class_name, p.subgroup, true) }
-        begin_method(class_name, "set_${p.name}", setter_member(index), .None)
+        begin_method(class_name, "${ACCESSOR_START}set_${p.name}", setter_member(index), .None)
         add_shaped_arg("value", p.shape)
         let _ = finish_method()
-        begin_method(class_name, "get_${p.name}", getter_member(index), .Some(p.shape.variant_type ?? .Nil))
+        begin_method(class_name, "${ACCESSOR_START}get_${p.name}", getter_member(index), .Some(p.shape.variant_type ?? .Nil))
         set_shaped_return(p.shape)
         let _ = finish_method()
         register_shaped_property(class_name, p.name, p.shape, p.hint)
@@ -343,67 +378,71 @@ priv fn register_properties<T: Class>(class_name: str) needs { Godot } {
     }
 }
 
-/// Registers a property with `set_<name>` and `get_<name>`.
-priv fn register_shaped_property(class_name: str, name: str, shape: TypeShape, asked: PropertyHint) needs { Godot } {
+/// Registers a property with the two methods that it has by then.
+priv fn register_shaped_property(class_name: str, name: str, shape: TypeShape, asked: InspectorHint) needs { Godot } {
     let hint = choose_hint(shape, asked)
     register_property_with_usage(
-        class_name, name, shape.variant_type ?? .Nil, shape.object_class, hint.kind.to_u32(), hint.text,
-        PROPERTY_USAGE_DEFAULT.to_u32(), "set_$name", "get_$name",
+        class_name, name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text,
+        argument_usage(shape), "${ACCESSOR_START}set_$name", "${ACCESSOR_START}get_$name",
     )
 }
 
 /// The inspector's hint for a value: what the author asked for, or else what follows from the type.
-priv fn choose_hint(shape: TypeShape, asked: PropertyHint) -> PropertyHint needs { Godot } {
+priv fn choose_hint(shape: TypeShape, asked: InspectorHint) -> InspectorHint needs { Godot } {
     if !shape.parts.is_empty() {
         let parts: Vec<str> = []
         let is_plain = true
         for part in shape.parts {
-            let hint = choose_hint(part, if shape.parts.len() == 1 { asked } else { PropertyHint {} })
-            if hint.kind != PROPERTY_HINT_NONE { is_plain = false }
+            let hint = choose_hint(part, if shape.parts.len() == 1 { asked } else { InspectorHint {} })
+            if hint.kind != .NONE { is_plain = false }
             let kind = variant_tag(part.variant_type)
-            parts.push(if hint.kind == PROPERTY_HINT_NONE { "$kind:" } else { "$kind/${hint.kind}:${hint.text}" })
+            parts.push(if hint.kind == .NONE { "$kind:" } else { "$kind/${hint.kind.to_i64()}:${hint.text}" })
         }
         // A packed array says what is in it by itself.
         let is_known = shape.variant_type is .Some(.Array) || shape.variant_type is .Some(.Dictionary)
-        if is_plain && !is_known { return PropertyHint {} }
-        return PropertyHint { kind: PROPERTY_HINT_TYPE_STRING, text: std.text.join(parts, ";") }
+        if is_plain && !is_known { return InspectorHint {} }
+        return InspectorHint { kind: .TYPE_STRING, text: std.text.join(parts, ";") }
     }
-    if asked.kind != PROPERTY_HINT_NONE { return asked.clone() }
-    if shape.choices != "" { return PropertyHint { kind: PROPERTY_HINT_ENUM, text: shape.choices.clone() } }
-    if shape.range != "" { return PropertyHint { kind: PROPERTY_HINT_RANGE, text: shape.range.clone() } }
-    if shape.object_class == "" { return PropertyHint {} }
+    if asked.kind != .NONE { return asked.clone() }
+    if shape.choices != "" { return InspectorHint { kind: if shape.is_flags { .FLAGS } else { .ENUM }, text: shape.choices.clone() } }
+    if shape.range != "" { return InspectorHint { kind: .RANGE, text: shape.range.clone() } }
+    if shape.object_class == "" { return InspectorHint {} }
     if class_inherits(shape.object_class, "Resource") {
-        return PropertyHint { kind: PROPERTY_HINT_RESOURCE_TYPE, text: shape.object_class.clone() }
+        return InspectorHint { kind: .RESOURCE_TYPE, text: shape.object_class.clone() }
     }
     if class_inherits(shape.object_class, "Node") {
-        return PropertyHint { kind: PROPERTY_HINT_NODE_TYPE, text: shape.object_class.clone() }
+        return InspectorHint { kind: .NODE_TYPE, text: shape.object_class.clone() }
     }
-    PropertyHint {}
+    InspectorHint {}
 }
 
 /// Adds an argument with all that Godot's own methods say about theirs, for GDScript to check.
 priv fn add_shaped_arg(name: str, shape: TypeShape) needs { Godot } {
     let hint = item_hint(shape)
-    add_method_arg_ex(name, shape.variant_type ?? .Nil, shape.object_class, hint.kind.to_u32(), hint.text, argument_usage(shape))
+    add_method_arg_ex(name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text, argument_usage(shape))
 }
 
 priv fn set_shaped_return(shape: TypeShape) needs { Godot } {
     let hint = item_hint(shape)
-    set_method_return_class(shape.object_class, hint.kind.to_u32(), hint.text, argument_usage(shape))
+    set_method_return_class(declared_class(shape), hint.kind.to_i64().to_u32(), hint.text, argument_usage(shape))
 }
 
 /// What makes an argument `Array[Item]` to GDScript.
-priv fn item_hint(shape: TypeShape) -> PropertyHint {
-    if !(shape.variant_type is .Some(.Array)) || shape.parts.is_empty() { return PropertyHint {} }
+priv fn item_hint(shape: TypeShape) -> InspectorHint {
+    if !(shape.variant_type is .Some(.Array)) || shape.parts.is_empty() { return InspectorHint {} }
     let item = shape.parts[0].clone()
-    if item.object_class != "" { return PropertyHint { kind: PROPERTY_HINT_ARRAY_TYPE, text: item.object_class } }
-    PropertyHint {}
+    if item.object_class != "" { return InspectorHint { kind: .ARRAY_TYPE, text: item.object_class } }
+    InspectorHint {}
 }
 
-/// Tells GDScript that `Variant` is meant, and not nothing.
+/// Tells GDScript that `Variant` is meant, and not nothing, or that a number is a value of an enum.
 priv fn argument_usage(shape: TypeShape) -> u32 {
-    if shape.variant_type is .None { (PROPERTY_USAGE_DEFAULT + PROPERTY_USAGE_NIL_IS_VARIANT).to_u32() } else { PROPERTY_USAGE_DEFAULT.to_u32() }
+    let kind: PropertyUsageFlags = if shape.variant_type is .None { .NIL_IS_VARIANT } else if shape.engine_enum == "" { .NONE } else if shape.is_flags { .CLASS_IS_BITFIELD } else { .CLASS_IS_ENUM }
+    mask_of([PropertyUsageFlags.DEFAULT, kind]).to_u32()
 }
+
+/// What Godot calls the class of a value, which for a number is its enum.
+priv fn declared_class(shape: TypeShape) -> str { if shape.engine_enum != "" { shape.engine_enum.clone() } else { shape.object_class.clone() } }
 
 priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.class_inherits(
@@ -429,7 +468,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
     let index = number / 2
     let variant_type = Class.property_type<T>(index)
     if number % 2 == 0 {
-        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
+        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
         let me = running_place(block, object, cell)
         let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
@@ -553,28 +592,32 @@ priv fn listen_hook<T>(m: Members<T>, name: str, hook: i32) needs { Godot } {
 
 /// Gives the error report the name of the member it asked for.
 priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
-    if m.pass is .Describe && m.turn == m.member { explain(name) }
+    // The author knows an accessor as `Meter.set_fill`.
+    if m.pass is .Describe && m.turn == m.member {
+        let start: u64 = if name.starts_with(ACCESSOR_START) { ACCESSOR_START.len() } else { 0 }
+        explain(name[start..name.len()].clone())
+    }
 }
 
 /// Starts registering a method returning `R`; false on every later pass.
 @inline(always)
-priv fn starts_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+priv fn starts_method<T, R: ?Discard + GodotType + std.Storable>(m: Members<T>, name: str) -> bool needs { Godot } {
     if m.pass is .Call { return false }
     m.begin_listed_method<T, R>(name, false)
 }
 
 /// `starts_method` for a function that Godot calls without an object.
 @inline(always)
-priv fn starts_static<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+priv fn starts_static<T, R: ?Discard + GodotType + std.Storable>(m: Members<T>, name: str) -> bool needs { Godot } {
     if m.pass is .Call { return false }
     m.begin_listed_method<T, R>(name, true)
 }
 
-priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str, is_static: bool) -> bool needs { Godot } {
+priv fn Members.begin_listed_method<T, R: ?Discard + GodotType + std.Storable>(m: Members<T>, name: str, is_static: bool) -> bool needs { Godot } {
     m.describe(name)
     if !(m.pass is .Register) { return false }
     let result = GodotType.variant_type<R>()
-    let returned: Option<gdblood_sys.VariantType> = match result {
+    let returned: Option<VariantType> = match result {
         .Some(.Nil) => .None
         .None => .Some(.Nil)
         _ => result
@@ -583,7 +626,7 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, n
         // Without an object only the number can say which class it is.
         begin_method_with_flags(
             m.signals.class_name, name, STATIC_MEMBER + m.class_id * 0x1_0000_0000 + m.turn,
-            (METHOD_FLAG_NORMAL + METHOD_FLAG_STATIC).to_u32(), returned,
+            mask_of([MethodFlags.NORMAL, .STATIC]).to_u32(), returned,
         )
     } else {
         begin_method(m.signals.class_name, name, m.turn, returned)
@@ -596,7 +639,7 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, n
 priv const STATIC_MEMBER: i64 = 0x4000_0000_0000_0000
 
 /// Checks the argument count. Until a result is written, the call returns a zero of type `R`.
-priv fn begin_call<R: ?Discard + GodotType>(argument_count: i64) -> bool needs { Godot } {
+priv fn begin_call<R: ?Discard + GodotType + std.Storable>(argument_count: i64) -> bool needs { Godot } {
     let result = variant_tag(GodotType.variant_type<R>())
     gdblood_sys.GdExtensionDispatch.frame_begin_call(argument_count, result) != 0
 }
@@ -608,7 +651,7 @@ priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_shaped_arg(n
 /// The method behind `handler`, for a signal declared with `@derive(gdblood.Signal)`. It receives
 /// the signal's struct.
 @inline(always)
-pub fn Members.signal_handler<T: ClassHandle, S: Signal, R: ?Discard + GodotType>(
+pub fn Members.signal_handler<T: ClassHandle, S: Signal, R: ?Discard + GodotType + std.Storable>(
     mut m: Members<T>,
     handler: Handler<T, S>,
     body: |T, S| -> R,
@@ -629,7 +672,7 @@ pub fn Members.signal_handler_with<
     T: ClassHandle,
     S: Signal,
     X: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, X>, body: |T, S, X| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(1) else { return }
@@ -650,7 +693,7 @@ pub fn Members.signal_handler_with2<
     S: Signal,
     X: GodotType,
     Y: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: |T, S, X, Y| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(2) else { return }
@@ -675,7 +718,7 @@ pub fn Members.signal_handler_with3<
     X: GodotType,
     Y: GodotType,
     Z: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |T, S, X, Y, Z| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(3) else { return }
@@ -703,7 +746,7 @@ pub fn Members.signal_handler_with4<
     Y: GodotType,
     Z: GodotType,
     W: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |T, S, X, Y, Z, W| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(4) else { return }
@@ -737,7 +780,7 @@ priv fn signal_argument_count<S: Signal>() -> i64 {
 }
 
 /// Begins the call of a method that returns `R` and takes the signal's arguments and `extra` more.
-priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S> needs { Godot } {
+priv fn read_signal<S: Signal, R: ?Discard + GodotType + std.Storable>(extra: i64) -> Option<S> needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
     if !begin_call<R>(arguments.len().to_i64() + extra) { return .None }
@@ -767,12 +810,12 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S>
 /// scenes and tweens can use. `range` is the inspector slider, as in `ClassAttrs`.
 pub fn Members.property<T, V: GodotType>(m: Members<T>, name: str, range: str) needs { Godot } {
     if !(m.pass is .Register) { return }
-    let asked = if range.is_empty() { PropertyHint {} } else { PropertyHint { kind: PROPERTY_HINT_RANGE, text: range.clone() } }
+    let asked = if range.is_empty() { InspectorHint {} } else { InspectorHint { kind: .RANGE, text: range.clone() } }
     register_shaped_property(m.signals.class_name, name, GodotType.shape<V>(), asked)
 }
 
-/// Receives every notification sent to the object, such as `NODE_NOTIFICATION_PAUSED` or
-/// `CONTROL_NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
+/// Receives every notification sent to the object, such as `Node.NOTIFICATION_PAUSED` or
+/// `Control.NOTIFICATION_THEME_CHANGED`. Godot sends many, so a class that does not list this
 /// gets none.
 @inline(always)
 pub fn Members.notification<T: ClassHandle>(
@@ -832,7 +875,11 @@ pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
     begin_signal(signals.class_name, Signal.signal_name<S>())
-    for argument in arguments { add_signal_arg(argument.name, argument.shape.variant_type ?? .Nil, argument.shape.object_class) }
+    for argument in arguments {
+        let (name, shape) = (argument.name.clone(), argument.shape.clone())
+        let hint = item_hint(shape)
+        add_signal_arg(name, shape.variant_type ?? .Nil, declared_class(shape), hint.kind.to_i64().to_u32(), hint.text, argument_usage(shape))
+    }
     let _ = finish_signal()
 }
 

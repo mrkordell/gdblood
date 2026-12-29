@@ -116,7 +116,7 @@ pub fn Tally.op(me: Tally, kind: i64, value: i64, other: i64) -> i64 needs { gdb
         15 => {
             me.edit() { mut s =>
                 Tally.State.put(mut s, value)
-                me.as_object().call("hook", [.Int(other)]).release()
+                call_hook(me, other)
             }
             0
         }
@@ -130,7 +130,7 @@ pub fn Tally.op(me: Tally, kind: i64, value: i64, other: i64) -> i64 needs { gdb
         17 => {
             me.edit_in_place() { mut s =>
                 Tally.State.put(mut s, value)
-                me.as_object().call("hook", [.Int(other)]).release()
+                call_hook(me, other)
             }
             0
         }
@@ -147,3 +147,6 @@ pub fn Tally.op(me: Tally, kind: i64, value: i64, other: i64) -> i64 needs { gdb
         _ => -3000
     }
 }
+
+/// In a function of its own, so that `gdblood` does not warn of the call in an `edit`.
+fn call_hook(me: Tally, other: i64) needs { gdblood.Godot } { me.as_object().call("hook", [.Int(other)]).release() }
