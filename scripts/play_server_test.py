@@ -324,7 +324,7 @@ def check_things() -> None:
     expect("it was that part", value("$Stage.done[-1]"), "Evening")
     says("the same with press", "press", "Morning", text="clicked (")
     expect("it was the other part", value("$Stage.done[-1]"), "Morning")
-    refuses('Night is behind "Evening"', "click", "Night")
+    refuses('Night is behind "Evening". First: press Later', "click", "Night")
     ask("set", "Stage.mouse_filter = 2")
     # A container hands on what it does not take.
     ask("get", "$Stage.cover_all()")
@@ -341,9 +341,92 @@ def check_things() -> None:
     says("from tile to tile", "drag", '"tile -6,3" "tile -4,3"', text="dragged from (")
     says("so far from a tile", "drag", '"tile -6,3" +40,-10 right', text="right-dragged from (")
     seen = ask("look")["value"]
-    expect("the kinds", [line.split(",")[0] for line in seen if line.startswith(("tile: ", "time: "))], ["tile: 6", "time: 2"])
+    expect("the kinds", [line.split(",")[0] for line in seen if line.startswith(("tile: ", "time: "))], ["tile: 6", "time: 3 and 2 of them in sight"])
     expect("all of a kind", len(ask("look", "tile")["value"]), 6)
+    expect("one that is not in sight", ask("look", "time")["value"][2], '"Night" key=Night is behind "Evening". First: press Later')
+    seen = ask("places", "24x16")
+    tiles = [point for point in seen["value"] if point.get("what") == "tile"]
+    expect("tiles on the map", {point["name"] for point in tiles} <= {f"tile {x},{y}" for x in (-6, -5, -4) for y in (3, 4)} and len(tiles) > 3, True)
+    expect("what a click does", ". A click: takes the tile" in seen["text"], True)
+    expect("a mesh and a button", ["Rock" in seen["text"], "a button" in seen["text"]], [True, True])
+    expect("what is not in sight", ["Beyond is outside the window, right" in seen["text"] or '"Night" is behind' in seen["text"], "First: press Later" in seen["text"]], [True, True])
+    says("a tile by a place of the map", "click", f"{tiles[0]['at']['x']:.0f},{tiles[0]['at']['y']:.0f}", text="clicked (")
+    expect("it is the one that the map named", value("$Stage.done[-1]"), tiles[0]["name"])
+    # A button that hands the click on is pressed all the same, also over a tile.
+    spot = f"{tiles[0]['at']['x']:.0f},{tiles[0]['at']['y']:.0f}"
+    ask("set", "Nothing.mouse_filter = 1")
+    ask("set", f"Nothing.position = Vector2({spot}) - Vector2(50, 20)")
+    over = [point for point in ask("places", "24x16")["value"] if point["at"] == tiles[0]["at"]]
+    expect("a button over a tile", [point.get("what") for point in over], ["Nothing, a button"])
+    ask("click", spot)
+    expect("it is pressed", value("$Stage.done.slice(-2).has('Nothing')"), True)
+    ask("set", "Nothing.position = Vector2(340, 400)")
+    ask("set", "Nothing.mouse_filter = 0")
+    ask("set", "Ground.tells = true")
+    heard = ask("places", "24x16 hover")
+    expect("what the game says under the mouse", '"Free: tile ' in heard["text"] and 'the game says "Point at a tile"' in heard["text"], True)
+    expect("where its two answers differ", "on the screen, and by `_play_pointed` that a click takes the tile" in heard["text"], True)
+    # A game that leaves out movements for a while after a slow frame.
+    ask("set", "Ground.is_lazy = true")
+    ask("hover", "20,20")
+    heard = ask("places", "24x16 hover")
+    late = [point for point in heard["value"] if point.get("what") == "tile" and point["name"] not in point.get("says", "")]
+    expect("no answer of the point before", late, [])
+    ask("set", "Ground.is_lazy = false")
+    ask("set", "Ground.tells = false")
+    ask("set", "Sign.text = ''")
+    refuses("write it as: places", "places", "many")
     ask("set", "Stage.mouse_filter = 0")
+
+
+def check_hold() -> None:
+    """What stays down over several commands."""
+    says("a button stays down", "hold", "700,30 right", text="holds right at 700,30")
+    ask("hover", "720,40")
+    answer = ask("get", "[Input.is_mouse_button_pressed(2), Input.is_mouse_button_pressed(1)]")
+    expect("over the next commands", [answer["value"], answer["held"]], [[True, False], "right at 720,40"])
+    refuses("right is held already, so `click` cannot press it", "click", "700,30 right")
+    expect("a refusal lets nothing go", value("Input.is_mouse_button_pressed(2)"), True)
+    says("a key with it", "hold", "W", text="holds W")
+    ask("hold", "shift")
+    expect("two keys", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194325)]"), [True, True])
+    says("a key alone", "release", "W", text="released W")
+    expect("only that one", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194325), Input.is_mouse_button_pressed(2)]"), [False, True, True])
+    says("all", "release", text="released right at 720,40 and shift")
+    refuses("nothing is held", "release")
+    ask("hold", "500,300")
+    refuses("Left is held, and the mouse would drag over all points", "places", "400,200 600,400 hover")
+    expect("the mouse stays", ask("status").get("held"), "left at 500,300")
+    ask("hold", "Left")
+    refuses("Say `release mouse left` or `release key Left`", "release", "Left")
+    expect("both stay down", value("[Input.is_mouse_button_pressed(1), Input.is_key_pressed(4194319)]"), [True, True])
+    says("the arrow", "release", "key Left", text="released key Left")
+    says("the only one that is left", "release", "Left", text="released left at 500,300")
+    ask("hold", "Left")
+    says("the arrow alone", "release", "Left", text="released key Left")
+    says("two keys at once", "hold", "Ctrl+W", text="holds ctrl and W")
+    refuses("W is held already", "key", "W")
+    refuses("W is held already", "key", "Ctrl+W")
+    refuses("W is held already", "hold", "W")
+    expect("the game sees both", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194326)]"), [True, True])
+    says("both again", "release", "Ctrl+W", text="released W and ctrl")
+    ask("hold", "700,30")
+    expect("a failed command lets nothing go", ask("click", "No such thing").get("held"), "left at 700,30")
+    expect("so it is still down", value("Input.is_mouse_button_pressed(1)"), True)
+    ask("release")
+
+
+def check_large_world() -> None:
+    """Thousands of nodes with a name, and nothing in the game that says what is where."""
+    for node in ("Day", "Ground", "Yard"):
+        ask("set", f"{node}.visible = false")
+    ask("get", "$Stage.put_boxes(6000)")
+    seen = ask("places")
+    expect("an answer in time", "may be behind something: to ask for all takes too long" in seen.get("text", ""), True)
+    expect("the game goes on", ask("step", "2").get("error"), None)
+    ask("get", "$Stage.put_boxes(0)")
+    for node in ("Day", "Ground", "Yard"):
+        ask("set", f"{node}.visible = true")
 
 
 def check_crates() -> None:
@@ -544,7 +627,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_crates, check_seeing, check_only_looks, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_large_world, check_crates, check_seeing, check_only_looks, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:

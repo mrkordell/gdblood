@@ -622,10 +622,29 @@ pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { 
 }
 ```
 
-In a 3D world it takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
-returns a dictionary with the same three. The names begin with `_play_` because a game may well
-have a `_places` of its own. For small things add `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`.
+`play places` draws a map of the window in letters, 12 x 8 points, with a line for each sort of thing: what is there and where to
+click. Without the marker it names nodes. `places hover` also moves the mouse over the points, waits at each until the
+game has answered, reads what it says there with the tool in hand, and puts the mouse back. A game that already tells
+its player what a click would do needs nothing more. If yours knows that sentence without the mouse, give it as `does`.
+
+In a 3D world the rule takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
+returns a dictionary with the same four. The names begin with `_play_` because a game may well
+have a `_places` of its own. For small things, and for those on another floor or page, add
+`/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`: `at` is where the mouse would meet it. That it is behind
+something or outside the window, `play` finds out itself. `first` may say what a player does to see it, such as `press "2"`.
 `look` shows what such a list names and nothing else of that node, so name all of it there.
+
+To look at a drag before it does anything, hold the button over several commands. In games where Escape cancels a drag:
+
+```sh
+gdblood/gdblood play "hold 700,450" "hover 900,450" look "key Escape" release
+```
+
+Pressing is a real press, and in some games it already does something. Only your game knows whether Escape cancels, so
+`look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release`
+and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`.
+
+`play` turns vsync off, and the game reads it like that. A settings screen shows it as off, and may save that.
 
 What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
 
@@ -656,8 +675,8 @@ pub fn Shop.load_save(me: Shop, path: str) -> Result<str, str> needs { gdblood.G
 
 Let it be the whole way that your own Load button takes, with the screen and the tool in hand reset. Otherwise a check
 starts where no player ever is. In GDScript and C# it is `_play_load_save`, which returns the remark, or a dictionary
-with `remark` and `problem`. A game that you export has none of the three markers' methods in it; what you name `_play_..` yourself, in
-GDScript or C#, stays.
+with `remark` and `problem`. Godot cannot call the three markers' methods in a game that you export. Their names and texts
+may still be in the file, so write no secret there. What you name `_play_..` yourself, in GDScript or C#, stays.
 
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.
