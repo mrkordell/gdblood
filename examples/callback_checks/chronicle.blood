@@ -90,9 +90,11 @@ pub fn Binder.bind(me: Binder, dots: i64, value: i64) needs { gdblood.Godot } {
 }
 
 /// Reads all three for so many milliseconds, again and again, and tells what their numbers add up to, or -1 if one changed.
+/// With no time at all it goes wrong.
 ///
 /// @background
 pub fn leaf_through(chapter: Chapter, cover: Cover, same: Cover, move milliseconds: u64) -> i64 needs { gdblood.Progress, std.sys.Clock } {
+    if milliseconds == 0 { return chapter.words[chapter.words.len()].to_i64() }
     let first = chapter.words[0] + cover.dots[0] + same.dots[0]
     let end = std.sys.Clock.now() + milliseconds * 1000000
     while std.sys.Clock.now() < end && !gdblood.Progress.is_cancelled() {
@@ -112,5 +114,5 @@ pub fn Chronicle.leaf_with(me: Chronicle, binder: Binder, milliseconds: i64) nee
 
 /// @handler
 pub fn Chronicle.leafed(me: Chronicle, move result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
-    me.set_heard(match result { .Done(sum) => sum, .Cancelled => -2, .Failed => -3 })
+    me.add_heard(match result { .Done(sum) => sum, .Cancelled => -1000, .Failed => -100 })
 }

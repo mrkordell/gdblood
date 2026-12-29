@@ -33,6 +33,17 @@ FIND_LABEL = '    if me.node().get_node("Label")'
 METHOD = "pub fn ClickCounter._exit_tree(me: ClickCounter) needs {{ gdblood.Godot }} {{\n    me.add_clicks(1)\n    {}\n}}\n\n/// @handler\n"
 HELPER = "pub fn helper(a: bool) {{ {} }}\n\n/// @handler\n"
 
+LENT_JOB = """pub struct Map { pub tiles: Vec<i64> }
+pub struct Plan { pub rows: Vec<i64> }
+pub struct Ask { pub map: gdblood.Frozen<Map>, pub plan: gdblood.Frozen<Plan> }
+
+/// @background
+pub fn walk(map: Map, plan: Plan, steps: i64) -> i64 { 1 }
+
+/// @handler
+pub fn ClickCounter.walked(me: ClickCounter, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {}
+
+"""
 RULE = "pub fn ClickCounter.State.count(mut s: ClickCounter.State) {{ {} }}\n\n/// @handler\n"
 
 # Name: what to change, the step that finds it, the file and a part of the line it is about, and what the answer has to
@@ -120,6 +131,11 @@ MISTAKES = {
         "types", COUNTER, "file.get()", "`.object`"),
     "engine in a job": ([(COUNTER, 'test "one', "/// @background\npub fn count(move n: i64) -> i64 {\n    gdblood.push_warning([.Int(n)])\n    n\n}\n\ntest \"one")],
         "types", COUNTER, "push_warning", "do not add `needs`"),
+    "frozen values lent in another order": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    pub map: gdblood.Frozen<Map> = gdblood.Frozen.none()\n    pub plan: gdblood.Frozen<Plan> = gdblood.Frozen.none()\n"),
+        (COUNTER, "/// @handler\n", LENT_JOB + "/// @handler\n"), (COUNTER, COUNT, COUNT + "    let _ = me.start_job_sharing(WALK, (me.plan(), me.map()), 1, ClickCounter.WALKED)\n")],
+        "types", COUNTER, "(me.plan(), me.map())", "`me.start_job_sharing(WALK, (map, plan), steps, HANDLER)`"),
+    "frozen values in the input of a job": ([(COUNTER, 'test "one', LENT_JOB.replace("map: Map, plan: Plan, steps: i64", "ask: Ask") + 'test "one')],
+        "markers", COUNTER, "pub fn walk", "`pub fn walk(map: Map, plan: Plan, nothing: ()) -> i64`"),
     "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
         "types", COUNTER, "", "Export an `i64`, or keep the field without `export`"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],

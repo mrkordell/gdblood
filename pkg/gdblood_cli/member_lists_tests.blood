@@ -228,6 +228,16 @@ test "a function that cannot run in the background is an error at its line" {
     assert only_says(plan_with("/// @background\npriv fn work() {}"), "cannot be `priv`")
 }
 
+test "a job that wants a `Frozen` itself hears how to be lent it" {
+    let types = "pub struct Map { pub tiles: Vec<i64> }\npub struct Ask { pub map: gdblood.Frozen<Map>, pub old: Shared<Map> }\npub struct More { pub map: gdblood.Frozen<Map>, pub n: i64 }\n"
+    assert only_says(plan_with("$types/// @background\npub fn walk(ask: Ask) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, nothing: ()) -> i64`. Start it with `me.start_job_sharing(WALK, (map, old), (), HANDLER)`")
+    assert only_says(plan_with("$types/// @background\npub fn walk(move more: More) needs { std.sys.Clock } {}"), "`pub fn walk(map: Map, move more: More) needs { std.sys.Clock }`. Start it with `me.start_job_sharing(WALK, map, more, HANDLER)`")
+    assert only_says(plan_with("$types/// @background\npub fn walk(map: gdblood.Frozen<Map>, old: Map, n: i64) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, n: i64) -> i64`")
+    assert only_says(plan_with("$types/// @background\npub fn walk(map: Map, move old: Map, n: i64) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, n: i64) -> i64`")
+    let state = "@derive(gdblood.Class)\npub struct Desk.State { pub node: gdblood.Node, pub ask: gdblood.Frozen<Ask> = gdblood.Frozen.none() }"
+    assert only_says(plan_with("$types$state"), "`me.start_job_sharing(JOB, (me.map(), me.old()), input, HANDLER)`")
+}
+
 test "a class or a marker needs a namespace above it" {
     let class = "@derive(gdblood.Class)\npub struct Door.State { pub node: gdblood.Node }"
     let method = "/// @method\npub fn Door.open(me: Door) {}"

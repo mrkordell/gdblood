@@ -168,6 +168,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
             k.source.advise_job(r) ?? "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
         "type_mismatch" => k.advise_type(r, source)?
+        "argument_arity_mismatch" => k.source.advise_lent(r) ?? ""
         "unbound_name" => k.advise_name(r)
         "linear_not_consumed" => {
             let name = text_between(r.message, "`", "`") ?? return ""
@@ -510,7 +511,31 @@ priv fn GameKnowledge.advise_type(mut k: GameKnowledge, r: Rejection, source: st
         let parts = split_outside_brackets(found)
         if parts.len() >= 2 { return k.advise_handler(r, source, parts[0], parts[1])? }
     }
-    ""
+    if r.message.contains("gdblood.Frozen<") { k.source.advise_lent(r) ?? "" } else { "" }
+}
+
+/// A call of `start_job_sharing` whose frozen values are not those that the job is lent, or not in that order.
+priv fn AuthorSource.advise_lent(source: AuthorSource, r: Rejection) -> Option<str> {
+    let constant: Option<str> = .None
+    // The error may be on a later line of the call.
+    for back in 0..std.num.min(r.line, 4) {
+        let line = "${source.line(r.path, r.line - back)},"
+        if text_between(line, ".start_job_sharing(", ",") is .Some(found) {
+            constant = .Some(found.trim())
+            break
+        }
+    }
+    let wanted = constant ?? return .None
+    for f in source.declared.functions {
+        if f.parameters.len() < 2 || !f.markers.any({ marker => marker.word == "background" }) { continue }
+        if !is_path_of(wanted, job_constant(f)) && wanted != job_constant(f) { continue }
+        let loans = loans_of(f)
+        let names = std.text.join([loan.name.clone() for loan in loans], ", ")
+        let lent = if loans.len() == 1 { names.clone() } else { "($names)" }
+        let each = std.text.join(["`${loan.name}` is a `gdblood.Frozen<${loan.type_text}>`" for loan in loans], ", ")
+        return .Some("the job is `${lending_signature(f, loans, plain_input(f))}`, and is lent its values in that order: `me.start_job_sharing($wanted, $lent, ${f.parameters[f.parameters.len() - 1].name}, HANDLER)`, where $each")
+    }
+    .None
 }
 
 /// `0` for a `side` in the line of `r` that `for side in 0..4` counts. Blood may name the place before it, as the `n` of `n += side`.

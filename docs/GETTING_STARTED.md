@@ -1107,7 +1107,8 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 
 `teams` is a field: `pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()`. `Teams` is a plain struct.
 
-A job can be lent up to three values. Write them as a tuple. Each may be in the fields of any object, also of another class:
+A job can be lent up to three values. Write them as a tuple, in the order of the
+parameters: with two of the same type, nobody notices when they are swapped. Each may be in the fields of any object, also of another class:
 
 ```blood
 /// @background
