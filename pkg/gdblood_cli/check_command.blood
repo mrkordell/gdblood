@@ -184,15 +184,11 @@ priv fn show_waits(state: CheckState) -> str {
     if state.waits.is_empty() { "" } else { ",\"waits\":${std.json.encode<Vec<Wait>>(state.waits)}" }
 }
 
-// Of a long list, the first ones are causes and the rest are consequences.
-priv const MAX_SHOWN: u64 = 12
-
 priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -> str {
     let out = ""
     if !bad.is_empty() {
         out.push("NOT GOOD: ${bad[0].stage}\n")
-        for i in 0..std.num.min(bad.len(), MAX_SHOWN) { out.push("${bad[i].show()}\n") }
-        if bad.len() > MAX_SHOWN { out.push("and ${bad.len() - MAX_SHOWN} more; --json has all\n") }
+        out.push(show_all(bad))
         if state.may_be_more { out.push("There may be more mistakes in the code. These hide them\n") }
         let left = state.steps_left(bad[0].stage)
         if !left.is_empty() { out.push("not checked yet: ${std.text.join(left, ", ")}\n") }
@@ -296,7 +292,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
     let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
     // What is wrong in the code, all at once. Only what builds and runs it has to wait.
     if has_error(found) {
-        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() })
+        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !plan.is_mended(problem) })
         for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
         knowledge.add_edits(mut found)?
         return CheckedCode { found }

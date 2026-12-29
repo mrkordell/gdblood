@@ -9,7 +9,7 @@ extends RefCounted
 # what it is. What a screen reader or a tooltip says of it does.
 
 const LONGEST := 60              # Letters of a name in an answer.
-const READABLE := 200            # Letters of a text that a player reads. What a game explains is often one long sentence.
+const READABLE := 300            # Letters of a text that a player reads. What a game explains is often one long sentence.
 
 var play: SceneTree              # play_server.gd
 var spaces := RegEx.create_from_string("\\s+")
@@ -67,7 +67,9 @@ func called(wanted: String, nodes: Array) -> Array[Node]:
 	var ways: Array[Callable] = [
 		func(node): return wanted in [str(node.name), play.short_path(node), str(node.get_path())] or name in names_of(node),
 		func(node): return Array(names_of(node)).any(func(one): return one.to_lower() == low),
-		func(node): return node is Control and low in [clean(node.accessibility_name).to_lower(), clean(node.tooltip_text).to_lower()]]
+		func(node): return node is Control and low in [clean(node.accessibility_name).to_lower(), clean(node.tooltip_text).to_lower()],
+		# `"Halftime.."` for a text that goes on, as an answer writes one that it cuts.
+		func(node): return low.ends_with("..") and low.length() > 2 and Array(names_of(node)).any(func(one): return one.to_lower().begins_with(low.trim_suffix("..")))]
 	var hidden: Array[Node] = []
 	if not name:
 		return hidden
@@ -140,6 +142,8 @@ func on_screen(top: Node = null) -> PackedStringArray:
 		lines.append("%s is open and takes all input" % label(exclusive))
 	if play.paused:
 		lines.append("the game is paused")
+	if (top is CanvasItem or top is Node3D) and not top.is_visible_in_tree():
+		lines.append("%s is hidden" % label(top))
 	var away := 0
 	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
@@ -160,7 +164,7 @@ func on_screen(top: Node = null) -> PackedStringArray:
 		lines.append_array(play.player.things.lines())
 	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree()).size()
 	if world and not top:
-		lines.append("and %d visible nodes in the 3D world, for `shot` and `tree`" % world)
+		lines.append("and %d visible nodes in the 3D world, for `places`, `shot` and `tree`" % world)
 	return lines
 
 
