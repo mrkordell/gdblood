@@ -883,6 +883,7 @@ gdblood/gdblood docs Button           # what a class has itself; --all adds what
 gdblood/gdblood docs _process         # how to override it
 gdblood/gdblood docs Player.take_hit  # your own classes, functions and fields, with their place
 gdblood/gdblood docs std.json.decode  # Blood's standard library; also Vec.retain, or all of std.text
+gdblood/gdblood docs Ship.add_speed   # a name that is in no file: the field, function or signal it comes from, with its line
 gdblood/gdblood docs await            # how to do here what GDScript or C# does with it
 gdblood/gdblood docs --find timer     # every name with that in it
 ```

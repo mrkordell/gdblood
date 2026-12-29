@@ -214,6 +214,17 @@ def main() -> int:
         sys.exit(f"`gdblood docs` does not know what gdblood adds to a class:\n{own}")
     if "me.after(" not in run("docs", "await").stdout or "gdblood.Handler<Main" not in run("docs", "Main.CLICKED").stdout:
         sys.exit("`gdblood docs` does not know `me.after`, or the constant of a handler")
+    # Whoever meets a name that is in no file asks where it comes from.
+    signals = package / "asked_signals.blood"
+    signals.write_text(f"namespace {package.name}\n\n@derive(gdblood.Signal)\npub struct Main.CountGrown {{ pub count: i64 }}\n")
+    main_lines = (package / "main.blood").read_text().split("\n")
+    places = {"Main.CLICKED": "pub fn Main.State.clicked(", "CLICKED": "pub fn Main.State.clicked(", "Main.set_clicks": "pub clicks:", "add_clicks": "pub clicks:"}
+    wanted = {name: f"{package.name}/main.blood:{next(i for i, line in enumerate(main_lines, 1) if text in line)}" for name, text in places.items()}
+    wanted |= {name: f"{package.name}/asked_signals.blood:4" for name in ("Main.CountGrown", "count_grown")}
+    for name, place in wanted.items():
+        if not (said := run("docs", name).stdout).endswith(f"\n{place}\n"):
+            sys.exit(f"`gdblood docs {name}` does not say that it comes from {place}:\n{said}")
+    signals.unlink()
     if failure := follow_the_guides(game, package, guides, run):
         sys.exit(failure)
     classes = CLASSES
