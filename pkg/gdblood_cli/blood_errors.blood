@@ -215,7 +215,7 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
         let state = name_before(line, ".$name")
         let advice = k.plan.explain_missing_on_state(receiver, name, state) ?? return ""
         let is_change = ["set_", "add_", "toggle_", "push_", "insert_", "take_"].any({ start => name.starts_with(start) })
-        return if is_change && line.contains(".read()") { "$advice `read` only looks at the state, so do it in `me.edit() { mut $state => .. }`" } else { advice }
+        return if is_change && advice.contains("write `") && line.contains(".read()") { "$advice `read` only looks at the state, so do it in `me.edit() { mut $state => .. }`" } else { advice }
     }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
     let advice = k.advise_missing_method(receiver, name)?

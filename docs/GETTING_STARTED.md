@@ -783,7 +783,8 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
   default of its type afterwards, `[]` or `.None`, not the one you declared. A struct of your own needs
   `@derive(Default)` for it. Resources in the value live until the method returns. If that goes wrong afterwards, the field stays
   empty. In a class whose `changed` has `was`, the first change after each `changed` copies the state, and so does this one.
-  Inside an `edit`, write `std.mem.take(mut s.rows)`.
+  Inside an `edit`, write `std.mem.take(mut s.rows)`. Take resources with `me.take_icons()` before the `edit`: those that only
+  the field kept are gone after it.
   Do not hand a job the only copy of what cannot be made again: a job that is cancelled or goes wrong does not bring it back.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.

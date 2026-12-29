@@ -17,6 +17,8 @@ pub struct FieldOffer {
     pub own_rules: Vec<u64> = []
     /// Why there is no `me.take_rows()`.
     pub not_taken: str = ""
+    /// Whether the value may be the last to keep a resource.
+    pub may_hold_resource: bool = false
 }
 
 pub struct SavedField {
@@ -198,7 +200,7 @@ priv fn FieldMethods.write_lines(m: FieldMethods, path: str, mut file: Generated
 /// Writes the methods for one field, or reports why there can be none.
 pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, unmarked: Vec<u64>, mut plan: GeneratedPlan) -> FieldOffer {
     let plain = plain_name(field.name)
-    let offer = FieldOffer { name: plain.clone(), is_private: field.is_private }
+    let offer = FieldOffer { name: plain.clone(), is_private: field.is_private, may_hold_resource: source.may_hold_resource(m.class.namespace_name, field.type_text) }
     if field.is_private { return offer }
     // Which engine object it is never changes, so `me.node()` is there without a look at the state.
     if plain == "node" {
