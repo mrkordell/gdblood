@@ -408,12 +408,20 @@ priv fn GameKnowledge.advise_type(mut k: GameKnowledge, r: Rejection, source: st
     ""
 }
 
-/// `0` for the `side` of `for side in 0..4` at the place of `r`.
+/// `0` for a `side` in the line of `r` that `for side in 0..4` counts. Blood may name the place before it, as the `n` of `n += side`.
 priv fn AuthorSource.counts_from_plain(source: AuthorSource, r: Rejection) -> Option<str> {
     let file = source.files[source.find_file(r.path) ?? return .None]
-    let used: u64 = 0
-    while used < file.tokens.len() && (file.tokens[used].line < r.line || (file.tokens[used].line == r.line && column_of(file, file.tokens[used].start) < r.column)) { used += 1 }
-    if !(file.kind_at(used) is .Some(.Name)) { return .None }
+    for used in 0..file.tokens.len() {
+        let token = file.tokens[used]
+        if token.line != r.line || column_of(file, token.start) < r.column || !(file.kind_at(used) is .Some(.Name)) { continue }
+        if used > 0 && file.token_is(used - 1, ".") { continue }
+        if file.count_of(used) is .Some(start) { return .Some(start) }
+    }
+    .None
+}
+
+/// `0` for the name at `used`, if the nearest `for` with it is `for side in 0..4`.
+priv fn SourceFile.count_of(file: SourceFile, used: u64) -> Option<str> {
     let name = file.token_text(used)
     let at = used
     while at > 1 {
