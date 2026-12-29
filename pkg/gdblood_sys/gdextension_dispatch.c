@@ -150,6 +150,7 @@ typedef struct {
     GDExtensionInterfaceGlobalGetSingleton global_get_singleton;
     GDExtensionInterfaceObjectGetInstanceFromId object_get_instance_from_id;
     GDExtensionInterfaceObjectGetInstanceId object_get_instance_id;
+    GDExtensionInterfaceObjectGetClassName object_get_class_name;
     GDExtensionInterfaceVariantGetObjectInstanceId variant_get_object_instance_id;
     GDExtensionInterfaceVariantCanConvertStrict variant_can_convert_strict;
     GDExtensionInterfaceRegisterMainLoopCallbacks register_main_loop_callbacks;
@@ -162,7 +163,7 @@ typedef struct {
     GDExtensionPtrConstructor construct_type[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
     GDExtensionPtrDestructor destroy_type[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
     GDExtensionVariantGetInternalPtrFunc packed_bytes_in_variant;
-    // For Array and each packed array type but the strings, to reach its elements without a copy. All or none are there.
+    // For Array and each packed array type, to reach its elements without a copy. All or none are there.
     struct {
         GDExtensionVariantGetInternalPtrFunc in_variant;
         GDExtensionPtrBuiltInMethod size;
@@ -1068,6 +1069,7 @@ static void gdblood_load_packed_arrays(void) {
         {GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR3_ARRAY, 12, "packed_vector3_array_operator_index"},
         {GDEXTENSION_VARIANT_TYPE_PACKED_COLOR_ARRAY, 16, "packed_color_array_operator_index"},
         {GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR4_ARRAY, 16, "packed_vector4_array_operator_index"},
+        {GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY, sizeof(gdblood_string_t), "packed_string_array_operator_index"},
         // Its items are Variants, which can be moved as bytes: Godot does so itself when an Array grows.
         {GDEXTENSION_VARIANT_TYPE_ARRAY, sizeof(gdblood_variant_t), "array_operator_index"},
     };
@@ -1175,6 +1177,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.global_get_singleton, "global_get_singleton");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_from_id, "object_get_instance_from_id");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_id, "object_get_instance_id");
+    gdblood_load_symbol((void **)&g_rt.object_get_class_name, "object_get_class_name");
     gdblood_load_symbol((void **)&g_rt.variant_get_object_instance_id, "variant_get_object_instance_id");
 
     if (!g_rt.get_godot_version2 || !g_rt.mem_alloc2 || !g_rt.mem_free2 ||
@@ -3884,7 +3887,7 @@ void gdblood_sys_value_bind_callable(void) {
 }
 
 // The metadata of the object that keeps a Callable for Blood.
-#define GDBLOOD_CALLABLE_META "gdblood_callable"
+#define GDBLOOD_KEPT_META "gdblood_kept"
 
 static int32_t gdblood_call_is_true(void *self, const char *method) {
     gdblood_variant_t answer = {{0}};
@@ -3925,7 +3928,7 @@ void gdblood_sys_value_push_kept_callable(uint64_t keeper_id) {
         gdblood_variant_t name = {{0}};
         gdblood_variant_from_object(&self, keeper);
         gdblood_sys_variant_from_string_name_utf8(
-            &name, (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
+            &name, (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
         gdblood_variant_call(&self, "get_meta", &name, &callable);
         gdblood_destroy_variant_safe(&name);
         gdblood_destroy_variant_safe(&self);
@@ -4030,7 +4033,8 @@ int64_t gdblood_sys_packed_len(const void *var_ptr, int32_t variant_type) {
 // Copies all elements out, or none if there are not `len` of `element_bytes`.
 static uint8_t gdblood_packed_copy(const void *var_ptr, void *out, size_t len, size_t element_bytes) {
     const int32_t type = gdblood_sys_variant_get_type(var_ptr);
-    if (g_rt.packed[type].element_bytes != element_bytes || gdblood_sys_packed_len(var_ptr, type) != (int64_t)len || len == 0) {
+    // Strings are pointers, which nobody may copy as bytes.
+    if (type == GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY || g_rt.packed[type].element_bytes != element_bytes || gdblood_sys_packed_len(var_ptr, type) != (int64_t)len || len == 0) {
         return 0;
     }
     // The accessor that may write would first copy an array that is shared.
@@ -4051,11 +4055,39 @@ GDBLOOD_PACKED_STRUCT(vector2, gdblood_vec2_t)
 GDBLOOD_PACKED_STRUCT(vector3, gdblood_vec3_t)
 GDBLOOD_PACKED_STRUCT(vector4, gdblood_color_t)
 
-// Turns the Array on top of the stack into another array type (PackedStringArray).
-void gdblood_sys_value_convert_array(int32_t variant_type) {
-    gdblood_variant_t array = gdblood_value_pop();
-    gdblood_variant_construct(variant_type, gdblood_value_slot(), &array, 1);
-    gdblood_destroy_variant_safe(&array);
+// Keeps text `index` of a PackedStringArray for gdblood_sys_last_utf8_copy, and returns its length.
+int64_t gdblood_sys_packed_string_utf8(const void *var_ptr, int64_t index) {
+    if (index < 0 || index >= gdblood_sys_packed_len(var_ptr, GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY)) {
+        return 0;
+    }
+    void *array = g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].in_variant((GDExtensionVariantPtr)(uintptr_t)var_ptr);
+    return gdblood_capture_godot_string_utf8(g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].at_const(array, index));
+}
+
+// Turns the top `count` values, all Strings, into one PackedStringArray.
+void gdblood_sys_value_push_strings(int64_t count) {
+    uint64_t strings[2] = {0, 0};
+    g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](strings, NULL);
+    gdblood_string_t *first = NULL;
+    if (count > 0 && count <= g_values.count) {
+        const GDExtensionConstTypePtr args[1] = {&count};
+        int64_t error = 0;
+        g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].resize(strings, args, &error, 1);
+        if (error == 0) {
+            first = (gdblood_string_t *)(void *)g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].at(strings, 0);
+        }
+        g_values.count -= count;
+        for (int64_t i = 0; i < count; ++i) {
+            gdblood_variant_t *value = &g_values.items[g_values.count + i];
+            if (first) {
+                // The new elements are empty Strings, which own nothing, so a new one can be made over them.
+                g_rt.to_type[GDEXTENSION_VARIANT_TYPE_STRING](&first[i], value);
+            }
+            gdblood_destroy_variant_safe(value);
+        }
+    }
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](gdblood_value_slot(), strings);
+    g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](strings);
 }
 
 static uint8_t gdblood_is_builtin_type(int32_t variant_type) {
@@ -4397,6 +4429,9 @@ const void *gdblood_sys_array_item(const void *var_ptr, int64_t index) {
 // An Array of the keys of a Dictionary, or of its values, in the same order. All of them at once are far
 // cheaper than a search for each.
 void *gdblood_sys_dictionary_list_box(const void *var_ptr, uint8_t values) {
+    if (gdblood_sys_variant_get_type(var_ptr) != GDEXTENSION_VARIANT_TYPE_DICTIONARY) {
+        return gdblood_box_new_nil();
+    }
     uint64_t dictionary[2] = {0, 0};
     g_rt.to_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](dictionary, (GDExtensionVariantPtr)(uintptr_t)var_ptr);
     uint64_t list[2] = {0, 0};
@@ -4415,6 +4450,29 @@ void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index) {
     GDExtensionBool out_of_bounds = 0;
     g_rt.variant_get_indexed(var_ptr, index, box, &valid, &out_of_bounds);
     return box;
+}
+
+// To a Dictionary a StringName is the same key as the String with that text.
+void *gdblood_sys_dictionary_named_box(const void *var_ptr, const uint8_t *name, size_t name_len) {
+    gdblood_string_name_t own_name = {{0}};
+    const gdblood_string_name_t *known = gdblood_intern_string_name(name, name_len);
+    if (!known) {
+        g_rt.string_name_new_utf8(&own_name, (const char *)name, (GDExtensionInt)name_len);
+    }
+    gdblood_variant_t key;
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&key, known ? (void *)(uintptr_t)known : (void *)&own_name);
+    gdblood_variant_t *box = gdblood_box_new();
+    GDExtensionBool is_there = 0;
+    g_rt.variant_get(var_ptr, &key, box, &is_there);
+    gdblood_destroy_variant_safe(&key);
+    if (!known) {
+        gdblood_destroy_string_name_safe(&own_name);
+    }
+    if (is_there) {
+        return box;
+    }
+    gdblood_sys_variant_box_free(box);
+    return NULL;
 }
 
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr) {
@@ -4576,7 +4634,9 @@ typedef struct gdblood_frozen {
     struct gdblood_frozen *next;       // In the same slot of the table.
     struct gdblood_frozen *next_idle;  // In `g_frozen_idle`.
     uint64_t box;
-    int64_t references;
+    int64_t references;   // Of fields, jobs and running callbacks.
+    uint64_t errors;      // `g_errors` when no error had left a reference to it behind.
+    int32_t jobs;         // How many of the references are of jobs.
     uint8_t is_idle;  // Is in that list, perhaps with a new reference by now.
 } gdblood_frozen_t;
 
@@ -4587,6 +4647,8 @@ static size_t g_frozen_slots;
 static size_t g_frozen_values;
 static gdblood_frozen_t *g_frozen_idle;    // Those that lost their last reference.
 static _Atomic uint8_t g_frozen_may_go;  // There is one in that list.
+// Errors that ended a callback or a job. One that was reading a value never gave its reference back.
+static _Atomic uint64_t g_errors;
 // Callbacks that Godot runs on other threads than the main one, whose local variables may name a value too.
 static _Atomic int64_t g_callbacks_elsewhere;
 
@@ -4625,8 +4687,13 @@ static void gdblood_frozen_grow(void) {
 }
 
 // The first reference may be the first that is heard of the box: a state that was loaded after a reload has new ones.
-static void gdblood_frozen_count(uint64_t box, int change) {
+// Returns how many values there are.
+static size_t gdblood_frozen_count(uint64_t box, int change, uint8_t is_of_job) {
     gdblood_lock(&g_frozen_lock);
+    if (change < 0 && !g_frozen_slots) {
+        gdblood_unlock(&g_frozen_lock);
+        return 0;
+    }
     if (g_frozen_values == g_frozen_slots) {
         gdblood_frozen_grow();
     }
@@ -4637,11 +4704,13 @@ static void gdblood_frozen_count(uint64_t box, int change) {
             abort();
         }
         (*link)->box = box;
+        (*link)->errors = atomic_load(&g_errors);
         ++g_frozen_values;
     }
     gdblood_frozen_t *frozen = *link;
     if (frozen) {
         frozen->references += change;
+        frozen->jobs += is_of_job ? change : 0;
         if (frozen->references == 0 && !frozen->is_idle) {
             frozen->is_idle = 1;
             frozen->next_idle = g_frozen_idle;
@@ -4649,13 +4718,15 @@ static void gdblood_frozen_count(uint64_t box, int change) {
             atomic_store(&g_frozen_may_go, 1);
         }
     }
+    const size_t values = g_frozen_values;
     gdblood_unlock(&g_frozen_lock);
+    return values;
 }
 
 static gdblood_reference_t gdblood_reference_to(uint64_t object_id) {
     gdblood_reference_t reference = {object_id, {{0}}};
     if (gdblood_is_frozen(object_id)) {
-        gdblood_frozen_count(object_id, 1);
+        gdblood_frozen_count(object_id, 1, 0);
         return reference;
     }
     gdblood_variant_from_object(&reference.holder, gdblood_find_object(object_id));
@@ -4669,7 +4740,7 @@ static void gdblood_references_release(gdblood_references_t *list) {
     for (size_t i = 0; i < released.count; ++i) {
         gdblood_destroy_variant_safe(&released.items[i].holder);
         if (gdblood_is_frozen(released.items[i].object_id)) {
-            gdblood_frozen_count(released.items[i].object_id, -1);
+            gdblood_frozen_count(released.items[i].object_id, -1, 0);
         }
     }
     free(released.items);
@@ -4733,15 +4804,79 @@ void gdblood_sys_state_exchange(uint64_t cell) {
 }
 
 // The callback has the first reference, or the main thread could drop the box before a field of another thread's has it.
+// Blood has 65,535 boxes for all of them, the blocks of objects and the jobs.
+#define GDBLOOD_MANY_FROZEN 10000
 void gdblood_sys_frozen_new(uint64_t box) {
-    if (g_frame) {
-        gdblood_references_add(&g_frame->held, gdblood_reference_to(box));
+    if (!g_frame) {
+        return;
     }
+    const size_t values = gdblood_frozen_count(box, 1, 0);
+    gdblood_references_add(&g_frame->held, (gdblood_reference_t){box, {{0}}});
+    static _Atomic uint8_t has_warned;
+    if (values >= GDBLOOD_MANY_FROZEN && !atomic_exchange(&has_warned, 1)) {
+        g_rt.print_warning("there are 10,000 different `Frozen` values, and there is room for about 65,000 in the whole game. "
+            "Does a history grow without an end? Remove its oldest entries, or freeze larger values, and fewer of them.", "Frozen", "gdblood", 0, 0);
+    }
+}
+
+// Blood counts who has a value right in front of it, as far away as its alignment asks for. frozen_value.blood tries out
+// whether it does before it has anything written there. The box is open meanwhile, so nobody new gets the value. But a callback
+// or a job that began just before may have it, and then nothing is written. Only the main thread asks: nobody else could tell
+// whether that one is reading the value.
+static uint64_t g_mended_box;  // 0 if no field has the value any more, so that nobody new gets it.
+uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value) {
+    const uint64_t distance = align > sizeof(uint64_t) ? align : sizeof(uint64_t);
+    _Atomic uint64_t *counter = (_Atomic uint64_t *)((uintptr_t)mark - (uintptr_t)distance);
+    if (mark_len == 0) {
+        return 0;
+    }
+    if (value == 0) {
+        return atomic_load(counter);
+    }
+    if (!g_is_main_thread) {
+        return 0;
+    }
+    if (g_mended_box != 0) {
+        if (atomic_load(&g_callbacks_elsewhere) > 0) {
+            return 0;
+        }
+        gdblood_lock(&g_frozen_lock);
+        const gdblood_frozen_t *frozen = g_frozen_slots ? *gdblood_frozen_link(g_mended_box) : NULL;
+        const uint8_t has_job = frozen && frozen->jobs > 0;
+        gdblood_unlock(&g_frozen_lock);
+        if (has_job) {
+            return 0;
+        }
+    }
+    return atomic_exchange(counter, value);
+}
+
+// Whether it is a `RefCounted` and nothing more, as what keeps a value for Blood is (`gdblood_keep_value`).
+static uint8_t gdblood_is_keeper(uint64_t object_id) {
+    void *object = gdblood_is_frozen(object_id) ? NULL : gdblood_find_object(object_id);
+    gdblood_string_name_t name = {{0}}, plain = {{0}};
+    if (!object || !g_rt.object_get_class_name || !g_rt.object_get_class_name(object, g_rt.library, &name)) {
+        return 0;
+    }
+    g_rt.string_name_new_utf8(&plain, "RefCounted", 10);
+    // Godot has one string for a name, however many have it.
+    const uint8_t is_keeper = memcmp(&name, &plain, sizeof(name)) == 0;
+    gdblood_destroy_string_name_safe(&plain);
+    gdblood_destroy_string_name_safe(&name);
+    return is_keeper;
 }
 
 void gdblood_sys_state_release_dropped(void) {
     // If the object was freed meanwhile, or an error came before the exchange.
     g_kept_before = g_kept_after = 0;
+    // A method that empties the field and returns what was in it still names the keeper.
+    for (size_t i = 0; g_frame && i < g_exchanged.count; ++i) {
+        gdblood_reference_t *dropped = &g_exchanged.items[i];
+        if (gdblood_is_keeper(dropped->object_id)) {
+            gdblood_references_add(&g_frame->held, *dropped);
+            memset(dropped, 0, sizeof(*dropped));
+        }
+    }
     gdblood_references_release(&g_exchanged);
 }
 
@@ -5042,14 +5177,16 @@ static uintptr_t gdblood_find_stack_floor(void) {
     return bottom ? bottom + reserve : 1;
 }
 
+GDBLOOD_COLD uintptr_t gdblood_begin_stack(void) {
+    g_stack_floor = gdblood_find_stack_floor();
+    gdblood_crash_log_add_thread(&g_frame);
+    return g_stack_floor;
+}
+
 // Whether Godot and Blood have called each other until the stack is nearly full, as a `_set` does that sets its own
 // property by name. Without this the process would end. GDScript stops at a number of calls instead.
-static uint8_t gdblood_is_stack_full(void) {
-    if (!g_stack_floor) {
-        g_stack_floor = gdblood_find_stack_floor();
-        gdblood_crash_log_add_thread(&g_frame);
-    }
-    return (uintptr_t)__builtin_frame_address(0) < g_stack_floor;
+GDBLOOD_HOT uint8_t gdblood_is_stack_full(uintptr_t floor) {
+    return (uintptr_t)__builtin_frame_address(0) < (floor ? floor : gdblood_begin_stack());
 }
 
 #ifndef __OPTIMIZE__
@@ -5084,8 +5221,10 @@ static void gdblood_note_called(int64_t class_id, int64_t member) {
 // Runs for every callback, so what is rare is in functions of its own.
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
+    // Read before anything else: every other thread-local variable here is found from this one.
+    const uintptr_t stack_floor = g_stack_floor;
     // Creating, freeing and moving objects has to go on.
-    if (event == GDBLOOD_EVENT_CALL && gdblood_is_stack_full()) {
+    if (event == GDBLOOD_EVENT_CALL && gdblood_is_stack_full(stack_floor)) {
         frame->event = event;
         frame->class_id = class_id;
         frame->member = member;
@@ -5120,11 +5259,16 @@ static int64_t gdblood_run_frame(
     gdblood_stack_forget_trap();
     int64_t result = gdblood_dispatch(event, class_id, member, handle, frame->object_id, cell);
     g_frame = frame->prev;
+    const uint8_t has_trapped = blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap();
+    if (has_trapped) {
+        // Before the main thread may take this callback for one that gave everything back.
+        atomic_fetch_add(&g_errors, 1);
+    }
     if (is_elsewhere) {
         atomic_fetch_sub(&g_callbacks_elsewhere, 1);
     }
 
-    if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
+    if (has_trapped) {
         result = 0;
         gdblood_end_after_trap(frame, outer_base, outer_values);
     }
@@ -6817,6 +6961,7 @@ typedef struct gdblood_job {
     uint64_t object_id;
     gdblood_variant_t handler;
     char *name;
+    uint64_t frozen;  // The box of the value that it shares, or 0.
     uint8_t state;
     uint8_t is_answering;  // The handler runs. It can run frames of its own, in a modal dialog of the editor.
     _Atomic uint64_t total;
@@ -6826,6 +6971,7 @@ typedef struct gdblood_job {
     uint8_t has_run;  // Whether `box` is the result, and not the input any more.
     uint64_t box;
     char *problem;    // Why there is no result.
+    gdblood_references_t kept;  // The values that it made ready for Godot.
     gdblood_stack_t trap;  // Where that happened, in a debug build.
 } gdblood_job_t;
 
@@ -6871,6 +7017,10 @@ static int64_t gdblood_ask_for_jobs(int32_t event, uint64_t subject) {
 
 static void gdblood_free_job(gdblood_job_t *job) {
     gdblood_destroy_variant_safe(&job->handler);
+    gdblood_references_release(&job->kept);
+    if (job->frozen) {
+        gdblood_frozen_count(job->frozen, -1, 1);
+    }
     free(job->problem);
     free(job->name);
     free(job);
@@ -6917,7 +7067,7 @@ static void gdblood_start_job_thread(gdblood_job_t *job) {
 }
 
 uint64_t gdblood_sys_job_start(
-    uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len) {
+    uint64_t function, uint64_t input, uint64_t frozen, uint64_t object_id, const uint8_t *name, size_t name_len) {
     gdblood_job_t *job = (gdblood_job_t *)calloc(1, sizeof(*job));
     if (!job) {
         abort();
@@ -6927,6 +7077,10 @@ uint64_t gdblood_sys_job_start(
     job->handler = gdblood_value_pop();
     job->name = gdblood_dup_cstr(name, name_len);
     job->box = input;
+    job->frozen = frozen;
+    if (frozen) {
+        gdblood_frozen_count(frozen, 1, 1);
+    }
     gdblood_lock(&g_jobs_lock);
     const uint8_t is_open = g_jobs_open;
     uint64_t run = 0;
@@ -6999,6 +7153,8 @@ static void gdblood_run_job(gdblood_job_t *job) {
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
         gdblood_stack_take_trap(&job->trap, &frame);
         job->problem = gdblood_trap_message(&frame);
+        gdblood_clear_value_stack();
+        atomic_fetch_add(&g_errors, 1);
         result = 0;
     }
     job->has_run = 1;
@@ -7232,6 +7388,45 @@ static void gdblood_look_at_jobs(void) {
     }
 }
 
+// Asks each class, and then the jobs, to do something with the value in `box`, whose type only one of them may know.
+static uint8_t gdblood_ask_about_frozen(int32_t event, int32_t request, uint64_t box) {
+    for (int64_t class_id = 1; class_id < GDBLOOD_MAX_CLASSES; ++class_id) {
+        gdblood_frame_t frame = {0};
+        if (g_classes[class_id].name && gdblood_run_frame(&frame, event, class_id, (int64_t)box)) {
+            return 1;
+        }
+    }
+    return gdblood_background(request, 0, 0, box) != 0;
+}
+
+// Gives back the references that errors left behind, or the value would never go. Blood 0.0.26 ends an error with a jump,
+// past the code that would do this, and nothing else can. For the main thread, when no callback runs and no job has the value.
+// Returns whether the number is right now.
+static uint8_t gdblood_mend_frozen(uint64_t box, uint8_t is_in_field) {
+    g_mended_box = is_in_field ? box : 0;
+    return gdblood_ask_about_frozen(GDBLOOD_EVENT_MEND_FROZEN, GDBLOOD_JOB_MEND_FROZEN, box);
+}
+
+// A reload moves the values of an object out of their boxes, which nobody else may have. Those who only look at the fields
+// do it too.
+static void gdblood_mend_before_saving(const gdblood_references_t *kept) {
+    if (!g_is_main_thread || atomic_load(&g_callbacks_elsewhere) > 0 || (g_frame && (g_frame->prev || g_frame->event != GDBLOOD_EVENT_UNLOAD))) {
+        return;
+    }
+    const uint64_t errors = atomic_load(&g_errors);
+    for (size_t i = 0; i < kept->count; ++i) {
+        const uint64_t box = kept->items[i].object_id;
+        gdblood_lock(&g_frozen_lock);
+        gdblood_frozen_t *frozen = gdblood_is_frozen(box) && g_frozen_slots ? *gdblood_frozen_link(box) : NULL;
+        const uint8_t needs_it = frozen && frozen->jobs == 0 && frozen->errors != errors;
+        gdblood_unlock(&g_frozen_lock);
+        // The field keeps it, so it is still there.
+        if (needs_it && gdblood_mend_frozen(box, 1)) {
+            frozen->errors = errors;
+        }
+    }
+}
+
 // Drops the frozen values that no state has. Blood has to know a value's type to drop it, so each class is asked, and
 // then the jobs.
 static void gdblood_drop_frozen(void) {
@@ -7263,15 +7458,10 @@ static void gdblood_drop_frozen(void) {
     while (gone) {
         gdblood_frozen_t *frozen = gone;
         gone = frozen->next;
-        int64_t is_dropped = 0;
-        for (int64_t class_id = 1; !is_dropped && class_id < GDBLOOD_MAX_CLASSES; ++class_id) {
-            if (!g_classes[class_id].name) {
-                continue;
-            }
-            gdblood_frame_t frame = {0};
-            is_dropped = gdblood_run_frame(&frame, GDBLOOD_EVENT_DROP_FROZEN, class_id, (int64_t)frozen->box);
+        if (frozen->errors != atomic_load(&g_errors)) {
+            gdblood_mend_frozen(frozen->box, 0);
         }
-        if (!is_dropped && !gdblood_background(GDBLOOD_JOB_DROP_FROZEN, 0, 0, frozen->box)) {
+        if (!gdblood_ask_about_frozen(GDBLOOD_EVENT_DROP_FROZEN, GDBLOOD_JOB_DROP_FROZEN, frozen->box)) {
             g_rt.print_warning("a `Frozen` value was never in a field of a class, nor given to a job, so its memory is lost. "
                 "Keep it in a field.", "Frozen", "gdblood", 0, 0);
         }
@@ -7962,6 +8152,7 @@ static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void 
     frame.instance = instance;
     frame.ret = ret;
     g_inspected = instance;
+    gdblood_mend_before_saving(&instance->kept);
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, instance->class_id, 0);
     g_inspected = NULL;
     return 1;
@@ -8133,6 +8324,9 @@ static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
     atomic_store(&instance->live_id, 0);
     gdblood_frame_t frame = {0};
     frame.instance = instance;
+    if (atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES) {
+        gdblood_mend_before_saving(&instance->kept);
+    }
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, class_id, 0);
     gdblood_free_steps(instance);
     gdblood_references_t kept = instance->kept;
@@ -9026,18 +9220,19 @@ void gdblood_sys_frame_take_box(void *box) {
     gdblood_sys_variant_box_free(box);
 }
 
-static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
-    void *keeper = g_frame ? gdblood_construct_object((const uint8_t *)"RefCounted", 10) : NULL;
+// A new RefCounted object that has `value`, and lives as long as the reference.
+static gdblood_reference_t gdblood_keep_value(const gdblood_variant_t *value) {
+    void *keeper = gdblood_construct_object((const uint8_t *)"RefCounted", 10);
     if (!keeper) {
-        return 0;
+        return (gdblood_reference_t){0, {{0}}};
     }
     const uint64_t keeper_id = gdblood_id_of(keeper);
     gdblood_variant_t args[2];
     memset(args, 0, sizeof(args));
     gdblood_reference_t reference = gdblood_reference_to(keeper_id);
     gdblood_sys_variant_from_string_name_utf8(
-        &args[0], (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
-    g_rt.variant_new_copy(&args[1], callable);
+        &args[0], (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
+    g_rt.variant_new_copy(&args[1], value);
     const void *arg_ptrs[2] = {&args[0], &args[1]};
     gdblood_string_name_t method = {{0}};
     g_rt.string_name_new_utf8(&method, "set_meta", 8);
@@ -9049,11 +9244,35 @@ static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
     gdblood_destroy_string_name_safe(&method);
     gdblood_destroy_variant_safe(&args[1]);
     gdblood_destroy_variant_safe(&args[0]);
-    gdblood_references_add(&g_frame->held, reference);
     // The reference that the object was made with.
     GDExtensionBool last = 0;
     g_rt.object_ptrcall(g_rt.mb_refcounted_unreference, keeper, NULL, &last);
-    return keeper_id;
+    return reference;
+}
+
+static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
+    if (!g_frame) {
+        return 0;
+    }
+    const gdblood_reference_t reference = gdblood_keep_value(callable);
+    if (reference.object_id) {
+        gdblood_references_add(&g_frame->held, reference);
+    }
+    return reference.object_id;
+}
+
+// Its handler comes after the job, so nobody else has the list now.
+uint64_t gdblood_sys_job_keep_value(uint64_t handle) {
+    gdblood_variant_t value = gdblood_value_pop();
+    if (g_rt.variant_get_type(&value) == GDEXTENSION_VARIANT_TYPE_NIL) {
+        return 0;  // Metadata cannot be null.
+    }
+    const gdblood_reference_t reference = gdblood_keep_value(&value);
+    gdblood_destroy_variant_safe(&value);
+    if (reference.object_id) {
+        gdblood_references_add(&((gdblood_job_t *)(uintptr_t)handle)->kept, reference);
+    }
+    return reference.object_id;
 }
 
 const void *gdblood_sys_frame_virtual_name(void) {
@@ -9185,19 +9404,20 @@ int64_t gdblood_sys_frame_arg_utf8(int64_t index) {
     return g_frame->typed ? gdblood_capture_godot_string_utf8(arg) : gdblood_sys_variant_read_utf8(arg);
 }
 
-void gdblood_sys_frame_arg_floats(int64_t index, int32_t type) {
-    const void *arg = g_frame->args[index];
-    size_t count = type == GDEXTENSION_VARIANT_TYPE_VECTOR2 ? 2 : type == GDEXTENSION_VARIANT_TYPE_VECTOR3 ? 3 : 4;
-    if (g_frame->typed) {
-        gdblood_sys_load_pod(arg, (int32_t)(count * sizeof(float)));
-    } else if (count == 2) {
-        gdblood_sys_variant_read_vec2(arg);
-    } else if (count == 3) {
-        gdblood_sys_variant_read_vec3(arg);
-    } else {
-        gdblood_sys_variant_read_color(arg);
+#define GDBLOOD_FRAME_ARG(suffix, type, variant_type) \
+    type gdblood_sys_frame_arg_##suffix(int64_t index) { \
+        const gdblood_frame_t *frame = g_frame; \
+        type value; \
+        if (frame->typed) { \
+            memcpy(&value, frame->args[index], sizeof(value)); \
+        } else { \
+            g_rt.to_type[variant_type](&value, (GDExtensionVariantPtr)(uintptr_t)frame->args[index]); \
+        } \
+        return value; \
     }
-}
+GDBLOOD_FRAME_ARG(vec2, gdblood_vec2_t, GDEXTENSION_VARIANT_TYPE_VECTOR2)
+GDBLOOD_FRAME_ARG(vec3, gdblood_vec3_t, GDEXTENSION_VARIANT_TYPE_VECTOR3)
+GDBLOOD_FRAME_ARG(color, gdblood_color_t, GDEXTENSION_VARIANT_TYPE_COLOR)
 
 // Argument of any type as a Variant of type `wanted` (0: as it is), which the caller frees.
 void *gdblood_sys_frame_arg_box(int64_t index, int32_t wanted) {

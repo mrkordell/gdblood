@@ -9,48 +9,47 @@ priv const TAG_PACKED_VECTOR3_ARRAY: i32 = 36
 priv const TAG_PACKED_COLOR_ARRAY: i32 = 37
 priv const TAG_PACKED_VECTOR4_ARRAY: i32 = 38
 
-priv fn push_value_packed_byte_array(items: Vec<u8>) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.value_push_packed_u8(items)
+priv fn push_value_packed_byte_array(items: Vec<u8>) needs { ValueStack } {
+    gdblood_sys.Values.value_push_packed_u8(items)
 }
 
-priv fn push_value_packed_int32_array(items: Vec<i32>) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.value_push_packed_i32(items)
+priv fn push_value_packed_int32_array(items: Vec<i32>) needs { ValueStack } {
+    gdblood_sys.Values.value_push_packed_i32(items)
 }
 
-priv fn push_value_packed_int64_array(items: Vec<i64>) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.value_push_packed_i64(items)
+priv fn push_value_packed_int64_array(items: Vec<i64>) needs { ValueStack } {
+    gdblood_sys.Values.value_push_packed_i64(items)
 }
 
-priv fn push_value_packed_float64_array(items: Vec<f64>) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.value_push_packed_f64(items)
+priv fn push_value_packed_float64_array(items: Vec<f64>) needs { ValueStack } {
+    gdblood_sys.Values.value_push_packed_f64(items)
 }
 
-priv fn push_value_packed_float32_array(items: Vec<f32>) needs { Godot } {
-    gdblood_sys.GdExtensionDispatch.value_push_packed_f32(TAG_PACKED_FLOAT32_ARRAY, items)
+priv fn push_value_packed_float32_array(items: Vec<f32>) needs { ValueStack } {
+    gdblood_sys.Values.value_push_packed_f32(TAG_PACKED_FLOAT32_ARRAY, items)
 }
 
-priv fn push_value_packed_string_array(items: Vec<str>) needs { Godot } {
+priv fn push_value_packed_string_array(items: Vec<str>) needs { ValueStack } {
     for item in items {
         push_value_str(item)
     }
-    gdblood_sys.GdExtensionDispatch.value_push_array(items.len().to_i64())
-    gdblood_sys.GdExtensionDispatch.value_convert_array(TAG_PACKED_STRING_ARRAY)
+    gdblood_sys.Values.value_push_strings(items.len().to_i64())
 }
 
-priv fn push_value_packed_vector2_array(items: Vec<Vector2>) needs { Godot } {
-    GodotCalls.push_packed_vector2(TAG_PACKED_VECTOR2_ARRAY, items)
+priv fn push_value_packed_vector2_array(items: Vec<Vector2>) needs { ValueStack } {
+    VectorValues.push_packed_vector2(TAG_PACKED_VECTOR2_ARRAY, items)
 }
 
-priv fn push_value_packed_vector3_array(items: Vec<Vector3>) needs { Godot } {
-    GodotCalls.push_packed_vector3(TAG_PACKED_VECTOR3_ARRAY, items)
+priv fn push_value_packed_vector3_array(items: Vec<Vector3>) needs { ValueStack } {
+    VectorValues.push_packed_vector3(TAG_PACKED_VECTOR3_ARRAY, items)
 }
 
-priv fn push_value_packed_color_array(items: Vec<Color>) needs { Godot } {
-    GodotCalls.push_packed_color(TAG_PACKED_COLOR_ARRAY, items)
+priv fn push_value_packed_color_array(items: Vec<Color>) needs { ValueStack } {
+    VectorValues.push_packed_color(TAG_PACKED_COLOR_ARRAY, items)
 }
 
-priv fn push_value_packed_vector4_array(items: Vec<Vector4>) needs { Godot } {
-    GodotCalls.push_packed_vector4(TAG_PACKED_VECTOR4_ARRAY, items)
+priv fn push_value_packed_vector4_array(items: Vec<Vector4>) needs { ValueStack } {
+    VectorValues.push_packed_vector4(TAG_PACKED_VECTOR4_ARRAY, items)
 }
 
 priv fn packed_count(var_ptr: std.ffi.Ptr<u8>, tag: i32) -> u64 needs { Godot } {
@@ -100,7 +99,10 @@ pub fn read_variant_packed_float64_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<f64> n
 
 /// Reads a `PackedStringArray` from a GDExtension `Variant*` pointer.
 pub fn read_variant_packed_string_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<str> needs { Godot } {
-    read_variant_elements(var_ptr) { element => read_variant_str(element) }
+    let count = packed_count(var_ptr, TAG_PACKED_STRING_ARRAY)
+    let out: Vec<str> = Vec.with_capacity(count)
+    for i in 0..count { out.push(take_last_utf8(gdblood_sys.GdExtensionDispatch.packed_string_utf8(var_ptr, i.to_i64()))) }
+    out
 }
 
 /// Reads a `PackedVector2Array` from a GDExtension `Variant*` pointer.

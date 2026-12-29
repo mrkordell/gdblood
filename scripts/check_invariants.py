@@ -223,7 +223,7 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     # The arrays' procs are in a table, and each has a second one for reading.
     in_table = re.findall(r'"((?:packed_\w+|array)_operator_index)"\}', dispatch)
     procs.update(in_table, (f"{name}_const" for name in in_table))
-    if len(in_table) != 10:
+    if len(in_table) != 11:
         errors.append("check_forward_compatibility no longer recognizes the procs for packed arrays")
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
     utility_re = re.compile(r'\.get_utility_function\("(\w+)", (\d+)\)')

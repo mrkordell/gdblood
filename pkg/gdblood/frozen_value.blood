@@ -16,8 +16,8 @@
 /// none has, and no callback runs whose local variables could, it asks each class to drop the box. The one that
 /// has such a field knows the type.
 ///
-/// An error inside `read`, or in a job that shares the value, loses one reference, and the value then stays in memory
-/// until the game quits. A live reload keeps the value, but fields that shared one have a copy each afterwards.
+/// An error inside `read`, or in a job that shares the value, loses one reference, because nothing cleans up after an error.
+/// The C layer puts that right before it has the box dropped, when nobody reads the value any more. A live reload keeps the value, but fields that shared one have a copy each afterwards.
 namespace gdblood
 
 @derive(Copy, Eq)
@@ -30,6 +30,15 @@ pub struct Frozen<T> {
 // list. Whether Blood sets it is the same for all handles of a build, so `drop_frozen` tries both.
 priv const HIGHEST_BIT: u64 = 1 << 63
 
+/// What the box refers to.
+@derive(Copy)
+@repr(C)
+priv struct FrozenValue<T> {
+    /// Tells the C layer where in memory the value is; see `mend_frozen`.
+    priv mark: [u64; 1] = [0]
+    priv value: T
+}
+
 /// No value, for a field that has none yet.
 pub fn Frozen.none<T>() -> Frozen<T> { Frozen {} }
 
@@ -37,14 +46,15 @@ pub fn Frozen.is_none<T>(frozen: Frozen<T>) -> bool { frozen.box == 0 }
 
 /// Takes `value`. Put the result in a field of your object, or it lasts only until the callback returns.
 pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T) -> Frozen<T> needs { Godot } {
-    match std.hot.try_box_new_shared<Shared<T>>(Shared.new(move value)) {
+    match std.hot.try_box_new_shared<Shared<FrozenValue<T>>>(Shared.new(FrozenValue<T> { value: move value })) {
         .Ok(box) => {
             gdblood_sys.GdExtensionDispatch.frozen_new(box & ~HIGHEST_BIT)
             Frozen { box }
         }
         .Err(refused) => {
             Shared.release(move refused)
-            trap_with("there is no room for another `Frozen`")
+            // Not `trap_with`, whose text would need a box as well.
+            stop("there is no room for another `Frozen`: Blood's 65,535 boxes are all taken. Does a history grow without an end?")
             Frozen {}
         }
     }
@@ -53,22 +63,22 @@ pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T)
 /// Looks at the value, without copying it, on any thread. `Frozen.none()`, or one that no field kept, ends the call with an
 /// error.
 pub fn Frozen.read<T: std.Portable + std.Shareable + std.Storable, R>(frozen: Frozen<T>, body: |T| -> R) -> R {
-    let shared = frozen.share()
-    let result = Shared.with(shared, body)
+    let shared = share_frozen<T>(frozen)
+    let result = Shared.with(shared) { frozen => body(frozen.value) }
     Shared.release(move shared)
     result
 }
 
 /// A reference that keeps the value alive until it is released.
-pub fn Frozen.share<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Shared<T> {
-    let key = std.hot.box_key<Shared<T>>()
+priv fn share_frozen<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Shared<FrozenValue<T>> {
+    let key = std.hot.box_key<Shared<FrozenValue<T>>>()
     let wait = ThreadWait {}
     loop {
-        match std.hot.try_box_ticket<Shared<T>>(frozen.box, key) {
+        match std.hot.try_box_ticket<Shared<FrozenValue<T>>>(frozen.box, key) {
             .Claimed(ticket) => {
-                let (lease, shared) = std.hot.box_open<Shared<T>>(move ticket)
+                let (lease, shared) = std.hot.box_open<Shared<FrozenValue<T>>>(move ticket)
                 let another = Shared.share(shared)
-                std.hot.box_restore<Shared<T>>(move lease, move shared)
+                std.hot.box_restore<Shared<FrozenValue<T>>>(move lease, move shared)
                 return move another
             }
             // Another thread takes a reference, which is quick.
@@ -91,9 +101,12 @@ pub fn push_frozen<T>(mut out: Vec<u64>, frozen: Frozen<T>) {
 /// value, or if a job that did not stop still reads it. Only a reload does this, when no callback runs.
 @cold
 pub fn take_out<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Vec<T> {
-    let .Some(shared) = std.hot.try_box_take<Shared<T>>(frozen.box) else { return [] }
+    let .Some(shared) = std.hot.try_box_take<Shared<FrozenValue<T>>>(frozen.box) else { return [] }
     match Shared.try_unwrap(move shared) {
-        .Ok(value) => [move value]
+        .Ok(taken) => {
+            let FrozenValue { value, .. } = move taken
+            [move value]
+        }
         .Err(shared) => {
             put_in<T>(frozen, move shared)
             []
@@ -105,18 +118,18 @@ pub fn take_out<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T
 @cold
 pub fn give_back<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move values: Vec<T>) {
     let value = values.pop() catch { NotFound => return }
-    put_in<T>(frozen, Shared.new(move value))
+    put_in<T>(frozen, Shared.new(FrozenValue<T> { value: move value }))
 }
 
-priv fn put_in<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move shared: Shared<T>) {
-    if std.hot.try_box_put<Shared<T>>(frozen.box, move shared) is .Some(refused) { Shared.release(move refused) }
+priv fn put_in<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move shared: Shared<FrozenValue<T>>) {
+    if std.hot.try_box_put<Shared<FrozenValue<T>>>(frozen.box, move shared) is .Some(refused) { Shared.release(move refused) }
 }
 
 /// Called by derived code. The C layer hears of the box when the state that gets it is put away.
 @cold
 pub fn freeze_again<T: std.Portable + std.Shareable + std.Storable>(move values: Vec<T>) -> Frozen<T> {
     let own = values.pop() catch { NotFound => return Frozen {} }
-    match std.hot.try_box_new_shared<Shared<T>>(Shared.new(move own)) {
+    match std.hot.try_box_new_shared<Shared<FrozenValue<T>>>(Shared.new(FrozenValue<T> { value: move own })) {
         .Ok(box) => Frozen { box }
         .Err(refused) => {
             Shared.release(move refused)
@@ -129,9 +142,37 @@ pub fn freeze_again<T: std.Portable + std.Shareable + std.Storable>(move values:
 pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_dropped: bool, box: u64) {
     for handle in [box, box | HIGHEST_BIT] {
         if is_dropped { return }
-        if std.hot.try_box_into_inner<Shared<T>>(handle) is .Some(shared) {
+        if std.hot.try_box_into_inner<Shared<FrozenValue<T>>>(handle) is .Some(shared) {
             Shared.release(move shared)
             is_dropped = true
         }
     }
+}
+
+/// Called by derived code, as `drop_frozen` is. An error in a `read` leaves its reference behind, and Blood 0.0.26 has no way to
+/// give it back later. So this puts the number right where Blood keeps it, if that is where the C layer looks for it.
+/// `is_right` says whether the box was of this type and its number is right now.
+@cold
+pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+    for handle in [box, box | HIGHEST_BIT] {
+        if is_right { return }
+        let .Claimed(ticket) = std.hot.try_box_ticket<Shared<FrozenValue<T>>>(handle, std.hot.box_key<Shared<FrozenValue<T>>>()) else { continue }
+        let (lease, shared) = std.hot.box_open<Shared<FrozenValue<T>>>(move ticket)
+        is_right = mend_shared<T>(shared, counter)
+        std.hot.box_restore<Shared<FrozenValue<T>>>(move lease, move shared)
+    }
+}
+
+priv fn mend_shared<T: std.Portable + std.Shareable>(shared: Shared<FrozenValue<T>>, counter: |[u64], u64, u64| -> u64) -> bool {
+    let count = Shared.strong_count(shared)
+    if count < 2 { return true }
+    let align = std.mem.align_of<FrozenValue<T>>()
+    // Another Blood may keep it elsewhere. Then the value stays until the game quits.
+    let is_there = Shared.with(shared) { frozen => counter(frozen.mark[0..1], align, 0) == count }
+    let another = shared.share()
+    let is_right = Shared.with(shared) { frozen =>
+        is_there && counter(frozen.mark[0..1], align, 0) == count + 1 && counter(frozen.mark[0..1], align, 2) == count + 1
+    }
+    Shared.release(move another)
+    is_right
 }

@@ -739,7 +739,6 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
-| a list or map that may hold a resource, such as a `StyleBox` | to change it, only `me.set_styles(..)` and `me.edit()` |
 | `node` | `me.node()` |
 | `priv` | none |
 
@@ -1040,6 +1039,34 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:
   `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
+
+### Large results for GDScript
+
+A result that Blood uses is best as it is. One that goes on to GDScript is made into Godot's `Array` or packed array when a method
+returns it, on the main thread. The job can do that too:
+
+```blood
+/// @background
+pub fn find_paths(count: i64) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.ForGodot } {
+    gdblood.GodotValue.new([[gdblood.Vector2i { x: 0, y: 0 }] for i in 0..count])
+}
+
+/// @handler
+pub fn League.paths_found(me: League, result: gdblood.JobResult<gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>>>) needs { gdblood.Godot } {
+    if result is .Done(paths) { me.set_paths(paths) }
+}
+
+/// @method
+pub fn League.take_paths(me: League) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    me.set_paths(gdblood.GodotValue.none())
+    paths
+}
+```
+
+`paths` is a field: `pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()`. `take_paths` takes microseconds,
+whatever the size, and so does a signal with such a value. Blood cannot look into it, so a job whose result both need returns a struct with
+both. In a test of the job, provide `gdblood.ForGodot.Quiet`.
 
 ### Large data that jobs only read
 

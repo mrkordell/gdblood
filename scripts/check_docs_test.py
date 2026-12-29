@@ -50,6 +50,7 @@ pub struct League.State {
     pub table: Table = Table {}
     pub run: gdblood.Run = gdblood.Run.none()
     pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()
+    pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()
     @gdblood.Class(node: "Bar") pub bar: gdblood.ProgressBar
 }
 """
@@ -105,7 +106,7 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     call = re.search(r"`(provide \{[^`]*play_season\(season\) \})`", start)
     if not call:
         return "the guide does not say how to test a job"
-    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
+    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn find_paths(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
     pages = re.findall(r"```blood\n(.*?)```", page, re.S)
     examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}\n{block('pub struct Loot')}"}
     examples |= {f"page{index}": text for index, text in enumerate(pages)}
