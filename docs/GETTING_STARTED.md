@@ -23,6 +23,8 @@ default, because it can crash the editor when scripts call scene objects from th
 
 | | |
 |---|---|
+| `gdblood/gdblood add PROJECT` | Give Blood to [a Godot project you already have](#adding-blood-to-a-game-you-already-have) |
+| `gdblood/gdblood setup` | Make [a fresh clone](#a-fresh-clone-a-second-worktree) ready |
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only, for the editor. An export makes [a library of its own](PLATFORMS.md#exporting) |
@@ -124,10 +126,16 @@ runs. When several classes need the same rule, [make it a trait](#sharing-behavi
 
 ## Moving to a newer gdblood
 
-Install the Blood it needs, replace the folder `gdblood/`, or move the submodule, and run `gdblood/gdblood upgrade`. It adds the lines
-that `workspace.blood` and the `package.blood` of your rules lack, and changes names in your code that have moved. It shows
-each line first, and `--dry-run` only shows them. Your own lines and comments stay as they are, and a second run changes
-nothing. Other commands never edit these files, but say when an upgrade is due.
+Commit your game, get the newer gdblood into a folder of its own, and start `upgrade` from there:
+
+```sh
+~/gdblood/gdblood --in my-game upgrade
+```
+
+It puts a copy of itself in place of `gdblood/` in your game. Then it adds the lines that `workspace.blood` and the `package.blood`
+of your rules lack, and changes names in your code that have moved. It shows each line first, and `--dry-run` only shows them.
+Your own lines and comments stay as they are, and a second run changes nothing. If `gdblood/` is a submodule, move that, and run
+`gdblood/gdblood upgrade`. Other commands never edit these files, but say when an upgrade is due.
 
 A manifest that is written in an unusual way stays as it is, and `upgrade` says what to add. The rest is for you too:
 generic code that hands on what a call returned may need `+ std.Storable` on its type, and a function of yours that is called
@@ -139,20 +147,48 @@ gdblood's own setter only stored the 5. The same goes for `add_`, `toggle_`, `pu
 
 ## Adding Blood to a game you already have
 
-Make a new project beside your game and move its Blood parts over. Here your game is in `old-game`, with
-`project.godot` directly inside. Commit your game first.
+Close Godot, commit your game, and name the folder with `project.godot`:
 
 ```sh
-gdblood/gdblood new clicker
-mv clicker/clicker clicker/gdblood clicker/workspace.blood clicker/blood-lint.json clicker/godot/clicker.gdextension old-game/
-cd old-game
-touch clicker/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
-printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
-gdblood/gdblood build
+gdblood/gdblood add my-game/client farm
+cd my-game
+gdblood/gdblood check
 ```
 
-You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and the class `Main` of
-`main.blood` is in the list when you add a node. Rename it to what it will be in your game. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet. The class wants a `Button` named `Button` as its child.
+It replaces none of your files, and adds lines to `.gitignore` and `project.godot`, for the plugin that builds the library
+of an export. The rest is new:
+
+| | |
+|---|---|
+| `blood/farm/` | The package with your classes. All packages together become one library, `client/bin/libfarm.debug.so` |
+| `blood/farm_rules/` | A first package [without Godot](#rules-in-a-package), with a test |
+| `workspace.blood` | Lists every folder in `blood/`, and names the version of Blood |
+| `gdblood/` | A copy of gdblood. Commit it, so that every clone has the one that the game needs |
+| `BLOOD.md` | One page with all that an AI agent needs to begin. Name it in your own `AGENTS.md` |
+
+These are in the folder of your git repository. If that is the Godot project itself, they are in there, and Godot is told not to look
+into them for assets. Without a name, the package is named after that folder.
+
+**For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
+
+## A fresh clone, a second worktree
+
+```sh
+gdblood/gdblood setup
+```
+
+builds the library and lets Godot import the project; compiled files are not in git. `gdblood/gdblood run` does the same before it
+starts the game, so this alone is enough to try somebody's branch: `gdblood/gdblood run -- res://fields/field.tscn`.
+`run`, `watch`, `check` and `play` import again when a file or a class of a script is missing, as after a change of the branch.
+
+- **Blood:** if the `blood` on your PATH is older than the one gdblood needs, gdblood takes the right one, if any copy of gdblood has
+  used it on this computer or it is in `~/.blood/toolchains`. Otherwise Blood downloads it to there. Your `blood` stays what it was.
+  `BLOOD_TOOLCHAIN_AUTO=0` keeps gdblood from downloading.
+- **Tests in GDScript** run with `gdblood/gdblood run -- --headless --script ../tests/crop_test.gd`, from the project's folder as Godot
+  takes them. The library is up to date then.
+- **A Godot that has to be started in a special way,** as through a queue on a shared computer: name that program in `GODOT`. A
+  small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
+- **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
 
@@ -307,7 +343,11 @@ gdblood/gdblood play stop
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
 input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `click`, `drag` and `wheel` take a node or a place, and `again` goes on after a command that failed.
+clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+
+A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
+a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
+mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
@@ -390,6 +430,20 @@ error, as it does for a plain whole number. Godot's log then names your method, 
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
+### Changing a property, or one part of it
+
+| GDScript | Blood |
+|---|---|
+| `tug.position.x += way` | `tug.add_position_x(way)` |
+| `tug.position += step` | `tug.add_position(step)` |
+| `tug.position.x = 5` | `tug.set_position_x(5.0)` |
+| `sprite.modulate.a = 0.5` | `sprite.set_modulate_a(0.5)` |
+| `bar.value += 1` | `bar.add_value(1.0)` |
+
+Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
+One part takes `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
+your code calls.
+
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
@@ -401,6 +455,7 @@ let left = blocks.contains(tile.add(gdblood.Vector3i.LEFT))         // cells.has
 for place in corner.up_to(corner.moved(4, 1, 3)) { free.insert(place) }     // a loop for each axis
 ```
 
+Tiles count in `i32`, and so does `for side in 0i32..4`. Plain `0..4` counts in `u64`, as places in a list do.
 `gdblood docs grid` shows a whole example, with the neighbours of a tile and the change of one block.
 
 ### Godot's enums and flags

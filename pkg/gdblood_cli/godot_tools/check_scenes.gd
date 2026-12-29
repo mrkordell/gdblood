@@ -3,6 +3,8 @@ extends SceneTree
 # line of JSON to the file named by GDBLOOD_CHECK_REPORT for each problem, and a last one when it is done.
 
 var during := ""                 # The file being opened, `run`, or `end`.
+# The one that runs: what `--scene` named, or the main scene.
+var scene := OS.get_environment("GDBLOOD_CHECK_SCENE")
 var frames := 0
 var left := 0
 var opened_scenes: PackedStringArray = []
@@ -43,7 +45,8 @@ func _initialize() -> void:
 	during = "run"
 	frames = int(OS.get_environment("GDBLOOD_CHECK_FRAMES"))
 	left = frames
-	var scene := str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	if not scene:
+		scene = str(ProjectSettings.get_setting("application/run/main_scene", ""))
 	if scene and left > 0:
 		change_scene_to_file(scene)
 	else:
@@ -63,7 +66,7 @@ func _finalize() -> void:
 	for error in unmade_connections:
 		if not missing_methods.has(missing_method_in(error)):
 			write(error)
-	write({"done": true, "called": called(), "scenes": opened_scenes, "main_scene": ProjectSettings.get_setting("application/run/main_scene", ""), "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
+	write({"done": true, "called": called(), "scenes": opened_scenes, "main_scene": scene, "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
 	OS.remove_logger(catcher)
 	watch.stop()
 
