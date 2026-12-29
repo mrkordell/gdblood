@@ -177,7 +177,9 @@ mkdir "$folder/whole"
 cp -r client/. "$folder/whole"
 rm -rf "$folder"/whole/{farm.gdextension,bin,.godot,addons/gdblood}
 sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
-(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
+(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm --command ./gd && gdblood/gdblood check --quick)
+if grep -q "gdblood/gdblood" "$folder/whole/BLOOD.md" || ! grep -qF '`./gd check --quick`' "$folder/whole/BLOOD.md"; then fail "BLOOD.md does not name the project's own command"; fi
+(cd "$folder/whole" && git add -A && git diff --cached --check) || fail "git finds fault with what \`add\` writes"
 [[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
 
 echo "A project without git, in a folder with a space"

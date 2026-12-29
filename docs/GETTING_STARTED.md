@@ -251,6 +251,8 @@ into them for assets. Without a name, the package is named after that folder.
 itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
 project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
 
+If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md then calls it so.
+
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 
 ## A fresh clone, a second worktree
