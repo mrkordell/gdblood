@@ -617,8 +617,8 @@ static int64_t gdblood_now_ms(void) {
 // Starts `words` with `offsets` behind them. Returns where its answers arrive, or -1 if it cannot be run.
 static int gdblood_start_reader(const char *const *words, const uintptr_t *offsets, int count, pid_t *process) {
     char library[64];
-    char numbers[GDBLOOD_MAX_STACK + 1][20];
-    char *arguments[GDBLOOD_MAX_READER_WORDS + 2 + GDBLOOD_MAX_STACK + 2];
+    char numbers[2 * GDBLOOD_MAX_STACK][20];
+    char *arguments[GDBLOOD_MAX_READER_WORDS + 2 + 2 * GDBLOOD_MAX_STACK + 1];
     int used = 0;
     while (words[used]) {
         arguments[used] = (char *)(uintptr_t)words[used];
@@ -766,7 +766,7 @@ static gdblood_read_result_t gdblood_read_lines(const char *const *words, const 
 
 // Finds out about every offset that is not known yet. The caller has the lock.
 static void gdblood_learn_lines(const uintptr_t *offsets, int count) {
-    uintptr_t unknown[GDBLOOD_MAX_STACK + 1];
+    uintptr_t unknown[2 * GDBLOOD_MAX_STACK];
     int unknown_count = 0;
     if (g_known_count + GDBLOOD_MAX_STACK > GDBLOOD_KNOWN_LINES / 2) {
         // The texts stay, because a caller may still use them.
@@ -778,10 +778,8 @@ static void gdblood_learn_lines(const uintptr_t *offsets, int count) {
         if (known->offset == 0) {
             known->offset = offsets[i];
             g_known_count += 1;
-            // Twice, since `addr2line` 2.42 finds no line for the first address it is asked about.
-            if (unknown_count == 0) {
-                unknown[unknown_count++] = offsets[i];
-            }
+            // Twice, since `addr2line` 2.42 finds no line for the first address in each file.
+            unknown[unknown_count++] = offsets[i];
             unknown[unknown_count++] = offsets[i];
         }
     }
