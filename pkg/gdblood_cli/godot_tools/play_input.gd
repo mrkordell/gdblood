@@ -1,4 +1,10 @@
 extends RefCounted
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # The player of `gdblood play`: mouse and keyboard. Input arrives as from a real device, at the start of a frame, and the
 # answer says what came of it, not what was tried. Places are the game's own, as `tree` shows them; a window may be
 # larger or smaller than that.
@@ -951,11 +957,35 @@ func hold_action(action: String, frames: int) -> void:
 
 
 func key(wanted: String, frames: int) -> void:
-	var code := OS.find_keycode_from_string(wanted)
-	if code == KEY_NONE:
-		play.reply.error = "Godot has no key \"%s\". Names are like Space, Left, Escape, A, Ctrl+S" % wanted
+	var code := key_called(wanted)
+	if code & KEY_CODE_MASK == KEY_NONE:
+		var near := near_keys(wanted.get_slice("+", wanted.get_slice_count("+") - 1))
+		play.reply.error = "Godot has no key \"%s\". %sNames are like Space, Left, Escape, A, -, Ctrl+S" % [wanted, "Did you mean %s? " % ", ".join(near) if near else ""]
 		return
 	await with_changes(hold_key.bind(code, frames))
+
+
+# Godot calls the key `-` Minus. What stands on a key names it just as well: `-`, `Ctrl++`.
+func key_called(wanted: String) -> int:
+	var code := OS.find_keycode_from_string(wanted)
+	if code & KEY_CODE_MASK or not wanted:
+		return code
+	var sign := wanted.unicode_at(wanted.length() - 1)
+	if sign <= 32 or sign >= 127 or (wanted.length() > 1 and wanted[-2] != "+"):
+		return KEY_NONE
+	return OS.find_keycode_from_string(wanted.left(-1) + OS.get_keycode_string(sign))
+
+
+func near_keys(wanted: String) -> PackedStringArray:
+	var found := {}
+	for code in range(KEY_ESCAPE, KEY_ESCAPE + 200) + range(32, 127):
+		var named := OS.get_keycode_string(code)
+		var likeness := named.to_lower().similarity(wanted.to_lower())
+		if likeness >= 0.5:
+			found[named] = likeness
+	var names := found.keys()
+	names.sort_custom(func(a, b): return found[a] > found[b])
+	return PackedStringArray(names.slice(0, 3))
 
 
 func hold_key(code: int, frames: int) -> void:

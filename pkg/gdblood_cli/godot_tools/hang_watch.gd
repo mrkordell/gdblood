@@ -1,4 +1,10 @@
 extends RefCounted
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # Ends a game in which no frame ends any more, as after a loop without an end. Godot then writes which functions were
 # running, and `engine_errors.blood` finds that text. Everything here that only works on Linux is in `cpu_ms` and `end`.
 
