@@ -105,7 +105,9 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     city = re.search(r"`(assert pass_days\([^`]*)`", start)
     if not city:
         return "the guide does not say how to test a change of a large state"
-    files = files_of({"starter/AGENTS.md": page, **guides}, package.name)
+    # The blocks of a small game are the files of one, which `play_the_small_game` checks together and with its scene.
+    parts = {name: text for name, text in guides.items() if name != "SMALL_GAME.md"}
+    files = files_of({"starter/AGENTS.md": page, **parts}, package.name)
     # Tests that the guide says in a sentence, each for the example that has this text.
     tests = {
         "pub fn play_season(season: Season) -> Table needs": f'test "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n',
