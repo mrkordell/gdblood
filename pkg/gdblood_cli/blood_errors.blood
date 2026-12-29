@@ -245,6 +245,14 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     if name == "" || name.contains(" ") { return "" }
     let said = text_between(r.message, "on `", "`") ?? ""
     let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
+    // In a closure, such as that of `me.edit()`, Blood does not say the type.
+    if said == "" && class_of_state(receiver) is .Some(_) {
+        let line = k.source.line(r.path, r.line)
+        let state = name_before(line, ".$name")
+        let advice = k.plan.explain_missing_on_state(receiver, name, state) ?? return ""
+        let is_change = ["set_", "add_", "toggle_", "push_", "insert_", "take_"].any({ start => name.starts_with(start) })
+        return if is_change && advice.contains("write `") && line.contains(".read()") { "$advice `read` only looks at the state, so do it in `me.edit() { mut $state => .. }`" } else { advice }
+    }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
     let singleton = without_prefix(receiver)
     if receiver == "gdblood.$singleton" && k.api.is_singleton(k.workspace, singleton)? && k.api.needs_no_object(k.workspace, singleton, name)? {
@@ -307,6 +315,14 @@ pub fn GameKnowledge.learn_library(mut k: GameKnowledge, texts: Vec<str>) needs 
     if !texts.any({ text => text.contains("rejected dot_call") || text.contains("no trait impl providing `") || text.contains("has no associated function") }) { return }
     // Without them there is a suggestion less.
     k.library = (try { StdNames.ask()? } catch { Stopped { .. } | std.sys.IoError { .. } => StdNames {} })
+}
+
+/// The word right before `mark` in a line of code, or `s`, as most call the state.
+priv fn name_before(line: str, mark: str) -> str {
+    let end = (try line.find(mark)).ok() ?? return "s"
+    let start = end
+    while start > 0 && is_word_byte(line.byte(start - 1)) { start -= 1 }
+    if start == end { "s" } else { line[start..end].clone() }
 }
 
 /// `gdblood.Color.new` or `League.keep_league(me, ..)`, which do not exist.
