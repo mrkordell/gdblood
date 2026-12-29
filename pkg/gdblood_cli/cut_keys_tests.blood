@@ -70,3 +70,38 @@ fn unsigned(x: u32, z: u32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
     }
     assert std.text.join(found, "; ") == std.text.join(["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)", "17 must_fit_u32(c.wide)", "19 z.to_u32().to_u64()", "20 must_fit_u32(z).to_i64()", "30 must_fit_u32(wide)", "41 must_fit_u32(c.col)", "44 must_fit_u32(p.col)", "51 z.to_u32().to_u64()", "54 z.to_u32().to_u64()"], "; ")
 }
+
+/// The lines of `body` that `cut_keys` warns of, in a file that starts with `start`.
+priv fn warned_lines(start: str, body: str) -> str {
+    let files: Vec<SourceFile> = [SourceFile.read("farm/keys.blood", "farm", "$start$body")]
+    std.text.join(["${problem.line}" for problem in plan_generated(move files, Bindings.parse(""), []).problems], " ")
+}
+
+test "it does not matter in which order the parts of a key are" {
+    let clean = r"
+fn first(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | z.to_u32().to_u64() }
+fn turned(x: i32, z: i32) -> u64 { z.to_u32().to_u64() | (x.to_u64() << 32) }
+fn masked(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | ((z.to_u64()) & 0xffffffff) }
+fn masked_first(x: i32, z: i32) -> u64 { (0xffffffff & z.to_u64()) | (x.to_u64() << 32) }
+fn moved(x: i32, z: i32) -> u64 { ((z.to_u64() << 8) & 0xff00) | (x.to_u64() << 32) }
+fn highest(x: i16, z: u8) -> u64 { z.to_u64() | (x.to_u64() << 20) }
+fn whole(x: i64, z: u32) -> u64 { z.to_u64() | ((x.to_u64()) << 32) }
+fn named(x: i32, z: u8) -> u64 { z.to_u64() | (x.to_u64() << WIDTH) }
+"
+    assert warned_lines("namespace farm\n", clean) == ""
+    let hidden = r"
+fn first(x: i32, z: i32) -> u64 { z.to_u64() | (x.to_u64() << 32) }
+fn middle(x: u32, z: i32) -> u64 { (x.to_u64() << 40) | (z.to_u64() << 20) }
+fn turned(x: u32, z: i32) -> u64 { (z.to_u64() << 20) | (x.to_u64() << 40) }
+fn bare(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | (z.to_u64()) }
+fn whole(x: i32, z: i32) -> u64 { ((x.to_u64() << 32) | z.to_u64()) & MASK }
+fn wide(x: u8, z: i64) -> u64 { (z.to_u64() << 8) | (x.to_u64() << 56) }
+"
+    assert warned_lines("namespace farm\n", hidden) == "3 4 5 6 7 8"
+}
+
+test "a file that is not finished stops nothing" {
+    for text in ["x.to_u64() | y << 3 fn f(x: i32) {}", "& x).to_u32() << 5", "x.to_u32() << 5", "x) .to_u32() << 5", ").to_u32() << 5", "( x.to_i64() | z << 4", "x", "x.to_u32()", "fn f(x: i32) { x.to_u64() | y <<", "fn f(x: i32) { x.to_u32() <<", "fn f(x: i32) { (x.to_u64() <<"] { assert warned_lines("", text).len() < 9 }
+    // The first word of a file may ask about it, or be it.
+    assert warned_lines("", "x.to_u32() << 5 fn f(x: i32) {}") == "1"
+}

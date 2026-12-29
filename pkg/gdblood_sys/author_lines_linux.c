@@ -532,9 +532,10 @@ static const char *gdblood_author_path(char *path) {
 }
 
 // A symbol is `blood$game_game.Player.hurt$` and 32 digits: the package, the namespace and the name. No other package can
-// be called gdblood.
+// have the name of one of gdblood's.
 static int gdblood_is_own_function(const char *symbol) {
-    return strncmp(symbol, "blood$gdblood_gdblood.", 22) == 0 || strncmp(symbol, "blood$gdblood_sys_gdblood_sys.", 30) == 0;
+    return strncmp(symbol, "blood$gdblood_gdblood.", 22) == 0 || strncmp(symbol, "blood$gdblood_sys_gdblood_sys.", 30) == 0 ||
+        strncmp(symbol, "blood$gdblood_state_gdblood_state.", 34) == 0;
 }
 
 // The length of the `_` and digits that Blood adds to the name of a closure, of a generic function for one type, and of
