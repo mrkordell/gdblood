@@ -1,18 +1,18 @@
 # My Game: how to work here
 
-This page is enough to begin: copy its forms, and look a name up instead of guessing. You need not read `gdblood/` or a guide first.
+This page is enough to begin: copy its forms, and look names up, don't guess. Read no guide first.
 The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn` has a node of the class `Main` in
-`my_game/main.blood`: put your game in place of both. GDScript and C# may stand beside it.
+`my_game/main.blood`: put your game in place of both. GDScript and C# work beside it.
 
 | | |
 |---|---|
 | `gdblood/gdblood check --quick` | **After every change:** types and tests, with what to write instead. In between `blood test -k NAME` runs one test |
-| `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game for a moment |
+| `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
-| `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen. It waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
+| `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 | `blood show --callers Harbour.State.send` | Who uses a function, by its whole name |
 
-`gdblood/gdblood build` is only for running it in Godot yourself; `check` and `play` build. Leave `gdblood/` and `gdblood_generated/` alone.
+`gdblood/gdblood build` is only for running it in Godot yourself; `check` and `play` build. Don't edit `gdblood/`, `gdblood_generated/`.
 
 ## A whole class
 
@@ -73,7 +73,8 @@ test "a ship is sent" {
 ```
 
 - **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
-- **`changed`** shows the fields. gdblood runs it after `_ready`, and before a frame whenever a field changed. Never call it.
+  Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
+- **`changed`** shows them. It runs after `_ready`, and before a frame whenever a field changed. Never call it.
   What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
   `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong: return what it needs, and call after.
@@ -116,6 +117,6 @@ pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
 ```
 
 Places and `len()` are `u64`; signals, exports and Godot have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`. `Vector2` holds `f32`:
-`x.to_f32()`. Vectors have `a.add(b)` and `a.scale(2.0)`, properties `get_x()` and `set_x(v)`. A missing node is `gdblood.Label.none()`,
-asked with `is_alive()`. A signal of your own is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`, sent with
-`me.emit(Harbour.Left { id })`. A mistake at run time ends one call, is logged, and the game goes on: look with `play`.
+`x.to_f32()`. Vectors have `a.add(b)` and `a.scale(2.0)`, properties `get_x()`, `set_x(v)`. A missing node is `gdblood.Label.none()`,
+asked with `is_alive()`. Your own signal is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`, sent with
+`me.emit(Harbour.Left { id })`. A mistake at run time ends one call and is logged: look with `play`.
