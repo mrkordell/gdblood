@@ -517,12 +517,16 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
         if options.output != "" { keep_result("$folder/$i", options.output, "${cases[i].name}.${command.name}")? }
         let part = if options.show == "" { result.root.clone() } else { result.find(options.show)? }
         if options.is_json {
-            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${ends[i].memory},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
+            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${std.json.encode<Option<u64>>(ends[i].memory)},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
             continue
         }
         if is_brief {} else if options.show != "" && !(part.kind is .Object) && !(part.kind is .Raw) { std.sys.Stdio.write_out("${result.show_json(part)}\n")? } else { std.sys.Stdio.write_out(result.describe(part))? }
-        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory == 0 { "" } else { ", ${ends[i].memory / 1000000} MB" }}\n")?
+        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory is .Some(bytes) { ", ${bytes / 1000000} MB" } else { "" }}\n")?
         if !is_steady { std.sys.Stdio.eprintln("gdblood: NOT STEADY: the same program gave another result for $label before. Something in the rule depends on more than its arguments") }
+    }
+    if !options.is_json && ends.any({ end => end.status == 0 && end.memory.is_none() }) {
+        let why = if cases.len() > options.jobs * CASES_ALONE { "more than ${options.jobs * CASES_ALONE} cases share a process. Name fewer for it, or give a larger --jobs" } else { "this system does not say it" }
+        std.sys.Stdio.write_out("memory: not measured, because $why\n")?
     }
     if options.is_json { std.sys.Stdio.write_out("{\"ok\":${status == 0},\"command\":\"${command.name}\",\"runs\":[${std.text.join(shown, ",")}]}\n")? }
     status

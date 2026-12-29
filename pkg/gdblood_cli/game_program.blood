@@ -180,21 +180,25 @@ pub struct CaseEnd {
     /// What went wrong.
     pub why: str = ""
     pub ns: u64 = 0
-    pub memory: u64 = 0
+    /// Nothing where it was not measured, as when many cases share a process.
+    pub memory: Option<u64> = .None
     /// Whether it was stopped because of `--limit`.
     pub is_late: bool = false
 }
 
 @derive(Copy, std.Json)
-priv struct CaseMeasure { ns: u64, memory: u64 }
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None }
 
 @derive(std.Json)
-priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: u64 = 0 }
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None }
+
+/// Up to this many for each of `--jobs`, every case has a process of its own.
+pub const CASES_ALONE: u64 = 4
 
 /// Runs the calls in as few processes as it can, `width` of them at once. Where one stops, by a mistake in the rule or
 /// because it takes too long, the others go on in a new one.
 pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool, folder: str) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    if calls.len() <= width * 4 { return run_cases(calls, width, limit, is_quiet)? }
+    if calls.len() <= width * CASES_ALONE { return run_cases(calls, width, limit, is_quiet)? }
     let ends: Vec<CaseEnd> = Vec.filled(calls.len(), CaseEnd { status: 2, why: "it was not run" })
     let waiting: Vec<u64> = [i for i in 0..calls.len()]
     let alone: Vec<u64> = []
@@ -285,7 +289,7 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
         .Code { code: 0 } => {
             if errors != "" { std.sys.Stdio.eprintln(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
-            let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0, memory: 0 } }
+            let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
             CaseEnd { status: 0, ns: measured.ns, memory: measured.memory }
         }
         .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }

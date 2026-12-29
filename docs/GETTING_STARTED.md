@@ -502,7 +502,8 @@ gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
 
 A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
-starts at once. `--out FOLDER` keeps results, which can be the input of the next command.
+starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
+process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
 
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 
