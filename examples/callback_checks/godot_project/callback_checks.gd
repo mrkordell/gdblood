@@ -143,6 +143,15 @@ func _check_records() -> void:
 	var tiles := {Vector3i(1, 0, 0): gate, Vector3i(2, 0, 0): {&"kind": "floor", "turn": null, "height": 3}}
 	_expect(RowList.describe_tiles(tiles) == PackedStringArray(["1 gate 2 0 0.5 2 3.5", "2 floor -1 5 3.0 0 0.0"]), "records by cell: %s" % [RowList.describe_tiles(tiles)])
 	_expect(RowList.describe_tiles({}).is_empty(), "no records")
+	# Records in records of their own kind, and one in itself: where nobody looks, and where the struct does.
+	var trunk := {"name": "trunk", "children": [{"name": "a", "age": 3}, {"name": "b", "children": [{"name": "c"}]}], "by_side": {"left": {"name": "d"}}}
+	trunk["whole"] = trunk
+	_expect(RowList.describe_branch(trunk) == "trunk(a b(c) left d)", "a record with its own kind in it: %s" % RowList.describe_branch(trunk))
+	_expect_errors([], "a record with its own kind in it")
+	trunk["children"].append_array([trunk, trunk])
+	RowList.describe_branch(trunk)
+	_expect("nested over 100 deep" in "\n".join(_log.take()), "a record that is inside itself")
+	trunk.clear()
 	_expect_errors([], "records by cell")
 	gate.erase("whole")
 	gate.rows[1] = {"deep": 1.0}

@@ -492,14 +492,21 @@ priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
     let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_type")?, [])
     let to_variant = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_of")?, [move_arg(entries)])
     let wanted = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.wanted_all")?, [])
-    if takes_others {
-        let append_wanted = std.meta.declared_use(s, "gdblood.append_wanted")?
-        let list = quote { [] }
+    // `Crate<i64>` and `Crate<str>` want different parts under one name, and a deriver sees only `Crate`. So those read everything.
+    if takes_others && std.meta.def_info(s, s.target).type_args.is_empty() {
+        let add = std.meta.declared_use(s, "gdblood.add_wanted")?
+        let this = std.meta.local(mut b, "this")
+        let steps: Vec<std.meta.Expr> = []
         for f in fields {
             let name = std.meta.read_arg(std.meta.str_lit(mut b, f.name))
-            list = generic_call(mut b, append_wanted, f.ty, [move_arg(list), name])
+            let parts = std.meta.inout_arg(std.meta.param(mut b, 0))
+            steps.push(generic_call(mut b, add, f.ty, [parts, std.meta.read_arg(this), name]))
         }
-        wanted = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.wanted_names")?, [move_arg(list)])
+        let end = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.end_wanted")?, [std.meta.read_arg(this)])
+        let type_name = std.meta.read_arg(std.meta.str_lit(mut b, std.meta.def_info(s, s.target).path))
+        let begin = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.begin_wanted")?, [std.meta.inout_arg(std.meta.param(mut b, 0)), type_name])
+        let this_ty = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood.WantedStruct")?, args: [] })
+        wanted = std.meta.let_expr(mut b, "this", this_ty, begin, std.meta.block_tail(mut b, steps, end))
     }
     let from_variant = read_fields_by_name(s, mut b, fields, false)?
     let from_godot = read_fields_by_name(s, mut b, fields, true)?

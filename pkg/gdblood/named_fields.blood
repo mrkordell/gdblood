@@ -23,15 +23,32 @@ pub fn append_named(move entries: Vec<DictionaryEntry>, name: str, move value: V
     move entries
 }
 
-pub fn append_wanted<T: GodotType>(move wanted: Vec<WantedName>, name: str) -> Vec<WantedName> {
-    wanted.push(WantedName { name: name.clone(), wanted: GodotType.wanted<T>() })
-    move wanted
+/// The part of a struct that wants only its own names.
+@derive(Copy)
+pub struct WantedStruct {
+    priv part: u64
+    /// Or it is there already, and maybe not finished: then this is inside itself.
+    priv is_new: bool
 }
 
-pub fn wanted_names(move names: Vec<WantedName>) -> Wanted { .Names(move names) }
+pub fn begin_wanted(mut parts: WantedParts, type_name: str) -> WantedStruct {
+    for i in 0..parts.parts.len() {
+        if parts.parts[i].type_name == type_name { return WantedStruct { part: i + 1, is_new: false } }
+    }
+    parts.parts.push(WantedPart { type_name: type_name.clone() })
+    WantedStruct { part: parts.parts.len(), is_new: true }
+}
+
+pub fn add_wanted<T: GodotType>(mut parts: WantedParts, of: WantedStruct, name: str) {
+    if !of.is_new { return }
+    let part = GodotType.wanted<T>(mut parts)
+    parts.parts[of.part - 1].names.push(WantedName { name: name.clone(), part })
+}
+
+pub fn end_wanted(of: WantedStruct) -> u64 { of.part }
 
 /// For a struct that refuses other names, which have to be read for that.
-pub fn wanted_all() -> Wanted { .All }
+pub fn wanted_all() -> u64 { 0 }
 
 pub fn dictionary_of(move entries: Vec<DictionaryEntry>) -> Variant { .Dictionary(move entries) }
 

@@ -44,8 +44,10 @@ pub bundle System = {
         gdblood.read_named_or,
         gdblood.read_named_or_alone,
         gdblood.named_misfit,
-        gdblood.append_wanted,
-        gdblood.wanted_names,
+        gdblood.begin_wanted,
+        gdblood.add_wanted,
+        gdblood.end_wanted,
+        gdblood.WantedStruct,
         gdblood.wanted_all,
         gdblood.named_strangers,
         gdblood.found_named,
@@ -95,7 +97,7 @@ pub trait GodotType {
         ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_part()}"
     }
     /// What of a value it needs. The rest is not read at all, which is most of the time for large records.
-    fn wanted() -> Wanted { .All }
+    fn wanted(mut _parts: WantedParts) -> u64 { 0 }
     /// Hands the value to `give` in steps, so that no list has to be made of it first: the parts of an array one after the
     /// other, and then how many there were and the type of all of them, or `.Nil`. With a value the number is -1.
     fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
@@ -114,24 +116,29 @@ pub trait GodotType {
     fn unpack(move value: Variant) -> Option<Vec<Self>> { .None }
 }
 
-/// What a type needs of a value of Godot's.
-pub enum Wanted {
-    All
-    /// Of each item of an `Array`, or of each value of a `Dictionary`, what the one in here says.
-    Items(Vec<Wanted>)
-    /// Of a `Dictionary` the entries with these names.
-    Names(Vec<WantedName>)
+/// What a type needs of a value of Godot's, in parts that name each other by number. So a record may have records of its own
+/// kind in it, as in a tree. 0 is everything, and the others count from 1.
+pub struct WantedParts { priv parts: Vec<WantedPart> = [] }
+
+priv struct WantedPart {
+    /// Of each item of an `Array`, or of each value of a `Dictionary`, this part. 0 for a struct.
+    items: u64 = 0
+    /// The struct that wants the entries with these names of a `Dictionary`.
+    type_name: str = ""
+    names: Vec<WantedName> = []
 }
 
-pub struct WantedName {
-    pub name: str
-    pub wanted: Wanted
+priv struct WantedName {
+    name: str
+    part: u64
 }
 
 /// What a container needs whose items are `T`s.
-pub fn wanted_items<T: GodotType>() -> Wanted {
-    let wanted = GodotType.wanted<T>()
-    if wanted is .All { .All } else { .Items([move wanted]) }
+pub fn wanted_items<T: GodotType>(mut parts: WantedParts) -> u64 {
+    let item = GodotType.wanted<T>(mut parts)
+    if item == 0 { return 0 }
+    parts.parts.push(WantedPart { items: item })
+    parts.parts.len()
 }
 
 /// What a class name stands for: a class of the engine, or a struct of this extension. For a struct `find` gives
@@ -568,7 +575,7 @@ impl<T: GodotType> GodotType for Vec<T> {
         give(.Nil, count.to_i64(), GodotType.variant_type<T>() ?? .Nil)
     }
     fn gives_parts() -> bool { GodotType.packed_type<T>() is .None }
-    fn wanted() -> Wanted { wanted_items<T>() }
+    fn wanted(mut parts: WantedParts) -> u64 { wanted_items<T>(mut parts) }
     fn from_variant(move value: Variant) -> Option<Vec<T>> {
         if is_packed<T>() && value is .Array(_) { return read_plain_list<T>(value, cannot_check) }
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
@@ -633,7 +640,7 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
     }
     fn may_be_missing() -> bool { true }
     fn is_float() -> bool { GodotType.is_float<T>() }
-    fn wanted() -> Wanted { GodotType.wanted<T>() }
+    fn wanted(mut parts: WantedParts) -> u64 { GodotType.wanted<T>(mut parts) }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
     fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
 }
@@ -667,7 +674,11 @@ priv fn read_frame_variant<A: GodotType>(index: i64, wanted: Option<VariantType>
         .Vector2 => .Vector2(GodotCalls.argument_vector2(index))
         .Vector3 => .Vector3(GodotCalls.argument_vector3(index))
         .Color => .Color(GodotCalls.argument_color(index))
-        .Array | .Dictionary => read_wanted_argument(index, tag, GodotType.wanted<A>())
+        .Array | .Dictionary => {
+            let parts = WantedParts {}
+            let whole = GodotType.wanted<A>(mut parts)
+            read_wanted_argument(index, tag, parts, whole)
+        }
         _ => read_boxed_argument(index, tag)
     })
 }
@@ -679,10 +690,10 @@ priv fn read_boxed_argument(index: i64, tag: i32) -> Variant needs { Godot } {
     move value
 }
 
-priv fn read_wanted_argument(index: i64, tag: i32, wanted: Wanted) -> Variant needs { Godot } {
-    if wanted is .All { return read_boxed_argument(index, tag) }
+priv fn read_wanted_argument(index: i64, tag: i32, parts: WantedParts, whole: u64) -> Variant needs { Godot } {
+    if whole == 0 { return read_boxed_argument(index, tag) }
     let box = gdblood_sys.GdExtensionDispatch.frame_arg_box(index, tag)
-    let value = read_variant_wanted(std.ffi.Ptr.as_const(box), wanted)
+    let value = read_variant_wanted(std.ffi.Ptr.as_const(box), parts, whole)
     gdblood_sys.GdExtensionDispatch.variant_box_free(box)
     move value
 }

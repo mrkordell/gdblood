@@ -751,3 +751,35 @@ test "records come from a Dictionary by cell, and an error names the cell" {
     // It does not have to have more, but it has to be a Dictionary.
     assert GodotType.from_variant<CellRecord>(.Array([])) is .None
 }
+
+/// A record with records of its own kind in it.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+priv struct TreeRecord { name: str, children: Vec<TreeRecord> = [], by_name: Map<str, TreeRecord> = Map.new(), other: Vec<CellRecord> = [] }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+priv struct Crate<T> { it: T }
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+priv struct TwoCrates { number: Crate<i64>, record: Crate<CellRecord> }
+
+test "two kinds of one generic record keep their own parts" {
+    let parts = WantedParts {}
+    let whole = GodotType.wanted<TwoCrates>(mut parts)
+    assert parts.parts[whole - 1].names.all({ one => one.part == 0 })
+    let number = Variant.Dictionary([entry("it", 3i64), entry("more", 1i64)])
+    let record = Variant.Dictionary([entry("it", Variant.Dictionary([entry("k", "gate"), entry("dir", 1i64)]))])
+    let both = Variant.Dictionary([entry("number", move number), entry("record", move record)])
+    assert GodotType.from_variant<TwoCrates>(move both) is .Some(found) && found.number.it == 3 && found.record.it.k == "gate"
+}
+
+test "a record may have its own kind in it" {
+    let parts = WantedParts {}
+    let whole = GodotType.wanted<Vec<TreeRecord>>(mut parts)
+    let tree = parts.parts[whole - 1].items
+    let wants = [one.part for one in parts.parts[tree - 1].names]
+    assert parts.parts[tree - 1].names.len() == 4 && wants[0] == 0
+    assert parts.parts[wants[1] - 1].items == tree && parts.parts[wants[2] - 1].items == tree
+    assert parts.parts[parts.parts[wants[3] - 1].items - 1].names.len() == 3
+    let leaf = Variant.Dictionary([entry("name", "leaf"), entry("age", 3i64)])
+    let top = Variant.Dictionary([entry("name", "top"), entry("children", Variant.Array([move leaf]))])
+    assert GodotType.from_variant<TreeRecord>(move top) is .Some(found) && found.children.len() == 1 && found.children[0].name == "leaf"
+}
