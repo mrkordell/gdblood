@@ -551,7 +551,17 @@ sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' 
 expect_rules space_race_rules.Row_state.blood
 rules_manifest="$(cat space_race_rules/package.blood)"
 printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
-expect_refusal "Add this to the \`deps\` of space_race_rules/package.blood"
+gdblood/gdblood build >"$work/log" 2>&1 || fail "rules that cannot save their types stop a build"
+grep -q "^space_race_rules/clicks.blood:[0-9]*: warning: .*start fresh after a live reload" "$work/log" || fail "did not say that a type of the rules starts fresh"
+[[ ! -e "$written_rules/space_race_rules.Row_state.blood" ]] || fail "wrote code into rules that cannot have it"
+mkdir helper
+printf 'Package {\n    name: "helper"\n    deps: [Dep { name: "gdblood", allow_ffi: true }]\n}\n' > helper/package.blood
+printf 'namespace helper\n\npub bundle Engine = { gdblood.Godot }\n' > helper/engine.blood
+printf 'Package {\n    name: "space_race_rules"\n    deps: [Dep { name: "helper", allow_ffi: true }]\n}\n' > space_race_rules/package.blood
+sed -i 's/"space_race_rules"/&\n        "helper"/' workspace.blood
+expect_refusal "space_race_rules/package.blood does not list gdblood, so space_race_rules has to do without Godot, but its \`deps\` lead there: space_race_rules -> helper -> gdblood"
+sed -i '/"helper"/d' workspace.blood
+rm -r helper
 printf '%s\n' "$rules_manifest" > space_race_rules/package.blood
 cp "$rules" "$work/rules"
 printf '\npub fn add_row(parent: gdblood.Node) needs { gdblood.Godot } { parent.add_child(gdblood.Node.new()) }\n' >> "$rules"

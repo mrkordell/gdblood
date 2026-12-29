@@ -28,6 +28,7 @@ pub trait StatePart {
 /// Writes the two functions for the type of the first field. The others are types with a `StatePart`.
 @deriver(
     gdblood_state.derive_state_code,
+    attrs: gdblood_state.StateCodeAttrs,
     uses: [
         gdblood_state.StatePart,
         gdblood_state.SavedValue,
@@ -72,6 +73,12 @@ pub trait StatePart {
 )
 pub trait StateCode {}
 
+@derive(Copy)
+pub struct StateCodeAttrs {
+    /// Whether this type, not the first, starts fresh in the next build: its package lists nothing that could save it.
+    pub unsaved: bool = false
+}
+
 @budget(max_steps: 4000000)
 pub fn derive_state_code(s: std.meta.Schema) -> std.meta.DerivePlan {
     try { plan_state_code(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
@@ -81,7 +88,10 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("a type that stands for a state must be a struct") }
     let b = std.meta.builder(s)
     let walk = StateWalk {}
-    for f in fields[1..fields.len()] { if type_node(b, f.ty) is .Named { def, .. } { walk.parts.push(def.id) } }
+    for f in fields[1..fields.len()] {
+        let .Named { def, .. } = type_node(b, f.ty) else { continue }
+        if std.meta.attr_bool(f.attrs, "unsaved")? { walk.unsaved.push(def.id) } else { walk.parts.push(def.id) }
+    }
     let functions = part_functions(s, mut b, fields[0].ty, walk)?
     std.meta.items(b, functions)
 }

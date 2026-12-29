@@ -32,9 +32,10 @@ my_game (classes) ──► gdblood ──► gdblood_state
      └──► my_game_rules (no Godot) ────┘
 ```
 
-A package that does not list `gdblood` cannot call Godot: Blood refuses a name from a package that is not in `deps`. So the
-rules of a game stay code that a test runs in a moment. But their types are in the state of classes, and have to outlast a
-live reload.
+A package that does not list `gdblood` cannot call Godot: Blood refuses a name from a package that is not in `deps`. Another
+package could still hand Godot out under a name of its own, as with `pub bundle Engine = { gdblood.Godot }`. So the command
+follows the `deps` through the workspace, and refuses a package of a game without `gdblood` that leads to one with it. The
+rules stay code that a test runs in a moment. But their types are in the state of classes, and have to outlast a live reload.
 
 Only a type's own package can save it: Blood lets no other read its `priv` fields, refuses an `impl` of gdblood's trait
 for a type of the rules in the package of the game, and two games with the same rules would both write that one. So the

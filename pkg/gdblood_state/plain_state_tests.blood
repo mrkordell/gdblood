@@ -49,3 +49,35 @@ test "a struct that changed takes what it still has a place for, and notes the r
     assert outer.notes.len() == 2
     assert NewPitch.GdbloodStateCode.load(.Int(3), mut outer, mut limits) is .None
 }
+
+/// Its field has a type that nothing can save.
+priv struct Club {
+    priv pitches: Map<str, Pitch> = Map.new()
+    priv founded: i64 = 0
+}
+
+@derive(StateCode)
+priv struct Club.GdbloodStateCode {
+    whole: Club
+    @StateCode(unsaved: true) part0: Pitch
+}
+
+/// The same, once its pitches can be saved.
+@derive(StateCode)
+priv struct ClubLater.GdbloodStateCode { whole: Club }
+
+test "what holds a type that nothing can save starts fresh, and the rest is kept" {
+    let club = Club { founded: 1900 }
+    club.pitches.insert("home", full_pitch())
+    let whole = ClubLater.GdbloodStateCode.save(club, 1)
+    for saved in [Club.GdbloodStateCode.save(club, 1), whole.clone()] {
+        let outer = SavedFields.new()
+        let limits = SavedLimits {}
+        let .Some(back) = Club.GdbloodStateCode.load(saved, mut outer, mut limits) else { assert false; return }
+        assert back.founded == 1900 && back.pitches.is_empty() && outer.notes.len() == 1
+    }
+    let outer = SavedFields.new()
+    let limits = SavedLimits {}
+    let .Some(later) = ClubLater.GdbloodStateCode.load(Club.GdbloodStateCode.save(club, 1), mut outer, mut limits) else { assert false; return }
+    assert later.founded == 1900 && later.pitches.is_empty() && outer.notes.len() == 1
+}

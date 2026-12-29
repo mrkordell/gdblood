@@ -319,10 +319,12 @@ test "a type of rules without the engine is saved without it, once their package
         let plain: Vec<PlainPackage> = [PlainPackage { name: "rules", manifest: "rules/package.blood", can_save }]
         let plan = plan_generated(move files, Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)]), [GamePackages { packages: ["game", "rules"] }], plain)
         assert plan.problems.len() == if can_save { 0 } else { 1 }
-        for problem in plan.problems { assert problem.file == "rules/row.blood" && problem.line == 3 && problem.message.contains("rules/package.blood") }
+        for problem in plan.problems { assert problem.kind == "warning" && problem.file == "rules/row.blood" && problem.line == 3 && problem.message.contains("rules/package.blood") }
+        assert plan.files.any({ file => file.package == "rules" }) == can_save
         for file in plan.files {
             if file.package == "rules" { assert file.text.contains("@derive(gdblood_state.StateCode)") && !file.text.contains("gdblood.StatePart") }
         }
-        assert plan.files.any({ file => file.text.contains("@gdblood.StateCode(plain: true) part0: rules.Row") })
+        let attribute: str = if can_save { "plain" } else { "unsaved" }
+        assert plan.files.any({ file => file.text.contains("@gdblood.StateCode($attribute: true) part0: rules.Row") })
     }
 }
