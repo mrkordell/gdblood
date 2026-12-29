@@ -23,7 +23,8 @@ pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut pl
         let plain = source.plain_package(part)
         if plain is .Some(package) && !package.can_save {
             if told.insert(package.name.clone()) {
-                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it. So fields with types of this package start fresh after a live reload. To keep them, add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n", true)
+                plan.unsaved_packages.push(package.name.clone())
+                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it. So fields with types of this package start fresh after a live reload. To keep them, run `gdblood upgrade`, or add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n", true)
             }
             continue
         }
