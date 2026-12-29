@@ -1224,6 +1224,88 @@ With `set_use_colors(true)` each copy has four numbers more, and with `set_use_c
 - **Lists collected with `me.edit()`.** That copies the state of the object, with every list that is in it already. Use the list in the
   handler as here, or keep it with `me.set_trees(move ..)`.
 
+### Many meshes from a job, without a long frame
+
+A few hundred meshes are too many for one frame, even when a job has packed them. So keep them, hand over a few in each frame, and show all of them
+at once. This is `my_game/town.blood`:
+
+```blood
+namespace my_game
+
+@derive(gdblood.Class)
+pub struct Town.State {
+    pub node: gdblood.Node3D
+    /// Counts the towns that were asked for. An older one that comes late is not wanted any more.
+    pub order: i64 = 0
+    pub waiting: Vec<gdblood_state.PackedSurface> = []
+    pub ready: Vec<gdblood.ArrayMesh> = []
+}
+
+pub struct Houses { pub order: i64, pub surfaces: Vec<gdblood_state.PackedSurface> }
+
+/// @background
+pub fn build_houses(order: i64) -> Result<Houses, gdblood_state.SurfaceError> {
+    try {
+        let surfaces: Vec<gdblood_state.PackedSurface> = []
+        for i in 0..300i64 {
+            let x = (i % 20).to_f32() * 2.0
+            let z = (i / 20).to_f32() * 2.0
+            let height = ((i + order) % 5).to_f32() + 1.0
+            let parts = gdblood_state.SurfaceParts { positions: [(x, 0.0, z), (x + 0.5, height, z), (x + 1.0, 0.0, z)] }
+            surfaces.push(gdblood_state.pack_surface(parts)?)
+        }
+        Houses { order, surfaces: move surfaces }
+    }
+}
+
+/// @method
+pub fn Town.build(me: Town) needs { gdblood.Godot } {
+    me.add_order(1)
+    let _ = me.start_job(BUILD_HOUSES, me.order(), Town.HOUSES_BUILT)
+}
+
+/// @handler
+pub fn Town.houses_built(me: Town, move result: gdblood.JobResult<Result<Houses, gdblood_state.SurfaceError>>) needs { gdblood.Godot } {
+    let .Done(.Ok(houses)) = move result else { return }
+    if houses.order != me.order() { return }
+    me.set_ready([])
+    let waiting = houses.surfaces
+    // `_process` takes them from the end.
+    waiting.reverse()
+    me.set_waiting(move waiting)
+}
+
+pub fn Town._process(me: Town, _delta: f64) needs { gdblood.Godot } {
+    if me.waiting_len() == 0 { return }
+    let start = std.perf.now_ns()
+    // One at least, and then until two milliseconds are over.
+    while std.perf.now_ns() - start < 2000000 {
+        let .Some(surface) = me.edit_in_place() { mut s => s.waiting.try_pop() } else { break }
+        me.push_ready(gdblood.ArrayMesh.from_surfaces([move surface]).until_return())
+    }
+    if me.waiting_len() > 0 { return }
+    // All are there: every house changes in this frame.
+    let meshes = me.ready_copy()
+    let node = me.node()
+    while node.get_child_count() < meshes.len().to_i64() { node.add_child(gdblood.MeshInstance3D.new()) }
+    for i in 0..meshes.len() {
+        let .Some(child) = node.get_child(i.to_i64()) else { return }
+        if gdblood.MeshInstance3D.downcast(child.as_object()) is .Some(house) { house.set_mesh(meshes[i]) }
+    }
+    // Only now: until a house has it, nothing else keeps a mesh alive.
+    me.set_ready([])
+}
+```
+
+- **One loop with a clock is all it takes.** The time counts the calls, and not what the graphics driver does at the first drawing, so leave room.
+  One surface cannot be divided: many small meshes spread better than one large.
+- **`edit_in_place` takes the surface out without a copy.** An `edit` would copy all that are waiting, for each one.
+- **To change a few of many meshes**, or if nobody minds seeing them come one by one, call `set_surfaces` in the loop on the mesh that is shown. Then
+  nothing has to wait in `ready`.
+- **The last frame costs too**: about 10 microseconds for each node, and as long as any other frame to draw. The old and the new meshes
+  are in memory together until then.
+- **For a `MultiMesh`** it is the same: keep the buffers, make new ones over several frames, and end with `set_multimesh` for all nodes.
+
 ### Threads in a method
 
 A method can also use several threads and wait for them, if it is quick:
