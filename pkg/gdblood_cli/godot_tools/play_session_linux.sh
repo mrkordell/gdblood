@@ -27,10 +27,10 @@ case "$1" in
       if [[ -n "$game" ]] && kill "$game" 2>/dev/null; then
         # A launcher in GODOT needs a moment to end its Godot.
         for _ in $(seq 60); do
-          kill -0 "$game" 2>/dev/null || break
+          kill -0 "$game" 2>/dev/null || { game=""; break; }
           sleep 0.05
         done
-        kill -KILL "$game" 2>/dev/null || true
+        [[ -z "$game" ]] || kill -KILL "$game" 2>/dev/null || true
       fi
       [[ -z "$screen" ]] || kill "$screen" 2>/dev/null || true
       # `play` takes a folder without its list for a game that has ended.

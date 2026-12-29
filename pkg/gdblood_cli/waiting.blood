@@ -240,11 +240,15 @@ priv fn is_running(process: u64) -> bool needs { std.sys.Process } {
     try { std.sys.Process.kill(process, 0)?; true } catch { errno => errno.code != std.os.ESRCH }
 }
 
-/// The same command, asked to end when this process does: whoever stops a command of gdblood, also with `kill -9`, finds
-/// nothing of it left over. Asked and not killed, because a launcher in `GODOT` has to end its Godot first. Linux only,
-/// where every distribution has the program.
-pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+/// The same command, asked to end when this process does, also after a `kill -9`. Asked and not killed, because a launcher
+/// in `GODOT` has to end its Godot first. What the command itself starts is its own affair. Linux only.
+pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
+    // That of BusyBox and of older distributions does not know the option, and would not start the command at all.
+    let question = std.sys.command(program)
+    for word in ["--pdeathsig", "TERM", "true"] { std.sys.arg(mut question, word) }
+    let answer = (try std.sys.Process.run_status(question)).ok() ?? return command.clone()
+    if !(answer.status is .Code { code: 0 }) { return command.clone() }
     let tied = command.clone()
     tied.args = ["--pdeathsig", "TERM", command.program.clone()]
     for argument in command.args { tied.args.push(argument.clone()) }

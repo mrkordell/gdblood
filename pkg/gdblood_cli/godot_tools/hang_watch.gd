@@ -6,7 +6,7 @@ extends RefCounted
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # Ends a game in which no frame ends any more, as after a loop without an end. Godot then writes which functions were
-# running, and `engine_errors.blood` finds that text. Everything here that only works on Linux is in `cpu_ms` and `end`.
+# running, and `engine_errors.blood` finds that text. What only works on Linux is in `cpu_ms`, `parent` and `end`.
 
 const LOOK_MS := 250
 # The game may get no processor for a while, so time counts only this much less when it does nothing.
@@ -18,6 +18,9 @@ var beat := 0
 # Nothing is asked of the main thread.
 var is_resting := false
 var is_over := false
+# Set for a game that nobody needs without the command that started it. The command asks the game to end, but one that
+# ignores that, or was never asked, would stay.
+var ends_alone_after_ms := 0
 var thread := Thread.new()
 
 
@@ -34,6 +37,8 @@ func watch() -> void:
 	var seen := -1
 	var cpu := 0
 	var since := 0
+	var starter := parent()
+	var alone_ms := 0
 	while not is_over:
 		if beat != seen or is_resting:
 			seen = beat
@@ -42,7 +47,17 @@ func watch() -> void:
 		elif cpu_ms() - cpu > patience_ms or Time.get_ticks_msec() - since > patience_ms * IDLE_FACTOR:
 			end(cpu_ms() - cpu, Time.get_ticks_msec() - since)
 			return
+		if ends_alone_after_ms > 0 and parent() != starter:
+			alone_ms += LOOK_MS
+			if alone_ms > ends_alone_after_ms:
+				OS.kill(OS.get_process_id())
 		OS.delay_msec(LOOK_MS)
+
+
+# The process that started this one, or the one that got it when that ended. The same everywhere but on Linux.
+func parent() -> String:
+	var status := FileAccess.open("/proc/self/stat", FileAccess.READ)
+	return status.get_line().get_slice(") ", 1).get_slice(" ", 1) if status else ""
 
 
 # How long the main thread has computed.
