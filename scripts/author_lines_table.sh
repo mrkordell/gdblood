@@ -4,6 +4,8 @@
 # pkg/gdblood_sys/author_lines_linux.c then reads: the author's lines of every call in the library.
 #
 #   author_lines_table.sh can-read                           whether the programs for the lines are here
+#   author_lines_table.sh has-lto LIBRARY                    whether a library with symbols was optimized at link time. Its mark
+#                                                            is from lines-clang
 #   author_lines_table.sh add LIBRARY OUT WORKSPACE HASH GAME FUNCTIONS
 #                                                            write the finished library to OUT. WORKSPACE is the folder that
 #                                                            Blood built in, and HASH the source's. FUNCTIONS is a file with a line
@@ -126,6 +128,7 @@ add() {
 
 case "${1:-}" in
   can-read) can_read ;;
+  has-lto) objdump -t "$2" | grep -w gdblood_linked_with_lto >/dev/null ;;
   add) add "${@:2}" ;;
   *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
 esac

@@ -46,6 +46,11 @@ build", `check` and `play` name it in their answer, with `--json` as `build`, an
 started, its log says when somebody has put a release build where the `.gdextension` file names one for debug, or the other way
 round. `--release` puts one there too, which gets no such line.
 
+**Install `lld` too**, for faster release builds: with it Blood also optimizes across the parts that it compiles one by one. It has to be of
+Clang's version or newer, and Ubuntu's packages `clang` and `lld` match. Without it, or with an older one, a release build works as well and
+says that it runs slower than it could. How much depends on the game: a rule with many small functions gained a tenth. The build takes a few
+seconds longer. `BLOOD_LTO=off` does without on purpose.
+
 Lines need Linux with glibc. A debug build looks them up with `addr2line` (binutils) or `llvm-symbolizer`; the first error
 at each place starts that program, which stops the game for a moment.
 

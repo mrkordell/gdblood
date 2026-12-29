@@ -444,6 +444,11 @@ would name no line of the author's. The stack has it.
   and Blood may have put one of them there from another function. So a build goes through
   `scripts/lines-clang`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
   full of equal calls 5.5 %. If a call is joined all the same, the error names only the class.
+- **Optimization at link time (LTO)** is Blood's default for release libraries, and Blood leaves it out without a word when it finds no
+  `ld.lld` or when the compiler's file name does not look like Clang's: `clang`, `clang-*`, `*-clang` or `*-clang-*`. Hence the script's
+  name. It puts a symbol into the library when Blood does ask for LTO; `gdblood build` looks for that before it takes the symbols away, and
+  says so if it is missing. An `ld.lld` older than Clang cannot read what Clang writes, and the build would fail, so
+  then `gdblood` sets `BLOOD_LTO=off`. Blood still links with that `ld.lld`, which was tried with a stand-in only.
 - **Blood 0.0.26 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
   and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
 - **A function whose last step is a call** gives up its place on the stack to the called one. A debug build forbids that, by the same

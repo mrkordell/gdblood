@@ -902,6 +902,24 @@ windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
 sed -i 's/Clicked one time/Clicked another time/' "$rules"
 gdblood/gdblood build --exports 2>&1 | tee "$work/log"
+# On GitHub `ld.lld` is there, and this notices when Blood no longer optimizes at link time.
+linker="$(gdblood/scripts/lines-clang --gdblood-linker)"
+if [[ "$linker" == fits || -n "${GITHUB_ACTIONS:-}" ]]; then
+  if grep "runs slower than it could" "$work/log"; then fail "a release build without optimization at link time"; fi
+else
+  grep -q "runs slower than it could, because .*ld.lld" "$work/log" || fail "did not say that a release build lacks ld.lld"
+fi
+# Blood takes one with a version in its name before a plain one that would fit, and 23 before all others.
+mkdir "$work/linkers"
+linker_says() { printf '#!/bin/sh\necho "LLD %s (compatible with GNU linkers)"\n' "$1" >"$work/linkers/$2" && chmod +x "$work/linkers/$2"; }
+linker_says 20.1.2 ld.lld
+printf '#!/bin/sh\ncase "$1" in -dumpversion) echo 20.1.0 ;; *) echo "%s" ;; esac\n' "$work/linkers/ld.lld" >"$work/linkers/clang"
+chmod +x "$work/linkers/clang"
+about_linker() { PATH="$work/linkers:$PATH" GDBLOOD_LINES_CLANG="$work/linkers/clang" gdblood/scripts/lines-clang --gdblood-linker; }
+linker_says 16.0.6 ld.lld-23
+[[ "$(about_linker)" == "old 20 16" ]] || fail "takes a linker that is older than Clang: $(about_linker)"
+linker_says 20.1.2 ld.lld-23
+[[ "$(about_linker)" == fits ]] || fail "does not take a linker that fits: $(about_linker)"
 cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
 grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
 if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi

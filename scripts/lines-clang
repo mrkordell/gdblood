@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Clang stand-in that keeps the author's lines in optimized code. `gdblood build` names it in BLOOD_CC, since Blood has no
-# setting for this.
+# setting for this. Blood optimizes across its parts at link time (LTO) only with a compiler whose file name looks like
+# Clang's, so this one has to end in `-clang`, and leaves that out without a word if it does not.
+#
+#   lines-clang --gdblood-linker    says which `ld.lld` Blood would use: `none`, `fits`, or `old CLANG LINKER` with the two
+#                                     versions. An older one than Clang cannot read what Clang writes for LTO
+#   lines-clang ARGUMENTS..         runs Clang
 #
 # Clang makes one call of two equal ones, such as `label.set_text(..)` in two branches of a `match`. An error in it then
 # has no line, or could only name both. The attribute `nomerge` keeps every call by itself. It costs about 1 % to 4 % of the code.
 #
 # In a debug build, which is the one with `-O1`, a function also stays on the stack when the last thing it does is a call. Else
 # `me.rows_at(index)` at the end of a function would leave no trace of its line. A release build is faster without.
-#
-# Its name ends like this because Blood takes only such a compiler for Clang.
 #
 # GDBLOOD_LINES_CLANG is what BLOOD_CC was before. Without it, this takes the Clang that Blood would: the newest `clang-N` on
 # the PATH, or else `clang`. The command also sets, for debug builds, GDBLOOD_ROOT to the workspace's folder, GDBLOOD_OBJECTS
@@ -19,6 +22,18 @@ clang="${GDBLOOD_LINES_CLANG:-}"
 if [[ -z "$clang" ]]; then
   newest="$({ compgen -c clang- || true; } | sed -n 's/^clang-\([0-9]\+\)$/\1/p' | sort -n | tail -n 1)"
   clang="clang${newest:+-$newest}"
+fi
+
+if [[ "${1:-}" == --gdblood-linker ]]; then
+  # Blood 0.0.26 takes the first of these, and a plain `ld.lld` only after them.
+  linker=""
+  for version in {23..16}; do linker="${linker:-$(command -v "ld.lld-$version" || true)}"; done
+  linker="${linker:-$(command -v "$("$clang" -print-prog-name=ld.lld)" || true)}"
+  if [[ -z "$linker" ]]; then echo none && exit; fi
+  major() { "$@" 2>/dev/null | sed -n 's/^\(.*LLD \|\)\([0-9]\+\)\..*/\2/p' | head -n 1; }
+  compiler="$(major "$clang" -dumpversion)" linker="$(major "$linker" --version)"
+  if [[ -n "$compiler" && -n "$linker" ]] && ((linker >= compiler)); then echo fits; else echo "old ${compiler:-unknown} ${linker:-unknown}"; fi
+  exit
 fi
 
 # Blood 0.0.26 gives the function through which it calls a closure no lines of its own. Clang then puts the closure into it
@@ -140,4 +155,6 @@ if [[ "$code" == *.ll && " $* " == *" -c "* ]]; then
   fi
   exit
 fi
+# A mark that Blood did ask for LTO, which `gdblood build` looks for. No other sign of it is left in the library.
+if [[ " $* " == *" -shared "* && " $* " == *" -flto"* ]]; then exec "$clang" "$@" -Wl,--defsym=gdblood_linked_with_lto=1; fi
 exec "$clang" "$@"
