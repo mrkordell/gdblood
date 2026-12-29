@@ -77,7 +77,8 @@ priv fn SourceFile.find_engine_call(file: SourceFile, at: u64, own_names: Set<st
     for name in ["emit", "edit", "edit_in_place", "read"] { own_methods.insert(name.clone()) }
     for field in known.fields {
         let name = plain_name(field.name)
-        if name != "node" {
+        // A `priv` one has no methods, and `me.is_alive()` is then gdblood's.
+        if name != "node" && !field.is_private {
             own_methods.insert(name.clone())
             for change in ["set", "add", "push"] { own_methods.insert("${change}_$name") }
         }

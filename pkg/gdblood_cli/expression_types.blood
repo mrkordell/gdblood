@@ -146,6 +146,8 @@ priv fn GameKnowledge.variable_type(mut k: GameKnowledge, file: SourceFile, from
             if is_taken_out && file.token_is(at - 4, "let") && file.token_is(at + 2, "=") {
                 return inside_option(k.type_between(file, at + 3, chain_end(file, at + 3), step + 1)?)
             }
+            // Given another meaning by a `for`, a pattern or a closure: `for item in all`, `.Found(item) =>`, `{ item => .. }`.
+            if is_taken_out || file.token_is(at - 1, "for") || file.token_is(at + 1, "=>") { return "" }
         }
         // A function knows no variables of the one before it.
         if file.token_is(at, "fn") && file.starts_declaration(at) { break }

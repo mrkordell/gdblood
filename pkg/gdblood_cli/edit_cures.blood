@@ -32,11 +32,13 @@ pub fn SourceFile.cure_for_call(file: SourceFile, call: CallInEdit, types: Vec<T
         if file.brace_around(first) != opening || file.has_any(opening + 1, first, LEAVES_EARLY) {
             return "make this call before or after the `edit`, and only when it is made here. The `edit` can return what it takes"
         }
+        // `all[0].edit()` has no plain name before it.
+        let owner_at = chain_start(file, edit - 1)
         let is_at_end = after == closing || (file.token_is(after, ";") && after + 1 == closing)
         if is_plain && !uses_inner && file.can_follow(edit, closing, is_at_end) && !file.shares_names(first, after, after, closing) && !file.has_other_call(opening, first, after, closing) { return "write `$said` after the `edit`" }
-        if is_plain && field != "" && file.only_reads(opening, first, after, is_copied(types, field)) && is_at_end && file.can_follow(edit, closing, true) && file.is_new_name(edit, field) {
+        if is_plain && field != "" && file.only_reads(opening, first, after, is_copied(types, field)) && is_at_end && file.can_follow(edit, closing, true) && file.is_new_name(edit, field) && owner_at < edit - 1 {
             let state = file.state_name(opening)
-            let owner = file.text[file.tokens[chain_start(file, edit - 1)].start..file.tokens[edit - 2].end]
+            let owner = file.text[file.tokens[owner_at].start..file.tokens[edit - 2].end]
             return "let the `edit` return what the call needs, and call after it: `let $field = $owner.${file.token_text(edit)}() { mut $state => ..; $state.$field${if is_copied(types, field) { "" } else { ".clone()" }} }`, then `${file.without_state(first, end, after, state)}`"
         }
         return "let the `edit` return what the call needs, and call after it"
@@ -70,7 +72,7 @@ priv const LEAVES_EARLY: Vec<str> = ["return", "while", "loop", "break", "contin
 /// What may keep a value from being asked for. `&&`, `||` and `??` are two tokens each.
 priv const MAY_SKIP: Vec<str> = ["&", "|", "?", "fail", "else", "defer"]
 
-priv fn SourceFile.has_any(file: SourceFile, first: u64, end: u64, words: Vec<str>) -> bool {
+pub fn SourceFile.has_any(file: SourceFile, first: u64, end: u64, words: Vec<str>) -> bool {
     for at in first..end { if words.any({ word => file.token_is(at, word) }) { return true } }
     false
 }

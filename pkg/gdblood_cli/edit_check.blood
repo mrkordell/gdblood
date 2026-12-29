@@ -30,7 +30,7 @@ pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { s
     let reaching: Vec<EngineFunction> = []
     let bundles = k.source.engine_bundles()
     for number in 0..MAX_ROUNDS {
-        let round = k.run_edit_check(k.source.without_promises(asked, reaching, bundles), bundles)?
+        let round = k.run_edit_check(asked.filter({ function => !reaching.contains(function) }), bundles)?
         if number == 0 && round.other != "" {
             found.push(Problem { message: "gdblood could not look for calls of Godot inside `edit`, and this is not your mistake. Blood said: ${round.other}", kind: "warning", stage: "types" })
         }
@@ -107,6 +107,18 @@ priv fn GameKnowledge.explain_call(mut k: GameKnowledge, r: Rejection, bundles: 
     if k.source.explain_edit(file, r, edits, bundles) is .Some(problem) { add_once(mut found, problem) }
 }
 
+/// Whether the names and calls from `first` to `end` are only the beginning of what the call is made on, as in `all[0].hide()`, `find()?.hide()`
+/// and `(a ?? b).hide()`. Blood points to the first of them.
+priv fn SourceFile.is_only_receiver(file: SourceFile, first: u64, end: u64) -> bool {
+    if end <= first || !file.has_any(first, end, ["("]) || file.token_is(end, "[") || (file.token_is(end, "?") && file.token_is(end + 1, ".")) { return true }
+    let opening = first
+    while opening > 0 && !file.token_is(opening - 1, "(") {
+        opening -= 1
+        if ["{", "}", ";", "=", ",", ")"].any({ mark => file.token_is(opening, mark) }) { return false }
+    }
+    opening > 1 && !(file.kind_at(opening - 2) is .Some(.Name)) && file.token_is(after_brackets(file, opening - 1), ".")
+}
+
 /// Whether the braces after the call that begins at `first` are those of an `if`, a `while`, a `for` or a `match`.
 priv fn SourceFile.is_condition(file: SourceFile, first: u64) -> bool {
     let at = first
@@ -133,9 +145,9 @@ pub fn AuthorSource.add_led_to(source: AuthorSource, calls: Vec<Rejection>, bund
     for r in calls {
         let file = source.files[source.find_file(r.path) ?? continue]
         let call = file.token_of(r, bundles) ?? continue
-        let end = chain_end(file, chain_start(file, call + 1))
-        if file.token_is(end, "{") { end = after_brackets(file, end) }
-        for at in call..end { names.push(file.token_text(at).clone()) }
+        // Up to the end of the block, whatever stands between: `all[0].load()`, `(a ?? b).load()`, `find()?.load()`. One name too many costs a round
+        // at most, and one too few would refuse right code.
+        for at in call..file.block_end(call) { if file.kind_at(at) is .Some(.Name) { names.push(file.token_text(at).clone()) } }
     }
     let seen: Set<str> = Set.new()
     let next: u64 = 0
@@ -151,17 +163,11 @@ pub fn AuthorSource.add_led_to(source: AuthorSource, calls: Vec<Rejection>, bund
     }
 }
 
-/// What to take the engine from. A trait promises what one of its `impl`s does.
-pub fn AuthorSource.without_promises(source: AuthorSource, asked: Vec<EngineFunction>, reaching: Vec<EngineFunction>, bundles: Vec<EngineBundle>) -> Vec<EngineFunction> {
-    let kept: Set<str> = Set.new()
-    for function in reaching { let _ = kept.insert(source.files[source.find_file(function.path) ?? continue].function_name(function.at)) }
-    let without: Vec<EngineFunction> = []
-    for function in asked {
-        let file = source.files[source.find_file(function.path) ?? continue]
-        if reaching.contains(function) || (file.has_no_body(function.at, bundles) && kept.contains(file.function_name(function.at))) { continue }
-        without.push(function.clone())
-    }
-    without
+/// The `}` of the block around `at`, or the end of the file.
+priv fn SourceFile.block_end(file: SourceFile, at: u64) -> u64 {
+    let end = at
+    while end < file.tokens.len() && !file.token_is(end, "}") { end = if file.token_is(end, "{") { after_brackets(file, end) } else { end + 1 } }
+    end
 }
 
 /// `score` for the `fn` of `Till.score`.
@@ -313,6 +319,10 @@ pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Reje
     if edit == 0 { return .None }
     let first = chain_start(file, call + 1)
     let end = chain_end(file, first)
+    if !(file.kind_at(call) is .Some(.Name)) || file.is_only_receiver(first, end) {
+        let said = source.line(file.path, r.line).trim().clone()
+        return .Some(call_in_edit(file, r, call, said.clone(), "make this call before or after the `edit`", said))
+    }
     let is_long = file.token_is(end, "{") && !file.starts_line(end) && !file.is_condition(first)
     let said = "${file.text[file.tokens[first].start..file.tokens[end - 1].end]}${if is_long { " { .. }" } else { "" }}"
     if said.contains("\n") { said = "${source_of(file, first, call_name_end(file, first))}(..)" }
@@ -322,7 +332,11 @@ pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Reje
     } else {
         file.cure_for_call(CallInEdit { edit, opening, first, end, after, said: said.clone() }, source.declared.types)
     }
-    .Some(Problem {
+    .Some(call_in_edit(file, r, call, said, cure, source.line(file.path, r.line).trim().clone()))
+}
+
+priv fn call_in_edit(file: SourceFile, r: Rejection, call: u64, move said: str, move cure: str, move line: str) -> Problem {
+    Problem {
         file: file.path.clone()
         line: r.line
         column: .Some(column_of(file, file.tokens[call].start))
@@ -330,8 +344,8 @@ pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Reje
         fix: cure
         kind: "godot_in_edit"
         stage: "types"
-        source: source.line(file.path, r.line).trim()
-    })
+        source: line
+    }
 }
 
 /// Brings the copy up to date. A file that stays the same is not touched.
@@ -383,8 +397,12 @@ pub const FREE_FUNCTIONS: [str; 17] = [
     "destroy_object", "show_changes", "print_warning", "print_error", "engine_version", "is_single_precision_abi",
 ]
 
-/// The functions of a `Held`, which has to be used up. Both only forget the value here.
-pub const FREE_ENDS: [(str, str); 2] = [("Held.release", ""), ("Held.until_return", "; value")]
+/// The functions that use up a `Held` or a `Ref`, with what they do in the copy: they only forget what it holds. `Ref.release` is none of
+/// them, since the last one frees the object, and its script hears of that.
+pub const FREE_ENDS: [(str, str); 3] = [
+    ("Held.release", "let Held { value, owner } = move held; let _ = owner"), ("Held.until_return", "let Held { value, owner } = move held; let _ = owner; value")
+    ("Ref.until_return", "let Ref { object, id } = move owned; let _ = id; object"),
+]
 
 priv fn is_among(names: [str], wanted: str) -> bool {
     for name in names { if name == wanted { return true } }
@@ -416,14 +434,14 @@ pub fn free_functions(text: str, is_plain: bool) -> str {
         }
         let ending: Option<str> = .None
         for (known, result) in FREE_ENDS { if known == name { ending = .Some(result.clone()) } }
-        let is_free = name != "" && (is_among(FREE_FUNCTIONS[..], name) || name.ends_with(".is_alive") || ending is .Some(_) || (is_plain && !may_run_script(name)))
+        let is_free = name != "" && (is_among(FREE_FUNCTIONS[..], name) || name.ends_with(".is_alive") || name.ends_with(".singleton") || ending is .Some(_) || (is_plain && !may_run_script(name)))
         if !is_free {
             lines.push(line.clone())
             continue
         }
         skips = rest == ""
         if ending is .Some(result) {
-            lines.push("$head { let Held { value, owner } = move held; let _ = owner$result }")
+            lines.push("$head { $result }")
             continue
         }
         lines.push("$head { never_runs<${result_of(head)}>() }")
@@ -529,15 +547,6 @@ priv fn twin_of(name: str, bundles: Vec<EngineBundle>) -> str {
     name.clone()
 }
 
-/// Whether the `fn` at `at` is one of a trait, which only says what it needs.
-priv fn SourceFile.has_no_body(file: SourceFile, at: u64, bundles: Vec<EngineBundle>) -> bool {
-    let needs = file.engine_needs(at, bundles)
-    if needs.is_empty() { return false }
-    let end = needs[needs.len() - 1]
-    while end < file.tokens.len() && !file.token_is(end, "}") { end += 1 }
-    !file.token_is(end + 1, "{") && !file.token_is(end + 1, "fails")
-}
-
 /// Where the functions begin that take a closure and may call the engine.
 priv fn SourceFile.functions_to_inline(file: SourceFile, bundles: Vec<EngineBundle>) -> Vec<u64> {
     let found: Vec<u64> = []
@@ -554,26 +563,26 @@ priv fn SourceFile.functions_to_inline(file: SourceFile, bundles: Vec<EngineBund
         let after = after_brackets(file, body + 1)
         let reaches = false
         for i in body + 2..after { if file.names_engine(i, bundles) { reaches = true } }
-        if !reaches || !file.source_between(opening, end).contains("|") { continue }
+        let takes_closure = false
+        for i in opening..end { if file.token_is(i, "|") || file.token_is(i, "||") { takes_closure = true } }
+        if !reaches || !takes_closure { continue }
         while after < file.tokens.len() && !file.token_is(after, "{") { after += 1 }
         let (_, name) = split_owner(path)
         let calls_itself = false
-        for i in after..after_brackets(file, after) { if file.token_is(i, plain_name(name)) && file.token_is(i + 1, "(") { calls_itself = true } }
+        for i in after..after_brackets(file, after) { if file.token_is(i, plain_name(name)) && (file.token_is(i + 1, "(") || file.token_is(i + 1, "<")) { calls_itself = true } }
         let first = if at > 0 && (file.token_is(at - 1, "pub") || file.token_is(at - 1, "priv")) { at - 1 } else { at }
-        if calls_itself || !file.starts_line(first) || file.has_inline(first) { continue }
+        if calls_itself || !file.starts_line(first) || file.says_where_it_stands(first) { continue }
         found.push(first)
     }
     found
 }
 
-priv fn SourceFile.source_between(file: SourceFile, first: u64, end: u64) -> str { file.text[file.tokens[first].start..file.tokens[end - 1].end].clone() }
-
-/// Whether one of the attributes before the declaration at `first` is an `@inline`.
-priv fn SourceFile.has_inline(file: SourceFile, first: u64) -> bool {
+/// Whether the declaration at `first` has an `@inline`, or a `@cold`, which Blood does not take beside it.
+priv fn SourceFile.says_where_it_stands(file: SourceFile, first: u64) -> bool {
     let at = first
     while at > 0 && !file.token_is(at - 1, "}") && !(file.kind_at(at - 1) is .Some(.DocLine)) {
         at -= 1
-        if file.token_is(at, "inline") || file.token_is(at, "@inline") { return true }
+        if file.token_is(at, "inline") || file.token_is(at, "cold") { return true }
     }
     false
 }

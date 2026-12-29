@@ -284,6 +284,7 @@ IN_EDIT = [
     ("me.edit() { mut s => s.clicks += 1; world_tell(other) }", "world_tell(other)", "`world_tell(other)` after the `edit`"),
     ('me.edit() { mut s => gdblood.print_godot("${s.clicks}") }', "gdblood.print_godot(", "then `gdblood.print_godot("),
     ("me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }", "each_click(2) { .. }", "after the `edit`"),
+    ("me.edit() { mut s => s.clicks += 1; [other][0].tell_all() }", "[other][0].tell_all()", "before or after the `edit`"),
     # Through helpers in two files.
     ("me.edit() { mut s => s.clicks += 1; tell_from_afar(other) }", "tell_from_afar(other)", "`tell_from_afar(other)` after the `edit`"),
     *((code, "", "") for code in (
@@ -298,6 +299,12 @@ IN_EDIT = [
         "me.edit() { mut s => s.clicks += other.best_score() }",
         "me.edit() { mut s => s.clicks += 1; other.raise() }",
         "me.edit() { mut s => s.clicks += world_score(other) }",
+        # On something that has no plain name.
+        "let all = [other]; me.edit() { mut s => s.clicks += all[0].score() }",
+        "let none: Option<ClickCounter> = .None; me.edit() { mut s => s.clicks += (none ?? other).best_score() }",
+        # Neither runs a script.
+        "me.edit() { mut s => s.clicks += if gdblood.Engine.singleton().is_null() { 0 } else { 1 } }",
+        "let style = gdblood.StyleBoxFlat.new(); me.edit() { mut s => s.clicks += 1; let _ = style.until_return() }",
         # Blood lets an inlined closure give away a value from around it.
         'let parts = ["a"]; me.edit() { mut s => let mine = parts; s.clicks += mine.len().to_i64() }',
         "let _ = me.edit() { mut s => s.clicks += 1; me.handle() }",

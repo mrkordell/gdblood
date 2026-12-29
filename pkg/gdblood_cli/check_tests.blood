@@ -60,6 +60,13 @@ priv fn calls_found(line: str, more: str = "") -> u64 {
     found.len()
 }
 
+test "a `priv` field makes no call of its name one of the object's own" {
+    let code = EDITS.replace("LINE", "me.edit() { mut s => if me.is_alive() { s.total = 1 } }").replace("Till.State {", "Till.State { priv is_alive: bool, ")
+    assert code.contains("priv is_alive")
+    let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", "$code\n")])
+    assert find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n")).is_empty()
+}
+
 test "a call into the engine inside `edit` gets a warning" {
     for inside in ["s.label.set_text(\"a\")", "me.set_place(s.place)", "s.total = me.total()", "me.node().hide()", "me.emit(Till.Sold {})", "s.total += 1; me.node().add_child(s.label)"] {
         assert calls_found("me.edit() { mut s => $inside }") == 1
