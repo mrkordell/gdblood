@@ -289,6 +289,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.check_constant_uses(classes, mut plan)
     source.warn_unused(classes, mut plan)
     source.warn_unshown(classes, mut plan)
+    source.warn_cut_keys(mut plan)
 
     plan.state_functions = source.state_functions(classes)
     plan.members = source.given_members(classes)
@@ -529,13 +530,13 @@ priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan:
     }
 }
 
-priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "property" || word == "static" || word == "steps" || word == "background" }
+priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "property" || word == "static" || word == "steps" || word == "background" || word == "pointed" || word == "places" || word == "load_save" }
 
 /// Whether the marker has an error of its own, so that whatever follows from it needs none.
 priv fn is_misspelt(marker: Marker) -> bool { marker.meant != "" && !marker.is_plain }
 
 // Where each marker belongs.
-priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps`, `@background` and `@command` above a function, `@tool` above a class and `@constant` above a `const`"
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps`, `@background`, `@pointed`, `@places`, `@load_save` and `@command` above a function, `@tool` above a class and `@constant` above a `const`"
 
 /// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
 /// in an example.
@@ -571,7 +572,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
     }
     let text = match marker.word {
         "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
-        "handler" | "method" | "property" | "static" | "steps" | "background" | "command" => "`@${marker.word}` belongs above a function"
+        "handler" | "method" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "command" => "`@${marker.word}` belongs above a function"
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
@@ -937,6 +938,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         "property" => source.list_property(index, found, name, mut classes[c], mut plan)
         "steps" => source.list_steps(index, found, name, mut classes[c], mut plan)
         "handler" => source.list_handler(index, found, name, mut classes[c], mut plan)
+        "pointed" | "places" | "load_save" => source.list_pointing(index, found, name, mut classes[c], mut plan)
         _ => source.list_method(index, found, name, mut classes[c], mut plan)
     }
 }
@@ -1214,7 +1216,7 @@ priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64,
     ListLine { sort_key: "$start${function.name}", text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: "$start${plain_name(function.name)}" }
 }
 
-priv fn file_name(path: str) -> str {
+pub fn file_name(path: str) -> str {
     let parts = path.split("/")
     parts[parts.len() - 1].clone()
 }
@@ -1247,6 +1249,42 @@ priv fn Source.list_method(source: Source, index: u64, marker: Marker, name: str
     if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
     if source.refuses_types(function, name, 1, function.parameters.len(), mut plan) { return }
     source.push_method(index, mut lines, mut plan)
+}
+
+/// Lists a function for `gdblood play`: what is where, or how a save is loaded. It has the same name in every class,
+/// such as `_play_places`, as a game may have a `_places` of its own.
+priv fn Source.list_pointing(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    if marker.rest != "" {
+        plan.report(file, marker.line, "nothing can follow `@${marker.word}`")
+        return
+    }
+    let types: Vec<str> = []
+    for parameter in function.parameters.slice(1, function.parameters.len()) { types.push(parameter.type_text.replace("gdblood.", "")) }
+    let given = std.text.join(types, ", ")
+    let result = function.result.replace("gdblood.", "")
+    let problem = if marker.word == "load_save" {
+        if given == "str" && result.replace(" ", "") == "Result<str,str>" { "" } else { "`$name` has to take `path: str` and return `Result<str, str>`: a remark or nothing, or why the save cannot be loaded" }
+    } else if marker.word == "places" {
+        if given == "" && result == "Vec<Place>" { "" } else { "`$name` has to take nothing and return `Vec<gdblood.Place>`" }
+    } else if result == "Pointed" && (given == "Vector2" || given == "Vector3, Vector3") {
+        ""
+    } else {
+        "`$name` has to return `gdblood.Pointed`, and to take `at: gdblood.Vector2`, or in a 3D world `from: gdblood.Vector3, along: gdblood.Vector3`"
+    }
+    if problem != "" {
+        plan.report(file, function.line, problem)
+        return
+    }
+    let line = method_line(function, file, index, "")
+    let godots = "_play_${marker.word}"
+    line.text = line.text.replace("(\"${line.member_name}\"", "(\"$godots\"")
+    line.member_name = godots
+    // Godot has no `Result`.
+    let taking = "${owner_class(function)}.${function.name}(me, move _1)"
+    if marker.word == "load_save" && line.text.contains(taking) { line.text = line.text.replace(taking, "gdblood.load_result($taking)") } else if marker.word == "load_save" { line.text = line.text.replace("], ${owner_class(function)}.${function.name})", "], { me, path => gdblood.load_result(${owner_class(function)}.${function.name}(me, path)) })") }
+    lines.members.push(line)
 }
 
 priv fn tuple_type(parameters: Vec<Parameter>, first: u64, end: u64) -> str {

@@ -168,6 +168,22 @@ test "a function that waits between its steps gets a constant" {
     assert problems_of(plan_with("/// @method\npub fn Counter.is_waiting($me) -> bool { true }")) == ""
 }
 
+test "what tells play about a place has the same name in every class" {
+    let me = "me: Counter"
+    let plan = plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> gdblood.Pointed { gdblood.Pointed {} }\n/// @places\npub fn Counter.all($me) -> Vec<gdblood.Place> { [] }")
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\n    m.method1(\"_play_pointed\", [\"at\"], Counter.what)")
+    assert plan.files[0].text.contains("\n    m.method0(\"_play_places\", Counter.all)")
+    let loading = plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(loading) == ""
+    assert loading.files[0].text.contains("m.method1(\"_play_load_save\", [\"path\"], { me, path => gdblood.load_result(Counter.load(me, path)) })")
+    let taking = plan_with("/// @load_save\npub fn Counter.load($me, move path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(taking) == "" && taking.files[0].text.contains("{ me, move _1 => gdblood.load_result(Counter.load(me, move _1)) }")
+    assert only_says(plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> bool { true }"), "return `Result<str, str>`")
+    assert only_says(plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> str { \"\" }"), "has to return `gdblood.Pointed`")
+    assert only_says(plan_with("/// @places\npub fn Counter.all($me) -> Vec<str> { [] }"), "return `Vec<gdblood.Place>`")
+}
+
 test "a background job gets a constant, and a line in the export without an engine" {
     let plan = plan_with("""
         /// @background

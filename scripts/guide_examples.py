@@ -98,6 +98,17 @@ pub fn Team.State.cut_player(mut s: Team.State, number: i64) { s.players.retain(
     "me.after(1.5, Door.CLOSE)": (DOOR + "/// @handler\npub fn Door.close(me: Door) {}\n", STEPS.format("me: Door")),
     "pub fn Door.cycle": (DOOR, ""),
     "pub fn Roster.count(": (ROSTER, ""),
+    "pub fn Board.pointed(": ("""
+@derive(gdblood.Class)
+pub struct Board.State { pub node: gdblood.Node2D }
+fn Board.cell_at(_me: Board, at: gdblood.Vector2) -> Option<gdblood.Vector2i> { if at.x < 0.0 { .None } else { .Some(gdblood.Vector2i { x: 3, y: 1 }) } }
+""", ""),
+    "pub fn Shop.load_save(": ("""
+@derive(gdblood.Class)
+pub struct Shop.State { pub node: gdblood.Node, pub stock: i64 = 0 }
+fn read_save(path: str) -> Option<i64> { if path.is_empty() { .None } else { .Some(1) } }
+fn Shop.open(me: Shop, stock: i64) needs { gdblood.Godot } { me.set_stock(stock) }
+""", ""),
     "pub fn walk(town: Town": (WALK + """
 @derive(std.Json)
 pub struct Town { pub homes: Vec<f64> = [] }
