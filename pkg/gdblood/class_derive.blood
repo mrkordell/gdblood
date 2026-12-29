@@ -88,6 +88,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let node_sets: Vec<std.meta.Expr> = []
     let blanks: Vec<std.meta.FieldInit> = []
     let holds = false
+    let runs: Vec<std.meta.Expr> = []
     let checked: Set<str> = Set.new()
     let looked_into: Set<str> = Set.new()
     for f in fields {
@@ -115,6 +116,11 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         if f.name != "node" {
             check_resources(s, mut b, f.name, f.ty, gdblood_state.StateWalk {}, mut checked)?
             if holds_objects(s, mut b, f.ty, 0, mut looked_into)? { holds = true }
+            if gdblood_state.is_run(s, b, f.ty) {
+                let run = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+                let list = std.meta.inout_arg(std.meta.param(mut b, 1))
+                runs.push(std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.push_run")?, [list, std.meta.read_arg(run)]))
+            }
         }
         if f.name != "node" && path == "" && !is_named && f.default is .Required {
             fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
@@ -193,6 +199,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let drop_frozen = std.meta.block_stmts(mut b, drops)
     let mend_frozen = std.meta.block_stmts(mut b, mends)
     let holds_resources = std.meta.bool_lit(mut b, holds)
+    let holds_runs = std.meta.bool_lit(mut b, !runs.is_empty())
+    let list_runs = std.meta.block_stmts(mut b, runs)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let box_key = generic_call(mut b, std.meta.declared_use(s, "gdblood.state_key")?, class_type, [])
@@ -243,6 +251,8 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
         member("resources", resources)
+        member("holds_runs", holds_runs)
+        member("runs", list_runs)
         member("drop_frozen", drop_frozen)
         member("mend_frozen", mend_frozen)
         member("save", save)
