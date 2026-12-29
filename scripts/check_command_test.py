@@ -685,7 +685,7 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
     if wrong := compare(1):
         return f"beside a mistake in another file: {wrong}"
     append(game, WALKER, "\n/// @handlr\npub fn third(clicks: i64) -> i64 { clicks / 3 }\n")
-    # The function belongs to no class either, which is told too.
+    # That function belongs to no class either, which is told too.
     wrong = compare(3)
     return f"beside a mistake in a marker: {wrong}" if wrong else ""
 

@@ -23,7 +23,7 @@ priv const MAX_BOUND_VALUES: u64 = 4
 priv const SYSTEM_LAYERS: str = "std.tasks.PoolTasks, std.sys.Threads.Live, std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.Net.Live, std.sys.SystemProcess, std.sys.Random.Live, std.sys.SystemStdio"
 
 // The names for the engine in a `needs`. Every class gets it.
-priv const ENGINE_SERVICES: Vec<str> = ["gdblood.Godot", "gdblood.GodotCalls", "gdblood_sys.GdExtensionDispatch"]
+priv const ENGINE_SERVICES: Vec<str> = ["gdblood.Godot", "gdblood.GodotCalls", "gdblood_sys.GdExtensionDispatch", "gdblood.ValueStack"]
 
 // A bundle of bundles ends somewhere, but Blood says so only later.
 priv const MAX_BUNDLES: u64 = 16
@@ -53,7 +53,7 @@ priv const BACKGROUND_START: str = """
 
     @export("gdblood_background")
     pub fn background(request: i32, function: u64, job: u64, box: u64) -> u64 {
-        provide { gdblood.JobServices, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
+        provide { gdblood.JobServices, gdblood.ValueStack, gdblood.Progress.OfJob(job), gdblood.ForGodot.OfJob(job), SYSTEM_LAYERS } {
             let call = gdblood.JobCall.from_callback(request, function, box)
     """
 
@@ -2093,7 +2093,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     }
     for part in 0..job_parts {
         let first = part * MAX_LISTED
-        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood.JobThreads, gdblood.Progress, gdblood.System } {")
+        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood.JobThreads, gdblood.Progress, gdblood.ForGodot, gdblood.System } {")
         source.write_job_calls(own_jobs.slice(first, std.num.min(first + MAX_LISTED, own_jobs.len())), "    ", mut list)
         list.push_line("}")
     }
