@@ -558,6 +558,9 @@ A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInpu
 
 ### Results from GDScript
 
+Recorded results hold for the kind of computer they were made on: elsewhere `sin` and its like
+[can differ in the last bit](#angles-in-rules) with nothing wrong.
+
 To compare with what GDScript computes, write the same fields as JSON. Long lists of numbers can go into a `.bin` of the same name
 instead, one after the other, each starting at a multiple of 8 bytes:
 
