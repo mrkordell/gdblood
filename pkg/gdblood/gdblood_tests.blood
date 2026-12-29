@@ -534,3 +534,52 @@ test "VariantType raw tags round-trip across all 39 Godot 4.8 variants" {
     assert VariantType.from_raw_tag(-1) is .None
     assert VariantType.from_raw_tag(39) is .None
 }
+
+/// Lists of one type beside each other, which nothing but their names tells apart.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Ways { load: Vec<i32>, wait: Vec<i32>, first: Vec<i32>, pace: f64, note: Option<str>, limit: i64 = 8 }
+
+/// `Ways` a week later: two fields changed places, one has another name, and one is new.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct NewWays { wait: Vec<i32>, load: Vec<i32>, start: Vec<i32>, pace: f64, note: Option<str>, ids: Vec<i32>, limit: i64 = 8 }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct WayPlan { ways: Vec<Ways> }
+
+priv fn some_ways() -> Ways { Ways { load: [1], wait: [2], first: [3], pace: 0.5, note: .None } }
+
+priv fn entries_of(value: Variant) -> Vec<DictionaryEntry> { if value is .Dictionary(entries) { entries.clone() } else { [] } }
+
+priv fn misfit_of<T: GodotType>(value: Variant) -> str { GodotType.misfit<T>(value.clone(), cannot_check) }
+
+test "a struct by name does not depend on the order of its fields" {
+    let entries = entries_of(GodotType.to_variant<Ways>(some_ways()))
+    assert entries.len() == 6
+    // Without the text, which may be missing, and the limit, which has a default.
+    let moved: Vec<DictionaryEntry> = [entries[3].clone(), entries[1].clone(), entries[0].clone(), entries[2].clone()]
+    assert GodotType.from_variant<Ways>(.Dictionary(moved.clone())) is .Some(found) && found.load == [1] && found.wait == [2] && found.first == [3] && found.pace == 0.5 && found.note is .None && found.limit == 8
+    // GDScript writes a whole number where a `float` is wanted.
+    moved[0].value = .Int(2)
+    moved.push(DictionaryEntry { key: .StringName("limit"), value: .Int(9) })
+    assert GodotType.from_variant<Ways>(.Dictionary(move moved)) is .Some(whole) && whole.pace == 2.0 && whole.limit == 9
+}
+
+test "a struct by name refuses what was written for other fields, and says where" {
+    let old = GodotType.to_variant<Ways>(some_ways())
+    assert GodotType.from_variant<NewWays>(old.clone()) is .None
+    let said = misfit_of<NewWays>(old)
+    assert said.starts_with(".start:") && said.contains("`NewWays`") && said.contains("`first`")
+    // A field that may be missing, with its name misspelled.
+    for i in 4..6 {
+        let entries = entries_of(old)
+        entries[i].key = .String("notes")
+        let wrong = Variant.Dictionary(move entries)
+        assert GodotType.from_variant<Ways>(wrong.clone()) is .None
+        assert misfit_of<Ways>(wrong).contains("`notes`")
+        let plan = Variant.Dictionary([DictionaryEntry { key: .String("ways"), value: .Array([old.clone(), move wrong]) }])
+        assert GodotType.from_variant<WayPlan>(plan.clone()) is .None
+        assert misfit_of<WayPlan>(plan).starts_with(".ways[1]:")
+    }
+    let number = Variant.Dictionary([DictionaryEntry { key: .String("ways"), value: .Int(3) }])
+    assert misfit_of<WayPlan>(number).starts_with(".ways:")
+}

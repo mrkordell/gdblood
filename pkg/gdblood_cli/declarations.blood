@@ -63,6 +63,8 @@ pub struct TypeDeclaration {
     /// Whether it is written `ClickCounter.State`, though `name` is `ClickCounter`.
     pub is_state: bool = false
     pub derives: Vec<str> = []
+    /// Whether `@gdblood.GodotType(by_name)` or `(by_name: false)` stands above it.
+    pub chooses_names: bool = false
     pub fields: Vec<FieldDeclaration> = []
     /// The names of an enum's variants.
     pub variants: Vec<str> = []
@@ -169,6 +171,7 @@ priv struct Preamble {
     is_export: bool = false
     /// The words in `@gdblood.Class(export, range: "0,1")`.
     options: Vec<str> = []
+    chooses_names: bool = false
     doc: str = ""
     /// The text in `@gdblood.Class(node: "Bar")`.
     node_path: str = ""
@@ -389,6 +392,7 @@ priv fn read_attribute(file: SourceFile, mut above: Preamble, at: u64) -> u64 {
             item = std.num.max(after, item + 1)
         }
     }
+    if name == "gdblood.GodotType" { for item in next + 1..end { if file.token_is(item, "by_name") { above.chooses_names = true } } }
     if name == "gdblood.Class" {
         for item in next + 1..end {
             above.options.push(file.token_text(item))
@@ -660,6 +664,7 @@ priv fn Declarations.read_type(
         is_private: above.is_private
         is_special: at != next || (keyword > 0 && file.token_is(keyword - 1, "linear"))
         derives: above.derives.clone()
+        chooses_names: above.chooses_names
         doc: above.doc.trim()
         markers: above.markers.clone()
     }

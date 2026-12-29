@@ -325,6 +325,54 @@ main.counted.connect(func(count: int): print(count))
 main.reset()
 ```
 
+### Many values at once
+
+A function that gives or takes more than one value has a struct for them:
+
+```blood
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+pub struct Loot {
+    pub coins: Vec<i32>
+    pub gems: Vec<i32>
+    pub note: Option<str>
+    pub weight: f64 = 1.0
+}
+
+/// @static
+pub fn Barrel.loot() -> Loot { Loot { coins: [5, 5], gems: [1], note: .None } }
+
+/// @static
+pub fn Barrel.worth(loot: Loot) -> i64 { (loot.coins.len() * 5 + loot.gems.len() * 100).to_i64() }
+```
+
+GDScript and C# get a `Dictionary` with the names of the fields, and give one:
+
+```gdscript
+var loot := Barrel.loot()
+print(loot.coins, loot.gems)
+Barrel.worth({ "coins": coins, "gems": gems })
+```
+
+Fields may change places and new ones may come, and scripts still read the right one. After you rename `gems`, `loot.gems` is an
+error on the line that says it. `loot.get("gems")` is not: it gives null, so write `loot.gems` or `loot["gems"]`.
+In the other direction a name that `Loot` does not have is an error, and so is a missing field, unless it is an `Option` or has a
+default. The error says where, as in `[3].gems: ..` for the fourth of a list.
+
+Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. That is faster:
+
+| | by name | by place |
+|---|---|---|
+| one struct with 25 fields, to Godot | 8.5 µs | 2.4 µs |
+| the same, from Godot | 6.5 µs | 2.2 µs |
+| 3000 structs with 5 fields, to Godot | 4.2 ms | 0.8 ms |
+| the same, from Godot | 4.4 ms | 0.8 ms |
+
+Take names for a few structs at a time, and for thousands go by place, or better have one struct with a list for each field, as `Loot` is.
+By place, scripts go on with the wrong fields after two change places, and nothing says so. `gdblood check` warns of two neighbours of
+one type. Write `(by_name: false)` if their order never changes.
+
+### When you change something
+
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
 function that Godot cannot call, at a marker it does not know, and at a constant whose function is not marked. It warns about an
 unmarked function with the name of a Godot method, about one that nothing calls, and about a rule for a signal in a class without

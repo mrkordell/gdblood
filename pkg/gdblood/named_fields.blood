@@ -1,0 +1,161 @@
+/// Structs that Godot sees as a `Dictionary`, with the names of their fields.
+///
+/// GDScript then reads `found.load` where it would read `found[5]`. A field that moved is still found, and one that was
+/// renamed is an error on the line that uses the old name. In the other direction a `Dictionary` has to have every field
+/// without a default, except an `Option`, and nothing else: a misspelled name would otherwise be a value that nobody misses.
+namespace gdblood
+
+/// What `@gdblood.GodotType(..)` may say above a struct.
+pub struct GodotTypeAttrs {
+    /// Godot sees a `Dictionary` with the names of the fields, and not an `Array`. `by_name: false` is for an `Array` whose
+    /// order never changes, and stops the warning about neighbours of one type.
+    pub by_name: bool = false
+}
+
+/// Called by derived code, like the ones below.
+pub fn dictionary_type() -> Option<VariantType> { .Some(.Dictionary) }
+
+pub fn append_named(move entries: Vec<DictionaryEntry>, name: str, move value: Variant) -> Vec<DictionaryEntry> {
+    entries.push(DictionaryEntry { key: .String(name.clone()), value: move value })
+    move entries
+}
+
+pub fn dictionary_of(move entries: Vec<DictionaryEntry>) -> Variant { .Dictionary(move entries) }
+
+/// Takes the field `name` out of a `Dictionary`, where it most often is number `position`. The last field to be read finds
+/// `.None` if there is an entry that no field took.
+pub fn read_named<T: GodotType>(
+    mut value: Variant,
+    name: str,
+    position: u64,
+    is_last: bool,
+    find: |Object, str, ObjectKind| -> u64,
+) -> Option<T> {
+    let .Dictionary(entries) = move std.mem.replace(mut value, .Nil) else { return .None }
+    let place = place_of(entries, name, position)
+    let found: Variant = .Nil
+    if place is .Some(i) {
+        found = std.mem.replace(mut entries[i].value, .Nil)
+        entries[i].key = .Nil
+    }
+    if is_last {
+        for entry in entries { if !(entry.key is .Nil) { return .None } }
+    }
+    value = .Dictionary(move entries)
+    if place is .None && !GodotType.may_be_missing<T>() { return .None }
+    GodotType.from_godot<T>(as_field<T>(move found), find)
+}
+
+/// GDScript writes `{"speed": 2}` for a `float` too, and hands over an argument like that.
+priv fn as_field<T: GodotType>(move value: Variant) -> Variant {
+    if GodotType.variant_type<T>() is .Some(.Float) && value is .Int(number) { .Float(number.to_f64()) } else { move value }
+}
+
+pub fn read_named_alone<T: GodotType>(mut value: Variant, name: str, position: u64, is_last: bool) -> Option<T> {
+    read_named<T>(mut value, name, position, is_last, cannot_check)
+}
+
+/// `read_named` for a field with a default, which stays if the `Dictionary` does not have the field.
+pub fn read_named_or<T: GodotType>(
+    mut value: Variant,
+    name: str,
+    position: u64,
+    is_last: bool,
+    move default: T,
+    find: |Object, str, ObjectKind| -> u64,
+) -> Option<T> {
+    let is_given = if value is .Dictionary(entries) { place_of(entries, name, position) is .Some(_) } else { false }
+    if is_given { return read_named<T>(mut value, name, position, is_last, find) }
+    // Nothing is taken, but the last field still looks for strangers.
+    if is_last && value is .Dictionary(entries) { for entry in entries { if !(entry.key is .Nil) { return .None } } }
+    .Some(move default)
+}
+
+pub fn read_named_or_alone<T: GodotType>(mut value: Variant, name: str, position: u64, is_last: bool, move default: T) -> Option<T> {
+    read_named_or<T>(mut value, name, position, is_last, move default, cannot_check)
+}
+
+/// Where the entry `name` is. Most often the entries have the order of the fields.
+priv fn place_of(entries: Vec<DictionaryEntry>, name: str, position: u64) -> Option<u64> {
+    if position < entries.len() && has_name(entries[position], name) { return .Some(position) }
+    for i in 0..entries.len() { if has_name(entries[i], name) { return .Some(i) } }
+    .None
+}
+
+priv fn has_name(entry: DictionaryEntry, name: str) -> bool {
+    match entry.key {
+        .String(key) | .StringName(key) => key == name
+        _ => false
+    }
+}
+
+/// What is wrong with the field `name` of `value`, unless `said` is the answer already. `names` is that of the struct,
+/// and then those of all fields.
+@cold
+pub fn named_misfit<T: GodotType>(move said: str, value: Variant, name: str, names: str, has_default: bool, find: |Object, str, ObjectKind| -> u64) -> str {
+    if said != "" { return move said }
+    let .Dictionary(entries) = value else { return ": expected a Dictionary, got ${value.describe_kind()}" }
+    let fields = names.split(",")
+    let owner = fields[0].clone()
+    let strangers: Vec<str> = []
+    for entry in entries {
+        match entry.key {
+            .String(key) | .StringName(key) => if !fields.contains(key) { strangers.push("`$key`") }
+            _ => strangers.push("key of type ${entry.key.describe_kind()}")
+        }
+    }
+    let extra = if strangers.is_empty() { "" } else { "`$owner` has no ${std.text.join(strangers, ", ")}" }
+    let .Some(i) = place_of(entries, name, 0) else {
+        if has_default || GodotType.may_be_missing<T>() { return if extra == "" || name != fields[fields.len() - 1] { "" } else { ": $extra" } }
+        return ".$name: `$owner` needs it, and it is missing${if extra == "" { "" } else { ", and $extra" }}"
+    }
+    if GodotType.from_godot<T>(as_field<T>(entries[i].value.clone()), find) is .None { return ".$name${GodotType.misfit<T>(entries[i].value.clone(), find)}" }
+    // The other fields may have something worse to say.
+    if extra == "" || name != fields[fields.len() - 1] { "" } else { ": $extra" }
+}
+
+/// Godot's name of the value's type, for an error.
+@cold
+pub fn Variant.describe_kind(value: Variant) -> str {
+    match value {
+        .Nil => "null"
+        .Bool(_) => "bool"
+        .Int(_) => "int"
+        .Float(_) => "float"
+        .String(_) => "String"
+        .StringName(_) => "StringName"
+        .NodePath(_) => "NodePath"
+        .Vector2(_) => "Vector2"
+        .Vector2i(_) => "Vector2i"
+        .Rect2(_) => "Rect2"
+        .Rect2i(_) => "Rect2i"
+        .Vector3(_) => "Vector3"
+        .Vector3i(_) => "Vector3i"
+        .Transform2D(_) => "Transform2D"
+        .Vector4(_) => "Vector4"
+        .Vector4i(_) => "Vector4i"
+        .Plane(_) => "Plane"
+        .Quaternion(_) => "Quaternion"
+        .AABB(_) => "AABB"
+        .Basis(_) => "Basis"
+        .Transform3D(_) => "Transform3D"
+        .Projection(_) => "Projection"
+        .Color(_) => "Color"
+        .RID(_) => "RID"
+        .Object(_) => "Object"
+        .Callable(_) => "Callable"
+        .Signal(_) => "Signal"
+        .Dictionary(_) => "Dictionary"
+        .Array(_) => "Array"
+        .PackedByteArray(_) => "PackedByteArray"
+        .PackedInt32Array(_) => "PackedInt32Array"
+        .PackedInt64Array(_) => "PackedInt64Array"
+        .PackedFloat32Array(_) => "PackedFloat32Array"
+        .PackedFloat64Array(_) => "PackedFloat64Array"
+        .PackedStringArray(_) => "PackedStringArray"
+        .PackedVector2Array(_) => "PackedVector2Array"
+        .PackedVector3Array(_) => "PackedVector3Array"
+        .PackedColorArray(_) => "PackedColorArray"
+        .PackedVector4Array(_) => "PackedVector4Array"
+    }
+}
