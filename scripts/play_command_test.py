@@ -83,6 +83,9 @@ def check_plain() -> None:
     (project / "deeper").mkdir(parents=True)
     for name, text in PLAIN.items():
         (project / name).write_text(text)
+    # Of something else in Blood, above the project. And the build of C# leaves a `.godot` before the first import.
+    (project / "workspace.blood").write_text('Workspace { members: ["tools/*"] }\n')
+    (project / ".godot/mono").mkdir(parents=True)
 
     def plain(*words: str) -> tuple[int, list[dict], str]:
         run = subprocess.run([GAME / "gdblood/gdblood", "play", *words], cwd=GAME, capture_output=True, text=True, timeout=1500)
@@ -95,6 +98,8 @@ def check_plain() -> None:
         problem = answers[1]["problems"][0]
         expect((problem["file"], problem["line"]) == ("main.gd", 7), "names another line than the error's", problem)
         expect("changed" not in answers[1], "says that something changed", answers[1])
+        plain(*here, "step 40")
+        expect(json.loads((project / ".gdblood/play/session.json").read_text())["frame_us"] > 0, "forgets how long a frame took", "")
         expect((project / ".gdblood/.gitignore").read_text() == "*\n", "Git would see its folder", "")
     finally:
         plain(*here, "stop")

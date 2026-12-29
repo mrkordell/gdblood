@@ -111,6 +111,8 @@ def check_time() -> None:
     waited = ask("wait", f"$Stage.get_tree().get_frame() >= {value('$Stage.get_tree().get_frame()') + 5}")
     expect("frames that a `wait` counts", waited.get("frames"), waited["frame"] - before - 1)
     refuses("takes a number of frames, and `abc` is none", "step", "abc")
+    exactly = ask("wait", f"$Stage.get_tree().get_frame() >= {value('$Stage.get_tree().get_frame()') + 5}", frames=waited["frames"])
+    expect("a `wait` for what comes true in its last frame", exactly.get("frames"), waited["frames"])
     refuses("after 3 frames `$Stage.bought > 5` is still not true. Now: $Stage.bought is 0", "wait", "$Stage.bought > 5", frames=3)
 
 

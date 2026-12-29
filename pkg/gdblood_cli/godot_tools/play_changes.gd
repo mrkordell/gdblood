@@ -101,7 +101,9 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
 		await play.frames(1)
-		var ends: bool = i == frames - 1 or (is_over.is_valid() and is_over.call())
+		# It may come true in the last frame too.
+		var is_done: bool = is_over.is_valid() and is_over.call()
+		var ends := is_done or i == frames - 1
 		if (i + 1) % pause == 0 or ends:
 			notice()
 		if ends:

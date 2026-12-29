@@ -221,7 +221,12 @@ priv fn project_without_blood(here: str) -> Option<str> needs { std.sys.Fs } fai
         if project == "" && exists(std.path.join(folder, "project.godot")) { project = folder.clone() }
         if exists(std.path.join(folder, "workspace.blood")) {
             if project == "" { return .None }
-            for game in GameWorkspace.open(folder)?.games {
+            // It may be of something else in Blood. Then only what the project itself uses says whether it is a game of it.
+            let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(folder, "workspace.blood"))?))
+            let workspace = GameWorkspace.with_members(folder, members) catch {
+                Stopped { .. } => return if has_extension(project) { .None } else { .Some(project) }
+            }
+            for game in workspace.games {
                 let own = if game.project_folder == "" { folder.clone() } else { std.path.join(folder, game.project_folder) }
                 if own == project { return .None }
             }
@@ -233,6 +238,13 @@ priv fn project_without_blood(here: str) -> Option<str> needs { std.sys.Fs } fai
     fail Stopped { reason: "no project.godot and no workspace.blood in $here or above it. Run this in the folder of your game, or name it: `gdblood play --in FOLDER start`" }
 }
 
+priv fn has_extension(project: str) -> bool needs { std.sys.Fs } {
+    for entry in std.sys.Fs.list(project) catch { std.sys.IoError { .. } => return false } {
+        if entry.name.ends_with(".gdextension") { return true }
+    }
+    false
+}
+
 /// Makes a project without Blood ready to start: C# is built, and a fresh copy is imported.
 priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let faults = check_csharp(p.knowledge)?
@@ -241,8 +253,8 @@ priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys
         for fault in faults { lines.push(fault.show()) }
         fail Stopped { reason: "the C# code does not compile. The game was not started\n${std.text.join(lines, "\n")}" }
     }
-    // Scripts do not know each other's classes before.
-    if !exists(std.path.join(p.root(), ".godot")) {
+    // Scripts do not know each other's classes before. The build of C# makes `.godot` too, but only an import this file.
+    if !exists(std.path.join(p.root(), ".godot/uid_cache.bin")) {
         let _ = run_step(quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import")?
     }
 }
@@ -476,7 +488,7 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
         std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$why")
     }
     let began = std.sys.Clock.now()
-    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + seconds * 1000)?
+    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -489,8 +501,16 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
         Stopped { reason } => fail Stopped { reason }
     }
     let passed = if verb == "step" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }
-    if passed >= MEASURED_FRAMES { p.session.frame_us = (std.sys.Clock.now() - began) / 1000 / passed }
+    if passed >= MEASURED_FRAMES { p.measure((std.sys.Clock.now() - began) / 1000 / passed)? }
     answer
+}
+
+/// Keeps how long a frame took, for the next `gdblood play`. A `stop` or `start` meanwhile has the last word.
+priv fn Player.measure(mut p: Player, frame_us: u64) needs { std.sys.Clock, std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let lock = p.lock()?
+    defer lock.release()
+    p.session.frame_us = frame_us
+    if p.saved_folder()? == p.session.folder { p.save()? }
 }
 
 /// So many frames say how long the next ones take.
