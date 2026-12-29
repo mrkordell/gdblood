@@ -273,7 +273,9 @@ blood run gdblood_codegen.main -- \
 3. Run `scripts/made_up_properties.sh /path/to/godot`, with the program itself and no script that
    starts it (or name the program in `GODOT_PROGRAM`). It takes some minutes and adds the version to
    `pkg/gdblood_codegen/made_up_properties.tsv`, and codegen again.
-4. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
+4. Write the descriptions for `gdblood docs` again, from what `godot --headless --dump-extension-api-with-docs` of each
+   supported version writes. `pkg/gdblood_cli/descriptions_main.blood` says how.
+5. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
 
 ### Raising the minimum version
 

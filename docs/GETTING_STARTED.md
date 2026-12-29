@@ -364,8 +364,11 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 ## Is it good?
 
 `gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
-whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It stops at the
-first step that finds something, and names the line and what to change.
+whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It names the
+mistakes in the code together, each with its line and what to change. Blood itself does not look at types while it misses
+a name, so there `check` looks further with a declaration in place of that name, for a moment and in a file of its own.
+It then says that there may be more, because what depends on a missing name cannot be judged. After the code it stops at
+the first step that finds something.
 
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
@@ -381,7 +384,7 @@ The run never opens a window, and makes a debug build. If your `.gdextension` na
 between commands:
 
 ```sh
-gdblood/gdblood play start "tree" "press Click me" "get Main"
+gdblood/gdblood play start "look" "press Click me" "get Main"
 gdblood/gdblood play "action ui_right --frames 30" 'wait $Player.score >= 3' "shot now.png"
 gdblood/gdblood play again            # build, start over, and repeat all of that
 gdblood/gdblood play stop
@@ -389,8 +392,9 @@ gdblood/gdblood play stop
 
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
-input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+input is answered with what `changed` during it, words first, or that nothing did. What also changes without input, such as a
+clock, is listed apart, under `meanwhile`. `look` lists what is on the screen, a line for each thing to read or press, and
+`tree` every node. `hover` says a tooltip. `again` goes on after a command that failed.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -398,6 +402,8 @@ mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
+Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
+elsewhere with `gdblood play --in FOLDER start`.
 `gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
 
 ## Finding the engine's methods
@@ -415,8 +421,9 @@ gdblood/gdblood docs await            # how to do here what GDScript or C# does 
 gdblood/gdblood docs --find timer     # every name with that in it
 ```
 
-The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
-workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`, which has all of them:
+The descriptions are Godot's own and part of gdblood, so `docs` starts no Godot. Blood can search the signatures
+too, more slowly. Your workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`,
+which has all of them:
 
 ```sh
 cd gdblood
