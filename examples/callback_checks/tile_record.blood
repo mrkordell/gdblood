@@ -1,0 +1,25 @@
+namespace callback_checks
+
+/// A record as a game keeps it: it has more than these fields, which are not read.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+pub struct TileRecord {
+    pub kind: str
+    pub turn: Option<i64>
+    pub step: i64 = 5
+    pub height: f64 = 0.5
+    pub rows: Vec<TileRow> = []
+}
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+pub struct TileRow { pub depth: f64 }
+
+/// @static
+pub fn RowList.describe_tiles(tiles: Map<gdblood.Vector3i, TileRecord>) -> Vec<str> {
+    let lines: Vec<str> = []
+    tiles.for_each { cell, tile =>
+        let depth = 0.0
+        for row in tile.rows { depth += row.depth }
+        lines.push("${cell.x} ${tile.kind} ${tile.turn ?? -1} ${tile.step} ${tile.height} ${tile.rows.len()} $depth")
+    }
+    lines
+}

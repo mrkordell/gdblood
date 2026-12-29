@@ -48,7 +48,8 @@ void gdblood_stack_take(gdblood_stack_t *stack);
 // called the one which caught the trap.
 void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller);
 // Forgets a trap that ended earlier and was not asked for.
-void gdblood_stack_forget_trap(void);
+extern _Thread_local gdblood_stack_t gdblood_trap_stack __attribute__((visibility("hidden")));
+static inline void gdblood_stack_forget_trap(void) { gdblood_trap_stack.count = 0; }
 // Fills `out` with the author's lines on the stack, innermost first, and returns how many there are.
 int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max);
 // Adds the author's lines of the call that returns to `address` to the `found` lines in `out`, and returns how many there are

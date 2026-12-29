@@ -397,7 +397,8 @@ void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
 void gdblood_sys_value_push_packed_i64(const int64_t *data, size_t len);
 void gdblood_sys_value_push_packed_f64(const double *data, size_t len);
 void gdblood_sys_value_push_packed_f32(int32_t variant_type, const float *data, size_t len);
-void gdblood_sys_value_convert_array(int32_t variant_type);
+void gdblood_sys_value_push_strings(int64_t count);
+int64_t gdblood_sys_packed_string_utf8(const void *var_ptr, int64_t index);
 void gdblood_sys_ptrcall_push_value(int32_t variant_type);
 void gdblood_sys_value_pop_into(void *slot, int32_t variant_type);
 void gdblood_sys_variant_box_free(void *box);
@@ -411,6 +412,7 @@ int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
 const void *gdblood_sys_array_item(const void *var_ptr, int64_t index);
 void *gdblood_sys_dictionary_list_box(const void *var_ptr, uint8_t values);
+void *gdblood_sys_dictionary_named_box(const void *var_ptr, const uint8_t *name, size_t name_len);
 void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index);
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr);
 void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_t len);
@@ -582,6 +584,9 @@ void gdblood_sys_job_work(uint64_t thread);
 // The same job as its own thread sees it.
 void gdblood_sys_job_total(uint64_t job, uint64_t steps);
 uint8_t gdblood_sys_job_step(uint64_t job);
+// Takes the value from the top of the thread's stack and keeps it, in a new RefCounted object, until the job's handler has
+// returned. Answers with the id of the object.
+uint64_t gdblood_sys_job_keep_value(uint64_t handle);
 uint8_t gdblood_sys_job_is_cancelled(uint64_t job);
 void gdblood_sys_frame_take_box(void *box);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
@@ -598,7 +603,6 @@ int64_t gdblood_sys_frame_arg_i64(int64_t index);
 double gdblood_sys_frame_arg_f64(int64_t index);
 uint64_t gdblood_sys_frame_arg_object(int64_t index);
 int64_t gdblood_sys_frame_arg_utf8(int64_t index);
-void gdblood_sys_frame_arg_floats(int64_t index, int32_t type);
 void *gdblood_sys_frame_arg_box(int64_t index, int32_t wanted);
 void gdblood_sys_frame_arg_pod(int64_t index, int32_t byte_size);
 void gdblood_sys_frame_return_bool(uint8_t value);
@@ -642,6 +646,9 @@ typedef struct { float v[16]; } gdblood_f32x16_t;
     type gdblood_sys_call0_##suffix(GDBLOOD_METHOD, uint64_t object_id); \
     type gdblood_sys_call4_##suffix(GDBLOOD_METHOD, uint64_t object_id, GDBLOOD_CELLS4); \
     type gdblood_sys_call8_##suffix(GDBLOOD_METHOD, uint64_t object_id, GDBLOOD_CELLS8);
+gdblood_vec2_t gdblood_sys_frame_arg_vec2(int64_t index);
+gdblood_vec3_t gdblood_sys_frame_arg_vec3(int64_t index);
+gdblood_color_t gdblood_sys_frame_arg_color(int64_t index);
 GDBLOOD_DECLARE_RESULT(void, void)
 GDBLOOD_DECLARE_RESULT(object, uint64_t)
 GDBLOOD_DECLARE_RESULT(i64, int64_t)

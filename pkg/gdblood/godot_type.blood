@@ -1,7 +1,7 @@
 namespace gdblood
 
 /// The service extension code names in `needs { gdblood.Godot }` when it calls the engine.
-pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, gdblood_state.Libm }
+pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, ValueStack, gdblood_state.Libm }
 
 /// What Blood's own library asks for: threads, files, the clock, the network and the rest of the system.
 ///
@@ -44,11 +44,15 @@ pub bundle System = {
         gdblood.read_named_or,
         gdblood.read_named_or_alone,
         gdblood.named_misfit,
+        gdblood.append_wanted,
+        gdblood.wanted_names,
+        gdblood.wanted_all,
         gdblood.named_strangers,
         gdblood.found_named,
         gdblood.array_type,
         gdblood.append_value,
         gdblood.array_of,
+        gdblood.end_array,
         gdblood.value_in_array,
         gdblood.found_value,
         gdblood.enum_type,
@@ -88,6 +92,13 @@ pub trait GodotType {
     fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
         ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_kind()}"
     }
+    /// What of a value it needs. The rest is not read at all, which is most of the time for large records.
+    fn wanted() -> Wanted { .All }
+    /// Hands the value to `give` in steps, so that no list has to be made of it first: the parts of an array one after the
+    /// other, and then how many there were and the type of all of them, or `.Nil`. With a value the number is -1.
+    fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
+    /// Whether the `Array` made of this one only takes items of the declared type, and does not have that type yet.
+    fn wants_item_type(x: Self) -> bool { false }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
 
@@ -99,6 +110,26 @@ pub trait GodotType {
         .Array(move values)
     }
     fn unpack(move value: Variant) -> Option<Vec<Self>> { .None }
+}
+
+/// What a type needs of a value of Godot's.
+pub enum Wanted {
+    All
+    /// Of each item of an `Array`, or of each value of a `Dictionary`, what the one in here says.
+    Items(Vec<Wanted>)
+    /// Of a `Dictionary` the entries with these names.
+    Names(Vec<WantedName>)
+}
+
+pub struct WantedName {
+    pub name: str
+    pub wanted: Wanted
+}
+
+/// What a container needs whose items are `T`s.
+pub fn wanted_items<T: GodotType>() -> Wanted {
+    let wanted = GodotType.wanted<T>()
+    if wanted is .All { .All } else { .Items([move wanted]) }
 }
 
 /// What a class name stands for: a class of the engine, or a struct of this extension. For a struct `find` gives
@@ -166,7 +197,7 @@ pub fn TypeShape.describe(shape: TypeShape) -> str {
         .Array => "Array"
         .Dictionary => "Dictionary"
         .Nil => "Variant"
-        other => std.text.show(other)
+        other => std.text.show(other).replace("VariantType.", "")
     }
     if shape.parts.is_empty() { return kind }
     let parts: Vec<str> = []
@@ -198,6 +229,8 @@ pub fn append_value(move values: Vec<Variant>, move value: Variant) -> Vec<Varia
 }
 
 pub fn array_of(move values: Vec<Variant>) -> Variant { .Array(move values) }
+
+pub fn end_array(give: |Variant, i64, VariantType| -> (), count: u64) { give(.Nil, count.to_i64(), .Nil) }
 
 /// Takes the value numbered `index` out of an array of exactly `count`.
 pub fn value_in_array(mut value: Variant, count: u64, index: u64) -> Option<Variant> {
@@ -485,6 +518,14 @@ impl<T: GodotType> GodotType for Vec<T> {
         TypeShape { variant_type: GodotType.variant_type<Vec<T>>(), parts: [GodotType.shape<T>()] }
     }
     fn to_variant(move x: Vec<T>) -> Variant { GodotType.pack<T>(move x) }
+    fn give_to_godot(move x: Vec<T>, give: |Variant, i64, VariantType| -> ()) {
+        if GodotType.packed_type<T>() is .Some(_) { give(GodotType.pack<T>(move x), -1, .Nil); return }
+        let count = x.len()
+        for item in move x { GodotType.give_to_godot<T>(move item, give) }
+        give(.Nil, count.to_i64(), GodotType.variant_type<T>() ?? .Nil)
+    }
+    fn wants_item_type(x: Vec<T>) -> bool { true }
+    fn wanted() -> Wanted { wanted_items<T>() }
     fn from_variant(move value: Variant) -> Option<Vec<T>> {
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
         let .Array(values) = move value else { return .None }
@@ -545,6 +586,7 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
     }
     fn may_be_missing() -> bool { true }
     fn is_float() -> bool { GodotType.is_float<T>() }
+    fn wanted() -> Wanted { GodotType.wanted<T>() }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
     fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
 }
@@ -563,7 +605,10 @@ priv fn variant_tag(declared: Option<VariantType>) -> i32 {
 }
 
 /// Reads argument `index` of the callback being served, or reports the mismatch to Godot.
-priv fn read_frame_variant(index: i64, wanted: Option<VariantType>) -> Option<Variant> needs { Godot } {
+///
+/// Inline, because `wanted` is known where it is called: then only one line of the `match` is left, and no `Variant`.
+@inline(always)
+priv fn read_frame_variant<A: GodotType>(index: i64, wanted: Option<VariantType>) -> Option<Variant> needs { Godot } {
     let tag = variant_tag(wanted)
     if gdblood_sys.GdExtensionDispatch.frame_arg_is(index, tag) == 0 { return .None }
     .Some(match wanted ?? .Nil {
@@ -572,31 +617,33 @@ priv fn read_frame_variant(index: i64, wanted: Option<VariantType>) -> Option<Va
         .Float => .Float(gdblood_sys.GdExtensionDispatch.frame_arg_f64(index))
         .String => .String(take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(index)))
         .Object => .Object(Object.from_id(gdblood_sys.GdExtensionDispatch.frame_arg_object(index)))
-        .Vector2 => {
-            gdblood_sys.GdExtensionDispatch.frame_arg_floats(index, tag)
-            .Vector2(last_vector2())
-        }
-        .Vector3 => {
-            gdblood_sys.GdExtensionDispatch.frame_arg_floats(index, tag)
-            .Vector3(last_vector3())
-        }
-        .Color => {
-            gdblood_sys.GdExtensionDispatch.frame_arg_floats(index, tag)
-            .Color(last_color())
-        }
-        _ => {
-            let box = gdblood_sys.GdExtensionDispatch.frame_arg_box(index, tag)
-            let value = read_variant(std.ffi.Ptr.as_const(box))
-            gdblood_sys.GdExtensionDispatch.variant_box_free(box)
-            move value
-        }
+        .Vector2 => .Vector2(GodotCalls.argument_vector2(index))
+        .Vector3 => .Vector3(GodotCalls.argument_vector3(index))
+        .Color => .Color(GodotCalls.argument_color(index))
+        .Array | .Dictionary => read_wanted_argument(index, tag, GodotType.wanted<A>())
+        _ => read_boxed_argument(index, tag)
     })
+}
+
+priv fn read_boxed_argument(index: i64, tag: i32) -> Variant needs { Godot } {
+    let box = gdblood_sys.GdExtensionDispatch.frame_arg_box(index, tag)
+    let value = read_variant(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    move value
+}
+
+priv fn read_wanted_argument(index: i64, tag: i32, wanted: Wanted) -> Variant needs { Godot } {
+    if wanted is .All { return read_boxed_argument(index, tag) }
+    let box = gdblood_sys.GdExtensionDispatch.frame_arg_box(index, tag)
+    let value = read_variant_wanted(std.ffi.Ptr.as_const(box), wanted)
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    move value
 }
 
 /// Reads argument `index` as `A`, or reports the mismatch to Godot.
 priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
     let wanted = GodotType.variant_type<A>()
-    let .Some(value) = read_frame_variant(index, wanted) else { return .None }
+    let .Some(value) = read_frame_variant<A>(index, wanted) else { return .None }
     let wrong: Option<WrongObject> = .None
     let read: Option<A> = GodotType.from_godot<A>(move value) { object, class_name, kind =>
         let known = find_object(object, class_name, kind)
@@ -604,8 +651,8 @@ priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
         known
     }
     if read is .None {
-        // Its own error would name only the type of the whole.
-        if wrong is .None && read_frame_variant(index, wanted) is .Some(again) { report_place<A>(move again) }
+        // Its own error would name only the type of the whole. This time all of it is read, to say what is there.
+        if wrong is .None && read_frame_variant<Variant>(index, wanted) is .Some(again) { report_place<A>(move again) }
         refuse_value(index, GodotType.shape<A>(), wrong)
     }
     read
@@ -669,14 +716,26 @@ priv fn refuse_argument(index: i64, wanted: Option<VariantType>) needs { Godot }
 
 /// Hands `result` back to Godot as the result of the callback being served.
 priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
-    let value = GodotType.to_variant(move result)
     let declared = GodotType.variant_type<R>()
-    if declared is .Some(.Array) { write_list(value, GodotType.shape<R>()) } else { write_declared_result(value, declared) }
+    if declared is .Some(.Array) {
+        let wants_type = GodotType.wants_item_type<R>(result)
+        // Lists inside it stay plain: to give each its type would cost as much again.
+        GodotType.give_to_godot<R>(move result) { value, count, _item_type =>
+            if count < 0 { push_value_variant(value) } else { gdblood_sys.Values.value_push_array(count) }
+        }
+        if wants_type { restrict_array(GodotType.shape<R>()) }
+        gdblood_sys.GdExtensionDispatch.frame_return_value(VariantType.Array.to_raw_tag())
+        return
+    }
+    let value = GodotType.to_variant(move result)
+    if declared is .Some(.Nil) { return }
+    write_declared_result(value, declared)
     if GodotType.hands_over_reference<R>() && value is .Object(object) {
         gdblood_sys.GdExtensionDispatch.frame_take_reference(object.id)
     }
 }
 
+@inline(always)
 priv fn write_declared_result(value: Variant, declared: Option<VariantType>) needs { Godot } {
     if declared is .None {
         push_value_variant(value)
@@ -700,16 +759,18 @@ priv fn write_declared_result(value: Variant, declared: Option<VariantType>) nee
     }
 }
 
-priv fn write_list(value: Variant, shape: TypeShape) needs { Godot } {
-    push_list(value, shape)
-    gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(shape.variant_type))
-}
-
 /// Passes on an `Array` that only takes what `shape` says, so that GDScript can keep it in an `Array[Item]`.
 priv fn push_list(value: Variant, shape: TypeShape) needs { Godot } {
-    push_value_variant(value)
+    // `GodotValue.none()`. Godot does not make a list with a type of null.
+    if value is .Nil { push_value_variant(.Array([])) } else { push_value_variant(value) }
+    // What a `GodotValue` keeps has its type already.
+    if value is .Callable(_) { return }
+    restrict_array(shape)
+}
+
+priv fn restrict_array(shape: TypeShape) needs { Godot } {
     if shape.parts.get_view(0) is .Some(item) && item.variant_type is .Some(kind) {
-        gdblood_sys.GdExtensionDispatch.value_restrict_array(kind.to_raw_tag(), item.object_class)
+        gdblood_sys.Values.value_restrict_array(kind.to_raw_tag(), item.object_class)
     }
 }
 

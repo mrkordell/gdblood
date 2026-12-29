@@ -10,6 +10,9 @@ namespace gdblood
 pub struct GodotTypeAttrs {
     /// Godot sees a `Dictionary` with the names of the fields, and not an `Array`.
     pub by_name: bool = false
+    /// Takes a `Dictionary` that has more than the fields, as a record of a game often does, and leaves the rest. A
+    /// misspelled name of a field that may be missing is then no error any more.
+    pub ignore_others: bool = false
 }
 
 /// Called by derived code, like the ones below.
@@ -19,6 +22,16 @@ pub fn append_named(move entries: Vec<DictionaryEntry>, name: str, move value: V
     entries.push(DictionaryEntry { key: .String(name.clone()), value: move value })
     move entries
 }
+
+pub fn append_wanted<T: GodotType>(move wanted: Vec<WantedName>, name: str) -> Vec<WantedName> {
+    wanted.push(WantedName { name: name.clone(), wanted: GodotType.wanted<T>() })
+    move wanted
+}
+
+pub fn wanted_names(move names: Vec<WantedName>) -> Wanted { .Names(move names) }
+
+/// For a struct that refuses other names, which have to be read for that.
+pub fn wanted_all() -> Wanted { .All }
 
 pub fn dictionary_of(move entries: Vec<DictionaryEntry>) -> Variant { .Dictionary(move entries) }
 
@@ -61,9 +74,9 @@ pub fn read_named_or_alone<T: GodotType>(mut value: Variant, name: str, position
     read_named_or<T>(mut value, name, position, move default, cannot_check)
 }
 
-/// `made`, if it came from a `Dictionary` of which nothing is left.
-pub fn found_named<T>(value: Variant, move made: T) -> Option<T> {
-    if value is .Dictionary(entries) && entries.is_empty() { .Some(move made) } else { .None }
+/// `made`, if it came from a `Dictionary` of which nothing is left that matters.
+pub fn found_named<T>(value: Variant, move made: T, ignores_others: bool) -> Option<T> {
+    if value is .Dictionary(entries) && (ignores_others || entries.is_empty()) { .Some(move made) } else { .None }
 }
 
 /// Where the entry `name` is.
@@ -98,9 +111,10 @@ pub fn named_misfit<T: GodotType>(move said: str, value: Variant, name: str, nam
 
 /// What is wrong with the whole, when every field for itself is right.
 @cold
-pub fn named_strangers(move said: str, value: Variant, names: str) -> str {
+pub fn named_strangers(move said: str, value: Variant, names: str, ignores_others: bool) -> str {
     if said != "" { return move said }
     let .Dictionary(entries) = value else { return ": expected a Dictionary, got ${value.describe_kind()}" }
+    if ignores_others { return "" }
     let extra = strangers_in(entries, names)
     if extra == "" { "" } else { ": $extra" }
 }

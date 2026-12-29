@@ -390,6 +390,23 @@ error on the line that says it. `loot.get("gems")` is not: it gives null, so wri
 In the other direction a name that `Loot` does not have is an error, and so is a missing field, unless it is an `Option` or has a
 default. The error says where, as in `[3].gems: ..` for the fourth of a list.
 
+Records that a script already has in a `Dictionary`, with a cell as the key, need no script that takes them apart:
+
+```blood
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+pub struct Tile { pub kind: str, pub turn: Option<i64>, pub step: i64 = 0 }
+
+/// @static
+pub fn Barrel.count_gates(tiles: Map<gdblood.Vector3i, Tile>) -> i64 {
+    let count: i64 = 0
+    tiles.for_each { _cell, tile => if tile.kind == "gate" { count += 1 } }
+    count
+}
+```
+
+`ignore_others` leaves out what a record has more than the struct. An error names the cell and the field, as in
+`[(4, 0, 2)].kind: ..`.
+
 Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. That is faster:
 
 | | by name | by place |
@@ -1110,6 +1127,34 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:
   `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
+
+### Large results for GDScript
+
+A result that Blood uses is best as it is. One that goes on to GDScript is made into Godot's `Array` or packed array when a method
+returns it, on the main thread. The job can do that too:
+
+```blood
+/// @background
+pub fn find_paths(count: i64) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.ForGodot } {
+    gdblood.GodotValue.new([[gdblood.Vector2i { x: 0, y: 0 }] for i in 0..count])
+}
+
+/// @handler
+pub fn League.paths_found(me: League, result: gdblood.JobResult<gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>>>) needs { gdblood.Godot } {
+    if result is .Done(paths) { me.set_paths(paths) }
+}
+
+/// @method
+pub fn League.take_paths(me: League) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    me.set_paths(gdblood.GodotValue.none())
+    paths
+}
+```
+
+`paths` is a field: `pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()`. `take_paths` takes microseconds,
+whatever the size, and so does a signal with such a value. Blood cannot look into it, so a job whose result both need returns a struct with
+both. In a test of the job, provide `gdblood.ForGodot.Quiet`.
 
 ### Large data that jobs only read
 
