@@ -95,6 +95,11 @@ MISTAKES = {
         "types", COUNTER, "file.get()", "`.object`"),
     "handler with u64": ([(COUNTER, "/// @handler\n", "/// @method\npub fn ClickCounter.pick(me: ClickCounter, at: u64) needs { gdblood.Godot } { me.set_clicks(at.to_i64()) }\n\n/// @handler\n")],
         "types", COUNTER, "", "`i64`"),
+    "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
+        "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
+    "enum of objects used like an object": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found { Label(gdblood.Label) }\n\n'
+        'pub fn wrong(it: Found) needs { gdblood.Godot } { it.hide() }\n\ntest "one')],
+        "types", COUNTER, "it.hide()", "`match` it"),
     "test without an end": ([(COUNTER, 'test "one', 'pub fn deeper(n: i64) -> i64 { deeper(n + 1) + 1 }\n\ntest "goes too deep" { assert deeper(1) == 0 }\n\ntest "one')],
         "tests", COUNTER, 'test "goes too deep"', "stack overflow"),
     "marker with a letter missing": ([(COUNTER, "/// @handler\n", "/// @hander\n")], "markers", COUNTER, "/// @hander", "`/// @handler`"),

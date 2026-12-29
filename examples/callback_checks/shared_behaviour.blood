@@ -53,24 +53,18 @@ pub fn Gate.hit(me: Gate, power: i64) needs { gdblood.Godot } {
     if broken { me.node().set_name("OpenGate") }
 }
 
-/// Everything that can be hit, for a list of different ones.
-@derive(Copy)
+/// Everything that can be hit, for a list of different ones. A new class is a line here, and Blood asks for one in `hit`.
+@derive(Copy, gdblood.OneOf)
 pub enum Target {
     Barrel(Barrel)
     Gate(Gate)
 }
 
-/// The object as a target, if it is one. A new class needs a line here too.
-pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
-    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
-    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
-    .None
-}
-
 pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    if !target.as_object().is_alive() { return }
     match target {
-        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
-        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
+        .Barrel(barrel) => barrel.hit(power)
+        .Gate(gate) => gate.hit(power)
     }
 }
 

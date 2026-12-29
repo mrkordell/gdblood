@@ -149,7 +149,7 @@ priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { s
 pub fn explain_first(plan: GeneratedPlan, output: str, mut said: Vec<str>) {
     let explained: Set<str> = Set.new()
     for line in output.lines() {
-        let text = plan.explain_engine_in_trait(line) ?? plan.explain_engine_in_rule(line) ?? continue
+        let text = plan.explain_engine_in_trait(line) ?? plan.explain_engine_in_rule(line) ?? explain_many_edits(line) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -158,15 +158,29 @@ pub fn explain_first(plan: GeneratedPlan, output: str, mut said: Vec<str>) {
 /// Reads "rejected service_wiring: this call needs .. (shop.Hittable_for_Barrel_State) at shop/barrel.blood:14:5".
 pub fn GeneratedPlan.explain_engine_in_trait(plan: GeneratedPlan, line: str) -> Option<str> {
     if !line.contains("service_wiring") || !line.contains("gdblood") { return .None }
+    let (path, number) = error_place(line) ?? return .None
+    for found in plan.traits {
+        if found.path != path || number < found.line || number > found.last_line { continue }
+        return .Some("${found.path}:$number: error: a method of the trait `${found.name}` cannot use Godot, nor the fields of an object. Do not add `needs`, as Blood says below. Change only the state here, and call Godot in the function of the class that calls this.")
+    }
+    .None
+}
+
+/// What to say about more calls of `edit` than Blood expands in one function. Blood says that `edit` calls itself.
+/// Reads "rejected block_expand: shop.Barrel.edit takes a block and reaches itself; .. at shop/barrel.blood:14:5".
+pub fn explain_many_edits(line: str) -> Option<str> {
+    if !line.contains("edit takes a block and reaches itself") && !line.contains("edit_in_place takes a block and reaches itself") { return .None }
+    let (path, number) = error_place(line) ?? return .None
+    .Some("$path:$number: error: this function calls `edit` too often: Blood takes at most 256 calls of it in one function, and says something else about that below. Change several fields in one `edit`, use a loop, or split the function.")
+}
+
+/// The file and the line that an error of Blood ends with.
+priv fn error_place(line: str) -> Option<(str, u64)> {
     let parts = line.split(" at ")
     let place = parts[parts.len() - 1].split(":")
     if parts.len() < 2 || place.len() < 2 { return .None }
     let number = std.num.parse_u64(place[1]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
-    for found in plan.traits {
-        if found.path != place[0] || number < found.line || number > found.last_line { continue }
-        return .Some("${found.path}:$number: error: a method of the trait `${found.name}` cannot use Godot, nor the fields of an object. Do not add `needs`, as Blood says below. Change only the state here, and call Godot in the function of the class that calls this.")
-    }
-    .None
+    .Some((place[0].clone(), number))
 }
 
 /// Says what Blood's errors mean for the author where Blood cannot know: those in a generated file, and

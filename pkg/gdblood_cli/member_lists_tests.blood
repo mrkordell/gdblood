@@ -648,6 +648,43 @@ test "a function with the name of a trait's method on the same type is refused" 
     assert only_says(plan_with("pub trait Named { fn title(s: Self) -> str }\nimpl Named for Counter { fn title(s: Counter) -> str { \"\" } }\npub fn Counter.title(me: Counter) -> str { \"\" }"), "`Counter` also has `title` from")
 }
 
+test "a trait's method with the name of one that gdblood writes for the object is refused" {
+    let named = "pub trait Named { fn NAME(s: Self) -> i64 }\nimpl Named for Counter { fn NAME(s: Counter) -> i64 { 0 } }"
+    assert only_says(plan_with(named.replace("NAME", "count")), "`Counter` already has a `.count(..)`, which gdblood writes for the field `count`.")
+    assert only_says(plan_with(named.replace("NAME", "is_alive")), "`Counter` already has a `.is_alive(..)`, which gdblood writes for every object of a class.")
+    assert problems_of(plan_with(named.replace("NAME", "total"))) == ""
+    // The state has its fields and none of these methods.
+    assert problems_of(plan_with(named.replace("NAME", "count").replace("Counter", "Counter.State"))) == ""
+}
+
+test "too many calls of `edit` are explained before Blood speaks of recursion" {
+    let error = "[access] rejected block_expand: shop.Counter.edit takes a block and reaches itself; a recursive .. (shop:shop.Counter.fill) at shop/counter.blood:261:5 (expr 2561)"
+    assert (explain_many_edits(error) ?? "").starts_with("shop/counter.blood:261: error: this function calls `edit` too often")
+    assert explain_many_edits(error.replace(".edit takes", ".edit_in_place takes")) is .Some(_)
+    assert explain_many_edits(error.replace(".edit takes", ".visit takes")) is .None
+}
+
+priv fn one_of_problems(variants: str) -> str {
+    let game = "namespace shop\n@derive(gdblood.Class)\npub struct Box.State { pub node: gdblood.Button }\npub type Crate = Box\n@derive(Copy, gdblood.OneOf)\npub enum Target {\n"
+    problems_of(plan_files([("shop/box.blood", "shop", "$game$variants\n}")]))
+}
+
+test "a variant of `gdblood.OneOf` that never gets an object is an error at its line" {
+    assert one_of_problems("Box(Box)\nPress(gdblood.Button)\nAny(gdblood.Object)") == ""
+    assert one_of_problems("Press(gdblood.Button)\nBox(Box)").contains("shop/box.blood:8: error: `Box` never gets an object: every `Box` is also a `gdblood.Button`, which `Press` above it takes. Put the narrower class first.")
+    assert one_of_problems("Any(gdblood.Object)\nPress(gdblood.Button)").contains("shop/box.blood:8:")
+    assert one_of_problems("Box(Box)\nOther(shop.Crate)").contains("`Other` never gets an object: `Box` above it has the same class.")
+}
+
+test "an enum of objects that is used like an object is explained" {
+    let plan = plan_with("@derive(Copy, gdblood.OneOf)\npub enum Target { Counter(Counter) }\npub enum Other { One }")
+    let text = plan.advise_one_of("no method `.hide` on `shop.Target`") ?? ""
+    assert text.contains("`match` it") && text.contains("`.Counter(it) => ..`")
+    assert plan.advise_one_of("no impl of `shop.Hittable` for `shop.Target`") is .Some(_)
+    assert plan.advise_one_of("expected `gdblood.Node2D`, found `shop.Target`") is .Some(_)
+    assert plan.advise_one_of("no method `.hide` on `shop.Other`") is .None
+}
+
 test "a marker in a trait or an impl says what to mark" {
     let text = "a method of a trait cannot have the marker `@method`. Mark a function of the class that calls it"
     assert only_says(plan_with("impl Hittable for Counter.State {\n/// @method\nfn weaken(mut s: Counter.State) {}\n}"), text)

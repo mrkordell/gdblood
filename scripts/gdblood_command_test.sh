@@ -532,6 +532,14 @@ BLOOD
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of Godot in a trait"; fi
 grep -qF "space_race/main.blood:$(wc -l < "$source"): error: a method of the trait \`Resettable\` cannot use Godot" "$work/log" ||
   fail "\`test\` did not explain Blood's error: $(cat "$work/log")"
+{
+  printf '%s\n\npub fn Main.add_often(me: Main) needs { gdblood.Godot } {\n' "$good"
+  for _ in {1..257}; do echo '    me.edit() { mut s => s.clicks += 1 }'; done
+  echo '}'
+} > "$source"
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "Blood takes more than 256 calls of \`edit\` now: change what gdblood says about it"; fi
+grep -q "space_race/main.blood:[0-9]*: error: this function calls \`edit\` too often" "$work/log" ||
+  fail "\`test\` did not explain the limit of \`edit\`: $(cat "$work/log")"
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
