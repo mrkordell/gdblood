@@ -20,6 +20,8 @@ var play: SceneTree              # play_server.gd
 var changes: RefCounted
 var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
+# After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
+var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
 var held := 0                    # The mask of the mouse buttons that are down.
 
 
@@ -355,6 +357,40 @@ func items_called(wanted: String) -> Array:
 	return found
 
 
+# Whether a text begins with whole words: "Ship 0" does "Ship 0, 0 crates", but not "Ship 0.5" or "Ship 07".
+func begins_with_words(text: String, words: String) -> bool:
+	return text.begins_with(words) and end_of_word.search(text.substr(words.length())) != null
+
+
+# All buttons, menu items, tabs and rows whose text begins with these words. Those that a player cannot press now count
+# too, with why: one of them may be the one that was meant.
+func beginning_with(words: String, frames: int) -> Array:
+	var found := []
+	for node in play.root.find_children("*", "BaseButton", true, false):
+		var text := str(node.get("text")).strip_edges() if "text" in node else ""
+		if begins_with_words(text, words):
+			var why := "hidden" if not node.is_visible_in_tree() else "disabled" if node.disabled else ""
+			found.append({text = text, path = name_of(node), why = why, act = press_button.bind(node, frames)})
+	for menu in play.root.find_children("*", "PopupMenu", true, false):
+		var owner: Node = menu.get_parent()
+		var opener: Node = owner if owner is OptionButton or owner is MenuButton else menu
+		var can_open: bool = menu.visible or (opener is BaseButton and opener.is_visible_in_tree() and not opener.disabled)
+		for i in menu.item_count:
+			var text: String = menu.get_item_text(i).strip_edges()
+			if not menu.is_item_separator(i) and begins_with_words(text, words):
+				var why := "hidden" if not can_open else "disabled" if menu.is_item_disabled(i) else ""
+				found.append({text = text, path = name_of(opener), why = why, act = choose.bind(menu, i)})
+	for kind in ["TabBar", "ItemList"]:
+		for control in play.root.find_children("*", kind, true, false):
+			for i in control.tab_count if control is TabBar else control.item_count:
+				var text := text_of(control, i).strip_edges()
+				if begins_with_words(text, words):
+					var is_hidden: bool = not control.is_visible_in_tree() or (control is TabBar and control.is_tab_hidden(i))
+					var is_off: bool = control.is_tab_disabled(i) if control is TabBar else control.is_item_disabled(i)
+					found.append({text = text, path = name_of(holder_of(control)), why = "hidden" if is_hidden else "disabled" if is_off else "", act = press_part.bind(control, i)})
+	return found
+
+
 func press(wanted: String, frames: int) -> void:
 	var found := buttons_called(wanted)
 	if found.size() > 1:
@@ -365,6 +401,18 @@ func press(wanted: String, frames: int) -> void:
 			await with_changes(press_button.bind(found[0], frames))
 		return
 	var items := items_called(wanted) + parts_called(wanted)
+	if not items:
+		var near := beginning_with(wanted, frames)
+		if near.size() == 1 and near[0].why == "":
+			await with_changes(near[0].act)
+			if play.reply.has("text"):
+				play.reply.text += ", which said \"%s\"" % near[0].text
+			return
+		if near:
+			var shown := near.slice(0, 20).map(func(one): return "%s \"%s\"%s" % [one.path, one.text, " (%s)" % one.why if one.why else ""])
+			play.reply.error = "nothing is called \"%s\", and a beginning is only enough for one text that a player can press. Name one of these: %s%s" % [
+				wanted, ", ".join(shown), ", .. %d in all" % near.size() if near.size() > 20 else ""]
+			return
 	if items.size() == 1:
 		var act: Callable = choose if items[0][0] is PopupMenu else press_part
 		await with_changes(act.bind(items[0][0], items[0][1]))

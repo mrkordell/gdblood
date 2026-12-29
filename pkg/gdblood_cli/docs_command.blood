@@ -3,7 +3,7 @@ namespace gdblood_cli
 // `gdblood docs NAME`: signature, description and an example that compiles, in a few lines. All of it comes from the
 // bindings of this gdblood and from the author's Godot, so it cannot be about another version.
 
-priv const DOCS_USAGE: str = """
+pub const DOCS_USAGE: str = """
     Usage: gdblood docs NAME .. [--json]
 
       docs Button.pressed    a signal, a method or a property, inherited ones too
@@ -110,6 +110,13 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         if found is .None { found = describe_core(gdblood, name)? }
         if found is .None { found = library.describe(name) }
         if found is .None { found = describe_topic(guides, name) }
+        // `play` is a method of several classes too. What gdblood does under that name comes first.
+        let usage = usage_of(name)
+        if usage != "" {
+            let command = found.clone() ?? DocsAnswer { name: name.clone() }
+            command.section = "$usage\n\n${command.section}"
+            found = .Some(command)
+        }
         if found is .Some(answer) {
             std.sys.Stdio.write_out(if is_json { "${std.json.encode<DocsAnswer>(answer)}\n" } else { answer.show() })?
             continue

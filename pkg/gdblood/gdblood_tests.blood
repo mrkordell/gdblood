@@ -307,6 +307,8 @@ priv struct OldGate.State {
     pub doors: Map<str, Shelf> = Map.new()
     pub name: str = ""
     pub tag: str = ""
+    pub depth: i64 = 0
+    pub seed: u64 = 0
 }
 
 @derive(StateCode)
@@ -334,6 +336,8 @@ priv struct NewGate.State {
     pub height: f64 = 1.0
     @Class(export) pub width: f64 = 3.0
     pub name: i64 = 7
+    pub depth: u64 = 4
+    pub seed: i64 = 2
 }
 
 @derive(StateCode)
@@ -359,6 +363,8 @@ test "the next build takes the saved fields it still has a place for and notes t
     old.doors.insert("oak", Shelf { icon: .Some(Texture2D.from_id(8)) })
     old.name = "north"
     old.tag = "x"
+    old.depth = -1
+    old.seed = std.u64.MAX
     let entries: Vec<DictionaryEntry> = []
     Class.save<OldGate.State>(old, mut entries)
 
@@ -376,7 +382,10 @@ test "the next build takes the saved fields it still has a place for and notes t
     assert new.doors.get_view("oak") is .Some(shelf) && shelf.icon is .Some(icon) && icon.id == 8
     let all = SavedFields { type_name: "", entries: [] }
     close_saved(mut all, fields)
-    assert all.notes.len() == 3
+    // Neither has a number that the other type could be.
+    assert new.depth == 4 && new.seed == 2
+    assert all.notes.any() { note => note.contains("`Gate.depth` does not fit") } && all.notes.any() { note => note.contains("`Gate.seed` does not fit") }
+    assert all.notes.len() == 5
     assert all.notes[0].contains("no field `tag`")
 }
 
@@ -445,6 +454,8 @@ test "a list is packed where Godot packs it, and otherwise knows its items" {
     assert GodotType.from_variant<Vec<Vec<Rarity>>>(value.clone()) == .Some(grid)
     assert GodotType.shape<Vec<Vec<Rarity>>>().describe() == "Array[Array[one of Common, Very Rare]]"
     assert GodotType.from_variant<Vec<u16>>(Variant.Array([.Int(300)])) == .Some([300u16])
+    assert GodotType.from_variant<u64>(GodotType.to_variant(3u64)) == .Some(3)
+    assert GodotType.from_variant<u64>(.Int(-1)) is .None
     assert GodotType.from_variant<Vec<u16>>(Variant.Array([.Int(300), .Int(-1)])) is .None
 }
 

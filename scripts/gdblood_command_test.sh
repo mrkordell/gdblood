@@ -51,6 +51,11 @@ expect_refusal() {
 
 is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
+if is_part build; then
+  # As it is made, before it gets a package for its rules.
+  (cd "$game" && gdblood/gdblood test)
+fi
+"$ROOT/scripts/add_rules.sh" "$game"
 cd "$game"
 if is_part build; then
 for name in loop Test gdblood 2048 _ con; do
@@ -71,7 +76,7 @@ gdblood/gdblood test
 awk '/^```blood$/ { n++; inside = 1; next } /^```$/ { inside = 0 } inside { print > "space_race/example" n ".blood" }' AGENTS.md
 grep -q 'namespace space_race' space_race/example2.blood || fail "AGENTS.md does not name the game's package"
 gdblood/gdblood test -- -k space_race. 2>&1 | tee "$work/log"
-grep -q "passed=2 " "$work/log" || fail "the tests in AGENTS.md did not run"
+grep -q "passed=1 " "$work/log" || fail "the tests in AGENTS.md did not run"
 rm space_race/example?.blood
 gdblood/gdblood generate --clean
 is_debug "$debug_library" || fail "the editor's library is not a debug build"
@@ -233,7 +238,7 @@ fi
 if is_part build; then
 echo "A class needs a name that no other class of the game has, and that Godot does not have"
 printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Main.State { pub node: gdblood.Node }\n' > space_race/shop.blood
-expect_refusal "space_race/shop.blood:4: error: the class \`space_race.Main\` in space_race/main.blood:5 is a \`Main\` for Godot too,"
+expect_refusal "space_race/shop.blood:4: error: the class \`space_race.Main\` in space_race/main.blood:6 is a \`Main\` for Godot too,"
 printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Timer.State { pub node: gdblood.Node }\n' > space_race/shop.blood
 expect_refusal "space_race/shop.blood:4: error: Godot has a class \`Timer\` of its own"
 rm space_race/shop.blood

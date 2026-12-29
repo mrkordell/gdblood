@@ -51,6 +51,12 @@ pub struct League.State {
     @gdblood.Class(node: "Bar") pub bar: gdblood.ProgressBar
 }
 """
+
+
+# An agent reads the page of a new game whole. What not every game needs belongs in a guide, a section of which is `gdblood docs`.
+MOST_OF_THE_PAGE = 6000
+
+
 BARREL = """
 @derive(gdblood.Class)
 pub struct Barrel.State {
@@ -77,6 +83,8 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     """Returns what a reader would stumble over, or nothing."""
     start = guides["GETTING_STARTED.md"]
     page = (game / "AGENTS.md").read_text()
+    if len(page) > MOST_OF_THE_PAGE:
+        return f"starter/AGENTS.md has {len(page)} characters, and more than {MOST_OF_THE_PAGE} are too many to read before the first line of a game: say it in the guides"
     # Not `gdblood.Tree.on_*`, which is for `blood map`.
     names = {name for text in [page, *guides.values()] for name in re.findall(r"\bgdblood\.(?:[A-Z]\w*(?:\.\w+)*\b(?!\*)|[a-z]\w*(?=\())", text)}
     denied = [answer["name"] for answer in map(json.loads, run("docs", "--json", *sorted(names)).stdout.splitlines()) if "error" in answer]
@@ -136,6 +144,11 @@ def main() -> int:
         sys.exit(f"`gdblood docs Button.pressed` lacks its example or Godot's description:\n{shown}")
     if run("docs", "Button.pressd").returncode != 1:
         sys.exit("`gdblood docs` knows a name that does not exist")
+    played = run("docs", "play").stdout
+    if not played.startswith("Usage: gdblood play start") or "AudioStreamPlayer" not in played:
+        sys.exit(f"`gdblood docs play` does not say how to use the command first, and then what else is called so:\n{played}")
+    if "gdblood watch [GAME]" not in run("docs", "watch").stdout:
+        sys.exit("`gdblood docs watch` does not know the command")
     if "BaseButton.pressed\n" not in run("docs", "--find", "pressed").stdout:
         sys.exit("`gdblood docs --find` does not find a signal")
     if "fails { std.json.Bad }" not in run("docs", "std.json.decode").stdout or "keep" not in run("docs", "Vec.retain").stdout:

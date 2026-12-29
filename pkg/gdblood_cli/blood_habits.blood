@@ -1,0 +1,219 @@
+namespace gdblood_cli
+
+// What somebody who knows another language writes on Blood's own types, and how Blood writes it. Only for errors in which
+// Blood names no cure. `scripts/check_command_test.py` makes each mistake, and compiles what is advised here.
+
+/// A method that another language has.
+priv struct MethodHabit {
+    /// Of what: `str`, `number`, `list`, `Vec`, `Map` or `Option`.
+    on: str
+    names: Vec<str>
+    cure: str
+}
+
+priv fn method_habits() -> Vec<MethodHabit> {
+    [
+        MethodHabit { on: "str", names: ["to_owned", "to_string", "to_str", "as_str", "copy"], cure: "a copy of a text is `text.clone()`, and a text that is only read needs none" }
+        MethodHabit { on: "str", names: ["substr", "substring", "slice", "left", "right"], cure: "a part of a text is `text[from..to]`, with the places of its first byte and of the one after its last. To keep it: `text[from..to].clone()`" }
+        MethodHabit { on: "str", names: ["to_upper", "to_uppercase", "to_lower", "to_lowercase"], cure: "write `text.upper()` and `text.lower()`" }
+        MethodHabit { on: "str", names: ["parse", "to_int", "to_i64", "to_u64", "to_float", "to_f64"], cure: "read a number with `let number: Option<i64> = try std.num.parse_i64(text)`. There are `parse_u64` and `parse_f64` too" }
+        MethodHabit { on: "str", names: ["strip", "strip_edges"], cure: "write `text.trim()`" }
+        MethodHabit { on: "str", names: ["begins_with"], cure: "write `text.starts_with(..)`" }
+        MethodHabit { on: "str", names: ["push_str", "append", "concat"], cure: "append to an owned text with `text.push(other)`, or make a new one: `\"$$text$$other\"`" }
+        MethodHabit { on: "number", names: ["to_string", "to_str", "str"], cure: "write the number into a text: `\"$$n\"` or `\"$${a.b}\"`" }
+        MethodHabit { on: "number", names: ["min", "max", "clamp"], cure: "write `std.num.min(a, b)`, `std.num.max(a, b)` or `std.num.clamp(x, low, high)`" }
+        MethodHabit { on: "number", names: ["to_usize", "as_usize", "to_u64_wrapping", "to_uint"], cure: "write `i.to_u64()`, which places in a list need. `i.cast_unsigned()` takes a negative number too, as a seed" }
+        MethodHabit { on: "list", names: ["view_of"], cure: "a list in brackets can stand where `[u8]` is wanted. In a `let` it needs its type: `let bytes: Vec<u8> = [1, 2]`, which has `bytes.view_of()`" }
+        MethodHabit { on: "list", names: ["contains", "index_of", "push", "sort"], cure: "a list in brackets needs a type for that: `let xs: Vec<str> = [\"a\", \"b\"]`, and then the call on `xs`" }
+        MethodHabit { on: "Vec", names: ["iter", "iter_mut", "into_iter"], cure: "a `for` walks the list itself: `for x in xs { .. }`, and `for x in mut xs { .. }` to change its elements" }
+        MethodHabit { on: "Vec", names: ["enumerate"], cure: "walk the places: `for i in 0..xs.len() { .. xs[i] .. }`" }
+        MethodHabit { on: "Vec", names: ["join"], cure: "write `std.text.join(xs, \", \")`" }
+        MethodHabit { on: "Vec", names: ["first", "front"], cure: "write `xs[0]`, or `xs.get_cloned(0)` for an `Option` if the list may be empty" }
+        MethodHabit { on: "Vec", names: ["last", "back"], cure: "write `xs[xs.len() - 1]`, after asking `xs.is_empty()`" }
+        MethodHabit { on: "Vec", names: ["append", "append_array", "push_back", "add"], cure: "write `xs.push(x)` for one element, or `xs.append_cloned(other)` for all of another list" }
+        MethodHabit { on: "Vec", names: ["position", "find_custom"], cure: "write `xs.find_index() { x => x > 1 }`, or `xs.index_of(x)` for a value. Both give an `Option<u64>`" }
+        MethodHabit { on: "Vec", names: ["remove_at", "erase", "swap_remove"], cure: "write `let _ = try xs.remove(i)` for a place, or `xs.retain() { x => x != gone }`" }
+        MethodHabit { on: "Vec", names: ["sum"], cure: "write `xs.fold(0) { sum, x => sum + x }`, with `0.0` for floats" }
+        MethodHabit { on: "Vec", names: ["collect", "to_list", "to_array"], cure: "`filter` and `map` give a list already" }
+        MethodHabit { on: "str", names: ["size", "length"], cure: "write `text.len()`, a `u64`. It counts bytes, and a letter such as `é` has two" }
+        MethodHabit { on: "any", names: ["size", "length"], cure: "write `.len()`, a `u64`. For the `i64` of Godot and most fields: `.len().to_i64()`" }
+        MethodHabit { on: "any", names: ["has", "contains_key", "containskey"], cure: "write `.contains(..)`" }
+        MethodHabit { on: "Map", names: ["iter", "items", "entries", "enumerate"], cure: "write `for key in m.keys() { .. }` and `m.get_cloned(key)`, or `m.for_each() { key, value => .. }`" }
+        MethodHabit { on: "Option", names: ["unwrap", "expect"], cure: "write `let .Some(value) = found else { return }`, or `found ?? other`" }
+        MethodHabit { on: "", names: ["to_some"], cure: "write `.Some(value)`" }
+    ]
+}
+
+/// What to write instead of a method that `kind`, a type as Blood names it, does not have.
+priv fn advise_blood_method(kind: str, name: str) -> str {
+    let numbers: Vec<str> = ["i64", "i32", "u64", "u32", "u8", "f64", "f32"]
+    let on = if kind == "str" { "str" }
+        else if numbers.contains(kind) { "number" }
+        else if kind.starts_with("[") { "list" }
+        else if kind.starts_with("std.Vec<") { "Vec" }
+        else if kind.starts_with("std.Map<") { "Map" }
+        else if kind.starts_with("std.Option<") { "Option" }
+        else { "" }
+    let is_many = on == "str" || on == "list" || on == "Vec" || on == "Map" || kind.starts_with("std.Set<")
+    for habit in method_habits() {
+        let fits = habit.on == "" || habit.on == on || (habit.on == "any" && is_many) || (habit.on == "Vec" && on == "list")
+        if fits && habit.names.contains(name) { return habit.cure.clone() }
+    }
+    ""
+}
+
+/// What to change for an error about Blood itself, or nothing. Reads the author's code as text, so it only speaks where
+/// Blood's code and words leave one meaning.
+pub fn AuthorSource.advise_blood(source: AuthorSource, r: Rejection) -> str {
+    let line = source.line(r.path, r.line)
+    match r.code {
+        "syntax_error" => source.advise_syntax(r, line)
+        "unbound_name" => advise_other_name(r.message.split(" ")[0])
+        "dot_call" => {
+            let kind = text_between(r.message, "on `", "`") ?? ""
+            if kind != "" { advise_blood_method(kind, text_between(r.message, "no method `.", "`") ?? "") } else { source.advise_untyped(r) }
+        }
+        "unsupported_type" => {
+            if r.message.starts_with("`Self` ") { return source.advise_self(r) }
+            let variant = text_between(r.message, ".", " has no expected type here to name its enum") ?? return ""
+            source.advise_variant(r, variant)
+        }
+        "trait_impl" => source.advise_derive(r)
+        "invalid_index_type" if r.message.contains("expected `u64`, found `i64`") => "a place in a list is a `u64`: `xs[i.to_u64()]`. Ask first whether `i` is below 0 or past the end"
+        "literal_out_of_range" if is_last_place(line, r.column) => "there are no negative places: write `xs[xs.len() - 1]`, after asking `xs.is_empty()`"
+        "view_escapes" => {
+            // Whoever promises a view has to return one, and a copy would not help.
+            let f = source.function_at(r.path, r.line) ?? return ""
+            if f.result.contains("view ") || f.result.contains("[") { "" } else {
+                "this is a part of something that is only borrowed here. Hand on a copy of it: `x.clone()`, `text[a..b].clone()`, or `bytes[a..b].to_vec()` for a list"
+            }
+        }
+        "cannot_mutate_immutable_borrow" => source.advise_loop(r)
+        "untyped_literal" if compares_default(line) => "`==` binds more tightly than `??`: write `(x ?? 0) == y`"
+        "type_mismatch" if r.message.starts_with("`try` wraps exactly one failure") && line.contains(" catch ") => "`catch` needs no `try` before it: write `f(..) catch { _ => .. }`"
+        "type_mismatch" if r.message.starts_with("expected `std.Vec<()>`") && (line.contains(".remove(") || line.contains(".pop(")) =>
+            "what this returns has to go somewhere, and it fails if there is nothing: `let _ = try xs.remove(i)`"
+        _ => ""
+    }
+}
+
+/// Whether the `-1` at `column` is in `xs[-1]`, and not in the list `[-1]`.
+priv fn is_last_place(line: str, column: u64) -> bool {
+    if column < 3 || column > line.len() || !line[column - 1..].starts_with("-1]") || line.byte(column - 2) != '[' { return false }
+    let before = line.byte(column - 3)
+    before == ')' || before == ']' || before == '_' || (before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') || (before >= '0' && before <= '9')
+}
+
+/// Whether a line has `x ?? 0 == y`, with one word between the two.
+priv fn compares_default(line: str) -> bool {
+    let parts = line.split(" ?? ")
+    for i in 1..parts.len() {
+        let words = parts[i].split(" ")
+        if words.len() > 2 && words[1] == "==" && !words[0].contains(")") { return true }
+    }
+    false
+}
+
+priv fn AuthorSource.advise_syntax(source: AuthorSource, r: Rejection, line: str) -> str {
+    let trimmed = line.trim()
+    if r.message.contains("doc has no target") || r.message.contains("this `///` doc is not attached") {
+        return "`///` describes what stands right below it. A note about the whole file begins with `//`"
+    }
+    if r.message.contains("in this position: Self") { return source.advise_self(r) }
+    if r.message.contains("expected `:`, found `=`") && (trimmed.starts_with("const ") || trimmed.contains(" const ")) { return "a constant names its type: `const LIMIT: i64 = 3`" }
+    if !r.message.contains("expected an unescaped identifier") { return "" }
+    if trimmed.starts_with("@overflow(") { return "`@overflow(wrap)` stands on the line above a `fn`, and holds for all of it" }
+    let before: str = if r.column > 0 && r.column <= line.len() { line[0..r.column - 1].trim() } else { "" }
+    if before.ends_with("(mut") || before.ends_with(" mut") { return "`mut` stands before what is changed: `grow(mut items)`. A method needs none: `items.grow()`" }
+    ""
+}
+
+/// `Self` outside of a trait: the type whose function this is.
+priv fn AuthorSource.advise_self(source: AuthorSource, r: Rejection) -> str {
+    let owner = if source.function_at(r.path, r.line) is .Some(f) { f.owner.clone() } else { "" }
+    let name = if owner == "" { "the name of the type" } else { "`$owner`" }
+    "only a `trait` and an `impl` have `Self`: write $name"
+}
+
+/// `Some(3)`, `null` and `int(x)`.
+priv fn advise_other_name(name: str) -> str {
+    match name {
+        "Some" | "Ok" | "Err" => "write it with a dot: `.$name(value)`"
+        "None" => "write it with a dot: `.None`"
+        "null" | "nil" => "what may be missing is an `Option<T>`: it is `.None` or `.Some(value)`, and `if x is .Some(value) { .. }` asks. A node that may be missing is `gdblood.Label.none()`, and `is_alive()` asks"
+        "void" => "a function that returns nothing has no `->`"
+        "int" | "i64" | "float" | "f64" => "a number changes its type with `x.to_i64()` or `x.to_f64()`. A text is read with `let number: Option<i64> = try std.num.parse_i64(text)`, or `parse_f64`. The types are `i64`, `u64` and `f64`"
+        _ => ""
+    }
+}
+
+/// `xs.push(1)` after `let xs = []`: Blood then only says `push`.
+priv fn AuthorSource.advise_untyped(source: AuthorSource, r: Rejection) -> str {
+    let index = source.find_file(r.path) ?? return ""
+    let file = source.files[index]
+    for at in 0..file.tokens.len() {
+        if file.tokens[at].line != r.line || column_of(file, file.tokens[at].start) != r.column { continue }
+        let name = file.token_text(at)
+        let from = at
+        while from > 0 {
+            from -= 1
+            if file.token_is(from, "fn") || file.token_is(from, "test") { return "" }
+            if !file.token_is(from, "let") || !file.token_is(from + 1, name) { continue }
+            if file.token_is(from + 2, "=") && file.token_is(from + 3, "[") && file.token_is(from + 4, "]") {
+                return "an empty list needs the type of its elements, such as `let $name: Vec<i64> = []`"
+            }
+            return ""
+        }
+    }
+    ""
+}
+
+/// `.Equal` where nothing says which enum it is of.
+priv fn AuthorSource.advise_variant(source: AuthorSource, r: Rejection, variant: str) -> str {
+    let here = source.function_at(r.path, r.line) ?? return ""
+    let owners: Vec<str> = []
+    for declared in source.declared.types { if declared.namespace_name == here.namespace_name && declared.variants.contains(variant) { owners.push(declared.name.clone()) } }
+    let is_order = variant == "Less" || variant == "Equal" || variant == "Greater"
+    // It may be any of them.
+    if owners.len() > 1 || (is_order && !owners.is_empty()) { return "" }
+    if is_order { return "write `Ordering.$variant`" }
+    if owners.len() == 1 { "write `${owners[0]}.$variant`" } else { "" }
+}
+
+/// A type of the author's that lacks `Eq` and the like.
+priv fn AuthorSource.advise_derive(source: AuthorSource, r: Rejection) -> str {
+    let wanted = text_between(r.message, "no impl of `std.", "`") ?? return ""
+    let name = text_between(r.message, "for `", "`") ?? return ""
+    if wanted == "Iter" && name.starts_with("std.Map<") { return advise_blood_method(name, "iter") }
+    let known: Vec<str> = ["Show", "Eq", "Ord", "Hash", "Json"]
+    if !known.contains(wanted) || name.contains("<") { return "" }
+    for declared in source.declared.types {
+        if full_name(declared.namespace_name, declared.name) != name || declared.is_state || declared.is_special || declared.is_alias { continue }
+        if has_derive(declared, "Class") { return "" }
+        let derives = declared.derives.clone()
+        // An order needs to know what is equal, and so does the key of a map.
+        if (wanted == "Ord" || wanted == "Hash") && !derives.contains("Eq") { derives.push("Eq") }
+        derives.push(if wanted == "Json" { "std.Json" } else { wanted.clone() })
+        return "write `@derive(${std.text.join(derives, ", ")})` right above `${declared.name}`"
+    }
+    ""
+}
+
+/// `for x in xs { x.hp -= 1 }`.
+priv fn AuthorSource.advise_loop(source: AuthorSource, r: Rejection) -> str {
+    let name = text_between(r.message, "cannot mutate local `", "`") ?? return ""
+    let index = source.find_file(r.path) ?? return ""
+    let file = source.files[index]
+    let at: u64 = 0
+    while at < file.tokens.len() && (file.tokens[at].line < r.line || (file.tokens[at].line == r.line && column_of(file, file.tokens[at].start) < r.column)) { at += 1 }
+    while at > 0 {
+        at -= 1
+        if file.token_is(at, "fn") || file.token_is(at, "test") { return "" }
+        if file.token_is(at, "let") && file.token_is(at + 1, name) { return "" }
+        if file.token_is(at, "for") && file.token_is(at + 1, name) && file.token_is(at + 2, "in") {
+            if file.token_is(at + 3, "mut") || file.token_is(at + 3, "move") { return "" }
+            return "to change the elements of a list, walk it with `mut`: `for $name in mut xs`"
+        }
+    }
+    ""
+}

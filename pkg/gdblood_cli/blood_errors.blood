@@ -2,8 +2,8 @@ namespace gdblood_cli
 
 // Adds to an error of Blood's what it means with Godot.
 //
-// Blood's own text always stays, first and whole. A cure is added only where the type is known to be one of gdblood's:
-// a wrong cure costs more than none, and Blood explains itself better. `scripts/check_command_test.py` makes these
+// Blood's own text always stays, first and whole. A cure is added where the type is known to be one of gdblood's, and for
+// the few errors that name none (`blood_habits.blood`): a wrong cure costs more than none. `scripts/check_command_test.py` makes these
 // mistakes with the installed Blood, and fails if its words changed.
 
 pub const ENGINE_NEEDS: str = "needs { gdblood.Godot }"
@@ -84,7 +84,7 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
         file: r.path.clone()
         line: r.line
         message: text.trim()
-        fix: k.advise(r)?
+        fix: k.advise_any(r)?
         kind: r.code.clone()
         stage: stage.clone()
         column: .Some(r.column)
@@ -97,6 +97,12 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
     problem
 }
 
+/// What to change: for something of gdblood's, or for a form that Blood refuses without naming its own.
+priv fn GameKnowledge.advise_any(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    let ours = k.advise(r)?
+    if ours == "" { k.source.advise_blood(r) } else { ours }
+}
+
 /// What to change, if the error is about something of gdblood's. Otherwise nothing.
 priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
     let source = k.source.line(r.path, r.line)
@@ -107,8 +113,6 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     if k.plan.advise_one_of(r.message) is .Some(text) { return text }
     match r.code {
         "dot_call" => k.advise_method(r)?
-        "trait_impl" if r.message.contains("gdblood.GodotType") && r.message.contains("`u64`") =>
-            "Godot has no `u64`: write `i64` for whatever Godot or a signal hands over, and `x.to_u64()` where a list needs its place"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
@@ -322,7 +326,7 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
         let is_said = !(plan.explain_engine_in_trait(r.first_line) is .None) || !(explain_missing_method(plan, r.first_line) is .None) ||
             !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None)
         if is_said { continue }
-        let advice = k.advise(r)?
+        let advice = k.advise_any(r)?
         if advice != "" && explained.insert("${r.path}:${r.line}: fix: $advice") { said.push("${r.path}:${r.line}: fix: $advice") }
     }
 }

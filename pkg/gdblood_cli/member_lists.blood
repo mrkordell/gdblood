@@ -750,6 +750,25 @@ priv fn Source.game_class_in(source: Source, namespace_name: str, type_text: str
     .None
 }
 
+/// The struct or enum in a type that hands a `u64` to Godot: `Spot` in `Vec<Spot>`. Not one that converts itself.
+priv fn Source.unsigned_in(source: Source, namespace_name: str, type_text: str, mut seen: Vec<u64>) -> Option<str> {
+    for part in names_in_type(type_text) {
+        let index = source.find_type(namespace_name, part) ?? continue
+        if seen.contains(index) { continue }
+        seen.push(index)
+        let declared = source.declared.types[index]
+        if !has_derive(declared, "GodotType") && !declared.is_alias { continue }
+        let types = declared.fields.map() { field => field.type_text.clone() }
+        for mention in declared.mentions { types.push(mention.clone()) }
+        for text in types {
+            // Blood itself refuses the field for an alias of `u64`.
+            if !declared.is_alias && names_in_type(text).contains("u64") { return .Some(declared.name.clone()) }
+            if source.unsigned_in(declared.namespace_name, text, mut seen) is .Some(found) { return .Some(found) }
+        }
+    }
+    .None
+}
+
 /// Reports a property of a `@tool` class that the editor could not hold.
 priv fn Source.check_tool_property(
     source: Source,
@@ -1428,6 +1447,10 @@ priv fn Source.check_shared_names(source: Source, classes: Vec<ClassLines>, mut 
         for field in class.fields {
             if !field.is_exported { continue }
             source.check_tool_property(class, field.name, field.type_text, source.files[class.file], field.line, mut plan)
+            let seen: Vec<u64> = []
+            if source.unsigned_in(class.namespace_name, field.type_text, mut seen) is .Some(holder) {
+                plan.report(source.files[class.file], field.line, "`$holder` has a `u64`, which Godot does not have: it would lose a large one when it saves or copies the object. Use an `i64` there, or keep `${field.name}` without `export`.")
+            }
             let name = plain_name(field.name)
             if !taken.insert(name.clone()) { plan.report(source.files[class.file], field.line, shared_name_text(class.name, name)) }
             source.refuse_name_of_base(class, name, source.files[class.file], field.line, mut plan)

@@ -50,18 +50,12 @@ pub fn Main.State.clicked(mut s: Main.State) { s.clicks += 1 }
 
 /// Shows the state. gdblood runs this after `_ready`, and then before the next frame is drawn whenever the state changed.
 pub fn Main.changed(_me: Main, s: Main.State) needs { gdblood.Godot } {
-    s.button.set_text(my_game_rules.click_text(s.clicks))
+    s.button.set_text(click_text(s.clicks))
 }
 
 pub fn Main._ready(me: Main) needs { gdblood.Godot } {
     me.button().on_pressed(me, Main.CLICKED)
 }
-```
-
-The rules of the game are a package of their own, so that their tests run in a moment and without Godot:
-
-```blood
-namespace my_game_rules
 
 pub fn click_text(clicks: i64) -> str {
     match clicks {
@@ -71,10 +65,11 @@ pub fn click_text(clicks: i64) -> str {
     }
 }
 
-test "one click is not `1 times`" {
-    assert click_text(0) == "Click me"
-    assert click_text(1) == "Clicked once"
-    assert click_text(2) == "Clicked 2 times"
+test "a click counts, and one is not `1 times`" {
+    let s = Main.State.blank()
+    assert click_text(s.clicks) == "Click me"
+    s.clicked()
+    assert click_text(s.clicks) == "Clicked once"
 }
 ```
 
@@ -104,7 +99,7 @@ gdblood/gdblood watch
 the last line runs the game's own copy.
 
 The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
-`my_game_rules/clicks.blood` and save: `watch` builds again and restarts the game. For numbers you want to
+`my_game/main.blood` and save: `watch` builds again and restarts the game. For numbers you want to
 [tune while the game runs](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs), use a resource. If your
 change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
 

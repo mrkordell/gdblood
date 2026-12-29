@@ -3,7 +3,7 @@ namespace gdblood_cli
 // `gdblood play`: runs the game with nobody at the screen, one command at a time. The game answers through
 // `godot_tools/play_server.gd`, and the script beside it starts and ends it.
 
-priv const PLAY_USAGE: str = """
+pub const PLAY_USAGE: str = """
     Usage: gdblood play start [--game GAME] [--scene res://x.tscn] [--headless] [--size 1152x648] [--seed 1]
                               [--max-fps 10] [--patience 10]
            gdblood play COMMAND [COMMAND ..]
@@ -17,8 +17,9 @@ priv const PLAY_USAGE: str = """
       "get NODE"                    its properties, all fields of a Blood object, and its signal connections
       "get $$Player.position.x"      one value; `$$Node.field` works in every expression, and needs its `$$` there
       "set Player.position = Vector2(10, 20)"
-      "press Start"                 click a button, menu item, tab or row of an ItemList by its text, name or path, if a
-                                    player could. It scrolls there, or says why the button did not fire
+      "press Start"                 click a button, menu item, tab or row of an ItemList by its text, name or path, or
+                                    by the first words of its text if no other begins so. It scrolls there, or says
+                                    why the button did not fire, or that a player could not
       "action jump [--frames 10]"   hold an action of the project's input map
       "key Space [--frames 10]"     "type hello"      "click 320,200"
                                     `click` also takes a node, and `right` after it for that mouse button
@@ -33,7 +34,7 @@ priv const PLAY_USAGE: str = """
     After `set`, and after a `get` that calls a method, one frame passes, so the next command sees what came of it.
     The game has low priority and 10 frames in a second, so 60 frames take 6 seconds. Raise that with --max-fps only for
     a long stretch: `play start --max-fps 60 "step 3600"` is a minute of the game in a minute.
-    `again`, `log` and `stop` stand alone, not among other commands.
+    `again` and `stop` stand alone, not among other commands. `log` may stand among them.
     `again` builds, starts over and repeats every command of this session. Errors that happened during a command are
     shown with it. `play` stops at the first command that fails, with exit code 1. `again` goes on after one, and says
     at the end which failed. A game that nobody asks anything
@@ -42,7 +43,7 @@ priv const PLAY_USAGE: str = """
     and `problems` the errors with `file`, `line`, `message` and `fix`.
     """
 
-priv const VERBS: Vec<str> = ["tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status"]
+priv const VERBS: Vec<str> = ["tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log"]
 
 priv const MILLISECOND: u64 = 1000000
 
@@ -115,6 +116,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let left: Vec<str> = []
     let is_json = false
     for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
+    if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     if left.is_empty() || left[0] == "help" || left[0] == "--help" || left[0] == "-h" {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
@@ -125,6 +127,8 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let was_started = earlier is .Some(_)
     let session = earlier ?? PlaySession {}
     let verb = left[0].clone()
+    // `play log 20`, and not the first of several commands.
+    let is_log = verb == "log" && (left.len() == 1 || (left.len() == 2 && number_in(left[1]) is .Some(_)))
     let commands: Vec<str> = []
     let was_said: u64 = 0
     if verb == "start" {
@@ -138,7 +142,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         commands = session.said.clone()
         was_said = commands.len()
         for word in left.slice(1, left.len()) { commands.push(word.clone()) }
-    } else if verb != "stop" && verb != "log" {
+    } else if verb != "stop" && !is_log {
         commands = split_commands(left)
     }
     for command in commands { check_command(command)? }
@@ -155,7 +159,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         player.stop()?
         return 0
     }
-    if verb == "log" {
+    if is_log {
         if !was_started { fail Stopped { reason: "no game has run here" } }
         let count: u64 = if left.len() > 1 { number_in(left[1]) ?? 40 } else { 40 }
         std.sys.Stdio.write_out("${player.log(count)?}\n")?
@@ -176,6 +180,11 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let is_over = false
     for i in 0..commands.len() {
         let command = commands[i]
+        if command.trim().split(" ")[0] == "log" {
+            let count = number_in(command.trim()[3..].trim()) ?? 40
+            player.show(PlayAnswer { command: command.clone(), text: player.log(count)? })?
+            continue
+        }
         // Before the answer: `again` repeats a command that ends the game, and a `stop` meanwhile has the last word.
         player.note(command)?
         let answer = player.ask(command)?
@@ -226,9 +235,10 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
 priv fn check_command(command: str) fails { Stopped } {
     let verb = command.trim().split(" ")[0].clone()
     if !VERBS.contains(verb) {
-        if verb == "log" || verb == "stop" || verb == "start" || verb == "again" { fail Stopped { reason: "`play $verb` is a call of its own, not one of several commands" } }
+        if verb == "stop" || verb == "start" || verb == "again" { fail Stopped { reason: "`play $verb` is a call of its own, not one of several commands" } }
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
+    if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
     let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "action" || verb == "key" || verb == "click" || verb == "drag" || verb == "wheel"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
