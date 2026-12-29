@@ -63,11 +63,29 @@ pub fn LauncherLine.is_waiting(mut line: LauncherLine, step_ns: u64, mut waits: 
     true
 }
 
+pub fn LauncherLine.has_waited(line: LauncherLine) -> bool { line.waited_ns > 0 }
+
 /// For a Godot that has started since the last question, and may have ended too.
 pub fn LauncherLine.note_start(mut line: LauncherLine, mut waits: Vec<Wait>) needs { std.sys.Stdio } {
     if line.waited_ns == 0 { return }
     let seconds = line.waited_ns / SECOND_NS
     if line.next_ns != 0 { std.sys.Stdio.eprintln("gdblood: Godot starts, after about $seconds seconds in line") }
+    line.note_wait(mut waits)
+}
+
+/// For a launcher that has ended. If its file is still there, it never came to start Godot.
+pub fn LauncherLine.note_end(mut line: LauncherLine, status: std.sys.Exit, mut waits: Vec<Wait>) needs { std.sys.Fs, std.sys.Stdio } {
+    if line.waited_ns == 0 || !exists(line.file) { return line.note_start(mut waits) }
+    let words = read_launcher_words(line.file)
+    if words != "" { line.words = words }
+    let said = if line.words == "" { "" } else { ". It last said: ${line.words}" }
+    std.sys.Stdio.eprintln("gdblood: the launcher in GODOT ended ${how_it_ended(status)} while it waited, after about ${line.waited_ns / SECOND_NS} seconds, and started no Godot$said")
+    line.note_wait(mut waits)
+}
+
+/// Keeps the wait for the answer, and begins anew.
+pub fn LauncherLine.note_wait(mut line: LauncherLine, mut waits: Vec<Wait>) {
+    let seconds = line.waited_ns / SECOND_NS
     if seconds > 0 { waits.push(Wait { what: "the launcher in GODOT", said: line.words.clone(), seconds }) }
     line.words = ""
     line.waited_ns = 0
@@ -90,9 +108,10 @@ pub fn launcher_words(text: str) -> str {
     let out = ""
     let count: u64 = 0
     for letter: u32 in text.split("\n")[0].trim().chars() {
-        // They could move the cursor or change colours, and the last ones turn the direction of a text around.
-        let is_control = letter < 32 || (letter >= 127 && letter < 160) || (letter >= 0x202a && letter <= 0x202e) || (letter >= 0x2066 && letter <= 0x2069)
-        if is_control { continue }
+        // They could move the cursor or change colours, begin another line, or turn the direction of a text around.
+        let is_control = letter < 32 || (letter >= 127 && letter < 160)
+        let is_break_or_mark = letter == 0x061c || letter == 0x200e || letter == 0x200f || (letter >= 0x2028 && letter <= 0x202e) || (letter >= 0x2066 && letter <= 0x2069)
+        if is_control || is_break_or_mark { continue }
         if count == MOST_LAUNCHER_LETTERS { return "$out.." }
         out.push_char(std.text.Char(letter))
         count += 1
@@ -153,7 +172,7 @@ priv fn await_end(mut child: std.sys.IoChild, watched: Watched, mut waits: Vec<W
     while left > 0 {
         let ended = child.wait_within(SECOND_NS) catch { std.sys.IoError { .. } => return .Some(.Unknown) }
         if ended is .Some(status) {
-            line.note_start(mut waits)
+            line.note_end(status, mut waits)
             return .Some(status)
         }
         if line.is_waiting(SECOND_NS, mut waits) { continue }

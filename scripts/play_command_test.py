@@ -137,6 +137,15 @@ def try_launcher() -> None:
         expect(run.returncode == 0 and "seconds in line" in run.stderr, "`check` does not wait for a launcher", run.stdout + run.stderr)
         # GODOT itself may be a launcher with other words, which come last.
         expect("number 4[2J in line" in run.stderr and json.loads(run.stdout)["waits"][0].get("said"), "`check` does not say in JSON whom it waited for", run.stdout)
+        # One that ends in the line has started nothing, and the answer has the wait all the same.
+        works = launcher.read_text()
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\necho "the line is closed" >&2\nexit 1\n""")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect("Godot starts" not in run.stderr and "started no Godot. It last said: number 4" in run.stderr, "`check` takes a launcher that ended in the line for a start", run.stderr)
+        expect(json.loads(run.stdout)["waits"][0]["said"] == "number 4 in line" and "the line is closed" in run.stdout, "`check` hides why the launcher ended", run.stdout)
+        status, answers, said = play("start", "--headless", "step 1")
+        expect(status != 0 and answers[0]["error"] and answers[0]["waits"][0]["said"] == "number 4 in line", "a `play start` that failed does not say in JSON whom it waited for", [answers, said])
+        launcher.write_text(works)
         # Two at once do not take each other's files.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
         said = [one.communicate(timeout=1500) for one in both]

@@ -225,15 +225,27 @@ priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     left
 }
 
+/// How long another command had its turn first.
+priv fn CheckState.note_turn(mut state: CheckState, begin: u64) needs { std.sys.Clock } {
+    let seconds = (std.sys.Clock.now() - begin) / 1000000000
+    if seconds > 0 { state.waits.push(Wait { what: "another command of gdblood in this folder", seconds }) }
+}
+
 priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let game = workspace.choose_game(options.game, here)?
     let begin = std.sys.Clock.now()
+    let has_turn = false
     let checked = in_turn(workspace.root) {
-        let seconds = (std.sys.Clock.now() - begin) / 1000000000
-        if seconds > 0 { state.waits.push(Wait { what: "another command of gdblood in this folder", seconds }) }
+        has_turn = true
+        state.note_turn(begin)
         check_code(workspace, gdblood, game, mut state)?
-    }?
+    } catch {
+        Stopped { reason } => {
+            if !has_turn { state.note_turn(begin) }
+            fail Stopped { reason }
+        }
+    }
     let found = checked.found
     let .Some(knowledge) = checked.knowledge else { return found }
     if options.is_quick { return found }
@@ -616,7 +628,8 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
         output = run_godot(root, command, "godot", mut state.waits)?
     }
     let log = "${output.stdout}\n${output.stderr}"
-    let lines: Vec<str> = if exists(report) { read_file(report)?.lines() } else { [] }
+    let has_begun = exists(report)
+    let lines: Vec<str> = if has_begun { read_file(report)?.lines() } else { [] }
     remove_file(report)?
     let found: Vec<Problem> = [known.problem.clone() for known in saved]
     let is_done = false
@@ -627,7 +640,12 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
             Stopped { reason } => fail Stopped { reason }
         }
     }
-    if !is_done { found.push(k.explain_hang(log, "run")? ?? describe_crash(output)) }
+    if !is_done {
+        let crash = k.explain_hang(log, "run")? ?? describe_crash(output)
+        // Not one scene was opened then.
+        if !has_begun { crash.stage = "scenes" }
+        found.push(crash)
+    }
     if !has_error(found) || found[0].stage == "run" { state.done.push("scenes") }
     if !has_error(found) && state.main_scene != "" && state.frames > 0 { state.done.push("run") }
     found

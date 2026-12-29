@@ -121,6 +121,8 @@ BLOOD="$work/slow_blood" gdblood/gdblood build > "$work/turn_killed.log" 2>&1 & 
 wait_for_holder "$killed"
 if GDBLOOD_WAIT=1 gdblood/gdblood generate > "$work/turn_refused.log" 2>&1; then fail "two commands were at work in one folder"; fi
 grep -q "gave up after 1 seconds, because .gdblood build. (process $killed, .*git worktree add" "$work/turn_refused.log" || fail "a command that gave up did not name the way out"
+if GDBLOOD_WAIT=1 gdblood/gdblood check --quick --json > "$work/turn_refused.json" 2>/dev/null; then fail "check did not wait for the build"; fi
+grep -q '"waits":\[{"what":"another command' "$work/turn_refused.json" || fail "a check that gave up does not say in JSON whom it waited for"
 kill -9 "$killed"
 wait "$killed" 2>/dev/null || true
 GDBLOOD_WAIT=1 gdblood/gdblood build 2>&1 | tee "$work/turn_after.log"
