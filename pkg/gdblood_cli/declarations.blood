@@ -38,6 +38,8 @@ pub struct FunctionDeclaration {
     /// Its type parameters without a bound.
     pub unbounded: Vec<str> = []
     pub can_fail: bool
+    /// The types in its `fails`, as they are written there.
+    pub failures: Vec<str> = []
     pub parameters: Vec<Parameter> = []
     /// `()` when the function returns nothing.
     pub result: str = "()"
@@ -67,6 +69,8 @@ pub struct TypeDeclaration {
     /// The names of an enum's variants.
     pub variants: Vec<str> = []
     pub variant_lines: Vec<u64> = []
+    /// What each variant holds, by name and type. Without a name of its own, a part is called `0`, `1` and so on.
+    pub payloads: Vec<Vec<(str, str)>> = []
     /// The types named in an enum's variants, or the one that `type Percent = u64` stands for.
     pub mentions: Vec<str> = []
     pub doc: str = ""
@@ -299,7 +303,7 @@ priv fn Preamble.add_doc_line(mut above: Preamble, file: SourceFile, at: u64) {
     above.doc.push(text)
 }
 
-priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "pointed", "places", "load_save", "tool", "constant"]
+priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "pointed", "places", "load_save", "tool", "constant", "command"]
 
 // Tags of other documentation, which stand alone on a line too. Godot's own help has the first two.
 priv const DOCUMENTATION_TAGS: Vec<str> = [
@@ -553,7 +557,10 @@ priv fn Declarations.read_function(
         at = type_end
     }
     while file.token_is(at, "needs") || file.token_is(at, "fails") || file.token_is(at, "from") {
-        if file.token_is(at, "fails") { function.can_fail = true }
+        if file.token_is(at, "fails") {
+            function.can_fail = true
+            function.failures = read_services(file, at + 1)
+        }
         if file.token_is(at, "needs") { for service in read_services(file, at + 1) { function.needs.push(service.clone()) } }
         at = if file.token_is(at + 1, "{") { after_brackets(file, at + 1) } else { after_type(file, at + 1) }
     }
@@ -616,10 +623,36 @@ priv fn TypeDeclaration.read_variants(mut t: TypeDeclaration, file: SourceFile, 
             if depth == 0 && file.kind_at(at) is .Some(.Name) && !file.token_is(at - 1, "=") {
                 t.variants.push(file.token_text(at))
                 t.variant_lines.push(file.tokens[at].line)
+                t.payloads.push(read_payload(file, at + 1))
             }
             at += 1
         }
     }
+}
+
+/// Reads `(f64, Cell)` or `{ size: f64 }` at `first`, if one is there.
+priv fn read_payload(file: SourceFile, first: u64) -> Vec<(str, str)> {
+    let parts: Vec<(str, str)> = []
+    let has_names = file.token_is(first, "{")
+    if !has_names && !file.token_is(first, "(") { return parts }
+    let end = after_brackets(file, first) - 1
+    let at = first + 1
+    while at < end {
+        let is_part = file.kind_at(at) is .Some(.Name) || file.token_is(at, "(") || file.token_is(at, "[")
+        if !is_part {
+            at += 1
+            continue
+        }
+        let name = "${parts.len()}"
+        if has_names {
+            name = file.token_text(at)
+            at += 2
+        }
+        let type_end = after_type(file, at)
+        parts.push((name, source_of(file, at, type_end)))
+        at = std.num.max(type_end, at + 1)
+    }
+    parts
 }
 
 /// The place after a field's default value, which ends at a comma or with its line.

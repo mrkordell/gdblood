@@ -38,15 +38,17 @@ test "a property is changed by its name, whole or in one part" {
     assert change_line("set_position_y") == "${head}set_position_y(obj: Gauge, y: f64) needs { Godot } { let now = obj.get_position(); now.y = y.to_f32(); obj.set_position(now) }"
     assert change_line("add_value") == "${head}add_value(obj: Gauge, step: f64) needs { Godot } { obj.set_value(obj.get_value() + step) }"
     assert change_line("set_tint_a").contains("now.a = a.to_f32()") && change_line("add_cell_y").contains("step: i32") && change_line("add_cell_y").contains("now.y = now.y + step;")
+    assert change_line("get_position_x") == "${head}get_position_x(obj: Gauge) -> f64 needs { Godot } { obj.get_position().x.to_f64() }"
+    assert change_line("get_cell_y") == "${head}get_cell_y(obj: Gauge) -> i32 needs { Godot } { obj.get_cell().y }"
     // The property `offset_x`, once.
     assert change_line("add_offset_x").contains("obj.get_offset_x() + step") && change_line("set_offset_x") == ""
     // Whole numbers go around, as GDScript's do.
     assert change_line("add_a").starts_with("@overflow(wrap)\n") && change_line("add_cell_x").starts_with("@overflow(wrap)\n")
-    for name in ["add_length", "add_tint", "add_position_z", "add_pin", "add_force", "add_", "set_x", "add_x", "set_value", "set_position"] { assert change_line(name) == "" }
+    for name in ["add_length", "add_tint", "add_position_z", "add_pin", "add_force", "add_", "set_x", "add_x", "set_value", "set_position", "get_offset_x", "get_position", "get_position_z", "get_x"] { assert change_line(name) == "" }
 }
 
 test "only a call brings a change of a property" {
     let calls: Set<str> = Set.new()
-    add_change_calls(mut calls, "// tug.add_a(1)\nfn add_b(x: i64) {}\ntug.add_c_x(1.0); tug.set_d(2)\nlet add_e = me.add_f\n\"$${me.add_g(1)}\"")
-    assert calls.len() == 3 && calls.contains("add_c_x") && calls.contains("set_d") && calls.contains("add_g")
+    add_change_calls(mut calls, "// tug.add_a(1)\nfn add_b(x: i64) {}\ntug.add_c_x(1.0); tug.set_d(2) + tug.get_h_a()\nlet add_e = me.add_f\n\"$${me.add_g(1)}\"")
+    assert calls.len() == 4 && calls.contains("get_h_a") && calls.contains("add_c_x") && calls.contains("set_d") && calls.contains("add_g")
 }

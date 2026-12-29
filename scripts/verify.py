@@ -64,7 +64,7 @@ AREAS = [
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
-    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
+    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
     ("scripts/steam_linux_clang.sh", "cli"),
 ]
 CODE = ("c", "runtime", "bindings", "codegen", "cli", "examples")
@@ -252,7 +252,8 @@ PARTS = [
     Part("command-watch", "The command: watching, and source that changes during a build", [
         Check("gdblood command, watching", command_test("watch"), timeout=600),
     ]),
-    Part("rename", "The command: rename", [
+    Part("rename", "The commands: rename and game", [
+        Check("gdblood command, rules by themselves", command_test("commands"), ("cli", "runtime", "examples"), 900),
         Check("gdblood command, renaming", command_test("rename"), ("cli", "runtime"), 900),
     ]),
     Part("values", "The command: values in scenes that no field takes", [
@@ -292,6 +293,7 @@ PARTS = [
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
+        callbacks("frozen values", "frozen_values_test.gd"),
         callbacks("text files", "text_files_test.gd"),
         # Files that cannot grow over 64 KiB, in place of a full disk. `cat` has no limit, so a long log gets the output too.
         Check("text files on a full disk", f"(trap '' XFSZ; ulimit -f 64; {CALLBACKS} --script text_files_test.gd -- full 2>&1) | cat", GAME, 120, godot="one"),
