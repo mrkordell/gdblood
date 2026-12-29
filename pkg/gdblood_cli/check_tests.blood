@@ -134,6 +134,13 @@ test "a report of failed tests gives the place of each" {
     assert path == "shop/till.blood" && line == 14
 }
 
+test "a long list in a function gets a warning, and in a constant none" {
+    let numbers = "1, ".repeat(10000)
+    let file = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub const A: Vec<i64> = [$numbers]\nfn few() -> i64 { 3 }\nfn many() -> Vec<i64> { [$numbers] }\nfn after() -> i64 { 4 }\n")
+    let found = find_lists_in_functions([file])
+    assert found.len() == 1 && found[0].line == 5
+}
+
 test "a printed line is not the place of a failure" {
     let failure = FailedTest { name: "shop.a", detail: "shop/till.blood:5: a.txt\nblood failure: assert failed in shop:shop.a (shop/till_tests.blood:9)" }
     let (path, line) = failure.place()

@@ -144,6 +144,26 @@ the file is read, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed t
 the last path is the one. For an error of your own write `fail dbg(..)`, with `@derive(Show)` above its type. A path without `/` in
 front starts in the folder of the game's `workspace.blood`, wherever you type `gdblood/gdblood test`. With `blood test` it starts where you are.
 
+### Large data in rules
+
+Points of a shape, a table of prices: write long lists as a constant with a `Vec` type, never in a function, where Blood makes code for each item.
+
+```blood
+pub const POINTS: Vec<f32> = [0.0, 1.5, 0.25]
+```
+
+| Numbers | In a constant | In a function | In a function, release build |
+|---|---|---|---|
+| 10,000 | 1 s | 3 s | 7 s |
+| 20,000 | 1 s | 5 s | more than a minute |
+| 100,000 | 3 s | 40 s and 3.1 GB of memory | not tried |
+
+That is `blood test` after an edit in a package with nothing else, on Blood 0.0.26. `gdblood check` warns of a function with 10,000 numbers and texts.
+
+If Godot runs anyway, let it give the triangles once at the start, and hand them to the rule as a list: `mesh.get_faces()` has three `Vector3`
+for each, also for the letters of a `TextMesh`. A rule cannot open
+`res://` files itself: an exported game has them inside its `.pck`.
+
 ### Angles in rules
 
 `gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
