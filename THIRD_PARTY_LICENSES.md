@@ -52,8 +52,10 @@ decibels in `pkg/gdblood_state/c_library_maths.blood` and, in `pkg/gdblood_state
 `acos`, `acosh` and `atanh` outside their range.
 
 The hashes in `pkg/gdblood_state/godot_hash.blood` are those of Godot's `core/templates/hashfuncs.h`, `core/string/ustring.cpp`
-and `core/variant/variant.cpp`, under the same license and copyright. What `pkg/gdblood_state/godot_random.blood` makes of
-random numbers is as in Godot's `core/math/random_pcg.h` and `core/math/random_pcg.cpp`, under them too.
+and `core/variant/variant.cpp`, under the same license and copyright. The way that `pkg/gdblood_state/packed_surface.blood` packs a
+mesh is that of `servers/rendering/rendering_server.cpp` and `core/math/vector3.cpp`, under the same license and copyright.
+What `pkg/gdblood_state/godot_random.blood` makes of random numbers is as in `core/math/random_pcg.h` and
+`core/math/random_pcg.cpp`, under them too.
 
 ## PCG
 
