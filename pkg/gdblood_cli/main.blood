@@ -4,6 +4,8 @@ priv const USAGE: str = """
     Usage: gdblood COMMAND
 
       new FOLDER                      make a game in a new folder
+      add PROJECT [NAME]              give Blood to a Godot project that is there already, whatever its folders
+      setup [GAME]                    make a fresh clone or worktree ready: build the library, let Godot import
       build [GAME]                    build the extension for the editor
       run   [GAME] [-- GODOT ARGS]    build for the editor, then start the game
       watch [GAME] [-- GODOT ARGS]    build and start again after every change
@@ -17,7 +19,9 @@ priv const USAGE: str = """
       source LOG                      say which source the game that wrote LOG was built from: what is there now,
                                       or which commit. Takes the build that the log names, too
       rename OLD NEW [--dry-run]      rename a class or a field in the code, the scenes, the resources and the scripts
-      upgrade [--dry-run]             add the lines to workspace.blood and the like that a game of an older gdblood lacks
+      upgrade [--dry-run]             add the lines to workspace.blood and the like that a game of an older gdblood lacks.
+                                      Started from another gdblood than the game's own copy, it replaces that first:
+                                      new/gdblood --in my-game upgrade
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
@@ -35,6 +39,7 @@ priv const USAGE: str = """
 pub fn usage_of(command: str) -> str {
     match command {
         "play" => return PLAY_USAGE.clone()
+        "add" => return ADD_USAGE.clone()
         "check" => return CHECK_USAGE.clone()
         "docs" => return DOCS_USAGE.clone()
         "rename" => return RENAME_USAGE.clone()
@@ -89,7 +94,20 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         let word = words[i].clone()
         i += 1
         if reads_own_options(read.command) {
-            read.passed_on = words.slice(i - 1, words.len())
+            i -= 1
+            while i < words.len() {
+                if words[i] == "--" {
+                    for rest in words.slice(i, words.len()) { read.passed_on.push(rest.clone()) }
+                    break
+                }
+                if words[i] == "--in" && i + 1 < words.len() {
+                    read.folder = words[i + 1].clone()
+                    i += 2
+                    continue
+                }
+                read.passed_on.push(words[i].clone())
+                i += 1
+            }
             break
         } else if word == "--" {
             read.passed_on = words.slice(i, words.len())
@@ -133,7 +151,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" || command == "rename" || command == "upgrade" }
+priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "play" || command == "rename" || command == "upgrade" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -147,7 +165,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
     let here = std.sys.Fs.resolve(arguments.folder)?
-    let builds_for_author = arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
+    let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
         let kind: BuildKind = if arguments.wanted is .Some(.Debug) { .Debug } else { .Release }
@@ -162,6 +180,13 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
             new_game(arguments.gdblood, arguments.name)?
+            0
+        }
+        "add" => run_add(arguments.gdblood, here, arguments.passed_on)?
+        "setup" => {
+            let built = build_and_say(wanted)?
+            import_if_needed(built.root, built.game.project_folder)?
+            std.sys.Stdio.eprintln("gdblood: ready. `gdblood/gdblood run` starts the game, `run -- res://some_scene.tscn` another scene")
             0
         }
         "build" => {
@@ -203,8 +228,12 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
 /// Checks and tests. What Blood said while the author changed the source holds for neither version of it, a pass
 /// included: gdblood may have read the first and Blood the second. Nor does it when another command made Blood stop.
 /// Then this starts over, and the author does not see those errors.
-priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(here)?
+    in_turn(root) { test_in(root, arguments, here)? }?
+}
+
+priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     for tries in 1..MAX_TRIES + 1 {
         let before = source_state(root)
         let said: Vec<str> = []
@@ -266,9 +295,9 @@ pub fn run_blood(
 }
 
 /// Writes the generated files of the whole workspace, and prints errors and warnings.
-pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let said: Vec<str> = []
-    let written = try generate_only(gdblood, here, is_clean, mut said)
+    let written = try in_turn(find_workspace(here)?) { generate_only(gdblood, here, is_clean, mut said)? }
     for text in said { std.sys.Stdio.eprintln(text) }
     written?
 }

@@ -122,12 +122,12 @@ pub fn has_no_answer(errors: str) -> bool {
 ///
 /// A file saved during the build may have been read by gdblood before and by Blood after the change, and
 /// the generated files would be wrong without an error. Such a build does not count.
-pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(wanted.here)?
-    if !(wanted.builds is .Place { .. }) { return build_in(root, wanted)? }
+    if !(wanted.builds is .Place { .. }) { return in_turn(root) { build_in(root, wanted)? }? }
     // Another build may have another compiler, so this has a folder of its own, for one at a time.
     let lock = std.path.join(own_folder(root, ".gdblood/to")?, "lock")
-    try { std.sys.Fs.with_lock(lock, .Exclusive) { build_in(root, wanted)? }? } catch {
+    try { std.sys.Fs.with_lock(lock, .Exclusive) { in_turn(root) { build_in(root, wanted)? }? }? } catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
         _ => ?
     }

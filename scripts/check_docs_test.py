@@ -38,6 +38,7 @@ SEASON = """
 pub struct Season { pub games: Vec<i64> = [3, 5] }
 pub struct Score { pub points: i64 }
 pub struct Table { pub scores: Vec<Score> = [] }
+pub struct Teams { pub names: Vec<str> }
 pub fn Score.none() -> Score { Score { points: 0 } }
 fn play(game: i64) -> Score { Score { points: game } }
 fn make_table(move results: Vec<Score>) -> Table { Table { scores: move results } }
@@ -48,6 +49,7 @@ pub struct League.State {
     pub season: Season = Season {}
     pub table: Table = Table {}
     pub run: gdblood.Run = gdblood.Run.none()
+    pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()
     @gdblood.Class(node: "Bar") pub bar: gdblood.ProgressBar
 }
 """
@@ -103,7 +105,7 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     call = re.search(r"`(provide \{[^`]*play_season\(season\) \})`", start)
     if not call:
         return "the guide does not say how to test a job"
-    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
+    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
     pages = re.findall(r"```blood\n(.*?)```", page, re.S)
     examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}"}
     examples |= {f"page{index}": text for index, text in enumerate(pages)}

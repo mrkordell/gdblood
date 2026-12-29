@@ -101,7 +101,7 @@ priv struct Renaming {
     packages: Vec<str> = []
 }
 
-pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if words.contains("--help") || words.contains("-h") {
         std.sys.Stdio.write_out("$RENAME_USAGE\n")?
         return 0
@@ -152,7 +152,7 @@ pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sy
 priv const AFTER_RENAME: str = "Now run `gdblood build`. If the Godot editor is open, choose Project > Reload Current Project before you save anything there: it still has the old scenes."
 
 /// Changes what an interrupted run has not. The files need not be in git: the author could only commit them half done.
-priv fn finish_rename(gdblood: str, here: str, move options: RenameOptions, move unfinished: UnfinishedRename) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+priv fn finish_rename(gdblood: str, here: str, move options: RenameOptions, move unfinished: UnfinishedRename) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let root = workspace.root.clone()
     options.finishing = unfinished.command()
@@ -213,7 +213,7 @@ priv fn GameWorkspace.present_projects(workspace: GameWorkspace, options: Rename
     present
 }
 
-priv fn Renaming.find(gdblood: str, here: str, move options: RenameOptions) -> Renaming needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+priv fn Renaming.find(gdblood: str, here: str, move options: RenameOptions) -> Renaming needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let (workspace, generated) = generate_and_say(gdblood, here)?
     let bindings = read_bindings(gdblood)?
     for name in [options.old.clone(), options.new.clone()] {
@@ -655,7 +655,7 @@ priv fn show_plan(plan: RenamePlan, what: str, is_dry_run: bool) needs { std.sys
 }
 
 /// What keeps git from bringing these files back as they are; empty if it can.
-priv fn files_not_in_git(root: str, paths: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+pub fn files_not_in_git(root: str, paths: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
     let git = std.sys.which("git", .AllowScripts) ?? return "commit your files to git first. It is the way back, and git is not installed"
     let known: Vec<str> = ["ls-files", "--error-unmatch", "--"]
     let state: Vec<str> = ["status", "--porcelain", "--"]

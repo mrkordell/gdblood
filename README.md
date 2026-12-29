@@ -99,6 +99,9 @@ gdblood/gdblood watch
 `gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder into your game, so
 the last line runs the game's own copy.
 
+For a Godot project that you already have, `gdblood/gdblood add my-game` puts Blood
+[beside what is there](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have).
+
 The first build is the slowest. Then a window opens with the button in it. Change `"No clicks yet"` in
 `my_game/main.blood` and save: `watch` builds again and restarts the game. For numbers you want to
 [tune while the game runs](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs), use a resource. If your
@@ -148,7 +151,7 @@ These you may meet while you write code:
 
 | Limit | What to do |
 |---|---|
-| Vectors have no operators, so `position + step` does not compile | Write `position.add(step)` and `step.scale(2.0)`. Godot's methods and constants, such as `Vector2.length` and `Vector2.UP`, are all there. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
+| Vectors have no operators, so `position + step` does not compile | Write `position.add(step)` and `step.scale(2.0)`, and `tug.add_position_x(way)` for `tug.position.x += way`. Godot's methods and constants, such as `Vector2.length` and `Vector2.UP`, are all there. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
 | There is no `await` | [`after` and steps](docs/GETTING_STARTED.md#waiting) |
 | A Blood class cannot extend another Blood class | Share functions and plain structs. GDScript can extend a Blood class, C# cannot |
 | Endless recursion ends the whole game, not only the call | Give recursion a limit |

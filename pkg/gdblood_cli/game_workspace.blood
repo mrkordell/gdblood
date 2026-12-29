@@ -8,6 +8,8 @@ pub struct Package {
     /// From the workspace's folder.
     pub folder: str
     pub dependencies: Vec<str> = []
+    /// Those of them that have `allow_ffi: true`.
+    pub allowed_c: Vec<str> = []
     /// The C symbols it may export, such as `gdblood_*`.
     pub symbols: Vec<str> = []
 }
@@ -63,7 +65,7 @@ pub fn find_workspace(start: str) -> str needs { std.sys.Fs } fails { Stopped } 
     loop {
         if exists(std.path.join(folder, "workspace.blood")) { return folder }
         folder = std.path.parent(folder) catch {
-            NotFound { .. } => fail Stopped { reason: "no workspace.blood in $start or above it. Run this in the folder of your game, or make one with `gdblood new`." }
+            NotFound { .. } => fail Stopped { reason: "no workspace.blood in $start or above it. Run this in the folder of your game, make one with `gdblood new`, or give a Godot project Blood with `gdblood add`." }
         }
     }
 }
@@ -161,7 +163,9 @@ pub fn package_in(manifest: SourceFile, folder: str) -> Package {
             let end = after_brackets(manifest, i + 2)
             for at in i + 2..end {
                 if manifest.token_is(at, "name") && manifest.kind_at(at + 2) is .Some(.Text) {
-                    package.dependencies.push(unquoted(manifest.token_text(at + 2)))
+                    let name = unquoted(manifest.token_text(at + 2))
+                    if says_c(manifest, at) == .Some(true) { package.allowed_c.push(name.clone()) }
+                    package.dependencies.push(name)
                 }
             }
             i = end
@@ -174,6 +178,16 @@ pub fn package_in(manifest: SourceFile, folder: str) -> Package {
         i += 1
     }
     package
+}
+
+/// What the `Dep` with this `name` says about `allow_ffi`, before the name or after it.
+pub fn says_c(manifest: SourceFile, name: u64) -> Option<bool> {
+    let first = name
+    while first > 0 && !manifest.token_is(first, "{") { first -= 1 }
+    for at in first..after_brackets(manifest, first) {
+        if manifest.token_is(at, "allow_ffi") && manifest.token_is(at + 1, ":") { return .Some(manifest.token_is(at + 2, "true")) }
+    }
+    .None
 }
 
 pub fn GameWorkspace.find_package(workspace: GameWorkspace, name: str) -> Option<Package> {
@@ -211,7 +225,9 @@ priv fn GameWorkspace.find_games(mut workspace: GameWorkspace) needs { std.sys.F
                 if entry.kind is .Dir {
                     // A copy of gdblood has Godot projects of its own.
                     let is_gdblood = exists(std.path.join(workspace.root, "$child/pkg/gdblood/package.blood"))
-                    if !entry.name.starts_with(".") && !is_gdblood { below.push(child) }
+                    // Another workspace, such as a second clone of this one, has its own games.
+                    let is_other = exists(std.path.join(workspace.root, "$child/workspace.blood"))
+                    if !entry.name.starts_with(".") && !is_gdblood && !is_other { below.push(child) }
                 } else if entry.name.ends_with(".gdextension") {
                     workspace.add_game(folder, entry.name)?
                 }

@@ -138,6 +138,8 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     if k.plan.advise_one_of(r.message) is .Some(text) { return text }
     match r.code {
         "dot_call" => k.advise_method(r)?
+        "trait_impl" if r.message.contains("`gdblood_state.GodotHash`") =>
+            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, or a tuple of two to four `i32`. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
@@ -147,7 +149,11 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "undeclared_dep" if r.message.contains("package `gdblood`,") =>
             "this package does without Godot, so its code can be tested in a moment. Move what calls Godot to the package of the game, and hand this one plain values. Only if it is not meant to be that way, list gdblood"
         "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
-        "invalid_place" | "cannot_mutate_immutable_borrow" | "field" => k.advise_assignment(r, source)?
+        "syntax_error" if r.message.starts_with("a compound assignment needs a place") => k.advise_assignment(r, source)?
+        "invalid_place" | "cannot_mutate_immutable_borrow" | "field" | "unknown_field" => k.advise_assignment(r, source)?
+        "service_wiring" if r.message.contains("cannot provide `gdblood_state.Libm`") => k.advise_permission(r)
+        "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
+            "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
             k.source.advise_job(r) ?? "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
         "type_mismatch" => k.advise_type(r, source)?
@@ -184,6 +190,17 @@ priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u6
     .None
 }
 
+/// Which `Dep` lacks its `allow_ffi: true`.
+priv fn GameKnowledge.advise_permission(k: GameKnowledge, r: Rejection) -> str {
+    for package in k.workspace.packages {
+        if !r.path.starts_with("${package.folder}/") { continue }
+        let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in k.workspace.missing_permissions(package.name)]
+        if places.is_empty() { continue }
+        return "a test may provide a function of C only if `allow_ffi: true` stands in each `Dep` on the way to it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
+    }
+    "a function cannot provide this. Write `needs { gdblood_state.Libm }`, and let a test or a method of a class provide it"
+}
+
 priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
     // Blood names no type when the code does not either: then the message is only the method.
     let name = text_between(r.message, "no method `.", "`") ?? r.message.clone()
@@ -195,7 +212,7 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
 }
 
-/// `gdblood.Color.new`, which does not exist.
+/// `gdblood.Color.new` or `League.keep_league(me, ..)`, which do not exist.
 priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
     let name = text_between(r.message, "providing `", "`") ?? return ""
     let full_owner = text_between(r.message, "for `", "`") ?? return ""
@@ -257,6 +274,10 @@ priv fn GameKnowledge.advise_missing_method(mut k: GameKnowledge, receiver: str,
     // Classes inherit in Blood what Godot's have, but not from `Object`.
     if owner != "Object" && !(k.api.method(k.workspace, "Object", name)? is .None) { return "`$name` is a method of `gdblood.Object`: write `x.as_object().$name(..)`" }
     let near = k.api.close_methods(k.workspace, owner, name)?
+    if name.starts_with("get_") && k.api.find_change(k.workspace, owner, "set_${name[4..name.len()]}")? is .Some(_) {
+        let end = name.len() - 2
+        return "write `.${name[0..end]}().${name[end + 1..name.len()]}`. To change it there are `add_${name[4..name.len()]}(..)` and `set_${name[4..name.len()]}(..)`"
+    }
     if near.is_empty() { "`gdblood docs $owner --all` lists what it has" } else { "did you mean ${one_of(near)}? `gdblood docs $owner` lists all" }
 }
 
@@ -293,6 +314,8 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
         let sign = line.token_text(at - 1)
         let is_sum = sign == "+" || sign == "-" || sign == "*" || sign == "/"
         let field_at = if is_sum { at - 2 } else { at - 1 }
+        // `bar.value() += 1.0`
+        if field_at > 4 && line.token_is(field_at, ")") && line.token_is(field_at - 1, "(") { field_at -= 2 }
         if field_at < 2 || !(line.kind_at(field_at) is .Some(.Name)) || !line.token_is(field_at - 1, ".") { continue }
         let owner_start = chain_start(line, field_at - 1)
         let owner: str = source[line.tokens[owner_start].start..line.tokens[field_at - 1].start].clone()
@@ -309,10 +332,11 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
             value_end += 1
         }
         if value_end == at + 1 { continue }
+        let value: str = source[line.tokens[at + 1].start..line.tokens[value_end - 1].end].clone()
+        if k.advise_change(r, source, line, field_at, if is_sum { sign } else { "" }, value)? is .Some(text) { return text }
         let kind = k.receiver_type(r.path, r.line, 0, field)?
         let is_own = k.source.class_of(kind) != ""
         if !is_own && !(kind.starts_with("gdblood.") && k.api.bindings.has_class(without_prefix(kind))) { return "" }
-        let value: str = source[line.tokens[at + 1].start..line.tokens[value_end - 1].end].clone()
         if is_own {
             let use = if sign == "+" { "$owner.add_$field($value)" } else if sign == "-" { "$owner.add_$field(-$value)" } else if is_sum { "$owner.set_$field($owner.$field() $sign $value)" } else { "$owner.set_$field($value)" }
             return "`$owner` is an object: write `$use`, or several fields at once with `$owner.edit() { mut s => s.$field = .. }`"
@@ -321,6 +345,63 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
         return "write `$owner.set_$field($new)`. Every property of Godot is `get_x()` and `set_x(value)` here"
     }
     ""
+}
+
+/// `tug.position.x += 5.0`, `tug.get_position().x = 5.0` and `tug.position += step`, for an engine object: `tug.add_position_x(5.0)`.
+/// `field_at` is where the last name before the sign is.
+priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: str, line: SourceFile, field_at: u64, sign: str, value: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    let is_scale = sign == "*" || sign == "/"
+    // `tug.position.x = tug.position.x + way` is `+=`.
+    let place: str = source[line.tokens[chain_start(line, field_at + 1)].start..line.tokens[field_at].end].clone()
+    for again in ["+", "-"] {
+        if sign != "" || !value.starts_with("$place $again ") { continue }
+        let rest: str = value[place.len() + 3..value.len()].clone()
+        // `x - 1 + 2` takes only the 1 away.
+        if again == "+" || !has_outside_brackets(rest, "+-") { return k.advise_change(r, source, line, field_at, again, rest)? }
+    }
+    let part = line.token_text(field_at)
+    let property_at = field_at
+    if part.len() == 1 {
+        // `get_position()` is three tokens.
+        property_at = if line.token_is(field_at - 2, ")") && field_at > 5 { field_at - 4 } else { field_at - 2 }
+    } else {
+        // `tug.position = place` is a plain `set_position`.
+        if sign == "" { return .None }
+        part = ""
+    }
+    if property_at < 2 || !(line.kind_at(property_at) is .Some(.Name)) || !line.token_is(property_at - 1, ".") { return .None }
+    let named = line.token_text(property_at)
+    let property: str = if named.starts_with("get_") { named[4..named.len()].clone() } else { named.clone() }
+    let kind = k.receiver_type(r.path, r.line, 0, named)?
+    if !kind.starts_with("gdblood.") || !k.api.bindings.has_class(without_prefix(kind)) { return .None }
+    let name = "${if sign == "" || (is_scale && part != "") { "set" } else { "add" }}_$property${if part == "" { "" } else { "_$part" }}"
+    let (_, change) = k.api.find_change(k.workspace, without_prefix(kind), name)? ?? return .None
+    let owner: str = source[line.tokens[chain_start(line, property_at - 1)].start..line.tokens[property_at - 1].start].clone()
+    let whole = if has_outside_brackets(value, "+-*/% ") { "($value)" } else { value.clone() }
+    let as_given = if change.parameters[1].type_text == "f64" { ".to_f64()" } else { "" }
+    if is_scale {
+        // A whole vector has `scale`, and a number of an object has its two functions, which the other advice names.
+        if part != "" { return .Some("write `$owner.$name($owner.get_$property().$part$as_given $sign $whole)`") }
+        if !change.parameters[1].type_text.starts_with("Vector") { return .None }
+        let factor = if sign == "*" { value.clone() } else { "1.0 / $whole" }
+        return .Some("write `$owner.set_$property($owner.get_$property().scale($factor))`")
+    }
+    let is_negative = value.starts_with("-") && !has_outside_brackets(value[1..value.len()], "+-*/% ")
+    // The value may ask for the place again.
+    let given = if sign != "-" { value.replace(place, "$owner.get_$property()${if part == "" { "" } else { ".$part$as_given" }}") } else if is_negative { value[1..value.len()].clone() } else if change.parameters[1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
+    .Some("write `$owner.$name($given)`. gdblood has this for every number, vector and color of an engine object: `add_x` for `x += ..`, `set_x_y` for `x.y = ..`")
+}
+
+/// Whether one of the bytes in `signs` is in the text and in none of its brackets.
+priv fn has_outside_brackets(text: str, signs: str) -> bool {
+    let depth: u64 = 0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '(' || c == '[' || c == '{' { depth += 1 }
+        if depth > 0 && (c == ')' || c == ']' || c == '}') { depth -= 1 }
+        for k in 0..signs.len() { if depth == 0 && signs.byte(k) == c { return true } }
+    }
+    false
 }
 
 /// In a function with type parameters, Blood takes what a call returned for a view into something else, unless the type
@@ -366,12 +447,42 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
 }
 
 priv fn GameKnowledge.advise_type(mut k: GameKnowledge, r: Rejection, source: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    if r.message.starts_with("expected `i32`, found `u64`") && k.source.counts_from_plain(r) is .Some(start) {
+        return "`$start..` counts in `u64`. Begin the loop with `${start}i32..`, and it counts in `i32`"
+    }
     // "expected `gdblood.Handler<game.Hud, ()>`, found `gdblood.Handler<game.Hud, i64, ()>`"
     if text_between(r.message, "found `gdblood.Handler<", ">`") is .Some(found) && source.contains(".on_") {
         let parts = split_outside_brackets(found)
         if parts.len() >= 2 { return k.advise_handler(r, source, parts[0], parts[1])? }
     }
     ""
+}
+
+/// `0` for a `side` in the line of `r` that `for side in 0..4` counts. Blood may name the place before it, as the `n` of `n += side`.
+priv fn AuthorSource.counts_from_plain(source: AuthorSource, r: Rejection) -> Option<str> {
+    let file = source.files[source.find_file(r.path) ?? return .None]
+    for used in 0..file.tokens.len() {
+        let token = file.tokens[used]
+        if token.line != r.line || column_of(file, token.start) < r.column || !(file.kind_at(used) is .Some(.Name)) { continue }
+        if used > 0 && file.token_is(used - 1, ".") { continue }
+        if file.count_of(used) is .Some(start) { return .Some(start) }
+    }
+    .None
+}
+
+/// `0` for the name at `used`, if the nearest `for` with it is `for side in 0..4`.
+priv fn SourceFile.count_of(file: SourceFile, used: u64) -> Option<str> {
+    let name = file.token_text(used)
+    let at = used
+    while at > 1 {
+        at -= 1
+        if file.token_is(at, "fn") && file.starts_declaration(at) { return .None }
+        if !file.token_is(at, name) || !file.token_is(at + 1, "in") || !file.token_is(at - 1, "for") { continue }
+        let start = file.token_text(at + 2)
+        let end = file.tokens[at + 2].end
+        return if is_digit(start.byte(0)) && file.text[end..file.text.len()].starts_with("..") { .Some(start) } else { .None }
+    }
+    .None
 }
 
 /// A signal connected to a handler with other arguments.

@@ -53,7 +53,7 @@ priv const BACKGROUND_START: str = """
 
     @export("gdblood_background")
     pub fn background(request: i32, function: u64, job: u64, box: u64) -> u64 {
-        provide { gdblood.JobThreads, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
+        provide { gdblood.JobServices, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
             let call = gdblood.JobCall.from_callback(request, function, box)
     """
 
@@ -540,16 +540,28 @@ priv fn looks_like_marker(word: str) -> bool {
     word != ""
 }
 
+/// What to write for one that is misspelt.
+priv fn marker_form(marker: Marker) -> str {
+    let has_value = marker.meant == "handler" && marker.word.contains("(") && !marker.word.contains("()")
+    if has_value { "`/// @handler`, or `/// @handler with id` for a value given where the signal is connected" } else { "`/// @${marker.meant}`" }
+}
+
+/// Whether a package can have classes for Godot. A file of rules for a class of another file need not say so itself.
+priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
+    if source.plain.any({ one => one.name == package }) { return false }
+    source.files.any() { file => file.package == package && file.text.contains("gdblood.") }
+}
+
 /// Reports a marker in a place where it would do nothing. A comment may start a line with `@` for a reason of its own,
 /// so only a word that is almost a marker is an error: its function would never run.
 priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
     let file = source.files[index]
     if marker.meant != "" {
-        if !file.text.contains("gdblood") { return }
+        if !source.uses_gdblood(file.package) { return }
         if marker.is_plain {
             plan.report(file, marker.line, "`${marker.word}` marks nothing: a plain comment is no marker. Did you mean `/// @${marker.meant}`?", true)
         } else {
-            plan.report(file, marker.line, "`${marker.word}` marks nothing. Write `/// @${marker.meant}`, on a line of its own.")
+            plan.report(file, marker.line, "`${marker.word}` marks nothing. Write ${marker_form(marker)}, on a line of its own.")
         }
         return
     }
@@ -559,7 +571,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
-            if !looks_like_marker(marker.word) || !file.text.contains("gdblood") { return }
+            if !looks_like_marker(marker.word) || !source.uses_gdblood(file.package) { return }
             plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing happens. It knows $MARKER_PLACES.", true)
             return
         }
@@ -885,7 +897,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         classes[c].rules.push(index)
     }
     if found.word == "static" {
-        if !source.refuses_shape(function, name, file, mut plan) { source.list_static(index, found, name, mut classes[c], mut plan) }
+        if !source.refuses_shape(function, found.word, name, file, mut plan) { source.list_static(index, found, name, mut classes[c], mut plan) }
         return
     }
     if !is_member && !is_rule && !function.parameters.is_empty() && source.is_state(function.namespace_name, function.parameters[0].type_text) {
@@ -896,7 +908,7 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
         plan.report(file, function.line, "Godot calls `$name` on an object, so its first parameter has to be `me: ${object_type(function.owner)}`${if found.word == "method" { ". Mark it `@static` if it needs no object." } else { "" }}")
         return
     }
-    if source.refuses_shape(function, name, file, mut plan) { return }
+    if source.refuses_shape(function, found.word, name, file, mut plan) { return }
     match found.word {
         "override" => source.list_override(index, name, mut classes[c], mut plan)
         "property" => source.list_property(index, found, name, mut classes[c], mut plan)
@@ -1021,7 +1033,7 @@ priv fn job_id(path: str) -> u64 {
 }
 
 /// Reports what no function called by Godot can have.
-priv fn Source.refuses_shape(source: Source, function: FunctionDeclaration, name: str, file: SourceFile, mut plan: GeneratedPlan) -> bool {
+priv fn Source.refuses_shape(source: Source, function: FunctionDeclaration, word: str, name: str, file: SourceFile, mut plan: GeneratedPlan) -> bool {
     if function.is_private {
         plan.report(file, function.line, "`$name` cannot be `priv`: the code that gives it to Godot is in another file")
         return true
@@ -1035,14 +1047,38 @@ priv fn Source.refuses_shape(source: Source, function: FunctionDeclaration, name
         return true
     }
     // The first of a rule is the state, which is not Godot's.
-    let first: u64 = if class_of_state(function.owner) is .Some(_) { 1 } else { 0 }
+    let is_rule = class_of_state(function.owner) is .Some(_)
+    if !is_rule && word != "static" && !function.parameters.is_empty() && function.parameters[0].convention != "" {
+        let me = function.parameters[0]
+        plan.report(file, function.line, "write `${me.name}: ${me.type_text}` in `$name`, without `${me.convention}`: it is a handle, which changes the object without that")
+        return true
+    }
+    let first: u64 = if is_rule { 1 } else { 0 }
     for parameter in function.parameters.slice(first, function.parameters.len()) {
-        if parameter.convention != "" && !takes_job_result(function, parameter) {
-            plan.report(file, function.line, "Godot lends `$name` its arguments, so `${parameter.name}` cannot be `${parameter.convention}`; `clone()` it to keep or change it")
+        if parameter.convention != "" && !source.can_take(function, word, parameter) {
+            plan.report(file, function.line, "`$name` is lent its arguments, so `${parameter.name}` cannot be `${parameter.convention}`; `clone()` it to keep or change it")
+            return true
+        }
+        if parameter.convention == "move" && is_rule && function.parameters[0].convention != "mut" {
+            plan.report(file, function.line, "`$name` only reads the state, and is lent its arguments with it, so `${parameter.name}` cannot be `move`. Leave that out, or take `mut ${function.parameters[0].name}` to keep it in the state")
+            return true
+        }
+        if parameter.convention == "mut" {
+            plan.report(file, function.line, "`${parameter.name}` cannot be `mut`: Godot would not see how `$name` changes it. Write `move ${parameter.name}` to change it for yourself, and return what Godot should have.")
             return true
         }
     }
     false
+}
+
+/// Whether a function marked `@word` may have the argument by `move`. gdblood made a value of its own from Godot's, and nobody
+/// else has it. The closures behind overrides, steps, and handlers of a signal's struct or a job's result lend theirs.
+priv fn Source.can_take(source: Source, function: FunctionDeclaration, word: str, parameter: Parameter) -> bool {
+    if parameter.type_text.starts_with("gdblood.JobResult<") { return takes_job_result(function, parameter) }
+    if word == "override" || word == "steps" { return false }
+    if word != "handler" || function.parameters.len() < 2 { return true }
+    let first = function.parameters[1]
+    !takes_job_result(function, first) && !source.is_signal(function.namespace_name, first.type_text)
 }
 
 /// Whether it is the `move result: gdblood.JobResult<..>` of a handler. Godot only carried the number of the result.
@@ -1138,7 +1174,20 @@ priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64,
     let names: Vec<str> = []
     for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\"") }
     let listed = if names.is_empty() { "" } else { "[${std.text.join(names, ", ")}], " }
-    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"$start${plain_name(function.name)}\", $listed${owner_class(function)}.${function.name})"
+    let target = "${owner_class(function)}.${function.name}"
+    let form = if is_static { "static" } else { "method" }
+    let body = target.clone()
+    if function.parameters.slice(first, function.parameters.len()).any({ parameter => parameter.convention == "move" }) {
+        form = if is_static { "static_taking" } else { "taking" }
+        let given: Vec<str> = if is_static { [] } else { ["me"] }
+        let passed = given.clone()
+        for i in first..function.parameters.len() {
+            given.push("move _$i")
+            passed.push(if function.parameters[i].convention == "move" { "move _$i" } else { "_$i" })
+        }
+        body = "{ ${std.text.join(given, ", ")} => $target(${std.text.join(passed, ", ")}) }"
+    }
+    let call = "m.$form${function.parameters.len() - first}(\"$start${plain_name(function.name)}\", $listed$body)"
     ListLine { sort_key: "$start${function.name}", text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: "$start${plain_name(function.name)}" }
 }
 
@@ -1227,7 +1276,7 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
         text: "pub const $constant: $handler_type = gdblood.Handler { name: \"${plain_name(function.name)}\" } // ${file_name(file.path)}"
         function: .Some(index)
     })
-    let takes_result = count > 1 && function.parameters[1].convention == "move"
+    let takes_result = count > 1 && takes_job_result(function, function.parameters[1])
     if !blood_signal && !takes_result {
         source.push_method(index, mut lines, mut plan)
         return
@@ -1408,7 +1457,7 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
         if source.refuses_rule(setter, "method", mut plan) { return }
         lines.rules.push(at)
     }
-    if source.refuses_shape(setter, setter_name, setter_file, mut plan) { return }
+    if source.refuses_shape(setter, "property", setter_name, setter_file, mut plan) { return }
     if source.refuses_types(getter, name, 1, 1, mut plan) { return }
     source.check_tool_property(source.declared.types[lines.class], property, getter.result, file, getter.line, mut plan)
     source.refuse_name_of_base(source.declared.types[lines.class], property, file, getter.line, mut plan)
