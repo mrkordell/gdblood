@@ -27,7 +27,7 @@ pub fn in_turn<R>(root: str, work: || -> R from { work } fails E) -> R needs { s
 
 priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let _ = own_folder(root, ".gdblood")?
-    let longest = number_in(std.sys.Env.var("GDBLOOD_WAIT") ?? "") ?? LONGEST_WAIT
+    let longest = longest_wait(std.sys.Env.var("GDBLOOD_WAIT") ?? "")?
     let begin = std.sys.Clock.now()
     let is_said = false
     try {
@@ -50,13 +50,20 @@ priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.E
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
+/// In seconds, as GDBLOOD_WAIT says.
+pub fn longest_wait(text: str) -> u64 fails { Stopped } {
+    if text == "" { return LONGEST_WAIT }
+    std.num.parse_u64(text) catch { std.Malformed { .. } | std.Overflow { .. } => fail Stopped { reason: "GDBLOOD_WAIT is `$text`, and has to be a number of seconds, such as 60" } }
+}
+
 /// "`gdblood check` (process 1234, for 12 seconds)"
 priv fn describe_holder(root: str) -> str needs { std.sys.Clock, std.sys.Fs } {
     let said = (try std.sys.Fs.read_text(std.path.join(root, HOLDER_FILE))).ok() ?? ""
     let words = said.trim().split(" ")
     if words.len() < 3 { return "another command of gdblood" }
     let since = (try std.num.parse_i64(words[1])).ok() ?? return "another command of gdblood"
-    let seconds = (std.sys.Clock.wall().ns - since) / NANOSECONDS.to_i64()
+    // The computer's clock may have been set back since.
+    let seconds = std.num.max((std.sys.Clock.wall().ns - since) / NANOSECONDS.to_i64(), 0)
     "`${std.text.join(words.slice(2, words.len()), " ")}` (process ${words[0]}, for $seconds seconds)"
 }
 
