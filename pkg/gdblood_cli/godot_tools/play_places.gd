@@ -120,7 +120,10 @@ func look_at(spots: PackedVector2Array) -> Array:
 		for cover in covers:
 			if cover.area.has_point(spot):
 				over = cover.node
-		var thing: Dictionary = play.player.things.at(spot, over, askers)
+		# What the Control in front says itself comes first. A button is pressed also if it hands the click on to a thing below.
+		var thing: Dictionary = play.player.things.at(spot, over, askers.filter(func(node): return node == over)) if over else {}
+		if not thing and not over is BaseButton:
+			thing = play.player.things.at(spot, over, askers)
 		if thing:
 			point.name = thing.text
 			point.does = thing.does

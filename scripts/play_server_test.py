@@ -352,6 +352,16 @@ def check_things() -> None:
     expect("what is not in sight", ["Beyond is outside the window, right" in seen["text"] or '"Night" is behind' in seen["text"], "First: press Later" in seen["text"]], [True, True])
     says("a tile by a place of the map", "click", f"{tiles[0]['at']['x']:.0f},{tiles[0]['at']['y']:.0f}", text="clicked (")
     expect("it is the one that the map named", value("$Stage.done[-1]"), tiles[0]["name"])
+    # A button that hands the click on is pressed all the same, also over a tile.
+    spot = f"{tiles[0]['at']['x']:.0f},{tiles[0]['at']['y']:.0f}"
+    ask("set", "Nothing.mouse_filter = 1")
+    ask("set", f"Nothing.position = Vector2({spot}) - Vector2(50, 20)")
+    over = [point for point in ask("places", "24x16")["value"] if point["at"] == tiles[0]["at"]]
+    expect("a button over a tile", [point.get("what") for point in over], ["Nothing, a button"])
+    ask("click", spot)
+    expect("it is pressed", value("$Stage.done.slice(-2).has('Nothing')"), True)
+    ask("set", "Nothing.position = Vector2(340, 400)")
+    ask("set", "Nothing.mouse_filter = 0")
     ask("set", "Ground.tells = true")
     heard = ask("places", "24x16 hover")
     expect("what the game says under the mouse", '"Free: tile ' in heard["text"] and 'the game says "Point at a tile"' in heard["text"], True)
