@@ -164,6 +164,8 @@ git checkout -q blood && rm -r blood/yields
 
 echo "A newer gdblood takes the place of the copy"
 echo "// older" >>gdblood/pkg/gdblood_state/package.blood
+grep -qx "pkg/" gdblood/.ignore || fail "the copy of gdblood fills every listing"
+echo "# my own" >gdblood/.ignore
 sed -i 's/toolchain: ".*"/toolchain: "0.0.1"/' workspace.blood
 if "$ROOT/gdblood" --in "$repo" upgrade >"$folder/log" 2>&1; then fail "threw away changes that are not in git"; fi
 commit "An older gdblood"
@@ -175,6 +177,7 @@ rm blood/farm/broken.blood
 [[ -z "$(git status --porcelain)" ]] || fail "an \`upgrade\` that failed changed something: $(git status --porcelain)"
 "$ROOT/gdblood" --in "$repo" upgrade
 [[ -z "$(git status --porcelain gdblood | grep -v '^ M gdblood/pkg/gdblood_state/package.blood$')" ]] || fail "the copy is not this gdblood: $(git status --porcelain)"
+[[ "$(cat gdblood/.ignore)" == "# my own" ]] || fail "\`upgrade\` replaced the author's .ignore"
 cmp gdblood/pkg/gdblood_state/package.blood "$ROOT/pkg/gdblood_state/package.blood"
 grep -q "toolchain: \"$("${BLOOD:-blood}" --version | cut -d ' ' -f 2)\"" workspace.blood || fail "the workspace names an older Blood"
 commit "Upgraded"

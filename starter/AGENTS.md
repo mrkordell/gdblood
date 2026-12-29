@@ -12,7 +12,7 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 | `blood show --callers Harbour.State.send` | Who uses a function |
 
-`check` and `play` build it and start Godot. Don't edit `gdblood/`, `gdblood_generated/`.
+`check` and `play` build it and start Godot. Don't edit `gdblood/` or `gdblood_generated/`. The engine's classes: `docs`, no search.
 
 ## A whole class
 
@@ -22,7 +22,7 @@ namespace my_game
 @derive(gdblood.Class)
 pub struct Harbour.State {
     pub node: gdblood.Node2D
-    // Nodes of the scene, by name. By path: `@gdblood.Class(node: "Box/Tug")`
+    // Nodes of the scene; by path: `@gdblood.Class(node: "Box/Tug")`
     pub tug: gdblood.ColorRect
     pub rows: gdblood.VBoxContainer
     @gdblood.Class(export) pub speed: f64 = 300.0
@@ -75,11 +75,11 @@ test "a ship is sent" {
   also `Harbour.State._process(mut s, delta: f64)`. A package of them: `docs rules-in-a-package`.
   Slow work: `docs heavy-work-on-other-threads`. To time or compare one: `docs game-commands`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
-- **`changed`** shows them. It runs after `_ready` and when a field changed. Never call it.
+- **`changed`** shows them. It runs after `_ready` and each change. Don't call it.
   Show what a player types with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` per container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
   `me.edit() { mut s => s.send(3) }`. Inside `edit` call no engine: return what it needs, call after.
-- `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_draw`, `_input` need nothing.
+- `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_input` need nothing.
 
 ## How Blood writes it
 
@@ -104,7 +104,7 @@ pub fn wreck(mut c: Crane) { c.load = .Empty }
 
 /// You borrow `text` and `cranes`. To keep or return a part, clone it.
 pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
-    let names: Vec<str> = []  // `let` can change. An empty list needs its type
+    let names: Vec<str> = []  // An empty list needs its type
     for i in 0..cranes.len() { names.push(cranes[i].name.clone()) }
     for c in mut cranes { wreck(mut c) }  // `mut` for a function, none for a method
     if (cranes.any() { c => c.load == .Empty }) || cranes[0].load == (Cargo.Coal(3)) { names.sort() }
