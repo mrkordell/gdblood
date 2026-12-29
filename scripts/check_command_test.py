@@ -46,6 +46,7 @@ MISTAKES = {
     "misspelled method": ([(WALKER, MOVE, "me.node().set_pos(position)")], "types", WALKER, "set_pos(", "`set_position`"),
     "method of a class below": ([(WALKER, KEEP_LABEL, "is .Some(label) { me.set_label(label); found.set_text(\"a\") }")],
         "types", WALKER, "found.set_text", "`if gdblood.Label.downcast("),
+    "method of every object": ([(WALKER, MOVE, "let _ = me.node().emit_signal(\"moved\")")], "types", WALKER, "emit_signal(", "`x.as_object().emit_signal(..)`"),
     "assigned property": ([(WALKER, MOVE, "me.node().position = position")],
         "types", WALKER, "me.node().position", "`me.node().set_position(position)`"),
     "operator between vectors": ([(WALKER, "get_position().add(step)", "get_position() + step")],
