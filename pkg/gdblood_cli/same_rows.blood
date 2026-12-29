@@ -9,7 +9,8 @@ priv struct RowCheck {
     /// For each value of the struct, in its order, the place of its column.
     order: Vec<u64> = []
     none: Vec<Option<i64>> = []
-    names: Vec<Vec<str>> = []
+    /// A column without a list has numbers. One whose list is empty has no name for any of them.
+    names: Vec<Option<Vec<str>>> = []
 }
 
 /// Whether each row of `a` stands for the struct at the same place in `b`.
@@ -21,10 +22,10 @@ pub fn Columns.are_surely_same(columns: Columns, old: CaseResult, a: Node, b: No
     if !(check.first.kind is .Object) || !columns.find_order(check.first, "", mut check.order) || check.order.len() != columns.names.len() { return false }
     for name in columns.names {
         check.none.push(columns.none_of(name))
-        check.names.push(columns.values.get_cloned(name) ?? [])
+        check.names.push(columns.values.get_cloned(name))
     }
     for i in 0..count {
-        if a.kind is .List && a.items[i].items.len() != columns.names.len() { return false }
+        if a.kind is .List && (!(a.items[i].kind is .List) || a.items[i].items.len() != columns.names.len()) { return false }
         let leaf: u64 = 0
         if !check.is_row(old, a, i, check.first, b.items[i], mut leaf) { return false }
     }
@@ -63,7 +64,7 @@ priv fn RowCheck.is_row(check: RowCheck, old: CaseResult, a: Node, row: u64, fir
             x
         } else {
             if !(a.items[row].items[column].kind is .Number) { return false }
-            (try std.num.parse_i64(a.items[row].items[column].text)).ok() ?? return false
+            exact_whole(a.items[row].items[column].text) ?? return false
         }
         if !check.is_value(column, whole, own.items[i]) { return false }
     }
@@ -73,7 +74,7 @@ priv fn RowCheck.is_row(check: RowCheck, old: CaseResult, a: Node, row: u64, fir
 /// The same choices as in `Columns.meaning`.
 priv fn RowCheck.is_value(check: RowCheck, column: u64, whole: i64, own: Node) -> bool {
     if check.none[column] == .Some(whole) { return if own.kind is .Flag { own.text == "false" } else { own.kind is .Null } }
-    if !check.names[column].is_empty() { return whole >= 0 && whole.to_u64() < check.names[column].len() && own.kind is .Text && own.text == check.names[column][whole.to_u64()] }
+    if check.names[column] is .Some(names) { return whole >= 0 && whole.to_u64() < names.len() && own.kind is .Text && own.text == names[whole.to_u64()] }
     if own.kind is .Flag { return (whole == 0 && own.text == "false") || (whole == 1 && own.text == "true") }
-    own.kind is .Number && (try std.num.parse_i64(own.text)).ok() == .Some(whole)
+    own.kind is .Number && exact_whole(own.text) == .Some(whole)
 }
