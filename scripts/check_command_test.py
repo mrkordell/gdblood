@@ -244,7 +244,10 @@ IN_EDIT = [
     ('me.edit() { mut s => s.clicks += 1; other.read() { o => o.button.set_text("z") } }', 'o.button.set_text("z")', "call after it"),
     ('me.edit() { mut s => gdblood.print_godot("${s.clicks}") }', "gdblood.print_godot(", "then `gdblood.print_godot("),
     ("me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }", "each_click(2) { .. }", "after the `edit`"),
+    # Through helpers in two files.
+    ("me.edit() { mut s => s.clicks += 1; tell_from_afar(other) }", "tell_from_afar(other)", "`tell_from_afar(other)` after the `edit`"),
     *((code, "", "") for code in (
+        "me.edit() { mut s => s.clicks += score_from_afar(other) }",
         "me.edit() { mut s => s.clicks += other.clicks() }",
         "me.edit() { mut s => s.clicks += 1; other.set_clicks(s.clicks) }",
         "me.edit() { mut s => s.clicks += 1; other.add_clicks(2) }",
@@ -296,6 +299,12 @@ pub fn each_click(count: u64, body: |u64| -> ()) needs { gdblood.Godot } {
 }
 """ + "".join(f"\n/// @method\npub fn ClickCounter.case_{i}(me: ClickCounter, other: ClickCounter) needs {{ gdblood.Godot }} {{\n    " + code.replace("; me.edit", "\n    me.edit").replace("; it.edit", "\n    it.edit").replace("; tin.", "\n    tin.")
     + "\n}\n" for i, (code, _, _) in enumerate(IN_EDIT))
+
+# In the other file. They call back into the first.
+FAR_FOR_EDIT = """
+pub fn tell_from_afar(counter: ClickCounter) needs { gdblood.Godot } { counter.tell_all() }
+pub fn score_from_afar(counter: ClickCounter) -> i64 needs { gdblood.Godot } { counter.best_score() }
+"""
 
 # Beside this one, an `edit` counts only where the type of its object is known.
 OWN_EDIT = """
@@ -527,6 +536,7 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
         return ""
 
     append(game, COUNTER, FOR_EDIT)
+    append(game, WALKER, FAR_FOR_EDIT)
     if wrong := compare():
         return wrong
     for command in ("build", "test"):
@@ -547,6 +557,7 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
 def try_running_edits(game: Path, _name: str) -> str:
     """The running game reports just the calls that `check` refuses."""
     append(game, COUNTER, FOR_EDIT)
+    append(game, WALKER, FAR_FOR_EDIT)
     built = subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, capture_output=True, text=True, timeout=1800)
     same = next(i for i, (code, _, _) in enumerate(IN_EDIT) if "other.clicks()" in code)
     (game / "godot/run_edits.gd").write_text(RUN_IN_EDIT % (len(IN_EDIT), same))

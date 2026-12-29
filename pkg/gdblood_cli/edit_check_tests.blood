@@ -24,11 +24,11 @@ test "each kind of call inside `edit` gets the line to write" {
 
 test "only functions that lend the engine's caller a closure are inlined in the copy" {
     let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
-    assert for_edit_check(SourceFile.read("a.blood", "a", code), .None) == code.replace("pub fn each", "@inline pub fn each")
+    assert for_edit_check(SourceFile.read("a.blood", "a", code), []) == code.replace("pub fn each", "@inline pub fn each")
 }
 
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
-    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
+    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub bundle Tasks = { std.tasks.Tasks }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
     provide { std.sys.Host } { assert ask_for_tasks(read_file("../gdblood/godot_type.blood")?).contains("pub bundle EngineAlone = {") }
 }
 
@@ -62,13 +62,17 @@ test "an `edit` of the author's makes an unknown one uncertain" {
     assert !has_own("pub fn Pad.edit_all(mut p: Pad) { p.edit() }")
 }
 
-test "in the copy only the functions that reach the engine have it" {
-    let code = "pub fn f() needs { gdblood.Godot } { g() }\npub fn g() needs { std.sys.Fs, gdblood.Godot } fails { E } { h() }\ntrait T { fn h(x: Self) needs { gdblood.Godot }; fn i(x: Self) needs { gdblood.Godot } }\nimpl T for A { fn h(x: A) needs { gdblood.Godot } { } }\n"
+test "in the copy a function loses the engine if a refused call may lead to it and Blood has not said that it reaches it" {
+    let code = "pub fn f() needs { gdblood.Godot } { me.edit() { mut s => g() } }\npub fn g() needs { std.sys.Fs, gdblood.Godot } fails { E } { x.h() }\ntrait T { fn h(x: Self) needs { gdblood.Godot }; fn i(x: Self) needs { gdblood.Godot } }\nimpl T for A { fn h(x: A) needs { gdblood.Godot } { } }\n"
     let file = SourceFile.read("a.blood", "a", code)
+    let source = AuthorSource.from_files([file.clone()])
+    let asked: Vec<EngineFunction> = []
+    source.add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 1, column: code.find("g() }")? + 1 }], mut asked)
+    let without_g = code.replace("Fs, gdblood.Godot", "Fs, gdblood.Tasks")
+    assert for_edit_check(file, source.without_promises(asked, [])) == without_g.replace("h(x: Self) needs { gdblood.Godot", "h(x: Self) needs { gdblood.Tasks").replace("h(x: A) needs { gdblood.Godot", "h(x: A) needs { gdblood.Tasks")
+    // The `impl` reaches it, so the trait has to say so too.
     let last = file.engine_functions()
-    let reaching = EngineFunction { path: "a.blood", at: last[last.len() - 1] }
-    let expected = code.replace("f() needs { gdblood.Godot }", "f() needs { std.tasks.Tasks }").replace("Fs, gdblood.Godot", "Fs, std.tasks.Tasks").replace("i(x: Self) needs { gdblood.Godot }", "i(x: Self) needs { std.tasks.Tasks }")
-    assert for_edit_check(file, .Some([reaching])) == expected
+    assert for_edit_check(file, source.without_promises(asked, [EngineFunction { path: "a.blood", at: last[last.len() - 1] }])) == without_g
 }
 
 test "in the copy the fields of an object ask for no engine, and `edit` only for `Tasks`" {

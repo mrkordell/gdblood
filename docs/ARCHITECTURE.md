@@ -187,8 +187,8 @@ a function for work on another thread, and refuses the engine in it, through any
 game would report, and no more. So whatever reaches no object of Godot's, such as `Frozen.new` and `other.load()`, asks for no engine in
 the copy, and what a function of the author's names in its `needs` does not count: Blood finds out which of them reach the engine. The one
 thing the check cannot see is that `other` is `me`, which the game then reports. It takes as long as another check the first time, 10
-seconds with 260 classes, and then less than half a second for a changed line. After a refusal it runs once more for each step of the
-longest chain of helpers.
+seconds with 260 classes, and then less than half a second for a changed line. After a refusal it runs again for each step of the longest chain of helpers, with only those changed that the refused call
+can lead to.
 
 ### Nodes of the scene
 
