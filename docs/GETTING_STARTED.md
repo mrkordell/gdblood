@@ -387,7 +387,11 @@ gdblood/gdblood play stop
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
 input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `click`, `drag` and `wheel` take a node or a place, and `again` goes on after a command that failed.
+clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+
+A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
+a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
+mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
