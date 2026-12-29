@@ -1435,6 +1435,145 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
 
+### A large state with undo
+
+**Keep what changed, and not a whole state for each step.** A hundred steps with a state of 3 MB are 300 MB. What a step
+changed is mostly a few bytes, and with both sides of it, before and after, it goes both ways. The state itself is there once,
+in a `Frozen`: every change makes the next one, a job reads it while the game goes on, and saving disturbs nobody.
+
+```blood
+@derive(std.Json)
+pub struct City { pub day: i64 = 1, pub houses: Vec<str> = [] }
+
+pub enum Change { Day { from: i64, to: i64 }, Built { name: str } }
+
+pub fn City.apply(mut city: City, change: Change) {
+    match change {
+        .Day { to, .. } => city.day = to
+        .Built { name } => city.houses.push(name.clone())
+    }
+}
+
+pub fn City.take_back(mut city: City, change: Change) {
+    match change {
+        .Day { from, .. } => city.day = from
+        .Built { .. } => { let _ = city.houses.try_remove(city.houses.len() - 1) }
+    }
+}
+
+/// A change, and the state after it.
+pub struct Step { pub change: Change, pub city: City }
+
+pub fn City.step(city: City, move change: Change) -> Step {
+    let next = city.clone()
+    next.apply(change)
+    Step { change: move change, city: move next }
+}
+
+priv const LONGEST_HISTORY: u64 = 1000
+
+@derive(gdblood.Class)
+pub struct CityDesk.State {
+    pub node: gdblood.Node
+    pub now: gdblood.Frozen<City> = gdblood.Frozen.none()
+    pub past: Vec<Change> = []
+    pub future: Vec<Change> = []
+    pub run: gdblood.Run = gdblood.Run.none()
+}
+
+pub fn CityDesk._ready(me: CityDesk) needs { gdblood.Godot } { me.set_now(gdblood.Frozen.new(City {})) }
+
+/// Every new change ends here.
+priv fn CityDesk.go_on(me: CityDesk, move step: Step) needs { gdblood.Godot } {
+    let Step { change, city } = move step
+    let next = gdblood.Frozen.new(move city)
+    me.edit() { mut s =>
+        s.past.push(change.clone())
+        if s.past.len() > LONGEST_HISTORY { let _ = s.past.try_remove(0) }
+        s.future.clear()
+        s.now = next
+        s.run = gdblood.Run.none()  // A job that began with the state before is of no use now.
+    }
+}
+
+/// A quick change.
+///
+/// @method
+pub fn CityDesk.build_house(me: CityDesk, name: str) needs { gdblood.Godot } {
+    me.go_on(me.now().read() { city => city.step(.Built { name: name.clone() }) })
+}
+
+/// A slow one, in a job.
+///
+/// @background
+pub fn pass_days(city: City, move days: i64) -> Step { city.step(.Day { from: city.day, to: city.day + days }) }
+
+/// @method
+pub fn CityDesk.wait_days(me: CityDesk, days: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job_sharing(PASS_DAYS, me.now(), days, CityDesk.DAYS_PASSED))
+}
+
+/// @handler
+pub fn CityDesk.days_passed(me: CityDesk, move result: gdblood.JobResult<Step>) needs { gdblood.Godot } {
+    if move result is .Done(step) { me.go_on(move step) }
+}
+
+/// @method
+pub fn CityDesk.undo(me: CityDesk) needs { gdblood.Godot } {
+    if me.past_len() == 0 { return }
+    let change = me.past_at(me.past_len() - 1)
+    let city = me.now().read() { city => city.clone() }
+    city.take_back(change)
+    let next = gdblood.Frozen.new(move city)
+    me.edit() { mut s =>
+        s.past.truncate(s.past.len() - 1)
+        s.future.push(change.clone())
+        s.now = next
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @method
+pub fn CityDesk.redo(me: CityDesk) needs { gdblood.Godot } {
+    if me.future_len() == 0 { return }
+    let change = me.future_at(me.future_len() - 1)
+    let city = me.now().read() { city => city.clone() }
+    city.apply(change)
+    let next = gdblood.Frozen.new(move city)
+    me.edit() { mut s =>
+        s.future.truncate(s.future.len() - 1)
+        s.past.push(change.clone())
+        s.now = next
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @background
+pub fn city_text(city: City, move _unused: i64) -> str { std.json.encode(city) }
+
+/// @method
+pub fn CityDesk.keep(me: CityDesk) needs { gdblood.Godot } {
+    // Not in the field: what happens next must not stop it.
+    let _ = me.start_job_sharing(CITY_TEXT, me.now(), 0, CityDesk.TEXT_MADE)
+}
+
+/// @handler
+pub fn CityDesk.text_made(me: CityDesk, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+    if move result is .Done(text) { let _ = gdblood.write_text("user://city.json", text) }
+}
+```
+
+- **Whole states are fine while they are small**: up to about 100 KB, where a hundred steps are 10 MB. Then `past` and `future`
+  are lists of the type `Vec<gdblood.Frozen<City>>`, an undo only swaps handles, and nobody has to write `take_back`.
+- **The rules know nothing of `Frozen`.** `pass_days` takes a plain `City`, so a test needs no engine:
+  `assert pass_days(City {}, 2).city.day == 3`. Only the class has handles.
+- **Test that each change can be taken back**: after `apply` and `take_back` the city is what it was.
+- **A change copies the state once**, which takes milliseconds for a large one. Make such a change in a job, as `pass_days` does.
+  The job in the field `run` ends when anything else changes the state, so its answer never overwrites a newer change.
+- **A list keeps the room it grew into**, up to twice what is in it. Clone one that you fill once and keep for long: the clone
+  has only the room it needs.
+- **An error in a read or in a job changes nothing**: `now` is what it was.
+
 ### A mesh from a job
 
 `add_surface_from_arrays` packs what it gets into other bytes, on the main thread, and with a large mesh the game waits for that.
