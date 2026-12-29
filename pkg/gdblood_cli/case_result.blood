@@ -1,0 +1,445 @@
+namespace gdblood_cli
+
+// The result of a command, as it is in a file: JSON, and long lists of numbers in the `.bin` beside it. GDScript can write
+// the same, see "Results from GDScript" in docs/GETTING_STARTED.md.
+//
+// Whatever cannot be understood here is refused. A comparison would else call two results the same whose difference is in
+// what was passed over.
+
+@derive(Copy, Eq)
+pub enum NodeKind { Null, Flag, Number, Text, List, Object, Raw }
+
+/// A value of a result. Structs and not variants, so that nothing is copied by looking at it.
+pub struct Node {
+    pub kind: NodeKind
+    /// The number as it is written, the text itself, or `true`. Of a raw list, the type of its numbers.
+    pub text: str = ""
+    /// The names of an object's fields.
+    pub names: Vec<str> = []
+    pub items: Vec<Node> = []
+    /// Where a raw list is in the `.bin`.
+    pub at: u64 = 0
+    pub length: u64 = 0
+    pub sha256: str = ""
+    /// The list with the time of each number of this one, if the file names it.
+    pub order: str = ""
+    /// How many numbers of a raw list make a row, or 0 if it has none.
+    pub wide: u64 = 0
+}
+
+pub struct CaseResult {
+    /// For messages.
+    pub path: str
+    pub root: Node
+    pub bytes: Vec<u8> = []
+}
+
+pub fn CaseResult.read(path: str) -> CaseResult needs { std.sys.Fs } fails { Stopped } {
+    let text = read_file(path)?
+    let bin = "${path[0..path.len() - if path.ends_with(".json") { 5 } else { 0 }]}.bin"
+    let bytes: Vec<u8> = if exists(bin) { std.sys.Fs.read(bin) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) } } else { [] }
+    CaseResult.from_text(path, text, move bytes)?
+}
+
+pub fn CaseResult.from_text(path: str, text: str, move bytes: Vec<u8>) -> CaseResult fails { Stopped } {
+    let result = CaseResult { path: path.clone(), root: read_text(path, text)?, bytes: move bytes }
+    result.place_lists()?
+    result
+}
+
+/// One line of a file whose `.bin` has the lists of all its lines. The result has only those of its own.
+pub fn CaseResult.from_shared(path: str, text: str, shared: [u8]) -> CaseResult fails { Stopped } {
+    let result = CaseResult { path: path.clone(), root: read_text(path, text)? }
+    let own = std.bytes.Bytes.new()
+    if (try result.root.names.index_of("lists")) is .Ok(at) && result.root.items[at].kind is .Object {
+        for list in mut result.root.items[at].items {
+            // What is wrong with it is said by `place_lists`.
+            let read = (try read_raw_list(list)).ok() ?? continue
+            // Any number can be there, also one that is too large to multiply.
+            if read.at > shared.len || read.length > (shared.len - read.at) / raw_size(read.text) { fail Stopped { reason: "the .bin of $path is missing, or too short for its lists" } }
+            for i in 0..list.names.len() { if list.names[i] == "at" { list.items[i].text = "${own.len()}" } }
+            own.push_bytes(shared[read.at..read.at + read.length * raw_size(read.text)])
+            while own.len() % 8 != 0 { own.push_byte(0) }
+        }
+    }
+    result.bytes = std.bytes.Bytes.into_vec(move own)
+    result.place_lists()?
+    result
+}
+
+pub fn read_text(path: str, text: str) -> Node fails { Stopped } {
+    let root = try {
+        let at = std.json.Cursor.new(text)
+        let only = at.next_doc()? ?? fail Stopped { reason: "it is empty" }
+        let read = read_result_node(only)?
+        if at.next_doc()? is .Some(_) { fail Stopped { reason: "something comes after its end" } }
+        read
+    } catch {
+        std.json.Bad { at, field, expected, found } => fail Stopped { reason: "$path is not the JSON of a result: ${std.json.Bad { at, field, expected, found }.format_in(text)}" }
+        Stopped { reason } => fail Stopped { reason: "$path: $reason" }
+    }
+    if !(root.kind is .Object) { fail Stopped { reason: "$path has to be an object" } }
+    root
+}
+
+// What Blood makes of a text that is no text.
+priv const LOST_SIGN: str = "\u{FFFD}"
+
+// So many names are compared one by one, which takes less than to keep a set of them.
+priv const FEW_NAMES: u64 = 24
+
+priv fn read_result_node(value: std.json.Cursor) -> Node fails { std.json.Bad, Stopped } {
+    match value.kind()? {
+        .Null => Node { kind: .Null }
+        .Bool => Node { kind: .Flag, text: if value.as_bool()? { "true" } else { "false" } }
+        .Number => {
+            let text = std.text.from_utf8_lossy(value.raw()?)
+            let x = (try std.num.parse_f64(text)).ok() ?? std.f64.NAN
+            let is_lost = x == 0.0 && ["1", "2", "3", "4", "5", "6", "7", "8", "9"].any({ digit => text.lower().split("e")[0].contains(digit) })
+            if x - x != 0.0 || is_lost { fail Stopped { reason: "the number $text is too large or too small for an f64" } }
+            Node { kind: .Number, text }
+        }
+        .Str => {
+            let text = value.as_str()?
+            // Blood reads each half of a character, `\ud800`, as the same sign.
+            if text.contains(LOST_SIGN) && std.text.from_utf8_lossy(value.raw()?).lower().contains("\\ud") { fail Stopped { reason: "a text has half a character: ${std.text.from_utf8_lossy(value.raw()?)}" } }
+            Node { kind: .Text, text }
+        }
+        .Array => {
+            let node = Node { kind: .List }
+            let at = value
+            while at.next_elem()? is .Some(item) { node.items.push(read_result_node(item)?) }
+            node
+        }
+        .Object => {
+            let node = Node { kind: .Object }
+            let known: Set<str> = Set.new()
+            let at = value
+            while at.next_field()? is .Some(field) {
+                let name = field.key_str()?
+                if name.contains(LOST_SIGN) { fail Stopped { reason: "the name `$name` has half a character" } }
+                if node.names.len() == FEW_NAMES { for one in node.names { let _ = known.insert(one.clone()) } }
+                if if node.names.len() < FEW_NAMES { node.names.contains(name) } else { !known.insert(name.clone()) } { fail Stopped { reason: "`$name` is there twice in one object" } }
+                node.names.push(name)
+                node.items.push(read_result_node(field.value)?)
+            }
+            node
+        }
+    }
+}
+
+/// Puts the lists of the `.bin` where they belong, and takes `lists` out.
+/// A path can also lead through a list: `want.days[10].built`.
+priv fn CaseResult.place_lists(mut result: CaseResult) fails { Stopped } {
+    let about = Node { kind: .Object }
+    if (try result.root.names.index_of("lists")) is .Ok(at) { about = result.root.items[at].clone() }
+    if !(about.kind is .Object) { fail Stopped { reason: "${result.path}: `lists` has to say what is in the .bin, and no field of a result can have this name" } }
+    result.leave_out("lists")
+    let spans: Vec<(u64, u64)> = []
+    for i in 0..about.names.len() {
+        let path = about.names[i]
+        let node = read_raw_list(about.items[i]) catch { Stopped { reason } => fail Stopped { reason: "${result.path}: the list `$path` in `lists` $reason" } }
+        let size = raw_size(node.text)
+        if node.at > result.bytes.len() || node.length > (result.bytes.len() - node.at) / size {
+            fail Stopped { reason: "the .bin of ${result.path} is missing, or too short for its list `$path`" }
+        }
+        let end = node.at + node.length * size
+        if sha256_bytes(result.bytes.view_of()[node.at..end]) != node.sha256 { fail Stopped { reason: "${result.path}: the checksum of the list `$path` is wrong. The .bin may belong to another result" } }
+        if node.order != "" && !about.names.contains(node.order) { fail Stopped { reason: "${result.path}: the `order` of the list `$path` is `${node.order}`, which is no list here" } }
+        spans.push((node.at, end))
+        // GDScript can have both `homes` and `homes.count`. No struct can, so the second keeps its whole name.
+        let steps: Vec<str> = if result.root.is_in_value(path) || about.names.any({ other => path.starts_with("$other.") }) { [path.clone()] } else { path.replace("[", ".[").split(".") }
+        if !place_result_node(mut result.root, steps, 0, node) { fail Stopped { reason: "${result.path}: the list `$path` has no place, or something is there already" } }
+    }
+    if find_unknown_bytes(spans, result.bytes.len()) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${result.path} has $count bytes at $at that `lists` does not mention" } }
+}
+
+/// The first bytes of a `.bin` that are in none of its lists: where, and how many.
+pub fn find_unknown_bytes(spans: Vec<(u64, u64)>, length: u64) -> Option<(u64, u64)> {
+    let sorted = spans.clone()
+    sorted.sort_by() { a, b => a.0.cmp(b.0) }
+    sorted.push((length, length))
+    let end: u64 = 0
+    for span in sorted {
+        // Less is the space before a list, which begins at a multiple of 8.
+        if span.0 >= end + 8 { return .Some((end, span.0 - end)) }
+        end = std.num.max(end, span.1)
+    }
+    .None
+}
+
+/// One entry of `lists`.
+pub fn read_raw_list(about: Node) -> Node fails { Stopped } {
+    let node = Node { kind: .Raw }
+    let missing: Vec<str> = ["at", "type", "length", "sha256"]
+    for i in 0..about.names.len() {
+        let (name, item) = (about.names[i].clone(), about.items[i].clone())
+        missing = [other.clone() for other in missing if other != name]
+        // GDScript may write `5.0`.
+        let count = number_in(if item.text.ends_with(".0") { item.text[0..item.text.len() - 2].clone() } else { item.text.clone() })
+        let is_right = match name {
+            "at" => {
+                node.at = count ?? 0
+                item.kind is .Number && count is .Some(_)
+            }
+            "length" => {
+                node.length = count ?? 0
+                item.kind is .Number && count is .Some(_)
+            }
+            "wide" => {
+                node.wide = count ?? 0
+                item.kind is .Number && count is .Some(wide) && wide > 0
+            }
+            "type" => {
+                node.text = item.text.clone()
+                item.kind is .Text
+            }
+            "sha256" => {
+                node.sha256 = item.text.lower()
+                item.kind is .Text
+            }
+            "order" => {
+                node.order = item.text.clone()
+                item.kind is .Text
+            }
+            _ => fail Stopped { reason: "has `$name`, which gdblood does not know" }
+        }
+        if !is_right { fail Stopped { reason: "has a wrong `$name`" } }
+    }
+    if !missing.is_empty() { fail Stopped { reason: "has no `${missing[0]}`" } }
+    if node.wide > 0 && node.length % node.wide != 0 { fail Stopped { reason: "has ${node.length} numbers, which are no rows of ${node.wide}" } }
+    if raw_size(node.text) == 0 { fail Stopped { reason: "has the unknown type ${node.text}. There are u8, i32, u32, f32, i64, u64 and f64" } }
+    node
+}
+
+/// Takes a field at the top away.
+pub fn CaseResult.leave_out(mut result: CaseResult, name: str) {
+    let at = result.root.names.index_of(name) catch { NotFound { .. } => return }
+    let _ = (try result.root.names.remove(at)).is_ok()
+    let _ = (try result.root.items.remove(at)).is_ok()
+}
+
+/// Whether something on the way to `path` is there and is neither an object nor a list.
+priv fn Node.is_in_value(root: Node, path: str) -> bool {
+    let node = root.clone()
+    let steps = path.replace("[", ".[").split(".")
+    for i in 0..steps.len() - 1 {
+        if steps[i].starts_with("[") {
+            if !steps[i].ends_with("]") { return false }
+            let place = number_in(steps[i][1..steps[i].len() - 1]) ?? return false
+            if place >= node.items.len() { return false }
+            node = node.items[place].clone()
+        } else { node = node.items[node.names.index_of(steps[i]) ?? return false].clone() }
+        if !(node.kind is .Object) && !(node.kind is .List) { return true }
+    }
+    false
+}
+
+/// Makes the objects on the way that are not there: `town` and `walk.times` may both be only in `lists`.
+/// Returns `false` if something else is there.
+priv fn place_result_node(mut parent: Node, steps: Vec<str>, at: u64, node: Node) -> bool {
+    if steps[at].starts_with("[") && steps[at].ends_with("]") {
+        // Only a list in an entry can be left out, and not the entry itself.
+        let place = number_in(steps[at][1..steps[at].len() - 1]) ?? return false
+        return parent.kind is .List && place < parent.items.len() && at + 1 < steps.len() && place_result_node(mut parent.items[place], steps, at + 1, node)
+    }
+    if !(parent.kind is .Object) { return false }
+    let index = parent.names.index_of(steps[at]) ?? parent.items.len()
+    let is_last = at + 1 == steps.len()
+    if index == parent.items.len() {
+        parent.names.push(steps[at].clone())
+        parent.items.push(if is_last { node.clone() } else { Node { kind: .Object } })
+    } else if is_last { return false }
+    if is_last { true } else { place_result_node(mut parent.items[index], steps, at + 1, node) }
+}
+
+pub fn raw_size(type_name: str) -> u64 {
+    match type_name {
+        "u8" => 1
+        "i32" | "u32" | "f32" => 4
+        "i64" | "u64" | "f64" => 8
+        _ => 0
+    }
+}
+
+pub fn Node.is_float_list(node: Node) -> bool { node.kind is .Raw && node.text.starts_with("f") }
+
+/// The number `index` of a raw list, as text that has every digit.
+pub fn CaseResult.raw_text(result: CaseResult, node: Node, index: u64) -> str {
+    let bytes = result.bytes.view_of()
+    let at = node.at + index * raw_size(node.text)
+    match node.text {
+        "f64" => float_text(std.f64.from_bits(std.bytes.load_u64_le(bytes, at)))
+        // As an f64, which has every bit of it. `0.1` would be another number.
+        "f32" => float_text(std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64())
+        "u8" => "${bytes[at]}"
+        "i32" => "${std.bytes.load_i32_le(bytes, at)}"
+        "u32" => "${std.bytes.load_u32_le(bytes, at)}"
+        "i64" => "${std.bytes.load_i64_le(bytes, at)}"
+        _ => "${std.bytes.load_u64_le(bytes, at)}"
+    }
+}
+
+/// How many items a list has.
+pub fn list_length(node: Node) -> u64 { if node.kind is .Raw { node.length / std.num.max(node.wide, 1) } else { node.items.len() } }
+
+/// An item of a list. JSON has no `nan` and no `inf`, so they are texts there.
+pub fn CaseResult.item(result: CaseResult, node: Node, index: u64) -> Node {
+    if !(node.kind is .Raw) { return node.items[index].clone() }
+    if node.wide > 0 {
+        let numbers = Node { kind: .Raw, text: node.text.clone(), at: node.at, length: node.length }
+        return Node { kind: .List, items: [result.item(numbers, index * node.wide + i) for i in 0..node.wide] }
+    }
+    let text = result.raw_text(node, index)
+    Node { kind: if text.contains("n") { .Text } else { .Number }, text }
+}
+
+/// The number `index` of a raw list of floats, or of short whole numbers.
+pub fn CaseResult.raw_float(result: CaseResult, node: Node, index: u64) -> f64 {
+    let bytes = result.bytes.view_of()
+    let at = node.at + index * raw_size(node.text)
+    match node.text {
+        "f64" => std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+        "f32" => std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64()
+        "u8" => bytes[at].to_f64()
+        "i32" => std.bytes.load_i32_le(bytes, at).to_f64()
+        "u32" => std.bytes.load_u32_le(bytes, at).to_f64()
+        "i64" => std.bytes.load_i64_le(bytes, at).to_f64()
+        _ => std.bytes.load_u64_le(bytes, at).to_f64()
+    }
+}
+
+pub fn float_text(x: f64) -> str { if x != x { "nan" } else if x - x != 0.0 { if x > 0.0 { "inf" } else { "-inf" } } else { std.json.encode<f64>(x) } }
+
+/// All of it as JSON, with the raw lists in place.
+pub fn CaseResult.show_json(result: CaseResult, node: Node) -> str {
+    let out = std.bytes.Bytes.new()
+    result.push_json(node, mut out)
+    out.into_str_lossy()
+}
+
+priv fn CaseResult.push_json(result: CaseResult, node: Node, mut out: std.bytes.Bytes) {
+    match node.kind {
+        .Null => out.push_str("null")
+        .Flag | .Number => out.push_str(node.text)
+        .Text => out.push_str(std.json.encode<str>(node.text))
+        .Raw => {
+            if node.wide > 0 {
+                result.push_json(Node { kind: .List, items: [result.item(node, i) for i in 0..list_length(node)] }, mut out)
+                return
+            }
+            for i in 0..node.length {
+                out.push_byte(if i == 0 { '[' } else { ',' })
+                let text = result.raw_text(node, i)
+                if text.contains("n") { out.push_str("\"$text\"") } else { out.push_str(text) }
+            }
+            out.push_str(if node.length == 0 { "[]" } else { "]" })
+        }
+        _ => {
+            let is_object = node.kind is .Object
+            out.push_byte(if is_object { '{' } else { '[' })
+            for i in 0..node.items.len() {
+                if i > 0 { out.push_byte(',') }
+                if is_object {
+                    out.push_str(std.json.encode<str>(node.names[i]))
+                    out.push_byte(':')
+                }
+                result.push_json(node.items[i], mut out)
+            }
+            out.push_byte(if is_object { '}' } else { ']' })
+        }
+    }
+}
+
+/// The node at `moments[3].walking`, which may be a number of a raw list.
+pub fn CaseResult.find(result: CaseResult, path: str) -> Node fails { Stopped } {
+    let node = result.root.clone()
+    let way = ""
+    // See place_lists.
+    let whole: Option<u64> = try node.names.index_of(path)
+    if whole is .Some(index) { return node.items[index].clone() }
+    for step in path.replace("[", ".[").split(".") {
+        if step == "" { continue }
+        if step.starts_with("[") {
+            let index = number_in(if step.len() > 2 && step.ends_with("]") { step[1..step.len() - 1].clone() } else { "" }) ?? fail Stopped { reason: "`$step` in --show $path is no place in a list. Write `moments[3]`" }
+            let length = list_length(node)
+            if !(node.kind is .Raw) && !(node.kind is .List) { fail Stopped { reason: "`$way` is no list" } }
+            if index >= length { fail Stopped { reason: "`$way` has $length items, and the first is [0]" } }
+            node = result.item(node, index)
+        } else {
+            let index = node.names.index_of(step) ?? {
+                let names = if node.names.is_empty() { "nothing in it" } else { std.text.join(node.names, ", ") }
+                fail Stopped { reason: "there is no `$step` in ${if way == "" { "the result" } else { "`$way`" }}. There is $names" }
+            }
+            node = node.items[index].clone()
+        }
+        way.push(if way == "" || step.starts_with("[") { step.clone() } else { ".$step" })
+    }
+    node
+}
+
+// So that a result fits on a screen.
+priv const MOST_LINES: u64 = 40
+
+// How much of a list or an object fits in a line.
+priv const MOST_IN_LINE: u64 = 100
+
+/// The fields, one on a line, in the order of the struct. A long list is described and not shown.
+pub fn CaseResult.describe(result: CaseResult, node: Node) -> str {
+    if !(node.kind is .Object) { return "${result.describe_list(node)}\n" }
+    let lines: Vec<str> = []
+    result.push_lines(node, "", mut lines)
+    let shown = lines.slice(0, std.num.min(lines.len(), MOST_LINES))
+    let rest = if lines.len() > MOST_LINES { "and ${lines.len() - MOST_LINES} more lines: --show NAME has a part, --json everything\n" } else { "" }
+    if lines.is_empty() { "nothing is in the result\n" } else { "${std.text.join(shown, "\n")}\n$rest" }
+}
+
+priv fn CaseResult.push_lines(result: CaseResult, node: Node, indent: str, mut lines: Vec<str>) {
+    for i in 0..node.items.len() {
+        let item = node.items[i]
+        let name = node.names[i]
+        if item.kind is .Object {
+            let text = result.short_json(item)
+            if text != "" {
+                lines.push("$indent$name $text")
+                continue
+            }
+            lines.push("$indent$name:")
+            result.push_lines(item, "$indent  ", mut lines)
+        } else { lines.push("$indent$name ${result.describe_list(item)}") }
+    }
+}
+
+/// The value in one line.
+priv fn CaseResult.describe_list(result: CaseResult, node: Node) -> str {
+    match node.kind {
+        .Raw => {
+            if node.length == 0 { return "[]" }
+            let least: u64 = 0
+            let most: u64 = 0
+            for i in 1..node.length {
+                let x = result.raw_float(node, i)
+                // Nothing is less or more than a NaN.
+                if !(x >= result.raw_float(node, least)) && x == x { least = i }
+                if !(x <= result.raw_float(node, most)) && x == x { most = i }
+            }
+            "${node.length} numbers from ${result.raw_text(node, least)} to ${result.raw_text(node, most)}"
+        }
+        .List => {
+            let text = result.short_json(node)
+            if text != "" { return text }
+            let first = result.short_json(node.items[0])
+            "${node.items.len()} items${if first == "" { "" } else { ", the first is $first" }}"
+        }
+        .Null => "none"
+        .Text | .Flag | .Number => node.text.clone()
+        .Object => result.short_json(node)
+    }
+}
+
+/// The value as JSON if that is short, or nothing.
+priv fn CaseResult.short_json(result: CaseResult, node: Node) -> str {
+    if node.items.len() > 20 || node.kind is .Raw || node.items.any({ item => item.kind is .Raw || item.items.len() > 20 }) { return "" }
+    let text = result.show_json(node)
+    if text.len() <= MOST_IN_LINE { text } else { "" }
+}

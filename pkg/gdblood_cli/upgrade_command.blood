@@ -23,6 +23,8 @@ priv const STATE_DEPENDENCY: str = "Dep { name: \"$STATE_PACKAGE\" }"
 
 pub struct Upgrade {
     files: Vec<ChangedFile> = []
+    /// Why, for the files where the change itself does not say it: the path and the text.
+    reasons: Vec<(str, str)> = []
     /// What only the author can do.
     by_hand: Vec<str> = []
     /// The author has to change workspace.blood first, and nothing else was looked at.
@@ -52,8 +54,8 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
     let next = if is_replaced { prepare_copy(gdblood, root)? } else { "" }
     if has_other && is_dry_run && !upgrade.is_blocked { std.sys.Stdio.eprintln("gdblood: this would replace $root/gdblood with a copy of $gdblood") }
     let out = ""
-    for file in upgrade.files { out.push(show_changes(file)) }
-    if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }}:\n$out")? }
+    for file in upgrade.files { out.push(upgrade.show(file)) }
+    if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }} in $root:\n$out")? }
     if !is_dry_run && write_all(root, upgrade.files)? is .Some(failure) {
         let kept = if failure.kept.is_empty() { "Nothing was changed" } else { "These files are changed already: ${std.text.join(failure.kept, ", ")}" }
         fail Stopped { reason: "${failure.reason}. $kept" }
@@ -137,12 +139,15 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
         if unread != "" { fail Stopped { reason: "nothing was changed, because of $unread" } }
         if plan.unsaved_packages.is_empty() { break }
         for package in mut workspace.packages {
-            if !plan.unsaved_packages.contains(package.name) { continue }
+            let kept_type = ""
+            for (name, type_name) in plan.unsaved_packages { if name == package.name { kept_type = type_name.clone() } }
+            if kept_type == "" { continue }
             package.dependencies.push(STATE_PACKAGE.clone())
             let path = std.path.join(package.folder, "package.blood")
             let before = read_file(std.path.join(root, path))?
             if add_state_dependency(before) is .Some(after) {
                 upgrade.change(path, before, after)
+                upgrade.reasons.push((path.clone(), "because a class keeps `$kept_type` of this package in its state, and a live reload can only save it with this"))
             } else {
                 upgrade.by_hand.push("$path is not written in a way that `upgrade` can change. Without this in its `deps`, fields with types of ${package.name} start fresh after a live reload:\n\n        $STATE_DEPENDENCY\n")
             }
@@ -165,23 +170,34 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
 
 /// Lets the tests that provide `gdblood_state.Libm` do so.
 pub fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspace, sources: Vec<SourceFile>) needs { std.sys.Fs } fails { Stopped } {
-    let done: Set<str> = Set.new()
-    for source in sources {
-        if !provides_libm(source) || !done.insert(source.package.clone()) { continue }
-        for missing in workspace.missing_permissions(source.package) {
-            let before = read_file(std.path.join(workspace.root, missing.manifest))?
-            let current = before.clone()
-            for file in upgrade.files { if file.path == missing.manifest { current = file.after.clone() } }
-            if add_c_permission(current, missing.dependency) is .Some(after) {
-                upgrade.change(missing.manifest, before, after)
-            } else {
-                upgrade.by_hand.push("${missing.manifest} is not written in a way that `upgrade` can change. The tests of ${source.package} cannot provide `gdblood_state.Libm` without this in its `deps`:\n\n        Dep { name: \"${missing.dependency}\", allow_ffi: true }\n")
-            }
-            // The next package may be reached the same way.
-            for package in mut workspace.packages {
-                if std.path.join(package.folder, "package.blood") == missing.manifest { package.allowed_c.push(missing.dependency.clone()) }
-            }
+    for name in [package.name.clone() for package in workspace.packages] {
+        let missing = workspace.missing_for_libm(name, sources)
+        for one in missing.permissions {
+            upgrade.change_manifest(workspace.root, one.manifest, "a test of $name provides `gdblood_state.Libm`", "Dep { name: \"${one.dependency}\", allow_ffi: true }", { text => add_c_permission(text, one.dependency) })?
         }
+        for manifest in missing.manifests {
+            upgrade.change_manifest(workspace.root, manifest, "a test of $name provides a layer over `gdblood_state.Libm`", EMPTY_FFI, { text => add_empty_ffi(text) })?
+        }
+        // The next package may be reached the same way.
+        for package in mut workspace.packages {
+            let manifest = std.path.join(package.folder, "package.blood")
+            for one in missing.permissions { if one.manifest == manifest { package.allowed_c.push(one.dependency.clone()) } }
+            if missing.manifests.contains(manifest) { package.has_ffi = true }
+        }
+    }
+}
+
+/// Changes a manifest that may have a change already, or tells the author to add `line`.
+priv fn Upgrade.change_manifest(mut upgrade: Upgrade, root: str, path: str, reason: str, line: str, add: str -> Option<str>) needs { std.sys.Fs } fails { Stopped } {
+    let before = read_file(std.path.join(root, path))?
+    let current = before.clone()
+    for file in upgrade.files { if file.path == path { current = file.after.clone() } }
+    if add(current) is .Some(after) {
+        upgrade.change(path, before, after)
+        let why = (path.clone(), "because $reason")
+        if !upgrade.reasons.contains(why) { upgrade.reasons.push(why) }
+    } else {
+        upgrade.by_hand.push("$path is not written in a way that `upgrade` can change. Perhaps a `Dep` is not in its `deps`. It needs this, because $reason:\n\n        $line\n")
     }
 }
 
@@ -210,6 +226,13 @@ pub fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs }
     upgrade.files = own
 }
 
+/// The changes of a file, and why.
+pub fn Upgrade.show(upgrade: Upgrade, file: ChangedFile) -> str {
+    let out = show_changes(file)
+    for (path, reason) in upgrade.reasons { if path == file.path { out.push("      $reason\n") } }
+    out
+}
+
 /// Each new line with its number.
 priv fn show_changes(file: ChangedFile) -> str {
     let before = file.before.split("\n")
@@ -221,8 +244,8 @@ priv fn show_changes(file: ChangedFile) -> str {
             old += 1
             continue
         }
-        // A change adds a line, or changes some and adds none.
-        if before.len() == after.len() {
+        // The old line comes later if this one is new, and nowhere if this one takes its place.
+        if old < before.len() && !after[i..].any({ line => line == before[old] }) {
             out.push("  ${i + 1} - ${before[old].trim()}\n")
             old += 1
         }

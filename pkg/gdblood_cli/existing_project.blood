@@ -4,10 +4,10 @@ namespace gdblood_cli
 // adds lines to two of the author's: `.gitignore` and `project.godot`.
 
 pub const ADD_USAGE: str = """
-    Usage: gdblood add PROJECT [NAME]
+    Usage: gdblood add PROJECT [NAME] [--root FOLDER]
 
     PROJECT is the folder with project.godot. Close Godot first, which would write its own project.godot over the change.
-    Everything goes beside the project, into the folder of its git repository, or into the project if that is the same:
+    Everything goes beside the project, into the folder of its git repository, or into the project if no repository keeps it:
 
       gdblood/                 a copy of this gdblood. Commit it, so that a clone has what it needs
       workspace.blood          lists the packages: every folder in `blood`
@@ -16,8 +16,9 @@ pub const ADD_USAGE: str = """
       BLOOD.md                 how to work with it, on one page
       PROJECT/NAME.gdextension, and in PROJECT/addons/gdblood the plugin that builds the library of an exported game
 
-    NAME is that of the folder if you leave it out. No file that exists is replaced, and if a step fails, what the others
-    made is removed again.
+    If that is neither PROJECT nor the folder you start this in, name it with --root. Whatever is in it has to be committed
+    first, if it is in git. NAME is that of the folder if you leave it out. No file that exists is replaced, and if a step
+    fails, what the others made is removed again.
     """
 
 /// Where the author's packages go.
@@ -25,7 +26,7 @@ pub const CODE_FOLDER: str = "blood"
 pub const EXISTING_STARTER: str = "starter_existing"
 priv const PLUGIN_PATH: str = "res://$PLUGIN_FOLDER/plugin.cfg"
 
-pub fn run_add(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if words.contains("--help") || words.contains("-h") {
         std.sys.Stdio.write_out("$ADD_USAGE\n")?
         return 0
@@ -33,14 +34,15 @@ pub fn run_add(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.F
     if words.is_empty() || words.len() > 2 || words.any({ word => word.starts_with("-") }) { fail Stopped { reason: "name the folder with project.godot, and perhaps the package\n$ADD_USAGE" } }
     let project = std.sys.Fs.resolve(std.path.join(here, words[0]))?
     if !exists(std.path.join(project, "project.godot")) { fail Stopped { reason: "there is no project.godot in $project. For a new game use `gdblood new`" } }
-    let root = repository_of(project)
+    let place = PlaceForBlood.find(project, here, asked_root)?
+    let root = place.root.clone()
     let name = package_name(if words.len() == 2 { words[1].clone() } else { file_name(root) })?
     let project_folder = if project == root { "" } else { project[root.len() + 1..project.len()].clone() }
     if root == gdblood || gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
     let code = "$CODE_FOLDER/$name"
     let extension = std.path.join(project_folder, "$name.gdextension")
     // Before anything is written.
-    if (try find_workspace(project)) is .Ok(other) { fail Stopped { reason: "$other has a workspace.blood, so this project has Blood already. `gdblood upgrade` gives it a newer gdblood" } }
+    if (try find_workspace(project)) is .Ok(other) && why_apart(project, other) == "" { fail Stopped { reason: "$other has a workspace.blood, so this project has Blood already. `gdblood upgrade` gives it a newer gdblood" } }
     let plugin = std.path.join(project_folder, PLUGIN_FOLDER)
     let made: Vec<str> = ["gdblood", "workspace.blood", "BLOOD.md", code.clone(), "${code}_rules", extension.clone(), plugin.clone()]
     let hidden = "$CODE_FOLDER/.gdignore"
@@ -54,13 +56,18 @@ pub fn run_add(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.F
         if kind_at(path) is .Some(.Symlink) { fail Stopped { reason: "$path is a link, and `add` would change what it leads to. Nothing was changed" } }
     }
     let with_plugin = enable_plugin(read_file(settings)?)
-
     let with_rules = with_ignored(if exists(ignored) { read_file(ignored)? } else { "" }, name, project_folder)
     let before = read_file(settings)?
     let new_paths: Vec<str> = []
     for folder in [std.path.join(root, CODE_FOLDER), std.path.join(project, "addons")] { if kind_at(folder) is .None { new_paths.push(folder.clone()) } }
     for path in made { new_paths.push(std.path.join(root, path)) }
 
+    if place.is_in_git {
+        let unsaved = uncommitted_in(root)?
+        if unsaved != "" { fail Stopped { reason: "commit what is in $root first, which is the way back. Nothing was written. Git names:\n$unsaved" } }
+    }
+    // Every check is above this line.
+    std.sys.Stdio.eprintln("gdblood: writing into $root\n  new: ${std.text.join(made, ", ")}\n  lines in: .gitignore, ${std.path.join(project_folder, "project.godot")}${if place.is_in_git { "" } else { "\n  No git repository keeps this folder, so nothing brings these two back as they were" }}")
     errdefer {
         // None of these was there before.
         for path in new_paths.clone() { let _ = try std.sys.Fs.remove_tree(path) }
@@ -80,26 +87,9 @@ pub fn run_add(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.F
     // The last one: nothing after it can fail.
     write_file(ignored, with_rules)?
 
-    let into = if root == here { "" } else if root.contains(" ") { "  cd \"$root\"\n" } else { "  cd $root\n" }
+    let into = if root == here { "" } else { "  cd ${for_shell(root)}\n" }
     std.sys.Stdio.eprintln("gdblood: $root has Blood now. Next:\n${into}  gdblood/gdblood check\nThen commit it all: `gdblood/gdblood setup` makes a fresh clone or worktree ready.\nTell agents of it with a line in AGENTS.md: \"Blood code is in `blood/`. Read BLOOD.md before you change it.\"")
     0
-}
-
-/// What is at the path, which may be a link to nothing.
-priv fn kind_at(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } {
-    let found = (try std.sys.Fs.stat(path)).ok() ?? return .None
-    .Some(found.kind)
-}
-
-/// The folder of the git repository around a project, or the project itself if there is none.
-priv fn repository_of(project: str) -> str needs { std.sys.Fs } {
-    let folder = project.clone()
-    loop {
-        // A file in a worktree. A folder without HEAD is none of git's, and whatever is above the project is not the author's game.
-        let git = std.path.join(folder, ".git")
-        if kind_at(git) is .Some(.File) || exists(std.path.join(git, "HEAD")) { return folder }
-        folder = std.path.parent(folder) catch { NotFound { .. } => return project.clone() }
-    }
 }
 
 /// `project.godot` with the plugin turned on, or nothing if it is on already.

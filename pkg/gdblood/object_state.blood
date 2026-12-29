@@ -316,6 +316,8 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
                     state = opened.swap_state(move state)
                     opened.block.cells[opened.index].lost_by = opened.editor() & (CHANGES_FIELD - 1)
                     gdblood_sys.GdExtensionDispatch.state_changed(opened.name())
+                    // Defaults hold no job.
+                    if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, []) }
                 }
                 opened.set_editor(0)
             }
@@ -367,8 +369,8 @@ priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move 
     if end - begin >= LONG_COPY_NS {
         let spent = gdblood_sys.GdExtensionDispatch.state_copy_ends(end, begun, LONG_COPY_NS)
         if spent != 0 {
-            let name = Class.class_name<T>()
-            gdblood_sys.GdExtensionDispatch.state_copied(name, end, spent)
+            let told = gdblood_sys.GdExtensionDispatch.state_copied(Class.class_name<T>(), end, spent)
+            if told != 0 { warn_of_copies<T>(state, told >> 32, told & 0xFFFFFFFF) }
         }
     }
     state
@@ -602,11 +604,7 @@ priv fn recover_state<T: Class + std.Storable + std.Portable + std.Shareable>(me
     let is_lost = is_own && !opened.has_state()
     if is_own { opened.set_editor(0) }
     // Defaults hold no resource, so the object now keeps none.
-    if is_lost {
-        gdblood_sys.GdExtensionDispatch.state_exchange(opened.name())
-        // Nor any job.
-        if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, []) }
-    }
+    if is_lost { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
     opened.close()
     if is_lost {
         gdblood_sys.GdExtensionDispatch.state_release_dropped()

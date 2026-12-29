@@ -4,7 +4,7 @@
 #
 #   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
 #
-# The parts are build, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
+# The parts are build, commands, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
 # What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
 wanted="${2:-}"
 case "$wanted" in
-  "" | build | docs | libraries | rename | values | watch) ;;
+  "" | build | commands | docs | libraries | rename | values | watch) ;;
   *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
 esac
 is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
@@ -214,6 +214,8 @@ printf '%s\n' "$launch" > .vscode/launch.json
 fi
 if is_part docs; then
 echo "Each whole file in the docs builds by itself"
+package="$(cat space_race/package.blood)"
+grep -q '"gdblood_state"' space_race/package.blood || sed -i 's/^    deps: \[$/&\n        Dep { name: "gdblood_state" }/' space_race/package.blood
 python3 - "$ROOT" "$work/docs" <<'EOF'
 import pathlib, re, sys
 root, out = map(pathlib.Path, sys.argv[1:])
@@ -233,6 +235,7 @@ for example in "$work"/docs/*.blood; do
   if grep -q "^space_race/.*: warning:" "$work/log"; then fail "the example in the docs has a warning: $(basename "$example" .blood)"; fi
 done
 printf '%s\n' "$good" > "$source"
+printf '%s\n' "$package" > space_race/package.blood
 
 fi
 if is_part build; then
@@ -736,6 +739,8 @@ gdblood/gdblood upgrade --dry-run >"$work/log"
 grep -q '^  [0-9]* + ".gdblood/engine/gdblood_state"$' "$work/log" || fail "did not show the line for workspace.blood"
 [[ "$(cat "${upgraded[@]}")" == "$old" ]] || fail "\`upgrade --dry-run\` or a build changed a file"
 gdblood/gdblood upgrade | tee "$work/log"
+grep -q '^      because a class keeps `Row` of this package in its state' "$work/log" || fail "did not say why space_race_rules needs gdblood_state"
+if grep -q "allow_ffi\|ffi:" "$work/log"; then fail "wrote a line for C that nothing asks for"; fi
 diff <(cat "${upgraded[@]}") - <<<"$(sed -e 's|^\( *\)".gdblood/engine/gdblood_sys"$|&\n\1".gdblood/engine/gdblood_state"|' \
   -e 's/^Package { name: "space_race_rules"/&, deps: [Dep { name: "gdblood_state" }]/' -e 's/kind: gdblood_sys/kind: gdblood/' <<<"$old")" || fail "\`upgrade\` changed something else"
 gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` found something"
@@ -907,6 +912,225 @@ expect_no_rename() {
   [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
   [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
 }
+if is_part commands; then
+echo "A rule runs without Godot, and is compared with a commit and with results"
+cp "$ROOT/examples/town_rules/walking.blood" space_race_rules/walking.blood
+sed -i 's/^namespace .*/namespace space_race_rules/' space_race_rules/walking.blood
+cat > space_race_rules/shelf.blood <<'EOF'
+namespace space_race_rules
+
+pub enum Size { Round(f64), Square { side: f32 }, Flat }
+
+pub struct Label { pub text: Option<str>, pub at: (i64, f64) }
+
+/// A field for each way in which a value is written.
+pub struct Shelf {
+    pub size: Size
+    pub big: u64
+    pub order: std.OrderedMap<str, i64>
+    pub twice: Option<Option<i64>>
+    pub long: Vec<f64>
+    pub short: Vec<f64>
+    pub rows: Vec<Vec<f32>>
+    pub names: Map<str, f64>
+    pub places: Map<(i64, i64), f64>
+    pub kinds: Set<i64>
+    pub label: Label
+    pub labels: Vec<Label>
+}
+
+/// Everything that JSON or a float could lose. Each `which` changes one field by no more than that.
+///
+/// @command
+pub fn shelf(which: i64 = 0) -> Shelf {
+    let (nan, inf) = (std.f64.NAN, std.f64.INFINITY)
+    let shelf = Shelf {
+        size: .Round(if which == 1 { inf } else { nan })
+        big: if which == 2 { 9007199254740992 } else { 9007199254740993 }
+        order: std.OrderedMap.new()
+        twice: if which == 4 { .None } else { .Some(.None) }
+        long: Vec.filled<f64>(40, nan)
+        short: [if which == 6 { 0.0 } else { -0.0 }]
+        rows: [[], [if which == 7 { std.f32.INFINITY } else { std.f32.NAN }]]
+        names: Map.new()
+        places: Map.new()
+        kinds: Set.new()
+        label: Label { text: if which == 11 { .None } else { .Some("null") }, at: (1, 2.0) }
+        labels: [Label { text: .None, at: (1, if which == 12 { inf } else { nan }) }]
+    }
+    for name in if which == 3 { ["b", "a"] } else { ["a", "b"] } { shelf.order.insert(name.clone(), 1) }
+    if which == 5 { shelf.long[39] = inf }
+    shelf.names.insert("a.b", if which == 8 { inf } else { nan })
+    shelf.places.insert((1, 2), if which == 9 { inf } else { nan })
+    let _ = shelf.kinds.insert(if which == 10 { 9007199254740992 } else { 9007199254740993 })
+    shelf
+}
+
+@derive(std.Json)
+pub enum Kind { Farm, Mill }
+
+pub struct Cell { pub x: i64, pub y: i64 }
+
+pub struct House { pub cell: Cell, pub kind: Kind }
+
+/// The houses of one street, if it has any.
+///
+/// @command
+pub fn street(count: i64) -> Option<Vec<House>> {
+    if count == 0 { return .None }
+    .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
+}
+EOF
+git init -q
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "A town"
+# expect_status STATUS TEXT ARGUMENTS...
+expect_status() {
+  local status=0
+  gdblood/gdblood game "${@:3}" >"$work/log" 2>&1 </dev/null || status=$?
+  [[ "$status" == "$1" ]] || fail "\`gdblood game ${*:3}\` ended with $status, not $1"
+  grep -qF -- "$2" "$work/log" || fail "\`gdblood game ${*:3}\` did not say: $2"
+}
+expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
+town=towns/found_town.found_town.json
+expect_status 0 "arrived 40" run walk "$town" --out results
+# A 0 would pass for "at most so much memory".
+for count in 8 9; do
+  mapfile -t towns_named < <(for i in $(seq "$count"); do cp "$town" "towns/copy$i.json"; cp "${town%.json}.bin" "towns/copy$i.bin" 2>/dev/null || true; echo "towns/copy$i.json"; done)
+  gdblood/gdblood game run walk "${towns_named[@]}" --json >"$work/runs.json" 2>"$work/log" || fail "$count cases did not run"
+  python3 - "$work/runs.json" "$count" <<'EOF' || fail "\`--json\` has a wrong memory for $count cases"
+import json, sys
+found = [run["memory_bytes"] for run in json.load(open(sys.argv[1]))["runs"]]
+assert len(found) == int(sys.argv[2]) and all(bytes is None if len(found) > 8 else bytes > 0 for bytes in found), found
+EOF
+done
+expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}"
+rm towns/copy*
+expect_status 2 "nothing changed since" compare walk "$town"
+expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
+expect_status 2 "no field has that name" run walk "$town" --set hight=3
+expect_status 2 "Did you mean \`walk\`" run wall "$town"
+
+# The difference that happened first is named, wherever it is in the list.
+sed -i 's/pub gap: f64 = 0.4$/pub gap: f64 = 0.5/' space_race_rules/walking.blood
+expect_status 1 "the last commit (A town)" compare walk "$town"
+grep -qE '^towns/.*json: times\[[0-9]+\] \(person [0-9]+, step [0-9]+\): [0-9.]+ -> [0-9.]+, and ' "$work/log" || fail "did not name the difference"
+expect_status 1 "times[" compare walk "$town" --with results
+expect_status 0 "same in arrived, lost: 1 case; not compared: ends," compare walk "$town" --only arrived,lost
+expect_status 0 "numbers are not exact" compare walk "$town" --tolerance 1000
+expect_status 2 "NOT COMPARED: there is no" compare walk "$town" --with towns
+expect_status 2 "there is no \`arived\`" compare walk "$town" --only arived --only lost
+
+# Nothing that differs is the same.
+expect_status 0 "shelf: " run shelf --out results
+expect_status 0 "same: 1 case" compare shelf --with results
+which=0
+for field in size.Round.0 big 'order\[0\]\[0\]' twice 'long\[39\]' 'short\[0\]' 'rows\[1\]\[0\]' names.a.b 'places\[0\]\[1\]' 'kinds\[0\]' label.text 'labels\[0\].at\[1\]'; do
+  which=$((which + 1))
+  name="${field%%[.\\]*}"
+  for rule in "--only $name" "--skip long[0],short[1],labels[].text"; do
+    # shellcheck disable=SC2086
+    expect_status 1 " -> " compare shelf --with results --which $which $rule
+    grep -qE "^shelf: $field( |:)" "$work/log" || fail "did not name $field as the difference with '$rule'"
+  done
+  expect_status 0 "not compared: $name" compare shelf --with results --which $which --skip "$name"
+done
+cat > space_race_rules/closed.blood <<'EOF'
+namespace space_race_rules
+
+@derive(std.Json)
+pub struct Closed { priv weight: f64 }
+
+/// @command
+pub fn closed(weight: f64) -> Closed { Closed { weight } }
+EOF
+expect_status 2 "Write \`pub weight: f64\` in space_race_rules/closed.blood:4" run closed --weight 1
+rm space_race_rules/closed.blood
+# What a state has of the engine is named, for every field that has such a state.
+cat > space_race/dock.blood <<'EOF'
+namespace space_race.dock
+
+@derive(gdblood.Class)
+pub struct Dock.State { pub node: gdblood.Node, priv label: Option<gdblood.Label> = .None, pub ships: i64 = 2 }
+
+pub struct Docks { pub north: Dock.State, pub south: Dock.State }
+
+/// @command
+pub fn docks(ships: i64) -> Docks {
+    let south = Dock.State.blank()
+    south.ships = ships
+    Docks { north: Dock.State.blank(), south }
+}
+EOF
+expect_status 0 'south {"ships":5}' run docks --ships 5 --out docks
+expect_status 0 "not compared: north.node, north.label, south.node, south.label" compare docks --ships 5 --with docks
+rm space_race/dock.blood
+# Many cases in one file, with rows of numbers for structs.
+python3 - <<'EOF'
+import json
+head = {"columns": {"house": {"names": ["cell.x", "cell.y", "kind"], "key": 2}}, "rows": {"want": "house"}, "values": {"kind": ["Farm", "Mill"]}, "maps": []}
+def write(name, change):
+    lines = [head]
+    for case in range(200):
+        rows = [[x, case % 5, x % 2] for x in range(case % 5)]
+        if case == 137: change(rows)
+        lines.append({"case": case, "input": {"count": case % 5}, "want": rows or None})
+    open(name, "w").write("".join(json.dumps(line) + "\n" for line in lines))
+write("streets.jsonl", lambda rows: None)
+write("changed.jsonl", lambda rows: rows[1].__setitem__(2, 0))
+write("unnamed.jsonl", lambda rows: rows[1].__setitem__(2, 2))
+EOF
+expect_status 0 "same: 200 cases" compare street streets.jsonl
+expect_status 1 'changed.jsonl:137: result[1].kind (cell.x 1, cell.y 2): "Farm" -> "Mill"' compare street changed.jsonl
+expect_status 0 "same: 1 case" compare street changed.jsonl:136
+sed 's/{"case": /{"town": "towns\/none", "case": /' streets.jsonl > towns.jsonl
+expect_status 0 "\`street\` does not take one" compare street towns.jsonl
+sed 's/{"case": 137,/{"case": 137, "marks": {"order_may_differ": true, "seen": false},/' changed.jsonl > marked.jsonl
+expect_status 1 "  marked: order may differ" compare street marked.jsonl
+expect_status 2 "has no name for it" compare street unnamed.jsonl
+sed '/"case": 137,/s/\[\[0, /[[-0, /' streets.jsonl > minus.jsonl
+expect_status 1 "minus.jsonl:137: " compare street minus.jsonl
+sed '/"case": 137,/s/\[0, 2, 0\]/{"a": 0, "b": 2, "c": 0}/' streets.jsonl > object.jsonl
+expect_status 2 "a row has to be a list" compare street object.jsonl
+sed '1s/"kind": \["Farm", "Mill"\]/"kind": []/' streets.jsonl > nameless.jsonl
+expect_status 2 "has no name for it" compare street nameless.jsonl
+sed '/"case": 137,/s/, \[1, 2, 1\]//' streets.jsonl > fewer.jsonl
+expect_status 1 "the length of result" compare street fewer.jsonl --skip 'result[1]'
+expect_status 0 "same: 200 cases; not compared: result[].kind" compare street changed.jsonl --skip 'result[].kind'
+expect_status 0 "nothing there" compare street streets.jsonl --only 'result[].kind'
+sed 's/"input": {/"count": 1, "input": {/' streets.jsonl > twice.jsonl
+expect_status 2 "\`count\` is there twice" compare street twice.jsonl:3
+cp towns/found_town.found_town.bin streets.bin
+expect_status 2 "that no line mentions" compare street streets.jsonl
+expect_status 0 "same: 1 case" compare street streets.jsonl:136
+rm streets.bin
+expect_status 2 "there is no \`result[].roof\` to compare or to skip" compare street streets.jsonl --skip 'result[].roof'
+expect_status 2 "there is no case after" compare street streets.jsonl:
+cp streets.jsonl streets_2.jsonl
+expect_status 2 "streets.jsonl is not among" compare street streets_2.jsonl
+cp streets.jsonl streets_3.jsonl
+sed -i 's/{"case": /{"case": 3000/' streets_3.jsonl
+mv streets_2.jsonl away.jsonl
+expect_status 2 "streets_2.jsonl is not among" compare street streets.jsonl streets_3.jsonl
+mv away.jsonl streets_2.jsonl
+rm streets_3.jsonl
+expect_status 2 "streets_2.jsonl goes on where" compare street streets.jsonl
+expect_status 2 "are no parts of one recording" compare street streets.jsonl streets_2.jsonl
+sed -i 's/{"case": /{"case": 1000/' streets_2.jsonl
+expect_status 0 "how many \`parts\`" compare street streets.jsonl streets_2.jsonl
+sed -i '1s/"maps"/"parts": 3, "recording": "May", "maps"/' streets_2.jsonl
+expect_status 2 "are parts of two recordings" compare street streets.jsonl streets_2.jsonl
+sed -i '1s/"recording": "May", //' streets_2.jsonl
+expect_status 2 "streets_3.jsonl is not among" compare street streets.jsonl streets_2.jsonl
+sed '1s/"maps"/"cases": 200, "maps"/; 50d' streets.jsonl > short.jsonl
+expect_status 2 "has 199 cases, and its first line says 200" compare street short.jsonl
+printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
+printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
+expect_status 2 "the checksum of the list" compare walk "$town" --with results
+git diff --quiet HEAD -- space_race || fail "comparing changed the author's files"
+expect_status 0 "" clean
+
+fi
 if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn

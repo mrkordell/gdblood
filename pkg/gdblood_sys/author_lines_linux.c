@@ -287,6 +287,7 @@ char *gdblood_trap_elsewhere(const char *message, uint64_t since, gdblood_stack_
     int is_complete = 1;
     char *better = NULL;
     gdblood_stack_t inner = {.count = 0};
+    int has_inner = 0;
     pthread_mutex_lock(&g_traps_lock);
     for (int i = 0; i < GDBLOOD_KEPT_TRAPS; ++i) {
         gdblood_kept_trap_t *trap = &g_traps[i];
@@ -312,8 +313,9 @@ char *gdblood_trap_elsewhere(const char *message, uint64_t since, gdblood_stack_
         if (same == count) {
             found[count++] = trap;
         }
-        if (count == 1 && inner.count == 0) {
+        if (count == 1 && !has_inner) {
             inner = trap->stack;
+            has_inner = 1;
         } else if (count == 1) {
             gdblood_keep_common(&inner, &trap->stack);
         }
