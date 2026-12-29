@@ -321,6 +321,28 @@ func _check_scene_fields() -> void:
 	_expect(wreck.goes_on(), "`_ready` runs in spite of the errors")
 	wreck.free()
 
+	# Below the copy of a part of a scene no node has an owner. What is inside an instance does not count there either.
+	var whole := Node2D.new()
+	var shelf := Shelf.new()
+	whole.add_child(shelf)
+	var lamp := Label.new()
+	lamp.name = "Lamp"
+	lamp.text = "on"
+	shelf.add_child(lamp)
+	var gauge: Node = load("res://gauge.tscn").instantiate()
+	shelf.add_child(gauge)
+	for node: Node in [shelf, lamp, gauge]:
+		node.owner = whole
+	var row: Shelf = shelf.duplicate()
+	_expect(row.get_node(^"Lamp").owner == null, "a copy without owners")
+	row.get_node(^"Lamp").text = "copied"
+	add_child(whole)
+	add_child(row)
+	_expect_errors([], "the copy of a part of a scene")
+	_expect_equal([shelf.describe(), row.describe()], ["on true", "copied true"], "the nodes of a part and of its copy")
+	whole.free()
+	row.free()
+
 
 # The line in the source that has `text`.
 func _line_of(text: String) -> int:

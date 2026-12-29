@@ -549,9 +549,10 @@ priv fn SceneProject.fault_of_name(project: SceneProject, scene: u64, holder: Sc
     let same = below.filter() { path => letters_of(last_name(path)) == wanted }
     let place = "${project.files[scene].path}:${holder.line}"
     let is_added = false
-    for (outer, instance) in project.instances_of(scene) {
+    for (outer, instance, depth) in project.users_of(scene) {
         // What another scene adds inside an instance belongs to that scene, and so does the instance itself, but not what is in it.
-        if holder.path != "" && instance != "" { continue }
+        // A scene that inherits this one is the same scene in the game.
+        if depth > (if holder.path == "" { 1 } else { 0 }) { continue }
         let added = project.files[outer].nodes_below(join_path(instance, holder.path)).filter() { path => letters_of(last_name(path)) == wanted }
         if added.is_empty() { continue }
         is_added = true
@@ -615,7 +616,7 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
         .Missing(reached, name) => {
             if field.is_optional || project.may_add_nodes(scene, start, classes, field.is_call, 0) { return .None }
             // A scene that has an instance of this one may add to it.
-            for (outer, place) in project.instances_of(scene) {
+            for (outer, place, _depth) in project.users_of(scene) {
                 let from = join_path(place, start)
                 if !(project.follow(outer, from, field.node_path) is .Missing(_, _)) || project.may_add_nodes(outer, from, classes, field.is_call, 0) { return .None }
             }
@@ -637,6 +638,29 @@ priv fn SceneProject.instances_of(project: SceneProject, scene: u64) -> Vec<(u64
     let resource = project.files[scene].resource.clone()
     for i in 0..project.files.len() {
         for node in project.files[i].nodes { if node.instance == resource { found.push((i, node.path.clone())) } }
+    }
+    found
+}
+
+/// Every scene that has this one in it, also through others: where, and how many instances are around it there. A scene that inherits
+/// another is no instance in it.
+priv fn SceneProject.users_of(project: SceneProject, scene: u64) -> Vec<(u64, str, u64)> {
+    let found: Vec<(u64, str, u64)> = []
+    // The last of each way are the scenes on it. Two that have each other in them open in no Godot, and the way would have no end.
+    let left: Vec<(u64, str, u64, Vec<u64>)> = [(scene, "", 0, [scene])]
+    let at: u64 = 0
+    while at < left.len() {
+        let (inner, path, depth, way) = left[at].clone()
+        at += 1
+        for (outer, place) in project.instances_of(inner) {
+            if way.contains(outer) { continue }
+            let whole = join_path(place, path)
+            let around = if place == "" { depth } else { depth + 1 }
+            found.push((outer, whole.clone(), around))
+            let longer = way.clone()
+            longer.push(outer)
+            left.push((outer, whole, around, longer))
+        }
     }
     found
 }

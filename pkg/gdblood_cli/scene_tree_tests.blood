@@ -214,3 +214,42 @@ test "a field that many scenes lack a node for is told once" {
     assert found.len() == 2 && found[1].message.contains("`title`")
     for problem in found { assert problem.message.contains("in 0.tscn:3") && problem.message.ends_with("So it is in 1.tscn, 2.tscn, 3.tscn and 2 more") }
 }
+
+test "a node counts that a scene adds which inherits this one, however far" {
+    let instance = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://INNER.tscn\" id=\"1\"]\n\n"
+    let lamp = "\n[node name=\"Lamp\" type=\"Label\" parent=\"WHERE\"]\n"
+    let base = "[gd_scene format=3]\n\n[node name=\"Row\" type=\"Row\"]\n"
+    let heir = "$instance[node name=\"Row\" instance=ExtResource(\"1\")]\n"
+    let around = "$instance[node name=\"Outer\" type=\"Node\"]\n\n[node name=\"In\" parent=\".\" instance=ExtResource(\"1\")]\n"
+    // Each scene has the one before it in it, and the last adds the node at the path.
+    for (between, place, is_right) in [([heir.clone(), heir.clone()], ".", true), ([around.clone(), heir.clone()], "In", true), ([heir.clone(), around.clone()], "In", true), ([around.clone(), around.clone()], "In/In", false)] {
+        let texts: Vec<str> = [base.clone()]
+        for text in between { texts.push(text.replace("INNER", "${texts.len() - 1}")) }
+        texts[2].push(lamp.replace("WHERE", place))
+        let scenes = SceneProject { files: [] }
+        for i in 0..texts.len() {
+            let scene = read_scene(texts[i])
+            scene.path = "$i.tscn"
+            scene.resource = "res://$i.tscn"
+            scenes.files.push(scene)
+        }
+        let classes = GameClasses {}
+        for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Row", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/row.blood", line: 8, class_name: "Row", name: "lamp", node_path: "", wanted: "Label" })
+        assert scenes.check(classes).is_empty() == is_right
+        // The same for a path, which reaches a node of any scene.
+        classes.fields[0].node_path = "Lamp"
+        assert scenes.check(classes).is_empty()
+        // Scenes that have each other in them, twice each.
+        for i in 0..texts.len() {
+            let text = around.replace("INNER", "${(i + 1) % texts.len()}")
+            text.push("\n[node name=\"Row\" type=\"Row\" parent=\".\"]\n\n[node name=\"Again\" parent=\".\" instance=ExtResource(\"1\")]\n")
+            let scene = read_scene(text)
+            scene.path = "$i.tscn"
+            scene.resource = "res://$i.tscn"
+            scenes.files[i] = scene
+        }
+        classes.fields[0].node_path = ""
+        assert scenes.check(classes).len() == 1
+    }
+}

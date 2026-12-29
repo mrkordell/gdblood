@@ -702,8 +702,9 @@ After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label
 - **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
   and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
   `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.
-- **Only nodes of the same scene count.** What is inside an instance of another scene belongs to that one, and what a script or your code
-  adds belongs to none. For these, and if two nodes have the name, give the path: `@gdblood.Class(node: "Panel/Bar") pub bar: gdblood.ProgressBar`.
+- **Only nodes of the same scene count.** What is inside an instance of another scene belongs to that one. For
+  this, and if two nodes have the name, give the path: `@gdblood.Class(node: "Panel/Bar") pub bar: gdblood.ProgressBar`. Only if the scene has no
+  node of the name, one that code added before counts too, so a row that you copy with `row.duplicate()` finds the nodes of the copy.
   It takes the same paths as `get_node` in GDScript, also `%Bar` for a unique name and `..` for the parent.
 - **For a node that your code makes,** give the field the default `gdblood.Label.none()`, and set it when you have the node.
 - **The type says what has to be there:** an engine class, or `Gauge` for a class of yours. If the node is missing or

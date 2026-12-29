@@ -58,8 +58,23 @@ test "a singleton's methods lose the object, and what needs it stays" {
         ("fn f() {\n    let i = gdblood.Input.singleton()\n    i.get_axis()\n    let i = other()\n    i.get_axis()\n}\n", "fn f() {\n    let i = gdblood.Input.singleton()\n    gdblood.Input.get_axis()\n    let i = other()\n    i.get_axis()\n}\n"),
         ("fn f() { gdblood.Input.singleton().as_object(); keep(gdblood.Input.singleton()); \"gdblood.Input.singleton().get_axis()\" }", ""),
         ("fn f() { gdblood.Engine.singleton().get_axis() }", ""),
+        ("fn f() {\n    gdblood.Input.singleton() // Both.\n        .get_axis()\n}\n", "fn f() {\n    gdblood.Input // Both.\n        .get_axis()\n}\n"),
     ] {
         assert classes.rewrite(SourceFile.read("game/a.blood", "game", before)) == if after == "" { before } else { after }
+    }
+}
+
+test "a new variable with the name of a singleton's keeps its calls" {
+    let classes = SingletonClasses {}
+    classes.files.insert("OS", "pub fn OS.singleton() -> OS needs { Godot } {\npub fn OS.get_name() -> str\n")
+    for other in [
+        "match find() { .Some(os) => say(os.get_name()), .None => {} }", "if find() is .Some(os) { say(os.get_name()) }", "let .Some(os) = find() else { return }\n    os.get_name()"
+        "rows.each() { os, i => say(os.get_name()) }", "rows.each() { i, os => say(os.get_name()) }", "rows.each() { os: Row => say(os.get_name()) }", "let (os, n) = pair()\n    os.get_name()"
+        "match row() { .Some(Row { os }) => say(os.get_name()), .None => {} }", "for os in rows { os.get_name() }", "let os: Row = row()\n    os.get_name()"
+    ] {
+        let start = "fn f() {\n    let os = gdblood.OS.singleton()\n    say("
+        let text = "${start}os.get_name())\n    $other\n}\n"
+        assert classes.rewrite(SourceFile.read("game/a.blood", "game", text)) == "${start}gdblood.OS.get_name())\n    $other\n}\n"
     }
 }
 
