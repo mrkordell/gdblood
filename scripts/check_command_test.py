@@ -571,6 +571,31 @@ def try_all_at_once(game: Path, _name: str) -> str:
     return "\n".join(wrong)
 
 
+def try_blood_beside_check(game: Path, _name: str) -> str:
+    """Whoever runs plain Blood while `check` looks further, or after it was killed there, must not hear that all is well."""
+    append(game, COUNTER, "\npub fn rarely(n: i64) -> i64 { if n > 5 { mising(n) } else { 1 } }\ntest \"is rare\" { assert rarely(1) == 1 }\n"
+        "pub fn never(n: i64, _all: Vec<Bocks>) -> i64 { n }\ntest \"is never\" { assert never(1, []) == 1 }\n")
+    stand_ins = game / "ball/gdblood_generated/stand_ins.blood"
+    looking = subprocess.Popen([game / "gdblood/gdblood", "check", "--quick"], cwd=game, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        while not stand_ins.exists():
+            if looking.poll() is not None:
+                return "`check` made no stand-ins"
+            time.sleep(0.002)
+    finally:
+        looking.kill()
+        looking.wait()
+    # From here on it is as if `check` were still looking.
+    for words in (["check"], ["test"], ["test", "ball"], ["test", "-k", "is rare"]):
+        said = subprocess.run(["blood", *words], cwd=game, capture_output=True, text=True)
+        if said.returncode == 0 or "`gdblood check` is looking" not in said.stdout + said.stderr:
+            return f"`blood {' '.join(words)}` says {said.returncode} beside stand-ins:\n{said.stdout}{said.stderr}"
+    status, answer = check(game, "--quick")
+    if status != 1 or not any("mising" in problem["message"] for problem in answer.get("problems", [])) or stand_ins.exists():
+        return f"after a killed check: {json.dumps(answer, indent=2)}"
+    return ""
+
+
 def try_killed(game: Path, _name: str) -> str:
     return "Godot goes on" if leaves_godot(game) else ""
 
@@ -600,12 +625,13 @@ CASES = {
     "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
-    "all mistakes at once": try_all_at_once, "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
+    "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
+    "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
 }
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check"}
 
 
 def make_game(work: Path) -> Path:

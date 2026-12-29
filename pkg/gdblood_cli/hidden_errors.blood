@@ -7,6 +7,11 @@ namespace gdblood_cli
 
 priv const STAND_INS: str = "stand_ins.blood"
 
+// Whoever else runs Blood in this folder at that moment, or after this command was killed, must not hear that the code is
+// right. So each declaration has a mistake in it, which hides none in its uses, and a test in each package has one too:
+// `blood test` looks only at what the tests use. Blood shows this line.
+priv const NOTICE: str = "\"`gdblood check` is looking at this code. Run this again, or `gdblood generate` if it stays\""
+
 // Looking further must not make a misspelled name slow. No new look begins after this time.
 priv const LOOKING_MS: u64 = 2000
 
@@ -53,7 +58,7 @@ pub fn GameKnowledge.find_hidden(mut k: GameKnowledge, mut errors: BloodErrors, 
         let checked = k.blood_check(true)?
         elapsed += checked.elapsed_ms
         round = split_rejections(checked.said)
-        if checked.is_right || round.is_empty() { return }
+        if round.is_empty() { return }
         for text in round {
             if !k.is_in_game(text) || errors.texts.contains(text) { continue }
             if Rejection.read(text) is .Some(r) && k.is_consequence(r, made, has_old_files)? { continue }
@@ -67,7 +72,7 @@ priv fn GameKnowledge.is_consequence(mut k: GameKnowledge, r: Rejection, made: V
     if k.source.find_file(r.path) is .None && (has_old_files || r.path.ends_with("/$STAND_INS")) { return true }
     for one in made { if names_whole(r.first_line, "${one.namespace_name}.${one.name}") { return true } }
     // The type of a call of a stand-in is open, and so is that of all that is made of it.
-    let is_open = r.code == "untyped_literal" || r.message.contains("type is still open")
+    let is_open = r.code == "untyped_literal" || r.code == "extra_struct_field" || r.message.contains("type is still open")
     if is_open && made.any({ one => k.uses_name(r, one.name) }) { return true }
     if !has_old_files { return false }
     let receiver = text_between(r.message, "on `", "`") ?? text_between(r.message, "for `", "`") ?? ""
@@ -122,18 +127,22 @@ priv fn GameKnowledge.stand_in_for(k: GameKnowledge, r: Rejection) -> Option<Sta
         namespace_name = "gdblood"
         name = without_prefix(said)
     } else {
-        for f in k.source.declared.functions {
-            if f.namespace_name == "" || !said.starts_with("${f.namespace_name}.") { continue }
-            namespace_name = f.namespace_name.clone()
-            package = k.source.files[f.file].package.clone()
-            name = said[namespace_name.len() + 1..said.len()].clone()
+        let known: Vec<(str, u64)> = [(f.namespace_name.clone(), f.file) for f in k.source.declared.functions]
+        for one in k.source.declared.types { known.push((one.namespace_name.clone(), one.file)) }
+        let longest: u64 = 0
+        for (known_name, known_file) in known {
+            if known_name.len() <= longest || !said.starts_with("$known_name.") { continue }
+            longest = known_name.len()
+            namespace_name = known_name.clone()
+            package = k.source.files[known_file].package.clone()
+            name = said[longest + 1..said.len()].clone()
         }
     }
     if name.starts_with("std.") || package == "" || namespace_name == "" { return .None }
     // Of `Foo.bar` the first name is enough.
     let first = name.split(".")[0].clone()
     let is_call = first == name && written == said && file.token_is(next, "(")
-    let code = if is_call { stand_in_function(file, next, first) } else { "pub struct $first {}" }
+    let code = if is_call { stand_in_function(file, next, first) } else { "pub struct $first { pub is_known: bool = $NOTICE }" }
     .Some(StandIn { package, namespace_name, name: first, code })
 }
 
@@ -141,7 +150,6 @@ priv fn GameKnowledge.stand_in_for(k: GameKnowledge, r: Rejection) -> Option<Sta
 pub fn stand_in_function(file: SourceFile, opening: u64, name: str) -> str {
     let parameters: Vec<str> = []
     let types: Vec<str> = []
-    let given: Vec<str> = []
     let end = after_brackets(file, opening) - 1
     let at = opening + 1
     while at < end {
@@ -161,11 +169,10 @@ pub fn stand_in_function(file: SourceFile, opening: u64, name: str) -> str {
             kind = "str"
         } else { types.push(kind.clone()) }
         parameters.push("${convention}a$number: $kind")
-        given.push("${convention}a$number")
         at += 1
     }
     types.push("R")
-    "pub fn $name<${std.text.join(types, ", ")}>(${std.text.join(parameters, ", ")}) -> R { loop { return $name(${std.text.join(given, ", ")}) } }"
+    "pub fn $name<${std.text.join(types, ", ")}>(${std.text.join(parameters, ", ")}) -> R { $NOTICE }"
 }
 
 /// Where the stand-ins of a package are: among the generated files, so that the next command removes them if this one is
@@ -178,8 +185,15 @@ priv fn GameKnowledge.stand_ins_of(k: GameKnowledge, package: str) -> str {
 
 priv fn GameKnowledge.write_stand_ins(k: GameKnowledge, made: Vec<StandIn>) needs { std.sys.Fs } fails { Stopped } {
     let texts: Map<str, str> = Map.new()
+    let packages: Set<str> = Set.new()
+    for package in k.workspace.packages_of(k.game) { packages.insert(package.clone()) }
+    for one in made { packages.insert(one.package.clone()) }
+    for package in packages.items_view() {
+        let guard = "gdblood_stand_ins_of_${package.replace(".", "_")}"
+        texts.insert(package.clone(), "$GENERATED_BANNER\n\nnamespace $package\npriv fn $guard() -> bool { $NOTICE }\ntest \"no stand-ins of gdblood in $package\" { assert $guard() }\n")
+    }
     for one in made {
-        let text = texts.get_cloned(one.package) ?? "$GENERATED_BANNER\n"
+        let text = texts.get_cloned(one.package) ?? ""
         text.push("\nnamespace ${one.namespace_name}\n${one.code}\n")
         texts.insert(one.package.clone(), text)
     }
