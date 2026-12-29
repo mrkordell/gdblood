@@ -205,11 +205,14 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     for f in fields {
         // A number is never what takes the time.
         if gdblood_state.type_node(b, f.ty) is .Bool | .Scalar { .. } { continue }
+        // Godot cannot set a `Frozen`, and nothing in one would keep an object alive.
+        let can_freeze = f.name != "node" && !std.meta.attr_bool(f.attrs, "export")? && !can_hold_objects(s, mut b, f.ty)?
         let one = std.meta.copy_expr(mut b, std.meta.field_expr(mut b, whole, f.name))
         let words: Vec<std.meta.CallArg> = [
             std.meta.inout_arg(std.meta.param(mut b, 1))
             std.meta.read_arg(std.meta.str_lit(mut b, f.name))
             std.meta.read_arg(std.meta.str_lit(mut b, gdblood_state.type_in_source(s, b, f.ty, own_namespace)))
+            std.meta.read_arg(std.meta.bool_lit(mut b, can_freeze))
             move_arg(one)
         ]
         timed.push(generic_call(mut b, time_copy, f.ty, words))

@@ -11,12 +11,14 @@ pub struct CopyTimes {
 pub struct CopiedField {
     pub name: str
     pub type_text: str
+    /// Whether it could be a `Frozen`.
+    pub can_freeze: bool
     pub ns: u64
 }
 
 /// For derived code, which calls it right after it made `copy`.
-pub fn time_copy<V>(mut times: CopyTimes, name: str, type_text: str, move copy: V) {
-    times.fields.push(CopiedField { name: name.clone(), type_text: type_text.clone(), ns: std.perf.now_ns() - times.since })
+pub fn time_copy<V>(mut times: CopyTimes, name: str, type_text: str, can_freeze: bool, move copy: V) {
+    times.fields.push(CopiedField { name: name.clone(), type_text: type_text.clone(), can_freeze, ns: std.perf.now_ns() - times.since })
     let _ = move copy
     times.since = std.perf.now_ns()
 }
@@ -37,13 +39,24 @@ pub fn describe_copies(class_name: str, copies: u64, milliseconds: u64, fields: 
     large.sort_by() { a, b => b.ns.cmp(a.ns) }
     let said = "copied the state of `$class_name` $copies times within a second, which took $milliseconds ms."
     if !large.is_empty() {
-        said.push(" Most of it went into ${std.text.join(["`${field.name}: ${field.type_text}`" for field in large], " and ")}.")
-        for field in large {
-            if field.type_text.starts_with("gdblood.Frozen<") { continue }
-            said.push(" If `${field.name}` is mostly read, declare it as `${field.name}: gdblood.Frozen<${field.type_text}> = gdblood.Frozen.none()`, which is not copied, and put a new `gdblood.Frozen.new(..)` there to change it.")
-            break
-        }
+        said.push(" Of that, ${std.text.join(["`${written(field.name)}: ${field.type_text}` took ${field.ns * 100 / total} %" for field in large], " and ")}.")
+    }
+    // The first two lose nothing, so they come first.
+    said.push(" Put a loop inside one `edit`, not an `edit` inside the loop. To change one field, use its own method, such as `me.set_rows(rows)` or `me.push_rows(row)`, which copies nothing else.")
+    for field in large {
+        if !field.can_freeze { continue }
+        said.push(" If `${written(field.name)}` is mostly read, declare it as `${written(field.name)}: gdblood.Frozen<${field.type_text}> = gdblood.Frozen.none()`, which is not copied. Put a `gdblood.Frozen.new(..)` there before the first `read`, and a new one to change it.")
+        break
     }
     said.push(" Or write `me.edit_in_place() { mut s => .. }`, which copies nothing, but an error in it puts all values of the object back to their defaults. This is said once for each class.")
     said
 }
+
+/// `r#match` for a field that Blood knows as `match`, which is a keyword too.
+priv fn written(name: str) -> str { if KEYWORDS.contains(name) { "r#$name" } else { name.clone() } }
+
+/// The keywords that a field cannot be called by themselves.
+priv const KEYWORDS: Vec<str> = [
+    "break", "const", "continue", "else", "enum", "false", "fn", "for", "if", "let", "loop", "match", "move", "mut", "namespace"
+    "priv", "recur", "region", "return", "self", "struct", "test", "true", "while"
+]
