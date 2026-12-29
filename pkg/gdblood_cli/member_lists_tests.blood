@@ -236,6 +236,10 @@ test "a job that wants a `Frozen` itself hears how to be lent it" {
     assert only_says(plan_with("$types/// @background\npub fn walk(map: Map, move old: Map, n: i64) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, n: i64) -> i64`")
     let state = "@derive(gdblood.Class)\npub struct Desk.State { pub node: gdblood.Node, pub ask: gdblood.Frozen<Ask> = gdblood.Frozen.none() }"
     assert only_says(plan_with("$types$state"), "`me.start_job_sharing(JOB, (me.map(), me.old()), input, HANDLER)`")
+    // A `Shared` of the author is a type like any other.
+    let own = "pub struct Shared<T> { pub it: T }\npub struct Ask { pub gate: Shared<i64> }\n"
+    assert problems_of(plan_with("$own/// @background\npub fn walk(move ask: Ask) -> i64 { 0 }")) == ""
+    assert problems_of(plan_with("$own$state")) == ""
 }
 
 test "a class or a marker needs a namespace above it" {

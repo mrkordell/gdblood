@@ -1009,9 +1009,10 @@ pub fn lending_signature(function: FunctionDeclaration, loans: Vec<Loan>, input:
     "pub fn ${own_name(function)}(${std.text.join(parameters, ", ")})$result$needs"
 }
 
-/// What a `Frozen` or a `Shared` holds, or `.None` for another type.
-priv fn shared_type(type_text: str) -> Option<str> {
+/// What a `Frozen` or Blood's `Shared` holds, or `.None` for another type. The author may have a `Shared` too.
+priv fn Source.shared_type(source: Source, namespace_name: str, type_text: str) -> Option<str> {
     for container in ["gdblood.Frozen", "sync.Shared", "Shared"] {
+        if source.find_type(namespace_name, container) is .Some(_) { continue }
         if type_arguments(type_text, container) is .Some(inner) { return .Some(inner[0].clone()) }
     }
     .None
@@ -1023,7 +1024,7 @@ priv fn Source.shared_fields(source: Source, namespace_name: str, type_text: str
     let declared = source.declared.types[index]
     let loans: Vec<Loan> = []
     for field in declared.fields {
-        if shared_type(field.type_text) is .Some(inner) { loans.push(Loan { name: field.name.clone(), type_text: inner }) }
+        if source.shared_type(declared.namespace_name, field.type_text) is .Some(inner) { loans.push(Loan { name: field.name.clone(), type_text: inner }) }
     }
     (move loans, declared.fields.len())
 }
@@ -1040,7 +1041,7 @@ priv fn Source.advise_lending(source: Source, function: FunctionDeclaration) -> 
         let parameter = function.parameters[i]
         let is_last = i + 1 == function.parameters.len()
         let loan = Loan { name: parameter.name.clone(), type_text: parameter.type_text.clone() }
-        if shared_type(parameter.type_text) is .Some(inner) {
+        if source.shared_type(function.namespace_name, parameter.type_text) is .Some(inner) {
             if first == "" { first = "`${parameter.name}` is a `${parameter.type_text}`" }
             loans.push(Loan { name: parameter.name.clone(), type_text: inner })
             continue
