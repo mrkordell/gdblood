@@ -887,6 +887,21 @@ pub fn shelf(which: i64 = 0) -> Shelf {
     for name in if which == 3 { ["b", "a"] } else { ["a", "b"] } { shelf.order.insert(name.clone(), 1) }
     shelf
 }
+
+@derive(std.Json)
+pub enum Kind { Farm, Mill }
+
+pub struct Cell { pub x: i64, pub y: i64 }
+
+pub struct House { pub cell: Cell, pub kind: Kind }
+
+/// The houses of one street, if it has any.
+///
+/// @command
+pub fn street(count: i64) -> Option<Vec<House>> {
+    if count == 0 { return .None }
+    .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
+}
 EOF
 git init -q
 git add -A
@@ -922,6 +937,27 @@ expect_status 0 "same: 1 case" compare shelf --with results
 expect_status 1 'size.Round.0: "nan" -> "inf"' compare shelf --with results --which 1
 expect_status 1 "big: 9007199254740993 -> 9007199254740992" compare shelf --with results --which 2 --tolerance 9
 expect_status 1 "order[0][0]: " compare shelf --with results --which 3
+# Many cases in one file, with rows of numbers for structs.
+python3 - <<'EOF'
+import json
+head = {"columns": {"house": {"names": ["cell.x", "cell.y", "kind"], "key": 2}}, "rows": {"want": "house"}, "values": {"kind": ["Farm", "Mill"]}, "maps": []}
+def write(name, change):
+    lines = [head]
+    for case in range(200):
+        rows = [[x, case % 5, x % 2] for x in range(case % 5)]
+        if case == 137: change(rows)
+        lines.append({"case": case, "input": {"count": case % 5}, "want": rows or None})
+    open(name, "w").write("".join(json.dumps(line) + "\n" for line in lines))
+write("streets.jsonl", lambda rows: None)
+write("changed.jsonl", lambda rows: rows[1].__setitem__(2, 0))
+write("unnamed.jsonl", lambda rows: rows[1].__setitem__(2, 2))
+EOF
+expect_status 0 "same: 200 cases" compare street streets.jsonl
+expect_status 1 'changed.jsonl:137: result[1].kind (cell.x 1, cell.y 2): "Farm" -> "Mill"' compare street changed.jsonl
+expect_status 0 "same: 1 case" compare street changed.jsonl:136
+expect_status 2 "has no name for it" compare street unnamed.jsonl
+cp streets.jsonl streets_2.jsonl
+expect_status 2 "streets_2.jsonl goes on where" compare street streets.jsonl
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results

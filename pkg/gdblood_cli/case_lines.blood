@@ -1,0 +1,294 @@
+namespace gdblood_cli
+
+// A file with many cases, a line of JSON for each: `{"case": 4812, "town": "towns/north", "input": {..}, "want": {..}}`.
+// `input` has the arguments of the command by their names, and `want` its result. The first line can name the columns of rows.
+
+pub struct CaseLines {
+    pub path: str
+    /// Those with a case, and what each is called.
+    priv lines: Vec<str> = []
+    pub names: Vec<str> = []
+    priv bytes: Vec<u8> = []
+    pub rows: RowNames
+}
+
+/// What the numbers of a row mean, by the first line of the file.
+pub struct RowNames {
+    priv columns: Map<str, Columns>
+    /// `want.days[].built` -> `house`. `[]` is any place in a list, and `[1]` only that. The first that fits counts.
+    priv rows: Vec<(str, str)> = []
+    /// What the numbers of single fields stand for, by their paths.
+    priv fields: Vec<(str, Columns)> = []
+    /// Objects whose names are data and no fields, if the first line lists them. Then no other object may lack a field,
+    /// except those in `unrecorded`.
+    pub maps: Option<Vec<str>> = .None
+    priv unrecorded: Vec<str> = []
+    /// Whether the result is no struct, so that `want` itself is what the program calls `result`.
+    pub is_single: bool = false
+}
+
+@derive(std.Json)
+pub struct Columns {
+    pub names: Vec<str>
+    /// How many of the first numbers say which row it is.
+    pub key: u64 = 0
+    /// The names of numbers that stand for something: `{"kind": ["Farm", "Mill"]}`
+    pub values: Map<str, Vec<str>>
+    /// The number for "there is none", by column, and under `*` for all others.
+    pub none: Map<str, Option<i64>>
+}
+
+pub fn RowNames.new() -> RowNames { RowNames { columns: Map.new() } }
+
+/// For a path such as `want.days[12].built`.
+pub fn RowNames.find(rows: RowNames, path: str) -> Option<Columns> {
+    for row in rows.rows { if fits_place(row.0, path) { return rows.columns.get_cloned(row.1) } }
+    .None
+}
+
+/// What a single number stands for, as the only column `value`.
+pub fn RowNames.find_field(rows: RowNames, path: str) -> Option<Columns> {
+    for field in rows.fields { if fits_place(field.0, path) { return .Some(field.1.clone()) } }
+    .None
+}
+
+/// What a part of the result is called in the file: `days[2].built` -> `want.days[2].built`
+pub fn RowNames.path_of(rows: RowNames, path: str) -> str {
+    if rows.is_single && (path == "result" || path.starts_with("result.") || path.starts_with("result[")) { return "want${path["result".len()..path.len()]}" }
+    if path == "" { "want" } else { "want.$path" }
+}
+
+pub fn RowNames.is_map(rows: RowNames, path: str) -> bool { (rows.maps ?? []).any({ pattern => fits_place(pattern, path) }) }
+
+pub fn RowNames.is_unrecorded(rows: RowNames, path: str) -> bool { rows.unrecorded.any({ pattern => fits_place(pattern, path) }) }
+
+/// `want.days[].at[1]` fits `want.days[12].at[1]`.
+priv fn fits_place(pattern: str, path: str) -> bool {
+    if pattern == path { return true }
+    if !pattern.contains("[") || !path.contains("[") { return false }
+    let (wanted, own) = (pattern.split("["), path.split("["))
+    if wanted.len() != own.len() || wanted[0] != own[0] { return false }
+    for i in 1..own.len() {
+        let end = own[i].find("]") catch { NotFound { .. } => return false }
+        if wanted[i] != own[i] && wanted[i] != own[i][end..own[i].len()] { return false }
+    }
+    true
+}
+
+pub fn CaseLines.open(path: str) -> CaseLines needs { std.sys.Fs } fails { Stopped } {
+    let text = read_file(path)?
+    let bin = "${path[0..path.len() - ".jsonl".len()]}.bin"
+    let bytes: Vec<u8> = if exists(bin) { std.sys.Fs.read(bin) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) } } else { [] }
+    let file = CaseLines { path: path.clone(), bytes, rows: RowNames.new() }
+    let known: Set<str> = Set.new()
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        if line.trim() == "" { continue }
+        let at = std.json.Cursor.new(line)
+        let name = (try at.field("case")).ok()
+        if name is .Some(value) {
+            let label = std.text.from_utf8_lossy(value.raw() catch { std.json.Bad { .. } => fail Stopped { reason: "$path:$number: this line is no JSON" } }).replace("\"", "")
+            if !known.insert(label.clone()) { fail Stopped { reason: "$path:$number: there are two cases $label" } }
+            file.names.push(label)
+            file.lines.push(line.clone())
+        } else if number == 1 && line.contains("\"columns\"") { file.rows = read_row_names(path, line)? } else { fail Stopped { reason: "$path:$number: this line has no `case`" } }
+    }
+    if file.names.is_empty() { fail Stopped { reason: "there is no case in $path" } }
+    file
+}
+
+priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
+    let result = RowNames.new()
+    let head = CaseResult.from_text(path, line, [])?.root
+    for i in 0..head.names.len() {
+        if head.names[i] == "maps" || head.names[i] == "unrecorded" {
+            if !(head.items[i].kind is .List) || head.items[i].items.any({ one => !(one.kind is .Text) }) { fail Stopped { reason: "$path:1: `${head.names[i]}` has to be a list of paths" } }
+            let paths: Vec<str> = [one.text.clone() for one in head.items[i].items]
+            if head.names[i] == "maps" { result.maps = .Some(paths) } else { result.unrecorded = paths }
+            continue
+        }
+        if !["columns", "rows", "values", "none"].any({ known => known == head.names[i] }) { fail Stopped { reason: "$path:1: the first line has `${head.names[i]}`, which gdblood does not know" } }
+        for k in 0..head.items[i].names.len() {
+            let (name, item) = (head.items[i].names[k].clone(), head.items[i].items[k].clone())
+            if head.names[i] == "values" || head.names[i] == "none" {
+                // A path is a single field. Any other name is that of a column.
+                if name.contains(".") {
+                    let at = result.fields.len()
+                    for n in 0..result.fields.len() { if result.fields[n].0 == name { at = n } }
+                    if at == result.fields.len() { result.fields.push((name.clone(), Columns { names: ["value"], values: Map.new(), none: Map.new() })) }
+                    if head.names[i] == "values" { result.fields[at].1.values.insert("value", read_names(path, name, item)?) } else { result.fields[at].1.none.insert("value", read_none(path, name, item)?) }
+                }
+                continue
+            }
+            if head.names[i] == "rows" { result.rows.push((name.clone(), item.text.clone())) }
+            if head.names[i] != "columns" { continue }
+            let columns = Columns { names: [], values: Map.new(), none: Map.new() }
+            for at in 0..item.names.len() {
+                let value = item.items[at]
+                match item.names[at] {
+                    "names" => { for one in value.items { columns.names.push(one.text.clone()) } }
+                    "key" => { columns.key = (whole_number(value.text) ?? fail Stopped { reason: "$path:1: `key` of `$name` has to be a number of columns" }).to_u64() }
+                    "values" => { for n in 0..value.names.len() { columns.values.insert(value.names[n].clone(), read_names(path, name, value.items[n])?) } }
+                    "none" => { for n in 0..value.names.len() { columns.none.insert(value.names[n].clone(), read_none(path, name, value.items[n])?) } }
+                    _ => fail Stopped { reason: "$path:1: `$name` has `${item.names[at]}`, which gdblood does not know" }
+                }
+            }
+            for at in 0..head.names.len() {
+                if head.names[at] != "values" && head.names[at] != "none" { continue }
+                for n in 0..head.items[at].names.len() {
+                    let (column, value) = (head.items[at].names[n].clone(), head.items[at].items[n].clone())
+                    if column != "*" && !columns.names.contains(column) { continue }
+                    if head.names[at] == "values" && !columns.values.contains(column) { columns.values.insert(column.clone(), read_names(path, column, value)?) }
+                    if head.names[at] == "none" && !columns.none.contains(column) { columns.none.insert(column.clone(), read_none(path, column, value)?) }
+                }
+            }
+            if columns.key > columns.names.len() { fail Stopped { reason: "$path:1: `$name` has a `key` of ${columns.key} columns, and only ${columns.names.len()} names" } }
+            for named in columns.values.keys_view() { if !columns.names.contains(named) { fail Stopped { reason: "$path:1: `values` of `$name` has `$named`, which is no column" } } }
+            for named in columns.none.keys_view() { if named != "*" && !columns.names.contains(named) { fail Stopped { reason: "$path:1: `none` of `$name` has `$named`, which is no column" } } }
+            result.columns.insert(name.clone(), columns)
+        }
+    }
+    for row in result.rows { if !result.columns.contains(row.1) { fail Stopped { reason: "$path:1: `rows` has `${row.1}`, and `columns` does not" } } }
+    result
+}
+
+priv fn read_names(path: str, name: str, node: Node) -> Vec<str> fails { Stopped } {
+    if !(node.kind is .List) || node.items.any({ one => !(one.kind is .Text) }) { fail Stopped { reason: "$path:1: `values` of `$name` has to be a list of names" } }
+    [one.text.clone() for one in node.items]
+}
+
+/// `null` says that every number of the field is one.
+priv fn read_none(path: str, name: str, node: Node) -> Option<i64> fails { Stopped } {
+    if node.kind is .Null { return .None }
+    .Some(whole_number(node.text) ?? fail Stopped { reason: "$path:1: `none` of `$name` has to be a whole number or null" })
+}
+
+/// `5`, or `5.0` as GDScript may write it.
+priv fn whole_number(text: str) -> Option<i64> { try std.num.parse_i64(if text.ends_with(".0") { text[0..text.len() - 2].clone() } else { text.clone() }) }
+
+/// The whole line.
+pub fn CaseLines.read(file: CaseLines, index: u64) -> CaseResult fails { Stopped } { CaseResult.from_shared("${file.path}:${file.names[index]}", file.lines[index], file.bytes)? }
+
+pub fn CaseLines.checksum(file: CaseLines, index: u64) -> str { sha256_text(file.lines[index]) }
+
+/// What the case wants, with its long lists.
+/// `is_single` is whether the result of the command is no struct, and so the only field `result` of its file.
+pub fn CaseLines.wanted(file: CaseLines, index: u64, is_single: bool) -> CaseResult fails { Stopped } {
+    let line = file.read(index)?
+    let at = line.root.names.index_of("want") ?? fail Stopped { reason: "it has no `want` to compare with. --with names a commit or results" }
+    let root = line.root.items[at].clone()
+    if is_single || !(root.kind is .Object) { root = Node { kind: .Object, names: ["result"], items: [root] } }
+    CaseResult { path: line.path.clone(), root, bytes: move line.bytes }
+}
+
+/// Writes the arguments of a case into files that start with `place`, for a program to read.
+pub fn CaseLines.arguments(file: CaseLines, index: u64, command: GameCommand, place: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stopped } {
+    let line = file.read(index)?
+    let found: Vec<(str, str)> = []
+    let input = if (try line.root.names.index_of("input")) is .Ok(at) { line.root.items[at].clone() } else { Node { kind: .Object } }
+    if !(input.kind is .Object) { fail Stopped { reason: "${line.path}: `input` has to have the arguments by their names" } }
+    for name in line.root.names {
+        let is_known = ["case", "seed", "note", "marks", "input", "want"].any({ known => known == name }) || command.arguments.any({ argument => argument.name == name })
+        if !is_known { fail Stopped { reason: "${line.path}: `$name` is neither a part of a case nor an argument: ${command.usage()}" } }
+    }
+    for name in input.names { if !command.arguments.any({ argument => argument.name == name }) { fail Stopped { reason: "${line.path}: `input.$name` is no argument of `${command.name}`: ${command.usage()}" } } }
+    for argument in command.arguments {
+        if argument.kind is .State { continue }
+        let value = if (try input.names.index_of(argument.name)) is .Ok(at) { input.items[at].clone() } else if (try line.root.names.index_of(argument.name)) is .Ok(at) { line.root.items[at].clone() } else { continue }
+        // The name of a file that many cases share.
+        if value.kind is .Text && argument.is_file() {
+            let path = std.path.join(std.path.parent(file.path) catch { NotFound { .. } => "." }, value.text)
+            if !exists(path) { path.push(".json") }
+            if !exists(path) { fail Stopped { reason: "${line.path}: there is no $path for `${argument.name}`" } }
+            found.push((argument.name.clone(), path))
+            continue
+        }
+        let path = "$place.${argument.name}.json"
+        write_file(path, line.show_json(value))?
+        found.push((argument.name.clone(), path))
+    }
+    found
+}
+
+/// A struct and a row that stand for the same, as two objects with the columns as names. `problem` says why they cannot.
+pub struct MatchedRow { pub row: Node, pub other: Node, pub problem: str = "" }
+
+/// `row` is of the file. `other` is a row too, or a struct whose fields have the names of the columns: `cell.x` is in `cell`.
+pub fn Columns.match_row(columns: Columns, row: Node, other: Node) -> MatchedRow {
+    let matched = MatchedRow { row: Node { kind: .Object, names: columns.names.clone() }, other: Node { kind: .Object, names: columns.names.clone() } }
+    if row.items.len() != columns.names.len() {
+        matched.problem = "a row has ${row.items.len()} numbers, and there are ${columns.names.len()} columns"
+        return matched
+    }
+    if other.kind is .List && other.items.len() == columns.names.len() {
+        matched.row.items = row.items.clone()
+        matched.other.items = other.items.clone()
+        return matched
+    }
+    if !(other.kind is .Object) {
+        matched.problem = "it is neither a struct nor a row of ${columns.names.len()} numbers"
+        return matched
+    }
+    let leaves: Vec<(str, Node)> = []
+    find_leaves(other, "", mut leaves)
+    for leaf in leaves {
+        if columns.names.contains(leaf.0) || (leaf.1.kind is .Null && columns.names.any({ name => name.starts_with("${leaf.0}.") })) { continue }
+        matched.problem = "the field `${leaf.0}` is no column. There are ${std.text.join(columns.names, ", ")}"
+        return matched
+    }
+    for i in 0..columns.names.len() {
+        let name = columns.names[i]
+        let value: Option<Node> = .None
+        for leaf in leaves { if leaf.0 == name || (leaf.1.kind is .Null && name.starts_with("${leaf.0}.")) { value = .Some(leaf.1.clone()) } }
+        let .Some(own) = value else {
+            matched.problem = "the struct has no field for the column `$name`"
+            return matched
+        }
+        if columns.has_no_name(name, row.items[i]) {
+            matched.problem = "the column `$name` has ${row.items[i].text}, and `values` has no name for it"
+            return matched
+        }
+        matched.row.items.push(columns.meaning(name, row.items[i], own))
+        matched.other.items.push(own)
+    }
+    matched
+}
+
+/// The number that means "none" in a column, if there is one.
+priv fn Columns.none_of(columns: Columns, name: str) -> Option<i64> {
+    if columns.none.contains(name) { columns.none.get_cloned(name) ?? .None } else { columns.none.get_cloned("*") ?? .None }
+}
+
+/// Whether the column has names, and none for this number.
+pub fn Columns.has_no_name(columns: Columns, name: str, number: Node) -> bool {
+    let names = columns.values.get_cloned(name) ?? return false
+    let whole = whole_number(number.text) ?? return true
+    let none = columns.none_of(name)
+    none != .Some(whole) && (whole < 0 || whole.to_u64() >= names.len())
+}
+
+/// The number of a row as the struct has it: a variant, `true`, or none.
+pub fn Columns.meaning(columns: Columns, name: str, number: Node, own: Node) -> Node {
+    let whole = whole_number(number.text) ?? return number.clone()
+    let none = columns.none_of(name)
+    // A `bool` has no third value.
+    if none is .Some(known) && known == whole { return if own.kind is .Flag { Node { kind: .Flag, text: "false" } } else { Node { kind: .Null } } }
+    if columns.values.get_cloned(name) is .Some(values) && whole >= 0 && whole.to_u64() < values.len() { return Node { kind: .Text, text: values[whole.to_u64()].clone() } }
+    if own.kind is .Flag && (whole == 0 || whole == 1) { return Node { kind: .Flag, text: if whole == 1 { "true" } else { "false" } } }
+    number.clone()
+}
+
+priv fn find_leaves(node: Node, prefix: str, mut out: Vec<(str, Node)>) {
+    for i in 0..node.names.len() {
+        let path = "$prefix${node.names[i]}"
+        if node.items[i].kind is .Object { find_leaves(node.items[i], "$path.", mut out) } else { out.push((path, node.items[i].clone())) }
+    }
+}
+
+/// `x 4, y 2`, or nothing if no column is a key.
+pub fn Columns.row_name(columns: Columns, matched: Node) -> str {
+    let parts: Vec<str> = []
+    for i in 0..std.num.min(columns.key, matched.items.len()) { parts.push("${columns.names[i]} ${matched.items[i].text}") }
+    std.text.join(parts, ", ")
+}

@@ -1,0 +1,66 @@
+namespace gdblood_cli
+
+priv const HEAD: str = "{\"columns\":{\"house\":{\"names\":[\"cell.x\",\"cell.y\",\"kind\",\"empty\"],\"key\":2}},\"rows\":{\"want.houses\":\"house\",\"want.streets[][1]\":\"house\"},\"values\":{\"kind\":[\"Farm\",\"Mill\"],\"want.weather\":[\"Sun\",\"Rain\"]},\"none\":{\"*\":-1},\"maps\":[\"want.people\"],\"unrecorded\":[\"want.note\"]}"
+
+/// What a comparison of the `want` of a line with a result says: the problem, or the differences.
+priv fn answer_to(head: str, want: str, own: str) -> str fails { Stopped } {
+    let rows = read_row_names("towns.jsonl", head)?
+    let file = CaseLines { path: "towns.jsonl", lines: ["{\"case\":1,\"want\":$want}"], names: ["1"], rows }
+    let found = compare_results(file.wanted(0, false)?, CaseResult.from_text("own", own, [])?, CompareRules { rows: file.rows.clone(), is_recorded: true })
+    if found.problem != "" { return "problem ${found.problem}" }
+    std.text.join(["${one.path}: ${one.old} -> ${one.new}" for one in found.differences], "; ")
+}
+
+priv const HOUSE: str = "{\"cell\":{\"x\":3,\"y\":4},\"kind\":\"Mill\",\"empty\":false}"
+
+test "a row and a struct that say the same are the same" {
+    assert (try answer_to(HEAD, "{\"houses\":[[3,4,1,0]],\"streets\":[[7,[[3,4,1,-1]]]],\"weather\":1}", "{\"houses\":[$HOUSE],\"streets\":[[7,[$HOUSE]]],\"weather\":\"Rain\"}")) is .Ok("")
+}
+
+test "each part of a row can differ" {
+    for (row, path) in [("[2,4,1,0]", "houses[0]"), ("[3,5,1,0]", "houses[0]"), ("[3,4,0,0]", "houses[0].kind"), ("[3,4,1,1]", "houses[0].empty"), ("[3,4,-1,0]", "houses[0].kind")] {
+        let text = answer_to(HEAD, "{\"houses\":[$row]}", "{\"houses\":[$HOUSE]}") catch { Stopped { reason } => reason }
+        assert text.starts_with("$path: ")
+    }
+}
+
+test "what the first line does not explain is no result" {
+    // No name for the number, a column too few, a field that nobody listed, and one entry too many in a map.
+    for (want, own, start) in [
+        ("{\"houses\":[[3,4,2,0]]}", "{\"houses\":[$HOUSE]}", "problem"),
+        ("{\"houses\":[[3,4,1]]}", "{\"houses\":[$HOUSE]}", "problem"),
+        ("{\"weather\":2}", "{\"weather\":\"Rain\"}", "problem"),
+        ("{\"weather\":1}", "{\"weather\":\"Rain\",\"wind\":3}", "problem"),
+        ("{\"weather\":1}", "{\"weather\":\"Rain\",\"note\":3}", ""),
+        ("{\"people\":{}}", "{\"people\":{\"smith\":1}}", "people.smith: missing"),
+    ] {
+        let text = answer_to(HEAD, want, own) catch { Stopped { reason } => reason }
+        assert if start == "" { text == "" } else { text.starts_with(start) }
+    }
+}
+
+test "each line has its own lists of the .bin they share" {
+    let lists = "{\"case\":1,\"want\":{},\"lists\":{\"want.houses\":{\"at\":AT,\"type\":\"i32\",\"length\":4,\"wide\":2,\"sha256\":\"SUM\"}}}"
+    let bytes: Vec<u8> = []
+    for n in 0..8 {
+        bytes.push(n.to_u8())
+        for _zero in 0..3 { bytes.push(0) }
+    }
+    let line = lists.replace("AT", "16").replace("SUM", sha256_bytes(bytes[16..32]))
+    let file = CaseLines { path: "towns.jsonl", lines: [line.clone(), line.replace(":16,", ":0,"), line.replace(":16,", ":24,")], names: ["1", "2", "3"], bytes, rows: RowNames.new() }
+    let wanted = file.wanted(0, false)?
+    assert wanted.show_json(wanted.root) == "{\"houses\":[[4,5],[6,7]]}"
+    // Another place has other numbers, and the last one ends after the file.
+    assert (try file.wanted(1, false)).is_err() && (try file.wanted(2, false)).is_err()
+}
+
+test "a first line with a mistake is refused" {
+    for (part, other) in [("\"rows\"", "\"rowz\""), ("\"key\":2", "\"key\":5"), ("\"want.houses\":\"house\"", "\"want.houses\":\"hut\""), ("[\"Sun\",\"Rain\"]", "\"Sun\""), ("{\"*\":-1}", "{\"*\":\"x\"}"), ("[\"want.people\"]", "\"want.people\"")] {
+        assert (try read_row_names("towns.jsonl", HEAD.replace(part, other))).is_err()
+    }
+}
+
+test "only the place that a pattern names fits it" {
+    assert fits_place("want.a[].b", "want.a[12].b") && fits_place("want.a[1]", "want.a[1]") && fits_place("want[][1]", "want[3][1]")
+    assert !fits_place("want.a[1]", "want.a[0]") && !fits_place("want.a[]", "want.a[1][2]") && !fits_place("want.a[]", "want.b[1]") && !fits_place("want[][1]", "want[1][0]")
+}

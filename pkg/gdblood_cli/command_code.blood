@@ -46,6 +46,8 @@ pub struct GameCommand {
     pub doc: str
     pub arguments: Vec<CommandArgument> = []
     pub result: str = ""
+    /// Whether the result is a struct. Any other is the field `result` in its file.
+    pub is_object: bool = false
     /// Whether the result knows the names of its places.
     pub has_places: bool = false
     /// The fields of a class's state that no result can have, such as nodes.
@@ -125,6 +127,7 @@ priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclar
         command.full_result = command.arguments[0].full_type.clone()
     }
     if source.plain_struct(function.namespace_name, command.result) is .Some(found) {
+        command.is_object = true
         let declared = source.declared.types[found]
         if has_lists_field(declared) {
             plan.report(file, function.line, "the result of the command `$name`: $LISTS_REFUSAL")
@@ -177,7 +180,15 @@ priv fn Source.read_argument(source: Source, function: FunctionDeclaration, para
     if source.find_type(namespace_name, inner) is .Some(found) && !source.declared.types[found].is_struct {
         argument.variants = source.declared.types[found].variants.clone()
     } else if !is_number(inner) && inner != "bool" && inner != "str" {
-        fail Stopped { reason: "gdblood cannot read a `${parameter.type_text}`. It takes a struct from a file, and numbers, `str`, `bool`, enums, and an `Option` or a `Vec` of these" }
+        // A list of structs has no fields to set, and otherwise it is read as one struct is.
+        if source.find_type(namespace_name, inner) is .Some(listed) {
+            let declared = source.declared.types[listed]
+            if declared.is_struct && !declared.is_private && (declared.derives.contains("std.Json") || declared.derives.contains("Json")) {
+                argument.kind = .File
+                return argument
+            }
+        }
+        fail Stopped { reason: "gdblood cannot read a `${parameter.type_text}`. It takes a struct from a file, and numbers, `str`, `bool`, enums, and an `Option` or a `Vec` of these. A struct in one has to be `pub`, with `@derive(std.Json)`" }
     }
     argument
 }
@@ -259,15 +270,17 @@ pub fn Source.write_commands(source: Source, commands: Vec<GameCommand>, game: G
     for line in [
         ""
         "pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {"
-        "    let call = gdblood.GameCase.from_arguments(std.os.args())"
-        "    let done = match call.command {"
+        "    let runs = gdblood.CaseRuns.from_arguments(std.os.args())"
+        "    while runs.next() is .Some(words) {"
+        "        let call = gdblood.GameCase.from_arguments(words)"
+        "        let done = match call.command {"
     ] { code.file.push_line(line) }
     for i in 0..own.len() {
         let call = "try command$i(mut call)"
         if !source.declared.functions[own[i].function].needs.is_empty() { call = "provide { std.tasks.PoolTasks } { $call }" }
-        code.file.push_line("        ${std.json.encode<str>(own[i].name)} => $call")
+        code.file.push_line("            ${std.json.encode<str>(own[i].name)} => $call")
     }
-    for line in ["        _ => return 2", "    }", "    call.exit_status(move done)", "}"] { code.file.push_line(line) }
+    for line in ["            _ => return 2", "        }", "        runs.note(call, move done)", "    }", "    runs.status", "}"] { code.file.push_line(line) }
     for i in 0..own.len() { source.write_command(own[i], i, mut code, mut plan) }
     while code.written < code.structs.len() {
         let name = code.structs[code.written].clone()

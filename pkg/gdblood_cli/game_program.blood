@@ -181,10 +181,73 @@ pub struct CaseEnd {
     pub why: str = ""
     pub ns: u64 = 0
     pub memory: u64 = 0
+    /// Whether it was stopped because of `--limit`.
+    pub is_late: bool = false
 }
 
 @derive(Copy, std.Json)
 priv struct CaseMeasure { ns: u64, memory: u64 }
+
+// So many calls go to one process. Starting it takes longer than most rules do.
+priv const MOST_IN_BATCH: u64 = 100
+
+@derive(std.Json)
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: u64 = 0 }
+
+/// Runs the calls in as few processes as it can, `width` of them at once. Where one stops, by a mistake in the rule or
+/// because it takes too long, the others go on in a new one.
+pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool, folder: str) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    if calls.len() <= width * 4 { return run_cases(calls, width, limit, is_quiet)? }
+    let ends: Vec<CaseEnd> = Vec.filled(calls.len(), CaseEnd { status: 2, why: "it was not run" })
+    let waiting: Vec<u64> = [i for i in 0..calls.len()]
+    let alone: Vec<u64> = []
+    let round: u64 = 0
+    while !waiting.is_empty() {
+        round += 1
+        let batches: Vec<Vec<u64>> = []
+        for i in waiting {
+            let last = batches.len()
+            if last == 0 || batches[last - 1].len() == MOST_IN_BATCH || calls[batches[last - 1][0]].program != calls[i].program { batches.push([i]) } else { batches[last - 1].push(i) }
+        }
+        let starts: Vec<CaseCall> = []
+        for n in 0..batches.len() {
+            let lines: Vec<str> = []
+            for i in batches[n] {
+                let words = calls[i].words.clone()
+                words.push("--out")
+                words.push(calls[i].output.clone())
+                lines.push(std.json.encode<Vec<str>>(words))
+            }
+            let path = "$folder/batch$round.$n"
+            write_file(path, "${std.text.join(lines, "\n")}\n")?
+            starts.push(CaseCall { program: calls[batches[n][0]].program.clone(), words: ["--batch", path], output: "" })
+        }
+        let stopped = run_cases(starts, width, limit, is_quiet)?
+        waiting = []
+        for n in 0..batches.len() {
+            let is_over = false
+            for i in batches[n] {
+                if is_over {
+                    waiting.push(i)
+                    continue
+                }
+                let path = "${calls[i].output}.done"
+                let done: Option<CaseDone> = if exists(path) { (try std.json.decode<CaseDone>(read_file(path)?)).ok() } else { .None }
+                if done is .Some(end) {
+                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory }
+                    continue
+                }
+                is_over = true
+                // The time was for the whole batch, so it gets all of it once more.
+                if stopped[n].is_late || stopped[n].status == 0 { alone.push(i) } else { ends[i] = stopped[n].clone() }
+            }
+        }
+    }
+    let late: Vec<CaseCall> = [calls[i].clone() for i in alone]
+    let last = run_cases(late, width, limit, is_quiet)?
+    for n in 0..alone.len() { ends[alone[n]] = last[n].clone() }
+    ends
+}
 
 /// Runs the calls, `width` of them at once. What a rule prints with `dbg` goes to the author.
 pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
@@ -192,8 +255,10 @@ pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -
     let nice: Option<str> = if is_quiet { std.sys.which("nice", .AllowScripts) } else { .None }
     for call in calls {
         let words = call.words.clone()
-        words.push("--out")
-        words.push(call.output.clone())
+        if call.output != "" {
+            words.push("--out")
+            words.push(call.output.clone())
+        }
         let command = std.sys.command(call.program)
         command.args = words.clone()
         if nice is .Some(program) {
@@ -216,7 +281,7 @@ pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -
 }
 
 priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEnd needs { std.sys.Stdio } {
-    if output.timed_out { return CaseEnd { status: 2, why: "it took over $limit s and was stopped. --limit gives it longer" } }
+    if output.timed_out { return CaseEnd { status: 2, is_late: true, why: "it took over $limit s and was stopped. --limit gives it longer" } }
     if output.spawn is .Some(_) { return CaseEnd { status: 2, why: "its program could not be started" } }
     match output.status {
         .Code { code: 0 } => {

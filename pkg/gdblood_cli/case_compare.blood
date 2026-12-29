@@ -16,6 +16,8 @@ pub struct Difference {
     pub new: str = ""
     /// More about it, such as that only the sign of zero differs.
     pub note: str = ""
+    /// Of a row, what the file calls it.
+    pub place: str = ""
 }
 
 pub struct Comparison {
@@ -28,12 +30,18 @@ pub struct Comparison {
     pub left_out: Vec<str> = []
     /// The names in the rules that fit something.
     priv fitting: Set<str>
+    /// Why the two cannot be compared at all, if so.
+    pub problem: str = ""
 }
 
 pub struct CompareRules {
     pub only: Vec<str> = []
     pub skip: Vec<str> = []
     pub tolerance: Option<f64> = .None
+    /// What the rows of the old result are, whose paths there begin with `want.`
+    pub rows: RowNames = RowNames.new()
+    /// Whether the old result has only what somebody recorded. A field that it lacks is not compared, and named.
+    pub is_recorded: bool = false
 }
 
 /// `steps[].time` for `steps[12].time`
@@ -98,9 +106,15 @@ priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new:
     let are_lists = (a.kind is .List || a.kind is .Raw) && (b.kind is .List || b.kind is .Raw)
     // A rule may be about some items.
     let is_split = rules.only.any({ name => name != path && leads_to(path, name) }) || rules.skip.any({ name => leads_to(path, name) })
-    if a.kind is .Object && b.kind is .Object {
+    if rules.is_recorded && a.kind is .Number && rules.rows.find_field(rules.rows.path_of(path)) is .Some(field) {
+        if field.has_no_name("value", a) {
+            if found.problem == "" { found.problem = "`$path` has ${a.text}, and `values` has no name for it" }
+        } else { found.compare_single(old, field.meaning("value", a, b), new, b, path, levels, rules) }
+    } else if a.kind is .Object && b.kind is .Object {
         found.compare_objects(old, a, new, b, path, levels, rules)
-    } else if a.kind is .Raw && b.kind is .Raw && !is_split {
+    } else if are_lists && rules.rows.find(rules.rows.path_of(path)) is .Some(columns) {
+        found.compare_rows(old, a, new, b, path, levels, columns, rules)
+    } else if a.kind is .Raw && b.kind is .Raw && !is_split && a.wide == b.wide {
         found.compare_raw(old, a, new, b, path, levels, rules)
     } else if are_lists {
         let (count, other) = (list_length(a), list_length(b))
@@ -121,15 +135,88 @@ priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new:
     } else { found.compare_single(old, a, new, b, path, levels, rules) }
 }
 
+/// `a` are rows, and `b` rows or structs. If some columns say which row it is, a row is compared with the one of that name.
+priv fn Comparison.compare_rows(
+    mut found: Comparison,
+    old: CaseResult,
+    a: Node,
+    new: CaseResult,
+    b: Node,
+    path: str,
+    levels: str,
+    columns: Columns,
+    rules: CompareRules,
+) {
+    let (count, other) = (list_length(a), list_length(b))
+    if count == 0 && other == 0 { found.same += 1 }
+    let theirs: Map<str, u64> = Map.new()
+    let names: Vec<str> = []
+    // Any row does to read a struct with.
+    let blank = Node { kind: .List, items: [Node { kind: .Number, text: "0" } for _name in columns.names] }
+    for k in 0..other {
+        let matched = columns.match_row(blank, new.item(b, k))
+        if matched.problem != "" {
+            if found.problem == "" { found.problem = "$path[$k]: ${matched.problem}" }
+            return
+        }
+        names.push(columns.row_name(matched.other))
+        theirs.insert(names[k].clone(), k)
+    }
+    let ours: Set<str> = Set.new()
+    let own_names: Vec<str> = []
+    for i in 0..count {
+        let row = old.item(a, i)
+        own_names.push(columns.row_name(row))
+        ours.insert(own_names[i].clone())
+        if row.items.len() != columns.names.len() {
+            if found.problem == "" { found.problem = "$path[$i]: ${columns.match_row(row, row).problem}" }
+            return
+        }
+    }
+    let has_names = columns.key > 0 && ours.len() == count && theirs.len() == other
+    let is_moved = false
+    for i in 0..std.num.max(count, other) {
+        let place = "$path[$i]"
+        if found.leaves_out(rules, place) { continue }
+        let inner = "$levels${if levels == "" { "" } else { "\t" }}$path\t$i"
+        if i < count {
+            let at: Option<u64> = if has_names { theirs.get_cloned(own_names[i]) } else if i < other { .Some(i) } else { .None }
+            let row = old.item(a, i)
+            if at is .Some(k) {
+                is_moved = is_moved || k != i
+                let matched = columns.match_row(row, new.item(b, k))
+                if matched.problem != "" {
+                    if found.problem == "" { found.problem = "$place: ${matched.problem}" }
+                    return
+                }
+                let before = found.differences.len()
+                found.compare_objects(old, matched.row, new, matched.other, place, inner, rules)
+                for n in before..found.differences.len() { found.differences[n].place = own_names[i].clone() }
+            } else { found.differences.push(Difference { path: place.clone(), levels: inner.clone(), old: old.show_value(row), new: "missing", place: own_names[i].clone() }) }
+        }
+        if i < other && (if has_names { !ours.contains(names[i]) } else { i >= count }) {
+            found.differences.push(Difference { path: place, levels: inner, old: "missing", new: new.show_value(new.item(b, i)), place: names[i].clone() })
+        }
+    }
+    if !is_moved || count != other { return }
+    for i in 0..count {
+        if own_names[i] == names[i] { continue }
+        let is_only = !found.differences.any({ one => one.path.starts_with("$path[") })
+        found.differences.push(Difference { path: "the order of $path", levels: levels.clone(), old: "(${own_names[i]}) at [$i]", new: "(${names[i]})", note: if is_only { "only the order differs" } else { "" } })
+        return
+    }
+}
+
 priv fn Comparison.compare_length(mut found: Comparison, old: u64, new: u64, path: str, levels: str) {
     if old != new { found.differences.push(Difference { path: "the length of $path", levels: levels.clone(), old: "$old", new: "$new" }) }
 }
 
 priv fn Comparison.compare_objects(mut found: Comparison, old: CaseResult, a: Node, new: CaseResult, b: Node, path: str, levels: str, rules: CompareRules) {
-    let names = a.names.clone()
+    // In the order of the author's struct: GDScript sorts the names, which puts the `end` of a session before its `steps`.
+    let names = b.names.clone()
     let known: Set<str> = Set.new()
     for name in names { known.insert(name.clone()) }
-    for name in b.names { if known.insert(name.clone()) { names.push(name.clone()) } }
+    for name in a.names { if known.insert(name.clone()) { names.push(name.clone()) } }
     if names.is_empty() { found.same += 1 }
     for name in names {
         let way = if path == "" { name.clone() } else { "$path.$name" }
@@ -138,6 +225,11 @@ priv fn Comparison.compare_objects(mut found: Comparison, old: CaseResult, a: No
         let k: Option<u64> = try b.names.index_of(name)
         if i is .Some(place) && k is .Some(other) {
             found.compare(old, a.items[place], new, b.items[other], way, levels, rules)
+        } else if rules.is_recorded && i is .None && rules.rows.is_unrecorded(rules.rows.path_of(way)) {
+            found.leave("$way, which was not recorded")
+        } else if rules.is_recorded && i is .None && !rules.rows.is_map(rules.rows.path_of(path)) {
+            // A file that does not list its maps cannot tell a field that nobody recorded from one entry too many.
+            if rules.rows.maps is .None { found.leave("$way, which was not recorded") } else if found.problem == "" { found.problem = "`want` lacks `$way`, and the first line of the file has it neither in `unrecorded` nor `$path` in `maps`" }
         } else {
             let text = if i is .Some(place) { old.show_value(a.items[place]) } else { "missing" }
             let other = if k is .Some(place) { new.show_value(b.items[place]) } else { "missing" }
@@ -196,7 +288,7 @@ priv fn float_note(x: f64, y: f64) -> str { if x == 0.0 && y == 0.0 { "only the 
 
 /// A value for a message: short, or only its kind.
 priv fn CaseResult.show_value(result: CaseResult, node: Node) -> str {
-    if node.kind is .Raw { return "a list of ${node.length} ${node.text}" }
+    if node.kind is .Raw { return if node.wide > 0 { "${list_length(node)} rows" } else { "a list of ${node.length} ${node.text}" } }
     if node.items.len() > 20 { return if node.kind is .List { "a list of ${node.items.len()}" } else { "${node.items.len()} fields" } }
     let text = result.show_json(node)
     if text.len() <= 60 { text } else if node.kind is .List { "a list of ${node.items.len()}" } else if node.kind is .Object { "${node.items.len()} fields" } else { "${text[0..text.floor_char_boundary(57)]}..." }
@@ -264,7 +356,7 @@ pub fn Comparison.field_count(found: Comparison) -> u64 {
     let fields: Set<str> = Set.new()
     for difference in found.differences {
         let name = ""
-        for part in difference.path.replace("the length of ", "").replace("the type of ", "").split("[") {
+        for part in difference.path.replace("the length of ", "").replace("the type of ", "").replace("the order of ", "").split("[") {
             let after = part.split("]")
             name.push(after[after.len() - 1])
         }
@@ -339,6 +431,17 @@ priv fn CaseResult.time_of(result: CaseResult, path: str, field: str) -> Option<
         node = result.find(way) catch { Stopped { .. } => return time }
     }
     time
+}
+
+/// What the file calls the row on line `line` of `place_lines`.
+pub fn Comparison.row_at(found: Comparison, line: u64) -> str {
+    let left = line
+    for difference in found.differences {
+        let count = std.num.max(difference.places.len(), 1)
+        if left < count { return difference.place.clone() }
+        left -= count
+    }
+    ""
 }
 
 priv fn CaseResult.number_text(result: CaseResult, path: str, index: u64) -> str {
