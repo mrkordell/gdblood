@@ -142,8 +142,13 @@ func split_hands(text: String, takes_button := true) -> Array:
 	return [unquoted(text), read_hands(words, takes_button)]
 
 
+# Whether something that `place_of` finds by its words has these.
 func is_called(text: String) -> bool:
-	return not parts_called(text).is_empty() or not names.called(text, play.root.find_children("*", "", true, false)).is_empty()
+	return not parts_called(text).is_empty() or not shown_called(text).is_empty()
+
+
+func shown_called(text: String) -> Array[Node]:
+	return names.called(text, play.root.find_children("*", "Control", true, false).filter(names.is_shown))
 
 
 func unquoted(text: String) -> String:
@@ -288,31 +293,24 @@ func scroll_to(control: Control) -> String:
 
 # A place `320,200`, or the middle of what is called this: {"at", "outlet", "node"}. Empty if there is an error.
 func place_of(text: String) -> Dictionary:
-	var node: Node = null
+	var parts := text.split(",")
+	if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float() and not is_called(text):
+		var at := Vector2(float(parts[0]), float(parts[1]))
+		var size: Vector2 = play.root.get_visible_rect().size
+		if not Rect2(Vector2.ZERO, size).has_point(at):
+			play.reply.error = "%s is outside the window of %dx%d" % [at, size.x, size.y]
+			return {}
+		return {"at": at, "outlet": null, "node": null}
 	var buttons := buttons_called(text)
 	if buttons.size() > 1:
 		play.reply.error = "%d buttons match \"%s\". Use a path: %s" % [buttons.size(), text, ", ".join(buttons.map(name_of))]
 		return {}
-	if buttons:
-		node = buttons[0]
-	else:
-		var parts := text.split(",")
-		if parts.size() == 2 and not is_called(text) and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float():
-			var at := Vector2(float(parts[0]), float(parts[1]))
-			var size: Vector2 = play.root.get_visible_rect().size
-			if not Rect2(Vector2.ZERO, size).has_point(at):
-				play.reply.error = "%s is outside the window of %dx%d" % [at, size.x, size.y]
-				return {}
-			return {"at": at, "outlet": null, "node": null}
-		if Array(parts).any(func(one): return one.strip_edges().is_valid_float()) and not is_called(text):
-			play.reply.error = "`%s` is no place. Write it as x,y, such as 320,200" % text
-			return {}
-		node = play.find(text)
+	var node: Node = buttons[0] if buttons else play.find(text)
 	if not node:
 		var unknown: String = play.reply.error
 		play.reply.erase("error")
 		var rows := parts_called(text)
-		var others: Array[Node] = names.called(text, play.root.find_children("*", "Control", true, false).filter(names.is_shown))
+		var others := shown_called(text)
 		if others.size() + rows.size() > 1:
 			play.reply.error = "%d things are called \"%s\". Use a path: %s" % [others.size() + rows.size(), text, ", ".join(others.map(name_of) + rows.map(func(row): return row[2]))]
 			return {}
@@ -320,6 +318,9 @@ func place_of(text: String) -> Dictionary:
 			return await place_of_part(rows[0][0], rows[0][1])
 		if not others:
 			var near: PackedStringArray = names.with_part(text)
+			if not near and Array(parts).any(func(one): return one.strip_edges().is_valid_float()):
+				play.reply.error = "`%s` is no place, and nothing is called that. Write a place as x,y, such as 320,200" % text
+				return {}
 			play.reply.error = unknown + (". On the screen, this has it as a part: %s" % ", ".join(near) if near else "")
 			return {}
 		node = others[0]
@@ -347,7 +348,9 @@ func place_of_part(control: Control, index: int) -> Dictionary:
 	var name := name_of(holder_of(control))
 	var text := text_of(control, index)
 	await scroll_to(control)
-	var area: Rect2 = await area_of(control, index)
+	var area := Rect2()
+	if is_instance_valid(control) and control.is_inside_tree():
+		area = await area_of(control, index)
 	if not is_instance_valid(control) or not control.is_inside_tree():
 		play.reply.error = "%s went away before the mouse was there" % name
 		return {}

@@ -208,9 +208,12 @@ func add_drawn() -> void:
 	price.text = "Cost: 1,000"
 	price.position = Vector2(740, 590)
 	add_child(price)
+	# Hidden, so neither may keep a place or a `right` from being what it is.
+	button("300,300", Vector2(860, 590)).hide()
+	button("Pad right", Vector2(860, 590)).hide()
 	button("Open", Vector2(860, 590)).hide()
 	button("OPEN", Vector2(860, 590))
-	var shaky := cover("Shaky", Rect2(970, 590, 30, 30), $Canvas)
+	var shaky := cover("Shaky", Rect2(165, 5, 30, 30), $Canvas)
 	shaky.gui_input.connect(func(event):
 		if event is InputEventMouseMotion and event.button_mask:
 			$Canvas.queue_free())

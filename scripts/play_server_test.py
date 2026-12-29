@@ -151,8 +151,8 @@ def check_buttons() -> None:
     refuses("the button Locked is disabled", "press", "Locked")
     refuses("a player cannot click Under: it is covered by Cover (ColorRect)", "press", "Under")
     refuses("outside the window", "press", "Far")
-    refuses("`60` is no place. Write it as x,y", "click", "60")
-    refuses("`abc,3` is no place. Write it as x,y", "click", "abc,3")
+    refuses("`60` is no place, and nothing is called that", "click", "60")
+    refuses("`abc,3` is no place, and nothing is called that", "click", "abc,3")
     expect("a button in a dialog", ask("press", "OK").get("text"), "pressed Dialog/Ok")
     expect("a button in a viewport on the screen", (ask("press", "Deep").get("text"), value("$Stage.deep")), ("pressed Shown/View/Deep", 1))
     expect("a button in a viewport for a texture", (ask("press", "Apart").get("text"), value("$Stage.deep")), ("pressed Canvas/Apart, in a viewport of its own", 11))
@@ -275,6 +275,9 @@ def check_drawn_buttons() -> None:
     says("what is no button and ends like an option", "press", "Lane right", text="clicked (515.0, 560.0), on @ColorRect@")
     refuses('2 things are called "Lane". Use a path: @ColorRect@', "press", "Lane")
     refuses("it is covered by Tarp (ColorRect)", "press", "Roof")
+    says("a place, though something hidden is called that", "click", "300,300", text="clicked (300.0, 300.0)")
+    says("the right button, though something hidden is called that", "click", "Pad right", text="right-clicked (670.0, 610.0)")
+    refuses('"Cost: 1,000"', "click", "Cost: 1,0")
     says("a label with a number", "click", "Cost: 1,000", text="clicked (")
     says("a visible button beside a hidden one with the exact name", "press", "Open", text="pressed OPEN")
     expect("the tree names it", 'called "Lemons"' in ask("tree", "Stage")["text"], True)
@@ -388,8 +391,10 @@ def check_bad_company() -> None:
 
 
 def check_end() -> None:
-    ask("drag", "Shaky Canvas/Apart right shift")
-    expect("nothing is held after a drag whose viewport went away", value("Input.get_mouse_button_mask()"), 0)
+    broken = ask("drag", "Shaky Canvas/Apart right shift")
+    expect("a drag whose viewport went away breaks off", len(broken["errors"]) > 0 and "text" not in broken, True)
+    ask("drag", "630,600 Pad middle")
+    expect("nothing is held after it", (value("$Stage.done[-1]"), value("Input.is_key_pressed(4194325)")), ([4, False, False], False))
     says("a new scene", "press", "Again", text="pressed Again", changed=["the scene is Stage now, and was Stage"])
     expect("a clock is known after that too", ask("press", "Nothing").get("changed"), [])
     answer = ask("press", "Leave")
