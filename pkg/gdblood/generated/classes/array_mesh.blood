@@ -182,6 +182,24 @@ pub fn ArrayMesh.get_shadow_mesh(obj: ArrayMesh) -> Option<Ref<ArrayMesh>> needs
     let _id = GodotCalls.call0_object(1662, "ArrayMesh.get_shadow_mesh", 3206942465, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(ArrayMesh.from_id(_id), _id)) }
 }
+/// A mesh of surfaces that `gdblood_state.pack_surface` made, perhaps in a `@background` function. It is a small part of the
+/// work of `add_surface_from_arrays`, and the mesh is the same.
+///
+/// `materials` has one for each of `surfaces`, `Material.none()` too, or is left out. A surface that is empty is
+/// not in the mesh, so those after it have a lower number there.
+pub fn ArrayMesh.from_surfaces(move surfaces: Vec<gdblood_state.PackedSurface>, materials: Vec<Material> = []) -> Ref<ArrayMesh> needs { Godot } {
+    let described = describe_surfaces(move surfaces, [material.as_object() for material in materials], 0)
+    let mesh = ArrayMesh.new()
+    if !described.is_empty() { replace_surfaces(mesh.object.as_object(), move described) }
+    mesh
+}
+/// Puts these surfaces in the place of all that the mesh has, as `from_surfaces` takes them. What shows the mesh goes on with the
+/// new ones, and no frame is drawn in between. If something is wrong, the callback ends and the mesh stays as it was.
+/// A box from `set_custom_aabb` stays, and a mesh with blend shapes is an error.
+pub fn ArrayMesh.set_surfaces(obj: ArrayMesh, move surfaces: Vec<gdblood_state.PackedSurface>, materials: Vec<Material> = []) needs { Godot } {
+    let described = describe_surfaces(move surfaces, [material.as_object() for material in materials], obj.get_blend_shape_count())
+    replace_surfaces(obj.as_object(), move described)
+}
 
 // Inherited from Mesh.
 pub fn ArrayMesh.set_lightmap_size_hint(obj: ArrayMesh, size: Vector2i) needs { Godot } { Mesh.set_lightmap_size_hint(Mesh.from_id(obj.id), size) }
