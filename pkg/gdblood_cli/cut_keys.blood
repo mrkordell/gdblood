@@ -47,7 +47,7 @@ priv fn SourceFile.is_checked_before(file: SourceFile, at: u64) -> bool {
     while from > 0 {
         from -= 1
         if file.token_is(from, "fn") && file.starts_declaration(from) { return false }
-        if file.token_is(from, name) && !file.token_is(from - 1, ".") { is_asked = true }
+        if file.token_is(from, name) && !(from > 0 && file.token_is(from - 1, ".")) { is_asked = true }
         if is_asked && (file.token_is(from, "assert") || file.token_is(from, "if")) { return true }
         // The question is on one line.
         if from > 0 && file.tokens[from - 1].line != file.tokens[from].line { is_asked = false }
@@ -75,7 +75,7 @@ priv fn SourceFile.is_masked(file: SourceFile, end: u64) -> bool {
         if file.token_is(at, ")") { depth += 1 }
         if file.token_is(at, "(") { depth -= 1 }
         if depth == 0 { break }
-        if depth == 1 && file.token_is(at, "&") { has_mask = file.kind_at(at + 1) is .Some(.Number) || file.kind_at(at - 1) is .Some(.Number) }
+        if depth == 1 && file.token_is(at, "&") { has_mask = file.kind_at(at + 1) is .Some(.Number) || (at > 0 && file.kind_at(at - 1) is .Some(.Number)) }
         if at == 0 { return false }
         at -= 1
     }
@@ -83,23 +83,50 @@ priv fn SourceFile.is_masked(file: SourceFile, end: u64) -> bool {
 }
 
 /// About the call at `dot` in `(x << 32) | z.to_u64()`, where `z` has a sign. Its upper bits hide `x`. The number that is
-/// moved up the furthest hides nothing.
+/// moved up the furthest hides nothing, in whatever order the parts are.
 priv fn SourceFile.explain_sign(file: SourceFile, dot: u64, first: u64, type_text: str, value: str) -> Option<str> {
     let call = file.token_text(dot + 1)
     if (call != "to_u64" && call != "to_i64") || !is_signed(type_text) { return .None }
-    let (before, after) = (first - 1, dot + 4)
-    while before > 1 && file.token_is(before, "(") { before -= 1 }
+    let before = first
+    while before > 0 && file.token_is(before - 1, "(") { before -= 1 }
+    // How many brackets are around the call alone, as in `((x.to_u64()) & 255)`.
+    let opened = first - before
+    let after = file.skip_closing(dot + 4, mut opened)
+    let shift = after
+    let is_moved = file.token_is(after, "<") && file.token_is(after + 1, "<")
+    if is_moved { after = file.skip_closing(after + 3, mut opened) }
+    if file.token_is(after, "&") || (before > 0 && file.token_is(before - 1, "&")) { return .None }
     while file.token_is(after, ")") { after += 1 }
-    let is_last = file.joins(before) && !file.token_is(dot + 4, "&")
-    if !is_last && !file.joins(after) { return .None }
-    let is_key = false
-    for at in before.saturating_sub(KEY_LENGTH)..std.num.min(after + KEY_LENGTH, file.tokens.len()) {
-        if file.token_is(at, "<") && file.token_is(at + 1, "<") && file.is_one_value(at, dot) { is_key = true }
-    }
-    if !is_key { return .None }
+    if !(before > 0 && file.joins(before - 1)) && !file.joins(after) { return .None }
+    let own: Option<u64> = if is_moved { file.shift_at(shift) } else { .Some(0) }
     let bits: str = type_text[1..type_text.len()].clone()
+    // All that the sign sets is beyond the 64 bits. An `i64` has more in it than its place.
+    if own is .Some(places) && places > 0 && type_text != "i64" && places + (number_in(bits) ?? 0) >= 64 { return .None }
+    let is_below = false
+    for at in before.saturating_sub(KEY_LENGTH)..std.num.min(after + KEY_LENGTH, file.tokens.len()) {
+        if (is_moved && at == shift) || !file.token_is(at, "<") || !file.token_is(at + 1, "<") || !file.is_one_value(at, dot) { continue }
+        // Which is higher is only known of two numbers. Anything is above what is not moved.
+        if !is_moved || (own is .Some(places) && file.shift_at(at) is .Some(others) && others > places) { is_below = true }
+    }
+    if !is_below { return .None }
     let cure = if type_text == "i64" { "`gdblood_state.must_fit_u32($value).$call()` stops instead, if 32 bits are its place in the key" } else { "`$value.to_u$bits().$call()` takes only the $bits bits of an `$type_text`, which is right if that is its place in the key" }
     .Some("`$call()` of a number below 0 sets all the upper bits, and then two different things have the same key. $cure. If this is wanted, as in a hash, write `@overflow(wrap)` above the function.")
+}
+
+/// The place after as many `)` as were opened.
+priv fn SourceFile.skip_closing(file: SourceFile, from: u64, mut opened: u64) -> u64 {
+    let at = from
+    while opened > 0 && file.token_is(at, ")") {
+        opened -= 1
+        at += 1
+    }
+    at
+}
+
+/// The 8 of `<< 8`, at its first sign. Nothing for `<< WIDTH` or `<< 8 * i`.
+priv fn SourceFile.shift_at(file: SourceFile, at: u64) -> Option<u64> {
+    if !(file.kind_at(at + 2) is .Some(.Number)) || ["+", "-", "*", "/", "."].any({ sign => file.token_is(at + 3, sign) }) { return .None }
+    number_in(file.token_text(at + 2))
 }
 
 /// Whether there is what makes one key of two parts: `|` but not `||`, or `^`. A `+` stops by itself if it gives too much.
