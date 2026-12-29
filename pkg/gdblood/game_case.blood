@@ -81,8 +81,11 @@ pub fn GameCase.from_arguments(words: Vec<str>) -> GameCase {
 
 pub fn GameCase.has(call: GameCase, name: str) -> bool { call.values.contains(name) || call.paths.contains(name) }
 
-pub fn GameCase.read_value<T: std.Json>(call: GameCase, name: str) -> T fails { gdblood.CaseStopped } {
-    let text = call.values.get_cloned(name) ?? ""
+/// Written out, or in a file if it is of a line with a whole case.
+pub fn GameCase.read_value<T: std.Json>(call: GameCase, name: str) -> T needs { std.sys.Fs } fails { gdblood.CaseStopped } {
+    let text = if call.paths.get_cloned(name) is .Some(path) { read_case_text(path)? } else { call.values.get_cloned(name) ?? "" }
+    if (try std.json.decode<T>(text)) is .Ok(value) { return value }
+    text = with_whole_numbers(text)
     std.json.decode<T>(text) catch { std.json.Bad { expected, .. } => fail CaseStopped { why: "--$name cannot be $text: it takes $expected" } }
 }
 
@@ -469,8 +472,9 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
     }
     out.raw("\n")
     try {
-        std.sys.Fs.write("${call.output}.json", out.json.view_of().to_vec())?
-        if !out.bytes.is_empty() { std.sys.Fs.write("${call.output}.bin", out.bytes)? }
+        // `write` would wait for the disk each time, which takes longer than most rules.
+        std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
+        if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
         std.sys.Stdio.write_out("{\"ns\":${call.took},\"memory\":${call.memory}}\n")?
     } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
@@ -511,9 +515,41 @@ pub fn GameCase.name_places<T: gdblood_state.CasePlaces>(call: GameCase, result:
     std.sys.Fs.write("${call.output}.place", std.bytes.of_str(text)) catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
 
-/// The end of the program.
-pub fn GameCase.exit_status(call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) -> u8 needs { std.sys.Stdio } {
-    let .Err(CaseStopped { why, status }) = done else { return 0 }
-    std.sys.Stdio.eprintln(why)
-    status
+/// The runs of one program: a single one, or with `--batch FILE` one after the other, each a line with the JSON of its words.
+pub struct CaseRuns {
+    pub waiting: Vec<Vec<str>> = []
+    pub place: u64 = 0
+    pub is_batch: bool = false
+    pub status: u8 = 0
+}
+
+pub fn CaseRuns.from_arguments(words: Vec<str>) -> CaseRuns needs { std.sys.Fs } {
+    if words.len() != 2 || words[0] != "--batch" { return CaseRuns { waiting: [words.clone()] } }
+    let runs = CaseRuns { is_batch: true }
+    let text = read_case_text(words[1]) catch { CaseStopped { .. } => return CaseRuns { status: 2 } }
+    for line in text.lines() { runs.waiting.push(std.json.decode<Vec<str>>(line) catch { std.json.Bad { .. } => [] }) }
+    runs
+}
+
+pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
+    if runs.place == runs.waiting.len() { return .None }
+    runs.place += 1
+    .Some(runs.waiting[runs.place - 1].clone())
+}
+
+@derive(std.Json)
+pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: u64 = 0 }
+
+/// The end of a run. In a batch it goes into a file, so that a run which stops the program is known by having none.
+pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) needs { std.sys.Fs, std.sys.Stdio } {
+    let end = CaseDone { status: 0, ns: call.took, memory: call.memory }
+    if done is .Err(CaseStopped { why, status }) { end = CaseDone { status, why: why.clone() } }
+    if runs.is_batch {
+        // It would be that of the greatest run so far.
+        end.memory = 0
+        let _ = (try std.sys.Fs.write_atomic("${call.output}.done", std.bytes.of_str(std.json.encode<CaseDone>(end)).view_of())).is_ok()
+        return
+    }
+    if end.status != 0 { std.sys.Stdio.eprintln(end.why) }
+    runs.status = end.status
 }
