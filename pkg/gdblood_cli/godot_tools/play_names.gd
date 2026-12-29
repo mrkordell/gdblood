@@ -9,6 +9,7 @@ extends RefCounted
 # what it is. What a screen reader or a tooltip says of it does.
 
 const LONGEST := 60              # Letters of a name in an answer.
+const READABLE := 200            # Letters of a text that a player reads. What a game explains is often one long sentence.
 
 var play: SceneTree              # play_server.gd
 var spaces := RegEx.create_from_string("\\s+")
@@ -106,6 +107,11 @@ func quoted(text: String) -> String:
 	return JSON.stringify(text if text.length() <= LONGEST else text.left(LONGEST) + "..")
 
 
+# A text for reading. If it is cut, this says how long it is and what shows the rest.
+func readable(text: String, whole: String) -> String:
+	return JSON.stringify(text) if text.length() <= READABLE else "%s (%d letters, and `%s` has them all)" % [JSON.stringify(text.left(READABLE) + ".."), text.length(), whole]
+
+
 # Controls in sight whose words have this somewhere in them, as lines. A strip that the game draws may hold much more
 # than it says, and only a picture shows where.
 func with_part(wanted: String) -> PackedStringArray:
@@ -124,17 +130,18 @@ func with_part(wanted: String) -> PackedStringArray:
 	return found
 
 
-# What a player can read and use, a line for each: `"Lemons" @Button@157 on at 1180,750`.
+# What a player can read and use, a line for each: `"Lemons" @Button@157 on at 1180,750`. Of `top` itself, nothing is cut.
 func on_screen(top: Node = null) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	var player: RefCounted = play.player
+	player.changes.date(player.changes.look())
 	var exclusive: Window = player.taker()
 	if exclusive:
 		lines.append("%s is open and takes all input" % label(exclusive))
 	if play.paused:
 		lines.append("the game is paused")
 	var away := 0
-	for node in (top if top else play.root).find_children("*", "Control", true, false):
+	for node in ([top] if top is Control else []) + (top if top else play.root).find_children("*", "Control", true, false):
 		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
 			continue
 		var is_active: bool = node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree
@@ -144,32 +151,44 @@ func on_screen(top: Node = null) -> PackedStringArray:
 		if not player.is_in_sight(node):
 			away += 1
 			continue
-		lines.append(line_of(node, draws))
+		lines.append(line_of(node, draws, node == top))
+	if Array(lines).any(func(line): return line.ends_with(" s of the game")):
+		lines.append("The game's time stands still between commands, so what it shows only for a moment is still there. `step 120` lets two seconds pass")
 	if away:
 		lines.append("%d more are out of sight, and `press` scrolls to them" % away)
+	if not top:
+		lines.append_array(play.player.things.lines())
 	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree()).size()
-	if world:
+	if world and not top:
 		lines.append("and %d visible nodes in the 3D world, for `shot` and `tree`" % world)
 	return lines
 
 
-func line_of(node: Control, draws: bool) -> String:
+func line_of(node: Control, draws: bool, is_whole := false) -> String:
 	var said := words(node)
 	var path: String = play.short_path(node)
-	var line := "%s %s" % [quoted(said), path] if said else path
+	var show := func(text: String) -> String: return JSON.stringify(text) if is_whole else readable(text, "look " + path)
+	var line := "%s %s" % [show.call(said), path] if said else path
+	var tip := clean(node.get_tooltip(node.size / 2))
 	if node is LineEdit or node is TextEdit:
-		line += " says %s" % quoted("*".repeat(node.text.length()) if node is LineEdit and node.secret else node.text)
+		line += " says %s" % show.call("*".repeat(node.text.length()) if node is LineEdit and node.secret else node.text)
 	if node is BaseButton:
 		if node.toggle_mode and not node is OptionButton and not node is MenuButton:
 			line += " on" if node.button_pressed else " off"
 		if node.disabled:
 			line += " DISABLED"
+			tip = play.player.tip_of(node)
 	elif node is Range:
 		line += " at %s of %s to %s" % [node.value, node.min_value, node.max_value]
 	elif node is ItemList or node is TabBar:
 		var rows: Array = range(node.tab_count if node is TabBar else node.item_count).map(func(i): return quoted(play.player.text_of(node, i)))
-		line += " has %s%s" % [", ".join(rows.slice(0, 12)), ", .. %d in all" % rows.size() if rows.size() > 12 else ""]
+		line += " has %s%s" % [", ".join(rows if is_whole else rows.slice(0, 12)), ", .. %d in all, for `look %s`" % [rows.size(), path] if rows.size() > 12 and not is_whole else ""]
+	if tip and tip != said:
+		line += "%s %s" % [":" if node is BaseButton and node.disabled else " with the tooltip", show.call(tip)]
 	var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+	var age: float = play.player.changes.age(node) if text_of(node) and not node is BaseButton else -1.0
+	if age >= 0:
+		return line + " at %d,%d, new for %.1f s of the game" % [area.get_center().x, area.get_center().y, age]
 	if draws:
 		return line + " from %d,%d to %d,%d, drawn by the game" % [area.position.x, area.position.y, area.end.x, area.end.y]
 	return line + " at %d,%d" % [area.get_center().x, area.get_center().y]
