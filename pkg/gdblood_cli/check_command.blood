@@ -44,6 +44,8 @@ priv struct CheckOptions {
 priv struct CheckState {
     done: Vec<str> = []
     test_count: u64 = 0
+    tests_ran: u64 = 0
+    tests_cached: u64 = 0
     /// Handlers and functions for input, which may only run when a player does something. Once the game has run, those
     /// that Godot did not call.
     player_functions: Vec<str> = []
@@ -151,7 +153,7 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
 }
 
 // Of a long list, the first ones are causes and the rest are consequences.
@@ -171,7 +173,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     let what: Vec<str> = []
     for step in state.done {
         what.push(match step {
-            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}"
+            "tests" => describe_tests(state.test_count, state.tests_ran, state.tests_cached)
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames"
             _ => step.clone()
@@ -180,6 +182,12 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     out.push("GOOD: ${std.text.join(what, ", ")}\nNOT CHECKED:\n")
     for line in state.not_checked() { out.push("  - $line\n") }
     out
+}
+
+/// How the `tests` step is shown in `GOOD: ..`: when Blood reused verdicts, say how many ran.
+pub fn describe_tests(total: u64, ran: u64, cached: u64) -> str {
+    if cached == 0 { return "$total ${if total == 1 { "test" } else { "tests" }}" }
+    "$ran ${if ran == 1 { "test" } else { "tests" }} ran, $cached unchanged"
 }
 
 /// "a, b and 3 more"
@@ -213,8 +221,14 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let game = workspace.choose_game(options.game, here)?
     let checked = in_turn(workspace.root) { check_code(workspace, gdblood, game, mut state)? }?
     let found = checked.found
-    let .Some(knowledge) = checked.knowledge else { return found }
+    let .Some(plan) = checked.plan else { return found }
     if options.is_quick { return found }
+    // Only a failure above, or building and running the game, needs the source and API tables.
+    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
+    for function in knowledge.source.declared.functions {
+        let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
+        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
+    }
     let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
             found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
@@ -234,7 +248,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
 priv struct CheckedCode {
     found: Vec<Problem>
     /// Nothing if something is wrong, so that the steps after this one have to wait.
-    knowledge: Option<GameKnowledge> = .None
+    plan: Option<GeneratedPlan> = .None
 }
 
 /// The steps before the build.
@@ -243,20 +257,15 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
     let found = check_markers(workspace, gdblood, game, mut plan)?
     if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return CheckedCode { found } }
     state.done.push("markers")
-    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
-    for function in knowledge.source.declared.functions {
-        let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
-        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
-    }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("rules")
-    for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
+    for problem in check_types(workspace, gdblood, game, plan)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("types")
-    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
+    for problem in check_tests(workspace, gdblood, game, plan, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("tests")
-    CheckedCode { found, knowledge: .Some(knowledge) }
+    CheckedCode { found, plan: .Some(plan) }
 }
 
 priv fn has_error(problems: Vec<Problem>) -> bool {
@@ -324,13 +333,14 @@ priv fn unexpected(what: str, text: str) -> Stopped {
     Stopped { reason: "gdblood does not understand what `$what` answers. Is this the Blood it needs? It said: $some" }
 }
 
-priv fn check_types(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn check_types(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     // Everything, and not only the packages of the game: after a new field Blood then looks at what uses the class. A check
     // that names packages may start from the beginning, or do that work again after each later change. So they are named
     // only when something is wrong, since that may be in a package the game does not use.
-    if blood_check(k, [])?.0 { return [] }
-    let (is_right, text) = blood_check(k, k.workspace.packages_of(k.game))?
+    if blood_check(workspace.root, [])?.0 { return [] }
+    let (is_right, text) = blood_check(workspace.root, workspace.packages_of(game))?
     if is_right { return [] }
+    let k = GameKnowledge.open(workspace, gdblood, game, plan)?
     let own: Vec<Problem> = []
     let others: Vec<Problem> = []
     for rejection in split_rejections(text) {
@@ -347,11 +357,11 @@ priv fn check_types(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, s
 }
 
 /// Whether `packages` are right, or everything if none is named, and what Blood said.
-priv fn blood_check(k: GameKnowledge, packages: Vec<str>) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn blood_check(root: str, packages: Vec<str>) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let words: Vec<str> = ["check"]
     for package in packages { words.push(package.clone()) }
     // Not `--json`: only the text leaves out what follows from a file that cannot be read.
-    let output = run_step(command_in(k.workspace.root, blood_program()?, words), "blood check")?
+    let output = run_step(command_in(root, blood_program()?, words), "blood check")?
     let text = with_real_names("${output.stdout}${output.stderr}")
     refuse_other_folder(text)?
     (output.status is .Code { code: 0 }, text)
@@ -394,19 +404,23 @@ priv fn GameKnowledge.trace_generated(k: GameKnowledge, mut problems: Vec<Proble
 }
 
 /// Runs the game's tests as `gdblood test` does, so that the two never differ.
-priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let packages = k.workspace.packages_of(k.game)
+priv fn check_tests(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let packages = workspace.packages_of(game)
     let written: u64 = 0
-    for package in packages { written += k.source.count_tests(package) }
+    for package in packages { written += plan.test_counts.get_cloned(package) ?? 0 }
     if written == 0 { return [] }
     let words: Vec<str> = ["test", "--json"]
-    for package in tested_packages(k.workspace, k.game) { words.push(package.clone()) }
-    let (text, _) = blood_answer(k.workspace.root, words)?
+    for package in tested_packages(workspace, game) { words.push(package.clone()) }
+    let (text, _) = blood_answer(workspace.root, words)?
     let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
-    if report.picked == 0 { fail Stopped { reason: "${k.game.package} has $written tests and Blood ran none of them" } }
+    if report.picked == 0 { fail Stopped { reason: "${game.package} has $written tests and Blood ran none of them" } }
     if report.passed < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
     // Without names Blood also runs the few tests that gdblood itself has.
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.tests_cached = report.cached.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.tests_ran = if state.test_count >= state.tests_cached { state.test_count - state.tests_cached } else { 0 }
+    if report.refusals.is_empty() && report.failures.is_empty() { return [] }
+    let k = GameKnowledge.open(workspace, gdblood, game, plan)?
     let found: Vec<Problem> = []
     for refusal in report.refusals { found.push(k.explain_rejection(refusal, "tests")?) }
     if !found.is_empty() { return found }
@@ -432,18 +446,6 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
 /// What to name to Blood for the tests of `game`. Without names it reuses what it knows of the whole workspace, which is
 /// much faster. With several games the others' mistakes are not this one's.
 pub fn tested_packages(workspace: GameWorkspace, game: Game) -> Vec<str> { if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) } }
-
-/// How many tests a package has.
-priv fn AuthorSource.count_tests(source: AuthorSource, package: str) -> u64 {
-    let count: u64 = 0
-    for file in source.files {
-        if file.package != package { continue }
-        for at in 0..file.tokens.len() {
-            if file.token_is(at, "test") && file.kind_at(at + 1) is .Some(.Text) && (at == 0 || file.starts_line(at)) { count += 1 }
-        }
-    }
-    count
-}
 
 /// The file and line of the test that Blood calls "game.a boat leaves".
 priv fn AuthorSource.find_test(source: AuthorSource, name: str) -> Option<(str, u64)> {
@@ -478,6 +480,8 @@ pub struct TestReport {
     pub failures: Vec<FailedTest> = []
     /// The names of those that passed.
     pub right: Vec<str> = []
+    /// Those of `right` whose verdict Blood reused without running them again.
+    pub cached: Vec<str> = []
 }
 
 pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
@@ -489,7 +493,13 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
         let observation = choice.opt_field("observation")? ?? continue
         let stop = observation.str_or("stop", "")?
         if stop == "Complete" {
-            report.right.push(choice.str_or("name", "")?)
+            let name = choice.str_or("name", "")?
+            let is_cached = match choice.opt_field("cached")? {
+                .Some(value) => value.as_bool()?
+                .None => false
+            }
+            if is_cached { report.cached.push(name.clone()) }
+            report.right.push(name)
             continue
         }
         report.failures.push(FailedTest { name: choice.str_or("name", "")?, detail: observation.str_or("detail", "")? })

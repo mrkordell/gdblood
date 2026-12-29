@@ -127,11 +127,19 @@ test "a text that is set again while the player types gets a warning" {
 }
 
 test "a report of failed tests gives the place of each" {
-    let text = "{\"picked\":2,\"passed\":1,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
+    let text = "{\"picked\":3,\"passed\":2,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"cached\":false,\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.cached\",\"cached\":true,\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
     let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
-    assert report.picked == 2 && report.passed == 1 && report.failures.len() == 1 && report.right == ["shop.a"]
+    assert report.picked == 3 && report.passed == 2 && report.failures.len() == 1 && report.right == ["shop.a", "shop.cached"] && report.cached == ["shop.cached"]
     let (path, line) = report.failures[0].place()
     assert path == "shop/till.blood" && line == 14
+}
+
+test "the tests line says how many ran when verdicts were reused" {
+    assert describe_tests(1, 1, 0) == "1 test"
+    assert describe_tests(3, 3, 0) == "3 tests"
+    assert describe_tests(63, 1, 62) == "1 test ran, 62 unchanged"
+    assert describe_tests(63, 2, 61) == "2 tests ran, 61 unchanged"
+    assert describe_tests(63, 0, 63) == "0 tests ran, 63 unchanged"
 }
 
 test "a hang told from the watching thread is told nowhere" {
