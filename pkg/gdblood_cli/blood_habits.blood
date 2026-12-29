@@ -90,6 +90,7 @@ pub fn AuthorSource.advise_blood(source: AuthorSource, r: Rejection) -> str {
         }
         "cannot_mutate_immutable_borrow" => source.advise_loop(r)
         "untyped_literal" if compares_default(line) => "`==` binds more tightly than `??`: write `(x ?? 0) == y`"
+        "untyped_literal" if line.contains("gdblood_state.hash_of") => "the type decides the hash: `1i64` is a whole number of GDScript, and `(1i32, 2i32)` is a `Vector2i`, not the list `[1, 2]`. That is `gdblood_state.hash_of_list((1i64, 2i64))`"
         "type_mismatch" if r.message.starts_with("`try` wraps exactly one failure") && line.contains(" catch ") => "`catch` needs no `try` before it: write `f(..) catch { _ => .. }`"
         "type_mismatch" if r.message.starts_with("expected `std.Vec<()>`") && (line.contains(".remove(") || line.contains(".pop(")) =>
             "what this returns has to go somewhere, and it fails if there is nothing: `let _ = try xs.remove(i)`"

@@ -13,7 +13,7 @@ case "$1" in
     # Only this user can enter the folder, so only this user can give the game commands or see its screen. A path in
     # the game's own folder could be longer than the 107 bytes a socket may have.
     folder="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/gdblood-XXXXXX")"
-    list_own_files "$folder" pid screen play play.new
+    list_own_files "$folder" pid screen play play.new waiting
     log="$2"
     shift 2
     # The game and its screen come after everything else on the machine.
@@ -33,6 +33,8 @@ case "$1" in
     trap 'exit 1' TERM INT HUP
     echo $$ >"$folder/pid"
     export GDBLOOD_PLAY_SOCKET="$folder/play"
+    # A launcher in GODOT makes this file while it waits for its turn, and `play start` does not count that time.
+    export GDBLOOD_WAITING="$folder/waiting"
     if [[ "$size" != none ]]; then
       if ! command -v Xvfb >/dev/null; then
         echo "a game nobody sees needs Xvfb (package xvfb). \`play start --headless\` works without it and takes no pictures."

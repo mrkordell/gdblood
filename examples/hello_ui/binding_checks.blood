@@ -48,6 +48,12 @@ pub fn BindingChecks.math(
             .Vector2i(place) => .Int(gdblood_state.hash_of(place))
             .Vector3i(place) => .Int(gdblood_state.hash_of(place))
             .Vector4i(place) => .Int(gdblood_state.hash_of(place))
+            .Array(items) => .Int(gdblood_state.hash_of(hash_list(items)))
+            _ => .Nil
+        }
+        "gdblood_state.hash_of_list" => return match (args[0].clone(), args[1].clone()) {
+            (.Vector3i(place), .Int(number)) => .Int(gdblood_state.hash_of_list((place, number)))
+            (.Int(number), .String(text)) => .Int(gdblood_state.hash_of_list((number, text, number)))
             _ => .Nil
         }
         "lerp" => return match args[0] {
@@ -95,6 +101,23 @@ priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy + std.Sto
     let .Some(from) = args[0].to<T>() else { return .Nil }
     let .Some(to) = args[1].to<T>() else { return .Nil }
     gdblood.GodotType.to_variant(gdblood.lerp(from, to, float_at(args, 2)))
+}
+
+/// Of values that `gdblood_state.hash_of` takes, and lists of them.
+priv fn hash_list(items: Vec<gdblood.Variant>) -> gdblood_state.ListHash {
+    let list = gdblood_state.ListHash.new()
+    for item in items {
+        match item {
+            .Int(value) => list.add(value)
+            .String(text) => list.add(text)
+            .Vector2i(place) => list.add(place)
+            .Vector3i(place) => list.add(place)
+            .Vector4i(place) => list.add(place)
+            .Array(inner) => list.add(hash_list(inner))
+            _ => {}
+        }
+    }
+    list
 }
 
 priv fn float_at(args: Vec<gdblood.Variant>, index: u64) -> f64 needs { gdblood.Godot } { args[index].to<f64>() ?? 0.0 }
