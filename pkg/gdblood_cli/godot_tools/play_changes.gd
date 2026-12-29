@@ -19,9 +19,10 @@ enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
 var play: SceneTree              # play_server.gd
 var alone := {}                  # How often each thing changed while there was no input.
 var last := {}
-var window := {}                 # How often each changed since the last input.
 var ahead: Array = []            # What changed in the frame before the last input, so not by it.
-var clocks := {}                 # What surely moves by itself: it changed before any input, or twice after one.
+var clocks := {}                 # What surely moves by itself: it changed before any input, or at the end when all has come to rest.
+var texts := {}                  # How many different things each text said by itself.
+var is_settling := false
 var dated := {}                  # How everything stood when `since` was brought up to date.
 var since := {}                  # The frame in which a text was seen to change or appear, by the id of its node.
 var restless := {}               # The last two frames in which it changed while there was no input.
@@ -133,16 +134,17 @@ func notice() -> void:
 	last = now
 
 
-# For `play run`. What changes once after an input may be its late effect, and `find_clocks` asks again at the end.
+# For `play run`. What changes after an input may be its work, also if it goes on for a while, as a bar that fills up does. So
+# only time without any input tells, and `find_clocks` lets some pass at the end.
 func find_clock(key: String) -> void:
-	window[key] = window.get(key, 0) + 1
-	if window[key] >= 2 or play.proofs.input_line == 0:
-		clocks[key] = true
+	if play.proofs.input_line != 0 or is_settling or clocks.has(key):
+		return
+	clocks[key] = true
 	var text := key.find(" text ")
-	if text > 0 and window[key] == 1:
+	if text > 0:
 		var any := key.left(text) + " texts"
-		window[any] = window.get(any, 0) + 1
-		if window[any] >= FREE_TEXTS:
+		texts[any] = texts.get(any, 0) + 1
+		if texts[any] >= FREE_TEXTS:
 			clocks[any] = true
 
 

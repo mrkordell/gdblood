@@ -12,11 +12,17 @@ var play: SceneTree
 const IDLE_FRAMES := 90
 const DEEPEST := 5               # So deep the variables of scripts are looked at, and so many values.
 const MOST_VALUES := 20000
-# What changes a list or a dictionary, or the game's luck. Everything else that Godot has says itself whether it only reads.
-const CHANGERS := ["append", "append_array", "assign", "clear", "erase", "fill", "get_or_add", "insert", "make_read_only", "merge", "pop_at",
-	"pop_back", "pop_front", "push_back", "push_front", "remove_at", "resize", "reverse", "set", "shuffle", "sort", "sort_custom"]
-const LUCK := ["seed", "randomize", "randi", "randf", "randi_range", "randf_range", "randfn"]
-const NO_RECEIVER := ["and", "or", "not", "in", "is", "if", "else"]
+# What a condition may call. Of an object Godot says itself whether a method only reads, and a number or a text is a copy. Of
+# lists and dictionaries, which are the game's own, and of Godot's functions these surely change nothing.
+const LIST_READERS := ["size", "is_empty", "has", "has_all", "count", "find", "rfind", "find_key", "front", "back", "get", "keys", "values", "max", "min",
+	"slice", "duplicate", "hash", "is_typed", "bsearch", "get_string_from_utf8", "hex_encode"]
+const FUNCTIONS := ["abs", "absf", "absi", "ceil", "ceilf", "ceili", "clamp", "clampf", "clampi", "cos", "atan2", "deg_to_rad", "rad_to_deg", "floor", "floorf",
+	"floori", "fmod", "fposmod", "posmod", "hash", "is_equal_approx", "is_finite", "is_inf", "is_instance_valid", "is_nan", "is_same", "is_zero_approx",
+	"lerp", "lerpf", "max", "maxf", "maxi", "min", "minf", "mini", "pow", "round", "roundf", "roundi", "sign", "signf", "signi", "sin", "snapped", "snappedf",
+	"snappedi", "sqrt", "str", "tan", "type_string", "typeof", "var_to_str", "wrap", "wrapf", "wrapi", "bool", "int", "float", "String", "StringName",
+	"NodePath", "Vector2", "Vector2i", "Vector3", "Vector3i", "Rect2", "Rect2i", "Color", "Array", "Dictionary"]
+const OPENS_VALUE := "([{,:=<>!+-*/%&|^~"       # After one of these a value begins.
+const OPENING_WORDS := ["and", "or", "not", "in"]
 
 var eye: Eye = null
 var budget := 0
@@ -31,7 +37,6 @@ var has_no_mouse := false         # The last input was one of the keyboard.
 var expected: Array = []         # What the lines after this input expect.
 var is_anywhere := false         # A place in the window is meant, and not a name.
 var pure: Array = []             # `Main.total` for each function in Blood that can only read.
-var calls := RegEx.create_from_string("(?<!\\w)([A-Za-z_]\\w*)\\s*\\(")
 var name_at_end := RegEx.create_from_string("[A-Za-z_]\\w*$")
 var path_at_end := RegEx.create_from_string("\\$[A-Za-z0-9_%@/]+$")
 var named := RegEx.create_from_string("^(\"[^\"]+\"|'[^']+')\\s+(enabled|disabled|on|off|gone)$")
@@ -44,8 +49,6 @@ func begin(ask: Dictionary) -> void:
 	expected = ask.get("expects", [])
 	pure = ask.get("pure", pure)
 	is_anywhere = ask.get("anywhere", false)
-	if input_line != int(ask.get("line", 0)):
-		play.player.changes.window = {}
 	input_line = int(ask.get("line", 0))
 	did = []
 
@@ -212,6 +215,10 @@ func note_late(key: String, what: String) -> void:
 func find_clocks() -> void:
 	var unsure := late.keys().filter(func(line): return not proven.has(line))
 	if unsure:
+		# What the last input set going comes to its end first.
+		play.player.changes.is_settling = true
+		await play.player.changes.pass_time(IDLE_FRAMES)
+		play.player.changes.is_settling = false
 		await play.player.changes.pass_time(IDLE_FRAMES)
 	play.reply.clocks = []
 	for line in unsure:
@@ -279,12 +286,16 @@ func ask_before() -> void:
 		return
 	var answers := []
 	for condition in expected:
-		answers.append(changer_in(condition) == "" and truth(condition).get("is", false))
+		var is_true: bool = (is_words(condition) or changer_in(condition) == "") and not play.reply.has("error") and truth(condition).get("is", false)
+		play.reply.erase("error")
+		answers.append(is_true)
 	play.reply.before = answers
 
 
 func expect(condition: String) -> void:
-	var changer := changer_in(condition)
+	var changer := "" if is_words(condition) else changer_in(condition)
+	if play.reply.has("error"):
+		return
 	if changer:
 		play.reply.error = "`expect` only looks, and `%s` may change the game" % changer.get_slice(".", 1)
 		play.reply.refused = changer
@@ -310,70 +321,103 @@ func now(condition: String) -> String:
 func forbids(verb: String, text: String) -> bool:
 	if not is_asked or not (verb in ["keep", "wait"] or (verb == "get" and input_line != 0)):
 		return false
-	var changer := changer_in(text)
+	if verb == "wait" and is_words(text):
+		return false
+	var changer := changer_in(text.substr(text.find("=") + 1) if verb == "keep" else text)
+	if play.reply.has("error"):
+		return true
 	if changer:
 		play.reply.error = "`%s` may change the game, and then the next checks would show that and not what the last input did. %s" % [changer.get_slice(".", 1),
 			"Call it before the first input" if verb == "get" else "`%s` only looks: read a field" % verb]
 	return changer != ""
 
 
-# The first call in it that might change something, such as `Player.hurt`, or "".
+# `look "Go"` or `"Buy" enabled`, which is no expression.
+func is_words(condition: String) -> bool:
+	return condition.begins_with("look ") or named.search(condition) != null
+
+
+# The first call in an expression that is not known to only read, such as `Player.hurt`, or "". What cannot be told counts as
+# one that changes something. If a value in it cannot be read, `play.reply` has the error.
 func changer_in(condition: String) -> String:
-	if condition.begins_with("look ") or named.search(condition):
-		return ""
-	var bare := without_strings(condition)
-	for found in calls.search_all(bare):
-		var name := found.get_string(1)
-		var ahead := bare.left(found.get_start()).strip_edges(false, true)
+	var bare := without_strings(condition, false)
+	for i in bare.length():
+		if bare[i] != "(" or opens_value(bare, i):
+			continue
+		var ahead := bare.left(i).strip_edges(false, true)
+		var found := name_at_end.search(ahead)
+		if not found:
+			return ".%s" % condition.left(i + 1)
+		var name := found.get_string()
+		ahead = ahead.left(found.get_start()).strip_edges(false, true)
 		if not ahead.ends_with("."):
-			if name in LUCK or (play.current_scene and play.current_scene.has_method(name) and not only_reads(play.current_scene, name)):
-				return "%s.%s" % ["Godot" if name in LUCK else play.current_scene.get_class(), name]
+			var scene: Node = play.current_scene
+			if scene and scene.has_method(name):
+				if not only_reads(scene, name):
+					return "%s.%s" % [scene.get_class(), name]
+			elif not name in FUNCTIONS or not opens_value(bare, found.get_start()):
+				return "Godot.%s" % name
 			continue
 		# The calls in what stands before it come first here, so they only read.
-		var from := receiver_start(bare, ahead.length() - 1)
-		var words := condition.substr(from, ahead.length() - 1 - from).strip_edges()
-		var object: Variant = Engine.get_singleton(words) if Engine.has_singleton(words) else play.evaluate(words)
-		play.reply.erase("error")
-		if object is Object and is_instance_valid(object):
-			if not only_reads(object, name):
-				return "%s.%s" % [object.get_class(), name]
-		elif object is Callable or object is Signal or ((object is Array or object is Dictionary or typeof(object) >= TYPE_PACKED_BYTE_ARRAY) and name in CHANGERS):
-			return "%s.%s" % [type_string(typeof(object)), name]
+		var end := ahead.length() - 1
+		var from := receiver_start(bare, end)
+		if from < 0:
+			return ".%s" % name
+		var words := condition.substr(from, end - from).strip_edges()
+		var value: Variant = Engine.get_singleton(words) if Engine.has_singleton(words) else play.evaluate(words)
+		if play.reply.has("error"):
+			return ""
+		if value is Object and is_instance_valid(value):
+			if not only_reads(value, name):
+				return "%s.%s" % [value.get_class(), name]
+		elif value is Callable or value is Signal or ((value is Array or value is Dictionary or typeof(value) >= TYPE_PACKED_BYTE_ARRAY) and not name in LIST_READERS):
+			return "%s.%s" % [type_string(typeof(value)), name]
 	return ""
 
 
-# Where that begins whose method is called: `($Shop)`, `$Shop.items[0]`, `kept`, `$Shop.get_child(0)`. `end` is the place of the dot.
+# Whether a value begins at this place, and does not go on from what stands before it.
+func opens_value(bare: String, at: int) -> bool:
+	var ahead := bare.left(at).strip_edges(false, true)
+	if not ahead or ahead[-1] in OPENS_VALUE:
+		return true
+	var word := name_at_end.search(ahead)
+	return word != null and word.get_string() in OPENING_WORDS and not ahead.left(word.get_start()).strip_edges(false, true).ends_with(".")
+
+
+# Where the whole value begins whose method is called: `($Shop)`, `$Shop.items[0]`, `kept`, `$Shop.get_child(0)`. `end` is the
+# place of the dot. -1 if that is not certain.
 func receiver_start(bare: String, end: int) -> int:
 	var at := end
 	while true:
 		at = bare.left(at).strip_edges(false, true).length()
 		if at == 0:
-			return 0
+			return -1
 		var last := bare[at - 1]
 		if last in ")]}":
 			at = opening(bare, at - 1)
-			var ahead := bare.left(at).strip_edges(false, true)
-			var word := name_at_end.search(ahead)
-			# A list of its own, or brackets around something, and not the arguments of a call.
-			if last == "}" or not (word or ahead.right(1) in [")", "]", "\""]) or (word and word.get_string() in NO_RECEIVER):
-				return at
-			continue
-		if last == "\"" or last == "'":
+		elif last == "\"" or last == "'":
 			at = bare.rfind(last, at - 2)
-			if at > 0 and bare[at - 1] in "$%^&":
+			if at > 0 and bare[at - 1] in "$^&":
 				at -= 1
 		else:
 			var word := path_at_end.search(bare.left(at))
 			if not word:
 				word = name_at_end.search(bare.left(at))
 			if not word:
-				return at
+				# A number, such as in `1.5.floor()`.
+				return -1
 			at = word.get_start()
-		var ahead := bare.left(at).strip_edges(false, true)
-		if not ahead.ends_with("."):
+		if at < 0:
+			return -1
+		if opens_value(bare, at):
 			return at
-		at = ahead.length() - 1
-	return at
+		# It goes on to the left: `a.b`, `f(..)`, `a[..]`.
+		var ahead := bare.left(at).strip_edges(false, true)
+		if ahead.ends_with("."):
+			at = ahead.length() - 1
+		elif not bare[at] in "([":
+			return -1
+	return -1
 
 
 func opening(bare: String, at: int) -> int:
@@ -383,11 +427,11 @@ func opening(bare: String, at: int) -> int:
 		if depth == 0:
 			return at
 		at -= 1
-	return 0
+	return -1
 
 
-# The same length, with spaces for what stands in quotes. The name in `$"The shop"` stays.
-func without_strings(text: String) -> String:
+# The same length, with spaces for what stands in quotes. With `keeps_names` the one in `$"The shop"` stays.
+func without_strings(text: String, keeps_names := true) -> String:
 	var bare := ""
 	var quote := ""
 	var is_name := false
@@ -397,7 +441,7 @@ func without_strings(text: String) -> String:
 		if not quote:
 			if c == "\"" or c == "'":
 				quote = c
-				is_name = i > 0 and text[i - 1] == "$"
+				is_name = keeps_names and i > 0 and text[i - 1] == "$"
 			bare += c
 		elif c == quote and not is_escaped:
 			quote = ""
@@ -440,6 +484,7 @@ func keep(what: String) -> void:
 
 
 func names_in(text: String) -> Array:
+	text = without_strings(text)
 	return kept.keys().filter(func(name): return RegEx.create_from_string("(?<![\\w.$/\"])%s(?!\\w)" % name).search(text) != null)
 
 

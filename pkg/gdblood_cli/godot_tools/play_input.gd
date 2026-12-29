@@ -34,7 +34,6 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
-var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
 var modifiers := 0               # The mask of the keys such as Shift that are down.
 
@@ -46,7 +45,6 @@ func move(at: Vector2, outlet: Viewport = null) -> void:
 	event.button_mask = held
 	event.relative = at - mouse
 	mouse = at
-	outlet_now = outlet
 	send(event, at, outlet)
 
 
@@ -1034,21 +1032,18 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 
 # Moves the mouse there and leaves it.
 func hover(what: String, frames: int) -> void:
-	var from := mouse
-	var outlet := outlet_now
-	var place: Dictionary = await place_of(unquoted(what))
-	if place:
-		# To find the place, the mouse went there already, and the game has answered. So it comes a second time.
-		move(from, outlet if is_instance_valid(outlet) else null)
-		await play.frames(1)
-		await with_changes(hover_at.bind(place, frames))
-
-
-func hover_at(place: Dictionary, frames: int) -> void:
+	# To find the place moves the mouse already, and what that does may stay. So all of it comes after the questions.
 	is_hovering = true
+	await with_changes(hover_at.bind(unquoted(what), frames))
+	is_hovering = false
+
+
+func hover_at(what: String, frames: int) -> void:
+	var place: Dictionary = await place_of(what)
+	if not place:
+		return
 	move(place.at, place.outlet)
 	await play.frames(maxi(frames, 2))
-	is_hovering = false
 	var hit := control_at(place.at, place.outlet)
 	if not hit:
 		play.reply.text = "the mouse is at %s, on no Control%s" % [place.at, in_world(place)]

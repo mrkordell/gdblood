@@ -171,11 +171,13 @@ priv fn is_name(word: str) -> bool {
 /// Whether a condition uses a kept value: not the field in `$$Shop.stock`, nor a word in quotes.
 priv fn has_name(text: str, name: str) -> bool {
     let quote: u8 = 0
+    let is_escaped = false
     let start: u64 = 0
     for i in 0..text.len() {
         let c = text.byte(i)
         if quote != 0 {
-            if c == quote { quote = 0 }
+            if c == quote && !is_escaped { quote = 0 }
+            is_escaped = c == '\\' && !is_escaped
             start = i + 1
             continue
         }

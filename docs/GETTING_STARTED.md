@@ -509,6 +509,7 @@ pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { 
 In a 3D world it takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
 returns a dictionary with the same three. The names begin with `_play_` because a game may well
 have a `_places` of its own. For small things add `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`.
+`look` shows what such a list names and nothing else of that node, so name all of it there.
 
 What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
 
