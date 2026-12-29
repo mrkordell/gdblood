@@ -96,6 +96,14 @@ stops "no workspace.blood in $around/game" -- generate --root game
 grep -qF "\`generate\` writes into $around:" <(head -n 1 "$folder/log") || fail "\`generate\` did not say first where it writes"
 "$ROOT/gdblood" docs Button.pressed --in game >"$folder/log" 2>&1 || fail "\`docs\` does not work in a folder of the game"
 grep -qF "works in $around" "$folder/log" || fail "\`docs\` did not say where it works"
+# `play` needs no Blood, and plays a project of its own there. This Godot does not start, which comes after the folder.
+for words in "--in copies/farm/client" "--root copies/farm/client"; do
+  # shellcheck disable=SC2086
+  if GODOT=/nowhere "$ROOT/gdblood" play start --headless $words >"$folder/log" 2>&1; then fail "played without a Godot"; fi
+  if grep -q "Git ignores" "$folder/log"; then fail "\`play\` refused a project without Blood in an ignored folder"; fi
+  [[ -d copies/farm/client/.gdblood/play && ! -e .gdblood/play ]] || fail "\`play\` works in another folder than the project's"
+  rm -r copies/farm/client/.gdblood
+done
 "$ROOT/gdblood" add copies/farm/client 2>"$folder/log" || fail "took the Blood of the project around it for the copy's own"
 into "$around/copies/farm/client"
 (cd "$folder" && "$ROOT/gdblood" new fresh --in around/copies) 2>"$folder/log" || fail "\`new\` failed"

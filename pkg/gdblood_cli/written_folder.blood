@@ -21,9 +21,16 @@ pub fn work_folder(command: str, here: str, asked: str, words: Vec<str>) -> str 
     let folder = here.clone()
     if asked != "" {
         folder = std.sys.Fs.resolve(asked)?
-        if !exists(std.path.join(folder, "workspace.blood")) { fail Stopped { reason: "there is no workspace.blood in $folder, which --root names. Nothing was written" } }
+        let is_there = exists(std.path.join(folder, "workspace.blood")) || (command == "play" && exists(std.path.join(folder, "project.godot")))
+        if !is_there { fail Stopped { reason: "there is no workspace.blood in $folder, which --root names. Nothing was written" } }
     }
     if words.contains("--help") || words.contains("-h") { return folder }
+    // `play` also plays a project without Blood, and that one may be in a folder of a workspace that it is no part of.
+    let plain: Option<str> = if command == "play" { (try project_without_blood(folder)).ok() ?? .None } else { .None }
+    if plain is .Some(project) {
+        if project != folder { std.sys.Stdio.eprintln("gdblood: `play` works in $project") }
+        return folder
+    }
     // The command itself says what is missing.
     let root = (try find_workspace(folder)).ok() ?? return folder
     if root != folder {
