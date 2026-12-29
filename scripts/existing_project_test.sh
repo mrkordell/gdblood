@@ -125,6 +125,30 @@ imports 3
 git checkout -q client
 rm .gdblood/left-by-import-client
 
+echo "Rules without a game, and later in one"
+"$ROOT/gdblood" new --rules "$folder/yields"
+(
+  cd "$folder/yields"
+  printf 'namespace yields\n\n@derive(std.Eq)\npub struct Crop { pub seeds: i64 = 3 }\n\npub fn grown(level: f64) -> f64 { gdblood_state.pow(level, 0.75) }\n\ntest "a crop grows" { assert grown(1.0) == 1.0 && gdblood_state.hash_of(7i64) != 0 }\n' >blood/yields/growth.blood
+  "${BLOOD:-blood}" check
+  "${BLOOD:-blood}" test | tee "$folder/log"
+  git init -q && commit "Rules"
+  [[ -z "$(git status --porcelain --ignored | grep -v '\.blood/$')" ]] || fail "a test leaves files: $(git status --porcelain --ignored)"
+  "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "a new project is not up to date"
+  echo "// older" >>gdblood_state/godot_hash.blood
+  if "$ROOT/gdblood" --in . upgrade 2>/dev/null; then fail "threw away changes that are not in git"; fi
+  commit "Older"
+  "$ROOT/gdblood" --in . upgrade
+  cmp gdblood_state/godot_hash.blood "$ROOT/pkg/gdblood_state/godot_hash.blood"
+)
+grep -q "failed=0" "$folder/log" || fail "the rules have no tests that pass"
+cp -r "$folder/yields/blood/yields" blood/
+sed -i 's/^        Dep { name: "farm_rules" }/&\n        Dep { name: "yields" }/' blood/farm/package.blood
+gdblood/gdblood check --quick | tee "$folder/log"
+grep -q "4 tests" "$folder/log" || fail "the rules do not run in the game"
+"${BLOOD:-blood}" test yields
+git checkout -q blood && rm -r blood/yields
+
 echo "A newer gdblood takes the place of the copy"
 echo "// older" >>gdblood/pkg/gdblood_state/package.blood
 sed -i 's/toolchain: ".*"/toolchain: "0.0.1"/' workspace.blood

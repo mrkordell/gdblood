@@ -12,6 +12,7 @@ pub const UPGRADE_USAGE: str = """
     Start it from the newer gdblood: `~/gdblood/gdblood --in my-game upgrade`. It puts a copy of itself in place of the
     folder `gdblood` in your game, once that is committed to git. Then it adds what the game needs to workspace.blood and to
     the package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
+    In a project of `new --rules` it replaces `gdblood_state`.
     """
 
 priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
@@ -38,6 +39,7 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         }
     }
     let root = find_workspace(here)?
+    if is_rules_project(members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?))) { return upgrade_rules(gdblood, root, is_dry_run)? }
     refuse_unfinished_rename(root)?
     // Everything that can refuse comes before the first change.
     let has_other = has_other_copy(gdblood, root, is_dry_run)?

@@ -1,0 +1,79 @@
+namespace gdblood_cli
+
+// `gdblood new --rules`: packages of rules in a repository of their own, without a game or Godot. Blood takes no member
+// from outside the checkout and no link, so the project keeps a copy of gdblood_state. The copy stands beside the
+// packages, which name it as they do in a game: such a package can move into one as it is, and the copy stays behind.
+
+priv const RULES_OF_STARTER: str = "blood/my_game_rules"
+
+/// Makes the project in the new folder `target`, with one package named after it.
+pub fn new_rules(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let folder = std.sys.Fs.resolve(target)?
+    let name = package_name(file_name(folder))?
+    if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
+    if folder == gdblood || folder.starts_with("$gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-rules." } }
+    let package = std.path.join(folder, "$CODE_FOLDER/$name")
+    std.sys.Fs.make_dir_all(package)?
+    for file in ["package.blood", "greeting.blood"] {
+        write_file(std.path.join(package, file), read_file(std.path.join(gdblood, "$EXISTING_STARTER/$RULES_OF_STARTER/$file"))?.replace("my_game_rules", name))?
+    }
+    copy_tree(std.path.join(gdblood, "pkg/$STATE_PACKAGE"), std.path.join(folder, STATE_PACKAGE))?
+    write_file(std.path.join(folder, ".gitignore"), ".blood/\n")?
+    write_file(std.path.join(folder, "workspace.blood"), """
+        // Rules without Godot. `blood check` and `blood test` are all you need.
+        Workspace {
+            toolchain: "${wanted_blood(gdblood)?}"
+            members: [
+                // gdblood's own, so do not edit it. `gdblood --in THIS-FOLDER upgrade` replaces it with a newer one.
+                "$STATE_PACKAGE"
+                // Every package in this folder. In a game, each goes into its `$CODE_FOLDER` as it is.
+                "$CODE_FOLDER/*"
+            ]
+        }
+        """.concat("\n"))?
+    std.sys.Stdio.eprintln("gdblood: made $folder. Next:\n  cd ${if target.contains(" ") { "\"$target\"" } else { target.clone() }}\n  blood test")
+}
+
+/// Whether the workspace is one of `new --rules`.
+pub fn is_rules_project(members: Vec<str>) -> bool { members.contains(STATE_PACKAGE) }
+
+/// Brings gdblood_state and the version of Blood up to date. Returns the exit status.
+pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let manifest = std.path.join(root, "workspace.blood")
+    let before = read_file(manifest)?
+    let after = with_blood(before, wanted_blood(gdblood)?)
+    let copy = std.path.join(root, STATE_PACKAGE)
+    let newer = std.path.join(gdblood, "pkg/$STATE_PACKAGE")
+    let is_new = !has_same_files(copy, newer)?
+    if !is_new && before == after {
+        std.sys.Stdio.write_out("There is nothing to upgrade.\n")?
+        return 0
+    }
+    if is_dry_run {
+        std.sys.Stdio.write_out("This would bring ${if is_new { "$STATE_PACKAGE/" } else { "the version of Blood in workspace.blood" }} up to date. Nothing was written.\n")?
+        return 0
+    }
+    let unsaved = files_not_in_git(root, [STATE_PACKAGE.clone(), "workspace.blood"])?
+    if unsaved != "" { fail Stopped { reason: unsaved } }
+    if is_new {
+        let next = own_folder(root, ".blood/next-$STATE_PACKAGE")?
+        std.sys.Fs.remove_tree(next)?
+        copy_tree(newer, next)?
+        std.sys.Fs.remove_tree(copy)?
+        std.sys.Fs.rename(next, copy)?
+    }
+    if before != after { write_file(manifest, after)? }
+    std.sys.Stdio.write_out("$STATE_PACKAGE/ and workspace.blood are up to date. Now run `blood test`.\n")?
+    0
+}
+
+/// Of two folders without folders in them.
+priv fn has_same_files(one: str, other: str) -> bool needs { std.sys.Fs } fails { Stopped } {
+    let names: Vec<str> = [entry.name.clone() for entry in list_folder(one)?]
+    let others: Vec<str> = [entry.name.clone() for entry in list_folder(other)?]
+    if names.len() != others.len() { return false }
+    for name in names {
+        if !others.contains(name) || read_file(std.path.join(one, name))? != read_file(std.path.join(other, name))? { return false }
+    }
+    true
+}

@@ -4,6 +4,7 @@ priv const USAGE: str = """
     Usage: gdblood COMMAND
 
       new FOLDER                      make a game in a new folder
+      new --rules FOLDER              make a project of rules without Godot, whose packages can move into a game later
       add PROJECT [NAME]              give Blood to a Godot project that is there already, whatever its folders
       setup [GAME]                    make a fresh clone or worktree ready: build the library, let Godot import
       build [GAME]                    build the extension for the editor
@@ -81,6 +82,8 @@ priv struct Arguments {
     output: str = ""
     is_build_only: bool = false
     is_clean: bool = false
+    /// Whether `new` makes a project without a game.
+    is_rules: bool = false
     /// Unless the author said otherwise, each command decides.
     wanted: Option<WantedBuilds> = .None
     /// What follows `--`.
@@ -123,6 +126,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         } else if word == "--to" && i < words.len() {
             read.output = words[i].clone()
             i += 1
+        } else if word == "--rules" {
+            read.is_rules = true
         } else if word == "--clean" {
             read.is_clean = true
         } else if word == "--debug" || word == "--release" {
@@ -145,6 +150,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
     if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
+    if read.is_rules && read.command != "new" { fail Stopped { reason: "only `new` takes --rules" } }
     if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read
@@ -179,7 +185,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     match arguments.command {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
-            new_game(arguments.gdblood, arguments.name)?
+            if arguments.is_rules { new_rules(arguments.gdblood, arguments.name)? } else { new_game(arguments.gdblood, arguments.name)? }
             0
         }
         "add" => run_add(arguments.gdblood, here, arguments.passed_on)?
