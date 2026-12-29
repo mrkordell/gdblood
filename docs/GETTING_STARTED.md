@@ -234,6 +234,9 @@ For any other function, a line above it says what Godot does with it. It may be 
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`, which scripts use by that name. `/// @property range 0,10,0.1` adds a slider |
 
+An argument may be `move`: `pub fn League.set_names(me: League, move names: Vec<str>)`. The list is then yours, to keep in
+a field or give to a job without another copy. Without `move` you can only read it, or `clone()` it.
+
 `/// @tool` stands above the struct instead. Its code then runs in the editor too, for nodes in the open scene, as
 with GDScript's `@tool`. Without it the editor only shows and saves the exported fields.
 
@@ -444,8 +447,8 @@ without the error that GDScript logs.
 
 ### A grid of tiles
 
-`Vector2i`, `Vector3i`, `Vector4i` and `Rect2i` can be keys of a `Map` or a `Set`. Those with decimals cannot, because `NAN` is not
-equal to itself.
+`Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
+is not equal to itself.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
@@ -906,17 +909,26 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
 number of jobs then read the same one:
 
 ```blood
-pub league: gdblood.Frozen<Teams> = gdblood.Frozen.none()      // the field
-
 /// The first parameter is lent to the job, and the second is its input.
 ///
 /// @background
-pub fn tell_game(teams: Teams, move game: i64) -> str { .. }
+pub fn tell_game(teams: Teams, move game: i64) -> str { "game $game of ${teams.names[0]}" }
 
-League.keep_league(me, gdblood.Frozen.new(move teams))
-let count = me.league().read() { teams => teams.list.len() }
-let run = me.start_job_sharing(TELL_GAME, me.league(), game, League.GAME_TOLD)
+/// @method
+pub fn League.set_names(me: League, move names: Vec<str>) needs { gdblood.Godot } {
+    me.set_teams(gdblood.Frozen.new(Teams { names: move names }))
+    let count = me.teams().read() { teams => teams.names.len() }
+    me.bar().set_max(count.to_f64())
+    let _ = me.start_job_sharing(TELL_GAME, me.teams(), 1, League.GAME_TOLD)
+}
+
+/// @handler
+pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+    if move result is .Done(told) { me.bar().set_tooltip_text(told) }
+}
 ```
+
+`teams` is a field: `pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()`. `Teams` is a plain struct.
 
 To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
