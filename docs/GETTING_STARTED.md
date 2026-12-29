@@ -184,7 +184,8 @@ pub fn make_waves(count: u64) -> Vec<f64> needs { std.tasks.Tasks, gdblood.Progr
 Nobody has to provide it: the job gets `Libm` from gdblood.
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
-libraries, so two players who must see the same cannot rely on them.
+libraries, and on Linux between a processor made since about 2013 and an older one. So two players who must see the same cannot
+rely on them, and a recording that is compared to the last bit holds for the kind of computer it was made on.
 
 ### Hashes in rules
 
@@ -198,6 +199,26 @@ list:
 | `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+
+### Random numbers in rules
+
+`gdblood_state.RandomNumberGenerator` is Godot's class without Godot: from the same seed, the same numbers. It is a plain value,
+so it can be in the state, and a test can choose the seed:
+
+```blood
+pub fn roll_twice(mut rng: gdblood_state.RandomNumberGenerator) -> i64 { rng.randi_range(1, 6) + rng.randi_range(1, 6) }
+
+test "the same seed gives the same rolls" {
+    let rng = gdblood_state.RandomNumberGenerator.with_seed(5)
+    let first = roll_twice(mut rng)
+    rng.set_seed(5)
+    assert roll_twice(mut rng) == first
+}
+```
+
+It has `randi`, `randf`, `randi_range` and `randf_range`, and `get_state` and `set_state` for a saved game. It never seeds itself:
+take a seed from outside, such as `gdblood.randi()`. GDScript's `randf_range` without a generator gives other numbers than
+`rng.randf_range`, in Godot too.
 
 ### Rules without a game
 
@@ -276,8 +297,9 @@ project in a folder that git ignores, a worktree and a submodule are projects of
 
 ### Rewriting a script in Blood
 
-Compare the results with those of the script for the same input, to the last bit and not within a tolerance. These two are
-easy to miss:
+Compare the results with those of the script for the same input, to the last bit and not within a tolerance. If you recorded the
+script's, compare on the kind of computer the recording was made on: elsewhere `sin`, `pow` and their like
+[can differ](#angles-in-rules) with nothing wrong. These two are easy to miss:
 
 **A number in a vector is an `f32`.** A plain `float` of GDScript has 64 bits, but a number out of a `Vector2`, `Vector3`,
 `Color` or `PackedFloat32Array` has only 32, also when a script reads it back. So keep the pair as it is, and not the number alone:
@@ -598,6 +620,9 @@ impl gdblood_state.CasePlaces for Walk {
 A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
 
 ### Results from GDScript
+
+Recorded results hold for the kind of computer they were made on: elsewhere `sin` and its like
+[can differ in the last bit](#angles-in-rules) with nothing wrong.
 
 To compare with what GDScript computes, write the same fields as JSON. Long lists of numbers can go into a `.bin` of the same name
 instead, one after the other, each starting at a multiple of 8 bytes:
