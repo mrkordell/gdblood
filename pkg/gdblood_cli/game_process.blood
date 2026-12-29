@@ -309,6 +309,8 @@ priv fn rebuild(
     }
     let .Some(command) = next else { return move running }
     end_game(move running)
+    // A launcher that was ended while it waited may have left it, and the next one has the same.
+    let _ = try std.sys.Fs.remove(line.file)
     if exists(said) { std.sys.Fs.remove(said)? }
     let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: false }
     .Some(std.sys.spawn_io(tied_to_us(command), options)?)
@@ -322,25 +324,21 @@ priv fn note_ended_game(move running: Option<std.sys.IoChild>, mut line: Launche
 } {
     let .Some(game) = move running else { return .None }
     let waits: Vec<Wait> = []
-    if !has_ended(mut game) {
+    // A game whose state cannot be asked for is as good as ended.
+    let ended: Option<std.sys.Exit> = try { game.try_wait()? } catch { std.sys.IoError { .. } => .Some(.Unknown) }
+    let status = ended ?? {
         let _ = line.is_waiting(WATCH_INTERVAL_MS * NANOSECONDS_PER_MILLISECOND, mut waits)
         return .Some(move game)
     }
-    let status = (try game.try_wait()).ok() ?? .None
-    line.note_end(status ?? .Unknown, mut waits)
+    line.note_end(status, mut waits)
     game.abort()
     std.sys.Stdio.eprintln("gdblood: the game ended. It starts again after the next change; Ctrl-C stops watching.")
     .None
 }
 
-/// A game whose state cannot be asked for is as good as ended.
-priv fn has_ended(mut game: std.sys.IoChild) -> bool {
-    try { game.try_wait()? is .Some(_) } catch { std.sys.IoError { .. } => true }
-}
-
 /// Ends the game this command started, and nothing else.
 priv fn end_game(move running: Option<std.sys.IoChild>) needs { std.sys.Process } {
     let .Some(game) = move running else { return }
-    if !has_ended(mut game) { ask_to_end(mut game) }
+    ask_to_end(mut game)
     game.abort()
 }

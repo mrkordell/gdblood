@@ -263,6 +263,9 @@ priv const END_TIMEOUT_NS: u64 = 5 * SECOND_NS
 
 /// Gives a program that still runs the time to end itself and what it has started. `abort` ends the rest.
 pub fn ask_to_end(mut child: std.sys.IoChild) needs { std.sys.Process } {
-    let _ = (try std.sys.Process.kill(child.pid().to_u64(), SIGTERM)).is_ok()
+    let number = child.pid().to_u64()
+    // Of one that has ended. As a number for a signal, 0 means this command and all that belong to it.
+    if number == 0 { return }
+    let _ = (try std.sys.Process.kill(number, SIGTERM)).is_ok()
     let _ = (try child.wait_within(END_TIMEOUT_NS)).is_ok()
 }

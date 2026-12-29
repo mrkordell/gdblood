@@ -13,7 +13,7 @@ case "$1" in
     # Only this user can enter the folder, so only this user can give the game commands or see its screen. A path in
     # the game's own folder could be longer than the 107 bytes a socket may have.
     folder="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/gdblood-XXXXXX")"
-    list_own_files "$folder" pid screen play play.new waiting
+    list_own_files "$folder" pid screen play play.new waiting waiting.new
     log="$2"
     shift 2
     # The game and its screen come after everything else on the machine.
@@ -21,9 +21,12 @@ case "$1" in
     echo "$folder"
     ;;
   run)
-    folder="$2" starter="$3" size="$4" screen="" game=""
+    folder="$2" starter="$3" size="$4" screen="" game="" watcher=""
     shift 4
     end() {
+      # Whoever asks twice must not break off the rest.
+      trap '' TERM INT HUP
+      [[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true
       if [[ -n "$game" ]] && kill "$game" 2>/dev/null; then
         # A launcher in GODOT needs a moment to end its Godot.
         for _ in $(seq 60); do
@@ -76,11 +79,17 @@ case "$1" in
     "$@" &
     game=$!
     # Until the game answers, only `play start` knows of it. If somebody ends that, nobody would look for the game.
-    while [[ -d "$folder" && ! -e "$folder/play" ]]; do
+    # The list, because the folder stays if a launcher left something in it.
+    while [[ -f "$folder/$OWN_LIST" && ! -e "$folder/play" ]]; do
       # Empty too for one that has ended and whose parent has not looked yet.
-      [[ -n "$(tr -d '\0' <"/proc/$starter/cmdline" 2>/dev/null)" ]] || { kill $$ && break; }
+      if [[ -z "$(tr -d '\0' <"/proc/$starter/cmdline" 2>/dev/null)" ]]; then
+        # `play start` ends well only after the game has answered, and that may have been just now.
+        [[ -e "$folder/play" ]] || kill $$ 2>/dev/null || true
+        break
+      fi
       sleep 0.5
     done &
+    watcher=$!
     code=0
     wait "$game" || code=$?
     game=""
