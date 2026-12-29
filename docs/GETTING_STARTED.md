@@ -126,6 +126,19 @@ engine: `gdblood_state.move_toward(x, 1.0, 0.1)`, `gdblood_state.pow(x, 0.75)`, 
 [`hash_of`](#hashes-in-rules). Then add `"my_game_rules"` to the `members` in `workspace.blood`, and
 `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
+`assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
+does, bit by bit and with the types inside it:
+
+```blood
+@derive(Eq, gdblood_state.Difference)
+pub struct Plan { pub add: Vec<House> = [] }
+
+test "the plan is the recorded one" { assert plan_street(town()).difference(recorded()) == "" }
+```
+
+A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
+that it cannot read, such as a node, is named and never counts as the same.
+
 ### Angles in rules
 
 `gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
@@ -231,7 +244,7 @@ gdblood's own setter only stored the 5. The same goes for `add_`, `toggle_`, `pu
 Close Godot, commit your game, and name the folder with `project.godot`:
 
 ```sh
-gdblood/gdblood add my-game/client farm
+gdblood/gdblood add my-game/client farm --root my-game
 cd my-game
 gdblood/gdblood check
 ```
@@ -249,6 +262,10 @@ of an export. The rest is new:
 
 These are in the folder of your git repository. If that is the Godot project itself, they are in there, and Godot is told not to look
 into them for assets. Without a name, the package is named after that folder.
+
+`--root` names the folder of your git repository. You can leave it out if you start `add` in that folder, or if it is the Godot project
+itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
+project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 
@@ -473,6 +490,81 @@ Any other Godot project can be played too, without a line of Blood in it: run `g
 elsewhere with `gdblood play --in FOLDER start`.
 `gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
 
+## Game commands
+
+A rule that computes a lot, such as how a whole town walks home, can run by itself: no Godot, no scene, a release build. Write
+`@command` above a function that gets everything as arguments:
+
+```blood
+/// Everybody walks to the gate, at the same time.
+///
+/// @command
+pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } { .. }
+```
+
+```sh
+gdblood/gdblood game                                                   # the commands of this game
+gdblood/gdblood game run walk towns/north.json --at 60,120             # the result, its time and memory
+gdblood/gdblood game run walk towns/north.json --set gap=0.5 --show moments[1]
+gdblood/gdblood game compare walk towns/*.json                         # does it still give what the last commit gave?
+gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
+```
+
+A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
+command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
+starts at once. `--out FOLDER` keeps results, which can be the input of the next command.
+
+`compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
+
+```
+against 7131dca, the last commit (The town)
+towns/north.json: times[16260] (person 88, step 1): 1.9 -> 1.95, and 29132 more in 3 fields
+```
+
+Without `--with` it is the last commit, whose code is built apart from yours. It can also be another commit, the folder of another checkout, or
+a folder of results: `results/north.walk.json`, or `results/north.json`. Every bit of a float counts. `--tolerance 0.001`
+allows a difference between floats, and the answer says so. NaN equals NaN, `5` equals `5.0`, and `0.0` is not `-0.0`. A field that is
+missing on one side is a difference: leave it out with `--skip`, which takes `moments[].time` too. What was not compared is always named,
+and a file that gdblood does not fully understand is refused. So is a command with a result that it cannot write in full, such as a struct with `priv` fields.
+
+The person and the step come from your own type, and `moment` makes the first difference the one that happened first, wherever it is in the list:
+
+```blood
+impl gdblood_state.CasePlaces for Walk {
+    fn place_name(walk: Walk, path: str, index: u64) -> str { if path == "times" { "person ${walk.person_at(index)}" } else { "" } }
+    fn moment(walk: Walk, path: str, index: u64) -> Option<f64> { if path == "times" { .Some(walk.times[index]) } else { .None } }
+}
+```
+
+A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
+
+### Results from GDScript
+
+To compare with what GDScript computes, write the same fields as JSON. Long lists of numbers can go into a `.bin` of the same name
+instead, one after the other, each starting at a multiple of 8 bytes:
+
+```gdscript
+func write_result(path: String, fields: Dictionary, lists: Dictionary) -> void:
+	var about := {}
+	var bytes := PackedByteArray()
+	for key: String in lists: # "times", or "walk.times" for a list in the field `walk`
+		var raw: PackedByteArray = lists[key].to_byte_array()
+		var type: String = {TYPE_PACKED_INT32_ARRAY: "i32", TYPE_PACKED_INT64_ARRAY: "i64", TYPE_PACKED_FLOAT32_ARRAY: "f32", TYPE_PACKED_FLOAT64_ARRAY: "f64"}[typeof(lists[key])]
+		var sum := HashingContext.new()
+		sum.start(HashingContext.HASH_SHA256)
+		if raw: sum.update(raw)
+		about[key] = {"at": bytes.size(), "type": type, "length": lists[key].size(), "sha256": sum.finish().hex_encode()}
+		bytes.append_array(raw)
+		bytes.resize((bytes.size() + 7) / 8 * 8)
+	fields["lists"] = about
+	FileAccess.open(path + ".json", FileAccess.WRITE).store_string(JSON.stringify(fields, " ", true, true))
+	FileAccess.open(path + ".bin", FileAccess.WRITE).store_buffer(bytes)
+```
+
+The last `true` of `stringify` keeps every digit. A list can also have `"order": "times"`, the list that says when each of its
+numbers happened. `gdblood` checks every checksum, and an `f32` list in a `.bin` is only equal to another `f32` list. No field can be called `lists`.
+An `OrderedMap`, and a map whose keys are neither texts nor whole numbers, is a list of pairs: `[[key, value], ..]`. What the outer of two `Option`s has is in a list: `[null]`.
+
 ## Finding the engine's methods
 
 Every class of a running game is bound, with Godot's own names. `gdblood docs` shows the signature, Godot's description
@@ -559,11 +651,15 @@ without the error that GDScript logs.
 | `tug.position += step` | `tug.add_position(step)` |
 | `tug.position.x = 5` | `tug.set_position_x(5.0)` |
 | `sprite.modulate.a = 0.5` | `sprite.set_modulate_a(0.5)` |
+| `if tug.position.x > 9:` | `if tug.get_position_x() > 9.0 {` |
 | `bar.value += 1` | `bar.add_value(1.0)` |
 
 Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
-One part takes `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
+One part takes and gives `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
 your code calls.
+
+Blood takes the last line of a function for what it returns. So a call that answers something, and whose answer you do not want, needs
+`let _ =` as the last line and nowhere else: `let _ = body.move_and_slide()`.
 
 ### A grid of tiles
 
