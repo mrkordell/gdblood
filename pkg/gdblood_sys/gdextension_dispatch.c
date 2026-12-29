@@ -3016,6 +3016,13 @@ void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len) {
     gdblood_sys_string_set_variant(&g_method_stage.default_args[g_method_stage.default_arg_count++], utf8, len);
 }
 
+static uint8_t gdblood_can_inspect(void);
+
+// What a class says to `gdblood play` alone, such as `_play_load_save`. An exported game must not have a way to call it.
+static uint8_t gdblood_is_for_play(const gdblood_spec_stage_t *stage) {
+    return stage->member_len > 6 && memcmp(stage->member_name, "_play_", 6) == 0;
+}
+
 int32_t gdblood_sys_method_spec_commit(void) {
     if (!g_rt.classdb_register_method || !g_rt.string_name_new_utf8) {
         gdblood_clear_spec_stage(&g_method_stage);
@@ -3027,6 +3034,10 @@ int32_t gdblood_sys_method_spec_commit(void) {
             "gdblood_sys_method_spec_commit");
         gdblood_clear_spec_stage(&g_method_stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
+    }
+    if (gdblood_is_for_play(&g_method_stage) && !gdblood_can_inspect()) {
+        gdblood_clear_spec_stage(&g_method_stage);
+        return (int32_t)GDEXTENSION_CALL_OK;
     }
 
     gdblood_string_name_t cls_sn = {{0}};
@@ -4805,6 +4816,17 @@ uint64_t gdblood_sys_state_counter(const uint64_t *mark, size_t mark_len, uint64
 
 uint8_t gdblood_sys_is_same_place(const uint64_t *a, size_t a_len, const uint64_t *b, size_t b_len) {
     return a_len > 0 && b_len > 0 && a == b;
+}
+
+// For `me.take_icons()`, whose caller gets what the object no longer keeps.
+void gdblood_sys_state_hold_dropped(void) {
+    if (!g_frame) {
+        return;
+    }
+    for (size_t i = 0; i < g_exchanged.count; ++i) {
+        gdblood_references_add(&g_frame->held, g_exchanged.items[i]);
+    }
+    g_exchanged.count = 0;
 }
 
 void gdblood_sys_state_release_dropped(void) {
@@ -8139,7 +8161,7 @@ static void gdblood_free_unused_blocks(void) {
 // `gdblood play` starts a game with GDBLOOD_INSPECT=1. Then `object.get("gdblood_fields")` is a dictionary
 // with every field of a Blood object, exported or not. `gdblood_run_7` is how far the job with the number 7 is, or null once
 // it has ended. `gdblood_called` names every member that Godot has called, of any class: "Boat._ready Boat.hit". Only a debug build, which Blood compiles without
-// optimization, has any of this: what an author exports has no way to read its fields.
+// optimization, has any of this: what an author exports has no way to read its fields, and no `_play_` methods.
 // ---------------------------------------------------------------------------
 
 #ifndef __OPTIMIZE__
@@ -8215,9 +8237,17 @@ static void gdblood_allow_inspection(void) {
     g_allows_inspection = asked && strcmp(asked, "1") == 0;
 }
 
+static uint8_t gdblood_can_inspect(void) {
+    return g_allows_inspection;
+}
+
 #else
 
 static void gdblood_allow_inspection(void) {}
+
+static uint8_t gdblood_can_inspect(void) {
+    return 0;
+}
 
 #endif
 

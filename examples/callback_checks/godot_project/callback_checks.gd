@@ -104,10 +104,9 @@ func _check_structs_by_name() -> void:
 	var new := RowList.new_way_report()
 	for report: Dictionary in [old, new]:
 		_expect(report.load == PackedInt32Array([1]) and report.wait == PackedInt32Array([2]), "the fields by name of %s" % [report])
-	_expect(old.size() == 25 and new.size() == 26 and _first_of(old) == PackedInt32Array([3]), "all fields by name")
+	_expect(old.size() == 25 and new.size() == 26 and old.first == PackedInt32Array([3]), "all fields by name")
 	_expect_errors([], "reading fields by name")
-	_first_of(new)
-	_expect_errors(["'first'"], "a field that has another name now")
+	_expect(not new.has("first"), "no field under the old name, so that reading it is an error")
 	_expect(RowList.read_way_report(old) == PackedInt32Array([1, 2, 3]), "a struct by name as an argument")
 	_expect(RowList.read_new_way_reports([new, new]) == 2, "a list of structs by name")
 	_expect_errors([], "structs by name as arguments")
@@ -128,10 +127,6 @@ func _check_structs_by_name() -> void:
 	old["laod"] = 1
 	RowList.read_way_report(old)
 	_expect_errors(["`WayReport` has no `laod`", "argument 1 does not fit the method's type"], "a misspelled field")
-
-
-func _first_of(report: Dictionary) -> Variant:
-	return report.first
 
 
 func _expect_seen(dial: Dial, wanted: Array[String], during: String) -> void:
@@ -507,6 +502,9 @@ func _check_jobs() -> void:
 	runner.trap(3)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap")
 	_expect_errors(["index 3"], "a trap in a job")
+	runner.trap(-2)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a number that does not fit")
+	_expect_errors(["-2 does not fit, only whole numbers from 0 to 4294967295 do"], "a number that does not fit in a job")
 	runner.trap(9)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
 	_expect_errors(["job_runner.blood:"], "a trap in par_map in a job is reported once, with its place")
@@ -1151,6 +1149,12 @@ func _check_kept_resources() -> void:
 	keeper.reverse_icons()
 	keeper.reverse_icons()
 	_expect(style.get_reference_count() == kept and keeper.icons_width() == 192, "references change with an unrelated edit")
+	var icon: WeakRef = weakref(keeper.first_icon())
+	_expect(keeper.take_icons_width() == 192 and keeper.icons_width() == 0, "taken icons were gone, or stayed")
+	_expect(icon.get_ref() == null and style.get_reference_count() == kept, "taken icons outlived the method")
+	keeper.keep_spare(7.0)
+	_expect(keeper.take_spare_margin() == 7.0 and keeper.take_spare_margin() == -1.0, "a taken style was gone, or stayed")
+	keeper.keep_everywhere(style)
 	keeper.forget_everything()
 	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(second), "forgotten resources are still kept")
 
@@ -1330,6 +1334,8 @@ func _check_fields() -> void:
 	_expect(inventory.callv("count_too_far", []) == 0, "a number that Godot does not have")
 	_expect_errors(["18446744073709551615 is too large for Godot, whose numbers end at 9223372036854775807"], "a result too large for Godot")
 	_expect(inventory.bump() == count + 2 and inventory.row_at(2) == 2, "the object after a result too large for Godot: %d" % inventory.bump())
+	_expect(inventory.key_of(7) == 7 and inventory.key_of(-2) == 0, "a key that does not fit")
+	_expect_errors(["-2 does not fit, only whole numbers from 0 to 4294967295 do"], "a key that does not fit")
 	inventory.change_row_at(3, 5)
 	_expect_errors(["index 3 is outside `Inventory.rows`, which has 3"], "writing outside a list")
 	_expect(inventory.get_rows() == PackedInt64Array([0, 1, 2]), "the rows are %s" % [inventory.get_rows()])

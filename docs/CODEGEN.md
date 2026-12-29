@@ -79,7 +79,7 @@ aborts if any mismatch is found.
 | `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. Also the names that an author cannot use: each class's properties, signals and methods, in this Godot and in those whose dumps lie beside its own, and Godot's types. `makes_up` marks a class with properties that Godot lists nowhere and whose names have no slash, so that no unknown value in a scene is surely lost. `takes` has the names that a class takes a value for and lists nowhere, most of them from Godot 3: `extents` of `BoxShape3D`. Both come from `pkg/gdblood_codegen/made_up_properties.tsv`, for which `scripts/made_up_properties.sh` asks an object of every node and resource, with every word in Godot's program. The `gdblood` command reads it to check what an author wrote |
 | `pkg/gdblood/generated/enums.tsv` | Every enum with Godot's and Blood's name for each value, and the other constants of classes. The `gdblood` command explains a wrong name with it |
 | `pkg/gdblood/generated/class_names.tsv` | Every class with its file and that file's constants and traits, and every enum of a class with its file. The `gdblood` command finds what a game uses with it |
-| `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
+| `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()`, or `singleton()` and methods without an object, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
 | `pkg/gdblood/generated/classes/<class>.<enum>.enum.blood` | One enum of a class, such as `Image.Format`. Another class that names it does not need the whole class |
 
 ## How Godot types map to Blood
@@ -215,6 +215,7 @@ bit; `examples/hello_ui` compares every one with Godot's own on thousands of val
   two to four `i32` or `f32`. `hash_of_list((place, 3i64))` is `hash([place, 3])`, and `ListHash` takes the values one after
   the other.
 - **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
+  `gdblood_state.RandomNumberGenerator` does without Godot, and has the numbers of Godot's class of that name.
 - **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
   32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
 - **On processors other than x86-64** a Godot built with fused multiplication can differ in the last bit.

@@ -84,6 +84,10 @@ func _check_all() -> void:
 	await _expect_shown(board, "100;", "after `edit_in_place`")
 	board.rename_first("Cy")
 	await _expect_shown(board, "100;", "after a list with another name in it")
+	board.write_again("take")
+	await _expect_shown(board, "100;", "after a list was taken")
+	board.write_again("take")
+	await _expect_shown(board, "", "after taking an empty list")
 	board.bonus += 1
 	await _expect_shown(board, "100;", "after an exported property")
 	board.weather = 1

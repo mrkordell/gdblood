@@ -548,6 +548,8 @@ uint8_t gdblood_sys_state_keeps(uint64_t cell, const uint64_t *object_ids, size_
 void gdblood_sys_state_prepare(const uint64_t *object_ids, size_t count);
 void gdblood_sys_state_exchange(uint64_t cell);
 void gdblood_sys_state_release_dropped(void);
+// Between the last two: what the object let go of stays alive until the callback returns.
+void gdblood_sys_state_hold_dropped(void);
 // Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
 // first: push one value that holds its fields and call state_save.
 enum {

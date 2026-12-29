@@ -177,8 +177,8 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   with an error. `read` and `edit` log one and go on with the default values.
 - **Nothing protects a call from another thread that frees the object at that moment.** Godot can crash, as it
   can with GDScript.
-- **A resource in a field stays alive**, and so does a lambda. Taken out of the field, it is gone at once: call it or use
-  it first, then clear the field. This also holds inside an `Option`, `Vec`, `Map` value, `Variant`, or a struct or enum
+- **A resource in a field stays alive**, and so does a lambda. Once the field changes, it is gone at once: call it or use
+  it first, then clear the field, or get it with `me.take_icons()`, which keeps it until the method returns. This also holds inside an `Option`, `Vec`, `Map` value, `Variant`, or a struct or enum
   of your own. It is let go when the field changes or the object is freed. A type gdblood cannot look into,
   such as a tuple with a resource in it, does not compile.
 - **Two objects that keep each other are never freed.** On one side, keep `get_instance_id()` instead.
@@ -188,7 +188,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 ## Overrides
 
 - **Nothing runs in the editor**, unless the struct is marked `/// @tool`, as in GDScript. The editor still shows
-  and saves the exported fields. In a `@tool` class, `gdblood.Engine.singleton().is_editor_hint()` tells the two
+  and saves the exported fields. In a `@tool` class, `gdblood.Engine.is_editor_hint()` tells the two
   apart, and an object of a class without the marker cannot be created or called there.
 - **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An object that
   frees itself inside `edit` misses the last one, with an error.

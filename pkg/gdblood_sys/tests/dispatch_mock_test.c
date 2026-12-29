@@ -1708,6 +1708,12 @@ static void test_kept_resources(void *class_tag) {
     assert(keep(cell, (const uint64_t[]){c}, 1) == 1);
     gdblood_sys_state_release_dropped();
     assert(references[1] == 0 && !gdblood_sys_object_is_alive(b));
+    // Outside of a callback nothing can hold it for the caller.
+    assert(keep(cell, (const uint64_t[]){c, a}, 2) == 1 && references[0] == 2);
+    assert(keep(cell, (const uint64_t[]){c}, 1) == 1);
+    gdblood_sys_state_hold_dropped();
+    gdblood_sys_state_release_dropped();
+    assert(references[0] == 1);
     // A freed object in the state is no reason to fail.
     assert(keep(cell, (const uint64_t[]){c, b}, 2) == 1);
     gdblood_sys_state_release_dropped();
@@ -3511,6 +3517,11 @@ int main(void) {
     assert(g_ptrcall_cb_invocations == 1);
     assert(g_last_default_arg_count == 1);
     assert(g_live_variants == 0);
+
+    // What only `gdblood play` may call is not there in any other game.
+    g_last_method_ptrcall_fn = NULL;
+    gdblood_sys_method_spec_begin((const uint8_t *)"Concrete", 8, (const uint8_t *)"_play_load_save", 15, 7, 1, 1, 3);
+    assert(gdblood_sys_method_spec_commit() == 0 && g_last_method_ptrcall_fn == NULL);
 
     // 8. Staged generic ptrcall returns Vector2, String, and multi-arg scalar.
     void *mb_v2 = gdblood_sys_get_method_bind((const uint8_t *)"Node2D", 6, (const uint8_t *)"get_pos", 7, 0x10);

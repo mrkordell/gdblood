@@ -33,6 +33,7 @@ func _ready() -> void:
 	add_choices()
 	add_drawn()
 	add_world()
+	add_things()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
@@ -273,6 +274,96 @@ func add_world() -> void:
 	add_child(drawer)
 
 
+# Tiles that only a rule knows, and a strip whose two halves have a name each.
+func add_things() -> void:
+	var tiles := GDScript.new()
+	tiles.source_code = """extends Node3D
+var asked := 0
+var lists := false
+func _play_pointed(from: Vector3, along: Vector3) -> Dictionary:
+	asked += 1
+	var at := (from - along * (from.z / along.z)).floor()
+	if at.x < -6 or at.x > -4 or at.y < 3 or at.y > 4:
+		return {}
+	return {"text": "tile %d,%d" % [at.x, at.y], "kind": "tile", "key": "%d,%d" % [at.x, at.y]}
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		var camera := get_viewport().get_camera_3d()
+		get_parent().done.append(_play_pointed(camera.project_ray_origin(event.position), camera.project_ray_normal(event.position)).get("text", ""))
+"""
+	tiles.reload()
+	var ground := Node3D.new()
+	ground.name = "Ground"
+	ground.set_script(tiles)
+	add_child(ground)
+	var halves := GDScript.new()
+	halves.source_code = """extends Control
+func _play_pointed(at: Vector2) -> Dictionary:
+	return {"text": "Morning" if at.x < 60 else "Evening", "kind": "time"}
+func _play_places() -> Array:
+	return [{"text": "Morning", "kind": "time", "at": Vector2(30, 10)}, {"text": "Evening", "kind": "time", "at": Vector2(90, 10)}, {"text": "Night", "kind": "time", "at": Vector2(90, 10)}]
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		get_parent().done.append(_play_pointed(event.position).text)
+"""
+	halves.reload()
+	add_crates()
+	var day := Control.new()
+	day.name = "Day"
+	day.position = Vector2(240, 110)
+	day.size = Vector2(120, 20)
+	day.set_script(halves)
+	add_child(day)
+
+
+# Things of one name without a key, in a layer of its own that lies elsewhere. One of them flees from the mouse.
+func add_crates() -> void:
+	var rule := GDScript.new()
+	rule.source_code = """extends Node2D
+var crates := {}
+var moves := 0
+var flees := false
+var is_slow := false
+func _play_pointed(at: Vector2) -> Dictionary:
+	if is_slow:
+		OS.delay_usec(2000)
+	for box in crates:
+		if box.has_point(at):
+			return {"text": crates[box], "kind": "crate"}
+	return {}
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		moves += 1
+		if flees:
+			crates.clear()
+	elif event is InputEventMouseButton and event.pressed and crates:
+		get_parent().get_parent().done.append(_play_pointed(make_input_local(event).position).get("text", ""))
+"""
+	rule.reload()
+	var layer := CanvasLayer.new()
+	layer.name = "Yard"
+	layer.offset = Vector2(200, 0)
+	add_child(layer)
+	var crates := Node2D.new()
+	crates.name = "Crates"
+	crates.set_script(rule)
+	layer.add_child(crates)
+
+
+# As most games have one over their world.
+func cover_all() -> void:
+	var column := VBoxContainer.new()
+	column.name = "Column"
+	column.size = size
+	add_child(column)
+
+
+func put_crates(flees: bool, is_slow := false) -> void:
+	$Yard/Crates.crates = {Rect2(200, 560, 40, 40): 'the "old"  crate', Rect2(300, 560, 40, 40): "barrel", Rect2(400, 560, 40, 40): "barrel"}
+	$Yard/Crates.flees = flees
+	$Yard/Crates.is_slow = is_slow
+
+
 # A clock that says the time by itself, and something else when it is pressed.
 func start_clock() -> void:
 	is_ticking = true
@@ -317,3 +408,7 @@ func big_text() -> Array:
 
 func stop_answering() -> void:
 	OS.crash("as a test")
+
+
+func say(text: String) -> void:
+	$Sign.text = text
