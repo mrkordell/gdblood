@@ -2,15 +2,14 @@
 
 This page is enough to begin: copy its forms, and look names up. Read no guide first.
 The game is Blood in `my_game/`, and its Godot project is `godot/`. Your game replaces `my_game/main.blood` and
-`godot/main.tscn`. GDScript and C# work beside it.
+`godot/main.tscn`.
 
 | | |
 |---|---|
-| `gdblood/gdblood check --quick` | **After every change:** all it can find, with the cure, and tests. `blood test -k NAME` runs one test. If it says `run_gdblood_generate`: this |
+| `gdblood/gdblood check --quick` | **After every change:** all it can find, with the cure, and tests. `blood test -k NAME` runs one test. |
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs small-game` a whole game to start from, `docs guides` the rest |
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
-| `blood show --callers Harbour.State.send` | Who uses a function |
 
 `check` and `play` build it and start Godot. Don't edit `gdblood/` or `gdblood_generated/`. The engine's classes: `docs`, no search.
 
@@ -73,8 +72,7 @@ test "a ship is sent" {
 
 - **A rule, `mut s: Harbour.State`,** changes fields. Tests can call it: it has no engine. Write most of the game so,
   also `Harbour.State._process(mut s, delta: f64)`. A package of them: `docs rules-in-a-package`.
-  Slow work: `docs heavy-work-on-other-threads`. To time or compare one: `docs game-commands`.
-  Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
+  Slow work: `docs heavy-work-on-other-threads`.
 - **`changed`** shows them. It runs after `_ready` and each change. Don't call it.
   Show what a player types with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` per container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
@@ -121,4 +119,4 @@ Places and `len()` are `u64`, in handlers too, but in no export. Godot's calls h
 Each property of Godot, and each part of it in `f64`, has `get_`, `set_` and `add_`: `bar.add_size_x(5.0)`, `lamp.get_modulate_a()`.
 Its enums are in capitals: `gdblood.Key.SPACE`. `Vector2` holds `f32`: `x.to_f32()`. Vectors: `a.add(b)`, `a.scale(2.0)`. A missing node
 is `gdblood.Label.none()`: ask `is_alive()`. Your own signal: `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`,
-then `me.emit(Harbour.Left { id })`. A mistake at run time ends one call: `play` shows it.
+then `me.emit(Harbour.Left { id })`.
