@@ -1008,6 +1008,16 @@ assert profile["seconds"]["low"] <= profile["seconds"]["middle"] <= profile["sec
 assert "walk" in [function["name"] for function in profile["functions"]], profile
 assert any(site["file"].endswith("walking.blood") for site in profile["allocations"]), profile
 EOF
+# The program of the commit is the one that was just built here, whose lines name another folder.
+echo '// A comment is another version.' >>space_race_rules/walking.blood
+gdblood/gdblood game profile walk "$town" --seconds 4 --pause 0 --with HEAD --json >"$work/profile.json" 2>"$work/log" || [[ $? == 2 ]] || fail "\`gdblood game profile --with HEAD\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile --with HEAD\` does not find the functions of the commit"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert all(change["old_own_seconds"] > 0 for change in profile["changes"] if change["name"] == "walk"), profile
+assert not profile["results_differ"], profile
+EOF
+git checkout -q space_race_rules/walking.blood
 expect_status 0 "arrived 40" run walk "$town" --out results
 # A 0 would pass for "at most so much memory".
 for count in 8 9; do

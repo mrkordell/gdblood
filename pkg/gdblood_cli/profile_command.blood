@@ -26,6 +26,8 @@ priv const MOST_REPEATS: u64 = 200
 // So many looks tell a hundredth from nothing.
 priv const WANTED_LOOKS: u64 = 4000
 priv const MOST_RUNS: u64 = 400
+// At least so many processes of each version run: to measure, to look and to see what is allocated.
+priv const PROCESSES: u64 = LEAST_RUNS + 2
 // A game that shows 60 frames in a second begins one after so many milliseconds.
 priv const FRAME_MS: u64 = 16
 // Below this, what a pause does to a call can be most of its time.
@@ -64,14 +66,17 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
     let end = std.sys.Clock.now() + options.seconds * 1000000000
     let half = std.sys.Clock.now() + options.seconds * 500000000
     // The first run of each finds its files not in memory yet, and says how often to repeat the call.
-    let first = new.run(folder, options.limit, "")?
+    let begin = std.sys.Clock.now()
+    let first = new.run(folder, options.limit, "", 0)?
     let is_changed = false
     new.begin(first)
+    let slow = std.sys.Clock.now() - begin
     if old is .Some(before) {
         let other = before.clone()
-        let its_first = other.run(folder, options.limit, "")?
+        let its_first = other.run(folder, options.limit, "", 0)?
         other.begin(its_first)
         is_changed = first.sum != its_first.sum
+        slow = std.sys.Clock.now() - begin
         // Both do the same, so that both have the same disturbances.
         let repeats = std.num.max(new.repeats, other.repeats)
         new.repeats = repeats
@@ -80,6 +85,7 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
         let knows = new.knows_waiting && other.knows_waiting
         new.knows_waiting = knows
         other.knows_waiting = knows
+        say_least_time(slow, options)
         let ratios: Vec<f64> = []
         while ratios.len() < MOST_RUNS && (ratios.len() < LEAST_RUNS || std.sys.Clock.now() < half) {
             // In turns, and each as often before the other as after it.
@@ -92,6 +98,7 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
         }
         old = .Some(other)
     } else {
+        say_least_time(slow, options)
         while new.ran.len() < MOST_RUNS && (new.ran.len() < LEAST_RUNS || std.sys.Clock.now() < half) {
             new.measure(folder, options.limit)?
             if new.ran.len() >= LEAST_RUNS && middle_range(new.ran).is_steady() { break }
@@ -103,16 +110,11 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
     if pause > 0 && (options.pause is .Some(_) || slowest >= SHORTEST_NS && slowest < SHORT_NS) {
         let stop = std.sys.Clock.now() + options.seconds * 125000000
         while new.paused.len() < MOST_RUNS && (new.paused.len() < 2 * PAUSED_REPEATS || std.sys.Clock.now() < stop) {
-            let is_known = new.measure_paused(folder, options.limit, pause)?
+            new.measure_paused(folder, options.limit, pause)?
             if old is .Some(before) {
                 let other = before.clone()
-                is_known = other.measure_paused(folder, options.limit, pause)? && is_known
+                other.measure_paused(folder, options.limit, pause)?
                 old = .Some(other)
-            }
-            if !is_known {
-                std.sys.Stdio.eprintln("gdblood: not how long it takes after a pause: ${if against is .Some(other) { other.label } else { "the program" }} has an older gdblood, which cannot measure that")
-                new.paused = []
-                break
             }
             let range = middle_range(new.paused)
             if new.paused.len() >= 4 * PAUSED_REPEATS && range.high - range.low <= 0.05 * range.middle { break }
@@ -140,6 +142,13 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
     if shown.old is .Some(_) && shown.verdict().0 is .Unknown { 2 } else { 0 }
 }
 
+/// Before a long wait. `once` is how long one process of each version took.
+priv fn say_least_time(once: u64, options: GameOptions) needs { std.sys.Stdio } {
+    let paused = if options.pause is .Some(pause) { 2 * (PAUSED_REPEATS + 1) * (pause * 1000000 + (if pause > 0 { once } else { 0 })) } else { 0 }
+    let least = (once * PROCESSES + paused) / 1000000000
+    if least > options.seconds { std.sys.Stdio.eprintln("gdblood: this takes at least $least seconds, since a run is so long") }
+}
+
 /// What one process did, for all calls once.
 priv struct ProcessRun {
     ns: f64
@@ -147,6 +156,8 @@ priv struct ProcessRun {
     memory: Option<u64>
     /// Of the results.
     sum: str
+    /// How long each run took, without the first, which finds its data as the reading left it. If there is only one, it is here.
+    each: Vec<f64>
 }
 
 /// How busy the machine is, in words.
@@ -165,55 +176,48 @@ priv fn Measured.begin(mut m: Measured, first: ProcessRun) {
 }
 
 priv fn Measured.measure(mut m: Measured, folder: str, limit: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let run = m.run(folder, limit, "")?
+    let run = m.run(folder, limit, "", 0)?
     let waited = if m.knows_waiting { run.waited ?? 0.0 } else { 0.0 }
     m.waited.push(waited)
     m.ran.push(std.num.max(run.ns - waited, 0.0))
 }
 
-/// Runs every call a few times with a pause before each. False if the program does not know how to.
-priv fn Measured.measure_paused(mut m: Measured, folder: str, limit: u64, pause: u64) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let place = std.path.join(folder, "measured")
-    remove_results(place)
-    std.sys.Fs.make_dir_all(place) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    let calls: Vec<CaseCall> = []
-    for r in 0..PAUSED_REPEATS + 1 { for i in 0..m.calls.len() { calls.push(CaseCall { output: "$place/$r.$i", ..m.calls[i].clone() }) } }
-    let ends = run_in_one(calls, limit + pause * calls.len() / 1000, "$folder/measured.calls", ["GDBLOOD_PAUSE_MS=$pause"])?
-    for end in ends { if end.status != 0 { fail Stopped { reason: end.why.clone() } } }
-    if ends.any({ end => end.paused_ms != pause }) { return false }
-    // The first one of a process also waits for memory that the process never had.
-    for r in 1..PAUSED_REPEATS + 1 {
-        let sum: f64 = 0.0
-        for i in 0..m.calls.len() {
-            let end = ends[r * m.calls.len() + i]
-            sum += end.ns.to_f64() - (if m.knows_waiting { (end.waited ?? 0).to_f64() } else { 0.0 })
-        }
-        m.paused.push(std.num.max(sum, 0.0))
-    }
-    true
+/// Runs every call a few times with a pause before each.
+priv fn Measured.measure_paused(mut m: Measured, folder: str, limit: u64, pause: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    for ns in m.run(folder, limit, "", pause)?.each { m.paused.push(ns) }
 }
 
-/// Runs every call `repeats` times in one process. With a `sampler`, that library looks where the program is.
-priv fn Measured.run(m: Measured, folder: str, limit: u64, sampler: str) -> ProcessRun needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+/// Runs every call `repeats` times in one process, or a few times with a pause before each. With a `sampler`, that library looks where the program is.
+priv fn Measured.run(m: Measured, folder: str, limit: u64, sampler: str, pause: u64) -> ProcessRun needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let place = std.path.join(folder, "measured")
     remove_results(place)
     std.sys.Fs.make_dir_all(place) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    let calls: Vec<CaseCall> = []
-    for r in 0..m.repeats { for i in 0..m.calls.len() { calls.push(CaseCall { output: "$place/$r.$i", ..m.calls[i].clone() }) } }
-    let environment: Vec<str> = if sampler == "" { [] } else { ["LD_PRELOAD=$sampler", "GDBLOOD_SAMPLES=$folder/looks", "GDBLOOD_SAMPLED=${m.program.path}"] }
-    let ends = run_in_one(calls, limit, "$folder/measured.calls", environment)?
-    let run = ProcessRun { ns: 0.0, waited: .Some(0.0), memory: ends[0].memory, sum: "" }
-    for end in ends {
-        if end.status != 0 { fail Stopped { reason: end.why.clone() } }
-        run.ns += end.ns.to_f64()
-        run.waited = if run.waited is .Some(sum) && end.waited is .Some(one) { .Some(sum + one.to_f64()) } else { .None }
+    let calls: Vec<CaseCall> = [CaseCall { output: "$place/$i", ..m.calls[i].clone() } for i in 0..m.calls.len()]
+    let runs = if pause > 0 { PAUSED_REPEATS + 1 } else { m.repeats }
+    let environment: Vec<str> = ["GDBLOOD_RUNS=$runs", "GDBLOOD_PAUSE_MS=$pause"]
+    if sampler != "" { for one in ["LD_PRELOAD=$sampler", "GDBLOOD_SAMPLES=$folder/looks", "GDBLOOD_SAMPLED=${m.program.path}"] { environment.push(one.clone()) } }
+    // `limit` is for one run, and the first process had only one. The others may be slower than that, but not without end.
+    let more = if m.ran.is_empty() && runs == 1 { 0 } else { 1 + (runs * pause * calls.len()) / 1000 + (4.0 * runs.to_f64() * m.time().high / 1000000000.0).to_u64() }
+    let ends = run_in_one(calls, limit, more, "$folder/measured.calls", environment)?
+    let run = ProcessRun { ns: 0.0, waited: .None, memory: ends[0].memory, sum: "", each: [] }
+    for end in ends { if end.status != 0 { fail Stopped { reason: end.why.clone() } } }
+    let knows = ends.all({ end => end.waited is .Some(_) })
+    let waited: f64 = 0.0
+    let first: u64 = if runs > 1 { 1 } else { 0 }
+    for r in first..runs {
+        let (took, lost): (f64, f64) = (0.0, 0.0)
+        for end in ends {
+            took += (if runs > 1 { end.each[r] } else { end.ns }).to_f64()
+            if knows { lost += (if runs > 1 { end.each_waited[r] } else { end.waited ?? 0 }).to_f64() }
+        }
+        run.ns += took / (runs - first).to_f64()
+        waited += lost / (runs - first).to_f64()
+        run.each.push(std.num.max(took - (if m.knows_waiting { lost } else { 0.0 }), 0.0))
     }
-    let times = m.repeats.to_f64()
-    run.ns /= times
-    if run.waited is .Some(sum) { run.waited = .Some(sum / times) }
+    if knows { run.waited = .Some(waited) }
     // The JSON has the checksums of the long lists.
     let results = ""
-    if sampler == "" && m.ran.is_empty() { for i in 0..m.calls.len() { results.push(read_file("$place/0.$i.json")?) } }
+    if sampler == "" && m.ran.is_empty() { for i in 0..m.calls.len() { results.push(read_file("$place/$i.json")?) } }
     run.sum = sha256_text(results)
     run
 }
@@ -252,10 +256,10 @@ priv fn build_sampler(root: str) -> Option<str> needs { std.sys.Env, std.sys.Fs,
 /// Runs it with somebody looking, until there were enough looks or `end`.
 priv fn Measured.look(m: Measured, folder: str, limit: u64, sampler: str, end: u64) -> Profile needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let steps: Map<u64, Vec<CodeStep>> = Map.new()
-    let code = AuthorCode.read(m.program.root, m.program.places)
+    let code = AuthorCode.read(m.program.built_in, m.program.places)
     let found = Profile { times: RuleTimes.new() }
     while found.runs == 0 || (found.times.looks < WANTED_LOOKS && std.sys.Clock.now() < end) {
-        let _ = m.run(folder, limit, sampler)?
+        let _ = m.run(folder, limit, sampler, 0)?
         found.runs += m.repeats
         for entry in list_folder(folder)? {
             if !entry.name.starts_with("looks.") { continue }
@@ -363,6 +367,9 @@ priv fn ShownProfile.paused_verdict(p: ShownProfile, old: Measured) -> (TimeVerd
     judge_times([p.new.paused[i] / std.num.max(old.paused[i], 1.0) for i in 0..std.num.min(p.new.paused.len(), old.paused.len())])
 }
 
+// A long rule runs once in a process, after its input was read.
+priv fn ShownProfile.unpaused_name(p: ShownProfile) -> str { if p.new.repeats > 1 { " again at once" } else { " without a pause" } }
+
 priv fn ShownProfile.pause_name(p: ShownProfile) -> str { if p.pause == FRAME_MS { "once per frame" } else { "after ${p.pause} ms of sleep" } }
 
 /// Without the sign, which the word before it says.
@@ -406,7 +413,7 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
             .Unknown => "CANNOT TELL on this machine now: $between$busy. --seconds 60 tries for longer"
         })
         out.push("\n${ns_text(time.middle)}, was ${ns_text(old.time().middle)}")
-        if !p.new.paused.is_empty() { out.push(" again at once") }
+        if !p.new.paused.is_empty() { out.push(p.unpaused_name()) }
         if p.new.memory is .Some(bytes) && old.memory is .Some(before) { out.push("; ${size_text(bytes)} of memory at most, was ${size_text(before)}") }
         if !p.new.paused.is_empty() {
             let (its_verdict, change) = p.paused_verdict(old)
@@ -420,7 +427,7 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
         }
         if p.is_changed { out.push("\nthe results differ too: `gdblood game compare` says where") }
     } else {
-        out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}${if p.new.paused.is_empty() { "" } else { " again at once" }}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
+        out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}${if p.new.paused.is_empty() { "" } else { p.unpaused_name() }}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
         if p.new.memory is .Some(bytes) { out.push("; ${size_text(bytes)} of memory at most") }
         if !p.new.paused.is_empty() {
             let range = middle_range(p.new.paused)
@@ -455,7 +462,9 @@ priv fn ShownProfile.source(p: ShownProfile, file: str, line: u64) -> str needs 
 priv fn ShownProfile.show_functions(p: ShownProfile, mut out: str) needs { std.sys.Fs } {
     let times = p.looked.times.clone()
     let scale = p.looked.scale(p.new)
-    if times.ns == 0 { out.push("where: too short to be seen anywhere\n") } else {
+    if times.ns == 0 {
+        out.push(if p.new.time().middle < 1000000.0 { "where: too short to be seen anywhere\n" } else { "where: gdblood saw it in none of your functions\n" })
+    } else {
         let functions: Vec<FunctionTime> = [one.clone() for one in times.functions.values_view()]
         functions.sort_by({ a, b => b.own.cmp(a.own) })
         out.push("\n     own        with calls    longest   from ${times.looks} looks in ${p.looked.runs} runs${if times.threads > 1 { ", all threads together" } else { "" }}${if times.looks < ROUGH_LOOKS { ": FEW, so these are rough" } else { "" }}\n")

@@ -16,6 +16,8 @@ pub struct GameProgram {
     /// The workspace that it was built from, and where the author's functions are in it.
     pub root: str
     pub places: str
+    /// The folder of the same source that it was built in, which the lines in the program name.
+    pub built_in: str
     /// How long it took, if it was not there yet.
     pub built_ms: Option<u64> = .None
 }
@@ -55,10 +57,11 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     let path = std.path.join(kept, "${game.package}-${build_name(sha256_text(made_by))}")
     if exists(path) && unread == "" {
         // The newest are kept, by when they were last wanted.
-        let _ = (try std.sys.Fs.write("$path.used", [])).is_ok()
-        return GameProgram { path, source: source.clone(), commands, root: root.clone(), places }
+        let built_in = (try std.sys.Fs.read_text("$path.used")).ok() ?? ""
+        let _ = (try std.sys.Fs.write("$path.used", std.bytes.of_str(built_in))).is_ok()
+        return GameProgram { path, source: source.clone(), commands, root: root.clone(), places, built_in: if built_in == "" { root.clone() } else { built_in } }
     }
-    if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands, root: root.clone(), places } }
+    if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands, root: root.clone(), places, built_in: "" } }
     std.sys.Stdio.eprintln("gdblood: building the commands of ${game.package}")
     let begin = std.sys.Clock.now()
     // Another command may build the same.
@@ -76,10 +79,10 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     try {
         std.sys.Fs.rename(output, path)?
-        std.sys.Fs.write("$path.used", [])?
+        std.sys.Fs.write("$path.used", std.bytes.of_str(root))?
     } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
     forget_programs(kept, KEPT_PROGRAMS)?
-    GameProgram { path, source: source.clone(), commands, root: root.clone(), places, built_ms: .Some((std.sys.Clock.now() - begin) / 1000000) }
+    GameProgram { path, source: source.clone(), commands, root: root.clone(), places, built_in: root.clone(), built_ms: .Some((std.sys.Clock.now() - begin) / 1000000) }
 }
 
 /// Deletes all but the `most` programs that were used last. What does not look like one stays.
@@ -189,17 +192,18 @@ pub struct CaseEnd {
     pub memory: Option<u64> = .None
     /// How long of the time it had to wait for a core, if the program says so.
     pub waited: Option<u64> = .None
-    /// How long the program slept before the call, if it knows how to.
-    pub paused_ms: u64 = 0
+    /// With GDBLOOD_RUNS above 1: how long each call took, and waited for a core.
+    pub each: Vec<u64> = []
+    pub each_waited: Vec<u64> = []
     /// Whether it was stopped because of `--limit`.
     pub is_late: bool = false
 }
 
-@derive(Copy, std.Json)
-priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None, paused_ms: u64 = 0 }
+@derive(std.Json)
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [] }
 
 @derive(std.Json)
-priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None, paused_ms: u64 = 0 }
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [] }
 
 /// Up to this many for each of `--jobs`, every case has a process of its own.
 pub const CASES_ALONE: u64 = 4
@@ -291,8 +295,9 @@ pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -
     ends
 }
 
-/// Runs the calls one after the other in one process, of low priority, with `environment` besides this one.
-pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, list: str, environment: Vec<str>) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+/// Runs the calls one after the other in one process, of low priority, with `environment` besides this one. It may take `limit` seconds
+/// for each call, and `more` for all.
+pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, more: u64, list: str, environment: Vec<str>) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let words = calls[0].words.clone()
     words.push("--out")
     words.push(calls[0].output.clone())
@@ -315,7 +320,7 @@ pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, list: str, environment: Vec<
         for word in words { command.args.push(word.clone()) }
     }
     command = tied_to_us(command)
-    command.timeout_ns = limit * 1000000000
+    command.timeout_ns = (limit * calls.len() + more) * 1000000000
     if !environment.is_empty() {
         let all: Vec<str> = ["${entry.0}=${entry.1}" for entry in std.sys.Env.vars()]
         for entry in environment { all.push(entry.clone()) }
@@ -330,7 +335,7 @@ pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, list: str, environment: Vec<
     for call in calls {
         let text = read_file("${call.output}.done")?
         let done = std.json.decode<CaseDone>(text) catch { std.json.Bad { .. } => fail Stopped { reason: "a run left no answer" } }
-        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited, paused_ms: done.paused_ms })
+        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited, each: done.each.clone(), each_waited: done.each_waited.clone() })
     }
     ends
 }
@@ -343,7 +348,7 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
             if errors != "" { std.sys.Stdio.eprintln(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
             let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
-            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited, paused_ms: measured.paused_ms }
+            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited, each: measured.each.clone(), each_waited: measured.each_waited.clone() }
         }
         .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }
         .Code { code: 1 } => CaseEnd { status: 1, why: errors.trim() }

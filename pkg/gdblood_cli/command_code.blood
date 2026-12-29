@@ -294,6 +294,28 @@ pub fn Source.write_commands(source: Source, commands: Vec<GameCommand>, game: G
     plan.files.push(move code.file)
 }
 
+/// The call of the rule, with what is said if it fails.
+priv fn Source.checked_call(source: Source, command: GameCommand, passed: Vec<str>) -> str {
+    let function = source.declared.functions[command.function]
+    let run = "${command.path}(${std.text.join(passed, ", ")})"
+    if source.failure_with_json(function) is .Some(failure) {
+        // With what the variant holds.
+        run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $failure $${std.json.encode<$failure>(failure)}\", status: 1 }\n    }"
+    } else if function.failures.len() == 1 && source.is_misfit(function, 0) {
+        run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $${failure.text()}\", status: 1 }\n    }"
+    } else if !function.failures.is_empty() {
+        run.push(" catch {")
+        let has_misfit = false
+        for i in 0..function.failures.len() {
+            if source.is_misfit(function, i) { has_misfit = true; continue }
+            for line in source.catch_lines(function.namespace_name, function.failures[i], command.name) { run.push("\n        $line") }
+        }
+        if has_misfit { run.push("\n        _ => fail gdblood.CaseStopped { why: \"failed: a number does not fit (gdblood_state.DoesNotFit)\", status: 1 }") }
+        run.push("\n    }")
+    }
+    run
+}
+
 priv fn Source.write_command(source: Source, command: GameCommand, index: u64, mut code: CommandCode, mut plan: GeneratedPlan) {
     let function = source.declared.functions[command.function]
     let tasks: str = if function.needs.is_empty() { "" } else { ", std.tasks.Tasks" }
@@ -319,23 +341,18 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
         if argument.can_change { code.push(command, source, "    $name = call.with_changes<$type_text>(\"${argument.name}\", move $name)?") }
         if argument.kind is .File { source.write_fills(argument.name, name, function.namespace_name, argument.type_text, "", command, mut code) }
     }
-    for line in ["    call.check_changes()?", "    call.start()"] { code.push(command, source, line) }
-    let run = "${command.path}(${std.text.join(passed, ", ")})"
-    if source.failure_with_json(function) is .Some(failure) {
-        // With what the variant holds.
-        run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $failure $${std.json.encode<$failure>(failure)}\", status: 1 }\n    }"
-    } else if function.failures.len() == 1 && source.is_misfit(function, 0) {
-        run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $${failure.text()}\", status: 1 }\n    }"
-    } else if !function.failures.is_empty() {
-        run.push(" catch {")
-        let has_misfit = false
-        for i in 0..function.failures.len() {
-            if source.is_misfit(function, i) { has_misfit = true; continue }
-            for line in source.catch_lines(function.namespace_name, function.failures[i], command.name) { run.push("\n        $line") }
-        }
-        if has_misfit { run.push("\n        _ => fail gdblood.CaseStopped { why: \"failed: a number does not fit (gdblood_state.DoesNotFit)\", status: 1 }") }
-        run.push("\n    }")
+    code.push(command, source, "    call.check_changes()?")
+    // What the rule changes or uses up is made anew for each call, before its time begins.
+    let again: Vec<str> = []
+    code.push(command, source, "    while call.goes_on() {")
+    for i in 0..command.arguments.len() {
+        let convention = command.arguments[i].convention
+        if convention != "" { code.push(command, source, "        let again$i = a$i.clone()") }
+        again.push(if convention == "" { "a$i" } else { "$convention again$i" })
     }
+    let first_run = source.checked_call(command, again)
+    for line in ["        call.start()", if command.changes_first { "        $first_run" } else { "        let _result: ${command.full_result} = $first_run" }, "        call.stop()", "    }", "    call.start()"] { code.push(command, source, line) }
+    let run = source.checked_call(command, passed)
     code.push(command, source, if command.changes_first { "    $run" } else { "    let result: ${command.full_result} = $run" })
     let result: str = if command.changes_first { "a0" } else { "result" }
     code.push(command, source, "    call.stop()")

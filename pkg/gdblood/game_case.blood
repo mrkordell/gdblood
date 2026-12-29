@@ -58,8 +58,10 @@ pub struct GameCase {
     pub took: u64 = 0
     /// How long of that it was ready and had no core, or nothing where the system does not say.
     pub waited: Option<u64> = .None
-    /// How long it slept before the rule began.
-    pub paused_ms: u64 = 0
+    /// How often to call the rule, and how long each call took and waited for a core. Only the last one's result counts.
+    pub runs: u64 = 0
+    pub each: Vec<u64> = []
+    pub each_waited: Vec<u64> = []
     pub memory: Option<u64> = .None
 }
 
@@ -383,10 +385,16 @@ pub fn GameCase.check_changes(call: GameCase) fails { gdblood.CaseStopped } {
     }
 }
 
-/// The rule begins now. With GDBLOOD_PAUSE_MS it sleeps first, after its input was read, as a game does between two frames.
+/// Whether the rule is called once more before the call whose result counts, for `gdblood game profile`. The input was read once for all.
+pub fn GameCase.goes_on(mut call: GameCase) -> bool needs { std.sys.Env } {
+    if call.runs == 0 { call.runs = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_RUNS") ?? "1")).ok() ?? 1 }
+    call.each.len() + 1 < call.runs
+}
+
+/// The rule begins now. With GDBLOOD_PAUSE_MS it sleeps first, as a game does between two frames.
 pub fn GameCase.start(mut call: GameCase) needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
-    call.paused_ms = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_PAUSE_MS") ?? "0")).ok() ?? 0
-    if call.paused_ms > 0 { std.time.sleep(std.time.Duration { ns: call.paused_ms.to_i64() * 1000000 }) }
+    let pause = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_PAUSE_MS") ?? "0")).ok() ?? 0
+    if pause > 0 { std.time.sleep(std.time.Duration { ns: pause.to_i64() * 1000000 }) }
     call.waited = waited_for_core()
     call.started = std.perf.now_ns()
 }
@@ -408,6 +416,8 @@ pub fn GameCase.stop(mut call: GameCase) needs { std.sys.Fs } {
         .Some(if waited > call.took { 0 } else { waited })
     } else { .None }
     call.memory = std.perf.peak_rss_bytes()
+    call.each.push(call.took)
+    if call.waited is .Some(waited) { call.each_waited.push(waited) }
 }
 
 /// Writes a result as JSON, with its long lists beside it.
@@ -498,7 +508,7 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
         // `write` would wait for the disk each time, which takes longer than most rules.
         std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
         if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
-        std.sys.Stdio.write_out("${std.json.encode<CaseDone>(CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited, paused_ms: call.paused_ms })}\n")?
+        std.sys.Stdio.write_out("${std.json.encode<CaseDone>(call.done())}\n")?
     } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
 
@@ -561,11 +571,20 @@ pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
 }
 
 @derive(std.Json)
-pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None, pub waited: Option<u64> = .None, pub paused_ms: u64 = 0 }
+pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None, pub waited: Option<u64> = .None, @std.Json(omit_empty) pub each: Vec<u64> = [], @std.Json(omit_empty) pub each_waited: Vec<u64> = [] }
+
+priv fn GameCase.done(call: GameCase) -> CaseDone {
+    let done = CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited }
+    if call.each.len() > 1 {
+        done.each = call.each.clone()
+        done.each_waited = call.each_waited.clone()
+    }
+    done
+}
 
 /// The end of a run. In a batch it goes into a file, so that a run which stops the program is known by having none.
 pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) needs { std.sys.Fs, std.sys.Stdio } {
-    let end = CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited, paused_ms: call.paused_ms }
+    let end = call.done()
     if done is .Err(CaseStopped { why, status }) { end = CaseDone { status, why: why.clone() } }
     if runs.is_batch {
         // It would be that of the greatest run so far.
