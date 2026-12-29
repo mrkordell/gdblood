@@ -1,0 +1,80 @@
+namespace gdblood_cli
+
+// Most rows of most files are the same, and there can be millions. This finds that out without a copy of any value.
+// Whatever it is not sure about is compared by `compare_rows`, so only a wrong "the same" would be a mistake here.
+
+/// A struct of the list, and what its columns mean.
+priv struct RowCheck {
+    first: Node
+    /// For each value of the struct, in its order, the place of its column.
+    order: Vec<u64> = []
+    none: Vec<Option<i64>> = []
+    /// A column without a list has numbers. One whose list is empty has no name for any of them.
+    names: Vec<Option<Vec<str>>> = []
+}
+
+/// Whether each row of `a` stands for the struct at the same place in `b`.
+pub fn Columns.are_surely_same(columns: Columns, old: CaseResult, a: Node, b: Node) -> bool {
+    let count = list_length(a)
+    if count != list_length(b) || !(b.kind is .List) || count == 0 { return false }
+    if a.kind is .Raw && (a.wide != columns.names.len() || a.is_float_list()) { return false }
+    let check = RowCheck { first: b.items[0].clone() }
+    if !(check.first.kind is .Object) || !columns.find_order(check.first, "", mut check.order) || check.order.len() != columns.names.len() { return false }
+    for name in columns.names {
+        check.none.push(columns.none_of(name))
+        check.names.push(columns.values.get_cloned(name))
+    }
+    for i in 0..count {
+        if a.kind is .List && (!(a.items[i].kind is .List) || a.items[i].items.len() != columns.names.len()) { return false }
+        let leaf: u64 = 0
+        if !check.is_row(old, a, i, check.first, b.items[i], mut leaf) { return false }
+    }
+    true
+}
+
+priv fn Columns.find_order(columns: Columns, node: Node, prefix: str, mut order: Vec<u64>) -> bool {
+    for i in 0..node.names.len() {
+        let path = "$prefix${node.names[i]}"
+        // One without fields may be a map that is empty here, and has to have a column as any other field.
+        if node.items[i].kind is .Object && !node.items[i].names.is_empty() {
+            if !columns.find_order(node.items[i], "$path.", mut order) { return false }
+            continue
+        }
+        let place = columns.names.index_of(path) catch { NotFound { .. } => return false }
+        if order.contains(place) { return false }
+        order.push(place)
+    }
+    true
+}
+
+/// `first` has the names, which are nearly always the same in each struct of a list.
+priv fn RowCheck.is_row(check: RowCheck, old: CaseResult, a: Node, row: u64, first: Node, own: Node, mut leaf: u64) -> bool {
+    if !(own.kind is .Object) || own.names.len() != first.names.len() { return false }
+    for i in 0..own.names.len() {
+        if own.names[i] != first.names[i] { return false }
+        if first.items[i].kind is .Object && !first.items[i].names.is_empty() {
+            if !check.is_row(old, a, row, first.items[i], own.items[i], mut leaf) { return false }
+            continue
+        }
+        let column = check.order[leaf]
+        leaf += 1
+        let whole = if a.kind is .Raw {
+            let (is_large, x) = old.raw_whole(a, row * a.wide + column)
+            if is_large { return false }
+            x
+        } else {
+            if !(a.items[row].items[column].kind is .Number) { return false }
+            exact_whole(a.items[row].items[column].text) ?? return false
+        }
+        if !check.is_value(column, whole, own.items[i]) { return false }
+    }
+    true
+}
+
+/// The same choices as in `Columns.meaning`.
+priv fn RowCheck.is_value(check: RowCheck, column: u64, whole: i64, own: Node) -> bool {
+    if check.none[column] == .Some(whole) { return if own.kind is .Flag { own.text == "false" } else { own.kind is .Null } }
+    if check.names[column] is .Some(names) { return whole >= 0 && whole.to_u64() < names.len() && own.kind is .Text && own.text == names[whole.to_u64()] }
+    if own.kind is .Flag { return (whole == 0 && own.text == "false") || (whole == 1 && own.text == "true") }
+    own.kind is .Number && exact_whole(own.text) == .Some(whole)
+}

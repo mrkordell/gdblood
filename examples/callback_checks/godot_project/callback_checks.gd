@@ -577,7 +577,22 @@ func _check_jobs() -> void:
 	_expect_errors(["index 3"], "a trap in a job")
 	runner.trap(9)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
-	_expect(_log.take().size() == 1, "a trap in par_map in a job is reported once")
+	_expect_errors(["job_runner.blood:"], "a trap in par_map in a job is reported once, with its place")
+	# Either error may be the other's, and then both places are named.
+	for i in 20:
+		runner.trap_together()
+		var ended := await _hear(runner, 2)
+		ended.sort()
+		_expect(ended == PackedStringArray(["first failed", "second failed"]), "two traps at once: %s" % ended)
+		var errors := _log.take()
+		_expect(errors.size() == 2, "two errors: %s" % errors)
+		for error in errors:
+			_expect(error.contains("job_runner.blood:"), "an error in par_map names a place: " + error)
+			_expect(error.contains("index") and not error.contains("not here"), "and what is wrong: " + error)
+	runner.start_without_room()
+	_expect(runner.take_heard().is_empty(), "no handler is called inside start_job")
+	_expect(await _hear(runner, 1) == PackedStringArray(["no room failed"]), "the handler hears that there was no room")
+	_expect_errors(["there is no room for its input"], "a job without room")
 	runner.trap(0)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap: 1"]), "the next job works")
 
@@ -605,7 +620,7 @@ func _check_jobs() -> void:
 	add_child(runner)
 	_expect(runner.squares(1000) == 332833500, "par_map in a method")
 	runner.trap_in_par_map()
-	_expect(_log.take().size() == 1, "a trap in par_map in a method is reported once")
+	_expect_errors(["job_runner.blood:"], "a trap in par_map in a method is reported once, with its place")
 	_expect(runner.squares(10) == 285, "par_map after a trap")
 
 	# Left running, for the extension to stop as the game quits.

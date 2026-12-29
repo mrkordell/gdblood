@@ -288,18 +288,19 @@ func _run_rounds(rounds: int) -> void:
 
 
 # Jobs of the old build are stopped, and the object hears of each before the new build takes over. Some still wait for
-# their turn.
+# their turn. It does not hear of the first, whose field gets another.
 func _check_jobs() -> void:
 	for build: String in ["after", "before"]:
 		_stage.call(&"take_heard")
 		_stage.call(&"begin_job")
 		for i in 16:
-			_stage.call(&"begin_job")
+			_stage.call(&"begin_job_apart")
+		_stage.call(&"begin_job")
 		# The last one runs beside the usual sixteen.
 		while _stage.call(&"job_progress") == 0.0:
 			await get_tree().process_frame
 		for i in 3:
-			_stage.call(&"begin_job")
+			_stage.call(&"begin_job_apart")
 		_reload(build)
 		var old := "before" if build == "after" else "after"
 		var cancelled: PackedStringArray = []

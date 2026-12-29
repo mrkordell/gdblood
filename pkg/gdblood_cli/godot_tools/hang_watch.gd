@@ -6,7 +6,7 @@ extends RefCounted
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # Ends a game in which no frame ends any more, as after a loop without an end. Godot then writes which functions were
-# running, and `engine_errors.blood` finds that text. Everything here that only works on Linux is in `stat` and `end`.
+# running, and `engine_errors.blood` finds that text. Everything here that only works on Linux is in `stat`, `parent` and `end`.
 #
 # A busy computer may give the game no processor for a minute, and a clock on the wall then takes any game for one that
 # hangs. So two things count, and standing in line for the processor is neither: what the main thread has computed, and
@@ -22,6 +22,9 @@ var beat := 0
 # Nothing is asked of the main thread.
 var is_resting := false
 var is_over := false
+# Set for a game that nobody needs without the command that started it. The command asks the game to end, but one that
+# ignores that, or was never asked, would stay.
+var ends_alone_after_ms := 0
 var thread := Thread.new()
 
 
@@ -40,6 +43,8 @@ func watch() -> void:
 	var computed := 0    # Of the main thread, and of the whole game.
 	var all := 0
 	var waited := 0
+	var starter := parent()
+	var alone_ms := 0
 	while not is_over:
 		var main := stat("/proc/self/task/%d/stat" % OS.get_process_id())
 		var now_all := computed_ms(stat("/proc/self/stat"))
@@ -57,6 +62,10 @@ func watch() -> void:
 				end(computed_ms(main) - computed, waited, Time.get_ticks_msec() - since)
 				return
 		all = now_all
+		if ends_alone_after_ms > 0 and parent() != starter:
+			alone_ms += LOOK_MS
+			if alone_ms > ends_alone_after_ms:
+				OS.kill(OS.get_process_id())
 		OS.delay_msec(LOOK_MS)
 
 
@@ -65,6 +74,12 @@ func stat(path: String) -> PackedStringArray:
 	var file := FileAccess.open(path, FileAccess.READ)
 	# The name comes before, and may have spaces.
 	return file.get_line().get_slice(") ", 1).split(" ") if file else PackedStringArray()
+
+
+# The process that started this one, or the one that got it when that ended. The same everywhere but on Linux.
+func parent() -> String:
+	var fields := stat("/proc/self/stat")
+	return fields[1] if fields.size() > 1 else ""
 
 
 # User and system time, which Linux has in hundredths of a second.
