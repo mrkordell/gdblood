@@ -468,7 +468,8 @@ expect still $Shop.is_open
 `gdblood/gdblood play run shop.play` plays it, windowless unless it takes a picture. It is made so that it cannot pass
 while it shows nothing: an input that did nothing fails, and so does an `expect` that was already true before the last
 input. An `expect` may call a rule of the state, `pub fn Shop.State.is_full(state: Shop.State) -> bool` with `/// @method`,
-but nothing that takes the object or a `mut`, because that could change the game.
+but nothing that takes the object or a `mut`, because that could change the game. For the same reason `keep` and `wait` only
+look, and `get` calls such a method only before the first input.
 
 For `--save`, mark how your game loads one. It gets the path of a copy, and returns a remark or the reason why not:
 

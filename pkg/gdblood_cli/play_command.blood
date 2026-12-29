@@ -571,10 +571,18 @@ priv fn Player.send(p: Player, line: str, timeout_ms: u64) -> str needs { std.sy
     received.into_str_lossy()
 }
 
-pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } { p.ask_proving(command, 0, false, [])? }
+pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } { p.ask_proving(command, .None)? }
 
-/// With `proves` the game says what an input did, and which of the conditions in `expects` were true right before it.
-pub fn Player.ask_proving(mut p: Player, command: str, input_line: u64, proves: bool, expects: Vec<str>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+/// What `play run` asks beside the command: what the input did, and which conditions were true right before it.
+pub struct Proving {
+    /// The line of the last input, or 0.
+    pub input_line: u64
+    /// A place such as 320,200 is meant.
+    pub is_anywhere: bool = false
+    pub expects: Vec<str> = []
+}
+
+pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let (text, frames) = split_frames(command)?
     let reason = ""
     if text.trim().starts_with("wait ") {
@@ -602,7 +610,9 @@ pub fn Player.ask_proving(mut p: Player, command: str, input_line: u64, proves: 
         std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$why")
     }
     let began = std.sys.Clock.now()
-    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames,\"line\":$input_line,\"proves\":$proves,\"expects\":${std.json.encode<Vec<str>>(expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
+    let proves = proving is .Some(_)
+    let asked = proving ?? Proving { input_line: 0 }
+    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {

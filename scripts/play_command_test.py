@@ -74,7 +74,48 @@ func _process(_delta):
 	text = 'Time ' + str(Engine.get_process_frames() / 60)
 "
 
+[sub_resource type="GDScript" id="3"]
+script/source = "extends ColorRect
+func _gui_input(_event):
+	pass
+"
+
+[sub_resource type="GDScript" id="4"]
+script/source = "extends Label
+func _ready():
+	$'../Spot'.mouse_entered.connect(func(): text = 'over it')
+	$'../Spot'.mouse_exited.connect(func(): text = '')
+func _unhandled_key_input(event):
+	if event.is_pressed() and event.keycode == KEY_L:
+		get_tree().create_timer(0.3).timeout.connect(func(): text = 'late')
+"
+
 [node name="Main" type="Node"]
+
+[node name="Hint" type="Label" parent="."]
+offset_top = 240.0
+offset_right = 100.0
+offset_bottom = 270.0
+script = SubResource("4")
+
+[node name="Spot" type="ColorRect" parent="."]
+offset_left = 200.0
+offset_top = 100.0
+offset_right = 250.0
+offset_bottom = 140.0
+
+[node name="Deaf" type="ColorRect" parent="."]
+offset_left = 300.0
+offset_top = 100.0
+offset_right = 350.0
+offset_bottom = 140.0
+script = SubResource("3")
+
+[node name="Field" type="LineEdit" parent="."]
+offset_left = 400.0
+offset_top = 100.0
+offset_right = 500.0
+offset_bottom = 140.0
 
 [node name="Clock" type="Label" parent="."]
 offset_left = 200.0
@@ -116,6 +157,13 @@ wait $Clock.text.to_int() > 20 "the clock has run"
     (f"{RUN_START}\n{RIGHT}expect $Slade.touches == 1\n", ":3 there is no node Slade"),
     (f"{RUN_START}\nexpect $Slate.touches == 0\n", ":2 no input came before it"),
     (f"{RUN_START}\nwait $Slate.touches == 9 \"nine touches\" --frames 20\n{RIGHT}expect $Slate.touches == 1\n", ":2 not yet: nine touches"),
+    # A Control that ignores the click gets it all the same.
+    (f"{RUN_START}\nclick Deaf\nexpect still $Slate.touches == 0\n", ":2 `click Deaf` did nothing"),
+    (f"{RUN_START}\nhover Spot\nexpect $Hint.text == \"over it\"\nkey L\nstep 30\nexpect $Hint.text == \"late\"\n", "ok 2 checks, 2 inputs, all did something"),
+    (f"{RUN_START}\nclick Field quiet\ntype abc\nexpect $Field.visible\n", ":4 was true before"),
+    (f"{RUN_START}\n{RIGHT}keep touches = $Slate.touches\nexpect $Slate.touches >= 0\n", ":4 was true before"),
+    (f"{RUN_START}\n{RIGHT}get $Slate.wipe()\nexpect $Slate.touches == 0\n", ":3 `wipe` may change the game"),
+    (f"{RUN_START}\nclick \"20,20\"\nexpect $Slate.touches == 1\n", ":2 End the line with `anywhere`"),
     (f"{RUN_START} --save none.save\n{RIGHT}expect $Slate.touches == 1\n", ":1 this is no save"),
 ]
 
@@ -152,17 +200,28 @@ def is_gone(session: Path) -> bool:
     return False
 
 
-def games() -> list[str]:
-    """The games that `play` runs here."""
-    found = []
-    for process in Path("/proc").glob("[0-9]*/cmdline"):
+def games() -> dict[str, list[str]]:
+    """The games that `play` runs here: the socket of each session, with its processes. A launcher in GODOT is one or more
+    processes beside the game, and they all have that socket in their environment."""
+    found: dict[str, list[str]] = {}
+    for folder in Path("/proc").glob("[0-9]*"):
         try:
-            words = process.read_bytes().split(b"\0")
+            words = (folder / "cmdline").read_bytes().split(b"\0")
+            settings = (folder / "environ").read_bytes().split(b"\0")
         except OSError:
             continue
-        if str(GAME / "godot").encode() in words and any(word.endswith(b"play_server.gd") for word in words) and b"run" not in words:
-            found.append(process.parent.name)
+        socket = next((one.partition(b"=")[2].decode() for one in settings if one.startswith(b"GDBLOOD_PLAY_SOCKET=")), "")
+        if socket and str(GAME / "godot").encode() in words:
+            found.setdefault(socket, []).append(f"{folder.name} {Path(words[0].decode()).name}")
     return found
+
+
+def games_left(count: int) -> dict[str, list[str]]:
+    """The games once there are so many, or after a minute. A launcher may still tidy up after a game that has ended."""
+    until = time.monotonic() + 60
+    while len(games()) != count and time.monotonic() < until:
+        time.sleep(0.5)
+    return games()
 
 
 PLAIN = {
@@ -218,8 +277,9 @@ def check_sessions() -> None:
     for i, (text, _) in enumerate(SESSIONS):
         files.append(place / f"{i}.play")
         files[-1].write_text(text)
+    passing = sum(wanted.startswith("ok") for _, wanted in SESSIONS)
     status, answers, said = play("run", "--max-fps", os.environ.get("MAX_FPS", "10"), *map(str, files))
-    expect(status == 1 and len(answers) == len(files) and "11 of 12 sessions failed" in said, "`run` does not play every session", (answers, said))
+    expect(status == 1 and len(answers) == len(files) and f"{len(files) - passing} of {len(files)} sessions failed" in said, "`run` does not play every session", (answers, said))
     for (text, wanted), answer in zip(SESSIONS, answers):
         at, words = wanted.split(" ", 1)
         is_right = answer["is_passed"] if at == "ok" else not answer["is_passed"] and f":{answer['line']}" == at
@@ -269,12 +329,13 @@ def main() -> int:
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
         for one in both:
             one.wait(timeout=600)
-        running = games()
+        running = games_left(1)
         expect(len(running) == 1, "two at once leave another number of games than one", running)
         expect(play("status")[0] == 0, "the game of two at once does not answer", "")
         _, answers, said = play("stop")
         expect("closed the game" in answers[0]["text"], "`stop` does not say what it closed", (answers, said))
-        expect(not games(), "`stop` leaves a game", games())
+        left = games_left(0)
+        expect(not left, "`stop` leaves a game", left)
 
         # Without a window a player can still reach every button.
         status, answers, said = play("start", "--headless", "tree", "press Click me", "get Counter.clicks")

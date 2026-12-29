@@ -152,7 +152,8 @@ priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> Scr
         let asked = if line.is_input() { script.expected_after(at) } else { [] }
         let conditions: Vec<str> = []
         for i in asked { conditions.push(script.lines[i].command["expect ".len()..script.lines[i].command.len()].trim().clone()) }
-        let answer = p.ask_proving(line.command, if line.is_input() { line.number } else if input is .Some(last) { script.lines[last].number } else { 0 }, true, conditions)?
+        let asking = Proving { input_line: if line.is_input() { line.number } else if input is .Some(last) { script.lines[last].number } else { 0 }, is_anywhere: line.is_anywhere, expects: conditions }
+        let answer = p.ask_proving(line.command, .Some(asking))?
         if line.is_input() {
             input = .Some(at)
             score.inputs += 1
@@ -175,6 +176,8 @@ priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> Scr
             why = "the game has an error during `${line.command}`"
         } else if answer.ended == .Some(true) {
             why = "the game ended"
+        } else if answer.before.len() < asked.len() {
+            why = "`play` itself has a mistake: it did not look at what the next lines expect before `${line.command}`"
         } else if line.verb == "expect" {
             score.checks += 1
             if line.is_still { score.still += 1 }
@@ -197,8 +200,11 @@ priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> Scr
         result.text = why
         if result.line is .None { result.line = .Some(1) }
         if shots != "" && p.is_running() {
-            let name = std.path.join(shots, "${file_name(script.path).replace(".", "_")}.png")
-            if p.ask("shot $name")?.error == "" { result.shot = name }
+            // Two folders may have a file of the same name.
+            let name = std.path.join(shots, "${std.text.join([part.clone() for part in script.path.split("/") if part != "" && part != "." && part != ".."], "_").replace(".", "_")}.png")
+            // A game that crashed gives none, and the files after this one are still played.
+            let picture: Option<PlayAnswer> = try p.ask("shot $name")
+            if picture is .Some(answer) { if answer.error == "" { result.shot = name } }
         }
         return result
     }

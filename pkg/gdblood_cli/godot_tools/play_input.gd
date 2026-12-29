@@ -34,6 +34,7 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
+var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
 var modifiers := 0               # The mask of the keys such as Shift that are down.
 
@@ -45,6 +46,7 @@ func move(at: Vector2, outlet: Viewport = null) -> void:
 	event.button_mask = held
 	event.relative = at - mouse
 	mouse = at
+	outlet_now = outlet
 	send(event, at, outlet)
 
 
@@ -316,6 +318,9 @@ func scroll_to(control: Control) -> String:
 func place_of(text: String) -> Dictionary:
 	var parts := text.split(",")
 	if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float() and not is_called(text):
+		if play.proofs.is_asked and not play.proofs.is_anywhere:
+			play.reply.error = "nothing is called \"%s\", and a place in the window is another thing as soon as something moves. End the line with `anywhere` if any spot will do" % text
+			return {}
 		var at := Vector2(float(parts[0]), float(parts[1]))
 		var size: Vector2 = play.root.get_visible_rect().size
 		if not Rect2(Vector2.ZERO, size).has_point(at):
@@ -432,7 +437,7 @@ func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
 	for at in free:
 		move(at)
 		var hit := control_at(at, null)
-		if not hit:
+		if not things.stops(hit):
 			return {"at": at, "world": ", where %s is in front, as at %d of %d places tried%s" % [name, free.size(), tried, "" if free.size() * 5 > tried else ". Little of it is in sight"]}
 		over = hit if not over else over
 	if free:
@@ -630,9 +635,11 @@ func with_changes(act: Callable) -> void:
 	var earlier: Dictionary = changes.look()
 	await play.frames(1)
 	var before: Dictionary = changes.look()
-	changes.count(earlier, before)
+	changes.ahead = changes.count(earlier, before)
 	play.proofs.ask_before()
+	play.proofs.watch_bodies()
 	await act.call()
+	play.proofs.leave_bodies()
 	# A new scene comes a frame later.
 	for _wait in 3:
 		if play.current_scene:
@@ -1001,10 +1008,8 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 		return
 	var exclusive := taker()
 	var popups := open_popups()
-	var below := (in_world(place) if not hit or place.has("world") else "") + str(place.get("remark", ""))
+	var below := (in_world(place) if not things.stops(hit) or place.has("world") else "") + str(place.get("remark", ""))
 	var ear := listen(hit)
-	if not hit and not place.outlet:
-		play.proofs.note_body(place.at)
 	turn(index, true, place.at, place.outlet)
 	await play.frames(maxi(frames, 1))
 	turn(index, false, place.at, place.outlet)
@@ -1029,8 +1034,13 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 
 # Moves the mouse there and leaves it.
 func hover(what: String, frames: int) -> void:
+	var from := mouse
+	var outlet := outlet_now
 	var place: Dictionary = await place_of(unquoted(what))
 	if place:
+		# To find the place, the mouse went there already, and the game has answered. So it comes a second time.
+		move(from, outlet if is_instance_valid(outlet) else null)
+		await play.frames(1)
 		await with_changes(hover_at.bind(place, frames))
 
 
@@ -1185,6 +1195,10 @@ func focused() -> Control:
 
 
 func type(text: String) -> void:
+	await with_changes(type_letters.bind(text))
+
+
+func type_letters(text: String) -> void:
 	var control := focused()
 	var ear := listen(control)
 	for letter in text:

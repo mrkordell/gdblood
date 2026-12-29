@@ -177,6 +177,8 @@ test "what tells play about a place has the same name in every class" {
     let loading = plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> Result<str, str> { .Ok(\"\") }")
     assert problems_of(loading) == ""
     assert loading.files[0].text.contains("m.method1(\"_play_load_save\", [\"path\"], { me, path => gdblood.load_result(Counter.load(me, path)) })")
+    let taking = plan_with("/// @load_save\npub fn Counter.load($me, move path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(taking) == "" && taking.files[0].text.contains("{ me, move _1 => gdblood.load_result(Counter.load(me, move _1)) }")
     assert only_says(plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> bool { true }"), "return `Result<str, str>`")
     assert only_says(plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> str { \"\" }"), "has to return `gdblood.Pointed`")
     assert only_says(plan_with("/// @places\npub fn Counter.all($me) -> Vec<str> { [] }"), "return `Vec<gdblood.Place>`")

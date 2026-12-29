@@ -31,6 +31,7 @@ var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
 var lock := Mutex.new()
 var catcher: Logger
+var is_peeking := false          # `play run` reads the variables of scripts, and what their getters say is no fault of the game.
 
 
 func keep_message(message: String) -> void:
@@ -40,6 +41,8 @@ func keep_message(message: String) -> void:
 
 
 func keep_error(error: Dictionary) -> void:
+	if is_peeking and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		return
 	lock.lock()
 	var is_known := false
 	for old in errors:
@@ -205,6 +208,8 @@ func run(ask: Dictionary) -> void:
 	var words: PackedStringArray = ask.words
 	var rest := " ".join(words.slice(1))
 	var count := int(ask.get("frames", 0))
+	if proofs.forbids(words[0], rest):
+		return
 	match words[0]:
 		"status":
 			pass
@@ -438,7 +443,7 @@ func look_at(expression: String) -> void:
 # Whether the expression calls a method of an object, which may change the game. Then a frame has to pass, as after
 # `set`: a game shows much of what changed only at the end of a frame.
 func calls_game(expression: String) -> bool:
-	for found in part.search_all(expression):
+	for found in parts_in(expression):
 		var called := method.search(expression, found.get_end())
 		if called and called.get_start() == found.get_end() and read_part(found) is Object:
 			return true
@@ -610,6 +615,11 @@ var method := RegEx.create_from_string("\\s*\\.\\s*\\w+\\s*\\(")
 var function := RegEx.create_from_string("(?<![.\\w])([A-Za-z_]\\w*)\\s*\\(")
 
 
+# Those of a text, without what only stands in quotes: `$Price.text == "$5"`.
+func parts_in(text: String) -> Array[RegExMatch]:
+	return part.search_all(proofs.without_strings(text))
+
+
 func read_part(found: RegExMatch) -> Variant:
 	var node := find(found.get_string(1) + found.get_string(2))
 	if not node:
@@ -639,7 +649,7 @@ func evaluate(text: String) -> Variant:
 	var values := []
 	var code := ""
 	var from := 0
-	for found in part.search_all(text):
+	for found in parts_in(text):
 		code += text.substr(from, found.get_start() - from) + "v%d" % names.size()
 		from = found.get_end()
 		names.append("v%d" % names.size())
@@ -670,6 +680,6 @@ func evaluate(text: String) -> Variant:
 
 func parts_of(text: String) -> String:
 	var said := PackedStringArray()
-	for found in part.search_all(text):
+	for found in parts_in(text):
 		said.append("%s is %s" % [found.get_string(), show(read_part(found))])
 	return ", ".join(said) if said else "nothing with a $ in it"

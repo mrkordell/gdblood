@@ -350,6 +350,14 @@ func _input(event: InputEvent) -> void:
 	layer.add_child(crates)
 
 
+# As most games have one over their world.
+func cover_all() -> void:
+	var column := VBoxContainer.new()
+	column.name = "Column"
+	column.size = size
+	add_child(column)
+
+
 func put_crates(flees: bool, is_slow := false) -> void:
 	$Yard/Crates.crates = {Rect2(200, 560, 40, 40): 'the "old"  crate', Rect2(300, 560, 40, 40): "barrel", Rect2(400, 560, 40, 40): "barrel"}
 	$Yard/Crates.flees = flees

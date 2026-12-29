@@ -1267,7 +1267,8 @@ priv fn Source.list_pointing(source: Source, index: u64, marker: Marker, name: s
     line.text = line.text.replace("(\"${line.member_name}\"", "(\"$godots\"")
     line.member_name = godots
     // Godot has no `Result`.
-    if marker.word == "load_save" { line.text = line.text.replace("], ${owner_class(function)}.${function.name})", "], { me, path => gdblood.load_result(${owner_class(function)}.${function.name}(me, path)) })") }
+    let taking = "${owner_class(function)}.${function.name}(me, move _1)"
+    if marker.word == "load_save" && line.text.contains(taking) { line.text = line.text.replace(taking, "gdblood.load_result($taking)") } else if marker.word == "load_save" { line.text = line.text.replace("], ${owner_class(function)}.${function.name})", "], { me, path => gdblood.load_result(${owner_class(function)}.${function.name}(me, path)) })") }
     lines.members.push(line)
 }
 

@@ -10,7 +10,17 @@ extends RefCounted
 var play: SceneTree
 # Longer than a second, so that a clock with seconds moves in it.
 const IDLE_FRAMES := 90
+const DEEPEST := 5               # So deep the variables of scripts are looked at, and so many values.
+const MOST_VALUES := 20000
+# What changes a list or a dictionary, or the game's luck. Everything else that Godot has says itself whether it only reads.
+const CHANGERS := ["append", "append_array", "assign", "clear", "erase", "fill", "get_or_add", "insert", "make_read_only", "merge", "pop_at",
+	"pop_back", "pop_front", "push_back", "push_front", "remove_at", "resize", "reverse", "set", "shuffle", "sort", "sort_custom"]
+const LUCK := ["seed", "randomize", "randi", "randf", "randi_range", "randf_range", "randfn"]
+const NO_RECEIVER := ["and", "or", "not", "in", "is", "if", "else"]
 
+var eye: Eye = null
+var budget := 0
+var has_event := false           # The mouse did something since the last frame of the physics.
 var kept := {}
 var input_line := 0              # Of the last input in the file.
 var proven := {}                 # Lines of inputs that surely did something.
@@ -19,7 +29,11 @@ var is_asked := false            # Only `play run` asks what an input did. It co
 var did: PackedStringArray = []
 var has_no_mouse := false         # The last input was one of the keyboard.
 var expected: Array = []         # What the lines after this input expect.
+var is_anywhere := false         # A place in the window is meant, and not a name.
 var pure: Array = []             # `Main.total` for each function in Blood that can only read.
+var calls := RegEx.create_from_string("(?<!\\w)([A-Za-z_]\\w*)\\s*\\(")
+var name_at_end := RegEx.create_from_string("[A-Za-z_]\\w*$")
+var path_at_end := RegEx.create_from_string("\\$[A-Za-z0-9_%@/]+$")
 var named := RegEx.create_from_string("^(\"[^\"]+\"|'[^']+')\\s+(enabled|disabled|on|off|gone)$")
 
 
@@ -29,21 +43,65 @@ func begin(ask: Dictionary) -> void:
 		has_no_mouse = ask.words[0] in ["key", "type", "action"]
 	expected = ask.get("expects", [])
 	pure = ask.get("pure", pure)
+	is_anywhere = ask.get("anywhere", false)
+	if input_line != int(ask.get("line", 0)):
+		play.player.changes.window = {}
 	input_line = int(ask.get("line", 0))
 	did = []
 
 
 # Did it do anything?
 
-# The state of every Blood object in the tree, as one number each.
+# The state of every object in the tree that is Blood's or has a script, as one number each.
 func states() -> Dictionary:
 	var found := {}
+	budget = MOST_VALUES
+	play.is_peeking = true
 	for node in play.root.find_children("*", "", true, false):
+		if node is Eye or node is Ear:
+			continue
 		if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
 			var fields: Variant = node.get("gdblood_fields")
 			if fields is Dictionary:
 				found[node.get_instance_id()] = hash(fields)
+		if node.get_script():
+			found[node.get_instance_id()] = hash([found.get(node.get_instance_id()), variables_of(node, DEEPEST)])
+	play.is_peeking = false
 	return found
+
+
+func variables_of(object: Object, depth: int) -> Array:
+	var values := []
+	for property in object.get_property_list():
+		if property.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			values.append(mark(object.get(property.name), depth))
+	return values
+
+
+# A number that changes when the value does. A list may hold itself, and a model a whole world, so both have an end.
+func mark(value: Variant, depth: int) -> int:
+	budget -= 1
+	if value is Object:
+		if is_instance_valid(value) and not value is Node and value.get_script() and depth > 0 and budget > 0:
+			return hash([value.get_instance_id(), variables_of(value, depth - 1)])
+		return value.get_instance_id() if is_instance_valid(value) else 0
+	if not (value is Array or value is Dictionary):
+		return hash(value)
+	var marks := [value.size()]
+	if depth > 0:
+		for item in value if value is Array else value.keys() + value.values():
+			if budget <= 0:
+				break
+			marks.append(mark(item, depth - 1))
+	return hash(marks)
+
+
+# What is different in the states since `before`.
+func note_states(before: Dictionary) -> void:
+	var after := states()
+	for id in after:
+		if before.has(id) and before[id] != after[id] and is_instance_id_valid(id):
+			note("the state of %s changed" % play.player.name_of(instance_from_id(id)))
 
 
 # Gives the game an event, which handles it before this returns. So only what the event itself did is seen, and no clock.
@@ -51,19 +109,24 @@ func around(give: Callable, viewport: Viewport, hit: Control) -> void:
 	if not is_asked:
 		give.call()
 		return
+	has_event = true
+	# Signals of the Control under the mouse that somebody listens to. That it got the click says nothing.
+	var signals := heard_of(hit)
+	var sent: Dictionary = play.player.listen(hit)
 	var before := states()
 	var field := play.root.gui_get_focus_owner()
 	var ear: Node = null
-	if is_instance_valid(viewport) and not is_instance_valid(hit):
+	if is_instance_valid(viewport) and not play.player.things.stops(hit):
 		ear = Ear.new()
 		ear.process_mode = Node.PROCESS_MODE_ALWAYS
 		# First in the tree is asked last. The game does not find it among the children.
 		viewport.add_child(ear, false, Node.INTERNAL_MODE_FRONT)
 	give.call()
-	var after := states()
-	for id in after:
-		if before.has(id) and before[id] != after[id] and is_instance_id_valid(id):
-			note("the state of %s changed" % play.player.name_of(instance_from_id(id)))
+	note_states(before)
+	play.player.stop_listening(sent)
+	for one in play.player.told(sent):
+		if one in signals:
+			note("%s sent `%s`" % [play.player.name_of(hit) if is_instance_valid(hit) else "a Control that is gone", one])
 	var now := play.root.gui_get_focus_owner()
 	if now != field and (now is LineEdit or now is TextEdit):
 		note("%s takes what is typed" % play.player.name_of(now))
@@ -71,8 +134,14 @@ func around(give: Callable, viewport: Viewport, hit: Control) -> void:
 		if not ear.has_heard and is_instance_valid(viewport) and viewport.is_input_handled():
 			note("the game took the input")
 		ear.free()
-	elif is_instance_valid(viewport) and viewport.is_input_handled() and is_instance_valid(hit) and takes(hit):
-		note("%s took the input" % play.player.name_of(hit))
+
+
+# The names of its signals that the game has connected.
+func heard_of(object: Object) -> Array:
+	if not object:
+		return []
+	return object.get_signal_list().map(func(one): return str(one.name)).filter(func(one):
+		return object.get_signal_connection_list(one).any(func(link): return link.callable.get_object() != play.player))
 
 
 # Hears what nobody has taken. Godot marks a click on empty ground as handled, because it looks for bodies there.
@@ -83,30 +152,43 @@ class Ear extends Node:
 		has_heard = true
 
 
-# A body of the world that is told of clicks. Godot does that only in the next frame of its physics.
-func note_body(at: Vector2) -> void:
-	if not is_asked:
-		return
-	var body: Object = play.player.body_at(at)
-	if not body:
-		var world: World2D = play.root.find_world_2d()
-		var point := PhysicsPointQueryParameters2D.new()
-		point.position = play.root.get_canvas_transform().affine_inverse() * at
-		point.collide_with_areas = true
-		for found in world.direct_space_state.intersect_point(point):
-			if found.collider.input_pickable:
-				body = found.collider
-				break
-	if body is CollisionObject2D or body is CollisionObject3D:
-		if body.get_signal_connection_list("input_event") or (body.get_script() and body.has_method("_input_event")):
-			note("%s was told of the click" % play.player.name_of(body))
+# Godot gives the mouse to a body of the world only in the next frame of its physics, before anything else moves there. This
+# looks right before that and right after it.
+class Eye extends Node:
+	var proofs: RefCounted
+	var before := {}
+
+	func _init() -> void:
+		process_mode = Node.PROCESS_MODE_ALWAYS
+		process_physics_priority = -4096
+
+	func open() -> void:
+		if proofs.has_event:
+			before = proofs.states()
+		proofs.has_event = false
+
+	func _physics_process(_delta: float) -> void:
+		if before:
+			proofs.note_states(before)
+		before = {}
+		# The last one that is told of a frame sees nothing of what the others do then.
+		get_tree().physics_frame.disconnect(open)
+		get_tree().physics_frame.connect(open)
 
 
-# Godot marks a click on any panel as handled. An object in Blood shows by its state whether it did something with it.
-func takes(hit: Control) -> bool:
-	if ClassDB.class_get_api_type(hit.get_class()) == ClassDB.API_EXTENSION and not hit.get_script():
-		return not hit.get_signal_connection_list("gui_input").is_empty()
-	return play.player.listens(hit)
+func watch_bodies() -> void:
+	if is_asked and not has_no_mouse and play.root.physics_object_picking:
+		has_event = false
+		eye = Eye.new()
+		eye.proofs = self
+		play.root.add_child(eye, false, Node.INTERNAL_MODE_FRONT)
+		play.physics_frame.connect(eye.open)
+
+
+func leave_bodies() -> void:
+	if eye:
+		eye.free()
+	eye = null
 
 
 func note(what: String) -> void:
@@ -133,7 +215,7 @@ func find_clocks() -> void:
 		await play.player.changes.pass_time(IDLE_FRAMES)
 	play.reply.clocks = []
 	for line in unsure:
-		if late[line].keys().all(func(key): return play.player.changes.times_alone(key) > 0):
+		if late[line].keys().all(func(key): return play.player.changes.moves_by_itself(key)):
 			play.reply.clocks.append({"line": line, "text": late[line].values()[0]})
 
 
@@ -153,7 +235,7 @@ func truth(condition: String, asks_game := true) -> Dictionary:
 		return {"is": play.player.is_called(words) or (asks_game and play.player.things.is_there(words))}
 	var said := named.search(condition)
 	if said:
-		return truth_of(play.player.unquoted(said.get_string(1)), said.get_string(2))
+		return truth_of(play.player.unquoted(said.get_string(1)), said.get_string(2), asks_game)
 	var found: Variant = play.evaluate(condition)
 	if play.reply.has("error"):
 		var error: String = play.reply.error
@@ -164,10 +246,20 @@ func truth(condition: String, asks_game := true) -> Dictionary:
 	return {"is": found}
 
 
-func truth_of(words: String, how: String) -> Dictionary:
+func truth_of(words: String, how: String, asks_game: bool) -> Dictionary:
 	var found: Array[Node] = play.player.shown_called(words)
 	if how == "gone":
-		return {"is": found.is_empty()}
+		if play.player.is_called(words):
+			return {"is": false}
+		var things: RefCounted = play.player.things
+		if not asks_game and things.askers():
+			return {"is": false}
+		var is_there: bool = things.is_there(words)
+		return {"error": things.cut_line()} if things.is_cut and not is_there else {"is": not is_there}
+	# The words on a button may be Labels of their own.
+	var buttons := found.filter(func(node): return node is BaseButton)
+	if buttons:
+		found.assign(buttons)
 	if not found:
 		return {"error": "nothing on the screen is called \"%s\"" % words}
 	if found.size() > 1:
@@ -214,21 +306,108 @@ func now(condition: String) -> String:
 	return ". Now: %s" % ", ".join(said) if said else ""
 
 
+# In a session of `play run` only an input may change the game, or a later check shows the work of something else.
+func forbids(verb: String, text: String) -> bool:
+	if not is_asked or not (verb in ["keep", "wait"] or (verb == "get" and input_line != 0)):
+		return false
+	var changer := changer_in(text)
+	if changer:
+		play.reply.error = "`%s` may change the game, and then the next checks would show that and not what the last input did. %s" % [changer.get_slice(".", 1),
+			"Call it before the first input" if verb == "get" else "`%s` only looks: read a field" % verb]
+	return changer != ""
+
+
 # The first call in it that might change something, such as `Player.hurt`, or "".
 func changer_in(condition: String) -> String:
-	for found in play.part.search_all(condition):
-		var called: RegExMatch = play.method.search(condition, found.get_end())
-		if called and called.get_start() == found.get_end():
-			var object: Variant = play.read_part(found)
-			play.reply.erase("error")
-			var name := called.get_string().trim_prefix(".").get_slice("(", 0).strip_edges()
-			if object is Object and not only_reads(object, name):
+	if condition.begins_with("look ") or named.search(condition):
+		return ""
+	var bare := without_strings(condition)
+	for found in calls.search_all(bare):
+		var name := found.get_string(1)
+		var ahead := bare.left(found.get_start()).strip_edges(false, true)
+		if not ahead.ends_with("."):
+			if name in LUCK or (play.current_scene and play.current_scene.has_method(name) and not only_reads(play.current_scene, name)):
+				return "%s.%s" % ["Godot" if name in LUCK else play.current_scene.get_class(), name]
+			continue
+		# The calls in what stands before it come first here, so they only read.
+		var from := receiver_start(bare, ahead.length() - 1)
+		var words := condition.substr(from, ahead.length() - 1 - from).strip_edges()
+		var object: Variant = Engine.get_singleton(words) if Engine.has_singleton(words) else play.evaluate(words)
+		play.reply.erase("error")
+		if object is Object and is_instance_valid(object):
+			if not only_reads(object, name):
 				return "%s.%s" % [object.get_class(), name]
-	for found in play.function.search_all(condition):
-		var name: String = found.get_string(1)
-		if play.current_scene and play.current_scene.has_method(name) and not only_reads(play.current_scene, name):
-			return "%s.%s" % [play.current_scene.get_class(), name]
+		elif object is Callable or object is Signal or ((object is Array or object is Dictionary or typeof(object) >= TYPE_PACKED_BYTE_ARRAY) and name in CHANGERS):
+			return "%s.%s" % [type_string(typeof(object)), name]
 	return ""
+
+
+# Where that begins whose method is called: `($Shop)`, `$Shop.items[0]`, `kept`, `$Shop.get_child(0)`. `end` is the place of the dot.
+func receiver_start(bare: String, end: int) -> int:
+	var at := end
+	while true:
+		at = bare.left(at).strip_edges(false, true).length()
+		if at == 0:
+			return 0
+		var last := bare[at - 1]
+		if last in ")]}":
+			at = opening(bare, at - 1)
+			var ahead := bare.left(at).strip_edges(false, true)
+			var word := name_at_end.search(ahead)
+			# A list of its own, or brackets around something, and not the arguments of a call.
+			if last == "}" or not (word or ahead.right(1) in [")", "]", "\""]) or (word and word.get_string() in NO_RECEIVER):
+				return at
+			continue
+		if last == "\"" or last == "'":
+			at = bare.rfind(last, at - 2)
+			if at > 0 and bare[at - 1] in "$%^&":
+				at -= 1
+		else:
+			var word := path_at_end.search(bare.left(at))
+			if not word:
+				word = name_at_end.search(bare.left(at))
+			if not word:
+				return at
+			at = word.get_start()
+		var ahead := bare.left(at).strip_edges(false, true)
+		if not ahead.ends_with("."):
+			return at
+		at = ahead.length() - 1
+	return at
+
+
+func opening(bare: String, at: int) -> int:
+	var depth := 0
+	while at >= 0:
+		depth += 1 if bare[at] in ")]}" else -1 if bare[at] in "([{" else 0
+		if depth == 0:
+			return at
+		at -= 1
+	return 0
+
+
+# The same length, with spaces for what stands in quotes. The name in `$"The shop"` stays.
+func without_strings(text: String) -> String:
+	var bare := ""
+	var quote := ""
+	var is_name := false
+	var is_escaped := false
+	for i in text.length():
+		var c := text[i]
+		if not quote:
+			if c == "\"" or c == "'":
+				quote = c
+				is_name = i > 0 and text[i - 1] == "$"
+			bare += c
+		elif c == quote and not is_escaped:
+			quote = ""
+			bare += c
+		else:
+			is_escaped = c == "\\" and not is_escaped
+			bare += c if is_name else " "
+			continue
+		is_escaped = false
+	return bare
 
 
 func only_reads(object: Object, name: String) -> bool:
