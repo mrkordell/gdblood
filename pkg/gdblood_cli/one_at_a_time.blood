@@ -1,0 +1,72 @@
+namespace gdblood_cli
+
+// Commands that write the generated files and let Blood read them take turns in a workspace. Otherwise the second one
+// changes what the first one's Blood is reading, and both start over or report errors that nobody made.
+
+/// Holds the lock. The system lets go of it when the process ends, however that happens, so none is left behind.
+priv const TURN_FILE: str = ".gdblood/turn"
+
+/// Says who has the turn: its process, when it began, and its command. Only true while the lock is held.
+priv const HOLDER_FILE: str = ".gdblood/turn-holder"
+
+// In seconds. Longer than a first build of a large game on a busy computer.
+priv const LONGEST_WAIT: u64 = 900
+
+priv const NANOSECONDS: u64 = 1000000000
+priv const LOOK_NS: i64 = 100000000
+
+/// Runs `work` when no other command of gdblood is at it in this workspace. Whoever waits longer than a second says for whom.
+///
+/// Not for a command that starts Godot or waits for the author: the others would wait for that too. It cannot stand in
+/// another one.
+pub fn in_turn<R>(root: str, work: || -> R from { work } fails E) -> R needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped, E } {
+    let lock = take_turn(root)?
+    defer lock.release()
+    work()?
+}
+
+priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let _ = own_folder(root, ".gdblood")?
+    let longest = number_in(std.sys.Env.var("GDBLOOD_WAIT") ?? "") ?? LONGEST_WAIT
+    let begin = std.sys.Clock.now()
+    let is_said = false
+    try {
+        loop {
+            if std.sys.Fs.try_lock_path(std.path.join(root, TURN_FILE))? is .Some(lock) {
+                errdefer lock.release()
+                write_file(std.path.join(root, HOLDER_FILE), "${process_number()} ${std.sys.Clock.wall().ns} ${own_command()}\n")?
+                return move lock
+            }
+            let waited = (std.sys.Clock.now() - begin) / NANOSECONDS
+            if waited >= longest {
+                fail Stopped { reason: "gave up after $waited seconds, because ${describe_holder(root)} is still at work in this folder. Wait for it, or work in a folder of your own: `git worktree add ../NAME`, then `gdblood/gdblood setup` there. GDBLOOD_WAIT sets how many seconds to wait" }
+            }
+            if waited >= 1 && !is_said {
+                is_said = true
+                std.sys.Stdio.eprintln("gdblood: waiting for ${describe_holder(root)}, which is at work in this folder")
+            }
+            std.time.sleep(std.time.Duration { ns: LOOK_NS })
+        }
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// "`gdblood check` (process 1234, for 12 seconds)"
+priv fn describe_holder(root: str) -> str needs { std.sys.Clock, std.sys.Fs } {
+    let said = (try std.sys.Fs.read_text(std.path.join(root, HOLDER_FILE))).ok() ?? ""
+    let words = said.trim().split(" ")
+    if words.len() < 3 { return "another command of gdblood" }
+    let since = (try std.num.parse_i64(words[1])).ok() ?? return "another command of gdblood"
+    let seconds = (std.sys.Clock.wall().ns - since) / NANOSECONDS.to_i64()
+    "`${std.text.join(words.slice(2, words.len()), " ")}` (process ${words[0]}, for $seconds seconds)"
+}
+
+/// What the author typed, without what the script `gdblood` adds.
+priv fn own_command() -> str needs { std.sys.Env } {
+    let words = std.os.args()
+    if words.len() >= 2 && words[0] == "--gdblood" { words = words.slice(2, words.len()) }
+    let text = std.text.join(words, " ").replace("\n", " ")
+    "gdblood ${text[0..text.floor_char_boundary(std.num.min(text.len(), 80))]}"
+}
+
+/// Of this process, or `?` where the system does not say.
+priv fn process_number() -> str needs { std.sys.Fs } { file_name((try std.sys.Fs.resolve("/proc/self")).ok() ?? "?") }

@@ -90,7 +90,7 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
 }
 
 /// Returns the exit status.
-pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if words.contains("--help") || words.contains("help") || words.contains("-h") {
         std.sys.Stdio.write_out("$CHECK_USAGE\n")?
         return 0
@@ -208,26 +208,12 @@ priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     left
 }
 
-priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let game = workspace.choose_game(options.game, here)?
-    let plan = GeneratedPlan {}
-    let found = check_markers(workspace, gdblood, game, mut plan)?
-    if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return found }
-    state.done.push("markers")
-    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
-    for function in knowledge.source.declared.functions {
-        let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
-        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
-    }
-    if has_error(found) { return found }
-    state.done.push("rules")
-    for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
-    if has_error(found) { return found }
-    state.done.push("types")
-    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
-    if has_error(found) { return found }
-    state.done.push("tests")
+    let checked = in_turn(workspace.root) { check_code(workspace, gdblood, game, mut state)? }?
+    let found = checked.found
+    let .Some(knowledge) = checked.knowledge else { return found }
     if options.is_quick { return found }
     let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
@@ -243,6 +229,34 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let saved = workspace.find_old_names(knowledge.plan, [game.package.clone()])?
     for problem in check_scenes(knowledge, gdblood, options, saved, mut state)? { found.push(problem.clone()) }
     found
+}
+
+priv struct CheckedCode {
+    found: Vec<Problem>
+    /// Nothing if something is wrong, so that the steps after this one have to wait.
+    knowledge: Option<GameKnowledge> = .None
+}
+
+/// The steps before the build.
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state: CheckState) -> CheckedCode needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let plan = GeneratedPlan {}
+    let found = check_markers(workspace, gdblood, game, mut plan)?
+    if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return CheckedCode { found } }
+    state.done.push("markers")
+    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
+    for function in knowledge.source.declared.functions {
+        let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
+        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
+    }
+    if has_error(found) { return CheckedCode { found } }
+    state.done.push("rules")
+    for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
+    if has_error(found) { return CheckedCode { found } }
+    state.done.push("types")
+    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
+    if has_error(found) { return CheckedCode { found } }
+    state.done.push("tests")
+    CheckedCode { found, knowledge: .Some(knowledge) }
 }
 
 priv fn has_error(problems: Vec<Problem>) -> bool {
@@ -491,7 +505,7 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
 /// exported games load the same file, it stays a release build, so that no debug build is shipped by accident.
 ///
 /// With `is_reported` the caller has what a build warns of, and says it itself.
-pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
     let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_reported }

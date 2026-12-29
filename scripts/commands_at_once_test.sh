@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Edits a game while `watch` is open and builds, tests and checks run beside it. No gdblood command may fail, because
-# the code is right at every moment.
+# the code is right at every moment. Before that, four commands at once have to take turns.
 #
 #   commands_at_once_test.sh FOLDER [SECONDS]
 #
@@ -94,6 +94,38 @@ edit 0
 gdblood/gdblood generate 2>/dev/null
 # Otherwise `known` cannot read the generated files any more, and `is_expected` would forgive everything.
 known | grep -x "Timer.get_groups" >/dev/null || { echo "the engine has no Timer.get_groups, or in another form" >&2; exit 1; }
+
+# Four at once take turns, and whoever waits says for whom. This Blood takes three seconds longer for each build.
+printf '#!/bin/sh\ncase " $* " in *" cdylib "*) sleep 3 ;; esac\nexec "%s" "$@"\n' "$(realpath -s "$(command -v "$blood")")" > "$work/slow_blood"
+chmod +x "$work/slow_blood"
+fail() { echo "$1" >&2; tail -n 30 "$work"/turn* >&2; exit 1; }
+wait_for_holder() {
+  for _ in $(seq 100); do
+    if grep -q "gdblood build" .gdblood/turn-holder 2>/dev/null && pgrep -P "$1" >/dev/null; then return; fi
+    sleep 0.1
+  done
+  fail "a build did not say that it is at work"
+}
+turns=()
+rm -rf godot/bin
+for command in "build" "check --quick" "test" "build"; do
+  # shellcheck disable=SC2086 # Words of a command.
+  BLOOD="$work/slow_blood" gdblood/gdblood $command > "$work/turn${#turns[@]}.log" 2>&1 & turns+=($!)
+done
+for turn in "${turns[@]}"; do wait "$turn" || fail "one of four commands at once failed"; done
+grep -qE 'waiting for `gdblood (build|check --quick|test)` \(process [0-9]+, for [0-9]+ seconds\)' "$work"/turn*.log || fail "nobody said for whom it waits"
+# Killed in the middle of a build, a command leaves no lock.
+rm -rf godot/bin
+rm -f .gdblood/turn-holder
+BLOOD="$work/slow_blood" gdblood/gdblood build > "$work/turn_killed.log" 2>&1 & killed=$!
+wait_for_holder "$killed"
+if GDBLOOD_WAIT=1 gdblood/gdblood generate > "$work/turn_refused.log" 2>&1; then fail "two commands were at work in one folder"; fi
+grep -q "gave up after 1 seconds, because .gdblood build. (process $killed, .*git worktree add" "$work/turn_refused.log" || fail "a command that gave up did not name the way out"
+kill -9 "$killed"
+wait "$killed" 2>/dev/null || true
+GDBLOOD_WAIT=1 gdblood/gdblood build 2>&1 | tee "$work/turn_after.log"
+grep -q "built godot/bin" "$work/turn_after.log" || fail "a killed build left a lock"
+
 setsid gdblood/gdblood watch --build-only > "$work/watch.log" 2>&1 &
 watcher=$!
 loops=()
