@@ -62,7 +62,7 @@ AREAS = [
     (".github/*", "all"), ("scripts/verify*", "all"), ("third_party/*", "all"),
     ("starter/*", "cli"), ("starter_existing/*", "cli"), ("scripts/check_command/*", "scripts/check_command_test.py"), ("scripts/play_server/*", "scripts/play_server_test.py"),
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
-    ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
+    ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
     ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
     ("scripts/steam_linux_clang.sh", "cli"),
@@ -168,7 +168,8 @@ STORAGE = ("c", "runtime", "examples")
 def compile_c(level: int) -> str:
     return f"""{HEADERS} for source in {C_SOURCES}; do
         clang -std=c11 -O{level} -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -I"$headers" -c "pkg/gdblood_sys/$source.c" -o "$work/$source.o"
-    done; done"""
+    done; done
+    clang -std=c11 -O{level} -Wall -Wextra -Werror -fPIC -c pkg/gdblood_state/c_library_maths.c -o $work/c_library_maths.o"""
 
 
 def mock_tests(level: int) -> str:

@@ -115,9 +115,34 @@ Package {
 ```
 
 `gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. Then add `"my_game_rules"` to the `members` in
+`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. [`sin`, `cos` and `atan2`](#angles-in-rules)
+are there too. Then add `"my_game_rules"` to the `members` in
 `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
 `my_game_rules.Stock`.
+
+### Angles in rules
+
+`gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
+call the C library, as Godot does, and Blood wants a function to say so:
+
+```blood
+pub fn height_at(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) * 3.0 }
+
+test "a wave starts level" {
+    provide { gdblood_state.Libm } { assert height_at(0.0) == 0.0 }
+}
+```
+
+What calls `height_at` needs the same words, unless it has `needs { gdblood.Godot }`, which includes them. The package lists
+`Dep { name: "gdblood_state" }`.
+
+Once a test provides `Libm`, Blood also wants `allow_ffi: true` in two places, and `gdblood upgrade` writes it there. One is
+the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The other is the way to it from the game:
+`Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
+`Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
+
+On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
+libraries, so two players who must see the same cannot rely on them.
 
 ### More about classes
 
@@ -188,6 +213,10 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   takes them. The library is up to date then.
 - **A Godot that has to be started in a special way,** as through a queue on a shared computer: name that program in `GODOT`. A
   small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
+- **Several people or agents** each need a folder of their own, a clone or a worktree: in one folder, everybody's build has the
+  others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
+  one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
+  command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
