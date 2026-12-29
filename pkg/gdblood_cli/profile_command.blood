@@ -1,0 +1,480 @@
+namespace gdblood_cli
+
+// `gdblood game profile`: how long a command takes, where in the author's code, and what it allocates. On a machine that others use, so
+// each number comes with how sure it is, or with the word that this cannot be told now.
+
+/// A program whose runs are measured.
+priv struct Measured {
+    program: GameProgram
+    calls: Vec<CaseCall>
+    /// How often a process does the calls, so that short ones can be measured at all.
+    repeats: u64 = 1
+    /// One for each process, for all calls once.
+    ran: Vec<f64> = []
+    waited: Vec<f64> = []
+    /// Whether the program says how long it waited for a core. Then the times are without that.
+    knows_waiting: bool = true
+    memory: u64 = 0
+}
+
+// A process should be in the rule for about so long, and starts each call at most so often.
+priv const LEAST_PROCESS_NS: u64 = 20000000
+priv const MOST_REPEATS: u64 = 200
+// So many looks tell a hundredth from nothing.
+priv const WANTED_LOOKS: u64 = 4000
+priv const MOST_RUNS: u64 = 400
+
+pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if options.is_help {
+        std.sys.Stdio.write_out("$GAME_USAGE\n")?
+        return 0
+    }
+    for (name, is_given) in [("out", options.output != ""), ("show", options.show != ""), ("only", !options.only.is_empty()), ("skip", !options.skip.is_empty()), ("tolerance", options.tolerance is .Some(_))] {
+        if is_given { fail Stopped { reason: "--$name is not for `gdblood game profile`" } }
+    }
+    let program = open_program(root, root, gdblood, options.game, here)?
+    let command = find_command(program.commands, options.command)?
+    let set = options.cases(command)?
+    let against: Option<Against> = if options.with == "" { .None } else { .Some(find_against(root, gdblood, here, options, program)?) }
+    let folder = results_folder(root)?
+    defer remove_results(folder)
+    set.unpack(command, folder)?
+    for note in set.notes { std.sys.Stdio.eprintln("gdblood: $note") }
+    let new = Measured { program, calls: [] }
+    for one in set.cases { new.calls.push(CaseCall { program: new.program.path.clone(), words: options.words(command, one)?, output: "" }) }
+    let old: Option<Measured> = .None
+    if against is .Some(other) {
+        let .Some(its) = other.program else { fail Stopped { reason: "--with ${other.name} are results. `profile` needs code to run: a commit, or the folder of another checkout" } }
+        let old_command = find_command(its.commands, options.command) catch { Stopped { reason } => fail Stopped { reason: "in ${other.name}, $reason" } }
+        let measured = Measured { program: its.clone(), calls: [] }
+        for one in set.cases {
+            let words = options.words(old_command, one) catch { Stopped { reason } => fail Stopped { reason: "in ${other.name}, $reason" } }
+            measured.calls.push(CaseCall { program: its.path.clone(), words, output: "" })
+        }
+        old = .Some(measured)
+    }
+    let end = std.sys.Clock.now() + options.seconds * 1000000000
+    let half = std.sys.Clock.now() + options.seconds * 500000000
+    // The first run of each finds its files not in memory yet, and says how often to repeat the call.
+    let first = new.run(folder, options.limit, "")?
+    let is_changed = false
+    new.begin(first)
+    if old is .Some(before) {
+        let other = before.clone()
+        let its_first = other.run(folder, options.limit, "")?
+        other.begin(its_first)
+        is_changed = first.sum != its_first.sum
+        // Both do the same, so that both have the same disturbances.
+        let repeats = std.num.max(new.repeats, other.repeats)
+        new.repeats = repeats
+        other.repeats = repeats
+        // Times with the waiting and times without it cannot be compared.
+        let knows = new.knows_waiting && other.knows_waiting
+        new.knows_waiting = knows
+        other.knows_waiting = knows
+        let ratios: Vec<f64> = []
+        while ratios.len() < MOST_RUNS && (ratios.len() < LEAST_RUNS || std.sys.Clock.now() < half) {
+            // In turns, and each as often before the other as after it.
+            let is_new_first = ratios.len() % 2 == 0
+            if is_new_first { new.measure(folder, options.limit)? }
+            other.measure(folder, options.limit)?
+            if !is_new_first { new.measure(folder, options.limit)? }
+            ratios.push(new.ran[ratios.len()] / std.num.max(other.ran[ratios.len()], 1.0))
+            if ratios.len() >= LEAST_RUNS && middle_range(ratios).is_steady() { break }
+        }
+        old = .Some(other)
+    } else {
+        while new.ran.len() < MOST_RUNS && (new.ran.len() < LEAST_RUNS || std.sys.Clock.now() < half) {
+            new.measure(folder, options.limit)?
+            if new.ran.len() >= LEAST_RUNS && middle_range(new.ran).is_steady() { break }
+        }
+    }
+    let load = machine_load()
+    let sampler = build_sampler(root)?
+    let looked = Profile { times: RuleTimes.new() }
+    let its_looks: Option<Profile> = .None
+    if sampler is .Some(library) {
+        if old is .Some(other) {
+            looked = new.look(folder, options.limit, library, (std.sys.Clock.now() + end) / 2)?
+            its_looks = .Some(other.look(folder, options.limit, library, end)?)
+        } else { looked = new.look(folder, options.limit, library, end)? }
+    } else { std.sys.Stdio.eprintln("gdblood: only the time, and not where: that needs Linux, clang and addr2line") }
+    looked.allocations = new.list_allocations(folder, options.limit)?
+    if its_looks is .Some(seen) && old is .Some(other) {
+        let theirs = seen.clone()
+        theirs.allocations = other.list_allocations(folder, options.limit)?
+        its_looks = .Some(theirs)
+    }
+    let label = "${command.name}${if set.cases.len() == 1 { if set.cases[0].file == "" { "" } else { " ${set.cases[0].file}" } } else { ", ${set.cases.len()} cases together" }}"
+    let shown = ShownProfile { label, load, new, looked, old, its_looks, against: if against is .Some(other) { other.label.clone() } else { "" }, is_changed, root: root.clone() }
+    std.sys.Stdio.write_out(if options.is_json { shown.json() } else { shown.text() })?
+    if shown.old is .Some(_) && shown.verdict().0 is .Unknown { 2 } else { 0 }
+}
+
+/// What one process did, for all calls once.
+priv struct ProcessRun {
+    ns: f64
+    waited: Option<f64>
+    memory: u64
+    /// Of the results.
+    sum: str
+}
+
+/// How busy the machine is, in words.
+priv fn machine_load() -> str needs { std.sys.Fs } {
+    let load = std.sys.Fs.read_text("/proc/loadavg") catch { std.sys.IoError { .. } | std.Malformed => return "" }
+    let cores: u64 = 0
+    let about = std.sys.Fs.read_text("/proc/stat") catch { std.sys.IoError { .. } | std.Malformed => return "" }
+    for line in about.lines() { if line.starts_with("cpu") && !line.starts_with("cpu ") { cores += 1 } }
+    "${load.split(" ")[0]} programs want to run on $cores cores"
+}
+
+priv fn Measured.begin(mut m: Measured, first: ProcessRun) {
+    m.memory = first.memory
+    m.knows_waiting = first.waited is .Some(_)
+    m.repeats = std.num.min(std.num.max(LEAST_PROCESS_NS / std.num.max(first.ns.to_u64(), 1), 1), MOST_REPEATS)
+}
+
+priv fn Measured.measure(mut m: Measured, folder: str, limit: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let run = m.run(folder, limit, "")?
+    let waited = if m.knows_waiting { run.waited ?? 0.0 } else { 0.0 }
+    m.waited.push(waited)
+    m.ran.push(std.num.max(run.ns - waited, 0.0))
+}
+
+/// Runs every call `repeats` times in one process. With a `sampler`, that library looks where the program is.
+priv fn Measured.run(m: Measured, folder: str, limit: u64, sampler: str) -> ProcessRun needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let place = std.path.join(folder, "measured")
+    remove_results(place)
+    std.sys.Fs.make_dir_all(place) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let calls: Vec<CaseCall> = []
+    for r in 0..m.repeats { for i in 0..m.calls.len() { calls.push(CaseCall { output: "$place/$r.$i", ..m.calls[i].clone() }) } }
+    let environment: Vec<str> = if sampler == "" { [] } else { ["LD_PRELOAD=$sampler", "GDBLOOD_SAMPLES=$folder/looks", "GDBLOOD_SAMPLED=${m.program.path}"] }
+    let ends = run_in_one(calls, limit, "$folder/measured.calls", environment)?
+    let run = ProcessRun { ns: 0.0, waited: .Some(0.0), memory: 0, sum: "" }
+    for end in ends {
+        if end.status != 0 { fail Stopped { reason: end.why.clone() } }
+        run.ns += end.ns.to_f64()
+        run.memory = std.num.max(run.memory, end.memory)
+        run.waited = if run.waited is .Some(sum) && end.waited is .Some(one) { .Some(sum + one.to_f64()) } else { .None }
+    }
+    let times = m.repeats.to_f64()
+    run.ns /= times
+    if run.waited is .Some(sum) { run.waited = .Some(sum / times) }
+    // The JSON has the checksums of the long lists.
+    let results = ""
+    if sampler == "" && m.ran.is_empty() { for i in 0..m.calls.len() { results.push(read_file("$place/0.$i.json")?) } }
+    run.sum = sha256_text(results)
+    run
+}
+
+/// Where the time went, and what was allocated.
+priv struct Profile {
+    times: RuleTimes
+    /// Runs of all calls that were looked at.
+    runs: u64 = 0
+    allocations: Vec<Allocation> = []
+}
+
+/// What one line allocated in one run.
+priv struct Allocation {
+    file: str
+    line: u64
+    bytes: u64
+    count: u64
+}
+
+/// Builds the library that looks where a program is, once for each version of it. Nothing where that cannot be.
+priv fn build_sampler(root: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    if !exists("/proc/self/task") || std.sys.which("addr2line", .AllowScripts) is .None { return .None }
+    let clang = std.sys.which("clang", .AllowScripts) ?? return .None
+    let source = std.path.join(gdblood_folder()?, "scripts/rule_samples.c")
+    let path = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "looks-${build_name(sha256_text(read_file(source)?))}.so")
+    if exists(path) { return .Some(path) }
+    let fresh = "$path.${std.sys.Process.pid()}"
+    let built = run_step(command_in(root, clang, ["-std=c11", "-O2", "-fPIC", "-shared", "-ftls-model=initial-exec", source, "-o", fresh.clone(), "-lpthread"]), "clang")?
+    if !(built.status is .Code { code: 0 }) { return .None }
+    std.sys.Fs.rename(fresh, path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    .Some(path)
+}
+
+/// Runs it with somebody looking, until there were enough looks or `end`.
+priv fn Measured.look(m: Measured, folder: str, limit: u64, sampler: str, end: u64) -> Profile needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let steps: Map<u64, Vec<CodeStep>> = Map.new()
+    let code = AuthorCode.read(m.program.root, m.program.places)
+    let found = Profile { times: RuleTimes.new() }
+    while found.runs == 0 || (found.times.looks < WANTED_LOOKS && std.sys.Clock.now() < end) {
+        let _ = m.run(folder, limit, sampler)?
+        found.runs += m.repeats
+        for entry in list_folder(folder)? {
+            if !entry.name.starts_with("looks.") { continue }
+            let path = std.path.join(folder, entry.name)
+            let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+            let _ = (try std.sys.Fs.remove(path)).is_ok()
+            let notes = read_notes(bytes)
+            learn_steps(m.program.path, notes, folder, mut steps)?
+            found.times.add(notes, steps, code)
+        }
+    }
+    found
+}
+
+/// Asks about the places that are not known yet.
+priv fn learn_steps(program: str, notes: Vec<StackNote>, folder: str, mut steps: Map<u64, Vec<CodeStep>>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let asked: Vec<str> = []
+    for note in notes {
+        for place in note.places {
+            if place == 0 || steps.contains(place) { continue }
+            steps.insert(place, [])
+            let text = std.bytes.Bytes.new()
+            text.push_hex(place, 1, .Lower)
+            asked.push("0x${text.into_str_lossy()}")
+        }
+    }
+    if asked.is_empty() { return }
+    // More than a command line takes.
+    let list = "$folder/places"
+    write_file(list, "${std.text.join(asked, "\n")}\n")?
+    let answer = run_step(command_in(folder, "addr2line", ["-a", "-i", "-f", "-e", program.clone(), "@$list"]), "addr2line")?
+    if !(answer.status is .Code { code: 0 }) { fail Stopped { reason: "addr2line cannot read the program: ${answer.stderr.trim()}" } }
+    for (place, found) in read_steps(answer.stdout).entries() { steps.insert(place, found.clone()) }
+}
+
+/// What Blood's own profiler says about one run of each call. Nothing if it cannot.
+priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Vec<Allocation> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let code = AuthorCode.read("", m.program.places)
+    let found: Map<str, Allocation> = Map.new()
+    for call in m.calls {
+        let command = command_in(folder, blood_program()?, ["profile", "--bin", call.program.clone(), "--alloc", "--json", "--runs", "1", "--warmup", "0", "--no-checksum", "--"])
+        for word in call.words { command.args.push(word.clone()) }
+        for word in ["--out", "$folder/allocated"] { command.args.push(word.clone()) }
+        let answer = run_step(command, "blood profile")?
+        let answered = std.json.decode<BloodProfile>(answer.stdout) catch { std.json.Bad { .. } => return [] }
+        for site in answered.alloc.runtime_sites {
+            let where = site.loc.split(":")
+            let known = code.find(CodeStep { symbol: "", file: "/${where[0]}", line: if where.len() == 2 { number_in(where[1]) ?? 0 } else { 0 } })
+            let place: (str, u64) = if known is .Some(at) { (at.file.clone(), at.line) } else {
+                // In Blood's library, which says who called it. What gdblood itself does for the run is left out.
+                let caller: str = site.first_non_std.clone() ?? ""
+                if caller == "" || caller.starts_with("gdblood") || caller.contains("game_commands") { continue }
+                (caller, 0)
+            }
+            let key = "${place.0}:${place.1}"
+            let sum = found.remove(key) ?? Allocation { file: place.0.clone(), line: place.1, bytes: 0, count: 0 }
+            sum.bytes += site.bytes
+            sum.count += site.count
+            found.insert(key, sum)
+        }
+    }
+    let all: Vec<Allocation> = [one.clone() for one in found.values_view()]
+    all.sort_by({ a, b => b.bytes.cmp(a.bytes) })
+    all
+}
+
+@derive(std.Json)
+priv struct BloodProfile { alloc: BloodAllocations }
+
+@derive(std.Json)
+priv struct BloodAllocations { runtime_sites: Vec<BloodSite> = [] }
+
+@derive(std.Json)
+priv struct BloodSite { loc: str = "", count: u64 = 0, bytes: u64 = 0, first_non_std: Option<str> = .None }
+
+priv struct ShownProfile {
+    label: str
+    load: str
+    new: Measured
+    looked: Profile
+    old: Option<Measured>
+    its_looks: Option<Profile>
+    against: str
+    is_changed: bool
+    root: str
+}
+
+/// The time of one run, and how sure it is.
+priv fn Measured.time(m: Measured) -> MiddleRange { middle_range(m.ran) }
+
+/// The new times by the old ones, and what they say.
+priv fn ShownProfile.verdict(p: ShownProfile) -> (TimeVerdict, MiddleRange) {
+    let .Some(old) = p.old else { return (TimeVerdict.Unknown, middle_range([])) }
+    judge_times([p.new.ran[i] / std.num.max(old.ran[i], 1.0) for i in 0..std.num.min(p.new.ran.len(), old.ran.len())])
+}
+
+/// Without the sign, which the word before it says.
+priv fn size_of_change(ratio: f64) -> str { percent_text(1.0 + (ratio - 1.0).abs())[1..].clone() }
+
+priv fn ns_text(ns: f64) -> str {
+    if ns < 1000.0 { "${std.num.max(ns, 0.0).round().to_u64()} ns" } else if ns < 1000000.0 { "${(ns / 1000.0).round().to_u64()} µs" } else { time_text(ns.to_u64()) }
+}
+
+priv fn size_text(bytes: u64) -> str { if bytes >= 10000000 { "${bytes / 1000000} MB" } else if bytes >= 10000 { "${bytes / 1000} KB" } else { "$bytes bytes" } }
+
+/// What a number of the looks stands for in one run without them. Looking takes time itself, which one thread shows by taking longer.
+priv fn Profile.scale(p: Profile, m: Measured) -> f64 {
+    if p.runs == 0 { return 0.0 }
+    let each = 1.0 / p.runs.to_f64()
+    let looked = p.times.ns.to_f64() * each
+    if p.times.threads == 1 && looked > 0.0 { each * m.time().middle / looked } else { each }
+}
+
+// Reading the clock takes a part of this.
+priv const SHORTEST_NS: f64 = 1000.0
+// Fewer looks tell the big parts, but no percents.
+priv const ROUGH_LOOKS: u64 = 400
+// Less of the time than this is not shown.
+priv const LEAST_SHARE: f64 = 0.01
+priv const MOST_FUNCTIONS: u64 = 12
+priv const MOST_HOT_LINES: u64 = 4
+
+priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
+    let time = p.new.time()
+    let runs = p.new.ran.len()
+    let out = "${p.label}${if p.against == "" { "" } else { ", against ${p.against}" }}\n"
+    let busy = if p.load == "" { "" } else { ", while ${p.load}" }
+    if p.old is .Some(old) {
+        let (verdict, range) = p.verdict()
+        let between = "between ${percent_text(range.low)} and ${percent_text(range.high)} in ${runs} runs of each"
+        out.push(match verdict {
+            .Slower => "SLOWER by ${size_of_change(range.middle)}, $between"
+            .Faster => "faster by ${size_of_change(range.middle)}, $between"
+            .Same => "as fast as before within 1%, $between"
+            .Unknown => "CANNOT TELL on this machine now: $between$busy. --seconds 60 tries for longer"
+        })
+        out.push("\n${ns_text(time.middle)}, was ${ns_text(old.time().middle)}")
+        if p.new.memory > 0 && old.memory > 0 { out.push("; ${size_text(p.new.memory)} of memory at most, was ${size_text(old.memory)}") }
+        if p.is_changed { out.push("\nthe results differ too: `gdblood game compare` says where") }
+    } else {
+        out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
+        if p.new.memory > 0 { out.push("; ${size_text(p.new.memory)} of memory at most") }
+        if !time.is_steady() && time.high >= SHORTEST_NS { out.push("\nNOT STEADY$busy. --seconds 60 tries for longer") }
+    }
+    if !p.new.knows_waiting { out.push("\nThe times have the waiting for a core in them, as the two programs do not both tell it") } else {
+        let waited = middle_range(p.new.waited).middle
+        if waited * 100.0 >= time.middle && time.high >= SHORTEST_NS { out.push("\nand ${ns_text(waited)} more in which it could have run, but had no core") }
+    }
+    out.push("\n")
+    if p.its_looks is .Some(theirs) && p.old is .Some(old) { p.show_changes(old, theirs, mut out) } else { p.show_functions(mut out) }
+    out
+}
+
+/// The longest that a thread is in a function at a stretch. A call that is over between two looks does not show it.
+priv fn ShownProfile.longest(p: ShownProfile, f: FunctionTime) -> Option<f64> {
+    if p.new.repeats > 1 { return .None }
+    .Some(middle_range(f.longest).middle * p.looked.scale(p.new) * p.looked.runs.to_f64())
+}
+
+/// The text of a line of the author's.
+priv fn ShownProfile.source(p: ShownProfile, file: str, line: u64) -> str needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text(std.path.join(p.root, file)) catch { std.sys.IoError { .. } | std.Malformed => return "" }
+    let lines = text.lines()
+    if line == 0 || line > lines.len() { return "" }
+    let whole: str = lines[line - 1].trim().clone()
+    if whole.len() <= 70 { whole } else { "${whole[0..whole.floor_char_boundary(68)]}.." }
+}
+
+priv fn ShownProfile.show_functions(p: ShownProfile, mut out: str) needs { std.sys.Fs } {
+    let times = p.looked.times.clone()
+    let scale = p.looked.scale(p.new)
+    if times.ns == 0 { out.push("where: too short to be seen anywhere\n") } else {
+        let functions: Vec<FunctionTime> = [one.clone() for one in times.functions.values_view()]
+        functions.sort_by({ a, b => b.own.cmp(a.own) })
+        out.push("\n     own        with calls    longest   from ${times.looks} looks in ${p.looked.runs} runs${if times.threads > 1 { ", all threads together" } else { "" }}${if times.looks < ROUGH_LOOKS { ": FEW, so these are rough" } else { "" }}\n")
+        let shown: u64 = 0
+        for f in functions {
+            let share = f.own.to_f64() / times.ns.to_f64()
+            if shown == MOST_FUNCTIONS || share < LEAST_SHARE { break }
+            shown += 1
+            out.push("${pad(ns_text(f.own.to_f64() * scale), 8)} ${pad(share_text(share), 4)}  ${pad(ns_text(f.whole.to_f64() * scale), 8)} ${pad(share_text(f.whole.to_f64() / times.ns.to_f64()), 4)}  ${pad(if p.longest(f) is .Some(ns) { ns_text(ns) } else { "-" }, 8)}   ${f.name}  ${f.file}:${f.start}\n")
+            let lines: Vec<LineTime> = [one.clone() for one in f.lines.values_view()]
+            lines.sort_by({ a, b => b.ns.cmp(a.ns) })
+            for i in 0..std.num.min(lines.len(), MOST_HOT_LINES) {
+                let line = lines[i].clone()
+                if line.ns.to_f64() < 2.0 * LEAST_SHARE * times.ns.to_f64() { break }
+                let most: u64 = 0
+                let library = ""
+                for (name, ns) in line.inside.entries() { if ns > most { most = ns; library = name.clone() } }
+                let inside = if most * 2 > line.ns { "  (in $library)" } else { "" }
+                out.push("${pad(ns_text(line.ns.to_f64() * scale), 10)}  :${line.line}  ${p.source(f.file, line.line)}$inside\n")
+            }
+        }
+    }
+    let all: u64 = 0
+    for one in p.looked.allocations { all += one.bytes }
+    if all == 0 { return }
+    out.push("\nallocated in a run: ${size_text(all)}\n")
+    for i in 0..std.num.min(p.looked.allocations.len(), MOST_HOT_LINES + 2) {
+        let one = p.looked.allocations[i].clone()
+        if one.bytes * 50 < all { break }
+        out.push("${pad(size_text(one.bytes), 10)}  in ${one.count} ${if one.count == 1 { "piece" } else { "pieces" }}  ${if one.line == 0 { "somewhere in ${one.file}" } else { "${one.file}:${one.line}  ${p.source(one.file, one.line)}" }}\n")
+    }
+}
+
+/// A function whose own time is another one, by more than the looks can be wrong.
+priv struct ChangedFunction { name: str, place: str, new: f64, old: f64 }
+
+priv fn ShownProfile.changes(p: ShownProfile, old: Measured, theirs: Profile) -> Vec<ChangedFunction> {
+    let (scale, its_scale) = (p.looked.scale(p.new), theirs.scale(old))
+    // A function may have moved in its file, so its name says which it is. Two of one name are one here.
+    let sums: Map<str, ((f64, u64), (f64, u64), str)> = Map.new()
+    for one in p.looked.times.functions.values_view() {
+        let was = sums.remove(one.name) ?? ((0.0, 0), (0.0, 0), "")
+        sums.insert(one.name.clone(), ((was.0.0 + one.own.to_f64() * scale, was.0.1 + one.looks), was.1, "${one.file}:${one.start}"))
+    }
+    for one in theirs.times.functions.values_view() {
+        let was = sums.remove(one.name) ?? ((0.0, 0), (0.0, 0), "gone, was in ${one.file}:${one.start}")
+        sums.insert(one.name.clone(), (was.0, (was.1.0 + one.own.to_f64() * its_scale, was.1.1 + one.looks), was.2.clone()))
+    }
+    let least = 0.01 * std.num.max(p.new.time().middle, old.time().middle)
+    let found: Vec<ChangedFunction> = []
+    for (name, sum) in sums.entries() {
+        let (new, before, place) = sum.clone()
+        // What was seen n times may as well have been seen as often as a square root of n more or less.
+        let doubt = (new.0 * new.0 / std.num.max(new.1.to_f64(), 1.0) + before.0 * before.0 / std.num.max(before.1.to_f64(), 1.0)).sqrt()
+        let change = (new.0 - before.0).abs()
+        if change > 3.0 * doubt && change > least { found.push(ChangedFunction { name: name.clone(), place, new: new.0, old: before.0 }) }
+    }
+    found.sort_by({ a, b => if (a.new - a.old).abs() > (b.new - b.old).abs() { std.Ordering.Less } else { std.Ordering.Greater } })
+    found
+}
+
+priv fn ShownProfile.show_changes(p: ShownProfile, old: Measured, theirs: Profile, mut out: str) {
+    let changes = p.changes(old, theirs)
+    out.push(if changes.is_empty() { "\nno function's own time stands out as another one\n" } else { "\nown time that changed\n" })
+    for i in 0..std.num.min(changes.len(), MOST_FUNCTIONS) {
+        let one = changes[i].clone()
+        let more = one.new - one.old
+        out.push("${pad("${if more < 0.0 { "-" } else { "+" }}${ns_text(more.abs())}", 11)}  ${one.name}  ${one.place}: ${ns_text(one.new)}, was ${ns_text(one.old)}\n")
+    }
+    let (new_bytes, old_bytes) = (0u64, 0u64)
+    for one in p.looked.allocations { new_bytes += one.bytes }
+    for one in theirs.allocations { old_bytes += one.bytes }
+    if new_bytes != old_bytes { out.push("allocated in a run: ${size_text(new_bytes)}, was ${size_text(old_bytes)}\n") }
+}
+
+priv fn pad(text: str, wide: u64) -> str { "${" ".repeat(wide.saturating_sub(std.text.char_count(text)))}$text" }
+
+priv fn share_text(share: f64) -> str { "${(share * 100.0).round().to_u64()}%" }
+
+priv fn range_json(range: MiddleRange, by: f64) -> str { "{\"middle\":${range.middle * by},\"low\":${range.low * by},\"high\":${range.high * by}}" }
+
+priv fn ShownProfile.json(p: ShownProfile) -> str {
+    let out = "{\"ok\":true,\"case\":${std.json.encode<str>(p.label)},\"runs\":${p.new.ran.len()},\"seconds\":${range_json(p.new.time(), 0.000000001)},\"waited_seconds\":${middle_range(p.new.waited).middle * 0.000000001},\"memory_bytes\":${p.new.memory},\"load\":${std.json.encode<str>(p.load)}"
+    let scale = p.looked.scale(p.new) * 0.000000001
+    let functions: Vec<str> = []
+    for f in p.looked.times.functions.values_view() {
+        let lines: Vec<str> = ["{\"line\":${one.line},\"seconds\":${one.ns.to_f64() * scale}}" for one in f.lines.values_view()]
+        functions.push("{\"name\":${std.json.encode<str>(f.name)},\"file\":${std.json.encode<str>(f.file)},\"line\":${f.start},\"own_seconds\":${f.own.to_f64() * scale},\"seconds\":${f.whole.to_f64() * scale},\"longest_seconds\":${if p.longest(f) is .Some(ns) { "${ns * 0.000000001}" } else { "null" }},\"looks\":${f.looks},\"lines\":[${std.text.join(lines, ",")}]}")
+    }
+    out.push(",\"looks\":${p.looked.times.looks},\"threads\":${p.looked.times.threads},\"functions\":[${std.text.join(functions, ",")}]")
+    let allocations: Vec<str> = ["{\"file\":${std.json.encode<str>(one.file)},\"line\":${one.line},\"bytes\":${one.bytes},\"count\":${one.count}}" for one in p.looked.allocations]
+    out.push(",\"allocations\":[${std.text.join(allocations, ",")}]")
+    if p.old is .Some(old) && p.its_looks is .Some(theirs) {
+        let (verdict, range) = p.verdict()
+        let word = match verdict { .Slower => "slower", .Faster => "faster", .Same => "same", .Unknown => "unknown" }
+        let changes: Vec<str> = ["{\"name\":${std.json.encode<str>(one.name)},\"own_seconds\":${one.new * 0.000000001},\"old_own_seconds\":${one.old * 0.000000001}}" for one in p.changes(old, theirs)]
+        out.push(",\"against\":${std.json.encode<str>(p.against)},\"verdict\":\"$word\",\"ratio\":${range_json(range, 1.0)},\"old_seconds\":${range_json(old.time(), 0.000000001)},\"results_differ\":${p.is_changed},\"changes\":[${std.text.join(changes, ",")}]")
+    }
+    out.push("}\n")
+    out
+}

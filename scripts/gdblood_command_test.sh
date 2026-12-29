@@ -958,6 +958,14 @@ expect_status() {
 }
 expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
 town=towns/found_town.found_town.json
+gdblood/gdblood game profile walk "$town" --seconds 4 --json >"$work/profile.json" 2>"$work/log" || fail "\`gdblood game profile\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile\` does not see where the time goes"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert profile["seconds"]["low"] <= profile["seconds"]["middle"] <= profile["seconds"]["high"]
+assert "walk" in [function["name"] for function in profile["functions"]], profile
+assert any(site["file"].endswith("walking.blood") for site in profile["allocations"]), profile
+EOF
 expect_status 0 "arrived 40" run walk "$town" --out results
 expect_status 2 "nothing changed since" compare walk "$town"
 expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3

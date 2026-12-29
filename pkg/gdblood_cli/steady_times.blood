@@ -1,0 +1,48 @@
+namespace gdblood_cli
+
+// What times on a machine that others use can say, and when they cannot.
+
+/// The middle of some numbers, and two that it is between in 95 of 100 tries. The numbers may be spread in any way.
+@derive(Copy)
+pub struct MiddleRange {
+    pub middle: f64
+    pub low: f64
+    pub high: f64
+}
+
+/// Fewer say nothing about how sure the middle is.
+pub const LEAST_RUNS: u64 = 6
+
+pub fn middle_range(numbers: Vec<f64>) -> MiddleRange {
+    let sorted = numbers.clone()
+    sorted.sort_by({ a, b => if a < b { std.Ordering.Less } else if b < a { std.Ordering.Greater } else { std.Ordering.Equal } })
+    let count = sorted.len()
+    if count == 0 { return MiddleRange { middle: 0.0, low: 0.0, high: 0.0 } }
+    let middle = if count % 2 == 1 { sorted[count / 2] } else { (sorted[count / 2 - 1] + sorted[count / 2]) / 2.0 }
+    // How many of them are below the true middle is as with a coin that is thrown so often.
+    let away = (count.to_f64() - 1.96 * count.to_f64().sqrt()) / 2.0
+    let skipped: u64 = if away > 1.0 { away.to_u64() - 1 } else { 0 }
+    MiddleRange { middle, low: sorted[skipped], high: sorted[count - 1 - skipped] }
+}
+
+/// Whether the middle is known to one part in a hundred.
+pub fn MiddleRange.is_steady(range: MiddleRange) -> bool { range.high - range.low <= 0.02 * range.middle }
+
+/// How the new times compare with the old ones, run in turns.
+@derive(Copy, Eq)
+pub enum TimeVerdict { Slower, Faster, Same, Unknown }
+
+/// Each number is a new time divided by the old one from beside it, which was as disturbed. Within 1% is the same: where the compiler
+/// happens to put the code makes as much.
+pub fn judge_times(ratios: Vec<f64>) -> (TimeVerdict, MiddleRange) {
+    let range = middle_range(ratios)
+    let verdict: TimeVerdict = if ratios.len() < LEAST_RUNS { .Unknown } else if range.low >= 0.99 && range.high <= 1.01 { .Same } else if range.low > 1.0 { .Slower } else if range.high < 1.0 { .Faster } else { .Unknown }
+    (verdict, range)
+}
+
+/// `+4.2%`
+pub fn percent_text(ratio: f64) -> str {
+    let tenths = ((ratio - 1.0) * 1000.0).round().to_i64()
+    let size = tenths.abs()
+    "${if tenths < 0 { "-" } else { "+" }}${size / 10}.${size % 10}%"
+}

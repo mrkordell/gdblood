@@ -56,6 +56,8 @@ pub struct GameCase {
     pub places: str = ""
     pub started: u64 = 0
     pub took: u64 = 0
+    /// How long of that it was ready and had no core, or nothing where the system does not say.
+    pub waited: Option<u64> = .None
     pub memory: u64 = 0
 }
 
@@ -380,10 +382,27 @@ pub fn GameCase.check_changes(call: GameCase) fails { gdblood.CaseStopped } {
 }
 
 /// The rule begins now.
-pub fn GameCase.start(mut call: GameCase) { call.started = std.perf.now_ns() }
+pub fn GameCase.start(mut call: GameCase) needs { std.sys.Fs } {
+    call.waited = waited_for_core()
+    call.started = std.perf.now_ns()
+}
 
-pub fn GameCase.stop(mut call: GameCase) {
+/// How long this thread has been ready and had to wait for a core. Linux brings the number up to date as the thread gets one,
+/// so it is right for a thread that asks.
+priv fn waited_for_core() -> Option<u64> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("/proc/thread-self/schedstat") catch { std.sys.IoError { .. } | std.Malformed => return .None }
+    let numbers = text.trim().split(" ")
+    if numbers.len() < 2 { return .None }
+    (try std.num.parse_u64(numbers[1])).ok()
+}
+
+pub fn GameCase.stop(mut call: GameCase) needs { std.sys.Fs } {
     call.took = std.perf.now_ns() - call.started
+    call.waited = if call.waited is .Some(before) && waited_for_core() is .Some(now) {
+        // A wait longer than the call was while this asked, not in the call.
+        let waited = now.saturating_sub(before)
+        .Some(if waited > call.took { 0 } else { waited })
+    } else { .None }
     call.memory = std.perf.peak_rss_bytes() ?? 0
 }
 
@@ -475,7 +494,7 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
         // `write` would wait for the disk each time, which takes longer than most rules.
         std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
         if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
-        std.sys.Stdio.write_out("{\"ns\":${call.took},\"memory\":${call.memory}}\n")?
+        std.sys.Stdio.write_out("${std.json.encode<CaseDone>(CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited })}\n")?
     } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
 
@@ -538,11 +557,11 @@ pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
 }
 
 @derive(std.Json)
-pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: u64 = 0 }
+pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: u64 = 0, pub waited: Option<u64> = .None }
 
 /// The end of a run. In a batch it goes into a file, so that a run which stops the program is known by having none.
 pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) needs { std.sys.Fs, std.sys.Stdio } {
-    let end = CaseDone { status: 0, ns: call.took, memory: call.memory }
+    let end = CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited }
     if done is .Err(CaseStopped { why, status }) { end = CaseDone { status, why: why.clone() } }
     if runs.is_batch {
         // It would be that of the greatest run so far.
