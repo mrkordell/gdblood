@@ -116,6 +116,19 @@ Package {
 `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
 `my_game_rules.Stock`.
 
+`assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
+does, bit by bit and with the types inside it:
+
+```blood
+@derive(Eq, gdblood_state.Difference)
+pub struct Plan { pub add: Vec<Tile> = [] }
+
+test "the plan is the recorded one" { assert plan_seats(stand()).difference(recorded()) == "" }
+```
+
+A failed test then shows `"add[37].aisle: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
+that it cannot read, such as one of the engine, is named and never counts as the same.
+
 ### More about classes
 
 `my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`

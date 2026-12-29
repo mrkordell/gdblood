@@ -50,8 +50,11 @@ priv fn saved_form(
     ty: std.meta.Ty,
     within: StateWalk,
 ) -> SavedForm {
-    if engine_class(s, b, ty) is .Some(_) { return .Known }
-    if is_blood_object(s, b, ty) { return .Object(ty) }
+    let is_object = is_blood_object(s, b, ty)
+    let is_of_engine = engine_class(s, b, ty) is .Some(_)
+    if within.names_maps && (is_object || is_of_engine) { return .Unknown }
+    if is_of_engine { return .Known }
+    if is_object { return .Object(ty) }
     match type_node(b, ty) {
         .Bool | .Str => .Known
         .Scalar { kind } => match kind {
@@ -75,10 +78,12 @@ priv fn saved_named_form(
     within: StateWalk,
 ) -> SavedForm {
     let info = std.meta.def_info(s, def)
+    // `Difference` works without the engine, and knows nothing about its types.
+    if within.names_maps && info.path.starts_with("gdblood.") { return .Unknown }
     if is_godot_value(info.path) { return .Known }
     match info.path {
         "gdblood.Frozen" => { return .Frozen(args[0]) }
-        "std.Vec" => { return if is_godot_list(s, b, args[0]) { .Known } else { .List(args[0]) } }
+        "std.Vec" => { return if is_godot_list(s, b, args[0]) && !(within.names_maps && type_node(b, args[0]) is .Named { .. }) { .Known } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
         _ => {}
@@ -325,7 +330,7 @@ pub fn save_expr(
             let values = std.meta.push_expr(mut b, .Call { callee: values_view, type_args: [key, element], has_member: false, member: "", args: [read] })
             let parts: Vec<std.meta.Expr> = [save_items(s, mut b, keys, key, within)?, save_items(s, mut b, values, element, within)?]
             let list = list_of(mut b, parts)
-            call_fn(s, mut b, "save_list", [], [move_arg(list)])?
+            call_fn(s, mut b, if within.names_maps { "save_map" } else { "save_list" }, [], [move_arg(list)])?
         }
         .Tuple(items) => {
             let parts: Vec<std.meta.Expr> = []
