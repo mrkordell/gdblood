@@ -119,6 +119,11 @@ priv fn AuthorSource.advise_syntax(source: AuthorSource, r: Rejection, line: str
     if r.message.contains("doc has no target") || r.message.contains("this `///` doc is not attached") {
         return "`///` describes what stands right below it. A note about the whole file begins with `//`"
     }
+    if text_between(r.message, "attribute `@", "` is not allowed") is .Some(name) {
+        let plain: str = if name.starts_with("gdblood.") { name[8..name.len()].clone() } else { name.clone() }
+        let meant = meant_marker(plain)
+        if meant != "" { return "gdblood's markers are lines of documentation: `/// @$meant`${if meant == "handler" { ", or `/// @handler with id` for a value given where the signal is connected" } else { "" }}" }
+    }
     if r.message.contains("in this position: Self") { return source.advise_self(r) }
     if r.message.contains("expected `:`, found `=`") && (trimmed.starts_with("const ") || trimmed.contains(" const ")) { return "a constant names its type: `const LIMIT: i64 = 3`" }
     if !r.message.contains("expected an unescaped identifier") { return "" }
