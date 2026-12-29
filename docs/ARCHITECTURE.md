@@ -184,6 +184,9 @@ that runs may read the same object.
 ### Nodes of the scene
 
 A field with `node: "Panel/Bar"` is filled when Godot sends `NOTIFICATION_POST_ENTER_TREE`, if the node is not ready yet.
+So is one for a node with neither a path nor a default. Its node is the one with the field's name, without regard to `_` and capitals,
+among the nodes whose `owner` is the object or the object's own owner: those that the scene's file names. So the command, which reads
+only the file, and the running game agree. The derive cannot know which classes are nodes, so the command says that a `Texture2D` needs a default.
 That is the last callback before `_ready`: Godot runs `_ready` first and only then sends an extension
 `NOTIFICATION_READY`. The nodes below are ready by then. All nodes are looked up before the state is taken, because a call to the
 engine could come back to it.
