@@ -242,6 +242,43 @@ pub struct GameCase {
 pub struct CaseSet {
     pub cases: Vec<GameCase> = []
     pub files: Vec<CaseLines> = []
+    /// What the author should know about them.
+    pub notes: Vec<str> = []
+}
+
+/// `cases_2.jsonl` -> `cases` and 2
+priv fn part_of(path: str) -> (str, u64) {
+    let stem = path[0..path.len() - ".jsonl".len()].clone()
+    let words = file_name(stem).split("_")
+    let last = words[words.len() - 1].clone()
+    let number = if words.len() > 1 { number_in(last) ?? 0 } else { 0 }
+    if number < 2 { (stem, 1) } else { (stem[0..stem.len() - last.len() - 1].clone(), number) }
+}
+
+/// Whether the parts of each file are all there, if whole files were asked for.
+priv fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
+    let known: Map<str, Option<u64>> = Map.new()
+    let highest: Map<str, u64> = Map.new()
+    for file in set.files {
+        if !asked.contains(file.path) { continue }
+        let (stem, number) = part_of(file.path)
+        highest.insert(stem.clone(), std.num.max(highest.get_cloned(stem) ?? 1, number))
+        let before = known.get_cloned(stem) ?? .None
+        if before is .Some(one) && file.rows.parts is .Some(other) && one != other { fail Stopped { reason: "${file.path} says that there are $other parts, and another one of them says $one" } }
+        known.insert(stem, if before is .Some(_) { before } else { file.rows.parts.clone() })
+    }
+    for stem in known.keys_view() {
+        let last = highest.get_cloned(stem) ?? 1
+        let .Some(count) = known.get_cloned(stem) ?? .None else {
+            if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
+            continue
+        }
+        if last > count { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $count" } }
+        for number in 1..count + 1 {
+            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
+            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $count parts, and $path is not among the files" } }
+        }
+    }
 }
 
 /// Whether all are lines that also say what they want.
@@ -286,9 +323,7 @@ pub fn GameOptions.cases(options: GameOptions, command: GameCommand) -> CaseSet 
             continue
         }
         let file = CaseLines.open(path)?
-        if wanted == "" {
-            for part in later_parts(path)? { if !options.files.contains(part) { fail Stopped { reason: "$part goes on where $path ends. Name both, or `$path:CASE` for a single case" } } }
-        }
+        if wanted == "" { for part in later_parts(path)? { if !options.files.contains(part) { fail Stopped { reason: "$part goes on where $path ends. Name both, or `$path:CASE` for a single case" } } } }
         let before = set.cases.len()
         for i in 0..file.names.len() {
             if wanted != "" && file.names[i] != wanted { continue }
@@ -297,6 +332,7 @@ pub fn GameOptions.cases(options: GameOptions, command: GameCommand) -> CaseSet 
         if set.cases.len() == before { fail Stopped { reason: "there is no case $wanted in $path, which has ${file.names.len()}, from ${file.names[0]} to ${file.names[file.names.len() - 1]}" } }
         set.files.push(file)
     }
+    set.check_parts(options.files)?
     if set.files.is_empty() || !rest.files.is_empty() { for one in rest.file_cases(command)? { set.cases.push(one.clone()) } }
     set
 }
@@ -439,6 +475,7 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
     let folder = results_folder(root)?
     defer remove_results(folder)
     set.unpack(command, folder)?
+    for note in set.notes { std.sys.Stdio.eprintln("gdblood: $note") }
     let cases = set.cases.clone()
     let is_brief = cases.len() > MOST_SHOWN_RESULTS && options.show == ""
     let calls: Vec<CaseCall> = []

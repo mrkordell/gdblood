@@ -494,7 +494,7 @@ and `none` the number for "there is none", by column or by path, as in `want.wea
 
 A field that `want` lacks is named as not compared. With `maps`, the paths of all objects whose names are data, it is an error, unless its path is in `unrecorded`.
 Long lists can be in a `.bin` that all lines of a file share: `lists` is then in each line, its paths begin with `want.`, and `wide` says how many numbers make a row.
-`cases_2.jsonl` goes on where `cases.jsonl` ends, and has to be named too.
+`cases_2.jsonl` goes on where `cases.jsonl` ends, and has to be named too. With `"parts": 2` in a first line, gdblood also notices when the last one is lost.
 
 ## Finding the engine's methods
 

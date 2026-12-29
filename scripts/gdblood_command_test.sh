@@ -1011,6 +1011,9 @@ expect_status 0 "same: 1 case" compare street changed.jsonl:136
 expect_status 2 "has no name for it" compare street unnamed.jsonl
 cp streets.jsonl streets_2.jsonl
 expect_status 2 "streets_2.jsonl goes on where" compare street streets.jsonl
+expect_status 0 "how many \`parts\`" compare street streets.jsonl streets_2.jsonl
+sed -i '1s/"maps"/"parts": 3, "maps"/' streets_2.jsonl
+expect_status 2 "streets_3.jsonl is not among" compare street streets.jsonl streets_2.jsonl
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results

@@ -23,6 +23,8 @@ pub struct RowNames {
     /// except those in `unrecorded`.
     pub maps: Option<Vec<str>> = .None
     priv unrecorded: Vec<str> = []
+    /// How many files have the cases, if the first line says so.
+    pub parts: Option<u64> = .None
     /// Whether the result is no struct, so that `want` itself is what the program calls `result`.
     pub is_single: bool = false
 }
@@ -92,7 +94,7 @@ pub fn CaseLines.open(path: str) -> CaseLines needs { std.sys.Fs } fails { Stopp
             if !known.insert(label.clone()) { fail Stopped { reason: "$path:$number: there are two cases $label" } }
             file.names.push(label)
             file.lines.push(line.clone())
-        } else if number == 1 && line.contains("\"columns\"") { file.rows = read_row_names(path, line)? } else { fail Stopped { reason: "$path:$number: this line has no `case`" } }
+        } else if number == 1 { file.rows = read_row_names(path, line)? } else { fail Stopped { reason: "$path:$number: this line has no `case`" } }
     }
     if file.names.is_empty() { fail Stopped { reason: "there is no case in $path" } }
     file
@@ -102,6 +104,11 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
     let result = RowNames.new()
     let head = CaseResult.from_text(path, line, [])?.root
     for i in 0..head.names.len() {
+        if head.names[i] == "parts" {
+            result.parts = number_in(head.items[i].text)
+            if !(head.items[i].kind is .Number) || (result.parts ?? 0) == 0 { fail Stopped { reason: "$path:1: `parts` has to be the number of files" } }
+            continue
+        }
         if head.names[i] == "maps" || head.names[i] == "unrecorded" {
             if !(head.items[i].kind is .List) || head.items[i].items.any({ one => !(one.kind is .Text) }) { fail Stopped { reason: "$path:1: `${head.names[i]}` has to be a list of paths" } }
             let paths: Vec<str> = [one.text.clone() for one in head.items[i].items]
