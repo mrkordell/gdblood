@@ -181,6 +181,9 @@ sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
 if grep -q "gdblood/gdblood" "$folder/whole/BLOOD.md" || ! grep -qF '`./gd check --quick`' "$folder/whole/BLOOD.md"; then fail "BLOOD.md does not name the project's own command"; fi
 [[ "$(head -n 1 "$folder/whole/workspace.blood")" == "// @command ./gd" ]] || fail "workspace.blood does not name the project's own command"
 (cd "$folder/whole" && gdblood/gdblood docs zzqq || true) | grep -qF '`./gd docs --find' || fail "messages do not name the project's own command"
+sed -i 1d "$folder/whole/workspace.blood"
+printf '#!/bin/sh\nexec gdblood/gdblood "$@"\n' >"$folder/whole/gd"
+(cd "$folder/whole" && gdblood/gdblood upgrade --dry-run) | grep -qF '+ // @command ./gd' || fail "\`upgrade\` does not find the project's own command"
 (cd "$folder/whole" && git add -A && git diff --cached --check) || fail "git finds fault with what \`add\` writes"
 [[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
 
