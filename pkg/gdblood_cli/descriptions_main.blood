@@ -1,0 +1,40 @@
+namespace gdblood_cli.write_godot_descriptions
+
+/// Writes `godot_descriptions.tsv.gz`, for `gdblood docs`:
+///
+///     godot --headless --dump-extension-api-with-docs        # each supported Godot, in a folder of its own
+///     blood run gdblood_cli.write_godot_descriptions.main -- 4.7/extension_api.json 4.8/extension_api.json
+///
+/// The oldest goes first. Run it in the folder of this package.
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let arguments = std.os.args()
+    if arguments.is_empty() {
+        std.sys.Stdio.eprintln("name the files that Godot wrote, the oldest first")
+        return 2
+    }
+    try {
+        let bound: Set<str> = Set.new()
+        for name in gdblood_cli.read_bindings("../..")?.parents.keys() { bound.insert(name.lower()) }
+        let text = gdblood_cli.write_index(gdblood_cli.read_file(arguments[0])?, bound)?
+        for path in arguments[1..arguments.len()] {
+            let newer = gdblood_cli.read_file(path)?
+            text = gdblood_cli.add_newer(text, gdblood_cli.write_index(newer, bound)?, gdblood_cli.version_of(newer)?)
+        }
+        let packed = std.compress.gzip.compress_level(std.bytes.of_str(text), 9)
+        std.sys.Fs.write_atomic("../../${gdblood_cli.DESCRIPTIONS_FILE}", packed)?
+        0
+    } catch {
+        gdblood_cli.Stopped { reason } => {
+            std.sys.Stdio.eprintln(reason)
+            1
+        }
+        std.json.Bad { .. } => {
+            std.sys.Stdio.eprintln("one of these is not what Godot writes")
+            1
+        }
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln(gdblood_cli.stop_on_io(std.sys.IoError { kind, path }).reason)
+            1
+        }
+    }
+}

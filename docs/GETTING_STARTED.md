@@ -364,8 +364,11 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 ## Is it good?
 
 `gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
-whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It stops at the
-first step that finds something, and names the line and what to change.
+whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It names the
+mistakes in the code together, each with its line and what to change. Blood itself does not look at types while it misses
+a name, so there `check` looks further with a declaration in place of that name, for a moment and in a file of its own.
+It then says that there may be more, because what depends on a missing name cannot be judged. After the code it stops at
+the first step that finds something.
 
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
@@ -417,8 +420,9 @@ gdblood/gdblood docs await            # how to do here what GDScript or C# does 
 gdblood/gdblood docs --find timer     # every name with that in it
 ```
 
-The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
-workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`, which has all of them:
+The descriptions are Godot's own and part of gdblood, so `docs` starts no Godot. Blood can search the signatures
+too, more slowly. Your workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`,
+which has all of them:
 
 ```sh
 cd gdblood
@@ -636,7 +640,8 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
   [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces, and do it after them.
   `gdblood check` refuses such a call, also one that a function of yours makes. A plain `blood check`, `build`, `run` and `watch` do not, and
-  then it is an error when the game gets there. A field of another object counts too: write `let load = other.load()` before the `edit`.
+  then it is an error when the game gets there. The fields of another object, as in `other.load()`, are no engine call. But `me` itself is
+  locked in there: use `s`.
   `print`, `print_godot` and `str_to_var` of gdblood count too, since they can run a script; `gdblood.lerp` and its like do not.
   The other rules are in [Rules and limits](RULES.md).
 
@@ -668,8 +673,7 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
   struct. You will not notice, except with thousands of rows of text or structs.
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
   log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
-  an error in it puts the object back to its default values. `edit_with_engine` is an `edit` that `check` lets call the engine, for
-  the few calls that never come back to an object, such as `other.load()`.
+  an error in it puts the object back to its default values.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
