@@ -28,8 +28,14 @@ priv struct ComparedCase {
     fields: u64 = 0
     inexact: u64 = 0
     left_out: Vec<str> = []
+    /// What the author of the cases says about this one.
+    marks: Vec<str> = []
     is_steady: bool = true
     found: Option<FoundDifferences> = .None
+    /// Names of `--only` and `--skip` that fit nothing in it.
+    unfitting: Vec<str> = []
+    /// The fields that its result has.
+    known: str = ""
 }
 
 // For more cases than these, only their number is shown.
@@ -43,11 +49,16 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
     if options.output != "" || options.show != "" { fail Stopped { reason: "--out and --show are for `gdblood game run`. To compare a part, name it with --only" } }
     let program = open_program(root, root, gdblood, options.game, here)?
     let command = find_command(program.commands, options.command)?
-    let cases = options.cases(command)?
-    let against = find_against(root, gdblood, here, options, program)?
-    if against.results.ends_with(".json") && cases.len() > 1 { fail Stopped { reason: "--with ${against.name} is the result of one case, and there are ${cases.len()}. Name the folder with all of them" } }
+    let set = options.cases(command)?
+    // Cases that say what they want need nothing else to compare with.
+    let is_wanted = options.with == "" && set.is_of_lines()
+    let against = if is_wanted { Against { label: "what the cases want", name: "the `want` of the case" } } else { find_against(root, gdblood, here, options, program)? }
+    if against.results.ends_with(".json") && set.cases.len() > 1 { fail Stopped { reason: "--with ${against.name} is the result of one case, and there are ${set.cases.len()}. Name the folder with all of them" } }
     let folder = results_folder(root)?
     defer remove_results(folder)
+    set.unpack(command, folder)?
+    for note in set.notes { std.sys.Stdio.eprintln("gdblood: $note") }
+    let cases = set.cases.clone()
     let calls: Vec<CaseCall> = []
     for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i.new" }) }
     if against.program is .Some(other) {
@@ -57,13 +68,14 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
             calls.push(CaseCall { program: other.path.clone(), words, output: "$folder/$i.old" })
         }
     }
-    let ends = run_cases(calls, options.jobs, options.limit, true)?
+    let ends = run_all_cases(calls, options.jobs, options.limit, true, folder)?
     let answers: Vec<ComparedCase> = []
     let explained: u64 = 0
     for i in 0..cases.len() {
         let old_end: Option<CaseEnd> = if against.program is .Some(_) { .Some(ends[cases.len() + i].clone()) } else { .None }
         let old_path = if against.program is .Some(_) { "$folder/$i.old.json" } else { find_results(against.results, cases[i], command.name) }
-        let answer = compare_case(command, cases[i], against, ends[i], old_end, "$folder/$i.new.json", old_path, options) catch {
+        let wanted: Option<(u64, u64)> = if is_wanted { cases[i].line } else { .None }
+        let answer = compare_case(command, cases[i], set, wanted, against, ends[i], old_end, "$folder/$i.new.json", old_path, options) catch {
             Stopped { reason } => ComparedCase { label: cases[i].label(command), status: 2, text: reason }
         }
         if answer.found is .Some(found) && explained < MOST_SHOWN_CASES {
@@ -71,6 +83,16 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
             explain_difference(mut answer, found, calls[i], folder, against.name, options.limit)?
         }
         answers.push(answer)
+    }
+    // One case may have an empty list there. In none of them, the name is wrong.
+    let nowhere: Vec<str> = []
+    for list in [options.only.clone(), options.skip.clone()] { for name in list { if !nowhere.contains(name) && answers.all({ one => one.status == 2 || one.unfitting.contains(name) }) { nowhere.push(name.clone()) } } }
+    if !nowhere.is_empty() {
+        for i in 0..answers.len() {
+            if answers[i].status != 0 { continue }
+            answers[i].status = 2
+            answers[i].text = "there is no `${std.text.join(nowhere, "`, `")}` to compare or to skip. There is ${answers[i].known}"
+        }
     }
     let status: u8 = if answers.any({ one => one.status == 1 }) { 1 } else if answers.any({ one => one.status == 2 }) { 2 } else { 0 }
     std.sys.Stdio.write_out(if options.is_json { json_answer(against, cases, answers, status) } else { text_answer(against, answers, options) })?
@@ -150,6 +172,8 @@ priv struct FoundDifferences {
 priv fn compare_case(
     command: GameCommand,
     one: GameCase,
+    set: CaseSet,
+    wanted: Option<(u64, u64)>,
     against: Against,
     end: CaseEnd,
     old_end: Option<CaseEnd>,
@@ -160,14 +184,21 @@ priv fn compare_case(
     let answer = ComparedCase { label: one.label(command) }
     if old_end is .Some(old) && old.status != 0 { fail Stopped { reason: "${against.name} has no result to compare with: ${old.why}${if end.status != 0 { ". This code has none either: ${end.why}" } else { "" }}" } }
     if end.status == 2 { fail Stopped { reason: end.why.clone() } }
-    if !exists(old_path) { fail Stopped { reason: "there is no $old_path to compare with" } }
+    if wanted is .None && !exists(old_path) { fail Stopped { reason: "there is no $old_path to compare with" } }
     if end.status != 0 {
         answer.status = 1
+        if wanted is .Some((file, line)) { answer.marks = set.files[file].marks(line)? }
         answer.count = 1
         answer.text = "fails now: ${end.why}"
         return answer
     }
-    let (old, new) = (CaseResult.read(old_path)?, CaseResult.read(new_path)?)
+    let rows = RowNames.new()
+    let old = if wanted is .Some((file, line)) {
+        rows = set.files[file].rows.clone()
+        rows.is_single = !command.is_object
+        set.files[file].wanted(line, !command.is_object)?
+    } else { CaseResult.read(old_path)? }
+    let new = CaseResult.read(new_path)?
     let time_field = ""
     let order: Option<u64> = try old.root.names.index_of("order")
     // It says how to read a file of results, and is a field of the result only if this code has one of that name too.
@@ -175,11 +206,14 @@ priv fn compare_case(
         time_field = old.root.items[at].text.clone()
         old.leave_out("order")
     }
-    let rules = CompareRules { only: options.only.clone(), skip: options.skip.clone(), tolerance: options.tolerance }
+    let rules = CompareRules { only: options.only.clone(), skip: options.skip.clone(), tolerance: options.tolerance, rows, is_recorded: wanted is .Some(_) }
     let found = compare_results(old, new, rules)
+    if found.problem != "" { fail Stopped { reason: found.problem.clone() } }
     let unfitting = found.unfitting(rules)
-    if !unfitting.is_empty() && found.count() == 0 { fail Stopped { reason: "there is no `${std.text.join(unfitting, "`, `")}` to compare or to skip. There is ${std.text.join(new.root.names, ", ")}" } }
+    if !unfitting.is_empty() && found.same + found.inexact + found.count() == 0 { fail Stopped { reason: "there is no `${std.text.join(unfitting, "`, `")}` to compare or to skip. There is ${std.text.join(new.root.names, ", ")}" } }
     if found.same + found.inexact + found.count() == 0 { fail Stopped { reason: "nothing is left to compare. There is ${std.text.join(new.root.names, ", ")}" } }
+    answer.unfitting = unfitting.clone()
+    answer.known = std.text.join(new.root.names, ", ")
     answer.count = found.count()
     answer.fields = found.field_count()
     answer.inexact = found.inexact
@@ -188,6 +222,7 @@ priv fn compare_case(
     for field in command.unwritten { answer.left_out.push(field.clone()) }
     if answer.count > 0 {
         answer.status = 1
+        if wanted is .Some((file, line)) { answer.marks = set.files[file].marks(line)? }
         answer.found = .Some(FoundDifferences { comparison: found, old, new, has_places: command.has_places, time_field })
     }
     answer
@@ -227,6 +262,8 @@ priv fn explain_difference(mut answer: ComparedCase, found: FoundDifferences, ca
     let (path, old, new) = found.comparison.place_at(found.old, found.new, first.line)
     answer.path = path.clone()
     answer.place = first.name.clone()
+    let row = found.comparison.row_at(first.line)
+    if row != "" { answer.place = if answer.place == "" { row } else { "$row; ${answer.place}" } }
     answer.old = old.clone()
     answer.new = new.clone()
     let more = answer.count - 1
@@ -234,7 +271,7 @@ priv fn explain_difference(mut answer: ComparedCase, found: FoundDifferences, ca
     let note = ""
     for difference in found.comparison.differences { if difference.note != "" && (path == difference.path || path.starts_with("${difference.path}[")) { note = " (${difference.note})" } }
     answer.text = "$path${if answer.place == "" { "" } else { " (${answer.place})" }}: $old -> $new$note$rest"
-    if new == "missing" || old == "missing" { answer.text = "`$path` is missing ${if new == "missing" { "in the result of this code" } else { "in $against" }}$rest" }
+    if new == "missing" || old == "missing" { answer.text = "`$path` is missing${if answer.place == "" { "" } else { " (${answer.place})" }} ${if new == "missing" { "in the result of this code" } else { "in $against" }}$rest" }
 }
 
 priv fn case_count(count: u64) -> str { if count == 1 { "1 case" } else { "$count cases" } }
@@ -255,6 +292,7 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
         shown += 1
         if shown > MOST_SHOWN_CASES { continue }
         out.push("${answer.label}: ${if answer.status == 2 { "NOT COMPARED: " } else { "" }}${answer.text}\n")
+        if !answer.marks.is_empty() { out.push("  marked: ${std.text.join(answer.marks, ", ")}\n") }
         if !answer.is_steady { out.push("  NOT STEADY: this code gave two results for the same case, so the difference may not come from your change\n") }
     }
     if shown > MOST_SHOWN_CASES { out.push("and ${shown - MOST_SHOWN_CASES} more that differ or could not be compared; --json has all\n") }
@@ -262,6 +300,9 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
     let within = if options.tolerance is .Some(most) { " within ${float_text(most)}" } else { "" }
     let part = if options.only.is_empty() { "" } else { " in ${std.text.join(options.only, ", ")}" }
     out.push("same$within$part: ${case_count(same)}")
+    // Such as those where the list of `--only houses[].kind` is empty.
+    let bare: Vec<str> = [one.label.clone() for one in answers if one.status == 0 && !options.only.is_empty() && options.only.all({ name => one.unfitting.contains(name) })]
+    if !bare.is_empty() { out.push(", but ${case_count(bare.len())} with nothing there: ${bare[0]}${if bare.len() > 1 { " and others" } else { "" }}") }
     if inexact > 0 { out.push(", $inexact ${if inexact == 1 { "number is" } else { "numbers are" }} not exact") }
     if !left_out.is_empty() { out.push("; not compared: ${std.text.join(left_out, ", ")}") }
     out.push("\n")
@@ -277,7 +318,7 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
             text.push("\"$name\":${std.json.encode<str>(value)},")
         }
-        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)}}")
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
     }
     "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
 }
