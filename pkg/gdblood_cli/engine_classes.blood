@@ -115,7 +115,10 @@ pub fn EngineClasses.needed_by(classes: EngineClasses, words: Set<str>, folder: 
     let changes = property_changes(calls)
     let methods = words.clone()
     // `add_position_x` calls these two.
-    for change in changes { for way in ["get", "set"] { let _ = methods.insert("${way}_${change.property}") } }
+    for change in changes {
+        let _ = methods.insert("get_${change.property}")
+        if !change.reads { let _ = methods.insert("set_${change.property}") }
+    }
     for word in words.items_view() { if classes.owner_of(word) is .Some(class) { unread.push(class) } }
     while !unread.is_empty() {
         let class = unread.pop() catch { NotFound { .. } => break }

@@ -225,7 +225,7 @@ gdblood's own setter only stored the 5. The same goes for `add_`, `toggle_`, `pu
 Close Godot, commit your game, and name the folder with `project.godot`:
 
 ```sh
-gdblood/gdblood add my-game/client farm
+gdblood/gdblood add my-game/client farm --root my-game
 cd my-game
 gdblood/gdblood check
 ```
@@ -243,6 +243,10 @@ of an export. The rest is new:
 
 These are in the folder of your git repository. If that is the Godot project itself, they are in there, and Godot is told not to look
 into them for assets. Without a name, the package is named after that folder.
+
+`--root` names the folder of your git repository. You can leave it out if you start `add` in that folder, or if it is the Godot project
+itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
+project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 
@@ -599,11 +603,15 @@ without the error that GDScript logs.
 | `tug.position += step` | `tug.add_position(step)` |
 | `tug.position.x = 5` | `tug.set_position_x(5.0)` |
 | `sprite.modulate.a = 0.5` | `sprite.set_modulate_a(0.5)` |
+| `if tug.position.x > 9:` | `if tug.get_position_x() > 9.0 {` |
 | `bar.value += 1` | `bar.add_value(1.0)` |
 
 Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
-One part takes `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
+One part takes and gives `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
 your code calls.
+
+Blood takes the last line of a function for what it returns. So a call that answers something, and whose answer you do not want, needs
+`let _ =` as the last line and nowhere else: `let _ = body.move_and_slide()`.
 
 ### A grid of tiles
 
