@@ -29,7 +29,8 @@ pub fn GameWorkspace.stop_at_older_files(workspace: GameWorkspace) needs { std.s
             name = "$path.old$number"
             number += 1
         }
-        moves.push("mv ${quoted(path)} ${quoted(name)}")
+        // The name may be taken by the time that somebody runs the command once more.
+        moves.push("mv -n ${quoted(path)} ${quoted(name)}")
     }
     fail Stopped { reason: "an older gdblood made these files, without the mark by which this one knows its own. Move them away, and it makes them again. If you had put files of your own beside them, take those out of there:\n\n    ${std.text.join(moves, " && ")}\n" }
 }

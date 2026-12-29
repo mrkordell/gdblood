@@ -430,10 +430,16 @@ mkdir .gdblood/engine/mine .gdblood/engine.old
 echo mine | tee .gdblood/engine/mine/notes.txt >.gdblood/engine/gdblood/state_saving_derive.blood
 expect_refusal "an older gdblood made these files"
 if grep -q "rm " "$work/log"; then fail "advises to delete what may be somebody else's"; fi
-command="$(grep '^    mv ' "$work/log")"
-[[ "$(grep -o "mv '[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
+command="$(grep '^    mv -n ' "$work/log")"
+[[ "$(grep -o "mv -n '[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
 eval "$command"
 gdblood/gdblood build 2>"$work/log" || fail "stopped again after the command"
+saved="$(cat godot/addons/gdblood/plugin.cfg.old)"
+echo "# Changed." >>godot/addons/gdblood/plugin.cfg
+eval "$command" || true
+[[ "$(cat godot/addons/gdblood/plugin.cfg.old)" == "$saved" ]] || fail "the command wrote over what it had moved the first time"
+rm -rf .gdblood/engine.old2/engine godot/addons/gdblood/plugin.cfg
+gdblood/gdblood build 2>"$work/log" || fail "stopped after the command had run twice"
 [[ "$(cat .gdblood/engine.old2/{mine/notes.txt,gdblood/state_saving_derive.blood})" == $'mine\nmine' ]] || fail "lost the author's files"
 [[ -z "$(ls .gdblood/engine.old)" && ! -e .gdblood/engine/mine ]] || fail "mixed up the folders"
 rm -r .gdblood/engine.old{,2} godot/addons/gdblood/*.old "$debug_library.xml.old"
