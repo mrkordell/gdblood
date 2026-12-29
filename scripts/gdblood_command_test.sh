@@ -560,8 +560,8 @@ expect_refusal "error: the field \`button\` is \`priv\`, so it has no methods. U
 printf '%s\n' "$good" > "$source"
 
 echo "The guide's lists of different objects and shared rules work in a game that lists only gdblood"
-sed -n '/^## Sharing behaviour between classes$/,/^## [^S]/p' gdblood/docs/GETTING_STARTED.md |
-  awk '/^```blood$/ { inside = 1; next } /^```$/ { inside = 0; print "" } inside' > "$work/shared"
+awk '/^## / { here = /^## Sharing behaviour between classes$/ } !here { next }
+  /^```blood$/ { inside = 1; next } /^```$/ { inside = 0; print "" } inside' gdblood/docs/GETTING_STARTED.md > "$work/shared"
 grep -q "gdblood.OneOf" "$work/shared" && grep -q "^impl Hittable for" "$work/shared" || fail "the guide to shared behaviour has other examples"
 {
   printf '%s\n\n' "$good"
