@@ -255,28 +255,39 @@ priv fn part_of(path: str) -> (str, u64) {
     if number < 2 { (stem, 1) } else { (stem[0..stem.len() - last.len() - 1].clone(), number) }
 }
 
-/// Whether the parts of each file are all there, if whole files were asked for.
-priv fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
-    let known: Map<str, Option<u64>> = Map.new()
-    let highest: Map<str, u64> = Map.new()
-    for file in set.files {
-        if !asked.contains(file.path) { continue }
-        let (stem, number) = part_of(file.path)
-        highest.insert(stem.clone(), std.num.max(highest.get_cloned(stem) ?? 1, number))
-        let before = known.get_cloned(stem) ?? .None
-        if before is .Some(one) && file.rows.parts is .Some(other) && one != other { fail Stopped { reason: "${file.path} says that there are $other parts, and another one of them says $one" } }
-        known.insert(stem, if before is .Some(_) { before } else { file.rows.parts })
-    }
-    for stem in known.keys_view() {
-        let last = highest.get_cloned(stem) ?? 1
-        let .Some(count) = known.get_cloned(stem) ?? .None else {
+/// Whether the parts of each file are all there and belong together, if whole files were asked for.
+pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
+    let stems: Vec<str> = []
+    for path in asked { if path.ends_with(".jsonl") && !stems.contains(part_of(path).0) { stems.push(part_of(path).0.clone()) } }
+    for stem in stems {
+        let files: Vec<u64> = [i for i in 0..set.files.len() if asked.contains(set.files[i].path) && part_of(set.files[i].path).0 == stem]
+        let count: Option<u64> = .None
+        let silent: Vec<str> = []
+        let last: u64 = 0
+        let seen: Map<str, str> = Map.new()
+        for i in files {
+            let file = set.files[i]
+            last = std.num.max(last, part_of(file.path).1)
+            if file.rows.parts is .Some(number) {
+                if count is .Some(other) && other != number { fail Stopped { reason: "${file.path} says that there are $number parts, and another one of them says $other" } }
+                count = .Some(number)
+            } else { silent.push(file.path.clone()) }
+            if file.rows.recording != set.files[files[0]].rows.recording { fail Stopped { reason: "${file.path} and ${set.files[files[0]].path} are parts of two recordings: `${file.rows.recording}` and `${set.files[files[0]].rows.recording}`" } }
+            if files.len() == 1 { continue }
+            for name in file.names {
+                if seen.get_cloned(name) is .Some(other) { fail Stopped { reason: "the case $name is in $other and in ${file.path}, so they are no parts of one recording" } }
+                seen.insert(name.clone(), file.path.clone())
+            }
+        }
+        let .Some(parts) = count else {
             if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
             continue
         }
-        if last > count { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $count" } }
-        for number in 1..count + 1 {
+        if !silent.is_empty() { set.notes.push("${std.text.join(silent, ", ")} does not say how many `parts` there are, and others do") }
+        if last > parts { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $parts" } }
+        for number in 1..parts + 1 {
             let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
-            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $count parts, and $path is not among the files" } }
+            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $parts parts, and $path is not among the files" } }
         }
     }
 }
@@ -286,7 +297,9 @@ pub fn CaseSet.is_of_lines(set: CaseSet) -> bool { !set.files.is_empty() && set.
 
 /// Takes the arguments out of the lines, into files in `folder`.
 pub fn CaseSet.unpack(mut set: CaseSet, command: GameCommand, folder: str) needs { std.sys.Fs } fails { Stopped } {
-    for i in 0..set.cases.len() { if set.cases[i].line is .Some((file, line)) { set.cases[i].given = set.files[file].arguments(line, command, "$folder/$i")? } }
+    let unused: Vec<str> = []
+    for i in 0..set.cases.len() { if set.cases[i].line is .Some((file, line)) { set.cases[i].given = set.files[file].arguments(line, command, "$folder/$i", mut unused)? } }
+    for name in unused { set.notes.push("the cases have a `$name`, and `${command.name}` does not take one: it is not used") }
 }
 
 /// `cases.jsonl:4812` -> `cases.jsonl` and `4812`

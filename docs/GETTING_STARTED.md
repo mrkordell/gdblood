@@ -488,13 +488,13 @@ gdblood/gdblood game run build cases.jsonl:4812       # only this one
 cases.jsonl:4812: built[1].kind (cell.x 5, cell.y 2): "Farm" -> "Mill"
 ```
 
-An argument with a text in the line itself, such as `town`, is a file that many cases can share. The first line is only needed for rows of numbers that are
+An argument with a text in the line itself, such as `town`, is a file that many cases can share. If a rule takes no such argument, gdblood says so and goes on. The first line is only needed for rows of numbers that are
 structs in Blood: `columns` names their fields, and the first `key` of them say which row it is. In `rows`, `[]` is any place in a list and `[1]` only that one. `values` has the names of the numbers from 0 up,
 and `none` the number for "there is none", by column or by path. A path begins with `want` or `input`, as in `want.weather`. A number without a name is an error, and so is a column without a field.
 
 A field that `want` lacks is named as not compared. With `maps`, the paths of all objects whose names are data, it is an error, unless its path is in `unrecorded`.
 Long lists can be in a `.bin` that all lines of a file share: `lists` is then in each line, its paths begin with `want.`, and `wide` says how many numbers make a row.
-`cases_2.jsonl` goes on where `cases.jsonl` ends, and has to be named too. With `"parts": 2` in each first line gdblood notices a lost file, and with `"cases": 500` a lost line. A case with `"marks": {"order_may_differ": true}` is compared like any other, and a difference shows the mark.
+`cases_2.jsonl` goes on where `cases.jsonl` ends, and has to be named too. With `"parts": 2` in each first line gdblood notices a lost file, with `"cases": 500` a lost line, and with `"recording": "May 3"` a part of another recording. A case with `"marks": {"order_may_differ": true}` is compared like any other, and a difference shows the mark.
 
 ## Finding the engine's methods
 
