@@ -111,6 +111,8 @@ def check_time() -> None:
     waited = ask("wait", f"$Stage.get_tree().get_frame() >= {value('$Stage.get_tree().get_frame()') + 5}")
     expect("frames that a `wait` counts", waited.get("frames"), waited["frame"] - before - 1)
     refuses("takes a number of frames, and `abc` is none", "step", "abc")
+    exactly = ask("wait", f"$Stage.get_tree().get_frame() >= {value('$Stage.get_tree().get_frame()') + 5}", frames=waited["frames"])
+    expect("a `wait` for what comes true in its last frame", exactly.get("frames"), waited["frames"])
     refuses("after 3 frames `$Stage.bought > 5` is still not true. Now: $Stage.bought is 0", "wait", "$Stage.bought > 5", frames=3)
 
 
@@ -311,6 +313,10 @@ def check_keys() -> None:
     expect("a key", [part[1:] for part in pressed], [["Ctrl+K", True, True], ["Ctrl+K", True, False]])
     expect("how long it is held", pressed[1][0] - pressed[0][0], 4)
     refuses('Godot has no key "Hop"', "key", "Hop")
+    refuses("Did you mean PageUp", "key", "PageUpp")
+    for sign, known in (("-", "Minus"), ("Ctrl+-", "Ctrl+Minus"), ("Ctrl++", "Ctrl+Plus")):
+        ask("key", sign)
+        expect(f"the key {sign}", value("$Stage.presses[-1]")[1], known)
     refuses('has no action "hop"', "action", "hop")
     ask("action", "ui_accept", frames=2)
     expect("an action afterwards", value("Input.is_action_pressed('ui_accept')"), False)
