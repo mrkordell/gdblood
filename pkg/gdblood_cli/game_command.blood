@@ -8,6 +8,7 @@ pub const GAME_USAGE: str = """
            gdblood game compare COMMAND [FILE ..]          does this code give what the last commit gave?
            gdblood game clean                              delete the programs that were built and kept
 
+    FILE is the JSON of the first struct, or a .jsonl with a case in each line: cases.jsonl for all, cases.jsonl:4812 for one.
     A command is a function of the rules with `/// @command` above it. `gdblood game run COMMAND --help` has its arguments.
 
       --set NAME=VALUE    change a field in a file's struct after it is read: --set gap=0.5
@@ -168,7 +169,7 @@ priv fn list_commands(commands: Vec<GameCommand>, is_json: bool) -> u8 needs { s
 }
 
 /// `walk TOWN [--tuning TUNING] [--at NUMBERS]`
-priv fn GameCommand.usage(command: GameCommand) -> str {
+pub fn GameCommand.usage(command: GameCommand) -> str {
     let text = command.name.clone()
     let has_file = false
     for argument in command.arguments {
@@ -181,7 +182,7 @@ priv fn GameCommand.usage(command: GameCommand) -> str {
     text
 }
 
-priv fn CommandArgument.is_file(argument: CommandArgument) -> bool { argument.kind is .File || argument.kind is .OwnFile }
+pub fn CommandArgument.is_file(argument: CommandArgument) -> bool { argument.kind is .File || argument.kind is .OwnFile }
 
 /// What to write for the value.
 priv fn CommandArgument.takes(argument: CommandArgument) -> str {
@@ -231,10 +232,133 @@ pub struct GameCase {
     pub file: str
     /// Of the file, and of the `.bin` beside it.
     pub sha256: str = ""
+    /// If it is a line of a .jsonl, which of `CaseSet.files` that is, and which of its lines.
+    pub line: Option<(u64, u64)> = .None
+    /// The arguments that such a line has, in files.
+    pub given: Vec<(str, str)> = []
 }
 
-/// The cases that were asked for: one for each file.
-pub fn GameOptions.cases(options: GameOptions, command: GameCommand) -> Vec<GameCase> needs { std.sys.Fs } fails { Stopped } {
+/// The cases that were asked for.
+pub struct CaseSet {
+    pub cases: Vec<GameCase> = []
+    pub files: Vec<CaseLines> = []
+    /// What the author should know about them.
+    pub notes: Vec<str> = []
+}
+
+/// `cases_2.jsonl` -> `cases` and 2
+priv fn part_of(path: str) -> (str, u64) {
+    let stem = path[0..path.len() - ".jsonl".len()].clone()
+    let words = file_name(stem).split("_")
+    let last = words[words.len() - 1].clone()
+    let number = if words.len() > 1 { number_in(last) ?? 0 } else { 0 }
+    if number < 2 { (stem, 1) } else { (stem[0..stem.len() - last.len() - 1].clone(), number) }
+}
+
+/// Whether the parts of each file are all there and belong together, if whole files were asked for.
+pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
+    let stems: Vec<str> = []
+    for path in asked { if path.ends_with(".jsonl") && !stems.contains(part_of(path).0) { stems.push(part_of(path).0.clone()) } }
+    for stem in stems {
+        let files: Vec<u64> = [i for i in 0..set.files.len() if asked.contains(set.files[i].path) && part_of(set.files[i].path).0 == stem]
+        let count: Option<u64> = .None
+        let silent: Vec<str> = []
+        let last: u64 = 0
+        let seen: Map<str, str> = Map.new()
+        for i in files {
+            let file = set.files[i]
+            last = std.num.max(last, part_of(file.path).1)
+            if file.rows.parts is .Some(number) {
+                if count is .Some(other) && other != number { fail Stopped { reason: "${file.path} says that there are $number parts, and another one of them says $other" } }
+                count = .Some(number)
+            } else { silent.push(file.path.clone()) }
+            if file.rows.recording != set.files[files[0]].rows.recording { fail Stopped { reason: "${file.path} and ${set.files[files[0]].path} are parts of two recordings: `${file.rows.recording}` and `${set.files[files[0]].rows.recording}`" } }
+            if files.len() == 1 { continue }
+            for name in file.names {
+                if seen.get_cloned(name) is .Some(other) { fail Stopped { reason: "the case $name is in $other and in ${file.path}, so they are no parts of one recording" } }
+                seen.insert(name.clone(), file.path.clone())
+            }
+        }
+        for number in 1..last {
+            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
+            if !asked.contains(path) { fail Stopped { reason: "${stem}_$last.jsonl is part $last of $stem.jsonl, and $path is not among the files. If it is no part, its name should not end with `_$last`" } }
+        }
+        let .Some(parts) = count else {
+            if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
+            continue
+        }
+        if !silent.is_empty() { set.notes.push("${std.text.join(silent, ", ")} does not say how many `parts` there are, and others do") }
+        if last > parts { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $parts" } }
+        for number in 1..parts + 1 {
+            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
+            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $parts parts, and $path is not among the files" } }
+        }
+    }
+}
+
+/// Whether all are lines that also say what they want.
+pub fn CaseSet.is_of_lines(set: CaseSet) -> bool { !set.files.is_empty() && set.cases.all({ one => one.line is .Some(_) }) }
+
+/// Takes the arguments out of the lines, into files in `folder`.
+pub fn CaseSet.unpack(mut set: CaseSet, command: GameCommand, folder: str) needs { std.sys.Fs } fails { Stopped } {
+    let unused: Vec<str> = []
+    for i in 0..set.cases.len() { if set.cases[i].line is .Some((file, line)) { set.cases[i].given = set.files[file].arguments(line, command, "$folder/$i", mut unused)? } }
+    for name in unused { set.notes.push("the cases have a `$name`, and `${command.name}` does not take one: it is not used") }
+}
+
+/// `cases.jsonl:4812` -> `cases.jsonl` and `4812`
+priv fn split_case(word: str) -> Option<(str, str)> {
+    if word.ends_with(".jsonl") { return .Some((word.clone(), "")) }
+    let at = (try word.find(".jsonl:")).ok() ?? return .None
+    .Some((word[0..at + ".jsonl".len()].clone(), word[at + ".jsonl:".len()..word.len()].clone()))
+}
+
+/// The files that go on with the cases of `cases.jsonl`: `cases_2.jsonl`, `cases_3.jsonl`.
+priv fn later_parts(path: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let stem = path[0..path.len() - ".jsonl".len()].clone()
+    let folder = std.path.parent(path) catch { NotFound { .. } => "." }
+    let start = file_name(stem)
+    let parts: Vec<str> = []
+    for entry in std.sys.Fs.list(if folder == "" { "." } else { folder.clone() }) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) } {
+        let name = entry.name.clone()
+        if !name.starts_with("${start}_") || !name.ends_with(".jsonl") { continue }
+        let number = name[start.len() + 1..name.len() - ".jsonl".len()]
+        if number != "" && std.bytes.of_str(number).all({ digit => digit >= 48 && digit <= 57 }) { parts.push("${stem}_$number.jsonl") }
+    }
+    parts.sort()
+    parts
+}
+
+/// One case for each file, or for each line of a .jsonl.
+pub fn GameOptions.cases(options: GameOptions, command: GameCommand) -> CaseSet needs { std.sys.Fs } fails { Stopped } {
+    let set = CaseSet {}
+    let rest = options.clone()
+    rest.files = []
+    for word in options.files {
+        let .Some((path, wanted)) = split_case(word) else {
+            rest.files.push(word.clone())
+            continue
+        }
+        // Without its number, whoever asks may think that all cases were run.
+        if wanted == "" && word.ends_with(":") { fail Stopped { reason: "there is no case after `$word`. `$path` alone means all of them" } }
+        let file = CaseLines.open(path)?
+        if wanted == "" { file.check_bytes()? }
+        if wanted == "" { for part in later_parts(path)? { if !options.files.contains(part) { fail Stopped { reason: "$part goes on where $path ends. Name both, or `$path:CASE` for a single case" } } } }
+        let before = set.cases.len()
+        for i in 0..file.names.len() {
+            if wanted != "" && file.names[i] != wanted { continue }
+            set.cases.push(GameCase { name: file.names[i].clone(), file: "$path:${file.names[i]}", sha256: file.checksum(i), line: .Some((set.files.len(), i)) })
+        }
+        if set.cases.len() == before { fail Stopped { reason: "there is no case $wanted in $path, which has ${file.names.len()}, from ${file.names[0]} to ${file.names[file.names.len() - 1]}" } }
+        set.files.push(file)
+    }
+    set.check_parts(options.files)?
+    if set.files.is_empty() || !rest.files.is_empty() { for one in rest.file_cases(command)? { set.cases.push(one.clone()) } }
+    set
+}
+
+/// The cases that are files of their own, or the only one of a command without a file.
+priv fn GameOptions.file_cases(options: GameOptions, command: GameCommand) -> Vec<GameCase> needs { std.sys.Fs } fails { Stopped } {
     let files = options.files.clone()
     let first: Option<CommandArgument> = .None
     for argument in command.arguments { if argument.is_file() && first is .None { first = .Some(argument.clone()) } }
@@ -280,12 +404,20 @@ pub fn GameOptions.words(options: GameOptions, command: GameCommand, one: GameCa
         known.push(argument.name.clone())
         if argument.is_file() && !has_file {
             has_file = true
-            if one.file != "" { push_words(mut words, "--file", argument.name, one.file) }
-            continue
+            if one.line is .None {
+                if one.file != "" { push_words(mut words, "--file", argument.name, one.file) }
+                continue
+            }
         }
         let given: Option<str> = .None
         for value in options.values { if value.0 == argument.name { given = .Some(value.1.clone()) } }
         let .Some(text) = given else {
+            let in_line: Option<str> = .None
+            for value in one.given { if value.0 == argument.name { in_line = .Some(value.1.clone()) } }
+            if in_line is .Some(path) {
+                push_words(mut words, "--file", argument.name, path)
+                continue
+            }
             if argument.default_text == "" { fail Stopped { reason: "`${command.name}` needs --${argument.name} ${argument.takes()}" } }
             continue
         }
@@ -359,12 +491,16 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
     }
     let program = open_program(root, root, gdblood, options.game, here)?
     let command = find_command(program.commands, options.command)?
-    let cases = options.cases(command)?
+    let set = options.cases(command)?
     let folder = results_folder(root)?
     defer remove_results(folder)
+    set.unpack(command, folder)?
+    for note in set.notes { std.sys.Stdio.eprintln("gdblood: $note") }
+    let cases = set.cases.clone()
+    let is_brief = cases.len() > MOST_SHOWN_RESULTS && options.show == ""
     let calls: Vec<CaseCall> = []
     for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i" }) }
-    let ends = run_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false)?
+    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, folder)?
     let status: u8 = 0
     let shown: Vec<str> = []
     for i in 0..cases.len() {
@@ -377,20 +513,27 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
             continue
         }
         let result = CaseResult.read("$folder/$i.json")?
-        let is_steady = note_result(root, program, calls[i].words, cases[i], result)?
+        let is_steady = is_brief || note_result(root, program, calls[i].words, folder, cases[i], result)?
         if options.output != "" { keep_result("$folder/$i", options.output, "${cases[i].name}.${command.name}")? }
         let part = if options.show == "" { result.root.clone() } else { result.find(options.show)? }
         if options.is_json {
-            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${ends[i].memory},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
+            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${std.json.encode<Option<u64>>(ends[i].memory)},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
             continue
         }
-        if options.show != "" && !(part.kind is .Object) && !(part.kind is .Raw) { std.sys.Stdio.write_out("${result.show_json(part)}\n")? } else { std.sys.Stdio.write_out(result.describe(part))? }
-        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}, ${ends[i].memory / 1000000} MB\n")?
+        if is_brief {} else if options.show != "" && !(part.kind is .Object) && !(part.kind is .Raw) { std.sys.Stdio.write_out("${result.show_json(part)}\n")? } else { std.sys.Stdio.write_out(result.describe(part))? }
+        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory is .Some(bytes) { ", ${bytes / 1000000} MB" } else { "" }}\n")?
         if !is_steady { std.sys.Stdio.eprintln("gdblood: NOT STEADY: the same program gave another result for $label before. Something in the rule depends on more than its arguments") }
+    }
+    if !options.is_json && ends.any({ end => end.status == 0 && end.memory.is_none() }) {
+        let why = if cases.len() > options.jobs * CASES_ALONE { "more than ${options.jobs * CASES_ALONE} cases share a process. Name fewer for it, or give a larger --jobs" } else { "this system does not say it" }
+        std.sys.Stdio.write_out("memory: not measured, because $why\n")?
     }
     if options.is_json { std.sys.Stdio.write_out("{\"ok\":${status == 0},\"command\":\"${command.name}\",\"runs\":[${std.text.join(shown, ",")}]}\n")? }
     status
 }
+
+// Of more cases, only the time and the memory are shown.
+priv const MOST_SHOWN_RESULTS: u64 = 5
 
 /// Copies a result to where the author wants it.
 priv fn keep_result(from: str, folder: str, name: str) needs { std.sys.Fs } fails { Stopped } {
@@ -407,8 +550,9 @@ priv fn keep_result(from: str, folder: str, name: str) needs { std.sys.Fs } fail
 // How many results are remembered, a line for each.
 priv const MOST_REMEMBERED: u64 = 200
 
-/// Remembers the result, and returns whether it is what the same program gave for the same input before.
-priv fn note_result(root: str, program: GameProgram, words: Vec<str>, one: GameCase, result: CaseResult) -> bool needs { std.sys.Fs } fails { Stopped } {
+/// Remembers the result, and returns whether it is what the same program gave for the same input before. `folder` has the
+/// arguments of a line, and is another one each time.
+priv fn note_result(root: str, program: GameProgram, words: Vec<str>, folder: str, one: GameCase, result: CaseResult) -> bool needs { std.sys.Fs } fails { Stopped } {
     let sums = one.sha256.clone()
     // The command, and then always an option, a name and a value, which may look like an option.
     let at: u64 = 1
@@ -416,7 +560,7 @@ priv fn note_result(root: str, program: GameProgram, words: Vec<str>, one: GameC
         if words[at] == "--file" { sums.push(" ${file_sum(words[at + 2])?}") }
         at += 3
     }
-    let asked = sha256_text("${program.source} $sums ${std.json.encode<Vec<str>>(words)}")
+    let asked = sha256_text("${program.source} $sums ${std.json.encode<Vec<str>>(words).replace(folder, "")}")
     let given = sha256_text("${read_file(result.path)?}")
     let path = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "seen")
     let lines = if exists(path) { read_file(path)?.lines() } else { [] }
