@@ -673,7 +673,7 @@ pub struct Walker.State {
 }
 
 pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
-    let input = gdblood.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    let input = gdblood.Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
     let step = input.scale((me.speed() * delta).to_f32())
     let position = me.node().get_position().add(step)
     me.node().set_position(position)
@@ -683,6 +683,8 @@ pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
 
 After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
 
+- **There is only one `Input`, so its methods need no object.** So it is with `OS`, `Engine`, `ResourceLoader` and every other class that
+  Godot has one object of. For a signal of theirs, or to pass one on, take the object: `gdblood.Input.singleton()`.
 - **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
   and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
   `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.

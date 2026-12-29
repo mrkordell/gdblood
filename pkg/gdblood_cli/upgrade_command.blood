@@ -151,8 +151,16 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
     }
     let sources = workspace.read_sources()?
     upgrade.add_permissions(mut workspace, sources)?
+    let singletons = SingletonClasses.read(gdblood, sources)?
     for file in sources {
         let places = old_variant_types(file)
+        let direct = singletons.rewrite(file)
+        if direct != file.text {
+            // Both in one file: the places are others then.
+            let changed = SourceFile.read(file.path, file.package, direct)
+            upgrade.change(file.path, file.text, replace_tokens(changed, old_variant_types(changed), "gdblood"))
+            continue
+        }
         if places.is_empty() { continue }
         let has_gdblood = if workspace.find_package(file.package) is .Some(package) { package.is_extension_code() } else { false }
         if !has_gdblood {
@@ -211,25 +219,37 @@ pub fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs }
     upgrade.files = own
 }
 
-/// Each new line with its number.
+/// Each new line with its number, and each that is gone with the number it had.
 priv fn show_changes(file: ChangedFile) -> str {
     let before = file.before.split("\n")
     let after = file.after.split("\n")
     let out = "${file.path}\n"
     let old: u64 = 0
-    for i in 0..after.len() {
-        if old < before.len() && before[old] == after[i] {
+    let new: u64 = 0
+    while old < before.len() || new < after.len() {
+        if old < before.len() && new < after.len() && before[old] == after[new] {
             old += 1
+            new += 1
             continue
         }
-        // A change adds a line, or changes some and adds none.
-        if before.len() == after.len() {
-            out.push("  ${i + 1} - ${before[old].trim()}\n")
+        // A line was added if the old one comes soon after it, and else it is gone or another one now.
+        let is_added = old == before.len() || (new < after.len() && comes_soon(after, new + 1, before[old]))
+        let is_gone = !is_added && (new == after.len() || comes_soon(before, old + 1, after[new]))
+        if !is_added {
+            out.push("  ${old + 1} - ${before[old].trim()}\n")
             old += 1
         }
-        out.push("  ${i + 1} + ${after[i].trim()}\n")
+        if !is_gone {
+            out.push("  ${new + 1} + ${after[new].trim()}\n")
+            new += 1
+        }
     }
     out
+}
+
+priv fn comes_soon(lines: Vec<str>, from: u64, line: str) -> bool {
+    for i in from..from + 4 { if i < lines.len() && lines[i] == line { return true } }
+    false
 }
 
 /// Where the code has `gdblood_sys.VariantType`: each `gdblood_sys`.

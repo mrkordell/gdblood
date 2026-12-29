@@ -223,6 +223,10 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     let said = text_between(r.message, "on `", "`") ?? ""
     let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
+    let singleton = without_prefix(receiver)
+    if receiver == "gdblood.$singleton" && k.api.is_singleton(k.workspace, singleton)? && k.api.method(k.workspace, singleton, name)? is .Some(_) {
+        return k.source.direct_call(r, singleton, name)
+    }
     let advice = k.advise_missing_method(receiver, name)?
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
 }

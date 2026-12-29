@@ -41,7 +41,7 @@ pub fn Harbour._ready(me: Harbour) needs { gdblood.Godot } {
 }
 
 pub fn Harbour._process(me: Harbour, delta: f64) needs { gdblood.Godot } {
-    let way = gdblood.Input.singleton().get_axis("ui_left", "ui_right") * me.speed() * delta
+    let way = gdblood.Input.get_axis("ui_left", "ui_right") * me.speed() * delta
     me.tug().add_position_x(way)
 }
 

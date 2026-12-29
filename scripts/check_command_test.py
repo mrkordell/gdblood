@@ -69,6 +69,7 @@ MISTAKES = {
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
         "types", WALKER, "label: Label", "`gdblood.Label`"),
+    "singleton as an object": ([(WALKER, "gdblood.Input.get_vector", "gdblood.Input.singleton().get_vector")], "types", WALKER, "singleton()", "`let input = gdblood.Input.get_vector(\"ui_left\", "),
     "misspelled class": ([(COUNTER, "gdblood.Button.new()", "gdblood.Buton.new()")],
         "types", COUNTER, "gdblood.Buton", "`gdblood.Button`"),
     "print of another language": ([(COUNTER, COUNT, COUNT + '    print("hi")\n')], "types", COUNTER, 'print("hi")', "`gdblood.print_godot("),
