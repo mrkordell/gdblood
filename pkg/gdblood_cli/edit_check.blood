@@ -11,12 +11,16 @@ namespace gdblood_cli
 // In the copy `gdblood.Godot` has `Tasks` in it, for all of the author's functions. So Blood would also refuse the engine in closures for functions of
 // the author's, where it is right. It does not look into a closure for an inlined function, and so these are inlined in the copy. A function that
 // calls itself cannot be, and what Blood says outside the braces of an `edit` does not count.
+//
+// Right code must pass, or nobody trusts the check. So gdblood's own functions that reach no object of Godot's are free in the copy, and an
+// `edit` counts only where it is certain to be the one of a class. The running game still reports what passes here. The other way round there is one
+// difference: the fields of another object are refused here, while the game says nothing about them.
 
 /// Where the copy is. Relative paths are the same in both, so Blood's messages name the author's files.
 priv const EDIT_CHECK_COPY: str = ".gdblood/edit_check"
 
 /// Finds calls into the engine inside `edit`. For a game in which Blood finds nothing wrong.
-pub fn GameKnowledge.check_edits(k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     if !k.source.files.any({ file => file.has_edit() }) { return [] }
     try {
         std.sys.Fs.with_lock(std.path.join(own_folder(k.workspace.root, ".gdblood")?, "edit_check.lock"), .Exclusive) { k.workspace.write_edit_check()? }?
@@ -34,7 +38,9 @@ pub fn GameKnowledge.check_edits(k: GameKnowledge) -> Vec<Problem> needs { std.s
         if !is_capture || !(text.contains("`gdblood_sys.GdExtensionDispatch` cannot") || text.contains("`gdblood.GodotCalls` cannot")) { continue }
         let r = Rejection.read(text) ?? continue
         let file = k.source.find_file(r.path) ?? continue
-        if k.source.explain_edit(k.source.files[file], r) is .Some(problem) { add_once(mut found, problem) }
+        let author_file = k.source.files[file].clone()
+        let edits = k.edits_of_classes(author_file)?
+        if k.source.explain_edit(author_file, r, edits) is .Some(problem) { add_once(mut found, problem) }
     }
     if refused.is_empty() { other = "${output.stdout}${output.stderr}".trim().clone() }
     if other != "" {
@@ -48,12 +54,41 @@ priv fn SourceFile.has_edit(file: SourceFile) -> bool {
     false
 }
 
-priv fn SourceFile.is_edit(file: SourceFile, at: u64) -> bool {
-    at > 1 && (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) && file.token_is(at - 1, ".") && file.token_is(at + 1, "(")
+/// Every call that looks like one of a class's `edit`.
+pub fn SourceFile.edits(file: SourceFile) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for at in 1..file.tokens.len() { if file.is_edit(at) { found.push(at) } }
+    found
 }
 
-/// What to say about the call at `r`, if it is in the closure of an `edit`.
-pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Rejection) -> Option<Problem> {
+priv fn SourceFile.is_edit(file: SourceFile, at: u64) -> bool {
+    at > 1 && (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) && file.token_is(at - 1, ".") && file.token_is(at + 1, "(") && file.token_is(at + 2, ")") && file.token_is(at + 3, "{")
+}
+
+/// Whether a function of the author's has the name of gdblood's `edit`.
+pub fn AuthorSource.has_own_edit(source: AuthorSource) -> bool {
+    source.declared.functions.any({ function => function.name == "edit" || function.name == "edit_in_place" }) || source.files.any({ file =>
+        // One in a trait or an `impl` too. What the rest of a file with a fault declares is not known.
+        let declares = file.fault != ""
+        for at in 1..file.tokens.len() { if file.token_is(at - 1, "fn") && (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) { declares = true } }
+        declares
+    })
+}
+
+/// Where the file calls the `edit` of a class. Beside an `edit` of the author's, one on a value whose type is not known does not count.
+priv fn GameKnowledge.edits_of_classes(mut k: GameKnowledge, file: SourceFile) -> Vec<u64> needs { std.sys.Fs } fails { Stopped } {
+    if !k.source.has_own_edit() { return file.edits() }
+    let found: Vec<u64> = []
+    for at in file.edits() {
+        let token = file.tokens[at]
+        let receiver = k.receiver_type(file.path, token.line, column_of(file, token.start), file.token_text(at))?
+        if k.source.class_of(receiver) != "" { found.push(at) }
+    }
+    found
+}
+
+/// What to say about the call at `r`, if it is in the closure of one of the `edits`.
+pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Rejection, edits: Vec<u64>) -> Option<Problem> {
     let found: Option<u64> = .None
     let column = if file.functions_to_inline().any({ at => file.tokens[at].line == r.line }) { r.column - INLINED.len() } else { r.column }
     for at in 0..file.tokens.len() { if file.tokens[at].line == r.line && column_of(file, file.tokens[at].start) == column { found = .Some(at) } }
@@ -61,8 +96,8 @@ pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Reje
     // The nearest `edit` around it.
     let edit: u64 = 0
     let opening: u64 = 0
-    for at in 2..call {
-        if !file.is_edit(at) { continue }
+    for at in edits {
+        if at >= call { break }
         let brace = after_brackets(file, at + 1)
         if file.token_is(brace, "{") && brace < call && after_brackets(file, brace) > call {
             edit = at
@@ -179,7 +214,7 @@ priv fn GameWorkspace.write_edit_check(workspace: GameWorkspace) needs { std.sys
         if path.starts_with("$ENGINE_FOLDER/gdblood/") && path.ends_with(".blood") {
             let text = std.text.from_utf8(bytes) catch { Malformed { .. } => fail Stopped { reason: "$path is not text" } }
             let is_plain = path.ends_with("/godot_utility_functions.blood") || path.ends_with("/godot_value_methods.blood")
-            bytes = std.bytes.of_str(ask_for_tasks(if is_plain { free_plain_functions(text) } else { text }))
+            bytes = std.bytes.of_str(ask_for_tasks(free_functions(text, is_plain)))
         } else if path.contains("$GENERATED_FOLDER/") && path.ends_with(".blood") {
             let text = std.text.from_utf8(bytes) catch { Malformed { .. } => fail Stopped { reason: "$path is not text" } }
             bytes = std.bytes.of_str(check_closures(text))
@@ -200,7 +235,7 @@ pub fn ask_for_tasks(text: str) -> str {
         if line.starts_with(ENGINE_BUNDLE) && line.ends_with(" }") {
             lines.push("${line[0..line.len() - 2]}, std.tasks.Tasks }")
             lines.push(line.replace(ENGINE_BUNDLE, "pub bundle EngineAlone = {"))
-            lines.push("pub fn never_runs<T>() -> T { never_runs<T>() }")
+            lines.push("pub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }")
         } else {
             lines.push(line.replace("needs { Godot", "needs { EngineAlone").replace("needs { gdblood.Godot", "needs { gdblood.EngineAlone"))
         }
@@ -208,23 +243,66 @@ pub fn ask_for_tasks(text: str) -> str {
     "${std.text.join(lines, "\n")}\n"
 }
 
-/// Godot's functions of plain values, such as `gdblood.sin(x)` and `place.rotated(angle)`, may be called inside `edit`: they cannot run a
-/// script. So in the copy they ask for no engine, and have no body that would. Nothing of the copy ever runs.
-pub fn free_plain_functions(text: str) -> str {
+/// gdblood's own functions that reach no object of Godot's, and so run no script. The running game says nothing about them in an `edit`.
+pub const FREE_FUNCTIONS: [str; 15] = [
+    "Frozen.new", "Run.is_running", "Run.progress", "Run.cancel", "Variant.to", "Variant.to_list", "PropertyInfo.of",
+    "downcast_object", "object_into", "stop_steps", "is_waiting",
+    "print_warning", "print_error", "engine_version", "is_single_precision_abi",
+]
+
+/// The functions of a `Held`, which has to be used up. Both only forget the value here.
+pub const FREE_ENDS: [(str, str); 2] = [("Held.release", ""), ("Held.until_return", "; value")]
+
+/// What goes for the functions that gdblood writes for each class.
+priv const FREE_MEMBERS: [str; 4] = ["is_alive", "downcast", "stop_steps", "is_waiting"]
+
+priv fn is_among(names: [str], wanted: str) -> bool {
+    for name in names { if name == wanted { return true } }
+    false
+}
+
+priv fn names_free_member(line: str) -> bool {
+    for name in FREE_MEMBERS { if line.contains(".$name(") { return true } }
+    false
+}
+
+/// Whether the function of this name in `godot_utility_functions.blood` can run a script: what Godot prints goes to every `Logger`, and
+/// the last two make objects. The C layer has the same list, in `gdblood_always_may_run_script`.
+priv fn may_run_script(name: str) -> bool {
+    name.starts_with("print") || name.starts_with("push_") || name == "str_to_var" || name == "bytes_to_var_with_objects"
+}
+
+/// In the copy the functions that may be called inside `edit` ask for no engine, and have no body that would. Nothing of the copy ever
+/// runs. With `is_plain` the file has Godot's functions of plain values, such as `gdblood.sin(x)` and `place.rotated(angle)`.
+pub fn free_functions(text: str, is_plain: bool) -> str {
     let lines: Vec<str> = []
     let skips = false
     for line in text.lines() {
-        let is_plain = line.starts_with("pub fn ") && line.ends_with(" needs { Godot } {") && !line.contains("Variant") && !line.contains("Object")
-        if is_plain {
-            let head = line[0..line.len() - " needs { Godot } {".len()]
-            let result = text_between("$head {", ") -> ", " {") ?? "()"
-            lines.push("$head { never_runs<$result>() }")
-            skips = true
-        } else if !skips {
-            lines.push(line.clone())
-        } else if line == "}" {
-            skips = false
+        if skips {
+            skips = line != "}"
+            continue
         }
+        let halves = line.split(" needs { Godot } {")
+        let (head, rest): (str, str) = if halves.len() == 2 { (halves[0].clone(), halves[1].clone()) } else { ("", "") }
+        let name = ""
+        if head.starts_with("pub fn ") {
+            let named = head.split("(")[0].split("<")[0].clone()
+            name = named["pub fn ".len()..named.len()].clone()
+        }
+        let ending: Option<str> = .None
+        for (known, result) in FREE_ENDS { if known == name { ending = .Some(result.clone()) } }
+        let is_free = name != "" && (is_among(FREE_FUNCTIONS[..], name) || name.ends_with(".is_alive") || ending is .Some(_) || (is_plain && !may_run_script(name)))
+        if !is_free {
+            lines.push(line.clone())
+            continue
+        }
+        skips = rest == ""
+        if ending is .Some(result) {
+            lines.push("$head { let Held { value, owner } = move held; let _ = owner$result }")
+            continue
+        }
+        let parts = head.split(") -> ")
+        lines.push("$head { never_runs<${if parts.len() > 1 { parts[parts.len() - 1].clone() } else { "()" }}>() }")
     }
     "${std.text.join(lines, "\n")}\n"
 }
@@ -240,6 +318,10 @@ priv fn check_closures(text: str) -> str {
         if line.contains(".edit<R>(") || line.contains(".edit_in_place<R>(") {
             // Blood does not look into the closure of a function that is inlined.
             if last > 0 && lines[last - 1].trim() == "@inline(always)" { lines[last - 1] = "///" }
+        }
+        if line.starts_with("pub fn ") && names_free_member(line) && !line.contains("(godot_me: ") {
+            lines.push(line.replace(" needs { gdblood.Godot }", ""))
+            continue
         }
         lines.push(if line.contains(".read<R>(") { line.replace("needs { gdblood.Godot }", "needs { gdblood.EngineAlone }") } else { line.replace("provide { gdblood.Godot,", "provide { gdblood.EngineAlone,") })
     }

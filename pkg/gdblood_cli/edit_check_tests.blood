@@ -7,7 +7,7 @@ priv fn cure_for(call: str, body: str) -> str {
     let line: str = code.lines()[4].clone()
     let at = line.find(call) catch { NotFound { .. } => return "no such call" }
     let source = AuthorSource.from_files([file.clone()])
-    let problem = source.explain_edit(file, Rejection { code: "service_wiring", message: "", path: "shop/till.blood", line: 5, column: at + 1 }) ?? return ""
+    let problem = source.explain_edit(file, Rejection { code: "service_wiring", message: "", path: "shop/till.blood", line: 5, column: at + 1 }, file.edits()) ?? return ""
     problem.fix.split(". Only for")[0].clone()
 }
 
@@ -27,11 +27,36 @@ test "only functions that lend the engine's caller a closure are inlined in the 
 }
 
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
-    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub fn never_runs<T>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
+    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
     provide { std.sys.Host } { assert ask_for_tasks(read_file("../gdblood/godot_type.blood")?).contains("pub bundle EngineAlone = {") }
 }
 
-test "Godot's functions of plain values ask for no engine in the copy" {
+test "in the copy the functions that run no script ask for no engine" {
     let print_it = "pub fn print(values: Vec<Variant>) needs { Godot } {\n    b()\n}\n"
-    assert free_plain_functions("// math\npub fn sin(x: f64) -> f64 needs { Godot } {\n    a(x)\n}\n$print_it") == "// math\npub fn sin(x: f64) -> f64 { never_runs<f64>() }\n$print_it"
+    let sine = "pub fn sin(x: f64) -> f64 needs { Godot } {\n    a(x)\n}\n"
+    assert free_functions("// math\n$sine$print_it", true) == "// math\npub fn sin(x: f64) -> f64 { never_runs<f64>() }\n$print_it"
+    assert free_functions(sine, false) == sine
+    assert free_functions("pub fn Run.cancel(run: Run) needs { Godot } { stop(run) }\npub fn Label.is_alive(obj: Label) -> bool needs { Godot } {\n    a()\n}\n", false) == "pub fn Run.cancel(run: Run) { never_runs<()>() }\npub fn Label.is_alive(obj: Label) -> bool { never_runs<bool>() }\n"
+}
+
+test "gdblood has each function that is free in the copy" {
+    let names: Vec<str> = []
+    for name in FREE_FUNCTIONS { names.push(name.clone()) }
+    for (name, _) in FREE_ENDS { names.push(name.clone()) }
+    provide { std.sys.Host } {
+        let text = ""
+        for file in ["frozen_value", "background_job", "container_access", "dynamic_properties", "instance_construction", "one_of", "waiting_steps", "godot_string", "godot_variant"] { text.push(read_file("../gdblood/$file.blood")?) }
+        for line in free_functions(text, false).lines() {
+            if !line.starts_with("pub fn ") || line.contains("needs {") { continue }
+            names.retain() { name => !line.starts_with("pub fn $name(") && !line.starts_with("pub fn $name<") }
+        }
+    }
+    assert names == []
+}
+
+priv fn has_own(code: str) -> bool { AuthorSource.from_files([SourceFile.read("a.blood", "a", "namespace a\n$code\n")]).has_own_edit() }
+
+test "an `edit` of the author's makes an unknown one uncertain" {
+    assert has_own("pub fn Pad.edit(mut p: Pad, body: |mut Pad|) {}") && has_own("impl Editor for Pad { fn edit_in_place(mut p: Pad) {} }")
+    assert !has_own("pub fn Pad.edit_all(mut p: Pad) { p.edit() }")
 }

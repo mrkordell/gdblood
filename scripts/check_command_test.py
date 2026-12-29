@@ -229,6 +229,18 @@ FORMS = {"forms that Blood cannot read": {
 
 # Calls inside `edit`. Those in the first function reach the engine or name it in their `needs`, and those in the second only look like it.
 # The first of all is certain without types, so that `build` warns of it too.
+OWN_EDIT = """
+/// Its `edit` has nothing to do with the one of a class. Blood inlines neither.
+pub struct Pad { pub lines: i64 = 0 }
+pub fn Pad.edit(mut p: Pad, body: |mut Pad| -> ()) needs { gdblood.Godot } { if p.lines > 3 { p.lines = 0; p.edit(body) } else { body(mut p) } }
+@cold pub fn Pad.edit_in_place(mut p: Pad, body: |mut Pad| -> ()) needs { gdblood.Godot } { body(mut p) }
+
+pub fn Pad.fill(mut pad: Pad) needs { gdblood.Godot } {
+    pad.edit() { mut p => gdblood.print_godot("${p.lines}"); p.lines += 1 }
+    pad.edit_in_place() { mut p => gdblood.print_godot("${p.lines}"); p.lines += 1 }
+}
+"""
+
 CALLS_IN_EDIT = """
 pub fn ClickCounter.slip(me: ClickCounter) needs { gdblood.Godot } {
     me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }
@@ -260,6 +272,11 @@ pub fn ClickCounter.fine(me: ClickCounter) needs { gdblood.Godot } {
     each_click(2) { n => gdblood.print_godot("$n") }
     me.edit() { mut s => for n in 0..2 { s.clicks += n.to_i64() } }
     me.edit() { mut s => s.clicks += (gdblood_state.Libm.sin(1.0) + gdblood.sin(1.0) + gdblood.Vector2.ONE.angle().to_f64()).to_i64() + gdblood.randi() }
+    let rows = me.edit() { mut s => s.clicks += 1; gdblood.Frozen.new([s.clicks]) }
+    let run = gdblood.Run.none()
+    let target = me.node().as_object()
+    me.edit() { mut s => if run.is_running() && target.is_alive() && s.button.is_alive() { run.cancel(); s.clicks = rows.read() { list => list[0] } } }
+    me.edit() { mut s => s.clicks += gdblood.Variant.Int(2).to<i64>() ?? 0; if ClickCounter.downcast(target) is .Some(_) { s.clicks += gdblood.str([.Int(4)]).len().to_i64() } }
     let other = me
     me.edit_with_engine() { mut s => s.clicks += other.clicks() }
     let tin = Tin {}
@@ -447,18 +464,21 @@ def try_unsure(game: Path, name: str) -> str:
 
 
 def try_calls_in_edit(game: Path, _name: str) -> str:
-    append(game, COUNTER, CALLS_IN_EDIT)
-    status, answer = check(game)
     refused = [('s.button.set_text("x")', "then `button.set_text(\"x\")`"), ("tell_twice(s.button)", "then `tell_twice(button)`"),
         ("other.clicks()", "`let clicks = other.clicks()` before the `edit`"), ("me.handle()", "`me.handle()` after the `edit`")]
-    said = answer.get("problems", [])
-    if status != 1 or len(said) != len(refused) or any("inside `edit`" in found["message"] for found in answer["warnings"]) or any(
-            f"`{call}`" not in found["message"] or cure not in found["fix"] for found, (call, cure) in zip(said, refused)):
-        return f"not one error for each call in `slip`\n{json.dumps(answer, indent=2)}"
-    for command in ("build", "test"):
-        said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
-        if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
-            return f"`{command}` says something else than `check`\n{said.stdout}\n{said.stderr}"
+    for code in (CALLS_IN_EDIT, OWN_EDIT):
+        append(game, COUNTER, code)
+        status, answer = check(game)
+        said = answer.get("problems", [])
+        if status != 1 or len(said) != len(refused) or any("inside `edit`" in found["message"] for found in answer["warnings"]) or any(
+                f"`{call}`" not in found["message"] or cure not in found["fix"] for found, (call, cure) in zip(said, refused)):
+            return f"not one error for each call in `slip`\n{json.dumps(answer, indent=2)}"
+        if code == OWN_EDIT:
+            break
+        for command in ("build", "test"):
+            told = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
+            if told.returncode != 0 or (told.stdout + told.stderr).count("runs inside `edit`") != 1:
+                return f"`{command}` says something else than `check`\n{told.stdout}\n{told.stderr}"
     return ""
 
 

@@ -41,6 +41,13 @@ default, because it can crash the editor when scripts call scene objects from th
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
 a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
+`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine. It
+gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the launcher
+is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it right before it
+starts Godot. The time until then counts against no limit of `check` and `play`. Without the file, `play` gives up after 120
+seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`, `build` and
+`test` do not.
+
 | | |
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
@@ -213,6 +220,10 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   takes them. The library is up to date then.
 - **A Godot that has to be started in a special way,** as through a queue on a shared computer: name that program in `GODOT`. A
   small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
+- **Several people or agents** each need a folder of their own, a clone or a worktree: in one folder, everybody's build has the
+  others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
+  one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
+  command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot

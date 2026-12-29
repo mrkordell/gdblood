@@ -183,8 +183,9 @@ that runs may read the same object.
 
 `check` is another matter: it compiles nothing, so it can afford an `edit` that is a function of its own. It keeps a second copy of the
 game's Blood files in `.gdblood/edit_check`, in which `edit` is not inlined and asks for `std.tasks.Tasks`. Blood takes a closure for such a
-function for work on another thread, and refuses the engine in it, through any number of helpers. `edit_check.blood` has the
-details. It takes as long as another check the first time, 10 seconds with 260 classes, and then less than half a second for a changed line.
+function for work on another thread, and refuses the engine in it, through any number of helpers. gdblood's own functions
+that reach no object of Godot's, such as `Frozen.new`, ask for no engine there. `edit_check.blood` has the details. It takes as long as another check the first time, 10 seconds with 260 classes, and then less than half a second for a
+changed line.
 
 ### Nodes of the scene
 
