@@ -14,7 +14,8 @@ priv struct Measured {
     waited: Vec<f64> = []
     /// Whether the program says how long it waited for a core. Then the times are without that.
     knows_waiting: bool = true
-    memory: u64 = 0
+    /// Nothing for several calls, which share a process.
+    memory: Option<u64> = .None
 }
 
 // A process should be in the rule for about so long, and starts each call at most so often.
@@ -115,7 +116,7 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
 priv struct ProcessRun {
     ns: f64
     waited: Option<f64>
-    memory: u64
+    memory: Option<u64>
     /// Of the results.
     sum: str
 }
@@ -151,11 +152,10 @@ priv fn Measured.run(m: Measured, folder: str, limit: u64, sampler: str) -> Proc
     for r in 0..m.repeats { for i in 0..m.calls.len() { calls.push(CaseCall { output: "$place/$r.$i", ..m.calls[i].clone() }) } }
     let environment: Vec<str> = if sampler == "" { [] } else { ["LD_PRELOAD=$sampler", "GDBLOOD_SAMPLES=$folder/looks", "GDBLOOD_SAMPLED=${m.program.path}"] }
     let ends = run_in_one(calls, limit, "$folder/measured.calls", environment)?
-    let run = ProcessRun { ns: 0.0, waited: .Some(0.0), memory: 0, sum: "" }
+    let run = ProcessRun { ns: 0.0, waited: .Some(0.0), memory: ends[0].memory, sum: "" }
     for end in ends {
         if end.status != 0 { fail Stopped { reason: end.why.clone() } }
         run.ns += end.ns.to_f64()
-        run.memory = std.num.max(run.memory, end.memory)
         run.waited = if run.waited is .Some(sum) && end.waited is .Some(one) { .Some(sum + one.to_f64()) } else { .None }
     }
     let times = m.repeats.to_f64()
@@ -349,11 +349,11 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
             .Unknown => "CANNOT TELL on this machine now: $between$busy. --seconds 60 tries for longer"
         })
         out.push("\n${ns_text(time.middle)}, was ${ns_text(old.time().middle)}")
-        if p.new.memory > 0 && old.memory > 0 { out.push("; ${size_text(p.new.memory)} of memory at most, was ${size_text(old.memory)}") }
+        if p.new.memory is .Some(bytes) && old.memory is .Some(before) { out.push("; ${size_text(bytes)} of memory at most, was ${size_text(before)}") }
         if p.is_changed { out.push("\nthe results differ too: `gdblood game compare` says where") }
     } else {
         out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
-        if p.new.memory > 0 { out.push("; ${size_text(p.new.memory)} of memory at most") }
+        if p.new.memory is .Some(bytes) { out.push("; ${size_text(bytes)} of memory at most") }
         if !time.is_steady() && time.high >= SHORTEST_NS { out.push("\nNOT STEADY$busy. --seconds 60 tries for longer") }
     }
     if !p.new.knows_waiting { out.push("\nThe times have the waiting for a core in them, as the two programs do not both tell it") } else {
@@ -468,7 +468,7 @@ priv fn share_text(share: f64) -> str { "${(share * 100.0).round().to_u64()}%" }
 priv fn range_json(range: MiddleRange, by: f64) -> str { "{\"middle\":${range.middle * by},\"low\":${range.low * by},\"high\":${range.high * by}}" }
 
 priv fn ShownProfile.json(p: ShownProfile) -> str {
-    let out = "{\"ok\":true,\"case\":${std.json.encode<str>(p.label)},\"runs\":${p.new.ran.len()},\"seconds\":${range_json(p.new.time(), 0.000000001)},\"waited_seconds\":${middle_range(p.new.waited).middle * 0.000000001},\"memory_bytes\":${p.new.memory},\"load\":${std.json.encode<str>(p.load)}"
+    let out = "{\"ok\":true,\"case\":${std.json.encode<str>(p.label)},\"runs\":${p.new.ran.len()},\"seconds\":${range_json(p.new.time(), 0.000000001)},\"waited_seconds\":${middle_range(p.new.waited).middle * 0.000000001},\"memory_bytes\":${std.json.encode<Option<u64>>(p.new.memory)},\"load\":${std.json.encode<str>(p.load)}"
     let scale = p.looked.scale(p.new) * 0.000000001
     let functions: Vec<str> = []
     for f in p.looked.times.functions.values_view() {

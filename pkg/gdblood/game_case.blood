@@ -58,7 +58,7 @@ pub struct GameCase {
     pub took: u64 = 0
     /// How long of that it was ready and had no core, or nothing where the system does not say.
     pub waited: Option<u64> = .None
-    pub memory: u64 = 0
+    pub memory: Option<u64> = .None
 }
 
 pub fn GameCase.from_arguments(words: Vec<str>) -> GameCase {
@@ -403,7 +403,7 @@ pub fn GameCase.stop(mut call: GameCase) needs { std.sys.Fs } {
         let waited = now.saturating_sub(before)
         .Some(if waited > call.took { 0 } else { waited })
     } else { .None }
-    call.memory = std.perf.peak_rss_bytes() ?? 0
+    call.memory = std.perf.peak_rss_bytes()
 }
 
 /// Writes a result as JSON, with its long lists beside it.
@@ -557,7 +557,7 @@ pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
 }
 
 @derive(std.Json)
-pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: u64 = 0, pub waited: Option<u64> = .None }
+pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None, pub waited: Option<u64> = .None }
 
 /// The end of a run. In a batch it goes into a file, so that a run which stops the program is known by having none.
 pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) needs { std.sys.Fs, std.sys.Stdio } {
@@ -565,7 +565,7 @@ pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(
     if done is .Err(CaseStopped { why, status }) { end = CaseDone { status, why: why.clone() } }
     if runs.is_batch {
         // It would be that of the greatest run so far.
-        end.memory = 0
+        end.memory = .None
         let _ = (try std.sys.Fs.write_atomic("${call.output}.done", std.bytes.of_str(std.json.encode<CaseDone>(end)).view_of())).is_ok()
         return
     }

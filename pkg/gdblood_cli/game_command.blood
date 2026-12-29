@@ -14,6 +14,7 @@ pub const GAME_USAGE: str = """
 
       --set NAME=VALUE    change a field in a file's struct after it is read: --set gap=0.5
       --json              everything, for a program to read
+      --memory            measure the memory of many cases too: each gets a process of its own, which takes longer
       --limit 60          stop a run after so many seconds
       --game NAME         if the workspace has several games
 
@@ -55,6 +56,7 @@ pub struct GameOptions {
     pub tolerance: Option<f64> = .None
     pub jobs: u64 = 2
     pub seconds: u64 = 20
+    pub has_memory: bool = false
 }
 
 pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
@@ -70,6 +72,10 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
         }
         if word == "--json" {
             options.is_json = true
+            continue
+        }
+        if word == "--memory" {
+            options.has_memory = true
             continue
         }
         if word == "--help" || word == "-h" {
@@ -513,7 +519,7 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
     let is_brief = cases.len() > MOST_SHOWN_RESULTS && options.show == ""
     let calls: Vec<CaseCall> = []
     for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i" }) }
-    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, folder)?
+    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, options.has_memory, folder)?
     let status: u8 = 0
     let shown: Vec<str> = []
     for i in 0..cases.len() {
@@ -530,12 +536,16 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
         if options.output != "" { keep_result("$folder/$i", options.output, "${cases[i].name}.${command.name}")? }
         let part = if options.show == "" { result.root.clone() } else { result.find(options.show)? }
         if options.is_json {
-            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${ends[i].memory},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
+            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${std.json.encode<Option<u64>>(ends[i].memory)},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
             continue
         }
         if is_brief {} else if options.show != "" && !(part.kind is .Object) && !(part.kind is .Raw) { std.sys.Stdio.write_out("${result.show_json(part)}\n")? } else { std.sys.Stdio.write_out(result.describe(part))? }
-        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory == 0 { "" } else { ", ${ends[i].memory / 1000000} MB" }}\n")?
+        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory is .Some(bytes) { ", ${bytes / 1000000} MB" } else { "" }}\n")?
         if !is_steady { std.sys.Stdio.eprintln("gdblood: NOT STEADY: the same program gave another result for $label before. Something in the rule depends on more than its arguments") }
+    }
+    if !options.is_json && ends.any({ end => end.status == 0 && end.memory.is_none() }) {
+        let why = if cases.len() > options.jobs * CASES_ALONE { "more than ${options.jobs * CASES_ALONE} cases share a process. With --memory each has its own" } else { "this system does not say it" }
+        std.sys.Stdio.write_out("memory: not measured, because $why\n")?
     }
     if options.is_json { std.sys.Stdio.write_out("{\"ok\":${status == 0},\"command\":\"${command.name}\",\"runs\":[${std.text.join(shown, ",")}]}\n")? }
     status

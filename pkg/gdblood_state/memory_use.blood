@@ -5,8 +5,8 @@
 /// pub struct Town { pub houses: Vec<House> = [], pub plan: Plan = Plan {} }
 ///
 /// std.sys.Stdio.eprintln(town.memory_use().text())
-/// // 58.1 KB
-/// //   plan.streets  40.0 KB  2,500 items, and room for 1,596 more: 25.5 KB
+/// // 58.1 KB, and 25.5 KB that its lists keep free
+/// //   plan.streets  40.0 KB  2500 items, and room for 1596 more: 25.5 KB
 /// //   houses        18.0 KB  120 items
 /// let one_step = gdblood_state.bytes_of(town)
 /// ```
@@ -75,12 +75,16 @@ priv fn plan_memory_use(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let whole = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let value = std.meta.param(mut b, 0)
     let found = call_fn(s, mut b, "start_memory", [whole], [])?
-    found = add_fields(s, mut b, found, value, fields, "", StateWalk {}.inside(s, b, whole))?
+    let count: u64 = 0
+    found = add_fields(s, mut b, found, value, fields, "", mut count, StateWalk {}.inside(s, b, whole))?
     let body = call_fn(s, mut b, "end_memory", [], [move_arg(found)])?
     let answer = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood_state.MemoryUse")?, args: [] })
     let name = std.meta.def_info(s, s.target).name
     std.meta.items(b, [state_function("$name.memory_use", [parameter("x", whole, .Read)], answer, body)])
 }
+
+// Each is a call within the last one, and Blood takes only so many.
+priv const MOST_FIELDS: u64 = 250
 
 /// `add(add(found, "a", x.a), "b", x.b)`
 priv fn add_fields(
@@ -90,6 +94,7 @@ priv fn add_fields(
     value: std.meta.Expr,
     fields: Vec<std.meta.Field>,
     path: str,
+    mut count: u64,
     within: StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
     let all = found
@@ -97,9 +102,11 @@ priv fn add_fields(
         let name = "$path${f.name}"
         let part = std.meta.field_expr(mut b, value, f.name)
         if inner_fields(s, mut b, f.ty, within) is .Some(inner) {
-            all = add_fields(s, mut b, all, part, inner, "$name.", within.inside(s, b, f.ty))?
+            all = add_fields(s, mut b, all, part, inner, "$name.", mut count, within.inside(s, b, f.ty))?
             continue
         }
+        count += 1
+        if count > MOST_FIELDS { fail refuse("with the structs in it, it has more than $MOST_FIELDS fields. Derive it for those structs instead; `gdblood_state.bytes_of(x)` measures any value") }
         let (add, types): (str, Vec<std.meta.Ty>) = match type_node(b, f.ty) {
             .Named { def, args } => match std.meta.def_info(s, def).path {
                 "std.Vec" => ("add_list_memory", args)

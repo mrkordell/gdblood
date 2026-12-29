@@ -36,6 +36,8 @@ priv struct ComparedCase {
     unfitting: Vec<str> = []
     /// The fields that its result has.
     known: str = ""
+    memory: Option<u64> = .None
+    old_memory: Option<u64> = .None
 }
 
 // For more cases than these, only their number is shown.
@@ -68,7 +70,7 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
             calls.push(CaseCall { program: other.path.clone(), words, output: "$folder/$i.old" })
         }
     }
-    let ends = run_all_cases(calls, options.jobs, options.limit, true, folder)?
+    let ends = run_all_cases(calls, options.jobs, options.limit, true, options.has_memory, folder)?
     let answers: Vec<ComparedCase> = []
     let explained: u64 = 0
     for i in 0..cases.len() {
@@ -82,6 +84,8 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
             explained += 1
             explain_difference(mut answer, found, calls[i], folder, against.name, options.limit)?
         }
+        answer.memory = ends[i].memory
+        if old_end is .Some(old) { answer.old_memory = old.memory }
         answers.push(answer)
     }
     // One case may have an empty list there. In none of them, the name is wrong.
@@ -95,7 +99,7 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
         }
     }
     let status: u8 = if answers.any({ one => one.status == 1 }) { 1 } else if answers.any({ one => one.status == 2 }) { 2 } else { 0 }
-    std.sys.Stdio.write_out(if options.is_json { json_answer(against, cases, answers, status) } else { text_answer(against, answers, options) })?
+    std.sys.Stdio.write_out(if options.is_json { json_answer(against, cases, answers, status) } else { "${text_answer(against, answers, options)}${if options.has_memory { memory_answer(answers) } else { "" }}" })?
     status
 }
 
@@ -309,6 +313,34 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
     out
 }
 
+/// The case that takes the most, and the one that changed the most.
+priv fn memory_answer(answers: Vec<ComparedCase>) -> str {
+    let (most, changed): (u64, u64) = (0, 0)
+    let is_known = false
+    for i in 0..answers.len() {
+        let bytes = answers[i].memory ?? continue
+        is_known = true
+        if bytes > (answers[most].memory ?? 0) { most = i }
+        if answers[i].memory_change().abs() > answers[changed].memory_change().abs() { changed = i }
+    }
+    if !is_known { return "memory: not measured\n" }
+    let out = "memory: at most ${answers[most].memory_text()}"
+    // A process never takes the same to the byte.
+    if changed != most && answers[changed].memory_change().abs() >= 1000000 { out.push("; the largest change is ${answers[changed].memory_text()}") }
+    "$out\n"
+}
+
+priv fn ComparedCase.memory_change(one: ComparedCase) -> i64 {
+    let (.Some(new), .Some(old)) = (one.memory, one.old_memory) else { return 0 }
+    new.to_i64() - old.to_i64()
+}
+
+/// `12 MB, was 10 MB (walk towns/north.json)`
+priv fn ComparedCase.memory_text(one: ComparedCase) -> str {
+    let before = if one.old_memory is .Some(old) { ", was ${old / 1000000} MB" } else { "" }
+    "${(one.memory ?? 0) / 1000000} MB$before (${one.label})"
+}
+
 priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<ComparedCase>, status: u8) -> str {
     let all: Vec<str> = []
     for i in 0..answers.len() {
@@ -318,7 +350,7 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
             text.push("\"$name\":${std.json.encode<str>(value)},")
         }
-        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"memory_bytes\":${std.json.encode<Option<u64>>(one.memory)},\"old_memory_bytes\":${std.json.encode<Option<u64>>(one.old_memory)},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
     }
     "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
 }

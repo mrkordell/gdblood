@@ -5,7 +5,8 @@ namespace gdblood_cli
 
 /// What a field of a row's struct holds.
 pub enum FieldKind {
-    Number
+    /// `u8`, `f32` ..
+    Number(str)
     Flag
     Text
     /// One of these names.
@@ -70,7 +71,7 @@ priv fn Source.find_row_fields(source: Source, found: u64, prefix: str, level: u
             source.find_row_fields(part, "$path.", level + 1, mut out)
             continue
         }
-        let kind: FieldKind = if is_number(plain) { .Number } else if plain == "bool" { .Flag } else if plain == "str" { .Text } else { .Other(field.type_text.clone()) }
+        let kind: FieldKind = if is_number(plain) { .Number(plain.clone()) } else if plain == "bool" { .Flag } else if plain == "str" { .Text } else { .Other(field.type_text.clone()) }
         if source.find_type(space, text) is .Some(named) {
             let choice = source.declared.types[named]
             if !choice.is_struct && !choice.is_alias && choice.payloads.all({ parts => parts.is_empty() }) { kind = .Choice(choice.variants.clone()) }
@@ -129,7 +130,7 @@ pub fn Columns.to_struct(columns: Columns, row: Node, input: RowInput) -> Node f
     let out = Node { kind: .Object }
     for field in input.fields {
         let number = row.items[columns.names.index_of(field.path) ?? fail Stopped { reason: "the field `${field.path}` has no column" }].clone()
-        let value = columns.to_field(number, field) catch { Stopped { reason } => fail Stopped { reason: "the column `${field.path}` has ${number.text}, $reason" } }
+        let value = columns.to_field(number, field) catch { Stopped { reason } => fail Stopped { reason: "the column `${field.path}` has ${row_text(number)}, $reason" } }
         out.put(field.path.split("."), 0, value)
     }
     out
@@ -143,7 +144,7 @@ priv fn Columns.to_field(columns: Columns, number: Node, field: RowField) -> Nod
         fail Stopped { reason: "which means that there is none, and the field is no `Option`" }
     }
     match field.kind {
-        .Number if number.kind is .Number => number.clone()
+        .Number(type_text) if number.kind is .Number => number_of_type(number, type_text)?
         .Text if number.kind is .Text => number.clone()
         .Flag if !(number.kind is .Text) => match number.text {
             "0" | "false" => Node { kind: .Flag, text: "false" }
@@ -161,8 +162,40 @@ priv fn Columns.to_field(columns: Columns, number: Node, field: RowField) -> Nod
             Node { kind: .Text, text: name }
         }
         .Other(type_text) => fail Stopped { reason: "and gdblood cannot make a `$type_text` of a number" }
+        _ if number.kind is .Null => fail Stopped { reason: "and a row has a number for that: `none` in the first line says which" }
         _ => fail Stopped { reason: "which does not fit the field" }
     }
+}
+
+priv fn row_text(node: Node) -> str {
+    match node.kind {
+        .Null => "null"
+        .List | .Raw => "a list"
+        .Object => "an object"
+        _ => node.text.clone()
+    }
+}
+
+/// `number` as a field of the type can take it.
+priv fn number_of_type(number: Node, type_text: str) -> Node fails { Stopped } {
+    if !is_integer(type_text) { return number.clone() }
+    // More than any i64.
+    let large: Option<u64> = try std.num.parse_u64(number.text)
+    if type_text == "u64" && large is .Some(_) { return number.clone() }
+    let whole = whole_number(number) ?? fail Stopped { reason: "and an `$type_text` takes only whole numbers that fit" }
+    let (low, high): (i64, i64) = match type_text {
+        "u8" => (0, 255)
+        "u16" => (0, 65535)
+        "u32" => (0, 4294967295)
+        "u64" => (0, 9223372036854775807)
+        "i8" => (-128, 127)
+        "i16" => (-32768, 32767)
+        "i32" => (-2147483648, 2147483647)
+        _ => (-9223372036854775808, 9223372036854775807)
+    }
+    if whole < low || whole > high { fail Stopped { reason: "and a `$type_text` takes $low to $high" } }
+    // Without the `.0` that GDScript may write.
+    Node { kind: .Number, text: "$whole" }
 }
 
 /// Puts `value` where the names lead, with the objects on the way.
