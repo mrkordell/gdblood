@@ -76,9 +76,11 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     place, season = next(file for file in files if "pub fn play_season(season: Season) -> Table needs" in file[1])
     files[files.index((place, season))] = (place, f'{season}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n')
     # The classes of the new game have the names of the examples.
-    kept = {path: path.read_text() for path in package.glob("*.blood") if path.name != "package.blood"}
+    kept = {path: path.read_text() for path in package.glob("*.blood")}
     for path in kept:
         path.unlink()
+    # As the guide says for `Libm` in a test.
+    (package / "package.blood").write_text(kept[package / "package.blood"].replace("deps: [", 'deps: [\n        Dep { name: "gdblood_state", allow_ffi: true }', 1))
     try:
         for batch in batches_of(files):
             for index, (_, text) in enumerate(batch):
