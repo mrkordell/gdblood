@@ -63,22 +63,23 @@ impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> God
         }
         .Dictionary(move entries)
     }
-    fn from_variant(move value: Variant) -> Option<Map<K, V>> { read_map<K, V>(value, cannot_check) }
-    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Map<K, V>> { read_map<K, V>(value, find) }
+    fn from_variant(move value: Variant) -> Option<Map<K, V>> { read_map<K, V>(move value, cannot_check) }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Map<K, V>> { read_map<K, V>(move value, find) }
 }
 
 priv fn read_map<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone>(
-    value: Variant,
+    move value: Variant,
     find: |Object, str, ObjectKind| -> u64,
 ) -> Option<Map<K, V>> {
-    let .Dictionary(entries) = value else { return .None }
+    let .Dictionary(entries) = move value else { return .None }
     let out: Map<K, V> = Map.new()
-    for pair in entries {
+    let count = entries.len()
+    for pair in move entries {
         let .Some(key) = read_key<K>(pair.key, find) else { return .None }
-        let .Some(item) = GodotType.from_godot<V>(pair.value.clone(), find) else { return .None }
+        let .Some(item) = GodotType.from_godot<V>(move pair.value, find) else { return .None }
         out.insert(move key, move item)
     }
-    if out.len() == entries.len() { .Some(move out) } else { .None }
+    if out.len() == count { .Some(move out) } else { .None }
 }
 
 priv fn read_key<K: GodotType>(key: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<K> {

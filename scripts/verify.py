@@ -10,6 +10,9 @@
     scripts/verify.sh --at-once 3                three parts beside each other, where nobody else needs the machine
     scripts/verify.sh --nightly                  what takes too long or depends on luck: large games, new seeds
 
+CI runs the parts in `JOBS` for a pull request that is ready, on one Godot. Those in `NIGHT_JOBS`, and the other Godot, wait
+for the night, unless a change is in a folder that is about just that. A change of CI itself, or of a Godot, runs everything.
+
 GODOT names the Godot programs, divided by `:`. What needs Godot is skipped without it, and fails in CI. The C# example
 needs one with .NET, and TEMPLATE names `linux_release.x86_64` of the newest one, to start an exported game.
 BLOOD and GDB name those programs if they are not on the PATH. LOGS is a folder for the output of every check. The exit code
@@ -43,9 +46,18 @@ IS_CI = os.environ.get("CI") == "true"
 # What a change can affect
 # ---------------------------------------------------------------------------
 
-# The first pattern that fits a file says what it belongs to. A file that fits none can affect everything, and so do the
-# files that decide what runs.
+# The first pattern that fits a file says what it belongs to, perhaps to two areas. A file that fits none can affect
+# everything, and so do the files that decide what runs.
 AREAS = [
+    # What only answers an author, and changes no build: these areas are for few parts. A file whose functions the build uses
+    # does not belong here, since a draft would not find out what it breaks.
+    ("pkg/gdblood_cli/*_tests.blood", "cli-tests"),
+    ("pkg/gdblood_cli/check_command.blood", "check play-command look-up"), ("pkg/gdblood_cli/blood_errors.blood", "check"), ("pkg/gdblood_cli/hidden_errors.blood", "check"),
+    ("pkg/gdblood_cli/blood_habits.blood", "check"), ("pkg/gdblood_cli/engine_errors.blood", "check"),
+    ("pkg/gdblood_cli/docs_*.blood", "look-up"), ("pkg/gdblood_cli/editor_index.blood", "look-up check"),
+    ("pkg/gdblood_cli/api_lookup.blood", "look-up check"), ("pkg/gdblood_cli/api_suggestions.blood", "look-up check"),
+    ("pkg/gdblood_cli/play_command.blood", "play-command"), ("pkg/gdblood_cli/godot_tools/play_*", "play-command"),
+    ("pkg/gdblood_cli/godot_tools/*", "check play-command"), ("starter/*.md", "docs"),
     (".github/ISSUE_TEMPLATE/*", "docs"), (".github/pull_request_template.md", "docs"),
     (".github/*", "all"), ("scripts/verify*", "all"), ("third_party/*", "all"),
     ("starter/*", "cli"), ("starter_existing/*", "cli"), ("scripts/check_command/*", "scripts/check_command_test.py"), ("scripts/play_server/*", "scripts/play_server_test.py"),
@@ -58,7 +70,10 @@ AREAS = [
 CODE = ("c", "runtime", "bindings", "codegen", "cli", "examples")
 # Generated files that differ from what the generator writes fail in `bindings`, so the generator alone changes no game.
 GAME = ("c", "runtime", "bindings", "cli", "examples")
-ALWAYS = (*CODE, "docs")
+COMMAND = (*CODE, "check", "look-up", "play-command", "cli-tests")
+ALWAYS = (*COMMAND, "docs")
+# The command is a workspace of its own, and so are the examples.
+PACKAGES = ("c", "runtime", "bindings", "codegen")
 
 
 def areas_of(files: list[str]) -> set[str]:
@@ -68,7 +83,8 @@ def areas_of(files: list[str]) -> set[str]:
         area = next((area for pattern, area in AREAS if fnmatch.fnmatchcase(file, pattern)), None)
         if area is None and file.startswith("scripts/") and pathlib.Path(file).name in commands:
             area = file
-        areas.add(area or "all")
+        areas |= set((area or "all").split())
+        areas |= {f"about-{part}" for part, folders in AT_NIGHT.items() if any(fnmatch.fnmatchcase(file, folder) for folder in folders)}
     return areas or {"all"}
 
 
@@ -197,27 +213,27 @@ PARTS = [
         Check("signatures of the bindings", "python3 scripts/check_signatures.py", ALWAYS),
     ]),
     Part("c", "C layer", [
-        Check("compile without warnings, -O0", compile_c(0)),
-        Check("compile without warnings, -O2", compile_c(2)),
-        Check("mock tests, -O0", mock_tests(0)),
+        Check("compile without warnings, -O0", compile_c(0), ("c",)),
+        Check("compile without warnings, -O2", compile_c(2), ("c",)),
+        Check("mock tests, -O0", mock_tests(0), ("c",)),
         # What a debug build has more than a release build is told apart by the optimization.
-        Check("mock tests, -O2", mock_tests(2)),
+        Check("mock tests, -O2", mock_tests(2), ("c",)),
     ]),
     Part("bindings", "Generated bindings", [
         Check("bindings are up to date", '"$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated', ("codegen", "bindings")),
         Check("codegen for every Godot", f'{HEADERS} "$BLOOD" run gdblood_codegen.main -- "${{headers}}extension_api.json" "$work"; done', ("codegen", "bindings")),
     ]),
     Part("blood", "Blood: check, lint and tests", [
-        Check("gdblood: check", '"$BLOOD" check'),
+        Check("gdblood: check", '"$BLOOD" check', PACKAGES),
         # Named files, because the generated ones repeat Godot's own signatures.
-        Check("gdblood: lint", '"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_state/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood'),
-        Check("gdblood: tests", '"$BLOOD" test'),
+        Check("gdblood: lint", '"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_state/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood', PACKAGES),
+        Check("gdblood: tests", '"$BLOOD" test', PACKAGES),
     ]),
     Part("blood-command", "Blood: the command", [
         # The `gdblood` command is a workspace of its own, so that no game loads it.
-        Check("command: check", 'cd pkg/gdblood_cli && "$BLOOD" check'),
-        Check("command: lint", 'cd pkg/gdblood_cli && "$BLOOD" lint'),
-        Check("command: tests", 'cd pkg/gdblood_cli && "$BLOOD" test'),
+        Check("command: check", 'cd pkg/gdblood_cli && "$BLOOD" check', COMMAND),
+        Check("command: lint", 'cd pkg/gdblood_cli && "$BLOOD" lint', COMMAND),
+        Check("command: tests", 'cd pkg/gdblood_cli && "$BLOOD" test', COMMAND),
     ]),
     Part("blood-examples", "Blood: the examples", [
         # The examples are a workspace of their own, like any game's.
@@ -277,6 +293,7 @@ PARTS = [
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
+        callbacks("frozen values", "frozen_values_test.gd"),
         callbacks("text files", "text_files_test.gd"),
         # Files that cannot grow over 64 KiB, in place of a full disk. `cat` has no limit, so a long log gets the output too.
         Check("text files on a full disk", f"(trap '' XFSZ; ulimit -f 64; {CALLBACKS} --script text_files_test.gd -- full 2>&1) | cat", GAME, 120, godot="one"),
@@ -336,19 +353,19 @@ PARTS = [
         watch("endless restarts", "watch_endless_restarts"),
     ]),
     Part("mistakes", "gdblood check explains mistakes that end before Godot starts", [
-        Check("mistakes before Godot starts", mistakes("--without-godot"), ("cli", "bindings", "runtime"), 900),
+        Check("mistakes before Godot starts", mistakes("--without-godot"), ("cli", "check", "bindings", "runtime"), 900),
     ], is_divisible=True),
     Part("mistakes-godot", "gdblood check explains mistakes that Godot or the running game finds", [
-        Check("mistakes in Godot", mistakes("--no-without-godot"), ("cli", "bindings", "runtime", "c"), 1500, godot="one"),
+        Check("mistakes in Godot", mistakes("--no-without-godot"), ("cli", "check", "bindings", "runtime", "c"), 1500, godot="one"),
     ], is_divisible=True),
     Part("play", "gdblood play", [
-        Check("the game to play", 'folder="$(mktemp -d "$work/play.XXXXXX")"; echo "$folder" >"$work/played"; python3 scripts/check_command_test.py "$folder" --only-make', ("cli", "c"), 300, godot="one", makes=True),
-        Check("play", 'python3 scripts/play_command_test.py "$(<"$work/played")/ball"', ("cli", "c"), 600, godot="one"),
-        Check("the game's answers", 'python3 scripts/play_server_test.py "$(<"$work/played")/ball"', ("cli", "c"), 600, godot="one"),
+        Check("the game to play", 'folder="$(mktemp -d "$work/play.XXXXXX")"; echo "$folder" >"$work/played"; python3 scripts/check_command_test.py "$folder" --only-make', ("cli", "play-command", "c"), 300, godot="one", makes=True),
+        Check("play", 'python3 scripts/play_command_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
+        Check("the game's answers", 'python3 scripts/play_server_test.py "$(<"$work/played")/ball"', ("cli", "play-command", "c"), 600, godot="one"),
     ]),
     Part("docs", "gdblood docs, and the guides' examples", [
-        Check("a game with the docs", '[[ -e "$work/docs-game" ]] || ./gdblood new "$work/docs-game"', ("docs", "bindings", "runtime", "cli"), makes=True),
-        Check("docs", 'python3 scripts/check_docs_test.py "$work/docs-game"', ("docs", "bindings", "runtime", "cli"), 900, godot="one"),
+        Check("a game with the docs", '[[ -e "$work/docs-game" ]] || ./gdblood new "$work/docs-game"', ("docs", "look-up", "bindings", "runtime", "cli"), makes=True),
+        Check("docs", 'python3 scripts/check_docs_test.py "$work/docs-game"', ("docs", "look-up", "bindings", "runtime", "cli"), 900, godot="one"),
         Check("docs, every class", './gdblood new "$work/every-class" && python3 scripts/check_docs_test.py "$work/every-class" all', timeout=5000, godot="one", is_nightly=True),
     ]),
 ]
@@ -358,63 +375,77 @@ PARTS = [
 # Jobs of CI
 # ---------------------------------------------------------------------------
 
-# One runner each. `*2` makes a job for each Godot when everything runs, `/2` divides a part, and `&2` runs two parts beside
-# each other. GitHub gives us 20 runners at once, so the longest jobs come first.
+# One runner each, and the name of a red one has to say what broke. `&2` runs two parts beside each other. These run for a
+# pull request that is ready, and are what has caught faults before.
 JOBS: list[tuple[str, str]] = [
-    ("Repository rules and C layer", "repository c"),
-    ("Command: build", "command"),
-    ("Command: rename", "rename"),
-    ("Command: libraries", "libraries"),
-    ("gdblood check, mistakes in Godot", "mistakes-godot *2"),
-    ("gdblood check, mistakes in the code", "mistakes"),
-    ("Live reload", "reload reload-release &2 *2"),
-    ("Scenes in Godot", "scenes *2"),
+    ("New game, exports, and live reload", "game reload &2"),
+    ("Command: build, lint and libraries", "command libraries &2"),
+    ("gdblood watch and play", "play watch command-watch &2"),
+    ("Scenes in Godot, and an exported game", "scenes exported"),
+    ("gdblood check, mistakes", "mistakes mistakes-godot &2"),
     ("Blood code, and values in scenes", "bindings blood blood-command blood-examples values"),
-    ("Big game, and the guides' files", "big-game guide-files"),
-    ("New game and exports", "game *2"),
-    ("Objects under stress, and Command: watch", "stress-tsan stress-asan command-watch"),
-    ("Exported game, C#, and commands at once", "exported csharp at-once"),
-    ("Debug build in Godot", "debug"),
-    ("gdblood docs", "docs"),
-    ("gdblood watch and play", "watch play &2 *2"),
+    ("C layer, and objects under stress", "c stress-tsan stress-asan"),
+    ("Repository rules, docs, and the guides' files", "repository docs guide-files"),
 ]
+
+# What has caught little so far, or takes long, and the folders of which every change runs it at once. A file that fits none of
+# them may break it all the same, and then the night finds it.
+NIGHT_JOBS: list[tuple[str, str, tuple[str, ...]]] = [
+    ("Command: rename, and commands at once", "rename at-once &2", ("pkg/gdblood_cli/*",)),
+    ("Big game", "big-game", ()),
+    ("Debug build in Godot", "debug", ()),
+    ("The C# example", "csharp", ("examples/csharp_interop/*",)),
+    ("Live reload, release build", "reload-release", ("examples/live_reload/*",)),
+]
+AT_NIGHT = {word: folders for _, words, folders in NIGHT_JOBS for word in words.split() if word[0] != "&"}
 
 
 def forgotten_by_ci() -> list[str]:
     """The parts with checks that no job of CI runs."""
-    in_jobs = {word for _, words in JOBS for word in words.split()}
+    in_jobs = {word for _, words, *_ in JOBS + NIGHT_JOBS for word in words.split()}
     nightly = set(re.findall(r"\bpart: ([\w-]+)", (ROOT / ".github/workflows/nightly.yml").read_text()))
     return [f"{part.name} ({where})" for part in PARTS for is_nightly, names, where in ((False, in_jobs, "JOBS in scripts/verify.py"), (True, nightly, ".github/workflows/nightly.yml"))
             if part.name not in names and any(check.is_nightly == is_nightly for check in part.checks)]
 
 
-def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
-    """`godots` are versions, the newest last. Those with `_mono` have .NET."""
-    plain = [godot for godot in godots if not godot.endswith("_mono")]
-    jobs = []
-    for title, words in JOBS:
-        parts = [part_named(word) for word in words.split() if word[0] not in "/*&"]
-        pieces = int(next((word[1:] for word in words.split() if word[0] == "/"), "1"))
-        at_once = next((word[1:] for word in words.split() if word[0] == "&"), "1")
-        chosen = [check for part in parts for check in choose(part, areas)]
-        kinds = {check.godot for check in chosen}
-        needed = [godot for godot in godots if godot.endswith("_mono")][-1:] if ".NET" in kinds else []
-        if "each" in kinds or ("one" in kinds and "all" in areas):
-            needed += plain
-        elif kinds & {"one", "newest"}:
-            needed += plain[-1:]
-        rounds = [[godot] for godot in needed] if "*2" in words and needed else [needed]
-        affected = [part for part in parts if choose(part, areas)]
-        if len(affected) == 1 and len(parts) > 1:
-            title = affected[0].title
-        for some in rounds if chosen else []:
-            for piece in range(1, pieces + 1):
-                arguments = [part.name + (f"={piece}/{pieces}" if pieces > 1 else "") for part in affected]
-                name = title + (f" {piece}/{pieces}" if pieces > 1 else "") + (f", Godot {some[0].split('-')[0]}" if len(some) == 1 and "*2" in words else "")
-                jobs.append({"name": name, "areas": ",".join(sorted(areas)), "parts": " ".join(arguments) + (f" --at-once {at_once}" if at_once != "1" else ""), "godot": " ".join(some),
-                             # Getting Blood's store takes longer than what these two build.
-                             "store": any(part.name not in ("repository", "c") for part in parts)})
-    return jobs
+def ci_jobs(kind: str, areas: set[str], main: str, godots: list[str]) -> list[dict]:
+    """The jobs for a `kind` of run: what a change in `areas` can affect (`related`), what a pull request needs before a
+    merge (`ready`), what waits for the night, or `everything`. `main` is the Godot for all that does not wait. Those of
+    `godots` with `_mono` have .NET."""
+    about = {area for area in areas if area.startswith("about-") or area.startswith("scripts/")}
+    others = [godot for godot in godots if godot != main and not godot.endswith("_mono")]
+    if kind == "ready" and "all" in areas:
+        kind = "everything"
+    if kind in ("related", "ready"):
+        now = {"ready"} | about if kind == "ready" or "all" in areas else areas
+        jobs = [job for title, words, *_ in JOBS + NIGHT_JOBS for job in ci_job(title, words, now, [main], godots)]
+        rules = next((job for job in jobs if job["parts"] == "repository"), None)
+        if rules and len(jobs) > 1:
+            # They take a second, and a runner takes thirty to begin.
+            jobs.remove(rules)
+            jobs[0] |= {"name": f"{rules['name']}, and {jobs[0]['name']}", "parts": f"repository {jobs[0]['parts']}"}
+        return jobs
+    # What needs no Godot has run for the pull request.
+    in_godot = [(title, " ".join(word for word in words.split() if word[0] == "&" or any(check.godot for check in part_named(word).checks))) for title, words in JOBS]
+    night = [job for godot in others for title, words in in_godot for job in ci_job(title, words, {"ready"}, [godot], godots, f", Godot {godot.split('-')[0]}")]
+    night += [job for title, words, _ in NIGHT_JOBS for job in ci_job(title, words, {"night"}, [main, *others], godots)]
+    return night if kind == "night" else ci_jobs("ready", set(), main, godots) + night
+
+
+def ci_job(title: str, words: str, areas: set[str], some: list[str], godots: list[str], where: str = "") -> list[dict]:
+    """The job with these parts in the Godots `some`, or none if it has nothing to do."""
+    affected = [part for part in map(part_named, (word for word in words.split() if word[0] != "&")) if choose(part, areas)]
+    if not affected:
+        return []
+    if len(affected) == 1 and len([word for word in words.split() if word[0] != "&"]) > 1:
+        title = affected[0].title
+    kinds = {check.godot for part in affected for check in choose(part, areas)}
+    needed = [godot for godot in godots if godot.endswith("_mono")][-1:] if ".NET" in kinds else []
+    needed += some if kinds & {"one", "each", "newest"} else []
+    at_once = [f"--at-once {word[1:]}" for word in words.split() if word[0] == "&" and len(affected) > 1]
+    return [{"name": title + where, "areas": ",".join(sorted(areas)), "parts": " ".join([part.name for part in affected] + at_once), "godot": " ".join(needed),
+             # Getting Blood's store takes longer than what these two build.
+             "store": any(part.name not in ("repository", "c") for part in affected)}]
 
 
 # ---------------------------------------------------------------------------
@@ -431,7 +462,11 @@ def part_named(name: str) -> Part:
 def choose(part: Part, areas: set[str], words: str = "", is_nightly: bool = False) -> list[Check]:
     """The checks of a part that a change in `areas` can affect, with what they need made."""
     def is_wanted(check: Check) -> bool:
-        is_affected = "all" in areas or bool(areas & set(check.when)) or any(area.startswith("scripts/") and area in check.run for area in areas)
+        is_affected = "all" in areas or any(area.startswith("scripts/") and area in check.run for area in areas)
+        if part.name in AT_NIGHT and not is_nightly:
+            is_affected = is_affected or "night" in areas or f"about-{part.name}" in areas
+        else:
+            is_affected = is_affected or "ready" in areas or bool(areas & set(check.when))
         return check.is_nightly == is_nightly and is_affected and words in check.name
 
     wanted = [check for check in part.checks if is_wanted(check)]
@@ -678,7 +713,8 @@ def main() -> int:
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--nightly", action="store_true")
     parser.add_argument("--at-once", type=int, default=1, metavar="PARTS")
-    parser.add_argument("--jobs", help=argparse.SUPPRESS)
+    parser.add_argument("--jobs", choices=["related", "ready", "night", "everything"], help=argparse.SUPPRESS)
+    parser.add_argument("--godots", default="", help=argparse.SUPPRESS)
     options = parser.parse_args()
     if forgotten := forgotten_by_ci():
         sys.exit(f"verify: no job of CI runs these parts. Name them there: {', '.join(forgotten)}")
@@ -690,7 +726,8 @@ def main() -> int:
     else:
         areas = set((options.areas or "all").split(","))
     if options.jobs:
-        print(json.dumps({"areas": ",".join(sorted(areas)), "jobs": ci_jobs(areas, options.jobs.split(","))}))
+        main_godot, *godots = options.godots.split(",")
+        print(json.dumps({"areas": ",".join(sorted(areas)), "jobs": ci_jobs(options.jobs, areas, main_godot, godots)}))
         return 0
 
     named = [word.partition("=")[::2] for word in options.parts] or [(part.name, "") for part in PARTS]
@@ -718,7 +755,7 @@ def main() -> int:
         if IS_CI:
             return 1
     end_by_signals()
-    is_related = "all" not in areas
+    is_related = not areas & {"all", "ready", "night"}
     results: list[Result] = []
     begin = time.monotonic()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temporary:
@@ -819,9 +856,7 @@ def takes(check: Check, godot: str, godots: list[str], is_related: bool) -> bool
 
 
 def newest(godots: list[str]) -> str:
-    """The one that runs what a change needs only once. A job with an older one alone leaves that to another job."""
-    if IS_CI:
-        return next((godot for godot in godots if os.environ.get("NEWEST_GODOT", "") in godot), "")
+    """The one that runs what a change needs only once."""
     return max(godots, key=lambda godot: [int(number) for number in re.findall(r"\d+", version_of(godot))[:3]])
 
 

@@ -109,7 +109,7 @@ aborts if any mismatch is found.
 - **Enums** are described in [Enums and flags](#enums-and-flags).
 - **Inherited methods** are repeated on each class, so `button.hide()` works. Those of `Object` are
   not: write `button.as_object().get_class()`.
-- **Changes of a property**, such as `add_position_x` for `position.x += ..`, are not in the bindings: for all classes they would be
+- **Changes of a property**, such as `add_position_x` for `position.x += ..`, and `get_position_x` to read one part, are not in the bindings: for all classes they would be
   20,000 functions. The `gdblood` command writes those that a game names (`property_changes.blood`), from the pair `get_position` and
   `set_position`. A method of Godot's with such a name stays what it is.
 - **Object arguments** take any class that extends the wanted one: `row.add_child(button)`. In your own
@@ -206,9 +206,11 @@ bit; `examples/hello_ui` compares every one with Godot's own on thousands of val
   can differ in the last digit, which matters to a replay or a lockstep game. Where it does not matter to
   you, `std.f64.sin` saves the call.
 - **Without the engine** there are `gdblood_state.pow` and `gdblood_state.hash_of`, for rules, `@background` functions and
-  tests. Your `package.blood` needs `Dep { name: "gdblood_state" }` for them. `pow` gives the same bits on every computer, which are GDScript's on Linux with an x86-64 processor that has fused
-  multiplication (FMA). GDScript's own can differ from them on other systems and processors. `hash_of` is GDScript's `hash`
-  everywhere, for an `i64`, a `str`, a `Vector2i` and its like, and tuples of two to four `i32`.
+  tests. Your `package.blood` needs `Dep { name: "gdblood_state" }` for them. `pow` gives the same bits on every computer,
+  which are GDScript's on Linux with an x86-64 processor that has fused multiplication (FMA). GDScript's own can differ from
+  them on other systems and processors. `hash_of` is GDScript's `hash` everywhere, for an `i64`, a `str`, a `Vector2i` and
+  its like, and tuples of two to four `i32`.
+  `hash_of_list((place, 3i64))` is `hash([place, 3])`, and `ListHash` takes the values one after the other.
 - **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
 - **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
   32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
@@ -271,7 +273,9 @@ blood run gdblood_codegen.main -- \
 3. Run `scripts/made_up_properties.sh /path/to/godot`, with the program itself and no script that
    starts it (or name the program in `GODOT_PROGRAM`). It takes some minutes and adds the version to
    `pkg/gdblood_codegen/made_up_properties.tsv`, and codegen again.
-4. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
+4. Write the descriptions for `gdblood docs` again, from what `godot --headless --dump-extension-api-with-docs` of each
+   supported version writes. `pkg/gdblood_cli/descriptions_main.blood` says how.
+5. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
 
 ### Raising the minimum version
 

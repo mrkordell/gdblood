@@ -122,3 +122,54 @@ func with_part(wanted: String) -> PackedStringArray:
 					line += " from %d,%d to %d,%d, which the game draws: `shot` shows its parts, and `click x,y` takes one" % [from.at.x, from.at.y, to.at.x, to.at.y]
 			found.append(line)
 	return found
+
+
+# What a player can read and use, a line for each: `"Lemons" @Button@157 on at 1180,750`.
+func on_screen(top: Node = null) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	var player: RefCounted = play.player
+	var exclusive: Window = player.taker()
+	if exclusive:
+		lines.append("%s is open and takes all input" % label(exclusive))
+	if play.paused:
+		lines.append("the game is paused")
+	var away := 0
+	for node in (top if top else play.root).find_children("*", "Control", true, false):
+		if not node.is_visible_in_tree() or node is ScrollBar or (node.get_parent() is BaseButton and not node is BaseButton):
+			continue
+		var is_active: bool = node is BaseButton or node is Range or node is LineEdit or node is TextEdit or node is ItemList or node is TabBar or node is Tree
+		var draws: bool = not is_active and not text_of(node) and player.listens(node) and words(node) != ""
+		if not (is_active or draws or text_of(node)):
+			continue
+		if not player.is_in_sight(node):
+			away += 1
+			continue
+		lines.append(line_of(node, draws))
+	if away:
+		lines.append("%d more are out of sight, and `press` scrolls to them" % away)
+	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree()).size()
+	if world:
+		lines.append("and %d visible nodes in the 3D world, for `shot` and `tree`" % world)
+	return lines
+
+
+func line_of(node: Control, draws: bool) -> String:
+	var said := words(node)
+	var path: String = play.short_path(node)
+	var line := "%s %s" % [quoted(said), path] if said else path
+	if node is LineEdit or node is TextEdit:
+		line += " says %s" % quoted("*".repeat(node.text.length()) if node is LineEdit and node.secret else node.text)
+	if node is BaseButton:
+		if node.toggle_mode and not node is OptionButton and not node is MenuButton:
+			line += " on" if node.button_pressed else " off"
+		if node.disabled:
+			line += " DISABLED"
+	elif node is Range:
+		line += " at %s of %s to %s" % [node.value, node.min_value, node.max_value]
+	elif node is ItemList or node is TabBar:
+		var rows: Array = range(node.tab_count if node is TabBar else node.item_count).map(func(i): return quoted(play.player.text_of(node, i)))
+		line += " has %s%s" % [", ".join(rows.slice(0, 12)), ", .. %d in all" % rows.size() if rows.size() > 12 else ""]
+	var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+	if draws:
+		return line + " from %d,%d to %d,%d, drawn by the game" % [area.position.x, area.position.y, area.end.x, area.end.y]
+	return line + " at %d,%d" % [area.get_center().x, area.get_center().y]
