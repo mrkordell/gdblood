@@ -50,3 +50,11 @@ test "a method that only reads can become a rule that `expect` calls" {
     assert way_to_read([me.clone()], "Shop.open") == ". Read a field instead"
     assert pure_functions([me]).is_empty()
 }
+
+test "the window is the one that the project itself opens" {
+    let settings = "[display]\n\nwindow/size/viewport_width=320\nwindow/size/viewport_height=180\nwindow/size/window_width_override=1280\nwindow/size/window_height_override=720\n"
+    assert own_size(settings, false) == "1280x720" && own_size(settings, true) == "1280x720"
+    // Stretched, the game itself stays small, and without a window only that counts.
+    assert own_size("${settings}window/stretch/mode=\"viewport\"\n", true) == "320x180"
+    assert own_size("[application]\n", false) == "1152x648"
+}

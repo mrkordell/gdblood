@@ -9,7 +9,7 @@ extends RefCounted
 
 const MOST := 12                 # Lines in an answer.
 const MOST_MEANWHILE := 4
-const LONGEST := 60              # Letters of a text.
+const LONGEST := 60              # Letters of a text that only says which thing is meant.
 const FEW := 3                   # So many nodes of the 3D world are named, and more are counted.
 const FREE_TEXTS := 3            # What has said so many different things by itself may say anything.
 # What a player reads and presses comes first.
@@ -69,7 +69,7 @@ func between(before: Dictionary, after: Dictionary) -> Dictionary:
 			continue
 		var was: Dictionary = before.nodes[id]
 		if now.text != was.text:
-			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, shorten(now.text), shorten(was.text)])
+			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, play.player.names.readable(now.text, "look " + now.path) if now.text is String else "nothing", shorten(was.text)])
 		if now.visible != was.visible:
 			# A thing that is hidden now was a part of the screen.
 			add(found, "%s visible %s" % [now.path, now.visible], was.part if now.part == HIDDEN else now.part, "%s is %s" % [named(id, now), "shown" if now.visible else "hidden"], content(id) if now.visible else "")
@@ -103,7 +103,7 @@ func content(id: int) -> String:
 	for child in node.find_children("*", "Control", true, false):
 		if said.size() < 6 and child.is_visible_in_tree() and not (child.get_parent() is BaseButton) and play.player.names.words(child):
 			said.append(shorten(play.player.names.words(child)))
-	return ", with %s%s" % [", ".join(said.slice(0, 5)), ", .." if said.size() > 5 else ""] if said else ""
+	return ", with %s%s" % [", ".join(said.slice(0, 5)), ", .. for `look %s`" % play.short_path(node) if said.size() > 5 else ""] if said else ""
 
 
 # Many of a kind in one place, such as the rows of a list, are one line.
@@ -206,7 +206,7 @@ func lines_of(found: Dictionary, keys: Array, most: int) -> PackedStringArray:
 	if lines.size() > most - int(is_many):
 		var more := lines.size() - most + 1 + int(is_many)
 		lines.resize(lines.size() - more)
-		lines.append(".. and %d more changes" % more)
+		lines.append(".. and %d more changes. `look` says how it is now" % more)
 	if is_many:
 		var counts := {}
 		for key in world:

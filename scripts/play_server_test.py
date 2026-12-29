@@ -31,7 +31,7 @@ def play(*words: str) -> subprocess.CompletedProcess:
 
 def start(*options: str) -> None:
     global folder
-    run = play("start", "--max-fps", os.environ.get("MAX_FPS", "10"), *options, "--scene", "res://stage.tscn")
+    run = play("start", "--max-fps", os.environ.get("MAX_FPS", "10"), "--size", "1152x648", *options, "--scene", "res://stage.tscn")
     if run.returncode:
         sys.exit(f"the game does not start:\n{run.stdout}\n{run.stderr}")
     folder = Path(json.loads((GAME / ".gdblood/play/session.json").read_text())["folder"])
@@ -349,6 +349,11 @@ def check_seeing() -> None:
     expect("a tick", any(line.startswith('"Left hand" Left hand o') for line in seen["value"]), True)
     expect("what is scrolled away", any("more are out of sight" in line for line in seen["value"]), True)
     expect("a part of it", ask("look", "Left")["value"][0], '"More" Left/More at ' + ask("look", "Left")["value"][0].split(" at ")[1])
+    ask("set", "Sign.text = 'Fans come in here. '.repeat(20) + 'It leads nowhere yet.'")
+    line = next(line for line in ask("look")["value"] if " Sign at " in line)
+    expect("a long text says how to get the rest", "(401 letters, and `look Sign` has them all)" in line, True)
+    expect("which has the rest", "leads nowhere yet." in ask("look", "Sign")["value"][0], True)
+    ask("set", "Sign.text = ''")
     expect("a hidden part is one line", any("Drawer" in line and "HIDDEN" in line and "with 1 inside" in line for line in ask("tree", "Stage")["text"].splitlines()), True)
     expect("it can be asked for", "Spoons" in ask("tree", "Drawer")["text"], True)
 

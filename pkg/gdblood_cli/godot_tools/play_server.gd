@@ -346,6 +346,9 @@ func find(path: String) -> Node:
 	if same.size() > 1:
 		reply.error = "%d nodes are called %s: %s" % [same.size(), path, ", ".join(same.slice(0, 8).map(short_path))]
 		return null
+	# The `@` of a made-up name is easily left out.
+	if path.contains("@") and not path.begins_with("@") and not path.contains("/"):
+		return find("@" + path)
 	var close: Array[String] = []
 	for node in root.find_children("*", "", true, false):
 		if str(node.name).similarity(path.get_file()) >= 0.5 and close.size() < 5:
@@ -405,17 +408,22 @@ func show(value: Variant, depth := 0) -> String:
 		var items := PackedStringArray()
 		for item in value.slice(0, 20):
 			items.append(show(item, depth + 1))
-		return "[%s%s]" % [", ".join(items), ", .. %d in all" % value.size() if value.size() > 20 else ""]
+		return "[%s%s]" % [", ".join(items), more_than(20, value.size())]
 	if value is Dictionary:
 		var items := PackedStringArray()
 		for k in value.keys().slice(0, 20):
 			items.append("%s: %s" % [k, show(value[k], depth + 1)])
-		return "{%s%s}" % [", ".join(items), ", .. %d in all" % value.size() if value.size() > 20 else ""]
+		return "{%s%s}" % [", ".join(items), more_than(20, value.size())]
 	if value is String or value is StringName:
-		return JSON.stringify(value.left(200))
+		return JSON.stringify(value if depth == 0 or value.length() <= 200 else value.left(200) + "..")
 	if value is float:
 		return str(snappedf(value, 0.0001))
-	return str(value).left(300)
+	var text := str(value)
+	return text if text.length() <= 300 else text.left(300) + ".."
+
+
+func more_than(shown: int, count: int) -> String:
+	return ", .. %d in all, for --json" % count if count > shown else ""
 
 
 func look_at(expression: String) -> void:
@@ -510,7 +518,7 @@ func node_value(node: Node) -> Dictionary:
 func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) -> void:
 	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
 	if "text" in node and str(node.text):
-		line += " " + show(node.text)
+		line += " " + player.names.readable(str(node.text), "get " + short_path(node))
 	elif node is Control and player.names.words(node):
 		line += " called " + player.names.quoted(player.names.words(node))
 	if (node is CanvasItem or node is Node3D) and not node.visible:
@@ -521,7 +529,7 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 		var items: PackedStringArray = []
 		for i in mini(node.item_count, MAX_SIBLINGS):
 			items.append(show(node.get_item_text(i)))
-		line += " items %s%s" % [", ".join(items), ", .. %d in all" % node.item_count if node.item_count > MAX_SIBLINGS else ""]
+		line += " items %s%s" % [", ".join(items), ", .. %d in all, for `look %s`" % [node.item_count, short_path(node)] if node.item_count > MAX_SIBLINGS else ""]
 	if node is Node2D or node is Node3D:
 		line += " at %s" % node.position
 	elif node is Control:

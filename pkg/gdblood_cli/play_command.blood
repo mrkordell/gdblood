@@ -4,7 +4,7 @@ namespace gdblood_cli
 // `godot_tools/play_server.gd`, and the script beside it starts and ends it.
 
 pub const PLAY_USAGE: str = """
-    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1152x648] [--max-fps 10] [--seed 1]
+    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1280x720] [--max-fps 10] [--seed 1]
                               [--patience 10] [--game GAME] [--save FILE] [COMMAND ..]
            gdblood play COMMAND [COMMAND ..]
            gdblood play again | log [LINES] | stop
@@ -98,7 +98,8 @@ pub struct PlaySession {
     /// Exists while the game runs. Its file `play` is the socket.
     pub folder: str = ""
     pub scene: str = ""
-    pub size: str = "1152x648"
+    /// Empty for what the project sets.
+    pub size: str = ""
     pub seed: u64 = 1
     pub max_fps: u64 = QUIET_FPS
     pub patience: u64 = PATIENCE
@@ -217,8 +218,10 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         let lock = player.lock()?
         defer lock.release()
         player.session.folder = player.saved_folder()?
-        if player.session.folder == "" || is_session_over(player.session.folder) { std.sys.Stdio.eprintln("gdblood: no game is running here") }
+        let was_over = player.session.folder == "" || is_session_over(player.session.folder)
+        if was_over { std.sys.Stdio.eprintln("gdblood: no game is running here") }
         player.stop()?
+        if !was_over { player.show(PlayAnswer { command: "stop", text: player.what_ended() })? }
         return 0
     }
     if is_log {
@@ -479,15 +482,17 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.stop()?
     let tools = std.path.join(p.gdblood, GODOT_TOOLS)
     // Frames of one length, as many as there are steps of the physics, and none while nobody asks.
-    let ticks = text_between("${read_file(std.path.join(project, "project.godot"))?}\n", "common/physics_ticks_per_second=", "\n") ?? "60"
+    let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
+    let ticks = text_between(settings, "common/physics_ticks_per_second=", "\n") ?? "60"
+    let size = if p.session.size == "" { own_size(settings, p.session.is_headless) } else { p.session.size.clone() }
     let arguments: Vec<str> = [
-        "start", p.file("godot.log"), if p.session.is_headless { "none" } else { p.session.size.clone() }, godot.clone(),
+        "start", p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot.clone(),
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
     if p.session.is_headless { arguments.push("--headless") }
     let command = command_in(p.root(), "$tools/play_session_linux.sh", arguments)
     command.env = .Some(godot_environment(godot, [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", p.session.size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
     ]))
     let output = std.sys.Process.run_status(command)?
     if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "the game cannot be started: ${output.stderr.trim()}" } }
@@ -498,8 +503,29 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.save()?
 }
 
+/// The window that the project itself opens. One that is larger than the game stretches it, and without a window
+/// only the game's own size counts.
+pub fn own_size(settings: str, is_headless: bool) -> str {
+    let is_stretched = (text_between(settings, "window/stretch/mode=\"", "\"") ?? "disabled") != "disabled"
+    let counts_window = !(is_headless && is_stretched)
+    "${own_side(settings, "width", counts_window, 1152)}x${own_side(settings, "height", counts_window, 648)}"
+}
+
+priv fn own_side(settings: str, side: str, counts_window: bool, usual: u64) -> u64 {
+    let window = number_in(text_between(settings, "window/size/window_${side}_override=", "\n") ?? "") ?? 0
+    if counts_window && window > 0 { return window }
+    number_in(text_between(settings, "window/size/viewport_$side=", "\n") ?? "") ?? usual
+}
+
 /// The list goes last of what `play_session_linux.sh` writes. The folder stays if somebody has put a file in it.
 priv fn is_session_over(folder: str) -> bool needs { std.sys.Fs } { !exists(std.path.join(folder, OWN_LIST)) }
+
+priv fn Player.what_ended(p: Player) -> str {
+    let count = p.session.said.len()
+    let scene = if p.session.scene == "" { "the project's main scene" } else { p.session.scene.clone() }
+    let again = if count == 0 { "" } else { " after $count command${if count == 1 { "" } else { "s" }}. `play again` repeats them" }
+    "closed the game with $scene$again"
+}
 
 pub fn Player.stop(mut p: Player) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
@@ -678,6 +704,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }
+    if first > 0 { out.push("  printed: .. $first lines before these, for `play log`\n") }
     for i in first..count { out.push("  printed: ${answer.printed[i]}\n") }
     for problem in answer.problems { out.push("  ${problem.show().replace("\n", "\n  ")}\n") }
     if answer.hint != "" { out.push("  ${answer.hint}\n") }

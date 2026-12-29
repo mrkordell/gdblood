@@ -801,7 +801,7 @@ func can_press(button: BaseButton) -> bool:
 		play.reply.error = "the button %s is hidden" % name_of(button)
 	elif button.disabled:
 		var tip: String = names.clean(button.tooltip_text)
-		play.reply.error = "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % names.quoted(tip) if tip and tip != names.words(button) else ""]
+		play.reply.error = "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % JSON.stringify(tip) if tip and tip != names.words(button) else ""]
 	return not play.reply.has("error")
 
 
@@ -1021,7 +1021,7 @@ func hover_at(place: Dictionary, frames: int) -> void:
 		return
 	var text := "the mouse is at %s, on %s (%s)" % [place.at, name_of(hit), play.kind_of(hit)]
 	var tip := tooltip_at(hit)
-	play.reply.text = text + (", whose tooltip says %s" % names.quoted(tip) if tip else ", which has no tooltip")
+	play.reply.text = text + (", whose tooltip says %s" % JSON.stringify(tip) if tip else ", which has no tooltip")
 
 
 # Godot shows a tooltip after half a second. One that a game builds itself says more than its text, once it is there.

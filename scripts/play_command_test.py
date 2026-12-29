@@ -272,13 +272,14 @@ def main() -> int:
         running = games()
         expect(len(running) == 1, "two at once leave another number of games than one", running)
         expect(play("status")[0] == 0, "the game of two at once does not answer", "")
-        play("stop")
+        _, answers, said = play("stop")
+        expect("closed the game" in answers[0]["text"], "`stop` does not say what it closed", (answers, said))
         expect(not games(), "`stop` leaves a game", games())
 
         # Without a window a player can still reach every button.
         status, answers, said = play("start", "--headless", "tree", "press Click me", "get Counter.clicks")
         expect(status == 0 and answers[3]["value"] == 1, "does not play without a window", (answers, said))
-        expect(node_in(answers[1], "Counter")["size"] == {"x": 1152.0, "y": 648.0}, "lays out nothing without a window", answers[1])
+        expect(node_in(answers[1], "Counter")["size"] == {"x": 1280.0, "y": 720.0}, "lays out nothing without a window", answers[1])
 
         counter = node_in(answers[1], "Counter")["children"][0]
         place = counter["position"]["x"] + counter["size"]["x"] / 2, counter["position"]["y"] + counter["size"]["y"] / 2
