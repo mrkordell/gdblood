@@ -24,7 +24,7 @@ pub const CHECK_USAGE: str = """
 priv const STEPS: Vec<str> = ["markers", "rules", "types", "tests", "build", "scenes", "run"]
 
 // Long enough for a first build on a busy machine. Running into it says nothing about the game.
-priv const STEP_TIMEOUT_NS: u64 = 1200000000000
+pub const STEP_TIMEOUT_NS: u64 = 1200000000000
 
 // In seconds. It has to fit into STEP_TIMEOUT_NS.
 priv const LONGEST_RUN: u64 = 900
@@ -303,14 +303,16 @@ pub fn run_step(command: std.sys.Command, what: str) -> std.sys.Output needs { s
         }
         output
     } catch {
-        std.sys.IoError { kind: .TimedOut, .. } => fail Stopped { reason: "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
+        std.sys.IoError { kind: .TimedOut, .. } => fail Stopped { reason: took_too_long(what) }
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
 }
 
+pub fn took_too_long(what: str) -> str { "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
+
 /// The same command, ended when this process is: whoever stops `gdblood check` stops the game it runs too. Linux only,
 /// where every distribution has the program.
-priv fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
     let tied = command.clone()
     tied.args = ["--pdeathsig", "KILL", command.program.clone()]
@@ -515,7 +517,7 @@ pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_re
     build_game(wanted)?
 }
 
-priv fn check_csharp(k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn check_csharp(k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let project = std.path.join(k.workspace.root, k.game.project_folder)
     let has_project = false
     for entry in list_folder(project)? { if entry.name.ends_with(".csproj") { has_project = true } }
@@ -548,17 +550,17 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
     let project = std.path.join(root, k.game.project_folder)
     let godot = find_godot()?
     import_if_needed(root, k.game.project_folder)?
-    let report = std.path.join(root, ".gdblood/check_report.jsonl")
+    let report = std.path.join(root, ".gdblood/check_report-${std.os.current_pid()}.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
         ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
-    let output = run_step(command, "godot")?
+    let output = run_godot(root, command, "godot")?
     if hang_is_nowhere("${output.stdout}\n${output.stderr}") {
         remove_file(report)?
-        output = run_step(command, "godot")?
+        output = run_godot(root, command, "godot")?
     }
     let log = "${output.stdout}\n${output.stderr}"
     let lines: Vec<str> = if exists(report) { read_file(report)?.lines() } else { [] }
@@ -622,7 +624,7 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, log: str, sa
     if !follows_from(problem, found) { add_once(mut found, problem) }
 }
 
-priv fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
+pub fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
     if !exists(path) { return }
     std.sys.Fs.remove(path) catch { std.sys.IoError { kind, path: at } => fail stop_on_io(std.sys.IoError { kind, path: at }) }
 }

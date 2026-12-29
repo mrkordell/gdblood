@@ -409,6 +409,8 @@ void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t meth
 void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type);
 int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
+const void *gdblood_sys_array_item(const void *var_ptr, int64_t index);
+void *gdblood_sys_dictionary_list_box(const void *var_ptr, uint8_t values);
 void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index);
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr);
 void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_t len);

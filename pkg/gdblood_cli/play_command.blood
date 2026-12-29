@@ -43,6 +43,9 @@ pub const PLAY_USAGE: str = """
     shown with it. `play` stops at the first command that fails, with exit code 1. `again` goes on after one, and says
     at the end which failed. A game that nobody asks anything
     for 15 minutes ends, and so does one that computes for 10 seconds without a frame: then `play` says where it was.
+    A Godot project without Blood is played the same way: run this in the folder of its `project.godot`, or name it with
+    `gdblood play --in FOLDER COMMAND ..`. C# is built at the start, and nothing in the project is changed but the folder
+    `.gdblood`, which Git does not see.
     With --json each answer is a line of JSON: `value` has what `get` or `tree` found, with all fields of Blood objects,
     and `problems` the errors with `file`, `line`, `message` and `fix`.
     """
@@ -72,6 +75,8 @@ pub struct PlaySession {
     pub seed: u64 = 1
     pub max_fps: u64 = QUIET_FPS
     pub patience: u64 = PATIENCE
+    /// How long a frame took in the last long command, for the next one's estimate.
+    pub frame_us: u64 = 0
     pub is_headless: bool = false
     /// Ended by `stop`, and not by itself.
     pub is_stopped: bool = false
@@ -121,12 +126,14 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let is_json = false
     for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
-    if left.is_empty() || left[0] == "help" || left[0] == "--help" || left[0] == "-h" {
+    if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
     }
-    let workspace = GameWorkspace.open(find_workspace(here)?)?
+    let plain = project_without_blood(here)?
+    let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
     let _ = own_folder(workspace.root, ".gdblood/play")?
+    if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
     let earlier = read_session(workspace.root)?
     let was_started = earlier is .Some(_)
     let session = earlier ?? PlaySession {}
@@ -151,7 +158,14 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     for command in commands { check_command(command)? }
 
-    let game = workspace.choose_game(session.game, here)?
+    let game = if plain is .Some(_) {
+        if session.game != "" { fail Stopped { reason: "--game names a game of a workspace with Blood, and ${workspace.root} is a Godot project without. Leave it out" } }
+        Game { package: "", project_folder: "", extension: "", libraries: [] }
+    } else {
+        workspace.choose_game(session.game, here) catch {
+            Stopped { reason } => fail Stopped { reason: if workspace.games.is_empty() { "$reason To play a project without Blood, run this in the folder of its project.godot, or `gdblood play --in FOLDER ..`" } else { reason } }
+        }
+    }
     session.game = game.package.clone()
     session.workspace = std.sys.Fs.resolve(workspace.root)?
     let player = Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {})?, gdblood: gdblood.clone(), is_json, session }
@@ -201,6 +215,52 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if failed.is_empty() { return if is_over { 1 } else { 0 } }
     std.sys.Stdio.eprintln("gdblood: ${failed.len()} of the $repeated repeated commands failed, and the others went on: ${std.text.join(failed, "; ")}")
     1
+}
+
+/// The Godot project that `here` is in, if no Blood belongs to it. A workspace may have such projects beside its games.
+priv fn project_without_blood(here: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    let folder = here.clone()
+    let project = ""
+    loop {
+        if project == "" && exists(std.path.join(folder, "project.godot")) { project = folder.clone() }
+        if exists(std.path.join(folder, "workspace.blood")) {
+            if project == "" { return .None }
+            // It may be of something else in Blood. Then only what the project itself uses says whether it is a game of it.
+            let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(folder, "workspace.blood"))?))
+            let workspace = GameWorkspace.with_members(folder, members) catch {
+                Stopped { .. } => return if has_extension(project) { .None } else { .Some(project) }
+            }
+            for game in workspace.games {
+                let own = if game.project_folder == "" { folder.clone() } else { std.path.join(folder, game.project_folder) }
+                if own == project { return .None }
+            }
+            return .Some(project)
+        }
+        folder = std.path.parent(folder) catch { NotFound { .. } => break }
+    }
+    if project != "" { return .Some(project) }
+    fail Stopped { reason: "no project.godot and no workspace.blood in $here or above it. Run this in the folder of your game, or name it: `gdblood play --in FOLDER start`" }
+}
+
+priv fn has_extension(project: str) -> bool needs { std.sys.Fs } {
+    for entry in std.sys.Fs.list(project) catch { std.sys.IoError { .. } => return false } {
+        if entry.name.ends_with(".gdextension") { return true }
+    }
+    false
+}
+
+/// Makes a project without Blood ready to start: C# is built, and a fresh copy is imported.
+priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let faults = check_csharp(p.knowledge)?
+    if !faults.is_empty() {
+        let lines: Vec<str> = []
+        for fault in faults { lines.push(fault.show()) }
+        fail Stopped { reason: "the C# code does not compile. The game was not started\n${std.text.join(lines, "\n")}" }
+    }
+    // Scripts do not know each other's classes before. The build of C# makes `.godot` too, but only an import this file.
+    if !exists(std.path.join(p.root(), ".godot/uid_cache.bin")) {
+        let _ = run_step(quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import")?
+    }
 }
 
 priv fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) fails { Stopped } {
@@ -314,20 +374,29 @@ priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns:
 /// Builds the game and starts it over.
 priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let game = p.knowledge.game.clone()
-    let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
-        Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
+    if game.package == "" { p.prepare_plain()? } else {
+        let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
+            Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
+        }
     }
     let godot = find_godot()?
     let project = std.path.join(p.root(), game.project_folder)
     import_if_needed(p.root(), game.project_folder)?
     p.launch(godot, project)?
-    for _wait in 0..START_TIMEOUT_MS / PAUSE_MS {
-        if p.is_running() { return p.ask("status")? }
+    let left = START_TIMEOUT_MS / PAUSE_MS
+    let line = LauncherLine { file: "${p.session.folder}/waiting" }
+    while left > 0 {
+        if p.is_running() {
+            line.note_start()
+            return p.ask("status")?
+        }
         if is_session_over(p.session.folder) {
             if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
             fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
         }
         pause()
+        // `play_session_linux.sh` gives a launcher this file.
+        if !line.is_waiting(PAUSE_MS * MILLISECOND) { left -= 1 }
     }
     p.stop()?
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
@@ -421,10 +490,14 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
     }
     let passing = if verb == "step" && words.len() > 1 { number_in(words[1]) ?? 1 } else if verb == "wait" && frames == 0 { 600 } else { frames }
     let seconds = passing / p.session.max_fps
-    if seconds >= 30 {
-        std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$seconds seconds at ${p.session.max_fps} in a second. `play start --max-fps 60` is faster.")
+    // A large game may need longer for a frame than --max-fps leaves it.
+    let measured = passing * p.session.frame_us / 1000000
+    if std.num.max(seconds, measured) >= 30 {
+        let why = if measured > seconds + seconds / 10 { "$measured seconds, as long as this game took for its last frames" } else { "$seconds seconds at ${p.session.max_fps} in a second, and longer if the game does not get that far. `play start --max-fps 60` is faster" }
+        std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$why")
     }
-    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + seconds * 1000)?
+    let began = std.sys.Clock.now()
+    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -432,11 +505,25 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
         }
         return PlayAnswer { command: command.clone(), error: "the game ended without an answer. Its last lines:\n${p.log(15)?}", ended: .Some(true) }
     }
-    p.read_answer(command, received) catch {
+    let answer = p.read_answer(command, received) catch {
         std.json.Bad { .. } => fail Stopped { reason: "the game gave an answer that nobody can read: $received" }
         Stopped { reason } => fail Stopped { reason }
     }
+    let passed = if verb == "step" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }
+    if passed >= MEASURED_FRAMES { p.measure((std.sys.Clock.now() - began) / 1000 / passed)? }
+    answer
 }
+
+/// Keeps how long a frame took, for the next `gdblood play`. A `stop` or `start` meanwhile has the last word.
+priv fn Player.measure(mut p: Player, frame_us: u64) needs { std.sys.Clock, std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let lock = p.lock()?
+    defer lock.release()
+    p.session.frame_us = frame_us
+    if p.saved_folder()? == p.session.folder { p.save()? }
+}
+
+/// So many frames say how long the next ones take.
+priv const MEASURED_FRAMES: u64 = 30
 
 /// Takes `--frames 10` out of a command.
 priv fn split_frames(command: str) -> (str, u64) fails { Stopped } {

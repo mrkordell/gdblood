@@ -162,7 +162,7 @@ typedef struct {
     GDExtensionPtrConstructor construct_type[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
     GDExtensionPtrDestructor destroy_type[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
     GDExtensionVariantGetInternalPtrFunc packed_bytes_in_variant;
-    // For each packed array type but the strings, to reach its elements without a copy. All or none are there.
+    // For Array and each packed array type but the strings, to reach its elements without a copy. All or none are there.
     struct {
         GDExtensionVariantGetInternalPtrFunc in_variant;
         GDExtensionPtrBuiltInMethod size;
@@ -171,6 +171,8 @@ typedef struct {
         GDExtensionInterfacePackedByteArrayOperatorIndexConst at_const;
         size_t element_bytes;
     } packed[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
+    // `Dictionary.keys` and `Dictionary.values`.
+    GDExtensionPtrBuiltInMethod dictionary_list[2];
 
     // Cached common binds.
     GDExtensionPtrUtilityFunction utility_print;
@@ -1049,6 +1051,7 @@ static void gdblood_trampoline_method_ptrcall(
 
 #define GDBLOOD_HASH_PACKED_SIZE 3173160232LL
 #define GDBLOOD_HASH_PACKED_RESIZE 848867239LL
+#define GDBLOOD_HASH_DICTIONARY_LIST 4144163970LL
 
 static void gdblood_load_packed_arrays(void) {
     static const struct {
@@ -1065,6 +1068,8 @@ static void gdblood_load_packed_arrays(void) {
         {GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR3_ARRAY, 12, "packed_vector3_array_operator_index"},
         {GDEXTENSION_VARIANT_TYPE_PACKED_COLOR_ARRAY, 16, "packed_color_array_operator_index"},
         {GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR4_ARRAY, 16, "packed_vector4_array_operator_index"},
+        // Its items are Variants, which can be moved as bytes: Godot does so itself when an Array grows.
+        {GDEXTENSION_VARIANT_TYPE_ARRAY, sizeof(gdblood_variant_t), "array_operator_index"},
     };
     GDExtensionInterfaceVariantGetPtrBuiltinMethod method = NULL;
     gdblood_load_symbol((void **)&method, "variant_get_ptr_builtin_method");
@@ -1087,6 +1092,13 @@ static void gdblood_load_packed_arrays(void) {
     }
     gdblood_destroy_string_name_safe(&size_sn);
     gdblood_destroy_string_name_safe(&resize_sn);
+    static const char *const lists[2] = {"keys", "values"};
+    for (int i = 0; method && i < 2; ++i) {
+        gdblood_string_name_t list_sn = {{0}};
+        g_rt.string_name_new_utf8(&list_sn, lists[i], (GDExtensionInt)strlen(lists[i]));
+        g_rt.dictionary_list[i] = method(GDEXTENSION_VARIANT_TYPE_DICTIONARY, &list_sn, GDBLOOD_HASH_DICTIONARY_LIST);
+        gdblood_destroy_string_name_safe(&list_sn);
+    }
 }
 
 uint8_t gdblood_sys_init(
@@ -1202,6 +1214,10 @@ uint8_t gdblood_sys_init(
         g_rt.variant_get_ptr_internal_getter(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY);
 
     gdblood_load_packed_arrays();
+    // The items of an Array and of a Dictionary are read with these and nothing else.
+    if (!g_rt.packed[GDEXTENSION_VARIANT_TYPE_ARRAY].element_bytes || !g_rt.dictionary_list[0] || !g_rt.dictionary_list[1]) {
+        return 0;
+    }
 
     if (g_rt.variant_get_ptr_utility_function) {
         gdblood_string_name_t print_sn = {{0}};
@@ -3765,7 +3781,38 @@ void gdblood_sys_value_push_staged_pod(int32_t variant_type) {
     g_rt.from_type[variant_type](gdblood_value_slot(), &g_staged_pod);
 }
 
+// Makes the array of `count` elements in `array`, which the caller destroys. If it returns 0, the array is empty.
+static uint8_t gdblood_new_packed(int32_t variant_type, void *array, const void *data, int64_t count) {
+    g_rt.construct_type[variant_type](array, NULL);
+    if (count <= 0) {
+        return 0;
+    }
+    const GDExtensionConstTypePtr args[1] = {&count};
+    int64_t error = 0;
+    g_rt.packed[variant_type].resize(array, args, &error, 1);
+    void *first = error == 0 ? (void *)g_rt.packed[variant_type].at(array, 0) : NULL;
+    if (!first) {
+        return 0;
+    }
+    memcpy(first, data, (size_t)count * g_rt.packed[variant_type].element_bytes);
+    return 1;
+}
+
 void gdblood_sys_value_push_array(int64_t count) {
+    if (count > 0 && count <= g_values.count) {
+        uint64_t moved[2] = {0, 0};
+        const uint8_t is_moved = gdblood_new_packed(
+            GDEXTENSION_VARIANT_TYPE_ARRAY, moved, &g_values.items[g_values.count - count], count);
+        if (is_moved) {
+            // The new Array has taken over the values, and its own slot is the first of theirs.
+            g_values.count -= count;
+            g_rt.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](gdblood_value_slot(), moved);
+        }
+        g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_ARRAY](moved);
+        if (is_moved) {
+            return;
+        }
+    }
     gdblood_variant_t *items = gdblood_values_detach(count);
     gdblood_variant_t array = {{0}};
     gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_ARRAY, &array, NULL, 0);
@@ -3918,15 +3965,7 @@ static void gdblood_value_push_packed(int32_t variant_type, const void *data, si
     }
     if (g_rt.packed[variant_type].element_bytes) {
         uint64_t array[2] = {0, 0};
-        g_rt.construct_type[variant_type](array, NULL);
-        const int64_t count = (int64_t)(byte_len / g_rt.packed[variant_type].element_bytes);
-        const GDExtensionConstTypePtr args[1] = {&count};
-        int64_t error = 0;
-        g_rt.packed[variant_type].resize(array, args, &error, 1);
-        void *first = error == 0 ? (void *)g_rt.packed[variant_type].at(array, 0) : NULL;
-        if (first) {
-            memcpy(first, data, byte_len);
-        }
+        gdblood_new_packed(variant_type, array, data, (int64_t)(byte_len / g_rt.packed[variant_type].element_bytes));
         g_rt.from_type[variant_type](gdblood_value_slot(), array);
         g_rt.destroy_type[variant_type](array);
         return;
@@ -4346,6 +4385,27 @@ void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, s
     g_rt.variant_new_copy(&self, var_ptr);
     gdblood_variant_call(&self, name, NULL, box);
     gdblood_destroy_variant_safe(&self);
+    return box;
+}
+
+// The item of an Array, which stays Godot's. The index has to be below gdblood_sys_packed_len.
+const void *gdblood_sys_array_item(const void *var_ptr, int64_t index) {
+    void *array = g_rt.packed[GDEXTENSION_VARIANT_TYPE_ARRAY].in_variant((GDExtensionVariantPtr)(uintptr_t)var_ptr);
+    return g_rt.packed[GDEXTENSION_VARIANT_TYPE_ARRAY].at_const(array, index);
+}
+
+// An Array of the keys of a Dictionary, or of its values, in the same order. All of them at once are far
+// cheaper than a search for each.
+void *gdblood_sys_dictionary_list_box(const void *var_ptr, uint8_t values) {
+    uint64_t dictionary[2] = {0, 0};
+    g_rt.to_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](dictionary, (GDExtensionVariantPtr)(uintptr_t)var_ptr);
+    uint64_t list[2] = {0, 0};
+    g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_ARRAY](list, NULL);
+    g_rt.dictionary_list[values ? 1 : 0](dictionary, NULL, list, 0);
+    gdblood_variant_t *box = gdblood_box_new();
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](box, list);
+    g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_ARRAY](list);
+    g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](dictionary);
     return box;
 }
 

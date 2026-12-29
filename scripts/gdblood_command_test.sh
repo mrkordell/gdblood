@@ -393,6 +393,11 @@ gdblood/scripts/library_source.sh own "$debug_library" || fail "does not know it
 cp "$work/next.so" "$debug_library"
 gdblood/gdblood build || fail "does not know its library after a stop before the notes"
 [[ "$(sha256sum <"$debug_library" | cut -d ' ' -f 1)" == "$hash" ]] || fail "did not build the library again"
+for command in new build run watch test source generate check play docs rename upgrade; do
+  gdblood/gdblood "$command" --help >"$work/log" 2>&1 || fail "\`$command --help\` fails: $(<"$work/log")"
+  grep -q "gdblood $command" "$work/log" || fail "\`$command --help\` does not say how to use it"
+  [[ ! -e ./--help ]] || fail "\`$command --help\` made a folder"
+done
 session="$work/gdblood-engine"
 cp -r "$mine" "$session"
 if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi

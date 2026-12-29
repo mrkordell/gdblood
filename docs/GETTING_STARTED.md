@@ -41,6 +41,13 @@ default, because it can crash the editor when scripts call scene objects from th
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
 a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
+`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine. It
+gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the launcher
+is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it right before it
+starts Godot. The time until then counts against no limit of `check` and `play`. Without the file, `play` gives up after 120
+seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`, `build` and
+`test` do not.
+
 | | |
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
@@ -115,10 +122,9 @@ Package {
 ```
 
 `gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. [`sin`, `cos` and `atan2`](#angles-in-rules)
-are there too. Then add `"my_game_rules"` to the `members` in
-`workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
-`my_game_rules.Stock`.
+`gdblood_state.pow(x, 0.75)`, [`sin`, `cos` and `atan2`](#angles-in-rules), and [`hash_of`](#hashes-in-rules). Then add
+`"my_game_rules"` to the `members` in `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in
+`my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 ### Angles in rules
 
@@ -143,6 +149,18 @@ the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
 libraries, so two players who must see the same cannot rely on them.
+
+### Hashes in rules
+
+The type of the numbers decides what is hashed. Two `i32` are a `Vector2i`, and `hash_of` does not say that you may have meant a
+list:
+
+| GDScript | Blood |
+|---|---|
+| `hash(5)`, `hash("oak")` | `gdblood_state.hash_of(5i64)`, `gdblood_state.hash_of("oak")` |
+| `hash(Vector2i(1, 2))` | `gdblood_state.hash_of((1i32, 2i32))` |
+| `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
+| `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
 
 ### More about classes
 
@@ -380,6 +398,8 @@ mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
+Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
+elsewhere with `gdblood play --in FOLDER start`.
 `gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
 
 ## Finding the engine's methods
