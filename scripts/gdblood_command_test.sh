@@ -614,6 +614,7 @@ cp "$work/new/workspace.blood" .
 mv "$work/new/package.blood" space_race_rules/
 printf '%s\n' "$good" > "$source"
 printf '%s\n' "$good_rules" > "$rules"
+gdblood/gdblood build
 rm -rf "$written_rules"
 
 echo "An edit inside a function leaves the generated files alone"
