@@ -1,4 +1,4 @@
-# Contributing to gdblood
+# Contributing to gdblood (two)
 
 This is a fork of [Den1zzDev/gdblood](https://github.com/Den1zzDev/gdblood). Issues and
 pull requests opened here reach this fork only; open pull requests against `dev`.
