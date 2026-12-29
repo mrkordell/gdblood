@@ -39,6 +39,7 @@ func _initialize() -> void:
 	OS.add_logger(catcher)
 	limit = load(get_script().resource_path.get_base_dir().path_join("frame_limit.gd")).new()
 	watch = load(get_script().resource_path.get_base_dir().path_join("hang_watch.gd")).new()
+	watch.ends_by_ms = 18 * 60000    # `check` gives Godot 20 minutes.
 	watch.start()
 	seed(1)
 	var files: PackedStringArray = []
