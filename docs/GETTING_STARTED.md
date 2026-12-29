@@ -404,8 +404,9 @@ gdblood/gdblood docs await            # how to do here what GDScript or C# does 
 gdblood/gdblood docs --find timer     # every name with that in it
 ```
 
-The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
-workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`, which has all of them:
+The descriptions are Godot's own and part of gdblood, so `docs` starts no Godot. Blood can search the signatures
+too, more slowly. Your workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`,
+which has all of them:
 
 ```sh
 cd gdblood
