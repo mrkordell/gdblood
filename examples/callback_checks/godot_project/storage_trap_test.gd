@@ -27,7 +27,7 @@ func _initialize() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	var change := arguments[0] if arguments else "push"
 	if change == "add_page_to":
-		_check_lost_object()
+		await _check_lost_object()
 	else:
 		_check_kept_object(change)
 	_check_others()
@@ -88,6 +88,7 @@ func _check_lost_object() -> void:
 		else:
 			ballast.append(part)
 	_log.errors.clear()
+	other.count_later(100)
 	var page := PAGES
 	while not _log.errors and page < PAGES * 4:
 		editing.add_page_to(other, page)
@@ -98,7 +99,10 @@ func _check_lost_object() -> void:
 	_expect(text.contains("back to their defaults: Hoard#%d" % other.get_instance_id()), "the error names the object: " + text)
 	_expect(text.contains("keeps the values from before it: Hoard#%d" % editing.get_instance_id()), "and the edit: " + text)
 	_expect(editing.get_count() == page - PAGES - 1, "the edit that failed is undone")
-	_expect(other.count_pages() == 0 and other.add(1) == 1, "the other object has its defaults, and works")
+	_expect(other.count_pages() == 0, "the other object has its defaults")
+	# Its job went with the field, so nobody hears of it.
+	await create_timer(1.0).timeout
+	_expect(other.get_count() == 0 and other.add(1) == 1, "and works")
 
 
 func _expect(condition: bool, message: String) -> void:

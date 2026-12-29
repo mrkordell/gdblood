@@ -3,6 +3,32 @@ namespace gdblood_cli
 // Blood lets a test provide a function of C, such as those in `gdblood_state.Libm`, only if `allow_ffi: true` stands in the
 // `Dep` for it, and in each `Dep` on one way from a package that no other uses to the package with the test. Its error
 // does not say which one is missing.
+//
+// A layer of the author's that needs `Libm` wants an `ffi` as well, in its own package or in that of the test. A list
+// without symbols is enough, which Blood does not say either.
+
+pub const EMPTY_FFI: str = "ffi: Ffi { symbols: [] }"
+priv const LIBM: str = "gdblood_state.Libm"
+
+/// What the tests of one package lack before they can provide `gdblood_state.Libm` and layers over it.
+pub struct MissingForLibm {
+    pub permissions: Vec<MissingPermission> = []
+    /// The manifest that needs an `ffi`.
+    pub manifests: Vec<str> = []
+}
+
+/// `layer Curves: Trig needs { gdblood_state.Libm }`.
+priv struct LibmLayer {
+    package: str
+    /// With its namespace.
+    name: str
+}
+
+/// A name in a `provide`, as it is written, and the namespace around it.
+priv struct ProvidedName {
+    written: str
+    namespace_name: str
+}
 
 /// A `Dep` that has to have `allow_ffi: true`.
 @derive(Eq)
@@ -11,24 +37,105 @@ pub struct MissingPermission {
     pub dependency: str
 }
 
-/// Whether a `provide` names `gdblood_state.Libm`.
-pub fn provides_libm(file: SourceFile) -> bool {
+/// What the tests and `main` provide. No other function can provide `Libm`, whatever the packages allow, so its `provide`
+/// does not count.
+priv fn provided_names(file: SourceFile) -> Vec<ProvidedName> {
+    let names: Vec<ProvidedName> = []
+    let namespace_name = file.package.clone()
+    let end: u64 = 0
     for at in 0..file.tokens.len() {
-        if !file.token_is(at, "provide") || !file.token_is(at + 1, "{") { continue }
+        if file.starts_namespace(at) { namespace_name = read_path(file, at + 1).0 }
+        let is_test = (file.token_is(at, "test") || file.token_is(at, "prop")) && file.kind_at(at + 1) is .Some(.Text)
+        if file.starts_declaration(at) && (is_test || (file.token_is(at, "fn") && file.token_is(at + 1, "main"))) {
+            let brace = at + 2
+            // `main` may have a `needs {..}` before its body.
+            while brace < file.tokens.len() && (!file.token_is(brace, "{") || file.token_is(brace - 1, "needs") || file.token_is(brace - 1, "fails")) { brace += 1 }
+            end = after_brackets(file, brace)
+        }
+        if at >= end || !file.token_is(at, "provide") || !file.token_is(at + 1, "{") { continue }
         for i in at + 2..after_brackets(file, at + 1) {
-            if file.token_is(i, STATE_PACKAGE) && file.token_is(i + 1, ".") && file.token_is(i + 2, "Libm") { return true }
+            if file.token_is(i - 1, ".") || !(file.kind_at(i) is .Some(.Name)) { continue }
+            names.push(ProvidedName { written: read_path(file, i).0, namespace_name: namespace_name.clone() })
         }
     }
+    names
+}
+
+/// Whether `gdblood_state.Libm` is among them.
+priv fn have_libm(names: Vec<ProvidedName>) -> bool { names.any({ one => one.means(LIBM) }) }
+
+/// Whether this is the declaration with that full name. Blood takes the full name, and one from the namespace around it.
+priv fn ProvidedName.means(one: ProvidedName, full: str) -> bool { one.written == full || "${one.namespace_name}.${one.written}" == full }
+
+priv fn SourceFile.starts_namespace(file: SourceFile, at: u64) -> bool {
+    file.token_is(at, "namespace") && file.starts_declaration(at) && file.kind_at(at + 1) is .Some(.Name)
+}
+
+/// The layers that need `gdblood_state.Libm`.
+priv fn layers_over_libm(files: Vec<SourceFile>) -> Vec<LibmLayer> {
+    let layers: Vec<LibmLayer> = []
+    for file in files {
+        let namespace_name = file.package.clone()
+        for at in 0..file.tokens.len() {
+            if file.starts_namespace(at) { namespace_name = read_path(file, at + 1).0 }
+            // A variable may be called `layer` too. No name follows it on its line.
+            if !file.token_is(at, "layer") || !file.starts_declaration(at) { continue }
+            if !(file.kind_at(at + 1) is .Some(.Name)) || file.starts_line(at + 1) { continue }
+            let brace = at + 1
+            while brace < file.tokens.len() && !file.token_is(brace, "{") { brace += 1 }
+            if !file.token_is(brace - 1, "needs") || !names_libm(file, brace) { continue }
+            layers.push(LibmLayer { package: file.package.clone(), name: "$namespace_name.${read_path(file, at + 1).0}" })
+        }
+    }
+    layers
+}
+
+/// Whether the brackets that open at `brace` have `gdblood_state.Libm` in them.
+priv fn names_libm(file: SourceFile, brace: u64) -> bool {
+    for i in brace + 1..after_brackets(file, brace) {
+        if file.token_is(i, STATE_PACKAGE) && file.token_is(i + 1, ".") && file.token_is(i + 2, "Libm") { return true }
+    }
     false
+}
+
+pub fn GameWorkspace.missing_for_libm(workspace: GameWorkspace, name: str, files: Vec<SourceFile>) -> MissingForLibm {
+    let missing = MissingForLibm {}
+    let package = workspace.find_package(name) ?? return missing
+    let own = [file.clone() for file in files if file.package == name]
+    let provided: Vec<ProvidedName> = []
+    for file in own { for one in provided_names(file) { provided.push(one.clone()) } }
+    let layers = [layer.clone() for layer in layers_over_libm(files) if provided.any({ one => one.means(layer.name) })]
+    let has_libm = have_libm(provided)
+    // Blood brings `Libm` along for a layer over it. The way to its C may then go through the package of the layer.
+    let own_way = has_libm || package.dependencies.contains(STATE_PACKAGE) || package.allowed_c.contains("gdblood")
+    if own_way && (has_libm || !layers.is_empty()) { missing.permissions = workspace.missing_permissions(name) }
+    for layer in layers {
+        let owner = workspace.find_package(layer.package) ?? continue
+        // An `ffi` of its own lets a package provide the layers of others. Without it, `Libm` has to be among its own `deps`.
+        if !package.has_ffi {
+            let (folder, has_one) = if own_way { (owner.folder.clone(), owner.has_ffi) } else { (package.folder.clone(), false) }
+            let manifest = std.path.join(folder, "package.blood")
+            if !has_one && !missing.manifests.contains(manifest) { missing.manifests.push(manifest) }
+        }
+        let further: Vec<MissingPermission> = []
+        if !own_way { further = workspace.ways_up(name, missing_in(owner, STATE_PACKAGE)) }
+        if owner.name != name && !(package.has_ffi && own_way) { for one in missing_in(package, owner.name) { further.push(one.clone()) } }
+        for one in further { if !missing.permissions.contains(one) { missing.permissions.push(one.clone()) } }
+    }
+    missing
 }
 
 /// What is missing before the tests of `name` can provide a function of C: as few lines as there can be.
 pub fn GameWorkspace.missing_permissions(workspace: GameWorkspace, name: str) -> Vec<MissingPermission> {
     let package = workspace.find_package(name) ?? return []
-    // A package that lists symbols of C may provide them.
-    if !package.symbols.is_empty() { return [] }
-    let start = missing_in(package, STATE_PACKAGE)
-    let ways: Vec<(str, Vec<MissingPermission>)> = [(name.clone(), start)]
+    // Without this line `blood check` says nothing in a package with an `ffi`, and only the linker of its tests fails.
+    // gdblood brings the C along.
+    workspace.ways_up(name, if package.allowed_c.contains("gdblood") { [] } else { missing_in(package, STATE_PACKAGE) })
+}
+
+/// `start`, and what is missing on the best way up from `name` to a package that no other uses.
+priv fn GameWorkspace.ways_up(workspace: GameWorkspace, name: str, start: Vec<MissingPermission>) -> Vec<MissingPermission> {
+    let ways: Vec<(str, Vec<MissingPermission>)> = [(name.clone(), start.clone())]
     let seen: Set<str> = Set.new()
     while !ways.is_empty() {
         let shortest: u64 = 0
@@ -72,4 +179,15 @@ pub fn add_c_permission(text: str, dependency: str) -> Option<str> {
         return if allowed == expected && changed.dependencies == before.dependencies { .Some(after) } else { .None }
     }
     .None
+}
+
+/// The `package.blood` with an `ffi` that lists no symbols, or nothing if it is not written as expected.
+pub fn add_empty_ffi(text: str) -> Option<str> {
+    let file = SourceFile.read("package.blood", "", text)
+    let before = package_in(file, "")
+    let list = field_of(file, "Package", "deps") ?? return .None
+    if before.has_ffi || !file.token_is(list, "[") { return .None }
+    let after = put_after(file, list - 2, after_brackets(file, list) - 1, EMPTY_FFI)
+    let changed = package_in(SourceFile.read("package.blood", "", after), "")
+    if changed.has_ffi && changed.dependencies == before.dependencies && changed.allowed_c == before.allowed_c { .Some(after) } else { .None }
 }
