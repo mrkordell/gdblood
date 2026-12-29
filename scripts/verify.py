@@ -264,6 +264,7 @@ PARTS = [
     ]),
     Part("at-once", "Every command at the same time", [
         Check("commands at once", 'mkdir -p "$work/at_once" && scripts/commands_at_once_test.sh "$work/at_once"', ("cli", "runtime", "bindings"), 400),
+        Check("ending a command", 'mkdir -p "$work/ends" && python3 scripts/command_ends_test.py "$work/ends/game"', ("cli", "play-command"), 300),
         Check("commands at once, for ten minutes", 'mkdir -p "$work/longer" && scripts/commands_at_once_test.sh "$work/longer" 600', is_nightly=True, timeout=1200),
     ]),
     Part("big-game", "A big game", [

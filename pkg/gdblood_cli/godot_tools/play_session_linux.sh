@@ -17,14 +17,21 @@ case "$1" in
     log="$2"
     shift 2
     # The game and its screen come after everything else on the machine.
-    setsid nice -n 19 "$0" run "$folder" "$@" >"$log" 2>&1 </dev/null &
+    setsid nice -n 19 "$0" run "$folder" "$PPID" "$@" >"$log" 2>&1 </dev/null &
     echo "$folder"
     ;;
   run)
-    folder="$2" size="$3" screen="" game=""
-    shift 3
+    folder="$2" starter="$3" size="$4" screen="" game=""
+    shift 4
     end() {
-      [[ -z "$game" ]] || kill -KILL "$game" 2>/dev/null || true
+      if [[ -n "$game" ]] && kill "$game" 2>/dev/null; then
+        # A launcher in GODOT needs a moment to end its Godot.
+        for _ in $(seq 60); do
+          kill -0 "$game" 2>/dev/null || break
+          sleep 0.05
+        done
+        kill -KILL "$game" 2>/dev/null || true
+      fi
       [[ -z "$screen" ]] || kill "$screen" 2>/dev/null || true
       # `play` takes a folder without its list for a game that has ended.
       remove_own_folder "$folder" || true
@@ -68,6 +75,12 @@ case "$1" in
     fi
     "$@" &
     game=$!
+    # Until the game answers, only `play start` knows of it. If somebody ends that, nobody would look for the game.
+    while [[ -d "$folder" && ! -e "$folder/play" ]]; do
+      # Empty too for one that has ended and whose parent has not looked yet.
+      [[ -n "$(tr -d '\0' <"/proc/$starter/cmdline" 2>/dev/null)" ]] || { kill $$ && break; }
+      sleep 0.5
+    done &
     code=0
     wait "$game" || code=$?
     game=""
