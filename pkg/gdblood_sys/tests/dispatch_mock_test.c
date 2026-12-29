@@ -1164,10 +1164,32 @@ static int64_t mock_drop_frozen(uint64_t box, uint64_t end) {
     g_frozen_dropped++;
     return 1;
 }
+// What errors left of a value was given back. It has to be before the value is dropped.
+static uint64_t g_mended_box = 0;
+static int g_frozen_mended = 0;
+static int g_mends_refused = 0;  // As if somebody might have the value.
+static int64_t mock_mend_frozen(uint64_t box, uint64_t end) {
+    if (box < 1000 && (box < 500 || box >= end)) {
+        return 0;
+    }
+    // The main thread may be reading the value while another one asks for this.
+    assert(pthread_equal(pthread_self(), g_main));
+    assert(g_dropped_box != box);
+    if (g_mends_refused > 0) {
+        g_mends_refused--;
+        return 0;
+    }
+    g_mended_box = box;
+    g_frozen_mended++;
+    return 1;
+}
 uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box) {
     if (request == GDBLOOD_JOB_DROP_FROZEN) {
         assert(function == 0 && job == 0);
         return (uint64_t)mock_drop_frozen(box, 700);
+    }
+    if (request == GDBLOOD_JOB_MEND_FROZEN) {
+        return (uint64_t)mock_mend_frozen(box, 700);
     }
     if (request != GDBLOOD_JOB_RUN) {
         *(request == GDBLOOD_JOB_DROP_INPUT ? &g_inputs_dropped : &g_results_dropped) += 1;
@@ -1189,6 +1211,12 @@ int32_t blood_cdylib_last_trap(void) { return g_job_trapped || (pthread_equal(pt
 
 static void *run_jobs(void *thread) {
     gdblood_sys_job_work((uint64_t)(uintptr_t)thread);
+    return NULL;
+}
+
+static void *g_freed_in_unload = NULL;
+static void *free_from_thread(void *instance) {
+    g_last_class_info.free_instance_func(g_last_class_info.class_userdata, instance);
     return NULL;
 }
 
@@ -1237,6 +1265,8 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_DROP_FROZEN:
             assert(instance == 0);
             return class_id == 1 ? mock_drop_frozen((uint64_t)member, 600) : 0;
+        case GDBLOOD_EVENT_MEND_FROZEN:
+            return class_id == 1 ? mock_mend_frozen((uint64_t)member, 600) : 0;
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() == g_next_object);
             assert(instance == 0 || instance == 77);
@@ -1253,6 +1283,12 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             g_boxes_freed++;
             return 0;
         case GDBLOOD_EVENT_UNLOAD:
+            if (g_freed_in_unload) {
+                pthread_t thread;
+                assert(pthread_create(&thread, NULL, free_from_thread, g_freed_in_unload) == 0);
+                assert(pthread_join(thread, NULL) == 0);
+                g_freed_in_unload = NULL;
+            }
             gdblood_sys_unregister_blood_class(1);
             return 0;
         case GDBLOOD_EVENT_TRY:
@@ -1714,6 +1750,41 @@ static void *call_from_thread(void *instance) {
     return NULL;
 }
 
+static void make_frozen_and_trap(void) {
+    make_frozen();
+    g_trapped = 1;
+}
+static void make_frozen_with(uint64_t box, uint8_t traps) {
+    g_new_frozen = box;
+    g_frozen_dropped = g_frozen_mended = 0;
+    g_in_call = traps ? make_frozen_and_trap : make_frozen;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+}
+
+// An error in a callback that read the value leaves its reference behind, which would keep the value forever.
+static void test_errors_with_frozen_values(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    make_frozen_with(1100, 0);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_frozen_mended == 0);
+    make_frozen_with(1101, 1);
+    assert(g_frozen_mended == 0);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_frozen_mended == 1 && g_mended_box == 1101);
+    // Only a job knows the type.
+    make_frozen_with(601, 1);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_frozen_mended == 1 && g_mended_box == 601);
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_after_frame();
+
+    // Blood's number lies before the value, as far away as its alignment asks for.
+    _Alignas(16) uint64_t memory[4] = {5, 6, 7, 8};
+    assert(gdblood_sys_frozen_counter(&memory[2], 1, 8, 0) == 6 && gdblood_sys_frozen_counter(&memory[2], 1, 1, 0) == 6);
+    assert(gdblood_sys_frozen_counter(&memory[2], 1, 16, 2) == 5 && memory[0] == 2 && memory[1] == 6);
+    assert(gdblood_sys_frozen_counter(NULL, 0, 8, 2) == 0);
+}
+
 // A frozen value goes when no state has it, and never while a callback runs that may still name it.
 static void test_frozen_values(void *class_tag) {
     g_last_class_info.create_instance_func(class_tag, 0);
@@ -1827,6 +1898,18 @@ static void test_inspection(void *instance) {
     assert(g_last_class_info.get_func(instance, &names[0], &fields));
     assert(gdblood_sys_variant_to_i64(&fields) == 4321 && g_free_events == freed);
     mock_variant_destroy(&fields);
+    // Who looks at the fields takes the frozen values out for a moment. What an error left is given back before, once.
+    const uint64_t box = 1102;
+    g_last_instance = instance;
+    assert(keep(last_cell(), &box, 1) == 1);
+    make_frozen_with(1103, 1);
+    // The class cannot now, nor can the jobs. So there is a next time.
+    g_mends_refused = 2;
+    for (int i = 0; i < 3; ++i) {
+        assert(g_last_class_info.get_func(instance, &names[0], &fields));
+        mock_variant_destroy(&fields);
+        assert(g_mends_refused == 0 && g_frozen_mended == (i > 0) && (i == 0 || g_mended_box == box));
+    }
     // No job has this number.
     gdblood_string_name_t asked = {0};
     gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_run_999", 15);
@@ -1865,11 +1948,19 @@ static void test_reload(GDExtensionInitialization *init) {
     gdblood_sys_steps_set_run(object_id, cycle, 5, 1);
     gdblood_sys_steps_set_run(object_id, close, 5, -2);
     gdblood_sys_steps_set_run(object_id, cycle, 5, run);
+    // An error left a reference to a frozen value, which would not come out of its box to be saved.
+    const uint64_t kept[] = {resource, 1101};
+    assert(keep(last_cell(), kept, 2) == 1);
+    gdblood_sys_state_release_dropped();
+    make_frozen_with(1100, 1);
+    g_after_frame();
+    assert(g_frozen_mended == 1 && g_mended_box == 1100 && g_frozen_dropped == 1);
 
     g_reloading = 1;
     init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
     g_reloading = 0;
     assert(gdblood_sys_live_instances() == 0 && g_has_engine_meta);
+    assert(g_frozen_mended == 2 && g_mended_box == 1101 && g_frozen_dropped == 2 && g_dropped_box == 1101);
     assert(g_resource_references[0] == 2);  // The saved state holds the resource now.
     // A call that another thread still makes finds the code, and nothing to run it on.
     g_seen_handle = 0;
@@ -2509,9 +2600,10 @@ static int64_t g_answers = 0;
 static int64_t g_last_answer = -1;
 static int64_t g_answer_sum = 0;
 static uint64_t g_start_in_answer = 0;
+static uint64_t g_shared_box = 0;
 static uint64_t start_job(uint64_t function, uint64_t input) {
     gdblood_sys_value_push_i64(0);  // In place of a Callable.
-    return gdblood_sys_job_start(function, input, MOCK_NODE, (const uint8_t *)"job", 3);
+    return gdblood_sys_job_start(function, input, g_shared_box, MOCK_NODE, (const uint8_t *)"job", 3);
 }
 static void mock_answered_job(int64_t result) {
     g_answers++;
@@ -2568,6 +2660,21 @@ static void test_jobs(void) {
     run_frames_until(4);
     g_no_thread = 0;
     assert(g_last_answer == 0 && g_error_reports == reports + 2 && g_inputs_dropped == 1);
+
+    // A value that jobs share stays until the last of them has ended.
+    g_frozen_dropped = 0;
+    g_shared_box = 1200;
+    run = start_job(JOB_WAITS, 21);
+    start_job(JOB_TRAPS, 21);
+    run_frames_until(5);
+    g_shared_box = 0;
+    g_after_frame();
+    assert(g_frozen_dropped == 0);
+    gdblood_sys_job_cancel(run);
+    run_frames_until(6);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_dropped_box == 1200);
+    g_answers -= 2;
 
     // Many, one of which starts another as it ends.
     g_start_in_answer = 100;
@@ -3057,7 +3164,8 @@ static void test_blood_classes(void) {
     test_calls_on_itself(class_tag);
     test_showing(class_tag);
     test_frozen_values(class_tag);
-    assert(g_free_events == 5 && gdblood_sys_live_instances() == 0);
+    test_errors_with_frozen_values(class_tag);
+    assert(g_free_events == 6 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();
@@ -3075,7 +3183,13 @@ static void test_blood_classes(void) {
         g_milliseconds += g_jobs_running < 19 ? 100 : 0;
         sched_yield();
     }
+    // Another thread frees an object meanwhile. An error had left a reference to a value of it.
+    g_last_class_info.create_instance_func(g_last_class_info.class_userdata, 0);
+    assert(keep(last_cell(), (const uint64_t[]){1400}, 1) == 1);
+    make_frozen_with(1401, 1);
+    g_freed_in_unload = g_last_instance;
     init.deinitialize(init.userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    assert(!g_freed_in_unload && g_frozen_mended == 2 && g_frozen_dropped == 2);
     assert(g_answers == answers + 20 && g_last_answer == 1 && g_threads == 0);
     assert(start_job(JOB_DOUBLES, 21) == 0 && g_inputs_dropped >= unused + 1);
 }
