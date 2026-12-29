@@ -205,7 +205,7 @@ priv fn compile_library(
     library: str,
     source: str,
     mut said: Vec<str>,
-) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = workspace.root
     let is_debug = build_kind is .Debug
     try {
@@ -217,10 +217,12 @@ priv fn compile_library(
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
         if has_lines { command.env = .Some(release_environment()?) }
-        let output = std.sys.Process.run_status(command)?
+        let watched = Watched { what: "blood build", folder: own_folder(root, ".gdblood")? }
+        let waits: Vec<Wait> = []
+        let output = run_long(command, watched, mut waits)?
         for _try in 0..MAX_TRIES {
             if !has_no_answer(output.stderr) { break }
-            output = std.sys.Process.run_status(command)?
+            output = run_long(command, watched, mut waits)?
         }
         if !(output.status is .Code { code: 0 }) {
             let errors = with_real_names("${output.stdout}${output.stderr}".trim())

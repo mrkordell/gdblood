@@ -116,6 +116,8 @@ pub struct PlayAnswer {
     /// Why the command failed.
     @std.Json(omit_empty) pub error: str = ""
     @std.Json(omit_empty) pub ended: Option<bool> = .None
+    /// Whom `start` waited for.
+    @std.Json(omit_empty) pub waits: Vec<Wait> = []
 }
 
 /// What all of `play` needs.
@@ -260,7 +262,7 @@ priv fn has_extension(project: str) -> bool needs { std.sys.Fs } {
 }
 
 /// Makes a project without Blood ready to start: C# is built, and a fresh copy is imported.
-priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn Player.prepare_plain(p: Player, mut waits: Vec<Wait>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let faults = check_csharp(p.knowledge)?
     if !faults.is_empty() {
         let lines: Vec<str> = []
@@ -269,7 +271,7 @@ priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys
     }
     // Scripts do not know each other's classes before. The build of C# makes `.godot` too, but only an import this file.
     if !exists(std.path.join(p.root(), ".godot/uid_cache.bin")) {
-        let _ = run_step(quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import")?
+        let _ = run_godot(p.root(), quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import", mut waits)?
     }
 }
 
@@ -384,21 +386,24 @@ priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns:
 /// Builds the game and starts it over.
 priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let game = p.knowledge.game.clone()
-    if game.package == "" { p.prepare_plain()? } else {
+    let waits: Vec<Wait> = []
+    if game.package == "" { p.prepare_plain(mut waits)? } else {
         let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
             Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
         }
     }
     let godot = find_godot()?
     let project = std.path.join(p.root(), game.project_folder)
-    import_if_needed(p.root(), game.project_folder)?
+    import_if_needed(p.root(), game.project_folder, mut waits)?
     p.launch(godot, project)?
     let left = START_TIMEOUT_MS / PAUSE_MS
     let line = LauncherLine { file: "${p.session.folder}/waiting" }
     while left > 0 {
         if p.is_running() {
-            line.note_start()
-            return p.ask("status")?
+            line.note_start(mut waits)
+            let first = p.ask("status")?
+            first.waits = waits
+            return first
         }
         if is_session_over(p.session.folder) {
             if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
@@ -406,7 +411,7 @@ priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys
         }
         pause()
         // `play_session_linux.sh` gives a launcher this file.
-        if !line.is_waiting(PAUSE_MS * MILLISECOND) { left -= 1 }
+        if !line.is_waiting(PAUSE_MS * MILLISECOND, mut waits) { left -= 1 }
     }
     p.stop()?
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }

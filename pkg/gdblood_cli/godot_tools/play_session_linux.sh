@@ -71,7 +71,7 @@ case "$1" in
     code=0
     wait "$game" || code=$?
     game=""
-    echo "the game ended with exit code $code"
+    if ((code > 128)); then echo "the game was ended by signal $((code - 128))"; else echo "the game ended with exit code $code"; fi
     ;;
   stop)
     pid="$(cat "$2/pid" 2>/dev/null || true)"

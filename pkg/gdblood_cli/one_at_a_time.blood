@@ -15,7 +15,7 @@ priv const LONGEST_WAIT: u64 = 900
 priv const NANOSECONDS: u64 = 1000000000
 priv const LOOK_NS: i64 = 100000000
 
-/// Runs `work` when no other command of gdblood is at it in this workspace. Whoever waits longer than a second says for whom.
+/// Runs `work` when no other command of gdblood is at it in this workspace. Whoever waits longer than a second says for whom, and again now and then.
 ///
 /// Not for a command that starts Godot or waits for the author: the others would wait for that too. It cannot stand in
 /// another one.
@@ -29,7 +29,7 @@ priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.E
     let _ = own_folder(root, ".gdblood")?
     let longest = longest_wait(std.sys.Env.var("GDBLOOD_WAIT") ?? "")?
     let begin = std.sys.Clock.now()
-    let is_said = false
+    let next_ns = NANOSECONDS
     try {
         loop {
             if std.sys.Fs.try_lock_path(std.path.join(root, TURN_FILE))? is .Some(lock) {
@@ -37,13 +37,15 @@ priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.E
                 write_file(std.path.join(root, HOLDER_FILE), "${process_number()} ${std.sys.Clock.wall().ns} ${own_command()}\n")?
                 return move lock
             }
-            let waited = (std.sys.Clock.now() - begin) / NANOSECONDS
+            let waited_ns = std.sys.Clock.now() - begin
+            let waited = waited_ns / NANOSECONDS
             if waited >= longest {
                 fail Stopped { reason: "gave up after $waited seconds, because ${describe_holder(root)} is still at work in this folder. Wait for it, or work in a folder of your own: `git worktree add ../NAME`, then `gdblood/gdblood setup` there. GDBLOOD_WAIT sets how many seconds to wait" }
             }
-            if waited >= 1 && !is_said {
-                is_said = true
-                std.sys.Stdio.eprintln("gdblood: waiting for ${describe_holder(root)}, which is at work in this folder")
+            if waited_ns >= next_ns {
+                let words = if waited_ns >= NEXT_WORD_NS { "still waiting, after $waited seconds," } else { "waiting" }
+                next_ns = waited_ns + NEXT_WORD_NS
+                std.sys.Stdio.eprintln("gdblood: $words for ${describe_holder(root)}, which is at work in this folder")
             }
             std.time.sleep(std.time.Duration { ns: LOOK_NS })
         }
