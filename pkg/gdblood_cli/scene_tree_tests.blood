@@ -274,13 +274,13 @@ test "of many instances the one that a scene changes counts" {
     assert scenes.check(classes).len() == 2
     let lamp = "\n[node name=\"Lamp\" type=\"Label\" parent=\"WHERE\"]\n"
     // A node inside an instance of another scene has no name for a field, but a path reaches it.
-    for (file, place, left) in [(1u64, "Coin3", 0u64), (2, "Level/Coin3", 1), (2, "Level", 2)] {
-        let changed = read_scene("${if file == 1 { level.clone() } else { world.clone() }}${lamp.replace("WHERE", place)}")
+    let before = scenes.files.clone()
+    for (file, text, left) in [(1u64, "$level${lamp.replace("WHERE", "Coin3")}", 0u64), (2, "$world${lamp.replace("WHERE", "Level/Coin3")}", 1), (2, "$world${lamp.replace("WHERE", "Level")}", 2)] {
+        let changed = read_scene(text)
         changed.path = "$file.tscn"
         changed.resource = "res://$file.tscn"
-        let before = scenes.files[file].clone()
         scenes.files[file] = changed
         assert scenes.check(classes).len() == left
-        scenes.files[file] = before
+        scenes.files = before.clone()
     }
 }
