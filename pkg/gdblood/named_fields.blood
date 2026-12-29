@@ -113,7 +113,7 @@ pub fn named_misfit<T: GodotType>(move said: str, value: Variant, name: str, nam
 @cold
 pub fn named_strangers(move said: str, value: Variant, names: str, ignores_others: bool) -> str {
     if said != "" { return move said }
-    let .Dictionary(entries) = value else { return ": expected a Dictionary, got ${value.describe_kind()}" }
+    let .Dictionary(entries) = value else { return ": expected a Dictionary, got ${value.describe_part()}" }
     if ignores_others { return "" }
     let extra = strangers_in(entries, names)
     if extra == "" { "" } else { ": $extra" }
@@ -139,6 +139,17 @@ priv fn strangers_in(entries: Vec<DictionaryEntry>, names: str) -> str {
     }
     if !strangers.is_empty() { twice.push("`${fields[0]}` has no ${std.text.join(strangers, ", ")}") }
     std.text.join(twice, ", and ")
+}
+
+/// What the value is, for an error: the type, and a number or a short text itself.
+@cold
+pub fn Variant.describe_part(value: Variant) -> str {
+    match value {
+        .Int(number) => "int $number"
+        .Float(number) => "float $number"
+        .String(text) if text.len() <= 40 => "String \"$text\""
+        _ => value.describe_kind()
+    }
 }
 
 /// Godot's name of the value's type, for an error.

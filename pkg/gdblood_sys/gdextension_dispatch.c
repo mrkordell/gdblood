@@ -381,7 +381,7 @@ static _Thread_local gdblood_value_stack_t g_values;
 // What is wrong with a value on the stack, for the next call to refuse it, or NULL.
 static _Thread_local const char *g_bad_value;
 static const char GDBLOOD_FREED_VALUE[] = "holds a freed object";
-static const char GDBLOOD_LOST_LAMBDA[] = "is a lambda that no field keeps any more";
+static const char GDBLOOD_LOST_VALUE[] = "is a lambda or a `GodotValue` that no field keeps any more";
 static const char GDBLOOD_DEEP_VALUE[] = "is nested over 100 deep";
 static _Thread_local gdblood_pod_t g_staged_pod;
 static _Thread_local gdblood_pod_t g_last_pod;
@@ -1827,9 +1827,9 @@ GDBLOOD_COLD void gdblood_report_refused_call(const void *method_bind, const cha
     gdblood_report_in_caller(text);
 }
 
-// A lost lambda may be what is called, and not an argument.
+// A lost value may be the lambda that is called, and not an argument.
 static const char *gdblood_bad_value_owner(const char *bad_value) {
-    return bad_value == GDBLOOD_LOST_LAMBDA ? "the Callable" : "an argument";
+    return bad_value == GDBLOOD_LOST_VALUE ? "the Callable" : "an argument";
 }
 
 static void gdblood_report_refused_argument(const void *method_bind, const char *bad_value) {
@@ -3329,7 +3329,7 @@ void gdblood_sys_emit_signal_push_color(float r, float g, float b, float a) {
 
 static const char *gdblood_bad_value_in_signal(const char *bad_value) {
     return bad_value == GDBLOOD_FREED_VALUE ? "carries a freed object, which arrives as null"
-        : bad_value == GDBLOOD_LOST_LAMBDA ? "carries a lambda that no field keeps any more, which arrives as a null Callable"
+        : bad_value == GDBLOOD_LOST_VALUE ? "carries a lambda or a `GodotValue` that no field keeps any more, which arrives empty"
         : "carries a value nested over 100 deep, and what is deeper arrives as null";
 }
 
@@ -3922,20 +3922,23 @@ uint64_t gdblood_sys_value_keep_callable(const void *callable) {
 // Pushes the Callable that `keeper_id` keeps.
 void gdblood_sys_value_push_kept_callable(uint64_t keeper_id) {
     gdblood_variant_t callable = {{0}};
+    gdblood_variant_t self = {{0}};
     void *keeper = gdblood_find_object(keeper_id);
     if (keeper) {
-        gdblood_variant_t self = {{0}};
-        gdblood_variant_t name = {{0}};
         gdblood_variant_from_object(&self, keeper);
+    }
+    // Null if another thread is just letting go of the last reference.
+    if (keeper && gdblood_sys_variant_to_object(&self) == keeper_id) {
+        gdblood_variant_t name = {{0}};
         gdblood_sys_variant_from_string_name_utf8(
             &name, (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
         gdblood_variant_call(&self, "get_meta", &name, &callable);
         gdblood_destroy_variant_safe(&name);
-        gdblood_destroy_variant_safe(&self);
     } else {
-        g_bad_value = GDBLOOD_LOST_LAMBDA;
+        g_bad_value = GDBLOOD_LOST_VALUE;
         gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_CALLABLE, &callable, NULL, 0);
     }
+    gdblood_destroy_variant_safe(&self);
     *gdblood_value_slot() = callable;
 }
 
@@ -4121,8 +4124,12 @@ void gdblood_sys_ptrcall_push_value(int32_t variant_type) {
 // return value. `variant_type` 0 means the slot is itself a Variant.
 void gdblood_sys_value_pop_into(void *slot, int32_t variant_type) {
     // A result may hold a freed object; the caller sees null.
-    if (gdblood_take_bad_value() == GDBLOOD_DEEP_VALUE) {
+    const char *bad = gdblood_take_bad_value();
+    if (bad == GDBLOOD_DEEP_VALUE) {
         gdblood_report_in_caller("a result is nested over 100 deep, and what is deeper arrives as null");
+    } else if (bad == GDBLOOD_LOST_VALUE) {
+        gdblood_report_in_caller("a result is a lambda or a `GodotValue` that no field keeps any more, and arrives empty. "
+            "Something that this method called made the field let go of it, or freed the object");
     }
     gdblood_variant_t value = gdblood_value_pop();
     if (slot && variant_type == 0) {
@@ -4851,8 +4858,10 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
     return atomic_exchange(counter, value);
 }
 
-// Whether it is a `RefCounted` and nothing more, as what keeps a value for Blood is (`gdblood_keep_value`).
-static uint8_t gdblood_is_keeper(uint64_t object_id) {
+// Whether `gdblood_keep_value` made it, which gave it the metadata. An author's object dies when the field lets go of it, and
+// a class that extends `RefCounted` in GDScript has that class name too.
+static uint8_t gdblood_is_keeper(const gdblood_reference_t *reference) {
+    const uint64_t object_id = reference->object_id;
     void *object = gdblood_is_frozen(object_id) ? NULL : gdblood_find_object(object_id);
     gdblood_string_name_t name = {{0}}, plain = {{0}};
     if (!object || !g_rt.object_get_class_name || !g_rt.object_get_class_name(object, g_rt.library, &name)) {
@@ -4860,9 +4869,19 @@ static uint8_t gdblood_is_keeper(uint64_t object_id) {
     }
     g_rt.string_name_new_utf8(&plain, "RefCounted", 10);
     // Godot has one string for a name, however many have it.
-    const uint8_t is_keeper = memcmp(&name, &plain, sizeof(name)) == 0;
+    uint8_t is_keeper = memcmp(&name, &plain, sizeof(name)) == 0;
     gdblood_destroy_string_name_safe(&plain);
     gdblood_destroy_string_name_safe(&name);
+    if (is_keeper) {
+        gdblood_variant_t self = {{0}}, key = {{0}}, answer = {{0}};
+        gdblood_variant_from_object(&self, object);
+        gdblood_sys_variant_from_string_name_utf8(&key, (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
+        gdblood_variant_call(&self, "has_meta", &key, &answer);
+        is_keeper = gdblood_sys_variant_to_bool(&answer) != 0;
+        gdblood_destroy_variant_safe(&answer);
+        gdblood_destroy_variant_safe(&key);
+        gdblood_destroy_variant_safe(&self);
+    }
     return is_keeper;
 }
 
@@ -4872,7 +4891,7 @@ void gdblood_sys_state_release_dropped(void) {
     // A method that empties the field and returns what was in it still names the keeper.
     for (size_t i = 0; g_frame && i < g_exchanged.count; ++i) {
         gdblood_reference_t *dropped = &g_exchanged.items[i];
-        if (gdblood_is_keeper(dropped->object_id)) {
+        if (gdblood_is_keeper(dropped)) {
             gdblood_references_add(&g_frame->held, *dropped);
             memset(dropped, 0, sizeof(*dropped));
         }
@@ -7152,8 +7171,10 @@ static void gdblood_run_job(gdblood_job_t *job) {
         gdblood_frame_t frame = {0};
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
         gdblood_stack_take_trap(&job->trap, &frame);
+        free(job->problem);
         job->problem = gdblood_trap_message(&frame);
         gdblood_clear_value_stack();
+        g_bad_value = NULL;
         atomic_fetch_add(&g_errors, 1);
         result = 0;
     }
@@ -9263,6 +9284,13 @@ static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
 
 // Its handler comes after the job, so nobody else has the list now.
 uint64_t gdblood_sys_job_keep_value(uint64_t handle) {
+    gdblood_job_t *job = (gdblood_job_t *)(uintptr_t)handle;
+    // The main thread says it when it answers the job, once however many values there are.
+    if (gdblood_take_bad_value() == GDBLOOD_DEEP_VALUE && !job->problem) {
+        static const char text[] = "a `GodotValue` is nested over 100 deep, and what is deeper arrives as null";
+        job->problem = gdblood_dup_cstr((const uint8_t *)text, sizeof(text) - 1);
+        gdblood_stack_take(&job->trap);
+    }
     gdblood_variant_t value = gdblood_value_pop();
     if (g_rt.variant_get_type(&value) == GDEXTENSION_VARIANT_TYPE_NIL) {
         return 0;  // Metadata cannot be null.
@@ -9270,7 +9298,7 @@ uint64_t gdblood_sys_job_keep_value(uint64_t handle) {
     const gdblood_reference_t reference = gdblood_keep_value(&value);
     gdblood_destroy_variant_safe(&value);
     if (reference.object_id) {
-        gdblood_references_add(&((gdblood_job_t *)(uintptr_t)handle)->kept, reference);
+        gdblood_references_add(&job->kept, reference);
     }
     return reference.object_id;
 }

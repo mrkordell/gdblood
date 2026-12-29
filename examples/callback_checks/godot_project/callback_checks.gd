@@ -91,6 +91,13 @@ func _expect(condition: bool, message: String) -> void:
 		print("GDBLOOD_CALLBACKS_FAIL: ", message)
 
 
+class Mortal extends RefCounted:
+	var order: Array
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			order.append("gone")
+
+
 func _expect_errors(fragments: Array[String], during: String) -> void:
 	var errors := _log.take()
 	var matches := errors.size() == fragments.size()
@@ -111,6 +118,18 @@ func _check_structs_by_name() -> void:
 	_expect(RowList.read_way_report(old) == PackedInt32Array([1, 2, 3]), "a struct by name as an argument")
 	_expect(RowList.read_new_way_reports([new, new]) == 2, "a list of structs by name")
 	_expect_errors([], "structs by name as arguments")
+	# The lists as a script writes them, which Godot does not convert inside a Dictionary.
+	var plain := RowList.way_report()
+	var typed: Array[int] = [8, 9]
+	plain.merge({ "load": [7, 7], "wait": typed, "first": [6], "pace": [1, 2.5], "flags": [255], "spots": [Vector3.ONE], "kind": [] }, true)
+	_expect(RowList.read_way_report(plain) == PackedInt32Array([7, 8, 6]), "ordinary lists in a struct by name")
+	_expect_errors([], "ordinary lists in a struct by name")
+	plain["load"] = [7, 5000000000]
+	RowList.read_way_report(plain)
+	_expect_errors([".load[1]: expected an int from -2147483648 to 2147483647, got int 5000000000", "argument 1 does not fit the method's type"], "a number that does not fit in a list")
+	_expect(RowList.next_row(6) == 7, "a number that fits")
+	RowList.next_row(5000000000)
+	_expect_errors(["expected an int from -2147483648 to 2147483647, got int 5000000000", "argument 1 does not fit the method's type"], "a number that does not fit")
 	RowList.read_new_way_reports([new, old])
 	_expect_errors(["[1].start: `NewWayReport` needs it, and it is missing, and `NewWayReport` has no `first`", "expected Array[Dictionary], got one with something else in it", "argument 1 does not fit the method's type"], "a struct written for the old names")
 	old["laod"] = 1
@@ -122,7 +141,7 @@ func _check_records() -> void:
 	var gate := {"kind": "gate", "turn": 2, "step": 0, "owner": self, "rows": [{"depth": 1.5, "seats": 9}, {&"depth": 2}]}
 	gate["whole"] = gate  # Never read, or it would be nested too deeply.
 	var tiles := {Vector3i(1, 0, 0): gate, Vector3i(2, 0, 0): {&"kind": "floor", "turn": null, "height": 3}}
-	_expect(RowList.describe_tiles(tiles) == PackedStringArray(["1 gate 2 0 0.5 2 3.5", "2 floor -1 5 3 0 0"]), "records by cell: %s" % [RowList.describe_tiles(tiles)])
+	_expect(RowList.describe_tiles(tiles) == PackedStringArray(["1 gate 2 0 0.5 2 3.5", "2 floor -1 5 3.0 0 0.0"]), "records by cell: %s" % [RowList.describe_tiles(tiles)])
 	_expect(RowList.describe_tiles({}).is_empty(), "no records")
 	_expect_errors([], "records by cell")
 	gate.erase("whole")
@@ -382,10 +401,17 @@ func _check_callables() -> void:
 	_expect(seen == [1], "a lambda can be called until the method returns that let go of it: %s" % [seen])
 	_expect(not keeper.is_kept_valid(), "and no longer than that")
 	_expect_errors([], "a lambda that is called after its field let go")
+	var order := []
+	var item := Mortal.new()
+	item.order = order
+	keeper.keep_item(item)
+	item = null
+	keeper.let_go_of_item(func() -> void: order.append("next"))
+	_expect(order == ["gone", "next"], "a script's own object goes when the field lets go of it: %s" % [order])
 	keeper.keep(func(value: int) -> void: seen.append(value))
 	keeper.call_after(func() -> void: keeper.keep(Callable()))
 	_expect(seen == [1], "a lambda that an inner method let go of is gone for the outer one: %s" % [seen])
-	_expect_errors(["the Callable is a lambda that no field keeps any more"], "a lambda that is called after an inner method let go")
+	_expect_errors(["the Callable is a lambda or a `GodotValue` that no field keeps any more"], "a lambda that is called after an inner method let go")
 
 	# The object it was made in goes first.
 	var maker := LambdaMaker.new()
@@ -527,6 +553,16 @@ func _check_jobs() -> void:
 	_expect(runner.take_paths() == [[Vector3i(0, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 2, 0)]], "a method takes the paths out of their field")
 	_expect(runner.see_paths().is_empty(), "no paths are left")
 	_expect_errors([], "values for Godot from a job")
+	runner.find_paths(2)
+	await _hear(runner, 1)
+	_expect(runner.give_paths_after(func() -> void: runner.take_paths()).is_empty(), "the paths went to somebody else")
+	_expect_errors(["a result is a lambda or a `GodotValue` that no field keeps any more"], "a value that is lost on the way")
+	runner.make_deep(20)
+	await _hear(runner, 1)
+	_expect_errors([], "a value that is not too deep")
+	runner.make_deep(5000)
+	_expect(await _hear(runner, 1) == PackedStringArray(["deep"]), "a job makes a value that is too deep")
+	_expect_errors(["a `GodotValue` is nested over 100 deep"], "a value for Godot that is too deep")
 	runner.find_paths(13)
 	_expect(await _hear(runner, 1) == PackedStringArray(["no paths"]), "a trap before the values for Godot")
 	_expect(_log.take().size() == 1, "that trap is reported once")
@@ -558,7 +594,7 @@ func _check_jobs() -> void:
 	runner = JobRunner.new()
 	runner.number_done(123456, "made up")
 	_expect(runner.take_heard().is_empty(), "a made-up result reaches no handler")
-	_expect(_log.take().size() == 1, "a made-up result is an error")
+	_expect_errors(["expected what a job of this handler's type gave, got int 123456", "argument 1 does not fit the method's type"], "a made-up result")
 	runner.free()
 
 	# In a method, on several threads, with the caller waiting.
@@ -1013,9 +1049,10 @@ func _check_row_handlers() -> void:
 	_expect(list.make_cell(3) == [3, 1, 0.25] and list.cell_row([6, 1, 0.0]) == 6, "a struct as an array")
 	_expect_errors([], "handlers with values")
 	var untyped: Variant = list
-	for wrong in [[6, 1], [6, "1", 0.0], [6, 1 << 40, 0.0]]:
-		untyped.callv("cell_row", [wrong])
-		_expect(_log.take().size() == 1, "%s was taken for a cell" % [wrong])
+	var numbers := "expected an int from -2147483648 to 2147483647"
+	for wrong: Array in [[[6, 1], "`Cell` has 3 fields, and the Array has 2 items"], [[6, "1", 0.0], '[1]: %s, got String "1"' % numbers], [[6, 1 << 40, 0.0], "[1]: %s, got int 1099511627776" % numbers]]:
+		untyped.callv("cell_row", [wrong[0]])
+		_expect_errors([wrong[1], "Cannot convert argument 1"], "%s for a cell" % [wrong[0]])
 
 	_check_structs_by_name()
 	_check_records()
