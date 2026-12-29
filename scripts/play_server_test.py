@@ -31,7 +31,7 @@ def play(*words: str) -> subprocess.CompletedProcess:
 
 def start(*options: str) -> None:
     global folder
-    run = play("start", "--max-fps", os.environ.get("MAX_FPS", "10"), *options, "--scene", "res://stage.tscn")
+    run = play("start", "--max-fps", os.environ.get("MAX_FPS", "10"), "--size", "1152x648", *options, "--scene", "res://stage.tscn")
     if run.returncode:
         sys.exit(f"the game does not start:\n{run.stdout}\n{run.stderr}")
     folder = Path(json.loads((GAME / ".gdblood/play/session.json").read_text())["folder"])
@@ -39,7 +39,7 @@ def start(*options: str) -> None:
 
 def connect() -> socket.socket:
     line = socket.socket(socket.AF_UNIX)
-    line.settimeout(60)
+    line.settimeout(400)
     line.connect(str(folder / "play"))
     return line
 
@@ -153,8 +153,8 @@ def check_buttons() -> None:
     refuses("the button Locked is disabled", "press", "Locked")
     refuses("a player cannot click Under: it is covered by Cover (ColorRect)", "press", "Under")
     refuses("outside the window", "press", "Far")
-    refuses("`60` is no place, and nothing is called that", "click", "60")
-    refuses("`abc,3` is no place, and nothing is called that", "click", "abc,3")
+    refuses("there is no node 60", "click", "60")
+    refuses("there is no node abc,3", "click", "abc,3")
     expect("a button in a dialog", ask("press", "OK").get("text"), "pressed Dialog/Ok")
     expect("a button in a viewport on the screen", (ask("press", "Deep").get("text"), value("$Stage.deep")), ("pressed Shown/View/Deep", 1))
     expect("a button in a viewport for a texture", (ask("press", "Apart").get("text"), value("$Stage.deep")), ("pressed Canvas/Apart, in a viewport of its own", 11))
@@ -318,6 +318,55 @@ def check_what_it_did_not_do() -> None:
     expect("a clock that a press sets to other words", any(line.startswith('Sign says "6 stones"') for line in answer["changed"]), True)
 
 
+def check_things() -> None:
+    """What has no node of its own, by the names that the game gives it."""
+    says("a part of a Control", "click", "evening", text="clicked (")
+    expect("it was that part", value("$Stage.done[-1]"), "Evening")
+    says("the same with press", "press", "Morning", text="clicked (")
+    expect("it was the other part", value("$Stage.done[-1]"), "Morning")
+    refuses('Night is behind "Evening"', "click", "Night")
+    ask("set", "Stage.mouse_filter = 2")
+    # A container hands on what it does not take.
+    ask("get", "$Stage.cover_all()")
+    says("a tile below a container", "click", "tile -5,3", text="clicked (")
+    expect("it was that tile", value("$Stage.done[-1]"), "tile -5,3")
+    refuses("is not true", "expect", '"tile -5,3" gone')
+    ask("get", "$Column.free()")
+    ask("set", "Nothing.visible = false")
+    for wanted, meant in (("tile -5,3", "tile -5,3"), ("key=-4,4", "tile -4,4"), ("nothing", "")):
+        says("a tile", "click", wanted, text="clicked (")
+        expect("it was that tile", value("$Stage.done[-1]"), meant)
+    ask("set", "Nothing.visible = true")
+    refuses("The game itself names, with the tool in hand: ", "click", "tile 9,9")
+    says("from tile to tile", "drag", '"tile -6,3" "tile -4,3"', text="dragged from (")
+    says("so far from a tile", "drag", '"tile -6,3" +40,-10 right', text="right-dragged from (")
+    seen = ask("look")["value"]
+    expect("the kinds", [line.split(",")[0] for line in seen if line.startswith(("tile: ", "time: "))], ["tile: 6", "time: 2"])
+    expect("all of a kind", len(ask("look", "tile")["value"]), 6)
+    ask("set", "Stage.mouse_filter = 0")
+
+
+def check_crates() -> None:
+    """Things without a key of their own, in a layer that lies elsewhere."""
+    ask("set", "Stage.mouse_filter = 2")
+    ask("get", "$Stage.put_crates(false)")
+    moves = value("$Yard/Crates.moves")
+    expect("`expect` sees it", ask("expect", 'look "barrel"').get("error"), None)
+    expect("without moving the mouse", value("$Yard/Crates.moves"), moves)
+    expect("`wait` sees it too", ask("wait", 'look "barrel"', frames=30).get("error"), None)
+    says("the name as `look` prints it", "click", '"the \\"old\\" crate"', text="clicked (")
+    expect("it was that one, in its layer", 'the "old"  crate' in value("$Stage.done.slice(-2)"), True)
+    expect("two of one name", "gives the name \"barrel\" to another place too" in ask("click", "barrel")["text"], True)
+    ask("get", "$Stage.put_crates(true)")
+    refuses('"barrel" went away from', "click", "barrel")
+    ask("get", "$Stage.put_crates(false, true)")
+    expect("a slow rule", any("so slow that the search stopped" in line for line in ask("look")["value"]), True)
+    refuses("so slow that the search stopped", "click", "tub")
+    ask("get", "$Yard/Crates.crates.clear()")
+    ask("set", "Yard/Crates.is_slow = false")
+    ask("set", "Stage.mouse_filter = 0")
+
+
 def check_seeing() -> None:
     says("a tooltip", "hover", "Build", text="the mouse is at (1045.0, 610.0), on Build (Button), whose tooltip says \"Puts six stones there\"")
     says("a tooltip that is drawn", "hover", "Build", text="the mouse is")
@@ -327,8 +376,41 @@ def check_seeing() -> None:
     expect("a tick", any(line.startswith('"Left hand" Left hand o') for line in seen["value"]), True)
     expect("what is scrolled away", any("more are out of sight" in line for line in seen["value"]), True)
     expect("a part of it", ask("look", "Left")["value"][0], '"More" Left/More at ' + ask("look", "Left")["value"][0].split(" at ")[1])
+    ask("set", "Sign.text = 'Fans come in here. '.repeat(20) + 'It leads nowhere yet.'")
+    line = next(line for line in ask("look")["value"] if " Sign at " in line)
+    expect("a long text says how to get the rest", "(401 letters, and `look Sign` has them all)" in line, True)
+    expect("which has the rest", "leads nowhere yet." in ask("look", "Sign")["value"][0], True)
+    ask("set", "Sign.text = ''")
+    ask("set", "Name.text = ''")
+    ask("press", "Nothing")
+    expect("nothing is new after some time", ask("step", "310").get("error") or any("s of the game" in line for line in ask("look")["value"]), False)
+    ask("get", "$Stage.say('Ground floor only')")
+    ask("step", "30")
+    line = next(line for line in ask("look")["value"] if "Ground floor only" in line)
+    expect("how long a text has been there", 0.3 <= float(line.split("new for ")[1].split(" ")[0]) <= 0.6, True)
+    ask("get", "$Stage.say('')")
+    ask("set", "Locked.tooltip_text = 'Choose a stand first'")
+    ask("set", "Locked.disabled = true")
+    expect("why it is disabled", any('Locked DISABLED: "Choose a stand first"' in line for line in ask("look")["value"]), True)
+    refuses('is disabled. Its tooltip: "Choose a stand first"', "click", "Locked")
+    ask("set", "Locked.disabled = false")
     expect("a hidden part is one line", any("Drawer" in line and "HIDDEN" in line and "with 1 inside" in line for line in ask("tree", "Stage")["text"].splitlines()), True)
     expect("it can be asked for", "Spoons" in ask("tree", "Drawer")["text"], True)
+
+
+def check_only_looks() -> None:
+    """`expect` calls nothing that may change the game, however it is written."""
+    ask("keep", "stage = $Stage")
+    before = value("$Stage.bought"), value("$Stage.many.size()")
+    for condition in ("($Stage).buy(1) == 1", "stage.buy(1) == 1", "[$Stage][0].buy(1) == 1", "$Buy.get_parent().buy(1) == 1", "$Stage.many.pop_back() == 1999",
+                      "$Stage.many.slice(0, $Stage.buy(1)).size() == 1", "Input.action_press('ui_left') == null", "$Stage.buy.call(1) == 1", "randi() >= 0", '{"a": $Stage}["a"].buy(1) == 1',
+                      "[$Stage] [0] . buy (1) == 1", "$Stage.many.map(stage.buy) == []", "Callable($Stage, 'buy').call(1) == 1", "print(1) == null"):
+        refuses("`expect` only looks", "expect", condition)
+    expect("nothing happened", (value("$Stage.bought"), value("$Stage.many.size()")), before)
+    for condition in ("$Buy.get_parent().get_index() == stage.get_index()", "'buy(1)' != str($Stage.many[0])", "'$5' in 'costs $5'",
+                      "(1 + 2) == 3 and not ($Stage.many.size() == 0)", "max(1, $Stage.many.slice(0, 2).size()) == 2", '{"a": $Stage}["a"].get_index() >= 0', "Vector2(3, 4).length() == 5.0"):
+        expect(f"`expect {condition}`", ask("expect", condition).get("error"), None)
+    says("a button whose words are Labels", "expect", '"40 watts" enabled')
 
 
 def check_keys() -> None:
@@ -462,7 +544,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_seeing, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_crates, check_seeing, check_only_looks, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:

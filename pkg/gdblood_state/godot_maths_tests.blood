@@ -42,3 +42,18 @@ test "zeros and values that are no number have one hash each" {
     assert hash_of(std.f64.from_bits(0x7ff8000000000001)) == hash_of(std.f64.from_bits(0xfff8000000000000))
     assert hash_of(1.0f64) != hash_of(1i64)
 }
+
+test "a generator goes on from a state, and begins again with a seed" {
+    let rng = RandomNumberGenerator.with_seed(5)
+    let first = rng.randi()
+    let state = rng.get_state()
+    let next = rng.randf_range(-2.0, 2.0)
+    rng.set_state(state)
+    assert rng.randf_range(-2.0, 2.0) == next && rng.get_seed() == 5
+    rng.set_seed(5)
+    assert rng.randi() == first
+    // One number asks for none, and the ends may come in any order.
+    let before = rng.clone()
+    assert rng.randi_range(3, 3) == 3 && rng == before
+    for _i in 0..100 { let roll = rng.randi_range(6, 1); assert roll >= 1 && roll <= 6 }
+}

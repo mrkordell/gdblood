@@ -213,6 +213,9 @@ printf '%s\n' "$launch" > .vscode/launch.json
 
 fi
 if is_part docs; then
+echo "The page of a new game is short"
+python3 "$ROOT/scripts/check_docs_test.py" . page || fail "AGENTS.md is too long"
+
 echo "Each whole file in the docs builds by itself"
 package="$(cat space_race/package.blood)"
 grep -q '"gdblood_state"' space_race/package.blood || sed -i 's/^    deps: \[$/&\n        Dep { name: "gdblood_state" }/' space_race/package.blood
@@ -1124,6 +1127,47 @@ sed -i '1s/"recording": "May", //' streets_2.jsonl
 expect_status 2 "streets_3.jsonl is not among" compare street streets.jsonl streets_2.jsonl
 sed '1s/"maps"/"cases": 200, "maps"/; 50d' streets.jsonl > short.jsonl
 expect_status 2 "has 199 cases, and its first line says 200" compare street short.jsonl
+cat > space_race_rules/keys.blood <<'EOF'
+namespace space_race_rules
+
+/// @command
+pub fn key(row: i64) -> u32 fails { gdblood_state.DoesNotFit } { gdblood_state.fit_u32(row)? << 5 }
+
+/// @command
+pub fn sure_key(row: i64) -> u32 { gdblood_state.must_fit_u32(row) << 5 }
+
+pub struct Crate { pub row: i64 }
+
+pub fn Crate.sure_key(crate: Crate) -> u32 {
+    let row = crate.row
+    gdblood_state.must_fit_u32(row)
+}
+EOF
+expect_status 0 "160" run key --row 5
+expect_status 1 "-2 does not fit, only whole numbers from 0 to 4294967295 do" run key --row -2
+expect_status 1 "got a number that does not fit" run sure_key --row -2
+cat "$work/log"
+cat > space_race_rules/key_tests.blood <<'EOF'
+namespace space_race_rules
+
+test "a key below 0" {
+    assert sure_key(5) == 160
+    assert sure_key(-2) == 0
+}
+
+test "a book that is not there" {
+    let books: Vec<i64> = []
+    assert books[3] == 0
+}
+
+test "a crate below 0" { assert Crate { row: -3 }.sure_key() == 0 }
+EOF
+gdblood/gdblood test >"$work/log" 2>&1 && fail "a test with a number that does not fit passed"
+grep -q 'space_race_rules/keys.blood:13: -3 does not fit.* in space_race_rules.Crate.sure_key' "$work/log" || fail "\`gdblood test\` does not say where a method stopped"
+grep -q 'key_tests.blood:[0-9:]*:* *index 3 out of bounds' "$work/log" || fail "\`gdblood test\` lost the message of another mistake"
+grep -Eq 'space_race_rules/keys.blood:7: -2 does not fit, only whole numbers from 0 to 4294967295 do .`must_fit_u32` in space_race_rules.sure_key' "$work/log" || fail "\`gdblood test\` does not say which number does not fit"
+rm space_race_rules/key_tests.blood
+rm space_race_rules/keys.blood
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results
@@ -1296,7 +1340,12 @@ changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
 # In a group of its own, since a rename has children.
 setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
 renaming=$!
-wait_until "the rename did not begin to write" eval '[[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]'
+# Without a pause: a fast computer writes all 400 within a tenth of a second.
+begin=$SECONDS
+until [[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]; do
+  ((SECONDS - begin < 60)) || fail "the rename did not begin to write"
+  kill -0 "$renaming" 2>/dev/null || fail "the rename ended before it was seen to write"
+done
 kill -9 -- "-$renaming"
 wait "$renaming" || true
 [[ "$(changed_scenes)" -lt 400 ]] || fail "the rename was done before it could be killed"

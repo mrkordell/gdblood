@@ -66,6 +66,7 @@ pub fn BindingChecks.math(
             .PackedColorArray(list) => .Int(gdblood_state.hash_of_bits(list))
             _ => .Nil
         }
+        "gdblood_state.RandomNumberGenerator" => return random_numbers(args)
         "gdblood_state.hash_of_list" => return match (args[0].clone(), args[1].clone()) {
             (.Vector3i(place), .Int(number)) => .Int(gdblood_state.hash_of_list((place, number)))
             (.Int(number), .String(text)) => .Int(gdblood_state.hash_of_list((number, text, number)))
@@ -116,6 +117,27 @@ priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy + std.Sto
     let .Some(from) = args[0].to<T>() else { return .Nil }
     let .Some(to) = args[1].to<T>() else { return .Nil }
     gdblood.GodotType.to_variant(gdblood.lerp(from, to, float_at(args, 2)))
+}
+
+/// What `_random_numbers` of `main_verifier.gd` asks Godot's own generator, in the same order.
+priv fn random_numbers(args: Vec<gdblood.Variant>) -> gdblood.Variant {
+    let (.Int(seed), .Int(from), .Int(to)) = (args[0].clone(), args[1].clone(), args[2].clone()) else { return .Nil }
+    let (.Float(low), .Float(high)) = (args[3].clone(), args[4].clone()) else { return .Nil }
+    let rng = gdblood_state.RandomNumberGenerator.with_seed(seed)
+    let found: Vec<gdblood.Variant> = [.Int(rng.get_state())]
+    for _round in 0..4 {
+        found.push(.Int(rng.randi()))
+        found.push(.Float(rng.randf()))
+        found.push(.Int(rng.randi_range(from, to)))
+        found.push(.Float(rng.randf_range(low, high)))
+    }
+    found.push(.Int(rng.get_seed()))
+    rng.set_state(to)
+    found.push(.Int(rng.randi()))
+    found.push(.Int(rng.get_state()))
+    rng.set_seed(from)
+    found.push(.Float(rng.randf()))
+    .Array(found)
 }
 
 /// Of values that `gdblood_state.hash_of` takes, and lists of them.
