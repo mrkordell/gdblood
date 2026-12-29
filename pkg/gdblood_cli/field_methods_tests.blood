@@ -175,9 +175,16 @@ test "an author's own setter is the only one" {
     assert text.contains("pub fn Panel.fill(me: Panel)") && text.contains("fn Panel.set_open(") && !text.contains("fn Panel.set_fill") && !text.contains("fn Panel.add_fill")
     let error = "[check] rejected dot_call: no method `.add_fill` on `game.Panel` (game.f) at game/b.blood:14:5 (expr 5)"
     assert (explain_missing_method(plan, error) ?? "").contains("there is `me.fill(..)`, your own `me.set_fill(..)`; and")
-    // An unmarked rule would be gone around.
+    // Without a marker a rule takes the place of the one method that is called in the same way.
     let inner = plan_fields("pub fill: f64 = 0.0", "pub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}")
-    assert problems_in(inner).contains("game/a.blood:7: error: `me.set_fill(..)`, which gdblood writes for the field `fill`, would go around the rule `Panel.State.set_fill`. Mark the rule `/// @method`")
+    assert problems_in(inner).contains("game/a.blood:7: warning: `me.set_fill(..)` runs your rule `Panel.State.set_fill`, but whatever else")
+    assert fields_of(inner).contains("godot_me.edit() { mut godot_state => Panel.State.set_fill(mut godot_state, fill) }")
+    assert fields_of(inner).split("pub fn Panel.set_fill(").len() == 2 && fields_of(inner).contains("pub fn Panel.add_fill(")
+    for rule in ["pub fn Panel.State.add_fill(mut s: Panel.State, more: f64, most: f64) {}", "priv fn Panel.State.add_fill(mut s: Panel.State, more: f64) {}"] {
+        let other = plan_fields("pub fill: f64 = 0.0", rule)
+        assert problems_in(other).contains("game/a.blood:7: warning: `me.add_fill(..)`, which gdblood writes for the field `fill`, goes around the rule `Panel.State.add_fill`")
+        assert !fields_of(other).contains("Panel.State.add_fill(mut godot_state")
+    }
     // It may be the marked function that calls it, or a name of no method.
     assert problems_in(plan_fields("pub fill: f64 = 0.0", "$setter\npub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}")) == ""
     assert problems_in(plan_fields("pub fill: f64 = 0.0", "pub fn Panel.State.set_other(mut s: Panel.State) {}")) == ""
@@ -312,6 +319,14 @@ test "a flag and a set of flags are explained where the other is needed" {
     assert shown.contains("a.blood:3: error: `gdblood.MODE_STOPPED` is `gdblood.Node.Mode.STOPPED`") && shown.contains("a.blood:4: error: `gdblood.Button.PART_MAX` is `gdblood.Button.Part.MAX` in Blood")
 }
 
+test "a type of rules that can neither be saved nor compared says both" {
+    let game = "namespace game\n\n@derive(gdblood.Class)\npub struct Hud.State { node: gdblood.Node, pub row: rules.Row = rules.Row {} }\npub fn Hud.changed(me: Hud, s: Hud.State) needs { gdblood.Godot } {}\n"
+    let files: Vec<SourceFile> = [SourceFile.read("game/hud.blood", "game", game), SourceFile.read("rules/row.blood", "rules", "namespace rules\n\npub struct Row { priv cells: i64 = 0 }\n")]
+    let plain: Vec<PlainPackage> = [PlainPackage { name: "rules", manifest: "rules/package.blood", can_save: false }]
+    let plan = plan_generated(move files, Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)]), [GamePackages { packages: ["game", "rules"] }], plain)
+    assert plan.problems.len() == 1 && problems_in(plan).contains("so `changed` then runs after every `edit`, also one that changed nothing. To change that, run `gdblood upgrade`")
+}
+
 test "a type of rules without the engine is saved without it, once their package can" {
     let sources: Vec<str> = [
         "namespace game\n\n@derive(gdblood.Class)\npub struct Hud.State { node: gdblood.Node, pub rows: Vec<rules.Row> = [] }\n",
@@ -323,6 +338,7 @@ test "a type of rules without the engine is saved without it, once their package
         let plan = plan_generated(move files, Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)]), [GamePackages { packages: ["game", "rules"] }], plain)
         assert plan.problems.len() == if can_save { 0 } else { 1 }
         for problem in plan.problems { assert problem.kind == "warning" && problem.file == "rules/row.blood" && problem.line == 3 && problem.message.contains("rules/package.blood") }
+        assert !problems_in(plan).contains("`changed`")
         assert plan.files.any({ file => file.package == "rules" }) == can_save
         for file in plan.files {
             if file.package == "rules" { assert file.text.contains("@derive(gdblood_state.StateCode)") && !file.text.contains("gdblood.StatePart") }

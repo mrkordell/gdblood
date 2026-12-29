@@ -13,6 +13,8 @@ pub struct FieldOffer {
     pub methods: Vec<str> = []
     /// The author's own function that changes the field, which is why there is no other.
     pub own_function: str = ""
+    /// The author's rules without a marker that take the place of a method, as places in `declared.functions`.
+    pub own_rules: Vec<u64> = []
 }
 
 pub struct SavedField {
@@ -94,13 +96,14 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         for name in classes[i].object_members() { offer.object_functions.push(name.clone()) }
         let unmarked = source.unmarked_rules(classes, i)
         for index in unmarked { offer.unmarked_rules.push(source.declared.functions[index].name.clone()) }
-        for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
+        for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], unmarked, mut plan)) }
         source.check_unmarked_setters(offer, unmarked, mut plan)
-        plan.offers.push(offer)
         let last = plan.files.len() - 1
         source.write_object_type(classes[i], mut plan.files[last])
         m.write(source.files[class.file].path, mut plan.files[last])
+        for field in offer.fields { for index in field.own_rules { source.write_rule(index, mut plan.files[last]) } }
         source.write_class_state(class, m.shows, mut plan.files[last])
+        plan.offers.push(offer)
     }
 }
 
@@ -116,8 +119,8 @@ priv fn Source.unmarked_rules(source: Source, classes: Vec<ClassLines>, class: u
     found
 }
 
-/// Reports a rule such as `Meter.State.set_fill` without a marker. The written `me.set_fill` would go around it, with its limit or
-/// whatever else it is for.
+/// Warns about a rule such as `Meter.State.set_fill` without a marker: what `me.set_fill` and `me.add_fill` have to do with it, which
+/// may have a limit or something else that a plain setter goes around.
 priv fn Source.check_unmarked_setters(source: Source, offer: ClassOffer, rules: Vec<u64>, mut plan: GeneratedPlan) {
     for index in rules {
         let rule = source.declared.functions[index]
@@ -127,9 +130,34 @@ priv fn Source.check_unmarked_setters(source: Source, offer: ClassOffer, rules: 
         if !is_change { continue }
         for field in offer.fields {
             if !field.methods.contains(name) || field.name == name { continue }
-            plan.report(source.files[rule.file], rule.line, "`me.$name(..)`, which gdblood writes for the field `${field.name}`, would go around the rule `${rule.owner}.$name`. Mark the rule `/// @method`, so that it replaces the method, or give it another name.")
+            let path = "${rule.owner}.$name"
+            let text = if field.own_rules.contains(index) {
+                "`me.$name(..)` runs your rule `$path`, but whatever else gdblood writes for the field `${field.name}` goes around it. Mark the rule `/// @method`, so that it is the only way to change the field from outside and GDScript can call it too."
+            } else {
+                "`me.$name(..)`, which gdblood writes for the field `${field.name}`, goes around the rule `$path`, which takes something else or is `priv`. Mark the rule `/// @method`, so that it replaces the method, or give it another name."
+            }
+            plan.report(source.files[rule.file], rule.line, text, true)
         }
     }
+}
+
+/// Whether a rule can be called just as the method that gdblood would write with these parameters, so that it can take its place
+/// without a change to any call.
+priv fn FunctionDeclaration.replaces(rule: FunctionDeclaration, method: FieldMethod) -> bool {
+    if plain_name(rule.name) != plain_name(method.name) || rule.is_private || rule.is_generic || rule.can_fail { return false }
+    if rule.result != "()" || !rule.needs.is_empty() || rule.parameters.is_empty() || rule.parameters[0].convention != "mut" { return false }
+    // The names that `changing_methods` gives them.
+    for first in ["index", "key"] {
+        let text = ""
+        for i in 1..rule.parameters.len() {
+            let given = rule.parameters[i]
+            text.push(if given.convention == "" { ", " } else { ", ${given.convention} " })
+            text.push(if i == rule.parameters.len() - 1 { "value" } else { first })
+            text.push(": ${given.type_text}")
+        }
+        if text == method.parameters { return true }
+    }
+    false
 }
 
 /// The names of each class's functions that receive the object: the author's, and those around rules.
@@ -165,7 +193,7 @@ priv fn FieldMethods.write_lines(m: FieldMethods, path: str, mut file: Generated
 }
 
 /// Writes the methods for one field, or reports why there can be none.
-pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, mut plan: GeneratedPlan) -> FieldOffer {
+pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, unmarked: Vec<u64>, mut plan: GeneratedPlan) -> FieldOffer {
     let plain = plain_name(field.name)
     let offer = FieldOffer { name: plain.clone(), is_private: field.is_private }
     if field.is_private { return offer }
@@ -200,8 +228,10 @@ pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDecla
             continue
         }
         m.taken.insert(name.clone(), plain.clone())
-        m.add(method, field.line, plain)
         offer.methods.push(name)
+        let own: Option<u64> = .None
+        for index in unmarked { if source.declared.functions[index].replaces(method) { own = .Some(index) } }
+        if own is .Some(index) { offer.own_rules.push(index) } else { m.add(method, field.line, plain) }
     }
     offer
 }
