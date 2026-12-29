@@ -43,7 +43,9 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
       s.focused = .Some(s.names.len())
       s.names.push("")
   }
-  // in `changed`, where the line is made:
+  ```
+  And in `changed`, where the line numbered `i` is made:
+  ```blood
   if s.focused == .Some(i) { line.grab_focus() }
   ```
 - **In `_process` it runs after each frame's change.** A counter that grows in every frame is a change. Compare with `was`, below, if

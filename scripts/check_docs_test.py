@@ -18,6 +18,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from guide_examples import batches_of, files_of
+
 CLASSES = """Object Node Node2D CanvasItem Control BaseButton Button Label Range Tree TreeItem ItemList Timer Tween Input
 InputEvent ResourceLoader PackedScene Image Texture2D TileMapLayer Area2D CharacterBody2D PhysicsServer2D RigidBody3D
 AnimationMixer AudioStreamPlayer FileAccess HTTPRequest SceneTree Window GraphEdit RichTextLabel CodeEdit""".split()
@@ -33,40 +35,8 @@ MOST_CLASSES = 200
 NAMES_AT_ONCE = 1500
 
 
-# What the guides' code about a season and about a barrel takes for granted.
-SEASON = """
-pub struct Season { pub games: Vec<i64> = [3, 5] }
-pub struct Score { pub points: i64 }
-pub struct Table { pub scores: Vec<Score> = [] }
-pub struct Teams { pub names: Vec<str> }
-pub fn Score.none() -> Score { Score { points: 0 } }
-fn play(game: i64) -> Score { Score { points: game } }
-fn make_table(move results: Vec<Score>) -> Table { Table { scores: move results } }
-
-@derive(gdblood.Class)
-pub struct League.State {
-    pub node: gdblood.Control
-    pub season: Season = Season {}
-    pub table: Table = Table {}
-    pub run: gdblood.Run = gdblood.Run.none()
-    pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()
-    @gdblood.Class(node: "Bar") pub bar: gdblood.ProgressBar
-}
-"""
-
-
 # An agent reads the page of a new game whole. What not every game needs belongs in a guide, a section of which is `gdblood docs`.
 MOST_OF_THE_PAGE = 6000
-
-
-BARREL = """
-@derive(gdblood.Class)
-pub struct Barrel.State {
-    pub node: gdblood.Node2D
-    pub strength: i64 = 2
-}
-fn show_damage(node: gdblood.Node2D, whole: f32) needs { gdblood.Godot } { node.set_modulate(gdblood.Color.rgb(1.0, whole, whole)) }
-"""
 
 
 def names_of(api: dict) -> list[str]:
@@ -99,28 +69,36 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
             if not (game / "gdblood/docs" / link).exists():
                 return f"{name} links to {link}, which a game does not have"
 
-    def block(part: str) -> str:
-        return next(found for found in re.findall(r"```blood\n(.*?)```", start, re.S) if part in found)
-
     call = re.search(r"`(provide \{[^`]*play_season\(season\) \})`", start)
     if not call:
         return "the guide does not say how to test a job"
-    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
-    pages = re.findall(r"```blood\n(.*?)```", page, re.S)
-    examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}"}
-    examples |= {f"page{index}": text for index, text in enumerate(pages)}
-    before = json.loads(run("check", "--json", "--quick").stdout)
+    files = files_of({"starter/AGENTS.md": page, **guides}, package.name)
+    place, season = next(file for file in files if "pub fn play_season(season: Season) -> Table needs" in file[1])
+    files[files.index((place, season))] = (place, f'{season}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n')
+    # The classes of the new game have the names of the examples.
+    kept = {path: path.read_text() for path in package.glob("*.blood") if path.name != "package.blood"}
+    for path in kept:
+        path.unlink()
     try:
-        for name, text in examples.items():
-            (package / f"guide_{name}.blood").write_text(text)
-        said = run("check", "--json", "--quick")
+        for batch in batches_of(files):
+            for index, (_, text) in enumerate(batch):
+                (package / f"guide_{index}.blood").write_text(text)
+            said = run("check", "--json", "--quick")
+            answer = json.loads(said.stdout)
+            for index in range(len(batch)):
+                (package / f"guide_{index}.blood").unlink()
+            wanted = sum(len(re.findall(r'^test "', text, re.M)) for _, text in batch)
+            if not answer["ok"] or answer["tests_passed"] != wanted:
+                places = {f"guide_{index}.blood": place for index, (place, _) in enumerate(batch)}
+                about = [f"{places.get(Path(problem['file']).name, problem['file'])}: error: {problem['message']}" for problem in answer.get("problems", [])]
+                return "\n".join([*about, f"`gdblood check` refuses the guides' own code, or runs other tests than their {wanted}. What an example takes "
+                    f"for granted belongs in scripts/guide_examples.py:", said.stdout[-4000:]])
     finally:
-        for name in examples:
-            (package / f"guide_{name}.blood").unlink(missing_ok=True)
-    answer = json.loads(said.stdout)
-    wanted = before["tests_passed"] + sum(len(re.findall(r'^test "', text, re.M)) for text in examples.values())
-    if not answer["ok"] or answer["tests_passed"] != wanted:
-        return f"`gdblood check` refuses the guides' own code, or runs other tests than their {wanted}:\n{said.stdout[-4000:]}"
+        for path in package.glob("guide_*.blood"):
+            path.unlink()
+        for path, text in kept.items():
+            path.write_text(text)
+    print(f"{len(files)} examples of the guides compile", flush=True)
     # The first line of the section about playing is for the starter.
     line = re.search(r"^gdblood/gdblood (play start .*)$", start, re.M)[1]
     try:
