@@ -4478,6 +4478,29 @@ void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index) {
     return box;
 }
 
+// To a Dictionary a StringName is the same key as the String with that text.
+void *gdblood_sys_dictionary_named_box(const void *var_ptr, const uint8_t *name, size_t name_len) {
+    gdblood_string_name_t own_name = {{0}};
+    const gdblood_string_name_t *known = gdblood_intern_string_name(name, name_len);
+    if (!known) {
+        g_rt.string_name_new_utf8(&own_name, (const char *)name, (GDExtensionInt)name_len);
+    }
+    gdblood_variant_t key;
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&key, known ? (void *)(uintptr_t)known : (void *)&own_name);
+    gdblood_variant_t *box = gdblood_box_new();
+    GDExtensionBool is_there = 0;
+    g_rt.variant_get(var_ptr, &key, box, &is_there);
+    gdblood_destroy_variant_safe(&key);
+    if (!known) {
+        gdblood_destroy_string_name_safe(&own_name);
+    }
+    if (is_there) {
+        return box;
+    }
+    gdblood_sys_variant_box_free(box);
+    return NULL;
+}
+
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr) {
     gdblood_variant_t *box = gdblood_box_new();
     GDExtensionBool valid = 0;

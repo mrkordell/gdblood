@@ -518,6 +518,23 @@ In the other direction a name that `Loot` does not have is an error, and so is a
 default. The error says where, and what is there: `[3].gems[0]: expected an int from -2147483648 to 2147483647, got String "ruby"` for the
 fourth of a list.
 
+Records that a script already has in a `Dictionary`, with a cell as the key, need no script that takes them apart:
+
+```blood
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+pub struct Tile { pub kind: str, pub turn: Option<i64>, pub step: i64 = 0 }
+
+/// @static
+pub fn Barrel.count_gates(tiles: Map<gdblood.Vector3i, Tile>) -> i64 {
+    let count: i64 = 0
+    tiles.for_each { _cell, tile => if tile.kind == "gate" { count += 1 } }
+    count
+}
+```
+
+`ignore_others` leaves out what a record has more than the struct. An error names the cell and the field, as in
+`[(4, 0, 2)].kind: ..`.
+
 Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. By name takes 3 to 5 times as long and twice the memory. That
 matters for thousands of structs in one frame, and not for the few that most calls hand over:
 
