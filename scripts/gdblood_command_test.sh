@@ -1190,7 +1190,9 @@ changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
 setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
 renaming=$!
 # Without a pause: a fast computer writes all 400 within a tenth of a second.
+begin=$SECONDS
 until [[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]; do
+  ((SECONDS - begin < 60)) || fail "the rename did not begin to write"
   kill -0 "$renaming" 2>/dev/null || fail "the rename ended before it was seen to write"
 done
 kill -9 -- "-$renaming"
