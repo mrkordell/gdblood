@@ -388,8 +388,8 @@ without the error that GDScript logs.
 
 ### A grid of tiles
 
-`Vector2i`, `Vector3i`, `Vector4i` and `Rect2i` can be keys of a `Map` or a `Set`. Those with decimals cannot, because `NAN` is not
-equal to itself.
+`Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
+is not equal to itself.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
