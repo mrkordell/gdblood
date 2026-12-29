@@ -407,6 +407,19 @@ error, as it does for a plain whole number. Godot's log then names your method, 
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
+### A grid of tiles
+
+`Vector2i`, `Vector3i`, `Vector4i` and `Rect2i` can be keys of a `Map` or a `Set`. Those with decimals cannot, because `NAN` is not
+equal to itself.
+
+```blood
+let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
+let left = blocks.contains(tile.add(gdblood.Vector3i.LEFT))         // cells.has(tile + Vector3i.LEFT)
+for place in corner.up_to(corner.moved(4, 1, 3)) { free.insert(place) }     // a loop for each axis
+```
+
+`gdblood docs grid` shows a whole example, with the neighbours of a tile and the change of one block.
+
 ### Godot's enums and flags
 
 Godot's enums are enums in Blood. The method says which one it takes, so the name of the value is enough:
