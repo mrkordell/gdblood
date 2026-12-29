@@ -229,9 +229,10 @@ pub fn is_fault_of_crash_handler(log: str, e: EngineError) -> bool {
 pub fn GameKnowledge.explain_hang(k: GameKnowledge, log: str, stage: str) -> Option<Problem> needs { std.sys.Fs } fails { Stopped } {
     let seconds = text_between(log, HANG_START, " seconds") ?? return .None
     let computed = number_in(text_between(log, "$HANG_START$seconds seconds, ", " of them computing") ?? "") ?? 0
-    // One that computes is ended much earlier than one that waits.
-    let is_waiting = computed * 2 < (number_in(seconds) ?? 0)
-    let why = if is_waiting { "The game computed for only $computed of them, so it waits for something: a lock, a thread, a file or another program" } else { "A loop may never end, or this is too much work for one frame" }
+    let waited = number_in(text_between(log, " of them computing, ", " waiting") ?? "") ?? 0
+    let why = if waited > computed { "The game slept for $waited of them, so it waits for something: a lock, a thread, a file or another program" } else { "A loop may never end, or this is too much work for one frame" }
+    // Standing in line for the processor did not count, and the author wonders why it took so long.
+    if (number_in(seconds) ?? 0) > (computed + waited) * 2 + 2 { why.push(". The computer is busy, and let the game compute for only $computed of them") }
     let e = EngineError { kind: "hang", message: "no frame ended within $seconds seconds. $why", file: "", line: 0, function: "" }
     let answer = after_hang(log) ?? return .None
     e.blood = k.from_own_code(callers_in(answer, "Blood backtrace"))

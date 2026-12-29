@@ -233,6 +233,34 @@ pub fn JobRunner.give_paths_after(me: JobRunner, between: gdblood.Callable) -> g
     paths
 }
 
+/// `between` frees `other`, whose paths these are.
+///
+/// @method
+pub fn JobRunner.give_paths_of(_me: JobRunner, other: JobRunner, between: gdblood.Callable) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.Godot } {
+    let paths = other.paths()
+    between.call([]).release()
+    paths
+}
+
+/// @method
+pub fn JobRunner.paths_and_none(me: JobRunner) -> Vec<gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>>> needs { gdblood.Godot } {
+    [me.paths(), gdblood.GodotValue.none()]
+}
+
+/// @method
+pub fn JobRunner.name_nobody(me: JobRunner) needs { gdblood.Godot } { me.emit(JobRunner.Named { names: gdblood.GodotValue.none() }) }
+
+/// @background
+pub fn hide_object(id: i64) -> gdblood.GodotValue<gdblood.Variant> needs { gdblood.ForGodot } {
+    let object = gdblood.Object.from_id(id.to_u64())
+    gdblood.GodotValue.new(.Array([.Int(1), .Object(object), .Callable(gdblood.Callable { object, method: "free" })]))
+}
+
+/// @method
+pub fn JobRunner.hide_object(me: JobRunner, id: i64) needs { gdblood.Godot } {
+    let _ = me.start_job(HIDE_OBJECT, id, JobRunner.DEEP_MADE)
+}
+
 /// @background
 pub fn make_deep(levels: i64) -> gdblood.GodotValue<gdblood.Variant> needs { gdblood.ForGodot } {
     let deep: gdblood.Variant = .Int(1)
