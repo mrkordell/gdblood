@@ -237,9 +237,9 @@ priv fn trap_with(problem: str) {
     }
 }
 
-priv fn explain_trap(handle: u64) needs { Godot } {
+priv fn explain_trap(handle: u64, stays: bool) needs { Godot } {
     let .Claimed(ticket) = std.hot.try_box_ticket<TrapReason>(handle, std.hot.box_key<TrapReason>()) else { return }
     let (lease, reason) = std.hot.box_open<TrapReason>(move ticket)
-    std.hot.box_retire<TrapReason>(move lease)
     explain(reason.text)
+    if stays { std.hot.box_restore<TrapReason>(move lease, move reason) } else { std.hot.box_retire<TrapReason>(move lease) }
 }

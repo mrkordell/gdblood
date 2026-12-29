@@ -433,7 +433,8 @@ enum {
     GDBLOOD_EVENT_CALL = 5,
     GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
     GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
-    GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
+    // Hand the text in the box `instance` to gdblood_sys_frame_explain. The box goes, unless `member` is 1.
+    GDBLOOD_EVENT_EXPLAIN = 8,
     GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
     GDBLOOD_EVENT_FREE_BLOCK = 10,  // Free the box `instance`, whose objects are all gone.
     // A trap may have ended this thread's change of a field: return the id of the object in the box `instance`
