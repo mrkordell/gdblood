@@ -216,7 +216,8 @@ priv fn compile_library(
         if is_debug || has_lines { arguments.push("--symbols") }
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
-        if has_lines { command.env = .Some(release_environment()?) }
+        let compiler = if has_lines { ClangChoice.find()? } else { ClangChoice {} }
+        if has_lines { command.env = .Some(compiler.environment.clone()) }
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
             if !has_no_answer(output.stderr) { break }
@@ -230,26 +231,58 @@ priv fn compile_library(
             explain_build(workspace, wanted.gdblood, game, plan, errors, mut said)?
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
+        if has_lines && compiler.is_ours && (std.sys.Env.var("BLOOD_LTO") ?? "") != "off" {
+            let marked = std.sys.Process.run_status(gdblood_script("author_lines_table.sh", ["has-lto", library.clone()])?)?
+            if !(marked.status is .Code { code: 0 }) { said.push(why_slower(compiler.linker)) }
+        }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
     if is_debug { return library.clone() }
     add_lines_table(workspace, plan, game, library, source)?
 }
 
-/// The variables for a build whose errors name lines: `release_clang.sh` keeps apart the calls that Clang would join.
-/// Without a Clang to run they stay as they are, and Blood says how to install one.
-priv fn release_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
+/// What compiles a build whose errors name lines.
+priv struct ClangChoice {
+    /// Its variables.
+    environment: Vec<str> = []
+    /// Whether `lines-clang` keeps apart the calls that Clang would join. Without a Clang to run everything stays as it is,
+    /// and Blood says how to install one.
+    is_ours: bool = false
+    /// What `lines-clang` says about `ld.lld`.
+    linker: str = ""
+}
+
+priv fn ClangChoice.find() -> ClangChoice needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let unchanged: Vec<str> = []
     let environment: Vec<str> = []
     for (name, value) in std.sys.Env.vars() {
-        if name != "BLOOD_CC" && name != "GDBLOOD_RELEASE_CLANG" { environment.push("$name=$value") }
+        unchanged.push("$name=$value")
+        if name != "BLOOD_CC" && name != "GDBLOOD_LINES_CLANG" { environment.push("$name=$value") }
     }
-    environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/release_clang.sh")}")
-    if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_RELEASE_CLANG=$chosen") }
-    let asked = gdblood_script("release_clang.sh", ["--version"])?
+    environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/lines-clang")}")
+    if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_LINES_CLANG=$chosen") }
+    let asked = gdblood_script("lines-clang", ["--version"])?
     asked.env = .Some(environment.clone())
-    if std.sys.Process.run_status(asked)?.status is .Code { code: 0 } { return environment }
-    let unchanged: Vec<str> = []
-    for (name, value) in std.sys.Env.vars() { unchanged.push("$name=$value") }
-    unchanged
+    if !(std.sys.Process.run_status(asked)?.status is .Code { code: 0 }) { return ClangChoice { environment: unchanged } }
+    let asked = gdblood_script("lines-clang", ["--gdblood-linker"])?
+    asked.env = .Some(environment.clone())
+    let linker: str = std.sys.Process.run_status(asked)?.stdout.trim()
+    // The build would fail. Who asks for it in BLOOD_LTO sees that.
+    if linker.starts_with("old ") && (std.sys.Env.var("BLOOD_LTO") ?? "") == "" {
+        environment.retain() { entry => !entry.starts_with("BLOOD_LTO=") }
+        environment.push("BLOOD_LTO=off")
+    }
+    ClangChoice { environment, is_ours: true, linker }
+}
+
+/// For a release build that ran without optimization at link time. `linker` is what `lines-clang` says.
+pub fn why_slower(linker: str) -> str {
+    let words = linker.split(" ")
+    let (why, cure) = if linker == "none" {
+        ("there is no `ld.lld`", "Install lld, delete the library and build again.")
+    } else if words.len() == 3 && words[0] == "old" {
+        ("`ld.lld` has version ${words[2]}, which is older than Clang's ${words[1]}", "Install lld ${words[1]}, delete the library and build again.")
+    } else { ("Blood did not use the `ld.lld` that is there", "Please report this.") }
+    "gdblood: this release build runs slower than it could, because $why. $cure"
 }
 
 /// Makes the library that players get. It has no symbols, but a table with the author's lines and a note of its source.

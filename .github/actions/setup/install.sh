@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Installs Blood, and what else is asked for: GODOTS, TEMPLATE=true, GDB=true. BLOOD=newest takes the last release of Blood.
+# Installs Blood, and what else is asked for: GODOTS, TEMPLATE=true, GDB=true, LLD=true. BLOOD=newest takes the last release of Blood.
 set -euo pipefail
 
 wanted_godots="${GODOTS:-}"
 wanted_blood="${BLOOD:-}"
 source "$(dirname "${BASH_SOURCE[0]}")/../../toolchain.env"
+gdblood="$PWD"
 tools="$RUNNER_TEMP/tools"
 mkdir -p "$tools"
 cd "$tools"
@@ -48,7 +49,15 @@ if [[ "${TEMPLATE:-}" == true ]]; then
   chmod +x linux_release.x86_64
   echo "TEMPLATE=$tools/linux_release.x86_64" >>"$GITHUB_ENV"
 fi
-if [[ "${GDB:-}" == true ]]; then
+packages=()
+if [[ "${GDB:-}" == true ]]; then packages+=(gdb); fi
+# Release builds use `ld.lld` to optimize at link time. It has to be as new as the newest Clang, which they take.
+if [[ "${LLD:-}" == true && "$("$gdblood/scripts/lines-clang" --gdblood-linker)" != fits ]]; then
+  clang="$(compgen -c clang- | sed -n 's/^clang-\([0-9]\+\)$/\1/p' | sort -n | tail -n 1)"
+  packages+=("lld${clang:+-$clang}")
+  if [[ -n "$clang" ]]; then echo "/usr/lib/llvm-$clang/bin" >>"$GITHUB_PATH"; fi
+fi
+if ((${#packages[@]})); then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq gdb >/dev/null
+  sudo apt-get install -y -qq "${packages[@]}" >/dev/null
 fi

@@ -64,7 +64,7 @@ AREAS = [
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
-    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
+    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/lines-clang", "cli"),
     ("scripts/steam_linux_clang.sh", "cli"),
 ]
 CODE = ("c", "runtime", "bindings", "codegen", "cli", "examples")

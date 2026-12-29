@@ -99,3 +99,10 @@ test "a workspace lists the gdblood that this command writes, and no other" {
     let old = try check_engine_members(["gdblood/pkg/gdblood_sys", "gdblood/pkg/gdblood", "my_game"])
     assert old is .Err(stopped) && stopped.reason.contains("instead of \"gdblood/pkg/gdblood_sys\" and \"gdblood/pkg/gdblood\"")
 }
+
+test "a release build that is slower than it could be says why" {
+    assert why_slower("none").contains("there is no `ld.lld`. Install lld,")
+    assert why_slower("old 20 18").contains("version 18, which is older than Clang's 20. Install lld 20,")
+    // Nothing is missing then.
+    assert !why_slower("fits").contains("Install")
+}

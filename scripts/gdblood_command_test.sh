@@ -85,7 +85,7 @@ grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where 
   fail "the comments are not beside the library for the editor's help"
 grep -q gdblood_fields "$debug_library" || fail "\`play\` cannot read the fields of a debug build"
 if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported games have a way to read their fields"; fi
-[[ -x gdblood/scripts/release_clang.sh ]] || fail "\`new\` did not copy the script for release builds"
+[[ -x gdblood/scripts/lines-clang ]] || fail "\`new\` did not copy the script for release builds"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
 else
@@ -880,6 +880,16 @@ windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
 sed -i 's/Clicked one time/Clicked another time/' "$rules"
 gdblood/gdblood build --exports 2>&1 | tee "$work/log"
+# On GitHub `ld.lld` is there, and this notices when Blood no longer optimizes at link time.
+if command -v ld.lld >/dev/null || [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  if grep "runs slower than it could" "$work/log"; then fail "a release build without optimization at link time"; fi
+else
+  grep -q "there is no \`ld.lld\`" "$work/log" || fail "did not say that a release build lacks ld.lld"
+fi
+printf '#!/bin/sh\necho "LLD 15.0.7 (compatible with GNU linkers)"\n' >"$work/ld.lld"
+printf '#!/bin/sh\ncase "$1" in -dumpversion) echo 20.1.0 ;; *) echo "%s" ;; esac\n' "$work/ld.lld" >"$work/clang"
+chmod +x "$work/ld.lld" "$work/clang"
+[[ "$(GDBLOOD_LINES_CLANG="$work/clang" gdblood/scripts/lines-clang --gdblood-linker)" == "old 20 15" ]] || fail "takes a linker that is older than Clang"
 cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
 grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
 if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi

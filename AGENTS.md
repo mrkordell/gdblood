@@ -56,7 +56,7 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 - `.github/toolchain.env` — The versions of Blood and Godot that CI installs, and their sums.
 - `scripts/storage_stress_test.sh` — Many threads change, trap, free and reload objects under TSan and
   AddressSanitizer. Part of `verify.sh`; run it alone with more seeds after a change to how objects are stored.
-- `scripts/release_clang.sh` — Clang wrapper of release builds: keeps equal calls apart, so that each has its line.
+- `scripts/lines-clang` — Clang wrapper of release builds: keeps equal calls apart, so that each has its line.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
 - `docs/GETTING_STARTED.md` and `docs/RULES.md` — For authors of extensions.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
