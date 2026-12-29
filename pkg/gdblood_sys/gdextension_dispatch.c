@@ -9,6 +9,7 @@
 #include "crash_log.h"
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
+#include "thread_priority.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -5480,11 +5481,7 @@ static void gdblood_forget_saved(void) {
     }
 }
 
-// Calls a metadata method of the `Engine` singleton with this extension's own name. Godot keeps the
-// extension's object through a reload, so its address tells extensions apart.
-static void gdblood_engine_meta(const char *method, const gdblood_variant_t *value, gdblood_variant_t *out) {
-    char name[64];
-    snprintf(name, sizeof(name), "gdblood_reload_%llx", (unsigned long long)(uintptr_t)g_rt.library);
+static void gdblood_call_engine_meta(const char *name, const char *method, const gdblood_variant_t *value, gdblood_variant_t *out) {
     gdblood_variant_t engine;
     gdblood_variant_t key;
     gdblood_variant_from_object(&engine, gdblood_find_singleton((const uint8_t *)"Engine", 6));
@@ -5498,6 +5495,14 @@ static void gdblood_engine_meta(const char *method, const gdblood_variant_t *val
     gdblood_destroy_string_name_safe(&method_sn);
     gdblood_destroy_variant_safe(&key);
     gdblood_destroy_variant_safe(&engine);
+}
+
+// Calls a metadata method of the `Engine` singleton with this extension's own name. Godot keeps the
+// extension's object through a reload, so its address tells extensions apart.
+static void gdblood_engine_meta(const char *method, const gdblood_variant_t *value, gdblood_variant_t *out) {
+    char name[64];
+    snprintf(name, sizeof(name), "gdblood_reload_%llx", (unsigned long long)(uintptr_t)g_rt.library);
+    gdblood_call_engine_meta(name, method, value, out);
 }
 
 static void gdblood_leave_saved_with_engine(void) {
@@ -7922,21 +7927,30 @@ static void gdblood_remove_language(void) {}
 // The author's comments and icons in the editor
 // ---------------------------------------------------------------------------
 
-// Reads the file that the `gdblood` command left beside the library, under its name and `ending`. NULL if there is
-// none. The caller frees it.
-static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
+// Writes the path that Godot loaded this library from, and returns its length. 0 if nobody can say, or if there is no `room`.
+static size_t gdblood_copy_library_path(char *path, size_t room) {
     GDExtensionInterfaceGetLibraryPath get_library_path = NULL;
     gdblood_load_symbol((void **)&get_library_path, "get_library_path");
     if (!get_library_path) {
-        return NULL;
+        return 0;
     }
     gdblood_string_t library = {{0}};
-    char path[4096];
-    const GDExtensionInt room = (GDExtensionInt)(sizeof(path) - strlen(ending) - 1);
     get_library_path(g_rt.library, &library);
-    const GDExtensionInt length = g_rt.string_to_utf8(&library, path, room);
+    const GDExtensionInt length = g_rt.string_to_utf8(&library, path, (GDExtensionInt)room - 1);
     gdblood_destroy_string_safe(&library);
-    if (length <= 0 || length > room) {
+    if (length <= 0 || length >= (GDExtensionInt)room) {
+        return 0;
+    }
+    path[length] = '\0';
+    return (size_t)length;
+}
+
+// Reads the file that the `gdblood` command left beside the library, under its name and `ending`. NULL if there is
+// none. The caller frees it.
+static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
+    char path[4096];
+    const size_t length = gdblood_copy_library_path(path, sizeof(path) - strlen(ending));
+    if (length == 0) {
         return NULL;
     }
     strcpy(path + length, ending);
@@ -8207,6 +8221,107 @@ static void gdblood_print_build(void) {
     gdblood_sys_print((const uint8_t *)text, strlen(text));
 }
 
+// Which builds the `.gdextension` file at `path` wants from the library called `file`: 1 for debug, 2 for release, 3 for both.
+static int gdblood_wanted_kinds(const char *path, const char *file) {
+    FILE *extension = fopen(path, "r");
+    char line[4096];
+    int kinds = 0;
+    while (extension && fgets(line, sizeof(line), extension)) {
+        char *value = line[0] == ';' ? NULL : strchr(line, '=');
+        char *name = value ? strstr(value, file) : NULL;
+        // The whole name, and not the end of another.
+        if (!name || (name[-1] != '/' && name[-1] != '"') || name[strlen(file)] != '"') {
+            continue;
+        }
+        *value = '\0';
+        const uint8_t is_debug = strstr(line, "debug") != NULL;
+        const uint8_t is_release = strstr(line, "release") != NULL;
+        kinds |= is_debug == is_release ? 3 : is_debug ? 1 : 2;
+    }
+    if (extension) {
+        fclose(extension);
+    }
+    return kinds;
+}
+
+// Says so if another kind of build lies at a path than the project's `.gdextension` file names there. Whoever measures a
+// game would take the one for the other. `gdblood build --release` puts one there on purpose, and its note beside the library
+// says so. An exported game has no `.gdextension` file on the disk, and says nothing.
+static void gdblood_say_wrong_kind(const char *kind) {
+    char library[4096];
+    if (gdblood_copy_library_path(library, sizeof(library)) == 0) {
+        return;
+    }
+    size_t size = 0;
+    char *note = gdblood_read_beside_library(".made-from", &size);
+    char own[32];
+    const size_t own_length = (size_t)snprintf(own, sizeof(own), "\nkind %s\n", kind);
+    uint8_t is_intended = 0;
+    for (size_t at = 0; note && !is_intended && at + own_length <= size; ++at) {
+        is_intended = memcmp(note + at, own, own_length) == 0;
+    }
+    free(note);
+    if (is_intended) {
+        return;
+    }
+    const char *slash = strrchr(library, '/');
+    const char *file = slash ? slash + 1 : library;
+    const int is_debug = strcmp(kind, "debug") == 0;
+    gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"GDExtensionManager", 18));
+    void *manager = gdblood_value_take_box();
+    gdblood_sys_value_push_object(gdblood_sys_get_singleton((const uint8_t *)"ProjectSettings", 15));
+    void *settings = gdblood_value_take_box();
+    void *extensions = gdblood_call_box(manager, "get_loaded_extensions", 0);
+    const int64_t count = gdblood_size_of(extensions);
+    for (int64_t i = 0; i < count; ++i) {
+        void *named = gdblood_sys_variant_index_box(extensions, i);
+        gdblood_value_push_copy(named);
+        void *on_disk = gdblood_call_box(settings, "globalize_path", 1);
+        char path[4096] = {0};
+        gdblood_sys_variant_to_utf8_copy(on_disk, (uint8_t *)path, sizeof(path) - 1);
+        if (gdblood_wanted_kinds(path, file) == (is_debug ? 2 : 1)) {
+            const char *name = strrchr(path, '/');
+            char text[2 * sizeof(path)];
+            snprintf(text, sizeof(text), "gdblood: %s is a %s build, but %s names it for %s", file, kind,
+                name ? name + 1 : path, is_debug ? "release" : "debug");
+            gdblood_sys_print((const uint8_t *)text, strlen(text));
+        }
+        gdblood_sys_variant_box_free(on_disk);
+        gdblood_sys_variant_box_free(named);
+    }
+    gdblood_sys_variant_box_free(extensions);
+    gdblood_sys_variant_box_free(settings);
+    gdblood_sys_variant_box_free(manager);
+}
+
+// Tells whoever started the game which build Godot has loaded. That can be another than was asked for: an old library may
+// lie at the path, or the project may name one file for both. The C of a debug build is compiled without optimization.
+//
+// `check` and `play` read `gdblood_build` of `Engine`, and `run` has it printed.
+static void gdblood_tell_kind(void) {
+#ifdef __OPTIMIZE__
+    const char *kind = "release";
+#else
+    const char *kind = "debug";
+#endif
+    const char *said = getenv("GDBLOOD_SAY_BUILD");
+    if (said && strcmp(said, "1") == 0 && !gdblood_is_editor()) {
+        char text[32];
+        snprintf(text, sizeof(text), "gdblood: %s build", kind);
+        gdblood_sys_print((const uint8_t *)text, strlen(text));
+    }
+    gdblood_say_wrong_kind(kind);
+    if (!said || strcmp(said, "quietly") != 0) {
+        return;
+    }
+    gdblood_variant_t value = {{0}};
+    gdblood_variant_t ignored = {{0}};
+    gdblood_sys_string_set_variant(&value, (const uint8_t *)kind, strlen(kind));
+    gdblood_call_engine_meta("gdblood_build", "set_meta", &value, &ignored);
+    gdblood_destroy_variant_safe(&ignored);
+    gdblood_destroy_variant_safe(&value);
+}
+
 // `running` is a thread's `g_frame`.
 static const char *gdblood_running_class(const void *running) {
     const gdblood_frame_t *frame = *(gdblood_frame_t *const *)running;
@@ -8364,9 +8479,11 @@ static void gdblood_blood_init_level(int32_t level) {
     }
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
+        gdblood_lower_new_threads();
         gdblood_resources_add_loader();
         gdblood_allow_inspection();
         gdblood_print_build();
+        gdblood_tell_kind();
         gdblood_watch_for_crashes();
         gdblood_add_language();
         gdblood_add_waker();

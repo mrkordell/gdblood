@@ -41,6 +41,11 @@ After a change of one line, a debug build takes hardly longer than one for a deb
 everything, which can take minutes for a large game, and is about twice as much work as for a debugger. `gdblood check --quick`
 and `gdblood test` need no library and do not wait for it. A debug build is three to four times as large as a release build.
 
+Which one ran, the library says itself, whatever its file is called and whatever was asked for: `run` has it print "gdblood: debug
+build", `check` and `play` name it in their answer, with `--json` as `build`, and `game run` behind each time. However the game is
+started, its log says when somebody has put a release build where the `.gdextension` file names one for debug, or the other way
+round. `--release` puts one there too, which gets no such line.
+
 Lines need Linux with glibc. A debug build looks them up with `addr2line` (binutils) or `llvm-symbolizer`; the first error
 at each place starts that program, which stops the game for a moment.
 
@@ -127,6 +132,11 @@ Blood targets `x86-64-v3` by default, which needs AVX2 (Intel Haswell, AMD Zen, 
 older CPU that Godot itself still supports, the game dies with an illegal instruction.
 `BLOOD_CPU=x86-64-v2` matches Godot's own minimum (SSE4.2), and `BLOOD_CPU=generic` goes lower. Loops
 that work on many numbers at once become slower.
+
+### Priority of threads
+
+The threads that Blood starts in a game run at nice 10, so that they do not make frames late. This is only so on Linux with
+glibc. If the system refuses, and on Windows and macOS, they have the priority of any other thread, and nothing says so.
 
 ## Windows
 
