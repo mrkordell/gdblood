@@ -365,6 +365,17 @@ PATH="$folder/linker:$PATH" build_in shared_4 || true
 if is_shared; then fail "took a library that another linker made"; fi
 build_in shared_4
 is_shared || fail "built the same source again with the same linker, or a broken library stays broken"
+# A release library without optimization at link time is slow for whoever takes it too. Without a linker that is so already.
+if linker="$(command -v ld.lld)"; then
+  printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "LLD 9.0.0 (compatible with GNU linkers)"; else exec "%s" "$@"; fi\n' "$linker" >"$folder/linker/ld.lld-23"
+  export PATH="$folder/linker:$PATH"
+fi
+for name in shared_1 shared_4; do
+  (cd "$folder/$name" && gdblood/gdblood build --release) 2>&1 | tee "$folder/log"
+  grep -q "runs slower than it could" "$folder/log" || fail "did not say in $name that a release build is slow"
+done
+is_shared || fail "built the same release library twice"
+PATH="${PATH#"$folder/linker:"}"
 unset XDG_CACHE_HOME
 
 if [[ "$GODOT" == /nowhere ]]; then

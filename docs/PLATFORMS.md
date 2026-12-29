@@ -41,6 +41,11 @@ After a change of one line, a debug build takes hardly longer than one for a deb
 everything, which can take minutes for a large game, and is about twice as much work as for a debugger. `gdblood check --quick`
 and `gdblood test` need no library and do not wait for it. A debug build is three to four times as large as a release build.
 
+**Install `lld` too**, for faster release builds: with it Blood also optimizes across the parts that it compiles one by one. It has to be of
+Clang's version or newer, and Ubuntu's packages `clang` and `lld` match. Without it, or with an older one, a release build works as well and
+says that it runs slower than it could. How much depends on the game: a rule with many small functions gained a tenth. The build takes a few
+seconds longer. `BLOOD_LTO=off` does without on purpose.
+
 Lines need Linux with glibc. A debug build looks them up with `addr2line` (binutils) or `llvm-symbolizer`; the first error
 at each place starts that program, which stops the game for a moment.
 

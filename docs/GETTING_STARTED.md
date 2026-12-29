@@ -484,6 +484,11 @@ A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbe
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
 starts at once. `--out FOLDER` keeps results, which can be the input of the next command.
 
+**Time a rule the way the game calls it.** A rule that runs once per frame starts slower than the same rule in a loop, because the processor
+has worked on other things since. A loop can make it look 1.5 to 4 times faster than it is. So wait 16 ms before each call, leave the wait
+out of the time, and take the middle of a hundred calls or more. A loop without a pause is still good for comparing two versions of the
+calculation itself, but check the winner with the pause before you believe the gain.
+
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 
 ```
