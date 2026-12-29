@@ -27,7 +27,7 @@ priv const MOST_REPEATS: u64 = 200
 priv const WANTED_LOOKS: u64 = 4000
 priv const MOST_RUNS: u64 = 400
 // At least so many processes of each version run: to measure, to look and to see what is allocated.
-priv const PROCESSES: u64 = LEAST_RUNS + 2
+priv const PROCESSES: u64 = LEAST_RUNS + 3
 // A game that shows 60 frames in a second begins one after so many milliseconds.
 priv const FRAME_MS: u64 = 16
 // Below this, what a pause does to a call can be most of its time.
@@ -298,16 +298,20 @@ priv fn learn_steps(program: str, notes: Vec<StackNote>, folder: str, mut steps:
     for (place, found) in read_steps(answer.stdout).entries() { steps.insert(place, found.clone()) }
 }
 
-/// What Blood's own profiler says about one run of each call. Nothing if it cannot, which is not the same as no allocation.
+/// What Blood's own profiler says about one run of each call: what two runs allocate less what one does, as both read the input. Nothing if it cannot, which is not the same as no allocation.
 priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Option<Vec<Allocation>> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let code = AuthorCode.read("", m.program.places)
     let found: Map<str, Allocation> = Map.new()
-    for call in m.calls {
+    for i in 0..2 * m.calls.len() {
+        let (call, runs) = (m.calls[i / 2].clone(), 2 - i % 2)
         // Not in `folder`: the files of the cases are named from here.
         let command = std.sys.command(blood_program()?)
         command.args = ["profile", "--bin", call.program.clone(), "--alloc", "--json", "--runs", "1", "--warmup", "0", "--no-checksum", "--"]
         for word in call.words { command.args.push(word.clone()) }
         for word in ["--out", "$folder/allocated"] { command.args.push(word.clone()) }
+        let environment: Vec<str> = ["${entry.0}=${entry.1}" for entry in std.sys.Env.vars()]
+        environment.push("GDBLOOD_RUNS=$runs")
+        command.env = .Some(environment)
         let answer = run_step(command, "blood profile")?
         let answered = std.json.decode<BloodProfile>(answer.stdout) catch { std.json.Bad { .. } => BloodProfile { ok: false } }
         if !answered.ok {
@@ -325,12 +329,13 @@ priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Optio
             }
             let key = "${place.0}:${place.1}"
             let sum = found.remove(key) ?? Allocation { file: place.0.clone(), line: place.1, bytes: 0, count: 0 }
-            sum.bytes += site.bytes
-            sum.count += site.count
+            // What only one run allocates belongs to its end.
+            sum.bytes = if runs == 2 { sum.bytes + site.bytes } else { sum.bytes.saturating_sub(site.bytes) }
+            sum.count = if runs == 2 { sum.count + site.count } else { sum.count.saturating_sub(site.count) }
             found.insert(key, sum)
         }
     }
-    let all: Vec<Allocation> = [one.clone() for one in found.values_view()]
+    let all: Vec<Allocation> = [one.clone() for one in found.values_view() if one.count > 0]
     all.sort_by({ a, b => b.bytes.cmp(a.bytes) })
     .Some(all)
 }
