@@ -48,9 +48,14 @@ pub fn BindingChecks.math(
             .Vector2i(place) => .Int(gdblood_state.hash_of(place))
             .Vector3i(place) => .Int(gdblood_state.hash_of(place))
             .Vector4i(place) => .Int(gdblood_state.hash_of(place))
+            .Float(value) => .Int(gdblood_state.hash_of(value))
+            .Vector2(point) => .Int(gdblood_state.hash_of(point))
+            .Vector3(point) => .Int(gdblood_state.hash_of(point))
+            .Vector4(point) => .Int(gdblood_state.hash_of(point))
             .Array(items) => .Int(gdblood_state.hash_of(hash_list(items)))
             _ => .Nil
         }
+        "gdblood_state.RandomNumberGenerator" => return random_numbers(args)
         "gdblood_state.hash_of_list" => return match (args[0].clone(), args[1].clone()) {
             (.Vector3i(place), .Int(number)) => .Int(gdblood_state.hash_of_list((place, number)))
             (.Int(number), .String(text)) => .Int(gdblood_state.hash_of_list((number, text, number)))
@@ -103,6 +108,27 @@ priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy + std.Sto
     gdblood.GodotType.to_variant(gdblood.lerp(from, to, float_at(args, 2)))
 }
 
+/// What `_random_numbers` of `main_verifier.gd` asks Godot's own generator, in the same order.
+priv fn random_numbers(args: Vec<gdblood.Variant>) -> gdblood.Variant {
+    let (.Int(seed), .Int(from), .Int(to)) = (args[0].clone(), args[1].clone(), args[2].clone()) else { return .Nil }
+    let (.Float(low), .Float(high)) = (args[3].clone(), args[4].clone()) else { return .Nil }
+    let rng = gdblood_state.RandomNumberGenerator.with_seed(seed)
+    let found: Vec<gdblood.Variant> = [.Int(rng.get_state())]
+    for _round in 0..4 {
+        found.push(.Int(rng.randi()))
+        found.push(.Float(rng.randf()))
+        found.push(.Int(rng.randi_range(from, to)))
+        found.push(.Float(rng.randf_range(low, high)))
+    }
+    found.push(.Int(rng.get_seed()))
+    rng.set_state(to)
+    found.push(.Int(rng.randi()))
+    found.push(.Int(rng.get_state()))
+    rng.set_seed(from)
+    found.push(.Float(rng.randf()))
+    .Array(found)
+}
+
 /// Of values that `gdblood_state.hash_of` takes, and lists of them.
 priv fn hash_list(items: Vec<gdblood.Variant>) -> gdblood_state.ListHash {
     let list = gdblood_state.ListHash.new()
@@ -113,6 +139,10 @@ priv fn hash_list(items: Vec<gdblood.Variant>) -> gdblood_state.ListHash {
             .Vector2i(place) => list.add(place)
             .Vector3i(place) => list.add(place)
             .Vector4i(place) => list.add(place)
+            .Float(value) => list.add(value)
+            .Vector2(point) => list.add(point)
+            .Vector3(point) => list.add(point)
+            .Vector4(point) => list.add(point)
             .Array(inner) => list.add(hash_list(inner))
             _ => {}
         }
@@ -157,7 +187,23 @@ priv fn math_on_floats(function: str, args: Vec<gdblood.Variant>) -> gdblood.Var
         "pow" => .Float(gdblood.pow(float_at(args, 0), float_at(args, 1)))
         "Libm.sin" => .Float(gdblood_state.Libm.sin(float_at(args, 0)))
         "Libm.cos" => .Float(gdblood_state.Libm.cos(float_at(args, 0)))
+        "Libm.tan" => .Float(gdblood_state.Libm.tan(float_at(args, 0)))
+        "Libm.sinh" => .Float(gdblood_state.Libm.sinh(float_at(args, 0)))
+        "Libm.cosh" => .Float(gdblood_state.Libm.cosh(float_at(args, 0)))
+        "Libm.tanh" => .Float(gdblood_state.Libm.tanh(float_at(args, 0)))
+        "Libm.asin" => .Float(gdblood_state.Libm.asin(float_at(args, 0)))
+        "Libm.acos" => .Float(gdblood_state.Libm.acos(float_at(args, 0)))
+        "Libm.atan" => .Float(gdblood_state.Libm.atan(float_at(args, 0)))
+        "Libm.asinh" => .Float(gdblood_state.Libm.asinh(float_at(args, 0)))
+        "Libm.acosh" => .Float(gdblood_state.Libm.acosh(float_at(args, 0)))
+        "Libm.atanh" => .Float(gdblood_state.Libm.atanh(float_at(args, 0)))
+        "Libm.exp" => .Float(gdblood_state.Libm.exp(float_at(args, 0)))
+        "Libm.log" => .Float(gdblood_state.Libm.log(float_at(args, 0)))
         "Libm.atan2" => .Float(gdblood_state.Libm.atan2(float_at(args, 0), float_at(args, 1)))
+        "Libm.pow" => .Float(gdblood_state.Libm.pow(float_at(args, 0), float_at(args, 1)))
+        "gdblood_state.ease" => .Float(gdblood_state.ease(float_at(args, 0), float_at(args, 1)))
+        "gdblood_state.linear_to_db" => .Float(gdblood_state.linear_to_db(float_at(args, 0)))
+        "gdblood_state.db_to_linear" => .Float(gdblood_state.db_to_linear(float_at(args, 0)))
         "gdblood_state.pow" => .Float(gdblood_state.pow(float_at(args, 0), float_at(args, 1)))
         "log" => .Float(gdblood.log(float_at(args, 0)))
         "exp" => .Float(gdblood.exp(float_at(args, 0)))

@@ -24,6 +24,8 @@ test "each Dep without allow_ffi on the way to a test is found" {
     assert missing_for("curves", [GAME_WITH_CURVES, SEASON, CURVES]) == ["curves/package.blood gdblood_state"]
     assert missing_for("curves", [GAME_WITH_CURVES, SEASON, CURVES_WITH_C]) == []
     assert missing_for("curves", [CURVES_WITH_C]) == []
+    // Symbols of its own change nothing: Blood only says less.
+    assert missing_for("sound", ["Package { name: \"sound\", deps: [Dep { name: \"gdblood_state\" }], ffi: Ffi { symbols: [\"sound_*\"] } }"]) == ["sound/package.blood gdblood_state"]
 }
 
 test "allow_ffi goes into the right Dep, once" {
@@ -36,7 +38,63 @@ test "allow_ffi goes into the right Dep, once" {
     }
 }
 
+priv fn provides_libm(text: str) -> bool { have_libm(provided_names(SourceFile.read("a.blood", "a", text))) }
+
 test "a test that provides Libm is found" {
-    assert provides_libm(SourceFile.read("a.blood", "a", "test \"x\" { provide { A, gdblood_state.Libm } { } }"))
-    assert !provides_libm(SourceFile.read("a.blood", "a", "fn f() -> f64 needs { gdblood_state.Libm } { provide { A } { gdblood_state.Libm.sin(1.0) } }"))
+    assert provides_libm("test \"x\" { provide { A, gdblood_state.Libm } { } }")
+    assert provides_libm("prop \"x\" (n: i64) { provide { gdblood_state.Libm } { } }")
+    assert !provides_libm("fn f() -> f64 needs { gdblood_state.Libm } { provide { A } { gdblood_state.Libm.sin(1.0) } }")
+    assert provides_libm("pub fn main() fails { Bad } { provide { gdblood_state.Libm } { } }")
+    // No line in a manifest lets another function do it.
+    assert !provides_libm("test \"x\" { }\nfn f() -> f64 { provide { gdblood_state.Libm } { 1.0 } }")
+}
+
+/// The manifests that need an empty `ffi`, and the `Dep`s that need `allow_ffi`, for a test in `name`.
+priv fn missing_layers(name: str, manifests: Vec<str>, tested: str) -> (Vec<str>, Vec<str>) {
+    let workspace = GameWorkspace { root: "/" }
+    for text in manifests {
+        let package = package_in(SourceFile.read("package.blood", "", text), "")
+        package.folder = package.name.clone()
+        workspace.packages.push(package)
+    }
+    let layer = SourceFile.read("curves/a.blood", "curves", "pub layer Real: Trig needs { gdblood_state.Libm } { fn sin(x: f64) -> f64 { gdblood_state.Libm.sin(x) } }")
+    let missing = workspace.missing_for_libm(name, [move layer, SourceFile.read("$name/b.blood", name, tested)])
+    (missing.manifests, ["${one.manifest} ${one.dependency}" for one in missing.permissions])
+}
+
+test "a layer over Libm needs an empty ffi" {
+    let alone: Vec<str> = [CURVES_WITH_C]
+    assert missing_layers("curves", alone, "test \"x\" { provide { gdblood_state.Libm, Real } { } }").0.contains("curves/package.blood")
+    assert missing_layers("curves", alone, "test \"x\" { provide { gdblood_state.Libm } { } }").0.is_empty()
+    let with_ffi = add_empty_ffi(CURVES_WITH_C) ?? ""
+    assert with_ffi == "Package { name: \"curves\", deps: [Dep { allow_ffi: true, name: \"gdblood_state\" }], ffi: Ffi { symbols: [] } }"
+    assert missing_layers("curves", [with_ffi.clone()], "test \"x\" { provide { gdblood_state.Libm, Real } { } }").0.is_empty()
+    assert add_empty_ffi(with_ffi) is .None
+    // From another package.
+    let season = "Package { name: \"season\", deps: [Dep { name: \"curves\" }, Dep { name: \"gdblood_state\", allow_ffi: true }] }"
+    let (manifests, permissions) = missing_layers("season", [season, CURVES], "test \"x\" { provide { gdblood_state.Libm, curves.Real } { } }")
+    assert manifests == ["curves/package.blood"] && permissions == ["season/package.blood curves"]
+}
+
+test "a package without a test that provides Libm gets no line for it" {
+    // A comment, a `needs` and a neighbour's test are none.
+    let text = "// provide { gdblood_state.Libm, Real }\nfn f() -> f64 needs { gdblood_state.Libm } { 1.0 }"
+    let (manifests, permissions) = missing_layers("season", [SEASON, CURVES], text)
+    assert manifests == [] && permissions == []
+}
+
+test "only the layer that is over Libm counts" {
+    let with_mock = "namespace curves\npub layer Real: Trig needs { gdblood_state.Libm } { }\npub layer Mock.Real: Trig { }\nnamespace curves.deep\npub layer Sine: Trig needs { gdblood_state.Libm } { }"
+    // `layer` is a variable here.
+    let without_layer = "fn f() {\n    layer\n    Mock\n}\nfn g() needs { gdblood_state.Libm } { }"
+    let files: Vec<SourceFile> = [SourceFile.read("curves/a.blood", "curves", with_mock), SourceFile.read("curves/b.blood", "curves", without_layer)]
+    let names: Vec<str> = [layer.name.clone() for layer in layers_over_libm(files)]
+    assert names == ["curves.Real", "curves.deep.Sine"]
+    let season = "Package { name: \"season\", deps: [Dep { name: \"curves\" }] }"
+    assert missing_layers("season", [season.clone(), CURVES], "test \"x\" { provide { curves.Mock.Real } { } }") == ([], [])
+    // Without a `provide` of `Libm`, which Blood brings along.
+    let real = "test \"x\" { provide { curves.Real } { } }"
+    assert missing_layers("season", [season.clone(), CURVES], real) == (["season/package.blood"], ["curves/package.blood gdblood_state", "season/package.blood curves"])
+    let season_with_state = "Package { name: \"season\", deps: [Dep { name: \"curves\" }, Dep { name: \"gdblood_state\" }], ffi: Ffi { symbols: [] } }"
+    assert missing_layers("season", [season_with_state, CURVES], real) == ([], ["season/package.blood gdblood_state"])
 }
