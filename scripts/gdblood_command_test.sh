@@ -393,6 +393,11 @@ gdblood/scripts/library_source.sh own "$debug_library" || fail "does not know it
 cp "$work/next.so" "$debug_library"
 gdblood/gdblood build || fail "does not know its library after a stop before the notes"
 [[ "$(sha256sum <"$debug_library" | cut -d ' ' -f 1)" == "$hash" ]] || fail "did not build the library again"
+for command in new build run watch test source generate check play docs rename upgrade; do
+  gdblood/gdblood "$command" --help >"$work/log" 2>&1 || fail "\`$command --help\` fails: $(<"$work/log")"
+  grep -q "gdblood $command" "$work/log" || fail "\`$command --help\` does not say how to use it"
+  [[ ! -e ./--help ]] || fail "\`$command --help\` made a folder"
+done
 session="$work/gdblood-engine"
 cp -r "$mine" "$session"
 if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi
@@ -522,6 +527,40 @@ expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
+# Nothing counts a job as a reader of a frozen value that it was not started with. So it can have no other, in its input or
+# in the frozen value it shares, whatever that one hides in.
+printf '%s\n' "$good" > "$source"
+cat >> "$rules" <<'BLOOD'
+
+pub struct Wrap<T> { pub value: T }
+BLOOD
+cat >> "$source" <<'BLOOD'
+
+pub struct Scores { pub list: Vec<i64> }
+pub enum Prize { None, Won(i64, gdblood.Frozen<Scores>) }
+pub struct Hidden<T> { priv scores: Map<str, Option<gdblood.Frozen<T>>> }
+pub struct Compared { pub scores: gdblood.Frozen<Scores> }
+impl std.Eq for Compared { fn eq(_a: Compared, _b: Compared) -> bool { true } }
+/// @background
+pub fn frozen_plain(_x: Compared) {}
+/// @background
+pub fn frozen_in_enum(_x: Prize) {}
+/// @background
+pub fn frozen_in_option(_x: Option<gdblood.Frozen<Scores>>) {}
+/// @background
+pub fn frozen_in_tuple(_x: (i64, gdblood.Frozen<Scores>)) {}
+/// @background
+pub fn frozen_in_wrap(_x: space_race_rules.Wrap<gdblood.Frozen<Scores>>) {}
+/// @background
+pub fn frozen_in_generic(_x: Hidden<Scores>) {}
+/// @background
+pub fn frozen_in_frozen(_x: Compared, move _times: i64) {}
+BLOOD
+expect_refusal "which the job would not keep alive"
+for place in plain in_enum in_option in_tuple in_wrap in_generic in_frozen; do
+  grep -qF "Blood's message above is about \`frozen_$place\`" "$work/log" || fail "a job may read a frozen value that nobody counts: $place"
+done
+printf '%s\n' "$good_rules" > "$rules"
 printf '%s\n' "$good" > "$source"
 sed -i 's/me\.button()/me.buton()/' "$source"
 expect_refusal "no method \`.buton\`"

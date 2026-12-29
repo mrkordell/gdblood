@@ -63,6 +63,14 @@ MISTAKES = {
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
+    "sine in a function without needs": ([(COUNTER, "/// @handler\n", "fn height(angle: f64) -> f64 { gdblood_state.Libm.sin(angle) }\n\n/// @handler\n")],
+        "types", COUNTER, "Libm.sin(", "`needs { gdblood_state.Libm }`"),
+    "hash of a float": ([(COUNTER, "/// @handler\n", "fn mark(size: f64) -> i64 { gdblood_state.hash_of(size) }\n\n/// @handler\n")],
+        "types", COUNTER, "hash_of(", "takes no floats"),
+    "hash of a list": ([(COUNTER, "/// @handler\n", "fn mark(size: i64) -> i64 { gdblood_state.hash_of([size, size]) }\n\n/// @handler\n")],
+        "types", COUNTER, "hash_of(", "`gdblood_state.hash_of_list((a, b))`"),
+    "hash of plain numbers": ([(COUNTER, "/// @handler\n", "fn mark() -> i64 { gdblood_state.hash_of((1, 2)) }\n\n/// @handler\n")],
+        "types", COUNTER, "1, 2", "not the list `[1, 2]`"),
     "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
     "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
     "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
@@ -98,6 +106,8 @@ MISTAKES = {
         "types", COUNTER, "set_h_size_flags", "`[.EXPAND]`"),
     "get on a reference": ([(COUNTER, COUNT, COUNT + '    let .Some(file) = gdblood.FileAccess.open("user://a", .READ) else { return }\n    file.get().close()\n    file.release()\n')],
         "types", COUNTER, "file.get()", "`.object`"),
+    "engine in a job": ([(COUNTER, 'test "one', "/// @background\npub fn count(move n: i64) -> i64 {\n    gdblood.push_warning([.Int(n)])\n    n\n}\n\ntest \"one")],
+        "types", COUNTER, "push_warning", "do not add `needs`"),
     "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
         "types", COUNTER, "", "Export an `i64`, or keep the field without `export`"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
@@ -540,6 +550,68 @@ def try_other_languages(game: Path, name: str) -> str:
     return "\n".join(wrong)
 
 
+def try_all_at_once(game: Path, _name: str) -> str:
+    """Mistakes that Blood finds at different moments, in three files, and one of gdblood's own."""
+    box = "ball/box.blood"
+    (game / box).write_text("namespace ball\n\npub struct Box { pub size: i64 = 1 }\npriv fn Box.twice(b: Box) -> i64 { b.size * 2 }\n"
+        "pub fn Box.name(_b: Box) -> i64 { \"a box\" }\npub fn first_of(names: Vec<str>) -> str { names[0] }\n")
+    replace(game, WALKER, MOVE, "me.node().set_pos(position)")
+    append(game, WALKER, "\npub fn half(b: Box) -> i64 { b.twice() / 4 }\n")
+    append(game, COUNTER, "\npub fn unknown() -> i64 {\n    let a: i64 = mising(1)\n    let b: i64 = \"in the same function\"\n    a + b\n}\n\n"
+        "pub fn fits(_b: Bocks, _t: Traiz, n: i64) -> bool { n }\n\npub fn low(clicks: i64) -> bool { clicks }\n")
+    wanted = [(box, "a box", ""), (box, "names[0]", "`x.clone()`"), (WALKER, "set_pos(", "`set_position`"), (WALKER, "b.twice()", f"in {box}:4"),
+        (COUNTER, "mising(1)", ""), (COUNTER, "in the same function", ""), (COUNTER, "_b: Bocks", "Bocks"), (COUNTER, "_b: Bocks", "Traiz"), (COUNTER, "_b: Bocks", "expected `bool`"), (COUNTER, "{ clicks }", "")]
+    wrong = []
+
+    def compare() -> None:
+        status, answer = check(game, "--quick")
+        found = answer.get("problems", [])
+        said = [(one["file"], (game / one["file"]).read_text().split("\n")[one["line"] - 1], one["message"] + one["fix"]) for one in found]
+        missing = [one for one in wanted if not any(one[0] == file and one[1] in line and one[2] in text for file, line, text in said)]
+        # Blood shows the line itself, with its number.
+        changed = [text for _, line, text in said if "\n" in text and line not in text or "definition(s)" in text]
+        if status != 1 or missing or changed or len(said) != len(wanted) or not answer["may_be_more"]:
+            wrong.append(f"missing: {missing}, not as the author wrote it: {changed}\n{json.dumps(answer, indent=2)}")
+
+    compare()
+    replace(game, COUNTER, "/// @handler\n", "/// @hander\n")
+    wanted.append((COUNTER, "/// @hander", "`/// @handler`"))
+    compare()
+    append(game, COUNTER, "pub const = 3\n")
+    _, answer = check(game, "--quick")
+    if not answer.get("may_be_more"):
+        wrong.append(f"does not say that there may be more: {json.dumps(answer, indent=2)}")
+    if left := list(game.glob("**/stand_ins.blood")):
+        wrong.append(f"leaves {left}")
+    (game / box).unlink()
+    return "\n".join(wrong)
+
+
+def try_blood_beside_check(game: Path, _name: str) -> str:
+    """Whoever runs plain Blood while `check` looks further, or after it was killed there, must not hear that all is well."""
+    append(game, COUNTER, "\npub fn rarely(n: i64) -> i64 { if n > 5 { mising(n) } else { 1 } }\ntest \"is rare\" { assert rarely(1) == 1 }\n"
+        "pub fn never(n: i64, _all: Vec<Bocks>) -> i64 { n }\ntest \"is never\" { assert never(1, []) == 1 }\n")
+    stand_ins = game / "ball/gdblood_generated/stand_ins.blood"
+    looking = subprocess.Popen([game / "gdblood/gdblood", "check", "--quick"], cwd=game, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        while not stand_ins.exists():
+            if looking.poll() is not None:
+                return "`check` made no stand-ins"
+            time.sleep(0.002)
+    finally:
+        looking.kill()
+        looking.wait()
+    # From here on it is as if `check` were still looking.
+    for words in (["check"], ["test"], ["test", "ball"], ["test", "-k", "is rare"]):
+        said = subprocess.run(["blood", *words], cwd=game, capture_output=True, text=True)
+        if said.returncode == 0 or "`gdblood check` is looking" not in said.stdout + said.stderr:
+            return f"`blood {' '.join(words)}` says {said.returncode} beside stand-ins:\n{said.stdout}{said.stderr}"
+    status, answer = check(game, "--quick")
+    if status != 1 or not any("mising" in problem["message"] for problem in answer.get("problems", [])) or stand_ins.exists():
+        return f"after a killed check: {json.dumps(answer, indent=2)}"
+    return ""
+
+
 def try_killed(game: Path, _name: str) -> str:
     return "Godot goes on" if leaves_godot(game) else ""
 
@@ -569,12 +641,13 @@ CASES = {
     "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
+    "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
     "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
 }
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS)
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check"}
 
 
 def make_game(work: Path) -> Path:
@@ -582,6 +655,8 @@ def make_game(work: Path) -> Path:
     work.mkdir(exist_ok=True)
     subprocess.run([ROOT / "gdblood", "new", game], check=True, capture_output=True)
     (game / "ball/main.blood").unlink()
+    # For the mistakes with its functions.
+    replace(game, "ball/package.blood", "    deps: [\n", '    deps: [\n        Dep { name: "gdblood_state" }\n')
     set_back(game)
     return game
 

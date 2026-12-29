@@ -26,6 +26,7 @@ namespace gdblood
         std.Map.values_view,
         gdblood.state_key,
         gdblood.drop_frozen,
+        gdblood.mend_frozen,
         gdblood.push_run,
     ],
 )
@@ -58,6 +59,8 @@ pub trait Class {
     fn runs(state: Self, mut out: Vec<u64>)
     /// Drops the value in `box` if a field can hold such a `Frozen`.
     fn drop_frozen(mut is_dropped: bool, box: u64)
+    /// Gives back what errors left of it. `counter` is the C layer's.
+    fn mend_frozen(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64)
     /// Hands the fields to the next build when the editor reloads the extension.
     fn save(state: Self, mut out: Vec<DictionaryEntry>)
     /// Fills a state that has its default values with what the last build saved.
@@ -347,6 +350,12 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             let is_dropped = false
             Class.drop_frozen<T>(mut is_dropped, ext.member.to_u64())
             ext.answer = if is_dropped { 1 } else { 0 }
+            .None
+        }
+        .MendFrozen => {
+            let is_right = false
+            Class.mend_frozen<T>(mut is_right, ext.member.to_u64()) { mark, align, value => gdblood_sys.GdExtensionDispatch.frozen_counter(mark, align, value) }
+            ext.answer = if is_right { 1 } else { 0 }
             .None
         }
         .FindVirtual => .Some(Members { pass: .FindVirtual })
@@ -823,7 +832,7 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType + std.Storable>(extra: i6
         index += 1
     }
     let wrong: Option<WrongObject> = .None
-    let result = try Signal.from_values<S>(values) { object, class_name, kind =>
+    let result = try Signal.from_values<S>(mut values) { object, class_name, kind =>
         let known = find_object(object, class_name, kind)
         if known == 0 { wrong = .Some(WrongObject { object, wanted: class_name.clone() }) }
         known
@@ -923,7 +932,7 @@ pub trait Signal {
     fn signal_name() -> str
     fn arguments(mut out: Vec<SignalArgument>)
     fn values(signal: Self, mut out: Vec<Variant>)
-    fn from_values(values: Vec<Variant>, find: |Object, str, ObjectKind| -> u64) -> Self fails { WrongValue }
+    fn from_values(mut values: Vec<Variant>, find: |Object, str, ObjectKind| -> u64) -> Self fails { WrongValue }
 }
 
 pub struct SignalArgument {
@@ -938,12 +947,12 @@ pub fn describe_argument<T: GodotType>(mut out: Vec<SignalArgument>, name: str) 
 
 /// Called by derived code.
 pub fn read_value<T: GodotType>(
-    values: Vec<Variant>,
+    mut values: Vec<Variant>,
     index: u64,
     find: |Object, str, ObjectKind| -> u64,
 ) -> T fails { WrongValue } {
-    let .Some(value) = values.get_cloned(index) else { fail WrongValue { index } }
-    GodotType.from_godot<T>(move value, find) ?? fail WrongValue { index }
+    if index >= values.len() { fail WrongValue { index } }
+    GodotType.from_godot<T>(std.mem.replace(mut values[index], .Nil), find) ?? fail WrongValue { index }
 }
 
 /// A signal argument that does not have the type of its field.

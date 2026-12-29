@@ -1,0 +1,75 @@
+namespace gdblood_cli
+
+// Blood lets a test provide a function of C, such as those in `gdblood_state.Libm`, only if `allow_ffi: true` stands in the
+// `Dep` for it, and in each `Dep` on one way from a package that no other uses to the package with the test. Its error
+// does not say which one is missing.
+
+/// A `Dep` that has to have `allow_ffi: true`.
+@derive(Eq)
+pub struct MissingPermission {
+    pub manifest: str
+    pub dependency: str
+}
+
+/// Whether a `provide` names `gdblood_state.Libm`.
+pub fn provides_libm(file: SourceFile) -> bool {
+    for at in 0..file.tokens.len() {
+        if !file.token_is(at, "provide") || !file.token_is(at + 1, "{") { continue }
+        for i in at + 2..after_brackets(file, at + 1) {
+            if file.token_is(i, STATE_PACKAGE) && file.token_is(i + 1, ".") && file.token_is(i + 2, "Libm") { return true }
+        }
+    }
+    false
+}
+
+/// What is missing before the tests of `name` can provide a function of C: as few lines as there can be.
+pub fn GameWorkspace.missing_permissions(workspace: GameWorkspace, name: str) -> Vec<MissingPermission> {
+    let package = workspace.find_package(name) ?? return []
+    // A package that lists symbols of C may provide them.
+    if !package.symbols.is_empty() { return [] }
+    let start = missing_in(package, STATE_PACKAGE)
+    let ways: Vec<(str, Vec<MissingPermission>)> = [(name.clone(), start)]
+    let seen: Set<str> = Set.new()
+    while !ways.is_empty() {
+        let shortest: u64 = 0
+        for i in 1..ways.len() { if ways[i].1.len() < ways[shortest].1.len() { shortest = i } }
+        let (at, missing) = ways.remove(shortest) catch { std.NotFound { .. } => break }
+        if !seen.insert(at.clone()) { continue }
+        let is_used = false
+        for user in workspace.packages {
+            if !user.dependencies.contains(at) { continue }
+            is_used = true
+            let further = missing.clone()
+            for one in missing_in(user, at) { further.push(one.clone()) }
+            ways.push((user.name.clone(), further))
+        }
+        if !is_used { return missing }
+    }
+    []
+}
+
+priv fn missing_in(package: Package, dependency: str) -> Vec<MissingPermission> {
+    if package.allowed_c.contains(dependency) { return [] }
+    [MissingPermission { manifest: std.path.join(package.folder, "package.blood"), dependency: dependency.clone() }]
+}
+
+/// The `package.blood` with `allow_ffi: true` in its `Dep` for `dependency`, or nothing if it is not written as expected.
+pub fn add_c_permission(text: str, dependency: str) -> Option<str> {
+    let file = SourceFile.read("package.blood", "", text)
+    let list = field_of(file, "Package", "deps") ?? return .None
+    let before = package_in(file, "")
+    for at in list..after_brackets(file, list) {
+        if !file.token_is(at, "name") || !(file.kind_at(at + 2) is .Some(.Text)) || unquoted(file.token_text(at + 2)) != dependency { continue }
+        // `allow_ffi: false` is the author's decision.
+        if says_c(file, at) is .Some(_) { return .None }
+        let after = put_after(file, at, at + 2, "allow_ffi: true")
+        let changed = package_in(SourceFile.read("package.blood", "", after), "")
+        let expected = before.allowed_c.clone()
+        expected.push(dependency.clone())
+        expected.sort()
+        let allowed = changed.allowed_c.clone()
+        allowed.sort()
+        return if allowed == expected && changed.dependencies == before.dependencies { .Some(after) } else { .None }
+    }
+    .None
+}

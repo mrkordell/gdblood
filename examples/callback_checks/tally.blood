@@ -15,6 +15,31 @@ pub struct Tally.State {
     pub items: Vec<i64> = []
     pub style: gdblood.StyleBoxFlat = gdblood.StyleBoxFlat.none()
     pub partner: Tally = Tally.none()
+    pub page: gdblood.Frozen<Page> = gdblood.Frozen.none()
+    pub pages: Vec<gdblood.Frozen<Page>> = []
+}
+
+/// Every word is the number.
+pub struct Page { pub number: i64, pub words: Vec<i64> }
+
+priv fn Page.verify(page: Page) -> i64 {
+    for word in page.words { if word != page.number { return -1004 } }
+    page.number
+}
+
+/// Goes wrong with number 1. An error with any other is one that the test does not expect.
+///
+/// @background
+pub fn check_page(page: Page, move rounds: i64) -> i64 needs { gdblood.Progress } {
+    let sum: i64 = 0
+    if page.number == 1 { sum = page.words[page.words.len()] }
+    for _ in 0..rounds {
+        let number = page.verify()
+        assert number > 0
+        sum += number
+        if !gdblood.Progress.step() { break }
+    }
+    sum
 }
 
 priv fn text_of(a: i64) -> str { "$a is the number, in a text that is too long for the struct" }
@@ -147,6 +172,47 @@ pub fn Tally.op(me: Tally, kind: i64, value: i64, other: i64) -> i64 needs { gdb
         _ => -3000
     }
 }
+
+/// What `op` does with a frozen value, which other objects and jobs may have too.
+///
+/// @method
+pub fn Tally.page_op(me: Tally, kind: i64, value: i64, other: i64) -> i64 needs { gdblood.Godot } {
+    match kind {
+        0 => {
+            let page = gdblood.Frozen.new(Page { number: value, words: Vec.filled((value % 300).to_u64() + 1, value) })
+            me.push_pages(me.page())
+            me.set_page(page)
+            if me.pages_len() > 6 {
+                me.edit() { mut s =>
+                    let _ = s.pages.try_remove(2)
+                    s.pages.truncate(4)
+                }
+            }
+            0
+        }
+        1 => me.page().read() { page => page.verify() }
+        // Goes wrong in a read that is in another.
+        2 => me.page().read() { page => me.page().read() { same => same.words[page.words.len()] } }
+        3 => {
+            let _ = me.start_job_sharing(CHECK_PAGE, me.page(), value, Tally.PAGE_CHECKED)
+            0
+        }
+        4 => {
+            let o = Tally.downcast(object(other)) ?? return -2005
+            me.set_page(o.page())
+            if me.pages_len() > 0 { me.set_pages_at(0, o.page()) }
+            0
+        }
+        _ => {
+            me.set_page(gdblood.Frozen.none())
+            me.set_pages([])
+            0
+        }
+    }
+}
+
+/// @handler
+pub fn Tally.page_checked(me: Tally, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {}
 
 /// In a function of its own, so that `gdblood` does not warn of the call in an `edit`.
 fn call_hook(me: Tally, other: i64) needs { gdblood.Godot } { me.as_object().call("hook", [.Int(other)]).release() }

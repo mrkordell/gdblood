@@ -261,7 +261,13 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 	for x in edges:
 		for y in edges:
 			_expect_same(checks, "gdblood_state.pow", pow(x, y), [x, y])
+			_expect_same(checks, "Libm.atan2", atan2(x, y), [x, y])
 	for i in 5000:
+		var angle := edges[i] if i < edges.size() else _random_float()
+		var other := _random_float()
+		_expect_same(checks, "Libm.sin", sin(angle), [angle])
+		_expect_same(checks, "Libm.cos", cos(angle), [angle])
+		_expect_same(checks, "Libm.atan2", atan2(angle, other), [angle, other])
 		# Any number at all, and a power of it that fits.
 		var bits := PackedInt64Array([(randi() << 31 | randi()) & 0x7fffffffffffffff]).to_byte_array()
 		var x := bits.decode_double(0)
@@ -276,7 +282,30 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 		for value: Variant in [i - 2500, a << 31 ^ b, Vector2i(i % 71 - 35, i / 71 - 35), Vector2i(a, b), Vector3i(b, i, a),
 				Vector4i(i, a, -i, b), String.num_int64(a), "Größe %s 🏟" % i]:
 			_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
-	_expect_same(checks, "gdblood_state.hash_of", hash(""), [""])
+		var list := _random_list(3)
+		_expect_same(checks, "gdblood_state.hash_of", hash(list), [list])
+		_expect_same(checks, "gdblood_state.hash_of_list", hash([Vector3i(a, i, b), b]), [Vector3i(a, i, b), b])
+		_expect_same(checks, "gdblood_state.hash_of_list", hash([a, "Größe %s 🌍" % i, a]), [a, "Größe %s 🌍" % i])
+	for value: Variant in ["", [], [[]], [""], [0], [[], []]]:
+		_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
+
+
+# Whole numbers, texts, integer vectors, and lists of them inside each other.
+func _random_list(depth: int) -> Array:
+	var texts := ["", "a", "Größe", "東京の朝", "صباح الخير", "🌍️ e\u0301", "line\nline"]
+	var list := []
+	for i in randi() % 7:
+		var a := randi() - (1 << 31)
+		var b := randi_range(-3, 3)
+		match randi() % (7 if depth > 0 else 6):
+			0: list.append(b)
+			1: list.append(a << 31 ^ randi())
+			2: list.append(texts[randi() % texts.size()])
+			3: list.append(Vector2i(a, b))
+			4: list.append(Vector3i(b, a, b))
+			5: list.append(Vector4i(b, b, a, a))
+			6: list.append(_random_list(depth - 1))
+	return list
 
 
 func _verify_ownership() -> void:

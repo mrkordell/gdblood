@@ -36,6 +36,9 @@ pub shareable service Progress {
 /// What the entry point of a game provides so that its background jobs can run.
 pub bundle JobThreads = { gdblood_sys.Jobs }
 
+/// What every background job can have without the engine. Only the generated entry of a game names it.
+pub bundle JobServices = { gdblood_sys.Jobs, gdblood_state.Libm }
+
 /// For the job that the exported function runs.
 pub layer Progress.OfJob(job: u64): Progress needs { gdblood_sys.Jobs } {
     fn total(steps: u64) { gdblood_sys.Jobs.job_total(job, steps) }
@@ -120,7 +123,7 @@ pub fn start_job<T: ClassHandle, A: std.Storable + std.Portable, R>(
 ) -> Run needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), handler.name, handler.bound)
+    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), 0, handler.name, handler.bound)
 }
 
 /// `me.start_job_sharing()`: `start_job` for a job with two parameters. The first is what `frozen` holds, lent to the job without a copy. It stays
@@ -139,7 +142,7 @@ pub fn start_job_sharing<
 ) -> Run needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    let given = SharedInput { shared: frozen.share(), input: move input }
+    let given = SharedInput { shared: share_frozen<F>(frozen), input: move input }
     let box: Option<u64> = match std.hot.try_box_new_shared<SharedInput<F, A>>(move given) {
         .Ok(box) => .Some(box)
         .Err(refused) => {
@@ -148,20 +151,20 @@ pub fn start_job_sharing<
             .None
         }
     }
-    start(object, job.id, job.name, box, handler.name, handler.bound)
+    start(object, job.id, job.name, box, frozen.box & ~HIGHEST_BIT, handler.name, handler.bound)
 }
 
 /// A reference that the job has for itself, and its input.
 priv linear struct SharedInput<F, A> {
-    shared: Shared<F>
+    shared: Shared<FrozenValue<F>>
     input: A
 }
 
-/// `input` is its box, if there was room for one.
-priv fn start(object: Object, id: u64, name: str, input: Option<u64>, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
+/// `input` is its box, if there was room for one, and `frozen` that of the value it shares, or 0.
+priv fn start(object: Object, id: u64, name: str, input: Option<u64>, frozen: u64, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
     if input is .None { print_error("a job cannot start: there is no room for its input", name, "gdblood", 0) }
     push_value_callable(Callable { object, method: method.clone(), bound: bound.clone() })
-    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, input ?? 0, object.id, std.bytes.of_str(name).view_of()) }
+    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, input ?? 0, frozen, object.id, std.bytes.of_str(name).view_of()) }
 }
 
 // How the C layer passes an ended job to its handler: the box with the result, or one of these. No box has such a
@@ -186,7 +189,7 @@ impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
 
 /// What the C layer wants from the exported function: to run a job, or to drop a value whose type only the job knows.
 @derive(Copy)
-priv enum JobRequest { Run, DropInput, DropResult, DropFrozen }
+priv enum JobRequest { Run, DropInput, DropResult, DropFrozen, MendFrozen }
 
 /// One call of the exported `gdblood_background`, offered to every job of the game in turn.
 @derive(Copy)
@@ -198,7 +201,7 @@ pub struct JobCall {
 }
 
 pub fn JobCall.from_callback(request: i32, id: u64, box: u64) -> JobCall {
-    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, _ => .DropFrozen }, id, box }
+    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, 3 => .DropFrozen, _ => .MendFrozen }, id, box }
 }
 
 /// The box with the result of a job that ran.
@@ -218,7 +221,7 @@ pub fn JobCall.job<A: std.Storable + std.Portable, R: std.Storable + std.Portabl
         }
         .DropInput => { let _ = std.hot.try_box_drop<A>(call.box) }
         .DropResult => { let _ = std.hot.try_box_drop<R>(call.box) }
-        .DropFrozen => {}
+        .DropFrozen | .MendFrozen => {}
     }
 }
 
@@ -231,12 +234,16 @@ pub fn JobCall.job_sharing<
     mut call: JobCall,
     job: BackgroundSharing<F, A, R>,
     body: (F, move A) -> R from {},
-) {
+) needs { gdblood_sys.Jobs } {
     // This may be the only place that knows the type of a value that no field ever had.
-    if call.request is .DropFrozen {
-        let is_dropped = call.answer != 0
-        drop_frozen<F>(mut is_dropped, call.box)
-        call.answer = if is_dropped { 1 } else { 0 }
+    if call.request is .DropFrozen || call.request is .MendFrozen {
+        let is_done = call.answer != 0
+        if call.request is .DropFrozen {
+            drop_frozen<F>(mut is_done, call.box)
+        } else {
+            mend_frozen<F>(mut is_done, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
+        }
+        call.answer = if is_done { 1 } else { 0 }
         return
     }
     if job.id != call.id { return }
@@ -250,7 +257,7 @@ pub fn JobCall.job_sharing<
         let waiting: Option<A> = .Some(move input)
         let result: Option<R> = .None
         Shared.with(shared) { frozen =>
-            if std.mem.take(mut waiting) is .Some(own) { result = .Some(body(frozen, move own)) }
+            if std.mem.take(mut waiting) is .Some(own) { result = .Some(body(frozen.value, move own)) }
         }
         if move result is .Some(made) { call.answer_with<R>(move made) }
     }

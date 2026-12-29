@@ -144,7 +144,7 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   became of the values to the error, and it lets every engine call made inside `edit` be reported.
 - The type of the object and the methods for single fields are written by the `gdblood` command. All of these methods
   need `gdblood.Godot`, also those that never call it, so that a function on the state alone cannot depend on an
-  object. A field that may hold a resource is set through `edit`, so that C can take the reference. A mistake is a trap
+  object. A change of a field that may hold a resource lists the resources of the object again, so that C can take the reference. A mistake is a trap
   and not a logged error, also after the object was freed. The text of that trap travels in a box, whose handle is the
   wrong index in the trap's message.
 - A method that changes a field takes the state out, closes the box, makes the change, and puts the state back. It
@@ -240,6 +240,10 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
 - **Frozen values** are in boxes of their own. Jobs hold a `Shared` reference. Blood has no destructors, so an object's
   fields are counted in C with its resources. A value that no field has is dropped between two frames, when no callback
   runs on any thread. Only Blood code that knows the type can drop a box, so each class is asked, then the jobs.
+  An error jumps past the end of `read`, so the reference that this took is never given back. No Blood code can do that
+  later. But when no field, job or callback has the value any more, C knows that the box has the only reference that
+  counts. If there was an error in the value's time, C asks for `mend_frozen`, before the value goes or an object with it is
+  saved. That corrects Blood's own counter, which is in memory just before the value, if the right number is there.
 - **One place to cross.** The input goes in through `gdblood_sys_job_start`. The result comes out in
   `gdblood_answer_job`, on the main thread, after a frame (`frame_func` of Godot's main loop callbacks). Both are boxes of
   `std.hot`, so Godot never sees the value. Progress and cancelling are atomics beside them. A recorder has to
