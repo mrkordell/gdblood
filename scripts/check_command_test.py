@@ -241,7 +241,10 @@ IN_EDIT = [
     ("me.edit() { mut s => s.clicks += 1; other.tell_all() }", "other.tell_all()", "`other.tell_all()` after the `edit`"),
     ("me.edit() { mut s => s.clicks += other.node().get_child_count(false) }", "other.node().get_child_count(false)", "before the `edit`"),
     ('me.edit() { mut s => s.clicks += 1; other.edit() { mut o => o.clicks += 1; o.button.set_text("y") } }', 'o.button.set_text("y")', "after the outermost `edit`"),
-    ('me.edit() { mut s => s.clicks += 1; other.read() { o => o.button.set_text("z") } }', 'o.button.set_text("z")', "call after it"),
+    ('me.edit() { mut s => s.clicks += 1; other.read() { o => o.button.set_text("z") } }', 'o.button.set_text("z")', "only when it is made here"),
+    ('me.edit() { mut s => if s.clicks < 9 { s.button.set_text("x") } }', 's.button.set_text("x")', "only when it is made here"),
+    ('me.edit() { mut s => let n = s.clicks + 1; other.button().set_text("$n"); s.clicks = n }', 'other.button().set_text("$n")', "return what the call needs, and call after it"),
+    ("me.edit() { mut s => s.clicks += 1; world_tell(other) }", "world_tell(other)", "`world_tell(other)` after the `edit`"),
     ('me.edit() { mut s => gdblood.print_godot("${s.clicks}") }', "gdblood.print_godot(", "then `gdblood.print_godot("),
     ("me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }", "each_click(2) { .. }", "after the `edit`"),
     # Through helpers in two files.
@@ -257,6 +260,9 @@ IN_EDIT = [
         "me.edit() { mut s => s.clicks += other.score() }",
         "me.edit() { mut s => s.clicks += other.best_score() }",
         "me.edit() { mut s => s.clicks += 1; other.raise() }",
+        "me.edit() { mut s => s.clicks += world_score(other) }",
+        # Blood lets an inlined closure give away a value from around it.
+        'let parts = ["a"]; me.edit() { mut s => let mine = parts; s.clicks += mine.len().to_i64() }',
         "let _ = me.edit() { mut s => s.clicks += 1; me.handle() }",
         "let it = me; it.edit() { mut s => s.clicks = it.double(3) }",
         "me.edit() { mut s => s.clicks = me.title() }",
@@ -282,6 +288,11 @@ pub fn ClickCounter.tell_all(me: ClickCounter) needs { gdblood.Godot } { tell_tw
 pub fn ClickCounter.score(me: ClickCounter) -> i64 needs { gdblood.Godot } { me.clicks() * 2 }
 pub fn ClickCounter.best_score(me: ClickCounter) -> i64 needs { gdblood.Godot } { me.score() + 1 }
 pub fn ClickCounter.raise(me: ClickCounter) needs { gdblood.Godot } { me.edit() { mut s => s.clicks += 1 } }
+/// The engine under a name of the author's.
+pub bundle World = { gdblood.Godot }
+pub bundle Worlds = { World }
+pub fn world_score(counter: ClickCounter) -> i64 needs { Worlds } { counter.clicks() + 1 }
+pub fn world_tell(counter: ClickCounter) needs { World } { counter.tell_all() }
 pub struct Tin { pub clicks: i64 = 0 }
 pub fn Tin.edit_all(mut t: Tin, body: |mut Tin|) { body(mut t) }
 pub trait Titled { fn title(x: Self) -> i64 }
@@ -530,7 +541,7 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
         said = [found for found in answer.get("problems", []) if found["file"] == COUNTER]
         lines = (game / COUNTER).read_text().split("\n")
         refused = [(code, call, cure) for code, call, cure in IN_EDIT if call]
-        if status != 1 or len(answer["problems"]) != len(refused) + wrong_elsewhere or any("inside `edit`" in found["message"] for found in answer["warnings"]) or any(
+        if status != 1 or len(answer["problems"]) != len(refused) + wrong_elsewhere or any("inside `edit`" in found["message"] or "same object's `edit`" in found["message"] for found in answer["warnings"]) or any(
                 lines[found["line"] - 1].strip() != code or call not in found["message"] or cure not in found["fix"] for found, (code, call, cure) in zip(said, refused)):
             return f"not one error for each wrong call\n{json.dumps(answer, indent=2)}"
         return ""
@@ -539,6 +550,12 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
     append(game, WALKER, FAR_FOR_EDIT)
     if wrong := compare():
         return wrong
+    counter = (game / COUNTER).read_text()
+    append(game, COUNTER, "\npub fn ClickCounter.twice(me: ClickCounter) needs { gdblood.Godot } { me.edit() { mut s => s.clicks += me.clicks() } }\n")
+    _, answer = check(game)
+    if not any("`me.clicks(..)`" in found["message"] and "not `me`" in found["fix"] for found in answer.get("problems", [])):
+        return f"no error for the object that the `edit` locked\n{json.dumps(answer, indent=2)}"
+    (game / COUNTER).write_text(counter)
     for command in ("build", "test"):
         told = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
         if told.returncode != 0 or 's.button.set_text(..)` runs inside `edit`' not in told.stdout + told.stderr:

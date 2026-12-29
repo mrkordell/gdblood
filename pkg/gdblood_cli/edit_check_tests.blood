@@ -1,13 +1,13 @@
 namespace gdblood_cli
 
 /// What `check` says about the call that begins with `call`, in a function with this body.
-priv fn cure_for(call: str, body: str) -> str {
-    let code = "namespace shop\n@derive(gdblood.Class)\npub struct Till.State { pub sign: gdblood.Label, pub load: i64 }\npub fn Till.f(me: Till, other: Till) needs { gdblood.Godot } {\n    $body\n}\n"
+priv fn cure_for(call: str, body: str, result: str = "") -> str {
+    let code = "namespace shop\n@derive(gdblood.Class)\npub struct Till.State { pub sign: gdblood.Label, pub load: i64, pub news: Vec<str> }\npub fn Till.f(me: Till, other: Till) ${result}needs { gdblood.Godot } {\n    $body\n}\n"
     let file = SourceFile.read("shop/till.blood", "shop", code)
     let line: str = code.lines()[4].clone()
     let at = line.find(call) catch { NotFound { .. } => return "no such call" }
     let source = AuthorSource.from_files([file.clone()])
-    let problem = source.explain_edit(file, Rejection { code: "service_wiring", message: "", path: "shop/till.blood", line: 5, column: at + 1 }, file.edits()) ?? return ""
+    let problem = source.explain_edit(file, Rejection { code: "service_wiring", message: "", path: "shop/till.blood", line: 5, column: at + 1 }, file.edits(), []) ?? return ""
     problem.fix.clone()
 }
 
@@ -16,15 +16,63 @@ test "each kind of call inside `edit` gets the line to write" {
     assert cure_for("greet", "me.edit() { mut s => greet(4); s.load += 1 }") == "write `greet(4)` after the `edit`"
     assert cure_for("other", "me.edit() { mut s => s.load += other.get_index() }") == "write `let index = other.get_index()` before the `edit`, and `index` in it"
     assert cure_for("price", "me.edit() { mut s => let n = 2; s.load += price(n) }").starts_with("get this before the `edit`")
-    assert cure_for("greet", "me.edit() { mut s => for n in 0..2 { greet(n) } }") == "let the `edit` return what the call needs, and call after it"
+    assert cure_for("greet", "me.edit() { mut s => for n in 0..2 { greet(n) } }") == IN_WORDS_TOO
     assert cure_for("greet", "me.edit() { mut s => other.edit() { mut o => greet(o.sign) } }").contains("outermost")
     // Not inside.
     assert cure_for("greet", "me.edit() { mut s => s.load += 1 }; greet(4)") == "" && cure_for("greet", "each(3) { n => greet(n) }") == ""
 }
 
+priv const IN_WORDS_TOO: str = "make this call before or after the `edit`, and only when it is made here. The `edit` can return what it takes"
+
+test "a finished line stands only where it does the same" {
+    // Not always called, or not once.
+    for body in ["if s.load > 3 { greet(s.sign) }", "s.load += if s.is_shown { greet(1) } else { 0 }", "match s.load { 0 => { greet(1) }, _ => () }", "if s.load > 3 { return }; greet(1)", "other.read() { o => greet(o.sign) }"] {
+        assert cure_for("greet", "me.edit() { mut s => $body }") == IN_WORDS_TOO
+    }
+    // The value is another one afterwards, or known only inside.
+    for body in [
+        "greet(s.load); s.load += 1", "let n = s.load; greet(n)", "let n = s.load + 1; other.sign().set_text(\"$$n\"); s.load = n", "let Row { n } = row; greet(n)"
+        "greet(total); total += 1", "other.sign().set_text(\"$$s\")", "greet(mut s.load)"
+    ] {
+        let call: str = if body.contains("greet") { "greet" } else { "other" }
+        assert cure_for(call, "me.edit() { mut s => $body }") == "let the `edit` return what the call needs, and call after it"
+    }
+    for body in ["s.is_shown = s.is_shown && greet(1)", "total += 1; s.load = greet(total)", "s.load = try greet(1) catch { _ => 0 }"] {
+        assert cure_for("greet", "me.edit() { mut s => $body }").starts_with("get this before")
+    }
+    assert cure_for("greet", "me.edit() { mut s => if greet(1) { s.load += 1 } }") == "write `let greet = greet(1)` before the `edit`, and `greet` in it"
+    // The name is taken.
+    assert cure_for("other", "let index = 3\n    me.edit() { mut s => s.load += other.get_index() + index }".replace("\n    ", "; ")).starts_with("get this before")
+    assert !cure_for("greet", "let sign = 3; me.edit() { mut s => s.load += 1; greet(s.sign) }").contains("then `")
+    // No room for another statement, and a value that the function gives.
+    assert !cure_for("greet", "let n = me.edit() { mut s => greet(4); s.load }").contains("write")
+    assert !cure_for("greet", "me.edit() { mut s => greet(4); s.load }", "-> i64 ").contains("write")
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(4) }", "-> i64 ") == "write `greet(4)` after the `edit`"
+}
+
+test "`sign` stands in for `s.sign` only" {
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(news.sign, s.sign, \"$${s.sign}\") }").ends_with("then `greet(news.sign, sign, \"$${sign}\")`")
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(s.news) }").contains("{ mut s => ..; s.news.clone() }`, then `greet(news)`")
+    assert cure_for("greet", "me.edit_in_place() { mut s => s.load += 1; greet(s.sign) }").contains("`let sign = me.edit_in_place() {")
+}
+
+test "a bundle of the author's with the engine gets a twin without it" {
+    let code = "pub bundle World = { std.sys.Fs, gdblood.Godot }\npub bundle Worle = { World }\npub bundle Disk = { std.sys.Fs }\npub fn load(a: A) -> i64 needs { Worle } { a.load() }\npub fn each(body: |u64| -> ()) needs { shop.World } { body(1) }\npub fn write() needs { Disk } {}\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let bundles = AuthorSource.from_files([file.clone()]).engine_bundles()
+    assert [(bundle.name.clone(), bundle.twin.clone()) for bundle in bundles] == [("World", "WorlA"), ("Worle", "WorlB")]
+    let engine = file.engine_functions(bundles)
+    assert engine.len() == 2
+    let lines = for_edit_check(file, [EngineFunction { path: "a.blood", at: engine[0] }], bundles).lines()
+    assert lines[0] == "pub bundle World = { std.sys.Fs, gdblood.Godot }" && lines[7] == "pub bundle WorlA = { std.sys.Fs, gdblood.Tasks }"
+    assert lines[1] == "pub bundle Worle = { World }" && lines[9] == "pub bundle WorlB = { WorlA }"
+    assert lines[3] == "pub fn load(a: A) -> i64 needs { WorlB } { a.load() }"
+    assert lines[4] == "@inline pub fn each(body: |u64| -> ()) needs { shop.World } { body(1) }"
+}
+
 test "only functions that lend the engine's caller a closure are inlined in the copy" {
     let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
-    assert for_edit_check(SourceFile.read("a.blood", "a", code), []) == code.replace("pub fn each", "@inline pub fn each")
+    assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == code.replace("pub fn each", "@inline pub fn each")
 }
 
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
@@ -67,12 +115,12 @@ test "in the copy a function loses the engine if a refused call may lead to it a
     let file = SourceFile.read("a.blood", "a", code)
     let source = AuthorSource.from_files([file.clone()])
     let asked: Vec<EngineFunction> = []
-    source.add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 1, column: code.find("g() }")? + 1 }], mut asked)
+    source.add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 1, column: code.find("g() }")? + 1 }], [], mut asked)
     let without_g = code.replace("Fs, gdblood.Godot", "Fs, gdblood.Tasks")
-    assert for_edit_check(file, source.without_promises(asked, [])) == without_g.replace("h(x: Self) needs { gdblood.Godot", "h(x: Self) needs { gdblood.Tasks").replace("h(x: A) needs { gdblood.Godot", "h(x: A) needs { gdblood.Tasks")
+    assert for_edit_check(file, source.without_promises(asked, [], []), []) == without_g.replace("h(x: Self) needs { gdblood.Godot", "h(x: Self) needs { gdblood.Tasks").replace("h(x: A) needs { gdblood.Godot", "h(x: A) needs { gdblood.Tasks")
     // The `impl` reaches it, so the trait has to say so too.
-    let last = file.engine_functions()
-    assert for_edit_check(file, source.without_promises(asked, [EngineFunction { path: "a.blood", at: last[last.len() - 1] }])) == without_g
+    let last = file.engine_functions([])
+    assert for_edit_check(file, source.without_promises(asked, [EngineFunction { path: "a.blood", at: last[last.len() - 1] }], []), []) == without_g
 }
 
 test "in the copy the fields of an object ask for no engine, and `edit` only for `Tasks`" {

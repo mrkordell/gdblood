@@ -289,8 +289,14 @@ priv fn GameKnowledge.add_edits(mut k: GameKnowledge, mut found: Vec<Problem>) n
         if !problem.is_error() && !is_right { continue }
         if found.any({ known => known.is_error() && known.file == problem.file && known.line == problem.line }) { continue }
         // The rules warn of some of them already.
-        found.retain() { known => known.file != problem.file || known.line != problem.line || !known.message.contains("inside `edit`") }
+        found.retain() { known => known.file != problem.file || known.line != problem.line || (!known.message.contains("inside `edit`") && !known.message.contains(OWNER_IS_LOCKED)) }
         found.push(problem.clone())
+    }
+    // A build only warns of these, since it does not stop for what gdblood reads in the text.
+    for i in 0..found.len() {
+        if !found[i].message.contains(OWNER_IS_LOCKED) { continue }
+        found[i].kind = "godot_in_edit"
+        found[i].stage = "types"
     }
 }
 

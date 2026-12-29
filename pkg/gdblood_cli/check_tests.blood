@@ -67,6 +67,14 @@ test "a call into the engine inside `edit` gets a warning" {
     }
 }
 
+test "a call of the object that the `edit` locked is told apart, since `check` refuses it" {
+    for (inside, is_owner) in [("s.total = me.total()", true), ("me.set_place(s.place)", true), ("me.node().hide()", false), ("me.emit(Till.Sold {})", false), ("s.label.hide()", false)] {
+        let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", "${EDITS.replace("LINE", "me.edit() { mut s => $inside }")}\n")])
+        let found = find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n"))
+        assert found[0].message.contains(OWNER_IS_LOCKED) == is_owner && found[0].fix.contains("not `me`") == is_owner
+    }
+}
+
 test "nothing is said of a call inside `edit` that may be right" {
     for inside in [
         "s.place = s.place.add(gdblood.Vector2.new(1.0, 2.0))", "s.label = gdblood.Label.none()", "s.label = pick(me.node(), me.as_object())"
