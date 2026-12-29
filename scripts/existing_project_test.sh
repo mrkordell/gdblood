@@ -39,7 +39,30 @@ printf 'Our own rules.\n' >AGENTS.md
 commit "A game without Blood"
 
 if "$ROOT/gdblood" add tests >"$folder/log" 2>&1; then fail "added Blood to a folder without project.godot"; fi
+# `add` looks at everything first, and changes nothing if it cannot do it all.
+refuses() {
+  if "$ROOT/gdblood" add client >"$folder/log" 2>&1; then fail "\`add\` wrote over $1"; fi
+  grep -qF "$1" "$folder/log" || fail "\`add\` did not name $1"
+}
+mkdir -p client/addons/gdblood
+echo "mine" >client/addons/gdblood/plugin.cfg
+refuses client/addons/gdblood
+[[ "$(cat client/addons/gdblood/plugin.cfg)" == mine && ! -e gdblood && ! -e blood ]] || fail "a refused \`add\` changed something"
+rm -r client/addons/gdblood
+ln -s "$folder/elsewhere" client/addons/gdblood
+refuses client/addons/gdblood
+rm client/addons/gdblood
+mv .gitignore "$folder/ignored" && ln -s "$folder/ignored" .gitignore
+refuses .gitignore
+rm .gitignore && mv "$folder/ignored" .gitignore
+if ((EUID != 0)); then
+  chmod a-w client/addons
+  if "$ROOT/gdblood" add client >"$folder/log" 2>&1; then fail "wrote in a folder that is read-only"; fi
+  chmod u+w client/addons
+fi
+[[ -z "$(git status --porcelain)" ]] || fail "an \`add\` that failed left something: $(git status --porcelain)"
 "$ROOT/gdblood" add client
+[[ ! -e gdblood/pkg/gdblood_cli/.gdblood ]] || fail "the copy has what was built on this computer"
 [[ "$(git status --porcelain | grep -v '^??')" == " M .gitignore"$'\n'" M client/project.godot" ]] || fail "changed other files of the author's: $(git status --porcelain)"
 grep -qxF 'enabled=PackedStringArray("res://addons/gdblood/plugin.cfg", "res://addons/other/plugin.cfg")' client/project.godot || fail "did not turn the plugin on"
 if "$ROOT/gdblood" add client >"$folder/log" 2>&1; then fail "added Blood twice"; fi
@@ -68,11 +91,51 @@ sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
 (cd "$folder/whole" && git init -q && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
 [[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
 
+echo "A project without git, in a folder with a space"
+mkdir -p "$folder/my games/shop client" "$folder/my games/.git" # An empty one is no repository.
+printf 'config_version=5\n' >"$folder/my games/shop client/project.godot"
+"$ROOT/gdblood" add "shop client" shop --in "$folder/my games"
+[[ ! -e "$folder/my games/gdblood" ]] || fail "\`add\` wrote above the project"
+(cd "$folder/my games/shop client" && gdblood/gdblood check --quick && gdblood/gdblood build && [[ -f bin/libshop.debug.so ]]) || fail "no library in a folder with a space"
+
+echo "An import that did not help is tried again when the file has changed, and forgotten once it did"
+cat >"$folder/godot" <<'END'
+#!/usr/bin/env bash
+case " $* " in
+  *" --version "*) echo "4.7.2.stable" ;;
+  *" --import "*) echo import >>"$IMPORTS" ;;
+esac
+END
+chmod +x "$folder/godot"
+export IMPORTS="$folder/imports"
+imports() {
+  GODOT="$folder/godot" gdblood/gdblood setup >"$folder/log" 2>&1 || fail "\`setup\` failed"
+  [[ "$(wc -l <"$IMPORTS")" == "$1" ]] || fail "$(wc -l <"$IMPORTS") imports instead of $1"
+}
+touch "$IMPORTS"
+imports 1
+imports 1
+echo "# A cure" >>client/fields/crop.gd
+imports 2
+mkdir -p client/.godot
+echo '&"Crop"' >client/.godot/global_script_class_cache.cfg
+imports 2
+rm -r client/.godot
+imports 3
+git checkout -q client
+rm .gdblood/left-by-import-client
+
 echo "A newer gdblood takes the place of the copy"
 echo "// older" >>gdblood/pkg/gdblood_state/package.blood
 sed -i 's/toolchain: ".*"/toolchain: "0.0.1"/' workspace.blood
 if "$ROOT/gdblood" --in "$repo" upgrade >"$folder/log" 2>&1; then fail "threw away changes that are not in git"; fi
 commit "An older gdblood"
+# What stops it comes before the first change.
+echo "pub fn (" >blood/farm/broken.blood
+if "$ROOT/gdblood" --in "$repo" upgrade >"$folder/log" 2>&1; then fail "upgraded code that cannot be read"; fi
+grep -q "nothing was changed" "$folder/log" || fail "did not say that nothing was changed"
+rm blood/farm/broken.blood
+[[ -z "$(git status --porcelain)" ]] || fail "an \`upgrade\` that failed changed something: $(git status --porcelain)"
 "$ROOT/gdblood" --in "$repo" upgrade
 [[ -z "$(git status --porcelain gdblood | grep -v '^ M gdblood/pkg/gdblood_state/package.blood$')" ]] || fail "the copy is not this gdblood: $(git status --porcelain)"
 cmp gdblood/pkg/gdblood_state/package.blood "$ROOT/pkg/gdblood_state/package.blood"
@@ -93,6 +156,14 @@ if BLOOD_TOOLCHAIN_AUTO=0 elsewhere gdblood/gdblood generate >"$folder/log" 2>&1
 grep -q "needs $version" "$folder/log" || fail "did not say which Blood it needs"
 echo "$right" >"$folder/caches/gdblood/blood-$version"
 elsewhere gdblood/gdblood build
+# Without any on the PATH, as from a desktop icon, a newer one that this copy knows will do.
+printf '#!/bin/sh\n[ "$1" != --version ] || { echo "blood 99.0.0"; exit; }\nexec "%s" "$@"\n' "$right" >"$folder/newer"
+chmod +x "$folder/newer"
+rm "$folder/path/blood" "$folder/caches/gdblood/blood-$version"
+echo "$folder/newer" >gdblood/pkg/gdblood_cli/.gdblood/blood_path
+elsewhere gdblood/gdblood build 2>&1 | tee "$folder/log"
+grep -q "is Blood 99.0.0, and gdblood is made for $version" "$folder/log" || fail "did not use the newer Blood that it knows"
+rm gdblood/pkg/gdblood_cli/.gdblood/blood_path
 
 if [[ "$GODOT" == /nowhere ]]; then
   echo "ok: a project that was there before, without Godot"

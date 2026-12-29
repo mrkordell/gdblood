@@ -28,6 +28,11 @@ if [[ -z "${BLOOD:-}" && "$found" != "$wanted" ]]; then
   for candidate in "$(cat "$remembered" 2>/dev/null || true)" "$(cat "$shared" 2>/dev/null || true)" "$installed"; do
     if [[ -x "$candidate" && "$(version_of "$candidate")" == "$wanted" ]]; then blood="$candidate" found="$wanted" && break; fi
   done
+  # As good as a newer one on the PATH, and Godot from a desktop icon may have none there. The lines below say what it is.
+  if [[ -z "$blood" && -x "$(cat "$remembered" 2>/dev/null || true)" ]]; then
+    blood="$(<"$remembered")"
+    found="$(version_of "$blood")"
+  fi
   # Blood installs it beside its other versions, and `blood` stays what it was. A newer one may do as well.
   if [[ -n "$found" && "$found" != "$wanted" && "$(printf '%s\n' "$found" "$wanted" | sort -V | head -n 1)" == "$found" && "$installs" != 0 ]]; then
     echo "gdblood: getting Blood $wanted, because \`blood\` is $found, which stays as it is" >&2

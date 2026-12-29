@@ -7,6 +7,8 @@ test "the plugin is turned on beside those that are on" {
         ("a=1\r\n", "a=1\r\n\r\n[editor_plugins]\r\n\r\nenabled=PackedStringArray($ours)\r\n"),
         ("[editor_plugins]\n\nenabled=PackedStringArray(\"res://addons/x/plugin.cfg\")\n[input]\n", "[editor_plugins]\n\nenabled=PackedStringArray($ours, \"res://addons/x/plugin.cfg\")\n[input]\n"),
         ("[editor_plugins]\n\nenabled=PackedStringArray()\n", "[editor_plugins]\n\nenabled=PackedStringArray($ours)\n"),
+        ("[editor_plugins]\n\nenabled = PackedStringArray( )\n", "[editor_plugins]\n\nenabled = PackedStringArray($ours)\n"),
+        ("[editor_plugins]\nenabled=PackedStringArray(\n)\n", "[editor_plugins]\nenabled=PackedStringArray($ours\n)\n"),
         ("[editor_plugins]\n\n[input]\nenabled=PackedStringArray()\n", "[editor_plugins]\n\nenabled=PackedStringArray($ours)\n\n[input]\nenabled=PackedStringArray()\n"),
     ] {
         assert enable_plugin(before) == .Some(after.clone())
@@ -26,9 +28,11 @@ test "what an import makes is read from its files" {
     assert made_by_import("[remap]\nvalid=false\n").is_empty()
     assert declared_class("@tool\nclass_name Shop extends Node\n") == .Some("Shop")
     assert declared_class("extends Node\n# class_name Shop\n") is .None
+    assert declared_class("class_name \n") is .None
 }
 
 test "a workspace names the Blood of the newer gdblood, if it names one" {
     assert with_blood("Workspace {\n    toolchain: \"0.0.1\"\n}", "0.0.2") == "Workspace {\n    toolchain: \"0.0.2\"\n}"
+    assert with_blood("// toolchain: \"0.0.0\"\nWorkspace { toolchain: \"0.0.1\" }", "0.0.2") == "// toolchain: \"0.0.0\"\nWorkspace { toolchain: \"0.0.2\" }"
     assert with_blood("Workspace { members: [] }", "0.0.2") == "Workspace { members: [] }"
 }
