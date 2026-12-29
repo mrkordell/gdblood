@@ -8,6 +8,8 @@ pub struct ScriptLine {
     pub verb: str
     /// What the game is asked: without the comment, `quiet`, `anywhere` and `still`.
     pub command: str
+    /// `anywhere`: any place of the window will do.
+    pub is_anywhere: bool = false
     /// It may do nothing.
     pub is_quiet: bool = false
     /// `expect still`: true before the last input too.
@@ -47,7 +49,8 @@ pub fn read_script(path: str, text: str) -> PlayScript fails { Stopped } {
             fail Stopped { reason: "$path:$number: `${line.verb}` has no place in a session. Each file is one game, from its start to its end" }
         }
         if line.verb == "expect" { checks += 1 }
-        if has_pixel(line) && !written_word(written, "anywhere") {
+        if line.verb == "keep" && !is_name(kept_name(line.command)) { fail Stopped { reason: "$path:$number: write it as: keep before = $$Player.score" } }
+        if has_pixel(line) && !line.is_anywhere {
             fail Stopped { reason: "$path:$number: a place in the window is another thing as soon as something moves. Name what is there (`look` lists the names), or end the line with `anywhere` if any spot will do" }
         }
         script.lines.push(line)
@@ -63,11 +66,13 @@ priv fn script_line(number: u64, written: str) -> ScriptLine {
     if text.starts_with("type ") { return ScriptLine { number, text: text.clone(), verb: "type", command: text } }
     let command = without_comment(text)
     let is_quiet = false
+    let is_anywhere = false
     loop {
         if command.ends_with(" quiet") {
             is_quiet = true
             command = command[0..command.len() - " quiet".len()].trim()
         } else if command.ends_with(" anywhere") {
+            is_anywhere = true
             command = command[0..command.len() - " anywhere".len()].trim()
         } else {
             break
@@ -75,13 +80,7 @@ priv fn script_line(number: u64, written: str) -> ScriptLine {
     }
     let is_still = command.starts_with("expect still ")
     if is_still { command = "expect ${command["expect still ".len()..command.len()].trim()}" }
-    ScriptLine { number, text, verb: command.split(" ")[0].clone(), command, is_quiet, is_still }
-}
-
-/// Whether the word is one of those at the end of the line.
-priv fn written_word(written: str, word: str) -> bool {
-    let command = without_comment(written.trim())
-    command.ends_with(" $word") || command.ends_with(" $word quiet")
+    ScriptLine { number, text, verb: command.split(" ")[0].clone(), command, is_anywhere, is_quiet, is_still }
 }
 
 /// A `#` at the start or after a space begins a comment, but not inside quotes.
@@ -126,7 +125,8 @@ pub fn split_quoted(text: str) -> Vec<str> {
     words
 }
 
-/// Whether the mouse goes to `320,200`. `+200,+0` is a way from something, and in quotes it is a name.
+/// Whether the mouse surely goes to `320,200`. `+200,+0` is a way from something. What is written in another way, such as in
+/// quotes, may be a name, and only the game knows.
 priv fn has_pixel(line: ScriptLine) -> bool {
     if line.verb != "click" && line.verb != "drag" && line.verb != "wheel" && line.verb != "hover" && line.verb != "hold" { return false }
     let words = line.command.split(" ")
@@ -162,17 +162,36 @@ priv fn kept_name(command: str) -> str {
     if words.len() > 1 { words[1].clone() } else { "" }
 }
 
+priv fn is_name(word: str) -> bool {
+    if word == "" || (word.byte(0) >= '0' && word.byte(0) <= '9') { return false }
+    for i in 0..word.len() { if !is_name_byte(word.byte(i)) { return false } }
+    true
+}
+
+/// Whether a condition uses a kept value: not the field in `$$Shop.stock`, nor a word in quotes.
 priv fn has_name(text: str, name: str) -> bool {
-    let from: u64 = 0
-    while from < text.len() {
-        let at = text.find_from(name, from) catch { NotFound {} => return false }
-        let end = at + name.len()
-        let is_start = at == 0 || !is_name_byte(text.byte(at - 1))
-        if is_start && (end == text.len() || !is_name_byte(text.byte(end))) { return true }
-        from = end
+    let quote: u8 = 0
+    let start: u64 = 0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if quote != 0 {
+            if c == quote { quote = 0 }
+            start = i + 1
+            continue
+        }
+        if is_name_byte(c) {
+            let is_end = i + 1 == text.len() || !is_name_byte(text.byte(i + 1))
+            if is_end && text[start..i + 1] == name && (start == 0 || !is_joined(text.byte(start - 1))) { return true }
+            continue
+        }
+        if c == '"' || c == '\'' { quote = c }
+        start = i + 1
     }
     false
 }
+
+/// After these a name is that of a field or a node.
+priv fn is_joined(c: u8) -> bool { c == '.' || c == '$' || c == '/' || c == '%' || c == '@' }
 
 priv fn is_name_byte(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
 

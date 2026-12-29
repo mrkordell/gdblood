@@ -15,10 +15,17 @@ test "a session has a start, a check, and no pixel by accident" {
     }
 }
 
+test "a kept value needs a name, and a field is not one" {
+    for line in ["keep =", "keep = $$A.b", "keep 2nd = $$A.b"] { assert refusal("${START}press Go\n$line\nexpect $$A.b == 1").contains("a.play:3: write it as: keep before") }
+    let script = read_script("a.play", "${START}press Go\nkeep stock = $$A.stock\nexpect $$A.stock >= 0\nexpect $$A.text == \"in stock\"\nexpect $$A.b == stock\nexpect stock > 2")?
+    assert script.expected_after(0) == [2, 3]
+}
+
 test "a line is read without its comment and its last words" {
     let script = read_script("a.play", "# The shop\nstart --save \"my save.sav\" --seed 2   # own\n\nclick \"#1\" quiet # nothing there\nexpect still $$A.text == \"a # b\"")?
     assert script.options == ["--save", "my save.sav", "--seed", "2"]
     assert script.lines[0].command == "click \"#1\"" && script.lines[0].is_quiet && script.lines[0].number == 4
+    assert !script.lines[0].is_anywhere && read_script("a.play", "${START}click 3,4 anywhere quiet\nexpect $$A.b")?.lines[0].is_anywhere
     assert script.lines[1].command == "expect $$A.text == \"a # b\"" && script.lines[1].is_still
 }
 

@@ -74,7 +74,48 @@ func _process(_delta):
 	text = 'Time ' + str(Engine.get_process_frames() / 60)
 "
 
+[sub_resource type="GDScript" id="3"]
+script/source = "extends ColorRect
+func _gui_input(_event):
+	pass
+"
+
+[sub_resource type="GDScript" id="4"]
+script/source = "extends Label
+func _ready():
+	$'../Spot'.mouse_entered.connect(func(): text = 'over it')
+	$'../Spot'.mouse_exited.connect(func(): text = '')
+func _unhandled_key_input(event):
+	if event.is_pressed() and event.keycode == KEY_L:
+		get_tree().create_timer(0.3).timeout.connect(func(): text = 'late')
+"
+
 [node name="Main" type="Node"]
+
+[node name="Hint" type="Label" parent="."]
+offset_top = 240.0
+offset_right = 100.0
+offset_bottom = 270.0
+script = SubResource("4")
+
+[node name="Spot" type="ColorRect" parent="."]
+offset_left = 200.0
+offset_top = 100.0
+offset_right = 250.0
+offset_bottom = 140.0
+
+[node name="Deaf" type="ColorRect" parent="."]
+offset_left = 300.0
+offset_top = 100.0
+offset_right = 350.0
+offset_bottom = 140.0
+script = SubResource("3")
+
+[node name="Field" type="LineEdit" parent="."]
+offset_left = 400.0
+offset_top = 100.0
+offset_right = 500.0
+offset_bottom = 140.0
 
 [node name="Clock" type="Label" parent="."]
 offset_left = 200.0
@@ -116,6 +157,13 @@ wait $Clock.text.to_int() > 20 "the clock has run"
     (f"{RUN_START}\n{RIGHT}expect $Slade.touches == 1\n", ":3 there is no node Slade"),
     (f"{RUN_START}\nexpect $Slate.touches == 0\n", ":2 no input came before it"),
     (f"{RUN_START}\nwait $Slate.touches == 9 \"nine touches\" --frames 20\n{RIGHT}expect $Slate.touches == 1\n", ":2 not yet: nine touches"),
+    # A Control that ignores the click gets it all the same.
+    (f"{RUN_START}\nclick Deaf\nexpect still $Slate.touches == 0\n", ":2 `click Deaf` did nothing"),
+    (f"{RUN_START}\nhover Spot\nexpect $Hint.text == \"over it\"\nkey L\nstep 30\nexpect $Hint.text == \"late\"\n", "ok 2 checks, 2 inputs, all did something"),
+    (f"{RUN_START}\nclick Field quiet\ntype abc\nexpect $Field.visible\n", ":4 was true before"),
+    (f"{RUN_START}\n{RIGHT}keep touches = $Slate.touches\nexpect $Slate.touches >= 0\n", ":4 was true before"),
+    (f"{RUN_START}\n{RIGHT}get $Slate.wipe()\nexpect $Slate.touches == 0\n", ":3 `wipe` may change the game"),
+    (f"{RUN_START}\nclick \"20,20\"\nexpect $Slate.touches == 1\n", ":2 End the line with `anywhere`"),
     (f"{RUN_START} --save none.save\n{RIGHT}expect $Slate.touches == 1\n", ":1 this is no save"),
 ]
 
@@ -229,8 +277,9 @@ def check_sessions() -> None:
     for i, (text, _) in enumerate(SESSIONS):
         files.append(place / f"{i}.play")
         files[-1].write_text(text)
+    passing = sum(wanted.startswith("ok") for _, wanted in SESSIONS)
     status, answers, said = play("run", "--max-fps", os.environ.get("MAX_FPS", "10"), *map(str, files))
-    expect(status == 1 and len(answers) == len(files) and "11 of 12 sessions failed" in said, "`run` does not play every session", (answers, said))
+    expect(status == 1 and len(answers) == len(files) and f"{len(files) - passing} of {len(files)} sessions failed" in said, "`run` does not play every session", (answers, said))
     for (text, wanted), answer in zip(SESSIONS, answers):
         at, words = wanted.split(" ", 1)
         is_right = answer["is_passed"] if at == "ok" else not answer["is_passed"] and f":{answer['line']}" == at
@@ -247,17 +296,34 @@ def check_sessions() -> None:
 def try_launcher() -> None:
     """GODOT is a script that waits for its turn, and says so."""
     launcher, godot = GAME.parent / "launcher", os.environ.get("GODOT", "godot")
-    launcher.write_text(f'#!/usr/bin/env bash\nsleep 2\ntouch "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n')
+    launcher.write_text(f"""#!/usr/bin/env bash\nsleep 2\nprintf 'number 4\\033[2J in line\\n' >"$GDBLOOD_WAITING.new"\nmv "$GDBLOOD_WAITING.new" "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n""")
     launcher.chmod(0o755)
     # What waits for gdblood itself has a file of its own, and that must not be taken for the launcher's.
     other = GAME.parent / "other_waiting"
     os.environ |= {"GODOT": str(launcher), "GDBLOOD_WAITING": str(other)}
     try:
-        status, _, said = play("start", "--headless", "step 1")
-        expect(status == 0 and "waits for its turn" in said and "seconds in line" in said, "does not wait for a launcher", said)
+        status, answers, said = play("start", "--headless", "step 1")
+        expect(status == 0 and "waits for its turn: number 4[2J in line." in said and "seconds in line" in said, "does not wait for a launcher", said)
+        expect(answers[0]["waits"][0]["seconds"] >= 3, "does not say in JSON how long it waited", answers)
         play("stop")
         run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
         expect(run.returncode == 0 and "seconds in line" in run.stderr, "`check` does not wait for a launcher", run.stdout + run.stderr)
+        # GODOT itself may be a launcher with other words, which come last.
+        expect("number 4[2J in line" in run.stderr and json.loads(run.stdout)["waits"][0].get("said"), "`check` does not say in JSON whom it waited for", run.stdout)
+        # One that ends in the line has started nothing, and the answer has the wait all the same.
+        works = launcher.read_text()
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\necho "the line is closed" >&2\nexit 1\n""")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect("Godot did not start: the launcher in GODOT gave up with code 1" in run.stderr and "It last said: number 4" in run.stderr, "`check` takes a launcher that gave up for a start", run.stderr)
+        expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check --json` takes a launcher that gave up for a Godot that ended", run.stdout)
+        expect(json.loads(run.stdout)["waits"][0]["said"] == "number 4 in line" and "the line is closed" in run.stdout, "`check` hides why the launcher ended", run.stdout)
+        status, answers, said = play("start", "--headless", "step 1")
+        expect(status != 0 and answers[0]["error"] and answers[0]["waits"][0]["said"] == "number 4 in line", "a `play start` that failed does not say in JSON whom it waited for", [answers, said])
+        # It may put its file away well before it ends.
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nsleep 1.5\nexit 75\n""")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check` does not know that code 75 means a launcher that gave up", run.stdout + run.stderr)
+        launcher.write_text(works)
         # Two at once do not take each other's files.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
         said = [one.communicate(timeout=1500) for one in both]

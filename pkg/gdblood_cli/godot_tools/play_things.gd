@@ -10,7 +10,10 @@ extends RefCounted
 
 const COARSE := 12               # Pixels between two places that are asked.
 const FINE := 6
-const LONGEST_US := 500000       # A slow rule is not asked for longer than this.
+# A slow rule is not asked for longer than this. On a busy computer the clock goes on while the game stands in line for the
+# processor, so where Linux tells what this thread has computed, that counts, and the clock only for a rule that waits.
+const LONGEST_MS := 500
+const LONGEST_WAIT_MS := 3000
 const SHOWN := 60                # Things of a kind that `look` lists.
 
 var play: SceneTree
@@ -75,11 +78,29 @@ func seen_at(node: Node, at: Variant) -> Variant:
 # What the game calls that which is under a place in the window. `hit` is the Control there, if any.
 func at(place: Vector2, hit: Control, nodes := askers()) -> Dictionary:
 	for node in nodes:
-		if (node == hit) if node is Control else not hit:
+		if reaches(hit, node):
 			var thing := ask(node, place)
 			if thing:
 				return thing
 	return {}
+
+
+# Whether a click on this Control ends there. Godot hands one with `mouse_filter` pass on to what it lies in, and from there
+# to the world, and nearly every container is such a one.
+func stops(hit: Control) -> bool:
+	return is_instance_valid(hit) and not reaches(hit, null)
+
+
+# Whether a click on the Control `hit`, or on none, comes to `node`: a Control, or the world.
+func reaches(hit: Control, node: Node) -> bool:
+	var at := hit
+	while at:
+		if at == node:
+			return true
+		if at.mouse_filter == Control.MOUSE_FILTER_STOP:
+			return false
+		at = null if at.top_level else at.get_parent_control()
+	return not node is Control
 
 
 # The parts of the window where a panel takes the mouse from the world. Godot itself only tells for where the mouse is, and
@@ -87,6 +108,12 @@ func at(place: Vector2, hit: Control, nodes := askers()) -> Dictionary:
 func panels(but: Node) -> Array[Rect2]:
 	var found: Array[Rect2] = []
 	found.assign(covers(but).map(func(cover): return cover.area))
+	var exclusive: Window = play.player.taker()
+	for window in play.root.get_embedded_subwindows():
+		if window == exclusive:
+			found.append(Rect2(Vector2.ZERO, play.root.get_visible_rect().size))
+		elif window.visible and window.theme_type_variation != "TooltipPanel":
+			found.append(Rect2(window.position, window.size))
 	return found
 
 
@@ -96,7 +123,9 @@ func covers(but: Node) -> Array:
 	for node in play.root.find_children("*", "Control", true, false):
 		if node == but or node.mouse_filter == Control.MOUSE_FILTER_IGNORE or not node.is_visible_in_tree() or node.get_viewport() != play.root:
 			continue
-		if but is Control and not is_over(node, but):
+		# On the map, what a player can press or point at is there although it hands the click on.
+		var is_mapped: bool = but == null and (node is BaseButton or node.has_method("_play_pointed"))
+		if (reaches(node, but) and not is_mapped) or (but is Control and not is_over(node, but)):
 			continue
 		var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
 		var above: Node = node.get_parent()
@@ -122,13 +151,29 @@ func covers(but: Node) -> Array:
 	return sorted
 
 
-# Whether a Control is drawn after another, as far as the order of the tree says.
+# Whether a Control gets the mouse before another. Godot goes by the layer and the order of the tree, and not by `z_index`.
 func is_over(node: Control, other: Control) -> bool:
-	return node.is_greater_than(other)
+	var layers := [node, other].map(func(one):
+		var layer: CanvasLayer = one.get_canvas_layer_node()
+		return layer.layer if layer else 0)
+	return layers[0] > layers[1] if layers[0] != layers[1] else node.is_greater_than(other)
+
+
+# Milliseconds: what this thread has computed, or -1 where nobody tells, and the clock.
+func now() -> Vector2i:
+	var file := FileAccess.open("/proc/thread-self/stat", FileAccess.READ)
+	# User and system time in hundredths of a second. The name comes before, and may have spaces.
+	var fields := file.get_line().get_slice(") ", 1).split(" ") if file else PackedStringArray()
+	return Vector2i((int(fields[11]) + int(fields[12])) * 10 if fields.size() > 12 else -1, Time.get_ticks_msec())
+
+
+func is_too_long(since: Vector2i) -> bool:
+	var took := now() - since
+	return took.x > LONGEST_MS or took.y > (LONGEST_MS if since.x < 0 else LONGEST_WAIT_MS)
 
 
 # All that `node` names, as {key: {"text", "kind", "key", "spots"}}: the places in the window that gave this name.
-func grid(node: Node, step: int, until: int) -> Dictionary:
+func grid(node: Node, step: int, since: Vector2i) -> Dictionary:
 	var found := {}
 	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
 	var area := window
@@ -155,7 +200,7 @@ func grid(node: Node, step: int, until: int) -> Dictionary:
 				found[key] = thing
 				thing.spots = PackedVector2Array()
 			found[key].spots.append(spot)
-		if Time.get_ticks_usec() > until and y + step < area.end.y:
+		if is_too_long(since) and y + step < area.end.y:
 			is_cut = true
 			break
 		y += step
@@ -194,11 +239,19 @@ func listed(node: Node) -> Dictionary:
 func everything() -> Array:
 	is_cut = false
 	var found := []
-	var until := Time.get_ticks_usec() + LONGEST_US
+	var since := now()
 	for node in askers():
-		var things := listed(node) if node.has_method("_play_places") else grid(node, COARSE, until)
-		found.append_array(things.values().filter(func(thing): return thing.get("text")))
+		found.append_array(named_by(node, since).filter(func(thing): return thing.get("text")))
 	return found
+
+
+# What a node lists, and what else it names in the window.
+func named_by(node: Node, since: Vector2i) -> Array:
+	var things := listed(node).values()
+	for thing in grid(node, COARSE, since).values():
+		if thing.get("text") and not things.any(func(other): return other.key == thing.key):
+			things.append(thing)
+	return things
 
 
 # {"at"} for the thing with these words, or with `key=..` that key. {"error"} if there are several, or it cannot be reached.
@@ -218,31 +271,33 @@ func place_of(wanted: String) -> Dictionary:
 
 
 func cut_line() -> String:
-	return "The game's rule for what is where is so slow that the search stopped after %.1f seconds. A list, `/// @places`, finds things at once" % (LONGEST_US / 1000000.0)
+	return "The game's rule for what is where is so slow that the search stopped before the end. A list, `/// @places`, finds things at once"
 
 
 # Whether a player sees something of this name. Unlike `place_of`, this does not move the mouse.
 func is_there(wanted: String) -> bool:
-	return not search_for(wanted).found.is_empty()
+	return not search_for(wanted, false).found.is_empty()
 
 
-# {"found", "why"}: the things with this name that are in sight, or else why one is not.
-func search_for(wanted: String) -> Dictionary:
+# {"found", "why"}: the things with this name that are in sight, or else why one is not. With
+# `finds_all` also those of the same name that a list leaves out.
+func search_for(wanted: String, finds_all := true) -> Dictionary:
 	is_cut = false
 	var nodes := askers()
-	var until := Time.get_ticks_usec() + LONGEST_US
+	var since := now()
 	var why := ""
+	var found := []
 	for step in [0, COARSE, FINE]:
-		var found := []
 		for node in nodes:
-			var things := listed(node) if step == 0 else grid(node, step, until)
+			var things := listed(node) if step == 0 else grid(node, step, since)
 			var here := called(wanted, things.values())
 			for thing in here.filter(func(one): return not one.spots):
 				why = thing.why + (". First: %s" % thing.first if thing.first else ". " + play.places.way_to_turn() if thing.at is Vector3 and play.root.get_camera_3d() else "")
 			for thing in here.filter(func(one): return one.spots):
 				thing.node = node
-				found.append(thing)
-		if found:
+				if not found.any(func(other): return other.node == node and other.key == thing.key and step != 0):
+					found.append(thing)
+		if found and (step != 0 or not finds_all):
 			return {"found": found, "why": ""}
 	return {"found": [], "why": why}
 
@@ -266,7 +321,7 @@ func middle(thing: Dictionary) -> Dictionary:
 	for spot in spots.slice(0, 40):
 		play.player.move(spot)
 		var hit: Control = play.player.control_at(spot, null)
-		if hit == (thing.node if thing.node is Control else null):
+		if reaches(hit, thing.node):
 			var place := {"at": spot, "node": thing.node, "thing": thing, "remark": ""}
 			var others := apart(thing.spots, spot) if thing.key == thing.text else []
 			if others:
@@ -311,10 +366,10 @@ func nothing() -> Dictionary:
 	var nodes := askers().filter(func(node): return not node is Control)
 	if not nodes:
 		return {"error": "nothing in this game says what is at a place, so `play` cannot know where nothing is. Take a place, x,y"}
-	var until := Time.get_ticks_usec() + LONGEST_US
+	var since := now()
 	var free := {}
 	for i in nodes.size():
-		var spots: PackedVector2Array = grid(nodes[i], COARSE, until).get("", {}).get("spots", [])
+		var spots: PackedVector2Array = grid(nodes[i], COARSE, since).get("", {}).get("spots", [])
 		var both := {}
 		for spot in spots:
 			if i == 0 or free.has(spot):

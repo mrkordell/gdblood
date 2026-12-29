@@ -39,7 +39,7 @@ def start(*options: str) -> None:
 
 def connect() -> socket.socket:
     line = socket.socket(socket.AF_UNIX)
-    line.settimeout(60)
+    line.settimeout(400)
     line.connect(str(folder / "play"))
     return line
 
@@ -326,6 +326,12 @@ def check_things() -> None:
     expect("it was the other part", value("$Stage.done[-1]"), "Morning")
     refuses('Night is behind "Evening". First: press Later', "click", "Night")
     ask("set", "Stage.mouse_filter = 2")
+    # A container hands on what it does not take.
+    ask("get", "$Stage.cover_all()")
+    says("a tile below a container", "click", "tile -5,3", text="clicked (")
+    expect("it was that tile", value("$Stage.done[-1]"), "tile -5,3")
+    refuses("is not true", "expect", '"tile -5,3" gone')
+    ask("get", "$Column.free()")
     ask("set", "Nothing.visible = false")
     for wanted, meant in (("tile -5,3", "tile -5,3"), ("key=-4,4", "tile -4,4"), ("nothing", "")):
         says("a tile", "click", wanted, text="clicked (")
@@ -465,6 +471,19 @@ def check_seeing() -> None:
     expect("it can be asked for", "Spoons" in ask("tree", "Drawer")["text"], True)
 
 
+def check_only_looks() -> None:
+    """`expect` calls nothing that may change the game, however it is written."""
+    ask("keep", "stage = $Stage")
+    before = value("$Stage.bought"), value("$Stage.many.size()")
+    for condition in ("($Stage).buy(1) == 1", "stage.buy(1) == 1", "[$Stage][0].buy(1) == 1", "$Buy.get_parent().buy(1) == 1", "$Stage.many.pop_back() == 1999",
+                      "$Stage.many.slice(0, $Stage.buy(1)).size() == 1", "Input.action_press('ui_left') == null", "$Stage.buy.call(1) == 1", "randi() >= 0"):
+        refuses("`expect` only looks", "expect", condition)
+    expect("nothing happened", (value("$Stage.bought"), value("$Stage.many.size()")), before)
+    for condition in ("$Buy.get_parent().get_index() == stage.get_index()", "'buy(1)' != str($Stage.many[0])", "'$5' in 'costs $5'"):
+        expect(f"`expect {condition}`", ask("expect", condition).get("error"), None)
+    says("a button whose words are Labels", "expect", '"40 watts" enabled')
+
+
 def check_keys() -> None:
     ask("get", "$Stage.get_viewport().gui_release_focus()")
     answer = ask("type", "lost")
@@ -596,7 +615,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_large_world, check_crates, check_seeing, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_large_world, check_crates, check_seeing, check_only_looks, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:

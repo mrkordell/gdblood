@@ -22,6 +22,9 @@ var alone := {}                  # How often each thing changed while there was 
 var last := {}
 var command := ""               # The one that runs.
 var camera_by := {}              # The last command that moved the camera, and the last that turned it.
+var window := {}                 # How often each changed since the last input.
+var ahead: Array = []            # What changed in the frame before the last input, so not by it.
+var clocks := {}                 # What surely moves by itself: it changed before any input, or twice after one.
 var dated := {}                  # How everything stood when `since` was brought up to date.
 var since := {}                  # The frame in which a text was seen to change or appear, by the id of its node.
 var restless := {}               # The last two frames in which it changed while there was no input.
@@ -128,19 +131,41 @@ func shorten(text: Variant) -> String:
 func notice() -> void:
 	var now := look()
 	if last:
-		count(last, now)
+		for key in count(last, now):
+			find_clock(key)
 	last = now
 
 
-func count(before: Dictionary, after: Dictionary) -> void:
+# For `play run`. What changes once after an input may be its late effect, and `find_clocks` asks again at the end.
+func find_clock(key: String) -> void:
+	window[key] = window.get(key, 0) + 1
+	if window[key] >= 2 or play.proofs.input_line == 0:
+		clocks[key] = true
+	var text := key.find(" text ")
+	if text > 0 and window[key] == 1:
+		var any := key.left(text) + " texts"
+		window[any] = window.get(any, 0) + 1
+		if window[any] >= FREE_TEXTS:
+			clocks[any] = true
+
+
+func moves_by_itself(key: String) -> bool:
+	var text := key.find(" text ")
+	return clocks.has(key) or (text > 0 and clocks.has(key.left(text) + " texts"))
+
+
+# Counts what is different, and returns the keys of that.
+func count(before: Dictionary, after: Dictionary) -> Array:
 	for id in date(after):
 		restless[id] = (restless.get(id, []) + [play.frame]).slice(-2)
-	for key in between(before, after):
+	var keys := between(before, after).keys()
+	for key in keys:
 		alone[key] = alone.get(key, 0) + 1
 		var text: int = key.find(" text ")
 		if text > 0 and alone[key] == 1:
 			var any: String = key.left(text) + " texts"
 			alone[any] = alone.get(any, 0) + 1
+	return keys
 
 
 # Remembers when texts changed or appeared, and returns which did.
@@ -210,7 +235,7 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 			var found := between(first, last)
 			# What an input set going may show only now.
 			if play.proofs.is_asked:
-				note(found, found.keys().filter(never_alone))
+				note(found)
 			play.reply.changed = lines_of(found, found.keys().filter(func(key): return found[key].part < WORLD and times_alone(key) < 2), MOST)
 			for line in play.reply.changed.size():
 				play.reply.changed[line] = play.reply.changed[line].trim_suffix(ONCE)
@@ -228,20 +253,16 @@ func tell(before: Dictionary, after: Dictionary) -> void:
 		keys[times_alone(key) >= 2].append(key)
 	play.reply.changed = lines_of(found, keys[false], MOST)
 	play.reply.meanwhile = lines_of(found, keys[true], MOST_MEANWHILE)
-	note(found, found.keys().filter(never_alone))
+	note(found)
 	if not keys[false]:
 		play.reply.nothing = true
 
 
-# Whoever proves something cannot take a clock for the work of an input, not even one that was seen only once.
-func never_alone(key: String) -> bool:
-	return times_alone(key) == 0
-
-
-# Under the mouse the world does not count: what lights up there is a node too.
-func note(found: Dictionary, keys: Array) -> void:
-	for key in keys:
-		if found[key].part != WORLD or play.proofs.has_no_mouse:
+# Whoever proves something cannot take a clock for the work of an input. Under the mouse the world does not count: what lights
+# up there is a node too.
+func note(found: Dictionary) -> void:
+	for key in found:
+		if not moves_by_itself(key) and not key in ahead and (found[key].part != WORLD or play.proofs.has_no_mouse):
 			play.proofs.note_late(key, line_of(found, key))
 
 
