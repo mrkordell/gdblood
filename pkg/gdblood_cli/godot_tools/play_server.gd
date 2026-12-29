@@ -1,4 +1,10 @@
 extends SceneTree
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # Runs a game for `gdblood play`: it stands still between commands, and answers on a socket only this user can open.
 
 const IDLE_MS := 15 * 60 * 1000
@@ -245,13 +251,16 @@ func run(ask: Dictionary) -> void:
 
 
 func wait_for(condition: String, most: int) -> void:
-	for passed_frames in most + 1:
-		if passed_frames > 0:
-			await player.changes.pass_time(1)
+	var began := frame
+	var is_over := func() -> bool:
 		if evaluate(condition):
-			reply.frames = passed_frames
-		if reply.has("frames") or reply.has("error"):
-			return
+			reply.frames = frame - began
+		return reply.has("frames") or reply.has("error")
+	if is_over.call():
+		return
+	await player.changes.pass_time(most, is_over)
+	if reply.has("frames") or reply.has("error"):
+		return
 	reply.error = "after %d frames `%s` is still not true. Now: %s" % [most, condition, parts_of(condition)]
 
 

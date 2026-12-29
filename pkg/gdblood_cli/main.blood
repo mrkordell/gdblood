@@ -81,6 +81,8 @@ priv struct Arguments {
     output: str = ""
     is_build_only: bool = false
     is_clean: bool = false
+    /// Whether to say how the command is used, and do nothing.
+    is_question: bool = false
     /// Unless the author said otherwise, each command decides.
     wanted: Option<WantedBuilds> = .None
     /// What follows `--`.
@@ -129,7 +131,9 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
         } else if word == "--exports" {
             read.wanted = .Some(.Every)
-        } else if word.starts_with("-") && word != "--help" && word != "-h" {
+        } else if word == "--help" || word == "-h" {
+            read.is_question = true
+        } else if word.starts_with("-") {
             fail Stopped { reason: "unknown option $word\n$USAGE" }
         } else if read.command == "" {
             read.command = word
@@ -164,6 +168,11 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Unix
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
+    if arguments.is_question || arguments.command == "help" {
+        let usage = usage_of(if arguments.command == "help" { arguments.name.clone() } else { arguments.command.clone() })
+        std.sys.Stdio.write_out("${if usage == "" { USAGE.clone() } else { usage }}\n")?
+        return 0
+    }
     let here = std.sys.Fs.resolve(arguments.folder)?
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
@@ -217,7 +226,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             if answer.status is .Code { code } { code } else { 1 }
         }
         "test" => test_game(arguments, here)?
-        "" | "help" | "--help" | "-h" => {
+        "" => {
             std.sys.Stdio.write_out("$USAGE\n")?
             0
         }
