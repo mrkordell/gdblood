@@ -16,3 +16,23 @@ test "docs describe the classes of the game itself" {
     assert source.describe("Chest.tkae", AuthorSource {}) is .None
     assert source.guesses("Chest.coin", AuthorSource {}) == ["Chest.coins"]
 }
+
+test "what a derive writes is found under the type" {
+    let code = "namespace a\n@derive(gdblood_state.Difference)\npub struct Trip { pub day: i64 = 0 }\n@derive(Copy, gdblood.OneOf)\npub enum Target { Barrel(gdblood.Node2D) }\n"
+    let source = AuthorSource.from_files([SourceFile.read("a/trip.blood", "a", code)])
+    let shown = source.describe("Trip.difference", AuthorSource {}) ?? DocsAnswer { name: "" }
+    assert shown.signature == "Trip.difference(got: Trip, wanted: Trip) -> str"
+    let shown = source.describe("Target.of()", AuthorSource {}) ?? DocsAnswer { name: "" }
+    assert shown.signature == "Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot }"
+    assert source.describe("Target.difference", AuthorSource {}) is .None
+    assert source.guesses("Trip.diference", AuthorSource {}) == ["Trip.difference"]
+}
+
+test "a method of Blood's library with another ending is found" {
+    let names = StdNames.parse("std/vec.blood:\n  pub fn std.Vec.filled<T>(n: u64, move x: T) -> std.Vec<T>\n  pub fn std.Vec.sort<T: std.Ord>(mut v: Vec<T>)\nstd/text.blood:\n  pub fn std.text.upper(s: str) -> str\n")
+    assert names.methods("std.Vec") == ["sort"]
+    assert names.methods("str") == ["upper"]
+    assert closest_names("filled", ["fill", "size", "find"], 3, 1.1) == ["fill"]
+    assert closest_names("sorted", ["sort", "retain"], 3, 1.1) == ["sort"]
+    assert closest_names("look_up", ["lookup", "len"], 3, 1.1) == ["lookup"]
+}

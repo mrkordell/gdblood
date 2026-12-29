@@ -252,7 +252,9 @@ itself. `add` says where it writes before it does, and stops before that if the 
 project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them. Where such a
 copy has no `.git` of its own, nothing tells how far it goes. Then everything goes into the Godot project, unless `--root` names the copy.
 
-If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md then calls it so.
+If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md and every message then
+call it so. `add` and `upgrade` find a script beside `workspace.blood` that hands on what it gets, with `gdblood/gdblood "$@"`. The name stands in the
+first line of `workspace.blood`, where you can change it: `// @command ./gd`.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 

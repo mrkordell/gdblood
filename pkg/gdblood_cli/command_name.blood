@@ -1,0 +1,116 @@
+namespace gdblood_cli
+
+// What the author types to start gdblood. A project may have a script of its own for that, such as `./gd`, and names it in
+// workspace.blood: `// @command ./gd`. Then every message calls the command so. It is a comment, because Blood refuses a
+// field that it does not know.
+
+/// What every text of gdblood calls it.
+pub const USUAL_COMMAND: str = "gdblood/gdblood"
+priv const COMMAND_MARKER: str = "// @command "
+
+/// What a `workspace.blood` calls the command, if it says so.
+pub fn command_in_workspace(text: str) -> Option<str> {
+    for line in text.lines() {
+        if !line.trim().starts_with(COMMAND_MARKER) { continue }
+        let command: str = line.trim()[COMMAND_MARKER.len()..line.trim().len()].trim()
+        if can_be_command(command) { return .Some(command) }
+    }
+    .None
+}
+
+/// Whether it can stand in a message, in JSON and in a table of BLOOD.md.
+pub fn can_be_command(command: str) -> bool {
+    command != "" && !["`", "|", "\n", "\"", "\\"].any({ sign => command.contains(sign) })
+}
+
+/// The `workspace.blood` with this name of the command in its first line. One that names a command already stays.
+pub fn with_command(text: str, command: str) -> str {
+    if command == USUAL_COMMAND || text.contains(COMMAND_MARKER) { return text.clone() }
+    "$COMMAND_MARKER$command\n$text"
+}
+
+/// The script in `root` that hands everything it gets to the project's gdblood. Nothing if there are several.
+pub fn find_wrapper(root: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    let found: Option<str> = .None
+    for entry in list_folder(root)? {
+        let path = std.path.join(root, entry.name)
+        let about = (try std.sys.Fs.stat(path)).ok() ?? continue
+        if !(about.kind is .File) || about.len > 20000 || !can_be_command(entry.name) || entry.name.contains(" ") { continue }
+        let text = (try read_file(path)).ok() ?? continue
+        if !is_wrapper(text) { continue }
+        if found is .Some(_) { return .None }
+        found = .Some("./${entry.name}")
+    }
+    found
+}
+
+/// A script that only builds, with `gdblood/gdblood build`, is none.
+pub fn is_wrapper(text: str) -> bool {
+    text.starts_with("#!") && text.lines().any({ line => !line.trim().starts_with("#") && (line.contains("$USUAL_COMMAND\" \"$$@\"") || line.contains("$USUAL_COMMAND \"$$@\"")) })
+}
+
+/// What the project around `here` calls the command.
+pub fn command_of(here: str) -> str needs { std.sys.Fs } {
+    let root = (try find_workspace(here)).ok() ?? return USUAL_COMMAND.clone()
+    let text = (try read_file(std.path.join(root, "workspace.blood"))).ok() ?? return USUAL_COMMAND.clone()
+    command_in_workspace(text) ?? USUAL_COMMAND.clone()
+}
+
+/// `text` with the project's name for `gdblood/gdblood check` and "`gdblood check`". `~/gdblood/gdblood` is another one.
+pub fn call_command(text: str, command: str) -> str {
+    if command == USUAL_COMMAND || !text.contains("gdblood") { return text.clone() }
+    let out = ""
+    let from: u64 = 0
+    let at: u64 = 0
+    while at < text.len() {
+        let length = length_of_command(text, at)
+        if length == 0 {
+            at += 1
+            continue
+        }
+        out.push(text[from..at])
+        out.push(command)
+        at += length
+        from = at
+    }
+    out.push(text[from..text.len()])
+    out
+}
+
+/// How long the name of the command is that begins at `at`, or 0.
+priv fn length_of_command(text: str, at: u64) -> u64 {
+    if text.byte(at) != 'g' { return 0 }
+    let before = if at == 0 { '\n' } else { text.byte(at - 1) }
+    if has_at(text, at, USUAL_COMMAND) {
+        let end = at + USUAL_COMMAND.len()
+        let is_part = is_in_path(before) || (end < text.len() && text.byte(end) != '.' && is_in_path(text.byte(end)))
+        return if is_part { 0 } else { USUAL_COMMAND.len() }
+    }
+    // "gdblood 4.7" in quotes is no call.
+    let short = "gdblood "
+    if at >= 7 && has_at(text, at - 7, "Usage: ") && has_at(text, at, short) { return short.len() - 1 }
+    if before == '`' && has_at(text, at, short) && is_command_start(text, at + short.len()) { short.len() - 1 } else { 0 }
+}
+
+priv fn has_at(text: str, at: u64, part: str) -> bool {
+    if at + part.len() > text.len() { return false }
+    for i in 0..part.len() { if text.byte(at + i) != part.byte(i) { return false } }
+    true
+}
+
+priv fn is_command_start(text: str, at: u64) -> bool { at < text.len() && ((text.byte(at) >= 'a' && text.byte(at) <= 'z') || text.byte(at) == '-') }
+
+priv fn is_in_path(c: u8) -> bool { is_name_start(c) || is_digit(c) || c == '/' || c == '.' || c == '-' }
+
+/// Everything this program prints goes through here.
+pub layer std.sys.Stdio.CallingIt(command: str): std.sys.Stdio needs { std.sys.Stdio } {
+    fn write_out(bytes: [u8]) fails { std.sys.IoError } {
+        let text = std.bytes.to_str(bytes) catch { std.Malformed { .. } => {
+            std.sys.Stdio.write_out(bytes)?
+            return
+        } }
+        std.sys.Stdio.write_out(call_command(text, command))?
+    }
+    fn eprintln(s: str) { std.sys.Stdio.eprintln(call_command(s, command)) }
+    ..
+}

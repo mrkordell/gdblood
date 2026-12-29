@@ -113,7 +113,11 @@ priv fn GameKnowledge.advise_any(mut k: GameKnowledge, r: Rejection) -> str need
     let hidden = k.source.advise_private(r)
     if hidden != "" { return hidden }
     let ours = k.advise(r)?
-    if ours == "" { k.source.advise_blood(r) } else { ours }
+    if ours != "" { return ours }
+    let habit = k.source.advise_blood(r)
+    if habit != "" { return habit }
+    // Last, since a name that is near may still not be the one that was meant.
+    k.advise_near(r)?
 }
 
 /// A method that another file marks `priv`. For a method that means its file only, and Blood says that there is none.
@@ -234,6 +238,61 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     }
     let advice = k.advise_missing_method(receiver, name)?
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
+}
+
+/// A method of Blood's library, or of a type of the author's: `filled` for `fill`.
+priv fn GameKnowledge.advise_near(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    if r.code == "trait_impl" {
+        let owner = text_between(r.message, "for `", "`") ?? ""
+        return k.guess_function(owner, text_between(r.message, "providing `", "`") ?? "")
+    }
+    if r.code == "unbound_name" { return k.guess_function(text_between(r.message, "not bound: `", "`") ?? "", text_between(r.message, "no associated function `", "`") ?? "") }
+    if r.code != "dot_call" { return "" }
+    let name = text_between(r.message, "no method `.", "`") ?? r.message.clone()
+    if name == "" || name.contains(" ") { return "" }
+    let said = text_between(r.message, "on `", "`") ?? ""
+    if said != "" { return k.guess_method(said, name) }
+    let receiver = k.receiver_type(r.path, r.line, r.column, name)?
+    let guess = k.guess_method(receiver, name)
+    if guess == "" { "" } else { "this is a `$receiver`: $guess" }
+}
+
+/// `Vec.fill` for `Vec.filled`.
+priv fn GameKnowledge.guess_function(k: GameKnowledge, owner: str, name: str) -> str {
+    if !owner.starts_with("std.") || name == "" { return "" }
+    let near = k.library.guesses("${owner.split("<")[0]}.$name")
+    if near.is_empty() { "" } else { "did you mean ${one_of(near)}?" }
+}
+
+priv fn GameKnowledge.guess_method(k: GameKnowledge, receiver: str, name: str) -> str {
+    if receiver.contains("gdblood.") || k.source.class_of(receiver) != "" { return "" }
+    let kind = receiver.split("<")[0].clone()
+    if kind == "" { return "" }
+    let is_library = kind == "str" || kind.starts_with("std.")
+    let methods: Vec<str> = []
+    let owner = kind.clone()
+    if is_library { methods = k.library.methods(kind) } else {
+        let declared = k.source.find_type(kind) ?? return ""
+        owner = declared.name.clone()
+        for f in k.source.declared.functions {
+            if f.owner == declared.name && !f.parameters.is_empty() && is_path_of(kind, f.parameters[0].type_text.split("<")[0]) { methods.push(f.name.clone()) }
+        }
+        for f in derived_functions(declared) { if f.signature.starts_with("(got: T") || f.name == "as_object" { methods.push(f.name.clone()) } }
+    }
+    if kind == "std.Vec" && k.library.describe("std.slice.$name") is .Some(found) {
+        let change = if found.signature.contains("(mut ") { "mut " } else { "" }
+        return "a `Vec` has it as a slice only: `std.slice.$name(${change}list[..], ..)`. `gdblood docs std.slice.$name` has its form"
+    }
+    let near = closest_names(name, methods, 3, 1.1)
+    if near.is_empty() { return "" }
+    "did you mean ${one_of(near)}? `gdblood docs ${owner.replace("std.", "")}.${near[0]}` has its form"
+}
+
+/// Reads the names of Blood's library, if one of these errors is about a name that it may have.
+pub fn GameKnowledge.learn_library(mut k: GameKnowledge, texts: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !texts.any({ text => text.contains("rejected dot_call") || text.contains("no trait impl providing `") || text.contains("has no associated function") }) { return }
+    // Without them there is a suggestion less.
+    k.library = (try { StdNames.ask()? } catch { Stopped { .. } | std.sys.IoError { .. } => StdNames {} })
 }
 
 /// `gdblood.Color.new` or `League.keep_league(me, ..)`, which do not exist.
