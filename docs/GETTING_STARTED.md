@@ -132,7 +132,7 @@ engine: `gdblood_state.move_toward(x, 1.0, 0.1)`, `gdblood_state.pow(x, 0.75)`, 
 `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 `assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
-does, bit by bit and with the types inside it:
+does, with the types inside it. Unlike for `==`, `0.0` is not `-0.0`, and NaN is the same as NaN:
 
 ```blood
 @derive(Eq, gdblood_state.Difference)
@@ -141,8 +141,27 @@ pub struct Plan { pub add: Vec<House> = [] }
 test "the plan is the recorded one" { assert plan_street(town()).difference(recorded()) == "" }
 ```
 
-A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
+A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`, which `==` allows in a `Map` or a `Set`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
+
+### How much memory a value takes
+
+`gdblood_state.bytes_of(town)` is what a copy of any value takes with everything it owns, such as one step of an undo. To see where it
+goes, write `@derive(gdblood_state.MemoryByField)` on the struct and show `town.memory_use().text()`. The package needs
+`Dep { name: "gdblood_state" }`:
+
+```text
+58.1 KB, and 25.5 KB that its lists keep free
+  plan.streets  40.0 KB  2500 items, and room for 1596 more: 25.5 KB
+  houses        18.0 KB  120 items
+```
+
+A list that grew keeps room for more, also after you moved it into the undo. A `clone()` has no such room. What a `gdblood.Frozen` has is
+not counted, because others have it too: `me.league().read() { league => gdblood_state.bytes_of(league) }`.
+
+This is the size of a value. What a rule needs while it runs is the peak that [`gdblood game run`](#game-commands) shows. An object in
+a running game also keeps free room that is not named here, in maps and in lists within lists: a map that was emptied counted 1.3 MB
+and held 4.6 MB.
 
 ### Numbers that do not fit
 
@@ -687,6 +706,7 @@ A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbe
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
 starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
 process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
+`--memory` measures it for any number, and `compare --memory` shows the most and what changed the most.
 
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 
@@ -762,7 +782,9 @@ cases.jsonl:4812: built[1].kind (cell.x 5, cell.y 2): "Farm" -> "Mill"
 
 An argument with a text in the line itself, such as `town`, is a file that many cases can share. If a rule takes no such argument, gdblood says so and goes on. The first line is only needed for rows of numbers that are
 structs in Blood: `columns` names their fields, and the first `key` of them say which row it is. In `rows`, `[]` is any place in a list and `[1]` only that one. `values` has the names of the numbers from 0 up,
-and `none` the number for "there is none", by column or by path. For a `bool`, that number is `false`. A path begins with `want`, as in `want.weather`; rows in `input` are not read yet. A number without a name is an error, and so is a column without a field.
+and `none` the number for "there is none", by column or by path. For a `bool`, that number is `false`. A path begins with `want` or `input`, as in `want.weather`. A number without a name is an error, and so is a column without a field.
+
+Rows can be in the arguments too, as in `"rows": {"input.built": "house"}`. Then every field of the struct needs a column, also one with a default.
 
 A field that `want` lacks is named as not compared. With `maps`, the paths of all objects whose names are data, it is an error, unless its path is in `unrecorded`.
 Long lists can be in a `.bin` that all lines of a file share: `lists` is then in each line, its paths begin with `want.`, and `wide` says how many numbers make a row.
@@ -1350,6 +1372,38 @@ asked to stop and its handler is never called.
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:
   `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
+
+### Large results for GDScript
+
+A result that Blood uses is best as it is: with `move result` in the handler, and kept in a field or a [`Frozen`](#large-data-that-jobs-only-read),
+nothing large is copied. Keep it there if you can, and give scripts the few numbers they show. A large one that a script has to read is made into Godot's `Array` or packed array when a method
+returns it, on the main thread. The job can do that too:
+
+```blood
+/// @background
+pub fn find_paths(count: i64) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.ForGodot } {
+    gdblood.GodotValue.new([[gdblood.Vector2i { x: 0, y: 0 }] for i in 0..count])
+}
+
+/// @handler
+pub fn League.paths_found(me: League, result: gdblood.JobResult<gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>>>) needs { gdblood.Godot } {
+    if result is .Done(paths) { me.set_paths(paths) }
+}
+
+/// @method
+pub fn League.take_paths(me: League) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    me.set_paths(gdblood.GodotValue.none())
+    paths
+}
+```
+
+`paths` is a field: `pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()`. `take_paths` takes microseconds,
+whatever the size, and so does a signal with such a value. Blood cannot look into it, so a job whose result both need returns a struct with
+both. In a test of the job, provide `gdblood.ForGodot.Quiet`.
+
+The field and every script that got the value have the same list, so a script that calls `clear()` on it empties the field too. A live reload
+does not keep a `GodotValue`, and says so.
 
 ### Large data that jobs only read
 
