@@ -163,7 +163,7 @@ typedef struct {
     GDExtensionPtrConstructor construct_type[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
     GDExtensionPtrDestructor destroy_type[GDEXTENSION_VARIANT_TYPE_VARIANT_MAX];
     GDExtensionVariantGetInternalPtrFunc packed_bytes_in_variant;
-    // For Array and each packed array type but the strings, to reach its elements without a copy. All or none are there.
+    // For Array and each packed array type, to reach its elements without a copy. All or none are there.
     struct {
         GDExtensionVariantGetInternalPtrFunc in_variant;
         GDExtensionPtrBuiltInMethod size;
@@ -1073,6 +1073,7 @@ static void gdblood_load_packed_arrays(void) {
         {GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR3_ARRAY, 12, "packed_vector3_array_operator_index"},
         {GDEXTENSION_VARIANT_TYPE_PACKED_COLOR_ARRAY, 16, "packed_color_array_operator_index"},
         {GDEXTENSION_VARIANT_TYPE_PACKED_VECTOR4_ARRAY, 16, "packed_vector4_array_operator_index"},
+        {GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY, sizeof(gdblood_string_t), "packed_string_array_operator_index"},
         // Its items are Variants, which can be moved as bytes: Godot does so itself when an Array grows.
         {GDEXTENSION_VARIANT_TYPE_ARRAY, sizeof(gdblood_variant_t), "array_operator_index"},
     };
@@ -4054,7 +4055,8 @@ int64_t gdblood_sys_packed_len(const void *var_ptr, int32_t variant_type) {
 // Copies all elements out, or none if there are not `len` of `element_bytes`.
 static uint8_t gdblood_packed_copy(const void *var_ptr, void *out, size_t len, size_t element_bytes) {
     const int32_t type = gdblood_sys_variant_get_type(var_ptr);
-    if (g_rt.packed[type].element_bytes != element_bytes || gdblood_sys_packed_len(var_ptr, type) != (int64_t)len || len == 0) {
+    // Strings are pointers, which nobody may copy as bytes.
+    if (type == GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY || g_rt.packed[type].element_bytes != element_bytes || gdblood_sys_packed_len(var_ptr, type) != (int64_t)len || len == 0) {
         return 0;
     }
     // The accessor that may write would first copy an array that is shared.
@@ -4075,11 +4077,39 @@ GDBLOOD_PACKED_STRUCT(vector2, gdblood_vec2_t)
 GDBLOOD_PACKED_STRUCT(vector3, gdblood_vec3_t)
 GDBLOOD_PACKED_STRUCT(vector4, gdblood_color_t)
 
-// Turns the Array on top of the stack into another array type (PackedStringArray).
-void gdblood_sys_value_convert_array(int32_t variant_type) {
-    gdblood_variant_t array = gdblood_value_pop();
-    gdblood_variant_construct(variant_type, gdblood_value_slot(), &array, 1);
-    gdblood_destroy_variant_safe(&array);
+// Keeps text `index` of a PackedStringArray for gdblood_sys_last_utf8_copy, and returns its length.
+int64_t gdblood_sys_packed_string_utf8(const void *var_ptr, int64_t index) {
+    if (index < 0 || index >= gdblood_sys_packed_len(var_ptr, GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY)) {
+        return 0;
+    }
+    void *array = g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].in_variant((GDExtensionVariantPtr)(uintptr_t)var_ptr);
+    return gdblood_capture_godot_string_utf8(g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].at_const(array, index));
+}
+
+// Turns the top `count` values, all Strings, into one PackedStringArray.
+void gdblood_sys_value_push_strings(int64_t count) {
+    uint64_t strings[2] = {0, 0};
+    g_rt.construct_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](strings, NULL);
+    gdblood_string_t *first = NULL;
+    if (count > 0 && count <= g_values.count) {
+        const GDExtensionConstTypePtr args[1] = {&count};
+        int64_t error = 0;
+        g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].resize(strings, args, &error, 1);
+        if (error == 0) {
+            first = (gdblood_string_t *)(void *)g_rt.packed[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY].at(strings, 0);
+        }
+        g_values.count -= count;
+        for (int64_t i = 0; i < count; ++i) {
+            gdblood_variant_t *value = &g_values.items[g_values.count + i];
+            if (first) {
+                // The new elements are empty Strings, which own nothing, so a new one can be made over them.
+                g_rt.to_type[GDEXTENSION_VARIANT_TYPE_STRING](&first[i], value);
+            }
+            gdblood_destroy_variant_safe(value);
+        }
+    }
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](gdblood_value_slot(), strings);
+    g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_STRING_ARRAY](strings);
 }
 
 static uint8_t gdblood_is_builtin_type(int32_t variant_type) {
@@ -4425,6 +4455,9 @@ const void *gdblood_sys_array_item(const void *var_ptr, int64_t index) {
 // An Array of the keys of a Dictionary, or of its values, in the same order. All of them at once are far
 // cheaper than a search for each.
 void *gdblood_sys_dictionary_list_box(const void *var_ptr, uint8_t values) {
+    if (gdblood_sys_variant_get_type(var_ptr) != GDEXTENSION_VARIANT_TYPE_DICTIONARY) {
+        return gdblood_box_new_nil();
+    }
     uint64_t dictionary[2] = {0, 0};
     g_rt.to_type[GDEXTENSION_VARIANT_TYPE_DICTIONARY](dictionary, (GDExtensionVariantPtr)(uintptr_t)var_ptr);
     uint64_t list[2] = {0, 0};
@@ -4443,6 +4476,29 @@ void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index) {
     GDExtensionBool out_of_bounds = 0;
     g_rt.variant_get_indexed(var_ptr, index, box, &valid, &out_of_bounds);
     return box;
+}
+
+// To a Dictionary a StringName is the same key as the String with that text.
+void *gdblood_sys_dictionary_named_box(const void *var_ptr, const uint8_t *name, size_t name_len) {
+    gdblood_string_name_t own_name = {{0}};
+    const gdblood_string_name_t *known = gdblood_intern_string_name(name, name_len);
+    if (!known) {
+        g_rt.string_name_new_utf8(&own_name, (const char *)name, (GDExtensionInt)name_len);
+    }
+    gdblood_variant_t key;
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&key, known ? (void *)(uintptr_t)known : (void *)&own_name);
+    gdblood_variant_t *box = gdblood_box_new();
+    GDExtensionBool is_there = 0;
+    g_rt.variant_get(var_ptr, &key, box, &is_there);
+    gdblood_destroy_variant_safe(&key);
+    if (!known) {
+        gdblood_destroy_string_name_safe(&own_name);
+    }
+    if (is_there) {
+        return box;
+    }
+    gdblood_sys_variant_box_free(box);
+    return NULL;
 }
 
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr) {
@@ -5223,14 +5279,16 @@ static uintptr_t gdblood_find_stack_floor(void) {
     return bottom ? bottom + reserve : 1;
 }
 
+GDBLOOD_COLD uintptr_t gdblood_begin_stack(void) {
+    g_stack_floor = gdblood_find_stack_floor();
+    gdblood_crash_log_add_thread(&g_frame);
+    return g_stack_floor;
+}
+
 // Whether Godot and Blood have called each other until the stack is nearly full, as a `_set` does that sets its own
 // property by name. Without this the process would end. GDScript stops at a number of calls instead.
-static uint8_t gdblood_is_stack_full(void) {
-    if (!g_stack_floor) {
-        g_stack_floor = gdblood_find_stack_floor();
-        gdblood_crash_log_add_thread(&g_frame);
-    }
-    return (uintptr_t)__builtin_frame_address(0) < g_stack_floor;
+GDBLOOD_HOT uint8_t gdblood_is_stack_full(uintptr_t floor) {
+    return (uintptr_t)__builtin_frame_address(0) < (floor ? floor : gdblood_begin_stack());
 }
 
 #ifndef __OPTIMIZE__
@@ -5265,8 +5323,10 @@ static void gdblood_note_called(int64_t class_id, int64_t member) {
 // Runs for every callback, so what is rare is in functions of its own.
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
+    // Read before anything else: every other thread-local variable here is found from this one.
+    const uintptr_t stack_floor = g_stack_floor;
     // Creating, freeing and moving objects has to go on.
-    if (event == GDBLOOD_EVENT_CALL && gdblood_is_stack_full()) {
+    if (event == GDBLOOD_EVENT_CALL && gdblood_is_stack_full(stack_floor)) {
         frame->event = event;
         frame->class_id = class_id;
         frame->member = member;
@@ -9563,19 +9623,20 @@ int64_t gdblood_sys_frame_arg_utf8(int64_t index) {
     return g_frame->typed ? gdblood_capture_godot_string_utf8(arg) : gdblood_sys_variant_read_utf8(arg);
 }
 
-void gdblood_sys_frame_arg_floats(int64_t index, int32_t type) {
-    const void *arg = g_frame->args[index];
-    size_t count = type == GDEXTENSION_VARIANT_TYPE_VECTOR2 ? 2 : type == GDEXTENSION_VARIANT_TYPE_VECTOR3 ? 3 : 4;
-    if (g_frame->typed) {
-        gdblood_sys_load_pod(arg, (int32_t)(count * sizeof(float)));
-    } else if (count == 2) {
-        gdblood_sys_variant_read_vec2(arg);
-    } else if (count == 3) {
-        gdblood_sys_variant_read_vec3(arg);
-    } else {
-        gdblood_sys_variant_read_color(arg);
+#define GDBLOOD_FRAME_ARG(suffix, type, variant_type) \
+    type gdblood_sys_frame_arg_##suffix(int64_t index) { \
+        const gdblood_frame_t *frame = g_frame; \
+        type value; \
+        if (frame->typed) { \
+            memcpy(&value, frame->args[index], sizeof(value)); \
+        } else { \
+            g_rt.to_type[variant_type](&value, (GDExtensionVariantPtr)(uintptr_t)frame->args[index]); \
+        } \
+        return value; \
     }
-}
+GDBLOOD_FRAME_ARG(vec2, gdblood_vec2_t, GDEXTENSION_VARIANT_TYPE_VECTOR2)
+GDBLOOD_FRAME_ARG(vec3, gdblood_vec3_t, GDEXTENSION_VARIANT_TYPE_VECTOR3)
+GDBLOOD_FRAME_ARG(color, gdblood_color_t, GDEXTENSION_VARIANT_TYPE_COLOR)
 
 // Argument of any type as a Variant of type `wanted` (0: as it is), which the caller frees.
 void *gdblood_sys_frame_arg_box(int64_t index, int32_t wanted) {
