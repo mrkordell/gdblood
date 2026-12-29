@@ -231,7 +231,7 @@ priv fn compile_library(
             explain_build(workspace, wanted.gdblood, game, plan, errors, mut said)?
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
-        if has_lines && compiler.is_ours && (std.sys.Env.var("BLOOD_LTO") ?? "") != "off" {
+        if has_lines && compiler.is_ours && wants_lto(std.sys.Env.var("BLOOD_LTO") ?? "", std.sys.Env.var("BLOOD_NO_LTO") ?? "") {
             let marked = std.sys.Process.run_status(gdblood_script("author_lines_table.sh", ["has-lto", library.clone()])?)?
             if !(marked.status is .Code { code: 0 }) { said.push(why_slower(compiler.linker)) }
         }
@@ -273,6 +273,9 @@ priv fn ClangChoice.find() -> ClangChoice needs { std.sys.Env, std.sys.Process }
     }
     ClangChoice { environment, is_ours: true, linker }
 }
+
+/// Whether the author has not turned it off with `BLOOD_LTO=off`, `none` or `0`, or with `BLOOD_NO_LTO=1`.
+pub fn wants_lto(lto: str, no_lto: str) -> bool { no_lto == "" && ["", "thin", "full", "on", "1", "true"].any({ known => known == lto }) }
 
 /// For a release build that ran without optimization at link time. `linker` is what `lines-clang` says.
 pub fn why_slower(linker: str) -> str {

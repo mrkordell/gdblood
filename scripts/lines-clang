@@ -3,7 +3,7 @@
 # no setting for this. Blood optimizes across its parts at link time (LTO) only with a compiler whose file name looks like
 # Clang's, so this one has to end in `-clang`, and leaves that out without a word if it does not.
 #
-#   lines-clang --gdblood-linker    says which `ld.lld` Clang would run: `none`, `fits`, or `old CLANG LINKER` with the two
+#   lines-clang --gdblood-linker    says which `ld.lld` Blood would use: `none`, `fits`, or `old CLANG LINKER` with the two
 #                                     versions. An older one than Clang cannot read what Clang writes for LTO
 #   lines-clang ARGUMENTS..         runs Clang
 #
@@ -21,7 +21,10 @@ if [[ -z "$clang" ]]; then
 fi
 
 if [[ "${1:-}" == --gdblood-linker ]]; then
-  linker="$(command -v "$("$clang" -print-prog-name=ld.lld)" || true)"
+  # Blood 0.0.26 takes the first of these, and a plain `ld.lld` only after them.
+  linker=""
+  for version in {23..16}; do linker="${linker:-$(command -v "ld.lld-$version" || true)}"; done
+  linker="${linker:-$(command -v "$("$clang" -print-prog-name=ld.lld)" || true)}"
   if [[ -z "$linker" ]]; then echo none && exit; fi
   major() { "$@" 2>/dev/null | sed -n 's/^\(.*LLD \|\)\([0-9]\+\)\..*/\2/p' | head -n 1; }
   compiler="$(major "$clang" -dumpversion)" linker="$(major "$linker" --version)"
