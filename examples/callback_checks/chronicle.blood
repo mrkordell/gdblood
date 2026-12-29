@@ -1,0 +1,80 @@
+namespace callback_checks
+
+/// Large, and never changed: an edit makes another.
+pub struct Chapter { pub number: i64, pub words: Vec<i32> }
+
+/// Blood puts its own data further away in front of such a value.
+@align(64)
+pub struct Plate { pub dots: Vec<i32> }
+
+/// A history of large values, as an object with undo has.
+@derive(gdblood.Class)
+pub struct Chronicle.State {
+    pub node: gdblood.RefCounted
+    pub now: gdblood.Frozen<Chapter> = gdblood.Frozen.none()
+    pub past: Vec<gdblood.Frozen<Chapter>> = []
+    pub plate: gdblood.Frozen<Plate> = gdblood.Frozen.none()
+    @gdblood.Class(export) pub heard: i64 = 0
+}
+
+/// Makes a chapter of so many words, and keeps the one before.
+///
+/// @method
+pub fn Chronicle.write(me: Chronicle, words: i64) needs { gdblood.Godot } {
+    let chapter = gdblood.Frozen.new(Chapter { number: me.past_len().to_i64() + 1, words: Vec.filled(words.to_u64(), 7i32) })
+    me.edit() { mut s =>
+        s.past.push(s.now)
+        s.now = chapter
+    }
+}
+
+/// Adds so many short chapters at once.
+///
+/// @method
+pub fn Chronicle.fill(me: Chronicle, chapters: i64) needs { gdblood.Godot } {
+    let made: Vec<gdblood.Frozen<Chapter>> = []
+    for number in 0..chapters { made.push(gdblood.Frozen.new(Chapter { number, words: [] })) }
+    me.set_past(move made)
+}
+
+/// @method
+pub fn Chronicle.chapters(me: Chronicle) -> i64 needs { gdblood.Godot } { me.past_len().to_i64() }
+
+/// Gives up all but the last.
+///
+/// @method
+pub fn Chronicle.forget(me: Chronicle) needs { gdblood.Godot } { me.set_past([]) }
+
+/// @method
+pub fn Chronicle.number(me: Chronicle) -> i64 needs { gdblood.Godot } { me.now().read() { chapter => chapter.number } }
+
+/// Goes wrong while it reads, `depth` reads deep.
+///
+/// @method
+pub fn Chronicle.misread(me: Chronicle, depth: i64) -> i64 needs { gdblood.Godot } {
+    if depth > 1 { return me.now().read() { _chapter => me.misread(depth - 1) } }
+    me.now().read() { chapter => chapter.words[chapter.words.len()].to_i64() }
+}
+
+/// Another plate in place of the last, and an error while it is read.
+///
+/// @method
+pub fn Chronicle.misread_plate(me: Chronicle, dots: i64) -> i64 needs { gdblood.Godot } {
+    me.set_plate(gdblood.Frozen.new(Plate { dots: Vec.filled(dots.to_u64(), 7i32) }))
+    me.plate().read() { plate => plate.dots[plate.dots.len()].to_i64() }
+}
+
+/// @background
+pub fn misread_chapter(chapter: Chapter, move past_end: i64) -> i64 {
+    chapter.words[chapter.words.len() + past_end.to_u64()].to_i64()
+}
+
+/// @method
+pub fn Chronicle.misread_in_jobs(me: Chronicle, jobs: i64) needs { gdblood.Godot } {
+    for i in 0..jobs { let _ = me.start_job_sharing(MISREAD_CHAPTER, me.now(), i, Chronicle.MISREAD_DONE) }
+}
+
+/// @handler
+pub fn Chronicle.misread_done(me: Chronicle, move result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
+    if move result is .Failed { me.add_heard(1) }
+}

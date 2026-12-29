@@ -181,6 +181,25 @@ list:
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
 
+### Rules without a game
+
+Rules can also begin in a repository of their own, with nothing but Blood:
+
+```sh
+gdblood/gdblood new --rules prices
+cd prices
+blood test
+```
+
+Your packages are the folders in `blood/`. Beside them is `gdblood_state/`, a copy of gdblood's, because Blood takes no package from
+outside the repository. Commit it, and do not edit it: `~/gdblood/gdblood --in prices upgrade` replaces it with a newer one.
+
+**When a package moves into a game,** move its folder and nothing else. In a game from [`gdblood add`](#adding-blood-to-a-game-you-already-have)
+it goes to `blood/`, and in one from `gdblood new` beside `my_game/`, with a line in the `members`. Then the class package lists it in its
+`deps`, and `gdblood/gdblood upgrade` adds [what its tests may need there](#angles-in-rules). No line of the package changes: it finds the `gdblood_state` of the game, and the copy stays behind.
+
+If the game is there already, skip all this. `blood test prices` in the game runs only that package's tests, without Godot.
+
 ### More about classes
 
 `my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`
@@ -703,7 +722,6 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
-| a list or map that may hold a resource, such as a `StyleBox` | to change it, only `me.set_styles(..)` and `me.edit()` |
 | `node` | `me.node()` |
 | `priv` | none |
 

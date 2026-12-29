@@ -12,6 +12,7 @@ pub const UPGRADE_USAGE: str = """
     Start it from the newer gdblood: `~/gdblood/gdblood --in my-game upgrade`. It puts a copy of itself in place of the
     folder `gdblood` in your game, once that is committed to git. Then it adds what the game needs to workspace.blood and to
     the package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
+    In a project of `new --rules` it replaces `gdblood_state`.
 
     It also lets the tests of your rules provide `gdblood_state.Libm`, so run it when `check` asks for that. The game's own
     `gdblood/gdblood upgrade` does that too.
@@ -20,7 +21,7 @@ pub const UPGRADE_USAGE: str = """
 priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
 priv const STATE_DEPENDENCY: str = "Dep { name: \"$STATE_PACKAGE\" }"
 
-priv struct Upgrade {
+pub struct Upgrade {
     files: Vec<ChangedFile> = []
     /// Why, for the files where the change itself does not say it: the path and the text.
     reasons: Vec<(str, str)> = []
@@ -43,6 +44,7 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         }
     }
     let root = find_workspace(here)?
+    if is_rules_project(members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?))) { return upgrade_rules(gdblood, root, is_dry_run)? }
     refuse_unfinished_rename(root)?
     // Everything that can refuse comes before the first change.
     let has_other = has_other_copy(gdblood, root, is_dry_run)?
@@ -52,10 +54,7 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
     let next = if is_replaced { prepare_copy(gdblood, root)? } else { "" }
     if has_other && is_dry_run && !upgrade.is_blocked { std.sys.Stdio.eprintln("gdblood: this would replace $root/gdblood with a copy of $gdblood") }
     let out = ""
-    for file in upgrade.files {
-        out.push(show_changes(file))
-        for (path, reason) in upgrade.reasons { if path == file.path { out.push("      $reason\n") } }
-    }
+    for file in upgrade.files { out.push(upgrade.show(file)) }
     if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }}:\n$out")? }
     if !is_dry_run && write_all(root, upgrade.files)? is .Some(failure) {
         let kept = if failure.kept.is_empty() { "Nothing was changed" } else { "These files are changed already: ${std.text.join(failure.kept, ", ")}" }
@@ -170,7 +169,7 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
 }
 
 /// Lets the tests that provide `gdblood_state.Libm` do so.
-priv fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspace, sources: Vec<SourceFile>) needs { std.sys.Fs } fails { Stopped } {
+pub fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspace, sources: Vec<SourceFile>) needs { std.sys.Fs } fails { Stopped } {
     for name in [package.name.clone() for package in workspace.packages] {
         let missing = workspace.missing_for_libm(name, sources)
         for one in missing.permissions {
@@ -202,7 +201,7 @@ priv fn Upgrade.change_manifest(mut upgrade: Upgrade, root: str, path: str, reas
     }
 }
 
-priv fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str) {
+pub fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str) {
     for file in mut upgrade.files {
         if file.path == path {
             file.after = after.clone()
@@ -213,7 +212,7 @@ priv fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str)
 }
 
 /// Another game may use the file behind a link, so the author decides about it.
-priv fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let real_root = std.sys.Fs.resolve(root)?
     let own: Vec<ChangedFile> = []
     for file in upgrade.files {
@@ -225,6 +224,13 @@ priv fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs 
         }
     }
     upgrade.files = own
+}
+
+/// The changes of a file, and why.
+pub fn Upgrade.show(upgrade: Upgrade, file: ChangedFile) -> str {
+    let out = show_changes(file)
+    for (path, reason) in upgrade.reasons { if path == file.path { out.push("      $reason\n") } }
+    out
 }
 
 /// Each new line with its number.
