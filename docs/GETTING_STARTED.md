@@ -372,6 +372,8 @@ For any other function, a line above it says what Godot does with it. It may be 
 | `/// @static` | The same for a function without an object: `Main.with_clicks(3)` in GDScript |
 | `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
+| `/// @pointed`, `/// @places` | It tells `gdblood play` what is where. See [Playing](#playing-without-a-screen) |
+| `/// @load_save` | `gdblood play` can start from a save |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`, which scripts use by that name. `/// @property range 0,10,0.1` adds a slider |
 
 An argument may be `move`: `pub fn League.set_names(me: League, move names: Vec<str>)`. The list is then yours, to keep in
@@ -566,6 +568,54 @@ mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
+A tile of the ground or a part that a Control draws has no node to name. Mark the rule that your own mouse goes by, and
+`play` points at such a thing by its words: `click "tile 3,1"`, `drag "tile 3,1" "tile 5,1"`, `look` lists them.
+
+```blood
+/// @pointed
+pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } {
+    let cell = me.cell_at(at) ?? return gdblood.Pointed {}
+    gdblood.Pointed { text: "tile ${cell.x},${cell.y}", kind: "tile", key: "${cell.x},${cell.y}" }
+}
+```
+
+In a 3D world it takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
+returns a dictionary with the same three. The names begin with `_play_` because a game may well
+have a `_places` of its own. For small things add `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`.
+`look` shows what such a list names and nothing else of that node, so name all of it there.
+
+What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
+
+```
+start res://main.tscn --seed 1 --save old.save
+keep before = $Shop.stock
+press "Buy"
+expect $Shop.stock == before - 1
+expect still $Shop.is_open
+```
+
+`gdblood/gdblood play run shop.play` plays it, windowless unless it takes a picture. It is made so that it cannot pass
+while it shows nothing: an input that did nothing fails, and so does an `expect` that was already true before the last
+input. An `expect` may call a rule of the state, `pub fn Shop.State.is_full(state: Shop.State) -> bool` with `/// @method`,
+but nothing that takes the object or a `mut`, because that could change the game. For the same reason `keep` and `wait` only
+look, and `get` calls such a method only before the first input.
+
+For `--save`, mark how your game loads one. It gets the path of a copy, and returns a remark or the reason why not:
+
+```blood
+/// @load_save
+pub fn Shop.load_save(me: Shop, path: str) -> Result<str, str> needs { gdblood.Godot } {
+    let saved = read_save(path) ?? return .Err("it is of a newer version")
+    me.open(saved)
+    .Ok("")
+}
+```
+
+Let it be the whole way that your own Load button takes, with the screen and the tool in hand reset. Otherwise a check
+starts where no player ever is. In GDScript and C# it is `_play_load_save`, which returns the remark, or a dictionary
+with `remark` and `problem`. A game that you export has none of the three markers' methods in it; what you name `_play_..` yourself, in
+GDScript or C#, stays.
+
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.
 `gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
