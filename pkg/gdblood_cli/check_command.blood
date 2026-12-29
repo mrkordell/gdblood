@@ -17,9 +17,10 @@ pub const CHECK_USAGE: str = """
       run      the main scene runs for 120 frames without an error, and nobody touches it.
                --scene names another
 
-    The run is slow and of low priority, so that it does not get in the way of anything else: 10 frames in a second, or
-    as many as --max-fps says. A game that computes for 10 seconds without a frame is ended, and the answer says where it
-    was; --patience gives it longer. --quick stops after the tests. The exit code is 0 for good, 1 for not good, and 2 if it could not check.
+    The run is of low priority, so that it does not get in the way of anything else, and slow after the first 120 frames:
+    10 in a second. With --max-fps, or the variable GDBLOOD_MAX_FPS, all frames come at that speed. A game that
+    computes for 10 seconds without a frame is ended, and the answer says where it was; --patience gives it longer.
+    --quick stops after the tests. The exit code is 0 for good, 1 for not good, and 2 if it could not check.
     """
 
 priv const STEPS: Vec<str> = ["markers", "rules", "types", "tests", "build", "scenes", "run"]
@@ -38,6 +39,8 @@ priv struct CheckOptions {
     is_quick: bool = false
     frames: u64 = 120
     max_fps: u64 = QUIET_FPS
+    /// So many frames come at the speed that players have. None if somebody named a speed.
+    brisk_frames: u64 = 120
     patience: u64 = PATIENCE
 }
 
@@ -60,8 +63,12 @@ priv struct CheckState {
     may_be_more: bool = false
 }
 
-priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
+priv fn read_check_options(words: Vec<str>) -> CheckOptions needs { std.sys.Env } fails { Stopped } {
     let options = CheckOptions {}
+    if chosen_fps()? is .Some(fps) {
+        options.max_fps = fps
+        options.brisk_frames = 0
+    }
     let i: u64 = 0
     while i < words.len() {
         let word = words[i].clone()
@@ -78,6 +85,7 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
             i += 1
         } else if word == "--max-fps" && i < words.len() {
             options.max_fps = number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }
+            options.brisk_frames = 0
             i += 1
         } else if word == "--patience" && i < words.len() {
             options.patience = number_in(words[i]) ?? fail Stopped { reason: "--patience needs a number of seconds" }
@@ -655,7 +663,7 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
     let report = std.path.join(root, ".gdblood/check_report-${std.os.current_pid()}.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"), ("GDBLOOD_BRISK_FRAMES", "${options.brisk_frames}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
