@@ -363,8 +363,10 @@ def check_seeing() -> None:
     expect("how long a text has been there", 0.3 <= float(line.split("new for ")[1].split(" ")[0]) <= 0.6, True)
     ask("get", "$Stage.say('')")
     ask("set", "Locked.tooltip_text = 'Choose a stand first'")
+    ask("set", "Locked.disabled = true")
     expect("why it is disabled", any('Locked DISABLED: "Choose a stand first"' in line for line in ask("look")["value"]), True)
     refuses('is disabled. Its tooltip: "Choose a stand first"', "click", "Locked")
+    ask("set", "Locked.disabled = false")
     expect("a hidden part is one line", any("Drawer" in line and "HIDDEN" in line and "with 1 inside" in line for line in ask("tree", "Stage")["text"].splitlines()), True)
     expect("it can be asked for", "Spoons" in ask("tree", "Drawer")["text"], True)
 

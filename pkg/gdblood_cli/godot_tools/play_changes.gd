@@ -21,7 +21,7 @@ var alone := {}                  # How often each thing changed while there was 
 var last := {}
 var dated := {}                  # How everything stood when `since` was brought up to date.
 var since := {}                  # The frame in which a text was seen to change or appear, by the id of its node.
-var restless := {}               # How often it changed while there was no input.
+var restless := {}               # The last two frames in which it changed while there was no input.
 var digits := RegEx.create_from_string("\\d+([.,:]\\d+)*")
 
 
@@ -131,7 +131,7 @@ func notice() -> void:
 
 func count(before: Dictionary, after: Dictionary) -> void:
 	for id in date(after):
-		restless[id] = restless.get(id, 0) + 1
+		restless[id] = (restless.get(id, []) + [play.frame]).slice(-2)
 	for key in between(before, after):
 		alone[key] = alone.get(key, 0) + 1
 		var text: int = key.find(" text ")
@@ -160,7 +160,8 @@ func date(after: Dictionary) -> Array:
 # For how many seconds of the game a player has seen this as it is, or -1 if that is long, or it changes all the time.
 # Between two commands no time passes, so a hint that fades after two seconds may be read an hour later.
 func age(node: Node) -> float:
-	if restless.get(node.get_instance_id(), 0) >= 2:
+	var twice: Array = restless.get(node.get_instance_id(), [])
+	if twice.size() == 2 and play.frame - twice[0] <= NEW_SECONDS * Engine.physics_ticks_per_second:
 		return -1
 	var newest := -1
 	while node:
