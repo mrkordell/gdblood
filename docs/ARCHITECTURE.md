@@ -242,8 +242,8 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
   runs on any thread. Only Blood code that knows the type can drop a box, so each class is asked, then the jobs.
   An error jumps past the end of `read`, so the reference that this took is never given back. No Blood code can do that
   later. But when no field, job or callback has the value any more, C knows that the box has the only reference that
-  counts. If there was an error in the value's time, it then writes that into Blood's counter, which is in memory just
-  before the value. `Frozen.new` tells it where, and C checks that the right number is there.
+  counts. If there was an error in the value's time, C asks for `mend_frozen`, before the value goes or an object with it is
+  saved. That corrects Blood's own counter, which is in memory just before the value, if the right number is there.
 - **One place to cross.** The input goes in through `gdblood_sys_job_start`. The result comes out in
   `gdblood_answer_job`, on the main thread, after a frame (`frame_func` of Godot's main loop callbacks). Both are boxes of
   `std.hot`, so Godot never sees the value. Progress and cancelling are atomics beside them. A recorder has to

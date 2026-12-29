@@ -132,7 +132,7 @@ pub fn start_job_sharing<
 ) -> Run needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    let given = SharedInput { shared: frozen.share(), input: move input }
+    let given = SharedInput { shared: share_frozen<F>(frozen), input: move input }
     let box: Option<u64> = match std.hot.try_box_new_shared<SharedInput<F, A>>(move given) {
         .Ok(box) => .Some(box)
         .Err(refused) => {
@@ -182,7 +182,7 @@ impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
 
 /// What the C layer wants from the exported function: to run a job, or to drop a value whose type only the job knows.
 @derive(Copy)
-priv enum JobRequest { Run, DropInput, DropResult, DropFrozen }
+priv enum JobRequest { Run, DropInput, DropResult, DropFrozen, MendFrozen }
 
 /// One call of the exported `gdblood_background`, offered to every job of the game in turn.
 @derive(Copy)
@@ -194,7 +194,7 @@ pub struct JobCall {
 }
 
 pub fn JobCall.from_callback(request: i32, id: u64, box: u64) -> JobCall {
-    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, _ => .DropFrozen }, id, box }
+    JobCall { request: match request { 0 => .Run, 1 => .DropInput, 2 => .DropResult, 3 => .DropFrozen, _ => .MendFrozen }, id, box }
 }
 
 /// The box with the result of a job that ran.
@@ -214,7 +214,7 @@ pub fn JobCall.job<A: std.Storable + std.Portable, R: std.Storable + std.Portabl
         }
         .DropInput => { let _ = std.hot.try_box_drop<A>(call.box) }
         .DropResult => { let _ = std.hot.try_box_drop<R>(call.box) }
-        .DropFrozen => {}
+        .DropFrozen | .MendFrozen => {}
     }
 }
 
@@ -227,12 +227,16 @@ pub fn JobCall.job_sharing<
     mut call: JobCall,
     job: BackgroundSharing<F, A, R>,
     body: (F, move A) -> R from {},
-) {
+) needs { gdblood_sys.Jobs } {
     // This may be the only place that knows the type of a value that no field ever had.
-    if call.request is .DropFrozen {
-        let is_dropped = call.answer != 0
-        drop_frozen<F>(mut is_dropped, call.box)
-        call.answer = if is_dropped { 1 } else { 0 }
+    if call.request is .DropFrozen || call.request is .MendFrozen {
+        let is_found = call.answer != 0
+        if call.request is .DropFrozen {
+            drop_frozen<F>(mut is_found, call.box)
+        } else {
+            mend_frozen<F>(mut is_found, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
+        }
+        call.answer = if is_found { 1 } else { 0 }
         return
     }
     if job.id != call.id { return }

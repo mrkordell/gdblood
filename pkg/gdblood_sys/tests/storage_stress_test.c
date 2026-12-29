@@ -713,9 +713,10 @@ static void test_frozen(void) {
         jobs += workers[i].hooks;
         free(workers[i].models);
     }
-    for (int i = 0; i < 100; ++i) {
+    // The last jobs take well under a millisecond each.
+    for (int i = 0; i < 200; ++i) {
         g_after_frame();
-        sched_yield();
+        nanosleep(&(struct timespec){0, 1000000}, NULL);
     }
     // Those of jobs, which the main thread hears of.
     const int errors = t_errors;
@@ -880,7 +881,7 @@ static void test_reload_under_load(const char *second_library, GDExtensionInitia
 }
 
 int main(int count, char **arguments) {
-    if (count < 6) {
+    if (count < 6 || (count < 7 && (strcmp(arguments[2], "mixed") == 0 || strcmp(arguments[2], "frozen") == 0))) {
         fprintf(stderr, "see the top of storage_stress_test.c\n");
         return 2;
     }

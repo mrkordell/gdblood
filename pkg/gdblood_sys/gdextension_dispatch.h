@@ -439,6 +439,7 @@ enum {
     GDBLOOD_EVENT_FIND_LOST = 11,
     GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
     GDBLOOD_EVENT_DROP_FROZEN = 16,  // Drop the value in the box `member` if a field of the class can have it; answers 1.
+    GDBLOOD_EVENT_MEND_FROZEN = 19,  // Give back what errors left of the value in the box `member`, likewise.
     // This build may replace another one: try the saved state, and call state_refuse for each object that no field can
     // take back. Answer 1.
     GDBLOOD_EVENT_TRY = 18,
@@ -459,6 +460,7 @@ enum {
     GDBLOOD_JOB_DROP_INPUT = 1,
     GDBLOOD_JOB_DROP_RESULT = 2,
     GDBLOOD_JOB_DROP_FROZEN = 3,  // Of any job: `function` is 0. Answers 1 if a job knew its type.
+    GDBLOOD_JOB_MEND_FROZEN = 4,  // Likewise.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
@@ -563,8 +565,9 @@ int64_t gdblood_sys_steps_run(uint64_t object_id, const uint8_t *name, size_t na
 void gdblood_sys_steps_set_run(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t run);
 int64_t gdblood_sys_steps_new_run(void);
 // Takes over the box of a frozen value until no state has it and no callback runs. state_keep counts it like a resource.
-// `mark` lies at the start of the value, which has this alignment, and `count` is how many references to it Blood has now.
-void gdblood_sys_frozen_new(uint64_t box, const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t count);
+void gdblood_sys_frozen_new(uint64_t box);
+// How often Blood has the value that begins with `mark`; puts `value` there unless it is 0.
+uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
 // `input`. `name` is what errors call the job. Returns the number of the run, or 0 after reporting an error.
 uint64_t gdblood_sys_job_start(

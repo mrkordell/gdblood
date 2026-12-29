@@ -33,8 +33,8 @@ priv const HIGHEST_BIT: u64 = 1 << 63
 /// What the box refers to.
 @derive(Copy)
 @repr(C)
-pub struct FrozenValue<T> {
-    /// Tells the C layer where in memory the value is.
+priv struct FrozenValue<T> {
+    /// Tells the C layer where in memory the value is; see `mend_frozen`.
     priv mark: [u64; 1] = [0]
     priv value: T
 }
@@ -46,22 +46,15 @@ pub fn Frozen.is_none<T>(frozen: Frozen<T>) -> bool { frozen.box == 0 }
 
 /// Takes `value`. Put the result in a field of your object, or it lasts only until the callback returns.
 pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T) -> Frozen<T> needs { Godot } {
-    let shared = Shared.new(FrozenValue<T> { value: move value })
-    match std.hot.try_box_new_shared<Shared<FrozenValue<T>>>(shared.share()) {
+    match std.hot.try_box_new_shared<Shared<FrozenValue<T>>>(Shared.new(FrozenValue<T> { value: move value })) {
         .Ok(box) => {
-            let count = Shared.strong_count(shared)
-            Shared.with(shared) { frozen =>
-                gdblood_sys.GdExtensionDispatch.frozen_new(box & ~HIGHEST_BIT, frozen.mark[0..1], std.mem.align_of<FrozenValue<T>>(), count)
-            }
-            Shared.release(move shared)
+            gdblood_sys.GdExtensionDispatch.frozen_new(box & ~HIGHEST_BIT)
             Frozen { box }
         }
         .Err(refused) => {
             Shared.release(move refused)
-            Shared.release(move shared)
             // Not `trap_with`, whose text would need a box as well.
-            explain("there is no room for another `Frozen`: Blood's 65,535 boxes are all taken. Does a history grow without an end?")
-            assert false
+            stop("there is no room for another `Frozen`: Blood's 65,535 boxes are all taken. Does a history grow without an end?")
             Frozen {}
         }
     }
@@ -70,14 +63,14 @@ pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T)
 /// Looks at the value, without copying it, on any thread. `Frozen.none()`, or one that no field kept, ends the call with an
 /// error.
 pub fn Frozen.read<T: std.Portable + std.Shareable + std.Storable, R>(frozen: Frozen<T>, body: |T| -> R) -> R {
-    let shared = frozen.share()
+    let shared = share_frozen<T>(frozen)
     let result = Shared.with(shared) { frozen => body(frozen.value) }
     Shared.release(move shared)
     result
 }
 
 /// A reference that keeps the value alive until it is released.
-pub fn Frozen.share<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Shared<FrozenValue<T>> {
+priv fn share_frozen<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Shared<FrozenValue<T>> {
     let key = std.hot.box_key<Shared<FrozenValue<T>>>()
     let wait = ThreadWait {}
     loop {
@@ -154,4 +147,31 @@ pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_droppe
             is_dropped = true
         }
     }
+}
+
+/// Called by derived code, as `drop_frozen` is. An error in a `read` leaves its reference behind, and Blood 0.0.26 has no way to
+/// give it back later. So this puts the number right where Blood keeps it, if that is where the C layer looks for it.
+@cold
+pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_found: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+    for handle in [box, box | HIGHEST_BIT] {
+        if is_found { return }
+        let .Claimed(ticket) = std.hot.try_box_ticket<Shared<FrozenValue<T>>>(handle, std.hot.box_key<Shared<FrozenValue<T>>>()) else { continue }
+        let (lease, shared) = std.hot.box_open<Shared<FrozenValue<T>>>(move ticket)
+        is_found = true
+        mend_shared<T>(shared, counter)
+        std.hot.box_restore<Shared<FrozenValue<T>>>(move lease, move shared)
+    }
+}
+
+priv fn mend_shared<T: std.Portable + std.Shareable>(shared: Shared<FrozenValue<T>>, counter: |[u64], u64, u64| -> u64) {
+    let count = Shared.strong_count(shared)
+    if count < 2 { return }
+    let align = std.mem.align_of<FrozenValue<T>>()
+    // Another Blood may keep it elsewhere. Then the value stays until the game quits.
+    let is_there = Shared.with(shared) { frozen => counter(frozen.mark[0..1], align, 0) == count }
+    let another = shared.share()
+    Shared.with(shared) { frozen =>
+        if is_there && counter(frozen.mark[0..1], align, 0) == count + 1 { let _ = counter(frozen.mark[0..1], align, 2) }
+    }
+    Shared.release(move another)
 }

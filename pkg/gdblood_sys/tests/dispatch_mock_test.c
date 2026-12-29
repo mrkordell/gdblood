@@ -1091,10 +1091,25 @@ static int64_t mock_drop_frozen(uint64_t box, uint64_t end) {
     g_frozen_dropped++;
     return 1;
 }
+// What errors left of a value was given back. It has to be before the value is dropped.
+static uint64_t g_mended_box = 0;
+static int g_frozen_mended = 0;
+static int64_t mock_mend_frozen(uint64_t box, uint64_t end) {
+    if (box < 1000 && (box < 500 || box >= end)) {
+        return 0;
+    }
+    assert(g_dropped_box != box);
+    g_mended_box = box;
+    g_frozen_mended++;
+    return 1;
+}
 uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, uint64_t box) {
     if (request == GDBLOOD_JOB_DROP_FROZEN) {
         assert(function == 0 && job == 0);
         return (uint64_t)mock_drop_frozen(box, 700);
+    }
+    if (request == GDBLOOD_JOB_MEND_FROZEN) {
+        return (uint64_t)mock_mend_frozen(box, 700);
     }
     if (request != GDBLOOD_JOB_RUN) {
         *(request == GDBLOOD_JOB_DROP_INPUT ? &g_inputs_dropped : &g_results_dropped) += 1;
@@ -1164,6 +1179,8 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
         case GDBLOOD_EVENT_DROP_FROZEN:
             assert(instance == 0);
             return class_id == 1 ? mock_drop_frozen((uint64_t)member, 600) : 0;
+        case GDBLOOD_EVENT_MEND_FROZEN:
+            return class_id == 1 ? mock_mend_frozen((uint64_t)member, 600) : 0;
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() == g_next_object);
             assert(instance == 0 || instance == 77);
@@ -1624,10 +1641,8 @@ static void test_kept_resources_after_a_trap(void *class_tag) {
 }
 
 static uint64_t g_new_frozen = 0;
-// How often Blood holds the value, and the value itself.
-static _Atomic uint64_t g_frozen_memory[2];
 static void make_frozen(void) {
-    gdblood_sys_frozen_new(g_new_frozen, (const uint64_t *)&g_frozen_memory[1], 1, 8, 2);
+    gdblood_sys_frozen_new(g_new_frozen);
     // Such as a modal dialog that a callback opens.
     g_after_frame();
     assert(g_frozen_dropped == 0);
@@ -1647,10 +1662,9 @@ static void make_frozen_and_trap(void) {
     make_frozen();
     g_trapped = 1;
 }
-static void make_frozen_with(uint64_t box, uint64_t count, uint8_t traps) {
+static void make_frozen_with(uint64_t box, uint8_t traps) {
     g_new_frozen = box;
-    g_frozen_memory[0] = count;
-    g_frozen_dropped = 0;
+    g_frozen_dropped = g_frozen_mended = 0;
     g_in_call = traps ? make_frozen_and_trap : make_frozen;
     g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
 }
@@ -1658,18 +1672,25 @@ static void make_frozen_with(uint64_t box, uint64_t count, uint8_t traps) {
 // An error in a callback that read the value leaves its reference behind, which would keep the value forever.
 static void test_errors_with_frozen_values(void *class_tag) {
     g_last_class_info.create_instance_func(class_tag, 0);
-    make_frozen_with(1100, 2, 0);
+    make_frozen_with(1100, 0);
     g_after_frame();
-    assert(g_frozen_dropped == 1 && g_frozen_memory[0] == 2);
-    make_frozen_with(1101, 2, 1);
-    assert(g_frozen_memory[0] == 2);
+    assert(g_frozen_dropped == 1 && g_frozen_mended == 0);
+    make_frozen_with(1101, 1);
+    assert(g_frozen_mended == 0);
     g_after_frame();
-    assert(g_frozen_dropped == 1 && g_frozen_memory[0] == 1);
-    // Blood would count in another place.
-    make_frozen_with(1102, 7, 1);
+    assert(g_frozen_dropped == 1 && g_frozen_mended == 1 && g_mended_box == 1101);
+    // Only a job knows the type.
+    make_frozen_with(601, 1);
     g_after_frame();
-    assert(g_frozen_dropped == 1 && g_frozen_memory[0] == 7);
+    assert(g_frozen_dropped == 1 && g_frozen_mended == 1 && g_mended_box == 601);
     g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_after_frame();
+
+    // Blood's number lies before the value, as far away as its alignment asks for.
+    _Alignas(16) uint64_t memory[4] = {5, 6, 7, 8};
+    assert(gdblood_sys_frozen_counter(&memory[2], 1, 8, 0) == 6 && gdblood_sys_frozen_counter(&memory[2], 1, 1, 0) == 6);
+    assert(gdblood_sys_frozen_counter(&memory[2], 1, 16, 2) == 5 && memory[0] == 2 && memory[1] == 6);
+    assert(gdblood_sys_frozen_counter(NULL, 0, 8, 2) == 0);
 }
 
 // A frozen value goes when no state has it, and never while a callback runs that may still name it.
@@ -1785,6 +1806,16 @@ static void test_inspection(void *instance) {
     assert(g_last_class_info.get_func(instance, &names[0], &fields));
     assert(gdblood_sys_variant_to_i64(&fields) == 4321 && g_free_events == freed);
     mock_variant_destroy(&fields);
+    // Who looks at the fields takes the frozen values out for a moment. What an error left is given back before, once.
+    const uint64_t box = 1102;
+    g_last_instance = instance;
+    assert(keep(last_cell(), &box, 1) == 1);
+    make_frozen_with(1103, 1);
+    for (int i = 0; i < 2; ++i) {
+        assert(g_last_class_info.get_func(instance, &names[0], &fields));
+        mock_variant_destroy(&fields);
+        assert(g_frozen_mended == 1 && g_mended_box == box);
+    }
     // No job has this number.
     gdblood_string_name_t asked = {0};
     gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_run_999", 15);
@@ -1823,11 +1854,19 @@ static void test_reload(GDExtensionInitialization *init) {
     gdblood_sys_steps_set_run(object_id, cycle, 5, 1);
     gdblood_sys_steps_set_run(object_id, close, 5, -2);
     gdblood_sys_steps_set_run(object_id, cycle, 5, run);
+    // An error left a reference to a frozen value, which would not come out of its box to be saved.
+    const uint64_t kept[] = {resource, 1101};
+    assert(keep(last_cell(), kept, 2) == 1);
+    gdblood_sys_state_release_dropped();
+    make_frozen_with(1100, 1);
+    g_after_frame();
+    assert(g_frozen_mended == 1 && g_mended_box == 1100 && g_frozen_dropped == 1);
 
     g_reloading = 1;
     init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
     g_reloading = 0;
     assert(gdblood_sys_live_instances() == 0 && g_has_engine_meta);
+    assert(g_frozen_mended == 2 && g_mended_box == 1101 && g_frozen_dropped == 2 && g_dropped_box == 1101);
     assert(g_resource_references[0] == 2);  // The saved state holds the resource now.
     // A call that another thread still makes finds the code, and nothing to run it on.
     g_seen_handle = 0;
