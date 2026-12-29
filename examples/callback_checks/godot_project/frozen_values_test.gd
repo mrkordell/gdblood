@@ -107,7 +107,8 @@ func _check_lent_by_others() -> void:
 				sum += 13 + 15
 		if chronicle:
 			await _until_heard(chronicle, sum)
-	var more := await _more_than(before, ROUNDS * 2)
+	await _frames()
+	var more := _resident_mib() - before
 	_expect(more < ROUNDS * 2, "%d jobs with values of two objects keep %d MiB" % [ROUNDS, more])
 
 

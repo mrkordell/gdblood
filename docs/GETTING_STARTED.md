@@ -1120,6 +1120,10 @@ let _ = me.start_job_sharing(COMPARE, (me.teams(), me.office().rules()), 1, Leag
 To change a value, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
 
+**Do not give jobs many short texts or small lists as input, over and over.** Lend them, or let the job make them. With Blood
+0.0.26, about an eighth of the small pieces that the main thread made and a job drops stays taken until the game ends: 160 KiB each time for
+20,000 short texts. Long lists of numbers do not have this fault, nor does a job's result.
+
 ### A mesh from a job
 
 `add_surface_from_arrays` packs what it gets into other bytes, on the main thread, and with a large mesh the game waits for that.
