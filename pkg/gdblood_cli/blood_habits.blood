@@ -79,7 +79,7 @@ pub fn AuthorSource.advise_blood(source: AuthorSource, r: Rejection) -> str {
             source.advise_variant(r, variant)
         }
         "trait_impl" => source.advise_derive(r)
-        "invalid_index_type" if r.message.contains("expected `u64`, found `i64`") => "a place in a list is a `u64`: `xs[i.to_u64()]`. Ask first whether `i` is below 0 or past the end"
+        "invalid_index_type" if r.message.contains("expected `u64`, found `i") => "a place in a list is a `u64`: `xs[i.to_u64()]`. An `i` below 0 is then past the end like any other: `xs[..]` ends the call there, and `xs.get_cloned(i.to_u64())` gives `.None`"
         "literal_out_of_range" if is_last_place(line, r.column) => "there are no negative places: write `xs[xs.len() - 1]`, after asking `xs.is_empty()`"
         "view_escapes" => {
             // Whoever promises a view has to return one, and a copy would not help.
@@ -118,6 +118,11 @@ priv fn AuthorSource.advise_syntax(source: AuthorSource, r: Rejection, line: str
     let trimmed = line.trim()
     if r.message.contains("doc has no target") || r.message.contains("this `///` doc is not attached") {
         return "`///` describes what stands right below it. A note about the whole file begins with `//`"
+    }
+    if text_between(r.message, "attribute `@", "` is not allowed") is .Some(name) {
+        let plain: str = if name.starts_with("gdblood.") { name[8..name.len()].clone() } else { name.clone() }
+        let meant = meant_marker(plain)
+        if meant != "" { return "gdblood's markers are lines of documentation: `/// @$meant`${if meant == "handler" { ", or `/// @handler with id` for a value given where the signal is connected" } else { "" }}" }
     }
     if r.message.contains("in this position: Self") { return source.advise_self(r) }
     if r.message.contains("expected `:`, found `=`") && (trimmed.starts_with("const ") || trimmed.contains(" const ")) { return "a constant names its type: `const LIMIT: i64 = 3`" }

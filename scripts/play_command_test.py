@@ -17,6 +17,19 @@ from pathlib import Path
 GAME = Path(sys.argv[1]).resolve()
 WALKER = GAME / "ball/walker.blood"
 STEP = "    me.add_steps(1)\n"
+# Draws itself and overrides `_gui_input`, of which Godot tells nobody.
+SLATE = """namespace ball
+
+@derive(gdblood.Class)
+pub struct Slate.State {
+    pub node: gdblood.Control
+    pub touches: i64 = 0
+}
+
+pub fn Slate._gui_input(me: Slate, event: gdblood.InputEvent) needs { gdblood.Godot } {
+    if event.is_pressed() { me.set_touches(me.touches() + 1) }
+}
+"""
 
 
 def play(*words: str, game: Path = GAME) -> tuple[int, list[dict], str]:
@@ -68,6 +81,8 @@ def main() -> int:
     has_screen = shutil.which("Xvfb") is not None
     start = ["start"] if has_screen else ["start", "--headless"]
     good = WALKER.read_text()
+    slate = GAME / "ball/slate.blood"
+    slate.write_text(SLATE)
     try:
         # Of two at once, the later one keeps its game, and the other ends.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
@@ -103,6 +118,11 @@ def main() -> int:
         expect(status == 0 and len(answers) == 4 and 0 < len(answers[1]["text"].splitlines()) <= 3, "`log` does not stand among other commands", (answers, said))
         time.sleep(0.3)
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
+        slate_node = "$Counter.get_child(-1)"
+        status, answers, said = play("get $Counter.add_child(ClassDB.instantiate('Slate'))", f"get {slate_node}.set('accessibility_name', 'Tablet')",
+                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", f"get {slate_node}.gdblood_fields", f"get {slate_node}.free()")
+        expect(status == 0 and answers[5]["value"]["touches"] == 1, "does not press a control in Blood that draws itself", (answers, said))
+        frame = play("status")[1][0]["frame"]
         # Whoever copies the game's folder gets a game of their own.
         copy = GAME.parent / "ball copied"
         shutil.copytree(GAME, copy, symlinks=True)
@@ -151,6 +171,7 @@ def main() -> int:
         expect(status == 1 and hang and hang[0]["kind"] == "hang" and hang[0]["line"] == line, "does not say where a game hangs", answers)
     finally:
         WALKER.write_text(good)
+        slate.unlink(missing_ok=True)
         play("stop")
     if not has_screen:
         print("Skipped: pictures of `gdblood play`, because Xvfb is missing")

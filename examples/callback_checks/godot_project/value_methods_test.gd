@@ -76,11 +76,42 @@ func _initialize() -> void:
 		if blood.call("answer", "Vector2i." + division[0], division.slice(1)) != null:
 			failures.append("%s did not end the call" % [division])
 	Engine.print_error_messages = true
+	_compare_properties(blood, failures)
 	blood.free()
 	for failure in failures:
 		printerr("value_methods_test: ", failure)
 	print("value_methods_test: %d calls of %d methods and %d constants compared, %d lines of failures" % [compared, rows.size() - constants.size(), constants.size(), failures.size()])
 	quit(1 if failures or rows.size() - constants.size() < 400 or constants.size() < 200 else 0)
+
+
+## Blood changes three nodes, and GDScript three others in the same way.
+func _compare_properties(blood: Object, failures: Array[String]) -> void:
+	var nodes: Array[Array] = []
+	for turn in 2:
+		var box := Control.new()
+		box.position = Vector2(10, 20)
+		box.size = Vector2(40, 50)
+		nodes.append([box, ProgressBar.new(), Camera3D.new()])
+	blood.call("change_properties", nodes[0][0], nodes[0][1], nodes[0][2])
+	var box: Control = nodes[1][0]
+	var bar: ProgressBar = nodes[1][1]
+	var eye: Camera3D = nodes[1][2]
+	box.position.x += 2.5
+	box.position += Vector2(1, -4)
+	box.size.y = 30
+	box.modulate.a = 0.25
+	box.modulate.r += -0.5
+	box.z_index += 3
+	bar.value += 7.5
+	bar.rotation += 0.5
+	eye.position.z += -1.5
+	eye.rotation.y = 1.25
+	for i in 3:
+		for property in ["position", "size", "modulate", "z_index", "value", "rotation"]:
+			if nodes[0][i].get(property) != nodes[1][i].get(property):
+				failures.append("%s of a %s is %s in Blood and %s in Godot" % [property, nodes[0][i].get_class(), nodes[0][i].get(property), nodes[1][i].get(property)])
+		nodes[0][i].free()
+		nodes[1][i].free()
 
 
 func _is_same(ours: Variant, godot: Variant) -> bool:

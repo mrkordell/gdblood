@@ -18,13 +18,17 @@ pub const PLAY_USAGE: str = """
       "get $$Player.position.x"      one value; `$$Node.field` works in every expression, and needs its `$$` there
       "set Player.position = Vector2(10, 20)"
       "press Start"                 click a button, menu item, tab or row of an ItemList by its text, name or path, or
-                                    by the first words of its text if no other begins so. It scrolls there, or says
-                                    why the button did not fire, or that a player could not
+                                    by the first words of its text if no other begins so. A button without a text, which
+                                    the game draws, goes by its name for screen readers or its tooltip. `press` scrolls
+                                    there, or says why the button did not fire, or that a player could not
       "action jump [--frames 10]"   hold an action of the project's input map
-      "key Space [--frames 10]"     "type hello"      "click 320,200"
-                                    `click` also takes a node, and `right` after it for that mouse button
-      "drag Crate 500,300"          hold the mouse from one node or place to another
+      "key Space [--frames 10]"     "type hello"
+      "click 320,200"               a place in the window, a node, or anything by its words
+      "drag Crate 500,300"          hold the mouse from one of these to another: drag "Row 3" "Row 5"
       "wheel Rows down 3"           turn the wheel three times: up, down, left or right
+                                    `right` or `middle` at the end of `click` and `drag` is for that mouse button, and
+                                    `shift`, `ctrl`, `alt` or `meta` for a key held meanwhile, with `wheel` too:
+                                    "drag 700,400 900,400 right" turns the camera of many games
       "step 60"                     let 60 frames pass, which are one second of the game
       "wait $$Player.score >= 3 [--frames 600]"       until it is true, or fail
       "shot name.png"               a picture of the window
@@ -315,9 +319,7 @@ priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys
     }
     let godot = find_godot()?
     let project = std.path.join(p.root(), game.project_folder)
-    if !exists(std.path.join(project, ".godot/imported")) && !p.knowledge.project_files(".import")?.is_empty() {
-        let _ = run_step(quiet_godot(p.root(), godot, ["--headless", "--path", project.clone(), "--import"], []), "godot --import")?
-    }
+    import_if_needed(p.root(), game.project_folder)?
     p.launch(godot, project)?
     for _wait in 0..START_TIMEOUT_MS / PAUSE_MS {
         if p.is_running() { return p.ask("status")? }

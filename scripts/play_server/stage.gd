@@ -30,6 +30,7 @@ func _ready() -> void:
 	$Far.position = FAR
 	add_more()
 	add_choices()
+	add_drawn()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
@@ -161,6 +162,65 @@ func add_choices() -> void:
 	slot.gui_input.connect(func(event):
 		if event is InputEventMouseButton:
 			slot.queue_free())
+
+
+# What says nothing by itself, and has no name of its own either, as in a game that draws its tools.
+func add_drawn() -> void:
+	var tools := HBoxContainer.new()
+	tools.position = Vector2(10, 590)
+	add_child(tools)
+	for text in ["Lemons", "Undo   Ctrl+Z", "Turn right", "Twice", "Twice"]:
+		var tool := Button.new()
+		tool.custom_minimum_size = Vector2(60, 40)
+		if text.begins_with("Undo"):
+			tool.tooltip_text = text
+		else:
+			tool.accessibility_name = text
+		tool.pressed.connect(func(): done.append(text))
+		tools.add_child(tool)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(100, 40)
+	card.pressed.connect(func(): done.append("card"))
+	tools.add_child(card)
+	for text in ["Lamp", "40 watts"]:
+		var line := Label.new()
+		line.text = text
+		card.add_child(line)
+	var strip := Control.new()
+	strip.accessibility_name = "The day: morning, noon"
+	strip.position = Vector2(500, 590)
+	strip.size = Vector2(100, 40)
+	strip.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed:
+			done.append(event.as_text()))
+	add_child(strip)
+	for i in 3:
+		var pill := cover("", Rect2(500 + 40 * i, 545, 30, 30))
+		pill.accessibility_name = ["Lane right", "Lane", "Lane"][i]
+		pill.gui_input.connect(func(event):
+			if event is InputEventMouseButton and event.pressed:
+				done.append("lane"))
+	var roof := cover("", Rect2(500, 450, 20, 20))
+	roof.accessibility_name = "Roof"
+	roof.gui_input.connect(func(_event): pass)
+	cover("Tarp", Rect2(500, 450, 20, 20))
+	var price := Label.new()
+	price.text = "Cost: 1,000"
+	price.position = Vector2(740, 590)
+	add_child(price)
+	# Hidden, so neither may keep a place or a `right` from being what it is.
+	button("300,300", Vector2(860, 590)).hide()
+	button("Pad right", Vector2(860, 590)).hide()
+	button("Open", Vector2(860, 590)).hide()
+	button("OPEN", Vector2(860, 590))
+	var shaky := cover("Shaky", Rect2(165, 5, 30, 30), $Canvas)
+	shaky.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask:
+			$Canvas.queue_free())
+	var pad := cover("Pad", Rect2(620, 590, 100, 40))
+	pad.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask:
+			done.append([event.button_mask, event.shift_pressed, Input.is_key_pressed(KEY_SHIFT)]))
 
 
 func halt(is_halted: bool) -> void:

@@ -1080,11 +1080,11 @@ static _Atomic int g_jobs_run = 0;
 static int g_threads = 0;
 static int g_most_threads = 0;
 static int64_t g_milliseconds = 1;
-// Only the class has values under 600, and only a job those under 700.
+// Only the class has values under 600 and from 1000 on, and only a job those between 600 and 700.
 static uint64_t g_dropped_box = 0;
 static int g_frozen_dropped = 0;
 static int64_t mock_drop_frozen(uint64_t box, uint64_t end) {
-    if (box < 500 || box >= end) {
+    if (box < 1000 && (box < 500 || box >= end)) {
         return 0;
     }
     g_dropped_box = box;
@@ -1589,6 +1589,40 @@ static void test_kept_resources(void *class_tag) {
     references[0] = references[2] = 0;
 }
 
+static uint64_t g_changed_cell;
+static void change_and_trap(void) {
+    // As when another thread holds the object for too long, in a method that sets a field.
+    const uint64_t list[] = {MOCK_RESOURCE + 0x20, MOCK_RESOURCE + 0x20};
+    assert(!gdblood_sys_state_keeps(g_changed_cell, list, 2));
+    gdblood_sys_state_prepare(list, 2);
+    g_trapped = 1;
+}
+
+// An error between taking the references of a change and the change itself leaves nothing for the next one.
+static void test_kept_resources_after_a_trap(void *class_tag) {
+    _Atomic int *references = g_resource_references;
+    const int free_events = g_free_events;
+    references[0] = references[1] = references[2] = 1;
+    g_last_class_info.create_instance_func(class_tag, 0);
+    g_changed_cell = last_cell();
+    const uint64_t list[] = {MOCK_RESOURCE, MOCK_RESOURCE + 0x10, MOCK_RESOURCE + 0x20};
+    assert(keep(g_changed_cell, list, 2) == 1);
+    g_in_call = change_and_trap;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+    assert(references[0] == 2 && references[1] == 2 && references[2] == 1);
+    // Nor would one that nobody cleaned up after.
+    change_and_trap();
+    g_trapped = 0;
+    assert(references[2] == 3);
+    assert(keep(g_changed_cell, list, 3) == 1);
+    gdblood_sys_state_release_dropped();
+    assert(references[0] == 2 && references[1] == 2 && references[2] == 2);
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    assert(references[0] == 1 && references[1] == 1 && references[2] == 1 && g_live_variants == 0);
+    references[0] = references[1] = references[2] = 0;
+    g_free_events = free_events;
+}
+
 static uint64_t g_new_frozen = 0;
 static void make_frozen(void) {
     gdblood_sys_frozen_new(g_new_frozen);
@@ -1644,6 +1678,45 @@ static void test_frozen_values(void *class_tag) {
     assert(pthread_join(thread, NULL) == 0 && pthread_barrier_destroy(&g_reads_frozen) == 0);
     g_after_frame();
     assert(g_frozen_dropped == 1 && g_dropped_box == 500);
+
+    // A history of many: what leaves the list goes, wherever it was, and nothing else does.
+    enum { HISTORY = 300 };
+    uint64_t history[HISTORY];
+    g_frozen_dropped = 0;
+    for (int i = 0; i < HISTORY; ++i) {
+        history[i] = 1000 + (uint64_t)i;
+        assert(keep(other_cell, history, (size_t)i + 1) == 1);
+        gdblood_sys_state_release_dropped();
+    }
+    g_after_frame();
+    assert(g_frozen_dropped == 0);
+    for (int i = 0; i < 3; ++i) {
+        const int at = (int[]){0, 150, HISTORY - 1}[i];
+        history[at] += 5000;
+        assert(keep(other_cell, history, HISTORY) == 1);
+        gdblood_sys_state_release_dropped();
+        g_after_frame();
+        assert(g_frozen_dropped == i + 1 && g_dropped_box == (uint64_t)(1000 + at));
+    }
+    assert(keep(other_cell, history + 1, HISTORY - 2) == 1);
+    gdblood_sys_state_release_dropped();
+    g_after_frame();
+    assert(g_frozen_dropped == 5);
+    assert(keep(other_cell, (const uint64_t[]){history[7]}, 1) == 1);
+    gdblood_sys_state_release_dropped();
+    g_after_frame();
+    assert(g_frozen_dropped == HISTORY + 2);
+    // An object that is freed while its new list waits.
+    assert(!gdblood_sys_state_keeps(other_cell, (const uint64_t[]){history[7], 9000}, 2));
+    gdblood_sys_state_prepare((const uint64_t[]){history[7], 9000}, 2);
+    gdblood_sys_state_release_dropped();
+    g_after_frame();
+    assert(g_frozen_dropped == HISTORY + 3 && g_dropped_box == 9000);
+    assert(keep(other_cell, NULL, 0) == 1);
+    gdblood_sys_state_release_dropped();
+    g_after_frame();
+    assert(g_frozen_dropped == HISTORY + 4 && g_dropped_box == history[7]);
+    g_frozen_dropped = 1;
 
     // The object goes with the last one.
     g_last_class_info.free_instance_func(class_tag, other);
@@ -2940,6 +3013,7 @@ static void test_blood_classes(void) {
 
     test_calls_while_a_trap_is_cleaned_up();
     test_kept_resources(class_tag);
+    test_kept_resources_after_a_trap(class_tag);
     test_calls_on_itself(class_tag);
     test_showing(class_tag);
     test_frozen_values(class_tag);

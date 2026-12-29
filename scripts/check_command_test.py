@@ -49,6 +49,10 @@ MISTAKES = {
     "method of every object": ([(WALKER, MOVE, "let _ = me.node().emit_signal(\"moved\")")], "types", WALKER, "emit_signal(", "`x.as_object().emit_signal(..)`"),
     "assigned property": ([(WALKER, MOVE, "me.node().position = position")],
         "types", WALKER, "me.node().position", "`me.node().set_position(position)`"),
+    "part of a property": ([(WALKER, MOVE, "me.node().position.x -= 5.0")], "types", WALKER, "me.node().position.x", "`me.node().add_position_x(-5.0)`"),
+    "part of a property that is called": ([(WALKER, MOVE, "me.node().position().x += 5.0")], "types", WALKER, "me.node().position().x", "`me.node().add_position_x(5.0)`"),
+    "vector that is multiplied": ([(WALKER, MOVE, "me.node().scale *= 2.0")], "types", WALKER, "me.node().scale", "`me.node().set_scale(me.node().get_scale().scale(2.0))`"),
+    "part of a property of a variable": ([(WALKER, MOVE, "let node = me.node(); node.position.y = 5.0")], "types", WALKER, "node.position.y", "`node.set_position_y(5.0)`"),
     "operator between vectors": ([(WALKER, "get_position().add(step)", "get_position() + step")],
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
@@ -65,6 +69,7 @@ MISTAKES = {
     "let mut": ([(WALKER, "let step", "let mut step")], "types", WALKER, "let mut", "`let`"),
     "assigned field": ([(COUNTER, COUNT, "    me.clicks += 1\n")], "types", COUNTER, "me.clicks +=", "`me.add_clicks(1)`"),
     "misspelled field": ([(COUNTER, COUNT, "    me.set_click(1)\n")], "types", COUNTER, "me.set_click(", "`set_clicks`"),
+    "misspelled field of the class": ([(COUNTER, COUNT, "    ClickCounter.keep_clicks(me, 1)\n")], "types", COUNTER, "ClickCounter.keep_clicks(", "`me.set_clicks(..)`"),
     "field that is not copied": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    pub names: Vec<str> = []\n"),
         (COUNTER, COUNT, COUNT + "    let all = me.names()\n")], "types", COUNTER, "me.names()", "`read`"),
     "color as in Godot": ([(COUNTER, COUNT, COUNT + "    me.node().set_modulate(gdblood.Color.new(1.0, 0.0, 0.0, 1.0))\n")],
@@ -154,6 +159,7 @@ NOT_OURS = {
 # same with the cure in it, which has to compile. In groups, because Blood says nothing of types while there is a text that
 # it cannot read, and so on.
 FORMS = {"forms that Blood cannot read": {
+    "marker as an attribute": ("@gdblood.handler\npub fn f() { }", "`/// @handler`", "/// Nothing.\npub fn f() { }"),
     "mut alone": ("fn grow(mut a: Vec<i64>) { a.push(1) }\npub fn f() { let a: Vec<i64> = []; grow(mut) }", "`grow(mut items)`",
         "fn grow(mut a: Vec<i64>) { a.push(1) }\npub fn f() { let a: Vec<i64> = []; grow(mut a) }"),
     "mut alone in a method": ("pub struct Row { pub a: i64 }\npub fn Row.up(mut r: Row) { r.a += 1 }\npub fn f(mut r: Row) { r.up(mut) }", "`items.grow()`",
@@ -204,6 +210,8 @@ FORMS = {"forms that Blood cannot read": {
         "pub fn f(a: Map<str, i64>) -> i64 { let n: i64 = 0; for k in a.keys() { n += a.get_cloned(k) ?? 0 }; a.for_each() { k, x => n += x }; n }"),
     "unwrap": ("pub fn f(a: Option<i64>) -> i64 { a.unwrap() }", "`found ?? other`", "pub fn f(a: Option<i64>) -> i64 { let .Some(n) = a else { return a ?? 0 }; n }"),
     "place that is an i64": ("pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i] }", "`xs[i.to_u64()]`", "pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i.to_u64()] }"),
+    "count that is a u64": ("pub fn f(a: i32) -> i32 { let n: i32 = a; for i in 0..4 { n += i }; n }", "`0i32..`", "pub fn f(a: i32) -> i32 { let n: i32 = a; for i in 0i32..4 { n += i }; n }"),
+    "place that is an i32": ("pub fn f(a: Vec<i64>, i: i32) -> i64 { a[i] }", "`xs.get_cloned(i.to_u64())`", "pub fn f(a: Vec<i64>, i: i32) -> i64 { a.get_cloned(i.to_u64()) ?? 0 }"),
     "place from the end": ("pub fn f(a: Vec<i64>) -> i64 { a[-1] }", "`xs[xs.len() - 1]`", "pub fn f(a: Vec<i64>) -> i64 { a[a.len() - 1] }"),
     "element that is changed": ("pub struct Foe { pub hp: i64 }\npub fn f(mut a: Vec<Foe>) { for foe in a { foe.hp -= 1 } }", "`for foe in mut xs`", "pub struct Foe { pub hp: i64 }\npub fn f(mut a: Vec<Foe>) { for foe in mut a { foe.hp -= 1 } }"),
     "default before a comparison": ("pub fn f(a: Option<u64>) -> bool { a ?? 0 == 1 }", "`(x ?? 0) == y`", "pub fn f(a: Option<u64>) -> bool { (a ?? 0) == 1 }"),
