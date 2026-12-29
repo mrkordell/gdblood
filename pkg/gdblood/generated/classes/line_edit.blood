@@ -376,6 +376,17 @@ pub fn LineEdit.set_select_all_on_focus(obj: LineEdit, enabled: bool) needs { Go
 pub fn LineEdit.is_select_all_on_focus(obj: LineEdit) -> bool needs { Godot } {
     GodotCalls.call0_i64(7161, "LineEdit.is_select_all_on_focus", 36873697, obj.id) != 0
 }
+/// Shows `text`, for a `changed`: it leaves an equal text alone. While the player types, the caret stays in its
+/// column, or at the end if it was there. `set_text` always puts it at the start.
+pub fn LineEdit.show_text(obj: LineEdit, text: str) needs { Godot } {
+    let before = obj.get_text()
+    if before == text { return }
+    if !obj.has_focus() { obj.set_text(text); return }
+    let column = obj.get_caret_column()
+    let is_at_end = column == std.text.char_count(before).to_i64()
+    obj.set_text(text)
+    obj.set_caret_column(if is_at_end { 1000000000 } else { column })
+}
 /// Runs `handler` of `me` on every `text_changed(new_text)`.
 pub fn LineEdit.on_text_changed<T: ClassHandle>(obj: LineEdit, me: T, handler: Handler<T, str>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, str>(LineEdit.as_object(obj), "LineEdit", "text_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `text_change_rejected(rejected_substring)`.

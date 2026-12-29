@@ -926,6 +926,19 @@ pub fn TextEdit.get_selection_line(obj: TextEdit, caret_index: i64 = 0) -> i64 n
 pub fn TextEdit.get_selection_column(obj: TextEdit, caret_index: i64 = 0) -> i64 needs { Godot } {
     GodotCalls.call4_i64(3786, "TextEdit.get_selection_column", 1591665591, obj.id, 1, cell_i64(caret_index), 0, 0, 0)
 }
+/// Shows `text`, for a `changed`: it leaves an equal text alone. While the player types, the caret stays in its
+/// column, or at the end if it was there. `set_text` always puts it at the start.
+pub fn TextEdit.show_text(obj: TextEdit, text: str) needs { Godot } {
+    let before = obj.get_text()
+    if before == text { return }
+    if !obj.has_focus() { obj.set_text(text); return }
+    let line = obj.get_caret_line()
+    let column = obj.get_caret_column()
+    let is_at_end = line == obj.get_line_count() - 1 && column == std.text.char_count(obj.get_line(line)).to_i64()
+    obj.set_text(text)
+    obj.set_caret_line(if is_at_end { obj.get_line_count() - 1 } else { line })
+    obj.set_caret_column(if is_at_end { 1000000000 } else { column })
+}
 /// Runs `handler` of `me` on every `text_set()`.
 pub fn TextEdit.on_text_set<T: ClassHandle>(obj: TextEdit, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(TextEdit.as_object(obj), "TextEdit", "text_set", me, handler, flags) }
 /// Runs `handler` of `me` on every `text_changed()`.

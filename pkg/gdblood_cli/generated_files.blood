@@ -17,7 +17,7 @@ pub fn generate_files(
     is_clean: bool = false,
 ) -> GeneratedPlan needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     refuse_unfinished_rename(workspace.root)?
-    workspace.stop_at_older_files(gdblood)?
+    workspace.stop_at_older_files()?
     let folder = own_folder(workspace.root, ".gdblood")?
     try {
         std.sys.Fs.with_lock(std.path.join(folder, "generate.lock"), .Exclusive) {
@@ -29,10 +29,10 @@ pub fn generate_files(
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
-/// Games used to be compiled in a copy. Says that it can go, and names the line for gdb that led from the copy to the author's files.
+/// Games used to be compiled in a copy. Says that nothing uses it, and names the line for gdb that led from the copy to the author's files.
 priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let copy = std.path.join(root, ".gdblood/workspace")
-    if exists(copy) { std.sys.Stdio.eprintln("gdblood: $copy is not used any more. Delete it") }
+    if exists(copy) { std.sys.Stdio.eprintln("gdblood: $copy is not used any more. If nothing in it is yours, it can go") }
     let launch = std.path.join(root, ".vscode/launch.json")
     if !exists(launch) || !read_file(launch)?.contains("/.gdblood/workspace ") { return }
     std.sys.Stdio.eprintln(".vscode/launch.json: remove the line with `set substitute-path`: .gdblood/workspace is not used any more, and gdb finds your files without it")

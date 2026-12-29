@@ -429,6 +429,17 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
     return ""
 
 
+def try_unmarked_setter(game: Path, _name: str) -> str:
+    """A rule that is named like gdblood's setter runs in its place."""
+    append(game, COUNTER, "\npub fn ClickCounter.State.set_clicks(mut s: ClickCounter.State, clicks: i64) { s.clicks = clicks * 2 }\n")
+    replace(game, COUNTER, "    me.set_button(button)\n", '    me.set_button(button)\n    me.set_clicks(2)\n    gdblood.push_warning([.String("now ${me.clicks()}")])\n')
+    status, answer = check(game)
+    said = [found["message"] for found in answer["warnings"]]
+    if status != 0 or len(said) != 2 or "now 4" not in said or not any("runs your rule `ClickCounter.State.set_clicks`" in text for text in said):
+        return json.dumps(answer, indent=2)
+    return ""
+
+
 def try_class_of_a_scene(game: Path, _name: str) -> str:
     """The game has no binding for a class, a property or a signal that only a scene names, and needs none."""
     append(game, WALKER, '\n/// @method\npub fn Walker.bell(_me: Walker) needs { gdblood.Godot } { gdblood.push_warning([.String("the bell rang")]) }\n')
@@ -545,7 +556,7 @@ def try_deleted_class(game: Path, _name: str) -> str:
 
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
+    "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,

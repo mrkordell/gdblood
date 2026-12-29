@@ -31,6 +31,8 @@ func _initialize() -> void:
 	await _check_shops()
 	await _check_teams()
 	await _check_tweens()
+	await _check_typing()
+	await _check_one_container()
 	OS.remove_logger(errors)
 	if failures == 0:
 		print("GDBLOOD_ROWS_PASS")
@@ -169,6 +171,96 @@ func _check_tweens() -> void:
 	_expect(not is_instance_valid(red) and not tweens[2].is_valid(), "the tween of a row that is gone went on")
 	list.free()
 	_expect_no_error("the tweens")
+
+
+# With real keys, through a rule and back into the control that has the keyboard.
+func _check_typing() -> void:
+	var list := TypedList.new()
+	for control: TextEdit in [TextEdit.new(), CodeEdit.new()]:
+		control.name = "Code" if control is CodeEdit else "Plain"
+		control.custom_minimum_size = Vector2(200, 100)
+		list.add_child(control)
+	root.add_child(list)
+	await process_frame
+	await process_frame
+	var line: LineEdit = list.get_child(1)
+	line.edit()
+	await _type("abc")
+	_expect(line.text == "abc" and line.caret_column == 3, "`abc` became `%s`" % line.text)
+	line.caret_column = 1
+	await _type("xy")
+	_expect(line.text == "axybc" and line.caret_column == 3, "typing in the middle gave `%s`" % line.text)
+	_expect(list.get_child(1) == line and list.get_child(0).text == "", "another row was filled")
+	# The rule makes another text of it.
+	list.be_tidy()
+	await _type("z")
+	_expect(line.text == "axyZbc" and line.caret_column == 4, "the rule's text came as `%s`, with the caret at %d" % [line.text, line.caret_column])
+	line.caret_column = 6
+	await _type("(c)")
+	_expect(line.text == "axyZbc©" and line.caret_column == 7, "at the end it became `%s`, with the caret at %d" % [line.text, line.caret_column])
+
+	for control: TextEdit in [list.get_node("Plain"), list.get_node("Code")]:
+		list.write_note("")
+		await process_frame
+		control.grab_focus()
+		await _type("ab\ncd")
+		_expect(control.text == "ab\ncd", "in a %s it became `%s`" % [control.get_class(), control.text])
+		control.set_caret_line(0)
+		control.set_caret_column(1)
+		await _type("xy")
+		_expect(control.text == "axyb\ncd" and control.get_caret_line() == 0 and control.get_caret_column() == 3, "in the middle it gave `%s`" % control.text)
+		list.write_note("long\ntext")
+		await process_frame
+		_expect(control.text == "long\ntext" and control.get_caret_line() == 0 and control.get_caret_column() == 3, "another text moved the caret")
+		control.set_caret_line(1)
+		control.set_caret_column(4)
+		list.write_note("one\ntwo\nthree")
+		await process_frame
+		_expect(control.get_caret_line() == 2 and control.get_caret_column() == 5, "the caret left the end")
+	list.free()
+	_expect_no_error("typing")
+
+
+func _type(text: String) -> void:
+	for letter in text:
+		var key := InputEventKey.new()
+		key.pressed = true
+		if letter == "\n":
+			key.keycode = KEY_ENTER
+		else:
+			key.unicode = letter.unicode_at(0)
+		root.push_input(key)
+		await process_frame
+		await process_frame
+
+
+func _check_one_container() -> void:
+	var list := OneContainer.new()
+	root.add_child(list)
+	await process_frame
+	_expect(_labels(list) == ["one", "two"], "it showed %s" % [_labels(list)])
+	# As after a live reload in which the key became another type.
+	list.choose(true, false)
+	await process_frame
+	_expect(_labels(list) == ["1", "2", "3"], "with keys of another type it showed %s" % [_labels(list)])
+	list.choose(false, true)
+	await process_frame
+	_expect(_labels(list) == ["one", "two"], "and back it showed %s" % [_labels(list)])
+	_expect_no_error("one list at a time")
+	list.choose(true, true)
+	await process_frame
+	var said := errors.take()
+	var lines := FileAccess.get_file_as_string("res://../shop_rows.blood").split("\n")
+	var first := 0
+	for i in lines.size():
+		if lines[i].ends_with("// names"):
+			first = i + 1
+	_expect("another one at callback_checks/shop_rows.blood:%d, in `OneContainer.changed`" % first in said, "two lists in one container: " + said)
+	list.free()
+
+
+func _labels(list: Node) -> Array:
+	return list.get_children().map(func(label: Label) -> String: return label.text)
 
 
 func _texts(shop: Node) -> Array:

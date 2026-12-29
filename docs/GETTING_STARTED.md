@@ -129,6 +129,9 @@ generic code that hands on what a call returned may need `+ std.Storable` on its
 `changed` needs another name, unless it is meant to [show the state](RULES.md#rules-and-changed). `gdblood/gdblood check` says
 where.
 
+One call may do something else than before: if you have a `Hero.State.set_health(mut s, health: i64)`, `me.set_health(5)` now runs it, where
+gdblood's own setter only stored the 5. The same goes for `add_`, `toggle_`, `push_` and `insert_`. A warning names each of them.
+
 ## Adding Blood to a game you already have
 
 Make a new project beside your game and move its Blood parts over. Here your game is in `old-game`, with
@@ -724,7 +727,23 @@ pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
 A row whose key is still there stays the same node, so it keeps the keyboard, the scroll position and running tweens. The others
 are freed for you. The rows are always the first children of the node, and whatever else it has comes after them, such as an
 "Add" button. A heading needs a place outside: a `VBoxContainer` with the heading and the node of the rows. Rows in rows are a
-`show_rows` in the third function. For thousands of rows use an `ItemList` or a `Tree`, which draw them without a node for each.
+`show_rows` in the third function. Two `show_rows` for one node would take each other's rows away, which is an error. For thousands of rows use an `ItemList` or a `Tree`, which draw them without a node for each.
+
+A row to type in is a `LineEdit`, and shows its text with `show_text`. `set_text` puts the caret at the start, which would turn
+every "abc" into "cba":
+
+```blood
+/// @handler with number
+pub fn Roster.State.name_typed(mut s: Roster.State, text: str, number: i64) {
+    for i in 0..s.players.len() { if s.players[i].number == number { s.players[i].name = text.clone() } }
+}
+
+pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.players, { player => player.number },
+        { number => let row = gdblood.LineEdit.new(); row.on_text_changed(me, Roster.NAME_TYPED.with(number)); row },
+        { row, player => row.show_text(player.name) })
+}
+```
 
 `Roster.CUT_PLAYER` without `with`, or with a value of another type, does not compile. If you free rows
 yourself, use `queue_free`: one of them holds the button whose signal is still running.

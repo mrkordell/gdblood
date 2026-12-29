@@ -74,11 +74,10 @@ test "a ship is sent" {
 
 - **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
 - **`changed`** shows the fields. gdblood runs it after `_ready`, and before a frame whenever a field changed. Never call it.
+  What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
   `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong: return what it needs, and call after.
 - `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_draw`, `_input` need nothing.
-
-<!-- TODO: text in a LineEdit from `changed`; `set_text` resets the caret. -->
 
 ## How Blood writes it
 

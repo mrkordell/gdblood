@@ -206,7 +206,7 @@ mkdir -p .gdblood/workspace/space_race
 launch="$(cat .vscode/launch.json)"
 sed -i 's|"text": "set breakpoint pending on"|"text": "set substitute-path ${workspaceFolder}/.gdblood/workspace ${workspaceFolder}"|' .vscode/launch.json
 gdblood/gdblood generate 2>"$work/log"
-[[ -d .gdblood/workspace ]] && grep -q "gdblood/workspace is not used any more. Delete it" "$work/log" || fail "the old copy was not left to the author"
+[[ -d .gdblood/workspace ]] && grep -q "gdblood/workspace is not used any more. If nothing in it is yours" "$work/log" || fail "the old copy was not left to the author"
 rm -r .gdblood/workspace
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
@@ -423,26 +423,20 @@ sed -i 1d godot/addons/gdblood/{plugin.cfg,export_plugin.gd} "$debug_library.xml
 cp "$debug_library.xml" "$work/page.xml"
 printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_description>\n' >"$debug_library.xml"
 expect_refusal "an older gdblood made these files"
-if grep -q "\.xml'" "$work/log"; then fail "advises to delete a page that somebody else wrote"; fi
+if grep -q "\.xml'" "$work/log"; then fail "advises to move a page that somebody else wrote"; fi
 cp "$work/page.xml" "$debug_library.xml"
-# The command would delete these with the folder.
-mkdir .gdblood/engine/mine
-echo mine | tee .gdblood/engine/mine/notes.txt >.gdblood/engine/gdblood/my_helper.blood
-ln -s "$work" .gdblood/engine/link
-touch .gdblood/engine/gdblood/state_saving_derive.blood  # An older gdblood had this one.
-expect_refusal "Move them to another place first"
-for name in mine/notes.txt gdblood/my_helper.blood link; do
-  grep -q "^    .*/\.gdblood/engine/$name$" "$work/log" || fail "did not name $name"
-done
-[[ "$(grep -c '^    ' "$work/log")" == 3 ]] || fail "names a file of its own as somebody else's"
-if grep -q "rm -r" "$work/log"; then fail "gives a command that deletes somebody else's files"; fi
-[[ "$(<.gdblood/engine/mine/notes.txt)" == mine ]] || fail "touched somebody else's file"
-rm .gdblood/engine/{mine/notes.txt,gdblood/my_helper.blood,link}
+# Whatever the author put or changed there is moved with the folder, also under a name that gdblood once used, and into no older folder.
+mkdir .gdblood/engine/mine .gdblood/engine.old
+echo mine | tee .gdblood/engine/mine/notes.txt >.gdblood/engine/gdblood/state_saving_derive.blood
 expect_refusal "an older gdblood made these files"
-command="$(grep '^    rm -r ' "$work/log")"
-[[ "$(grep -o "'[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
+if grep -q "rm " "$work/log"; then fail "advises to delete what may be somebody else's"; fi
+command="$(grep '^    mv ' "$work/log")"
+[[ "$(grep -o "mv '[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
 eval "$command"
 gdblood/gdblood build 2>"$work/log" || fail "stopped again after the command"
+[[ "$(cat .gdblood/engine.old2/{mine/notes.txt,gdblood/state_saving_derive.blood})" == $'mine\nmine' ]] || fail "lost the author's files"
+[[ -z "$(ls .gdblood/engine.old)" && ! -e .gdblood/engine/mine ]] || fail "mixed up the folders"
+rm -r .gdblood/engine.old{,2} godot/addons/gdblood/*.old "$debug_library.xml.old"
 
 echo "A game that was copied or renamed goes on without a question"
 cp -r . "$work/copied"
