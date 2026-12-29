@@ -139,7 +139,7 @@ def compile_c(level: int) -> str:
     return f"""{HEADERS} for source in {C_SOURCES}; do
         clang -std=c11 -O{level} -Wall -Wextra -Werror -fPIC -Ipkg/gdblood_sys -I"$headers" -c "pkg/gdblood_sys/$source.c" -o "$work/$source.o"
     done; done
-    clang -std=c11 -O{level} -Wall -Wextra -Werror -fPIC -c pkg/gdblood_state/c_library_maths.c -o "$work/c_library_maths.o""""
+    clang -std=c11 -O{level} -Wall -Wextra -Werror -fPIC -c pkg/gdblood_state/c_library_maths.c -o $work/c_library_maths.o"""
 
 
 def mock_tests(level: int) -> str:
