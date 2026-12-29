@@ -217,6 +217,16 @@ func _check_typing() -> void:
 		list.write_note("one\ntwo\nthree")
 		await process_frame
 		_expect(control.get_caret_line() == 2 and control.get_caret_column() == 5, "the caret left the end")
+		# A `TextEdit` keeps no `\r`, and that is no difference.
+		list.write_note("one\r\ntwo")
+		await process_frame
+		var again := [0]
+		control.text_set.connect(func() -> void: again[0] += 1)
+		control.select_all()
+		list.typed("other %s" % control.name, 2)
+		await process_frame
+		_expect(line.text == "other %s" % control.name and control.text == "one\ntwo", "the note with Windows' line ends came as `%s`" % control.text.c_escape())
+		_expect(again[0] == 0 and control.has_selection(), "the same text was set again")
 	list.free()
 	_expect_no_error("typing")
 
