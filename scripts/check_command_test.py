@@ -69,6 +69,13 @@ MISTAKES = {
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
         "types", WALKER, "label: Label", "`gdblood.Label`"),
+    "signal of a singleton": ([(WALKER, MOVE, 'let _ = gdblood.Input.connect("joy", gdblood.Callable.none())')], "types", WALKER, "gdblood.Input.connect", "`gdblood.Input.singleton().as_object().connect(..)`"),
+    "method of every object on a singleton": ([(WALKER, MOVE, 'let _ = gdblood.Input.singleton().has_meta("a")')], "types", WALKER, "has_meta", "write `x.as_object().has_meta(..)`"),
+    "less of a singleton's property": ([(WALKER, MOVE, "let engine = gdblood.Engine.singleton()\n    engine.max_fps -= 10")], "types", WALKER, "engine.max_fps", "write `gdblood.Engine.add_max_fps(-10)`"),
+    "times a singleton's property": ([(WALKER, MOVE, "let engine = gdblood.Engine.singleton()\n    engine.time_scale *= 2.0")], "types", WALKER, "engine.time_scale", "`gdblood.Engine.set_time_scale(gdblood.Engine.get_time_scale() * 2.0)`"),
+    "a singleton's property": ([(WALKER, MOVE, "let engine = gdblood.Engine.singleton()\n    engine.max_fps = 60")], "types", WALKER, "engine.max_fps", "write `gdblood.Engine.set_max_fps(60)`"),
+    "read of a singleton's property": ([(WALKER, MOVE, "let fps: i64 = gdblood.Engine.singleton().max_fps")], "types", WALKER, "max_fps", "write `gdblood.Engine.get_max_fps()`"),
+    "singleton as an object": ([(WALKER, "gdblood.Input.get_vector", "gdblood.Input.singleton().get_vector")], "types", WALKER, "singleton()", "`let input = gdblood.Input.get_vector(\"ui_left\", "),
     "misspelled class": ([(COUNTER, "gdblood.Button.new()", "gdblood.Buton.new()")],
         "types", COUNTER, "gdblood.Buton", "`gdblood.Button`"),
     "print of another language": ([(COUNTER, COUNT, COUNT + '    print("hi")\n')], "types", COUNTER, 'print("hi")', "`gdblood.print_godot("),
@@ -266,6 +273,10 @@ REPLACED = {
     "result in a last if": "1i64",
     "number without a type": "let goal = if me.clicks() > 1 { 0.0 } else { 1.0 }",
     "large number without a type": "let big = 1e5",
+    "less of a singleton's property": "engine.max_fps -= 10",
+    "times a singleton's property": "engine.time_scale *= 2.0",
+    "a singleton's property": "engine.max_fps = 60",
+    "read of a singleton's property": "gdblood.Engine.singleton().max_fps",
 }
 # These show a form with other names than the author's, or a line to add.
 ONLY_FORMS = ["operator between vectors", "hash of a float", "reference not given back"]

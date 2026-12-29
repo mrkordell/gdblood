@@ -4,10 +4,11 @@ namespace gdblood_cli
 // `godot_tools/play_server.gd`, and the script beside it starts and ends it.
 
 pub const PLAY_USAGE: str = """
-    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1152x648] [--max-fps 10] [--seed 1]
-                              [--patience 10] [--game GAME] [COMMAND ..]
+    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1280x720] [--max-fps 10] [--seed 1]
+                              [--patience 10] [--game GAME] [--save FILE] [COMMAND ..]
            gdblood play COMMAND [COMMAND ..]
            gdblood play again | log [LINES] | stop
+           gdblood play run [--shot-on-fail DIR] [--max-fps 10] FILE ..
 
     Plays a Godot game with nobody at the screen. Run it in the folder of the game's project.godot, or name that folder:
     `gdblood play --in FOLDER ..`. The game stands still between commands, so nothing happens while you think. Each COMMAND
@@ -22,7 +23,7 @@ pub const PLAY_USAGE: str = """
       "look [NODE]"                 what is on the screen, a line for each thing to read or press, with its words and place
       "shot name.png"               a picture. What is in the 2D or 3D world has no words, so read its place, x,y, off this
       "tree [NODE]"                 every node with class, text and place, down to what is hidden
-      "get NODE"                    its properties, all fields of a Blood object, and its signal connections
+      "get NODE"                    its properties, its own fields, and its signal connections
       "get $$Player.position.x"      any value or expression. A node needs its `$$` there
     Do
       "press Start"                 a button, menu item, tab or row, by its words or the first of them. It scrolls there,
@@ -44,10 +45,28 @@ pub const PLAY_USAGE: str = """
 
     After each input you read what `changed` during it: words first, then buttons, panels and the scene, and the 3D world as
     numbers. What also changes without input, such as a clock, is under `meanwhile`. If an effect takes longer, `step 30`
-    and `look`. A game's own errors are shown with the command they happened in. `play` stops at the first command that
-    fails, with exit code 1.
+    and `look`. A game's own errors are shown with the command they happened in. When a command fails, those after it in
+    the same call are left out, and the exit code is 1.
+    A game can name its tiles, cards or drawn parts, and `look` then lists them: `click "tile 3,1"`, `look tile` for all of
+    them, `click key=3,1`, `click nothing`, and `drag "tile 3,1" +200,+0` for so far from there.
     A button that the game draws itself goes by its name for screen readers or its tooltip. If a thing has no words at all,
     use the name that `look` gives it, such as @Button@12, or its place.
+
+    To keep what you played as a check, write it into a file, a command on each line:
+
+      start res://main.tscn --seed 1        # the first line, with any option of `start`
+      keep before = $$Player.score
+      press "Buy"
+      wait look "Sold" "the sale is done"   the last text says what it waits for
+      expect $$Player.score == before + 1    fails if it is not true, and if it was true before the last input too
+      expect "Buy" disabled                 or enabled, on, off, gone. `expect look "Sold"`: it is on the screen
+      key F9 quiet                          an input that does nothing fails, unless its line ends in `quiet`
+      expect still $$Player.lives == 3       true before the input and after it
+
+    `gdblood play run shop.play` plays it in a game of its own, and says at which line it failed, with the values and what
+    the last input did. It takes names, and a place such as 320,200 only if the line ends in `anywhere`. An error of the
+    game fails it too. `expect` reads fields, and calls only what cannot change anything. `--save`
+    starts from a save beside the file, if the game says how it loads one (see the guide). The game gets a copy.
 
     `start` builds the game first, and opens a window that nobody sees. --headless opens none, and then there is no `shot`.
     10 frames pass in a second, so that other programs come first. --max-fps 60 is as fast as a player's.
@@ -58,9 +77,9 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log"]
+priv const VERBS: Vec<str> = ["look", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log", "keep", "expect"]
 
-priv const MILLISECOND: u64 = 1000000
+pub const MILLISECOND: u64 = 1000000
 
 // Starting takes long when the project is imported first. A command may let many frames pass.
 priv const START_TIMEOUT_MS: u64 = 120000
@@ -79,18 +98,28 @@ pub struct PlaySession {
     /// Exists while the game runs. Its file `play` is the socket.
     pub folder: str = ""
     pub scene: str = ""
-    pub size: str = "1152x648"
+    /// Empty for what the project sets.
+    pub size: str = ""
     pub seed: u64 = 1
     pub max_fps: u64 = QUIET_FPS
     pub patience: u64 = PATIENCE
     /// How long a frame took in the last long command, for the next one's estimate.
     pub frame_us: u64 = 0
     pub is_headless: bool = false
+    /// A save of the game to begin with. The game gets a copy.
+    pub save: str = ""
     /// Ended by `stop`, and not by itself.
     pub is_stopped: bool = false
     /// What `project_state` was at the start.
     pub state: str = ""
     pub said: Vec<str> = []
+}
+
+/// An input that shows only by what moves without it too.
+@derive(std.Json)
+pub struct SeenClock {
+    pub line: u64
+    pub text: str
 }
 
 @derive(std.Json)
@@ -118,19 +147,29 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub ended: Option<bool> = .None
     /// Whom `start` waited for.
     @std.Json(omit_empty) pub waits: Vec<Wait> = []
+    /// Only in `play run`: what the input did, and which of the next checks were true before it.
+    @std.Json(omit_empty) pub did: Vec<str> = []
+    @std.Json(omit_empty) pub before: Vec<bool> = []
+    /// Lines whose input shows only by what moves without it too, and what that is.
+    @std.Json(omit_empty) pub clocks: Vec<SeenClock> = []
 }
 
 /// What all of `play` needs.
-priv struct Player {
+pub struct Player {
     knowledge: GameKnowledge
     gdblood: str
     is_json: bool
     session: PlaySession
+    /// Where it writes. A game of `play run` has a folder of its own, and leaves the one alone that somebody plays.
+    place: str
 }
+
+priv const PLAYED: str = ".gdblood/play"
+priv const RUN: str = ".gdblood/play/run"
 
 priv fn Player.root(p: Player) -> str { p.knowledge.workspace.root.clone() }
 
-priv fn Player.file(p: Player, name: str) -> str { std.path.join(p.root(), ".gdblood/play/$name") }
+priv fn Player.file(p: Player, name: str) -> str { std.path.join(p.root(), "${p.place}/$name") }
 
 /// Returns the exit status.
 pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
@@ -144,9 +183,10 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     let plain = project_without_blood(here)?
     let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
-    let _ = own_folder(workspace.root, ".gdblood/play")?
+    let _ = own_folder(workspace.root, PLAYED)?
     if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
-    let earlier = read_session(workspace.root)?
+    if left[0] == "run" { return run_scripts(workspace, plain, here, gdblood, is_json, left.slice(1, left.len()))? }
+    let earlier = read_session(workspace.root, PLAYED)?
     let was_started = earlier is .Some(_)
     let session = earlier ?? PlaySession {}
     let verb = left[0].clone()
@@ -159,6 +199,11 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         // The game before goes on until the new one is built.
         options.0.folder = session.folder.clone()
         session = options.0.clone()
+        if session.save != "" {
+            if !exists(session.save) { fail Stopped { reason: "there is no save ${session.save}" } }
+            // `again` may come from another folder.
+            session.save = std.sys.Fs.resolve(session.save)?
+        }
         commands = options.1.clone()
     } else if verb == "again" {
         if !was_started { fail Stopped { reason: "there is no session to repeat" } }
@@ -170,23 +215,15 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     for command in commands { check_command(command)? }
 
-    let game = if plain is .Some(_) {
-        if session.game != "" { fail Stopped { reason: "--game names a game of a workspace with Blood, and ${workspace.root} is a Godot project without. Leave it out" } }
-        Game { package: "", project_folder: "", extension: "", libraries: [] }
-    } else {
-        workspace.choose_game(session.game, here) catch {
-            Stopped { reason } => fail Stopped { reason: if workspace.games.is_empty() { "$reason To play a project without Blood, run this in the folder of its project.godot, or `gdblood play --in FOLDER ..`" } else { reason } }
-        }
-    }
-    session.game = game.package.clone()
-    session.workspace = std.sys.Fs.resolve(workspace.root)?
-    let player = Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {})?, gdblood: gdblood.clone(), is_json, session }
+    let player = open_player(workspace, plain, here, gdblood, is_json, session, PLAYED)?
     if verb == "stop" {
         let lock = player.lock()?
         defer lock.release()
         player.session.folder = player.saved_folder()?
-        if player.session.folder == "" || is_session_over(player.session.folder) { std.sys.Stdio.eprintln("gdblood: no game is running here") }
+        let was_over = player.session.folder == "" || is_session_over(player.session.folder)
+        if was_over { std.sys.Stdio.eprintln("gdblood: no game is running here") }
         player.stop()?
+        if !was_over { player.show(PlayAnswer { command: "stop", text: player.what_ended() })? }
         return 0
     }
     if is_log {
@@ -209,7 +246,7 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         }
         first.waits = waits
         player.show(first)?
-        if first.ended == .Some(true) { return 1 }
+        if first.error != "" || first.ended == .Some(true) { return 1 }
     } else if player.knowledge.project_state()? != player.session.state {
         std.sys.Stdio.eprintln("gdblood: files changed after this game started. `play again` and `play start` run the new ones.")
     }
@@ -235,6 +272,21 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     if failed.is_empty() { return if is_over { 1 } else { 0 } }
     std.sys.Stdio.eprintln("gdblood: ${failed.len()} of the $repeated repeated commands failed, and the others went on: ${std.text.join(failed, "; ")}")
     1
+}
+
+/// Chooses the game and reads its code.
+pub fn open_player(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, move session: PlaySession, place: str) -> Player needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let game = if plain is .Some(_) {
+        if session.game != "" { fail Stopped { reason: "--game names a game of a workspace with Blood, and ${workspace.root} is a Godot project without. Leave it out" } }
+        Game { package: "", project_folder: "", extension: "", libraries: [] }
+    } else {
+        workspace.choose_game(session.game, here) catch {
+            Stopped { reason } => fail Stopped { reason: if workspace.games.is_empty() { "$reason To play a project without Blood, run this in the folder of its project.godot, or `gdblood play --in FOLDER ..`" } else { reason } }
+        }
+    }
+    session.game = game.package.clone()
+    session.workspace = std.sys.Fs.resolve(workspace.root)?
+    Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {})?, gdblood: gdblood.clone(), is_json, session, place: place.clone() }
 }
 
 /// The Godot project that `here` is in, if no Blood belongs to it. A workspace may have such projects beside its games.
@@ -284,7 +336,7 @@ priv fn Player.prepare_plain(p: Player, mut waits: Vec<Wait>) needs { std.sys.En
     }
 }
 
-priv fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) fails { Stopped } {
+pub fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) fails { Stopped } {
     let session = PlaySession {}
     let i: u64 = 0
     while i < words.len() && words[i].starts_with("--") {
@@ -299,6 +351,7 @@ priv fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) fails { S
         i += 1
         match option {
             "--game" => { session.game = value }
+            "--save" => { session.save = value }
             "--scene" => { session.scene = value }
             "--size" => { session.size = value }
             "--max-fps" => { session.max_fps = std.num.max(number_in(value) ?? fail Stopped { reason: "--max-fps needs a number" }, 1) }
@@ -317,14 +370,14 @@ priv fn split_commands(words: Vec<str>) -> Vec<str> {
     if words[0].contains(" ") || rest_is_commands { words.clone() } else { [std.text.join(words, " ")] }
 }
 
-priv fn check_command(command: str) fails { Stopped } {
+pub fn check_command(command: str) fails { Stopped } {
     let verb = command.trim().split(" ")[0].clone()
     if !VERBS.contains(verb) {
         if verb == "stop" || verb == "start" || verb == "again" { fail Stopped { reason: "`play $verb` is a call of its own, not one of several commands" } }
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "wheel"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "wheel"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -340,7 +393,7 @@ priv fn GameKnowledge.project_state(k: GameKnowledge) -> str needs { std.sys.Fs 
     state
 }
 
-priv fn Player.is_running(p: Player) -> bool needs { std.sys.Fs } { p.session.folder != "" && exists("${p.session.folder}/play") }
+pub fn Player.is_running(p: Player) -> bool needs { std.sys.Fs } { p.session.folder != "" && exists("${p.session.folder}/play") }
 
 priv fn Player.save(p: Player) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.write_atomic(p.file("session.json"), std.bytes.of_str(std.json.encode<PlaySession>(p.session)).view_of())?
@@ -355,13 +408,13 @@ priv fn Player.lock(p: Player) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys
 
 /// The folder of the game that runs now, which another command may have started.
 priv fn Player.saved_folder(p: Player) -> str needs { std.sys.Fs } fails { Stopped } {
-    (read_session(p.root())? ?? PlaySession {}).folder
+    (read_session(p.root(), p.place)? ?? PlaySession {}).folder
 }
 
 /// The last session of the workspace. One that was started at another path is none of its own, and one that an older
 /// gdblood wrote may have another form.
-priv fn read_session(root: str) -> Option<PlaySession> needs { std.sys.Fs } fails { Stopped } {
-    let path = std.path.join(root, ".gdblood/play/session.json")
+priv fn read_session(root: str, place: str) -> Option<PlaySession> needs { std.sys.Fs } fails { Stopped } {
+    let path = std.path.join(root, "$place/session.json")
     if !exists(path) { return .None }
     let text = read_file(path)?
     let session = std.json.decode<PlaySession>(text) catch { std.json.Bad { .. } => return .None }
@@ -393,7 +446,7 @@ priv const PAUSE_MS: u64 = 20
 priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns: (PAUSE_MS * MILLISECOND).to_i64() }) }
 
 /// Builds the game and starts it over.
-priv fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let game = p.knowledge.game.clone()
     if game.package == "" { p.prepare_plain(mut waits)? } else {
         let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
@@ -410,7 +463,7 @@ priv fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { 
     while left > 0 {
         if p.is_running() {
             line.note_start(mut waits)
-            return p.ask("status")?
+            return p.load_save()?
         }
         if is_session_over(p.session.folder) {
             line.note_wait(mut waits)
@@ -425,6 +478,14 @@ priv fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { 
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
 }
 
+/// Gives the game a copy of the save it begins with, if there is one.
+priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+    if p.session.save == "" { return p.ask("status")? }
+    let copy = p.file("save_${file_name(p.session.save)}")
+    std.sys.Fs.write(copy, std.sys.Fs.read(p.session.save)?)?
+    p.ask("load $copy")?
+}
+
 /// Ends the game that runs and starts the next, as one step that no other command can come between.
 priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let lock = p.lock()?
@@ -433,15 +494,17 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.stop()?
     let tools = std.path.join(p.gdblood, GODOT_TOOLS)
     // Frames of one length, as many as there are steps of the physics, and none while nobody asks.
-    let ticks = text_between("${read_file(std.path.join(project, "project.godot"))?}\n", "common/physics_ticks_per_second=", "\n") ?? "60"
+    let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
+    let ticks = text_between(settings, "common/physics_ticks_per_second=", "\n") ?? "60"
+    let size = if p.session.size == "" { own_size(settings, p.session.is_headless) } else { p.session.size.clone() }
     let arguments: Vec<str> = [
-        "start", p.file("godot.log"), if p.session.is_headless { "none" } else { p.session.size.clone() }, godot.clone(),
+        "start", p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot.clone(),
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
     if p.session.is_headless { arguments.push("--headless") }
     let command = command_in(p.root(), "$tools/play_session_linux.sh", arguments)
     command.env = .Some(godot_environment(godot, [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", p.session.size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
     ]))
     let output = std.sys.Process.run_status(command)?
     if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "the game cannot be started: ${output.stderr.trim()}" } }
@@ -452,10 +515,31 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.save()?
 }
 
+/// The window that the project itself opens. One that is larger than the game stretches it, and without a window
+/// only the game's own size counts.
+pub fn own_size(settings: str, is_headless: bool) -> str {
+    let is_stretched = (text_between(settings, "window/stretch/mode=\"", "\"") ?? "disabled") != "disabled"
+    let counts_window = !(is_headless && is_stretched)
+    "${own_side(settings, "width", counts_window, 1152)}x${own_side(settings, "height", counts_window, 648)}"
+}
+
+priv fn own_side(settings: str, side: str, counts_window: bool, usual: u64) -> u64 {
+    let window = number_in(text_between(settings, "window/size/window_${side}_override=", "\n") ?? "") ?? 0
+    if counts_window && window > 0 { return window }
+    number_in(text_between(settings, "window/size/viewport_$side=", "\n") ?? "") ?? usual
+}
+
 /// The list goes last of what `play_session_linux.sh` writes. The folder stays if somebody has put a file in it.
 priv fn is_session_over(folder: str) -> bool needs { std.sys.Fs } { !exists(std.path.join(folder, OWN_LIST)) }
 
-priv fn Player.stop(mut p: Player) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+priv fn Player.what_ended(p: Player) -> str {
+    let count = p.session.said.len()
+    let scene = if p.session.scene == "" { "the project's main scene" } else { p.session.scene.clone() }
+    let again = if count == 0 { "" } else { " after $count command${if count == 1 { "" } else { "s" }}. `play again` repeats them" }
+    "closed the game with $scene$again"
+}
+
+pub fn Player.stop(mut p: Player) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
     if folder == "" || !exists(folder) { return }
@@ -499,13 +583,31 @@ priv fn Player.send(p: Player, line: str, timeout_ms: u64) -> str needs { std.sy
     received.into_str_lossy()
 }
 
-priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } { p.ask_proving(command, .None)? }
+
+/// What `play run` asks beside the command: what the input did, and which conditions were true right before it.
+pub struct Proving {
+    /// The line of the last input, or 0.
+    pub input_line: u64
+    /// A place such as 320,200 is meant.
+    pub is_anywhere: bool = false
+    pub expects: Vec<str> = []
+}
+
+pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let (text, frames) = split_frames(command)?
+    let reason = ""
+    if text.trim().starts_with("wait ") {
+        let split = split_reason(text.trim())
+        text = split.0.clone()
+        reason = split.1.clone()
+    }
+    if text.trim().starts_with("expect still ") { text = "expect ${text.trim()["expect still ".len()..text.trim().len()]}" }
     let words: Vec<str> = []
     for word in text.split(" ") { if word != "" { words.push(word.clone()) } }
     let verb = words[0].clone()
     if verb == "shot" {
-        let name = if words.len() > 1 { words[1].clone() } else { p.file("shot.png") }
+        let name = if words.len() > 1 { text.trim()["shot".len()..text.trim().len()].trim().clone() } else { p.file("shot.png") }
         words = [verb.clone(), if name.starts_with("/") { name } else { std.path.join(std.sys.Fs.resolve(".")?, name) }]
     } else if verb != "step" && verb != "status" && text.trim() != verb {
         // Spaces count in what follows.
@@ -520,7 +622,9 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
         std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$why")
     }
     let began = std.sys.Clock.now()
-    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
+    let proves = proving is .Some(_)
+    let asked = proving ?? Proving { input_line: 0 }
+    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -532,6 +636,7 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
         std.json.Bad { .. } => fail Stopped { reason: "the game gave an answer that nobody can read: $received" }
         Stopped { reason } => fail Stopped { reason }
     }
+    if reason != "" { if answer.error == "" { answer.text = reason.clone() } else { answer.error = "not yet: $reason. ${answer.error}" } }
     let passed = if verb == "step" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }
     if passed >= MEASURED_FRAMES { p.measure((std.sys.Clock.now() - began) / 1000 / passed)? }
     answer
@@ -579,6 +684,19 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         let list = meanwhile
         while list.next_elem()? is .Some(line) { answer.meanwhile.push(line.as_str()?) }
     }
+    if c.get_field("did")? is .Some(did) {
+        let list = did
+        while list.next_elem()? is .Some(line) { answer.did.push(line.as_str()?) }
+    }
+    if c.get_field("refused")? is .Some(refused) { answer.error.push(way_to_read(p.knowledge.source.declared.functions, refused.as_str()?)) }
+    if c.get_field("clocks")? is .Some(clocks) {
+        let list = clocks
+        while list.next_elem()? is .Some(one) { answer.clocks.push(SeenClock { line: whole(one, "line")? ?? 0, text: one.str_or("text", "")? }) }
+    }
+    if c.get_field("before")? is .Some(before) {
+        let list = before
+        while list.next_elem()? is .Some(one) { answer.before.push(one.as_bool()?) }
+    }
     if c.get_field("printed")? is .Some(printed) {
         let list = printed
         while list.next_elem()? is .Some(line) { answer.printed.push(line.as_str()?) }
@@ -608,6 +726,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }
+    if first > 0 { out.push("  printed: .. $first lines before these, for `play log`\n") }
     for i in first..count { out.push("  printed: ${answer.printed[i]}\n") }
     for problem in answer.problems { out.push("  ${problem.show().replace("\n", "\n  ")}\n") }
     if answer.hint != "" { out.push("  ${answer.hint}\n") }
