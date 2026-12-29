@@ -112,7 +112,8 @@ Package {
 }
 ```
 
-`gdblood_state` only saves its types when the editor reloads your code. Then add `"my_game_rules"` to the `members` in
+`gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
+`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. Then add `"my_game_rules"` to the `members` in
 `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
 `my_game_rules.Stock`.
 
@@ -389,6 +390,19 @@ The numbers are `f32`, as in the fields, and `i32` in whole vectors. Dividing a 
 error, as it does for a plain whole number. Godot's log then names your method, `Vector2i.div` and the line in your code.
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
+
+### A grid of tiles
+
+`Vector2i`, `Vector3i`, `Vector4i` and `Rect2i` can be keys of a `Map` or a `Set`. Those with decimals cannot, because `NAN` is not
+equal to itself.
+
+```blood
+let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
+let left = blocks.contains(tile.add(gdblood.Vector3i.LEFT))         // cells.has(tile + Vector3i.LEFT)
+for place in corner.up_to(corner.moved(4, 1, 3)) { free.insert(place) }     // a loop for each axis
+```
+
+`gdblood docs grid` shows a whole example, with the neighbours of a tile and the change of one block.
 
 ### Godot's enums and flags
 

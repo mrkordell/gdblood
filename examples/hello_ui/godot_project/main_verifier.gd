@@ -221,6 +221,7 @@ func _verify_math() -> void:
 			if function == "posmod" and args[1] == 0:
 				args[1] = 3
 			_expect_same(checks, function, callable.callv(args), args)
+	_verify_math_without_engine(checks, edges)
 	for i in 500:
 		var value := _random_float()
 		var step := randi_range(-9, 9)
@@ -253,6 +254,29 @@ func _verify_math() -> void:
 	var expected := [randi(), randf(), randi_range(-5, 1000000), randf_range(-1.0, 1.0), randfn(10.0, 2.0), rand_from_seed(7)]
 	_expect(random == expected, "after seed(5) Blood drew %s and Godot %s" % [random, expected])
 	checks.free()
+
+
+# These never ask Godot, so nothing but this comparison keeps them the same.
+func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
+	for x in edges:
+		for y in edges:
+			_expect_same(checks, "gdblood_state.pow", pow(x, y), [x, y])
+	for i in 5000:
+		# Any number at all, and a power of it that fits.
+		var bits := PackedInt64Array([(randi() << 31 | randi()) & 0x7fffffffffffffff]).to_byte_array()
+		var x := bits.decode_double(0)
+		if is_finite(x) and x > 0.0 and x != 1.0:
+			var y := randf_range(-760.0, 760.0) / log(x)
+			_expect_same(checks, "gdblood_state.pow", pow(x, y), [x, y])
+		var base := randf_range(-50.0, 50.0)
+		_expect_same(checks, "gdblood_state.pow", pow(absf(base), 0.75), [absf(base), 0.75])
+		_expect_same(checks, "gdblood_state.pow", pow(base, i % 401 - 200), [base, float(i % 401 - 200)])
+		var a := randi() - (1 << 31)
+		var b := randi() - (1 << 31)
+		for value: Variant in [i - 2500, a << 31 ^ b, Vector2i(i % 71 - 35, i / 71 - 35), Vector2i(a, b), Vector3i(b, i, a),
+				Vector4i(i, a, -i, b), String.num_int64(a), "Größe %s 🏟" % i]:
+			_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
+	_expect_same(checks, "gdblood_state.hash_of", hash(""), [""])
 
 
 func _verify_ownership() -> void:
