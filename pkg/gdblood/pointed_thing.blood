@@ -1,0 +1,41 @@
+// What a game says of the things that a player points at, for `gdblood play`.
+namespace gdblood
+
+/// What is at a place, from the function that a class marks `/// @pointed`. An empty `text` means that nothing is there.
+///
+/// ```blood
+/// /// @pointed
+/// pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } { .. }
+/// ```
+///
+/// A Control gets a place on itself, and a 2D world one in the world. In a 3D world the function takes a ray instead:
+/// `from: gdblood.Vector3, along: gdblood.Vector3`. It should be the rule that the game's own mouse goes by, or
+/// `play` points at something else than a player.
+@derive(GodotType)
+pub struct Pointed {
+    /// What a player would call it: `Gate F`, `tile 12,4`.
+    pub text: str = ""
+    /// What sort of thing it is, such as `tile`.
+    pub kind: str = ""
+    /// What it is told apart by, if two have the same text, or if the text changes.
+    pub key: str = ""
+}
+
+/// A thing that is there, from the function that a class marks `/// @places`. It takes nothing and returns a
+/// `Vec<gdblood.Place>`, and `play` finds small and hidden things by it.
+@derive(GodotType)
+pub struct Place {
+    pub text: str = ""
+    pub kind: str = ""
+    pub key: str = ""
+    /// Where the mouse would meet it, in the world. In 2D and on a Control only `x` and `y` count.
+    pub at: Vector3
+}
+
+/// For Godot, what a function marked `/// @load_save` returns: the remark, and why the save cannot be loaded.
+pub fn load_result(move result: Result<str, str>) -> Vec<str> {
+    match move result {
+        .Ok(remark) => [remark, ""]
+        .Err(reason) => ["", if reason == "" { "it does not say why" } else { reason }]
+    }
+}

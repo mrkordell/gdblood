@@ -215,6 +215,7 @@ bit; `examples/hello_ui` compares every one with Godot's own on thousands of val
   two to four `i32` or `f32`. `hash_of_list((place, 3i64))` is `hash([place, 3])`, and `ListHash` takes the values one after
   the other.
 - **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
+  `gdblood_state.RandomNumberGenerator` does without Godot, and has the numbers of Godot's class of that name.
 - **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
   32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
 - **On processors other than x86-64** a Godot built with fused multiplication can differ in the last bit.
