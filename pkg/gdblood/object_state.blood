@@ -369,8 +369,8 @@ priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move 
     if end - begin >= LONG_COPY_NS {
         let spent = gdblood_sys.GdExtensionDispatch.state_copy_ends(end, begun, LONG_COPY_NS)
         if spent != 0 {
-            let name = Class.class_name<T>()
-            gdblood_sys.GdExtensionDispatch.state_copied(name, end, spent)
+            let told = gdblood_sys.GdExtensionDispatch.state_copied(Class.class_name<T>(), end, spent)
+            if told != 0 { warn_of_copies<T>(state, told >> 32, told & 0xFFFFFFFF) }
         }
     }
     state

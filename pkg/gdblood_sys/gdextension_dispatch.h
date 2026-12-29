@@ -533,9 +533,12 @@ void gdblood_sys_state_release(void);
 // 0 when that was less than `long_ns` or was not measured.
 uint64_t gdblood_sys_state_copy_begins(uint64_t now_ns);
 uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_t long_ns);
-// Notes that `edit` spent `spent_ns` on a copy of a state, and warns when a class does so all the time.
-void gdblood_sys_state_copied(
+// Notes that `edit` spent `spent_ns` on a copy of a state. When a class does so all the time, it returns once how many copies there were
+// in the upper half, and in the lower how many milliseconds they took. Otherwise 0.
+uint64_t gdblood_sys_state_copied(
     const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns);
+// Prints a warning that begins with the method that is running, as in "`edit` in `Shop.tick` ", and goes on with the text.
+void gdblood_sys_warn_of_copies(const uint8_t *utf8, size_t len);
 // Together these make the object keep a reference to each of these RefCounted objects, and to no others,
 // until it is freed. Call `keeps` with the box open, which says whether it does so already. If not, call
 // `prepare` with the box closed, `exchange` with it open again, and `release_dropped` at the very end, also
