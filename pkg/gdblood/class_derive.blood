@@ -399,6 +399,8 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let values = quote { [] }
     let reads: Vec<std.meta.FieldInit> = []
     let finds: Vec<std.meta.FieldInit> = []
+    let explain = std.meta.declared_use(s, "gdblood.placed_misfit")?
+    let said = std.meta.str_lit(mut b, "")
     for f in fields {
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
@@ -410,6 +412,10 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         let part = std.meta.fn_call(mut b, read, [
             std.meta.inout_arg(received), std.meta.read_arg(count), std.meta.read_arg(position),
         ])
+        let whole = std.meta.read_arg(std.meta.param(mut b, 0))
+        let length = std.meta.read_arg(std.meta.uint_lit(mut b, fields.len()))
+        let place = std.meta.read_arg(std.meta.uint_lit(mut b, reads.len()))
+        said = generic_call(mut b, explain, f.ty, [move_arg(said), whole, length, place, std.meta.read_arg(std.meta.param(mut b, 1))])
         let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
         // The same with the objects in it checked.
@@ -424,11 +430,16 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let from_variant = generic_call(mut b, found, target_ty, [move_arg(record)])
     let checked = std.meta.quote_record(mut b, s.target, finds)
     let from_godot = generic_call(mut b, found, target_ty, [move_arg(checked)])
+    let value = std.meta.read_arg(std.meta.param(mut b, 0))
+    let name = std.meta.read_arg(std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name))
+    let length = std.meta.read_arg(std.meta.uint_lit(mut b, fields.len()))
+    said = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.placed_count")?, [move_arg(said), value, name, length])
     std.meta.emit(b, [
         member("variant_type", variant_type)
         member("to_variant", to_variant)
         member("from_variant", from_variant)
         member("from_godot", from_godot)
+        member("misfit", said)
     ])
 }
 

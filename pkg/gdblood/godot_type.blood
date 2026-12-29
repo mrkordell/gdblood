@@ -49,6 +49,8 @@ pub bundle System = {
         gdblood.array_type,
         gdblood.append_value,
         gdblood.array_of,
+        gdblood.placed_misfit,
+        gdblood.placed_count,
         gdblood.value_in_array,
         gdblood.found_value,
         gdblood.enum_type,
@@ -86,7 +88,7 @@ pub trait GodotType {
     fn is_float() -> bool { GodotType.variant_type<Self>() is .Some(.Float) }
     /// Where in `value` the first thing is that `from_godot` refused, and what is wrong with it: `[3].turn: ..`.
     fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
-        ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_kind()}"
+        ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_part()}"
     }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
@@ -166,8 +168,10 @@ pub fn TypeShape.describe(shape: TypeShape) -> str {
         .Array => "Array"
         .Dictionary => "Dictionary"
         .Nil => "Variant"
-        other => std.text.show(other)
+        other => std.text.show(other).replace("VariantType.", "")
     }
+    // Its name says what is in it, and Godot makes one of an `Array` too.
+    if kind.starts_with("Packed") { return "Array or $kind" }
     if shape.parts.is_empty() { return kind }
     let parts: Vec<str> = []
     for part in shape.parts { parts.push(part.describe()) }
@@ -208,6 +212,23 @@ pub fn value_in_array(mut value: Variant, count: u64, index: u64) -> Option<Vari
     .Some(move part)
 }
 
+/// What is wrong with the field numbered `index` of a struct that Godot sees as an `Array`, unless `said` is the answer already.
+@cold
+pub fn placed_misfit<T: GodotType>(move said: str, value: Variant, count: u64, index: u64, find: |Object, str, ObjectKind| -> u64) -> str {
+    let .Array(values) = value else { return move said }
+    if said != "" || values.len() != count { return move said }
+    if GodotType.from_godot<T>(values[index].clone(), find) is .Some(_) { return move said }
+    "[$index]${GodotType.misfit<T>(values[index].clone(), find)}"
+}
+
+/// What is wrong with the whole, when every field for itself is right.
+@cold
+pub fn placed_count(move said: str, value: Variant, name: str, count: u64) -> str {
+    if said != "" { return move said }
+    let .Array(values) = value else { return ": expected Array, got ${value.describe_part()}" }
+    if values.len() == count { "" } else { ": `$name` has $count fields, and the Array has ${values.len()} items" }
+}
+
 pub fn found_value<T>(move value: T) -> Option<T> { .Some(move value) }
 
 /// The result of a method that returns nothing.
@@ -238,6 +259,9 @@ impl GodotType for i32 {
     fn to_variant(move x: i32) -> Variant { .Int(x.to_i64()) }
     fn from_variant(move value: Variant) -> Option<i32> {
         if value is .Int(v) && v.to_i32().to_i64() == v { .Some(v.to_i32()) } else { .None }
+    }
+    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+        ": expected an int from ${std.i32.MIN} to ${std.i32.MAX}, got ${value.describe_part()}"
     }
     fn packed_type() -> Option<VariantType> { .Some(.PackedInt32Array) }
     fn pack(move items: Vec<i32>) -> Variant { .PackedInt32Array(move items) }
@@ -475,6 +499,25 @@ impl GodotType for DictionaryEntry {
     }
 }
 
+/// Whether a list of `T`s is a packed array to Godot. GDScript writes `[5, 5]` for it as well, and Godot converts that only
+/// where it is an argument itself, not inside something else.
+priv fn is_packed<T: GodotType>() -> bool {
+    match GodotType.packed_type<T>() {
+        .None | .Some(.Array) | .Some(.Dictionary) => false
+        .Some(_) => true
+    }
+}
+
+priv fn read_plain_list<T: GodotType>(value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Vec<T>> {
+    let .Array(values) = value else { return .None }
+    let items: Vec<T> = Vec.with_capacity(values.len())
+    for one in values {
+        let .Some(item) = GodotType.from_godot<T>(as_field<T>(one.clone()), find) else { return .None }
+        items.push(move item)
+    }
+    .Some(move items)
+}
+
 /// A list: one of Godot's packed arrays if it has one for these items, or else an `Array` that only takes
 /// them, such as `Array[Texture2D]`.
 impl<T: GodotType> GodotType for Vec<T> {
@@ -486,6 +529,7 @@ impl<T: GodotType> GodotType for Vec<T> {
     }
     fn to_variant(move x: Vec<T>) -> Variant { GodotType.pack<T>(move x) }
     fn from_variant(move value: Variant) -> Option<Vec<T>> {
+        if is_packed<T>() && value is .Array(_) { return read_plain_list<T>(value, cannot_check) }
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
         let .Array(values) = move value else { return .None }
         let items: Vec<T> = Vec.with_capacity(values.len())
@@ -496,6 +540,7 @@ impl<T: GodotType> GodotType for Vec<T> {
         .Some(move items)
     }
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Vec<T>> {
+        if is_packed<T>() && value is .Array(_) { return read_plain_list<T>(value, find) }
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
         let .Array(values) = move value else { return .None }
         let items: Vec<T> = Vec.with_capacity(values.len())
@@ -506,12 +551,14 @@ impl<T: GodotType> GodotType for Vec<T> {
         .Some(move items)
     }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
-        if GodotType.packed_type<T>() is .None && value is .Array(values) {
+        let is_plain = is_packed<T>()
+        if (is_plain || GodotType.packed_type<T>() is .None) && value is .Array(values) {
             for i in 0..values.len() {
-                if GodotType.from_godot<T>(values[i].clone(), find) is .None { return "[$i]${GodotType.misfit<T>(values[i].clone(), find)}" }
+                let item = if is_plain { as_field<T>(values[i].clone()) } else { values[i].clone() }
+                if GodotType.from_godot<T>(item.clone(), find) is .None { return "[$i]${GodotType.misfit<T>(move item, find)}" }
             }
         }
-        ": expected ${GodotType.shape<Vec<T>>().describe()}, got ${value.describe_kind()}"
+        ": expected ${GodotType.shape<Vec<T>>().describe()}, got ${value.describe_part()}"
     }
 }
 
@@ -615,7 +662,10 @@ priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
 @cold
 priv fn report_place<A: GodotType>(move value: Variant) needs { Godot } {
     let text = GodotType.misfit<A>(move value) { object, class_name, kind => find_object(object, class_name, kind) }
-    if text.starts_with(": expected") { return }
+    // Of an int that does not fit, Godot says that it cannot make an int of an int. `refuse_value` says it for those with a range.
+    let shape = GodotType.shape<A>()
+    let is_number = shape.variant_type is .Some(.Int) && shape.range == "" && !shape.is_unsigned
+    if text.starts_with(": expected") && !is_number { return }
     let start: u64 = if text.starts_with(": ") { 2 } else { 0 }
     print_error(text[start..text.len()].clone(), "gdblood", "gdblood", 0)
 }
