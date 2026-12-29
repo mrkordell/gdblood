@@ -443,7 +443,7 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         // The derive refuses this too, but can only name the line of `@derive`.
         for field in declared.fields {
             for (key, line) in field.unknown_keys { plan.report(file, line, unknown_key(key)) }
-            if !field.unknown_keys.is_empty() || field.has_default || field.name == "node" || field.node_path != "" { continue }
+            if !field.unknown_keys.is_empty() || field.has_default || field.name == "node" || source.is_scene_field(declared, field) { continue }
             plan.report(file, field.line, "`${plain_name(field.name)}` needs a default value: Godot creates objects with no arguments")
         }
         classes.push(ClassLines { class: i })
@@ -715,7 +715,16 @@ priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
     }
 }
 
-/// Lists where each field with `node: "Panel/Bar"` stands, for the errors about it, and notes what it needs.
+/// Whether gdblood fills the field with a node of the scene: one with `node: "Panel/Bar"`, or for a node and without a
+/// default, whose name then says which.
+priv fn Source.is_scene_field(source: Source, class: TypeDeclaration, field: FieldDeclaration) -> bool {
+    if field.node_path != "" { return true }
+    if field.has_default || field.is_exported || field.name == "node" { return false }
+    let type_text = if type_arguments(field.type_text, "Option") is .Some(inner) { inner[0].clone() } else { field.type_text.clone() }
+    source.node_class(class.namespace_name, type_text) is .Some(_) && source.is_node(class.namespace_name, type_text)
+}
+
+/// Lists where each field for a node of the scene stands, for the errors about it, and notes what it needs.
 priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
     let found = SceneClasses {}
     for lines in mut classes {
@@ -723,18 +732,18 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
         let file = source.files[class.file]
         let places: Vec<str> = []
         for field in class.fields {
-            if field.node_path == "" { continue }
+            if !source.is_scene_field(class, field) { continue }
             places.push("${plain_name(field.name)} ${field.line} ${file.path}")
             let optional = type_arguments(field.type_text, "Option")
             let type_text = if optional is .Some(inner) { inner[0].clone() } else { field.type_text.clone() }
             let wanted = source.node_class(class.namespace_name, type_text) ?? continue
-            if !source.is_node(class.namespace_name, wanted) {
+            if !source.is_node(class.namespace_name, type_text) {
                 plan.report(file, field.line, "`${field.name}` cannot come from the scene, because `$wanted` is no node")
                 continue
             }
             found.fields.push(SceneFieldUse {
                 package: file.package.clone(), path: file.path.clone(), line: field.line, class_name: class.name.clone()
-                name: field.name.clone(), node_path: field.node_path.clone(), wanted, is_optional: optional is .Some(_)
+                name: plain_name(field.name), node_path: field.node_path.clone(), wanted, is_optional: optional is .Some(_)
             })
         }
         for call in find_node_calls(file, class.name) {
@@ -745,7 +754,7 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
             })
         }
         if places.is_empty() { continue }
-        if !source.is_node(class.namespace_name, class.name) {
+        if !source.extends_node(source.base_of(class)) {
             plan.report(file, class.line, "`${class.name}` has a field for a node of the scene, but it is no node itself")
         }
         lines.members.push(ListLine { sort_key: " ", text: "m.scene_places(\"${std.text.join(places, "\\n")}\")", is_callable: false })
@@ -775,10 +784,15 @@ pub fn Source.base_of(source: Source, class: TypeDeclaration) -> str {
     source.engine_class(class.fields[0].type_text) ?? ""
 }
 
-/// Whether the class is a node. True as well for one that is not known, whose error comes from elsewhere.
-priv fn Source.is_node(source: Source, namespace_name: str, class_name: str) -> bool {
-    let current = class_name.clone()
-    if source.find_type(namespace_name, class_name) is .Some(index) { current = source.base_of(source.declared.types[index]) }
+/// Whether the class that `type_text` names in this namespace is a node.
+priv fn Source.is_node(source: Source, namespace_name: str, type_text: str) -> bool {
+    if source.class_of_object(namespace_name, type_text) is .Some(index) { return source.extends_node(source.base_of(source.declared.types[index])) }
+    source.extends_node(source.engine_class(type_text) ?? "")
+}
+
+/// Whether the engine class is a node. True as well for one that is not known, whose error comes from elsewhere.
+priv fn Source.extends_node(source: Source, engine_class: str) -> bool {
+    let current = engine_class.clone()
     for _step in 0..64 {
         if current == "Node" { return true }
         if current == "Object" { return false }
@@ -2013,7 +2027,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
         let line = "ext.$form<${object_type(name)}, ${state_type(name)}>($name.$MEMBERS_FUNCTION)"
         let properties = if classes[i].changed is .Some(_) { "shown_properties" } else { "properties" }
         if declared.fields.any({ field => field.is_exported }) { line.push("; ext.$properties<${state_type(name)}>()") }
-        if declared.fields.any({ field => field.node_path != "" }) { line.push("; ext.scene_fields<${state_type(name)}>()") }
+        if declared.fields.any({ field => source.is_scene_field(declared, field) }) { line.push("; ext.scene_fields<${state_type(name)}>()") }
         entered.push(line)
         if !has_calls(classes[i]) { continue }
         list.push_line("                ${entered.len()} => $name.$CALL_FUNCTION(member, instance, object, cell)")

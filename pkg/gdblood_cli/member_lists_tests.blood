@@ -678,6 +678,28 @@ test "a field for a node of the scene is listed with its line" {
     assert only_says(plan_with(class.replace("On\") pub on_switch: gdblood.Button", "On\") pub on_switch: gdblood.Object")), "`Object` is no node")
 }
 
+test "a field for a node without a path or a default is one of the scene" {
+    let class = "@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    pub on_switch: gdblood.Button\n    priv next: Option<Counter>\n    pub later: gdblood.Label = gdblood.Label.none()\n}"
+    let plan = plan_with(class)
+    assert problems_of(plan) == ""
+    assert list_named(plan, "shop.Dial_members.blood").contains("m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
+    assert plan.scene_classes.fields.len() == 2 && plan.scene_classes.fields[0].node_path == "" && plan.scene_classes.fields[1].is_optional
+    for other in ["gdblood.Texture2D", "i64", "Vec<gdblood.Button>"] { assert only_says(plan_with(class.replace("on_switch: gdblood.Button", "on_switch: $other")), "`on_switch` needs a default value") }
+}
+
+test "a class of another namespace that is no node cannot come from the scene" {
+    let class = "@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    pub other: till.Drawer\n}"
+    for (base, is_node) in [("Button", true), ("Object", false)] {
+        let drawer = "namespace till\n\n@derive(gdblood.Class)\npub struct Drawer.State {\n    pub node: gdblood.$base\n}"
+        for path in ["", "@gdblood.Class(node: \"Box\") "] {
+            let plan = plan_files([("shop/counter.blood", "shop", "$COUNTER\n${class.replace("pub other", "${path}pub other")}"), ("till/drawer.blood", "till", drawer.clone())])
+            if is_node { assert problems_of(plan) == "" && plan.scene_classes.fields.len() == 1 && plan.scene_classes.fields[0].wanted == "Drawer" } else {
+                assert only_says(plan, if path == "" { "`other` needs a default value" } else { "`Drawer` is no node" })
+            }
+        }
+    }
+}
+
 priv const HITTABLE: str = """
     pub trait Hittable {
         fn weaken(mut s: Self, power: i64)

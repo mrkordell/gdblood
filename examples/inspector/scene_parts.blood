@@ -17,11 +17,12 @@ pub struct Cockpit.State {
     @gdblood.Class(node: "Panel/Fuel") pub fuel: gdblood.ProgressBar
     /// A `ProgressBar` is a `Range`.
     @gdblood.Class(node: "%Fuel") pub range: gdblood.Range
-    @gdblood.Class(node: "Left") pub left: Gauge
-    @gdblood.Class(node: "Right") pub right: Gauge
+    /// Without a path, the name of the field says which node of this scene it is.
+    pub left: Gauge
+    pub right: Gauge
     @gdblood.Class(node: "Left/%Needle") pub left_needle: gdblood.Node2D
     @gdblood.Class(node: "..") pub owner: gdblood.Node
-    @gdblood.Class(node: "Radio") pub radio: Option<gdblood.Label>
+    pub radio: Option<gdblood.Label>
     @gdblood.Class(node: "Panel") pub panel: Option<gdblood.Panel>
     pub at_ready: str = ""
 }
@@ -56,6 +57,17 @@ pub fn Cockpit.look_for_label(me: Cockpit, path: str) -> str needs { gdblood.God
     me.node().get_node_as<gdblood.Label>(path).get_text()
 }
 
+/// A part of a scene, which the checks copy.
+@derive(gdblood.Class)
+pub struct Shelf.State {
+    pub node: gdblood.Node2D
+    pub lamp: gdblood.Label
+    pub needle: Option<gdblood.Node2D>
+}
+
+/// @method
+pub fn Shelf.describe(me: Shelf) -> str needs { gdblood.Godot } { "${me.lamp().get_text()} ${me.needle() is .None}" }
+
 /// Every field is wrong in the scene that the checks build for it.
 @derive(gdblood.Class)
 pub struct Wreck.State {
@@ -64,6 +76,9 @@ pub struct Wreck.State {
     @gdblood.Class(node: "Panel") pub other_class: gdblood.Label
     @gdblood.Class(node: "Panel") pub other_optional: Option<Gauge>
     @gdblood.Class(node: "%Radio") pub unique: gdblood.Label
+    pub lamp: gdblood.Label
+    pub panel: gdblood.Label
+    pub fuel: Option<gdblood.ProgressBar>
     pub is_ready: bool = false
 }
 
