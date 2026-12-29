@@ -11,37 +11,57 @@ priv fn words_for(code: str, place: str, error: str, message: str) -> Option<Own
     AuthorSource.from_files([file.clone()]).own_words(r)
 }
 
+/// The code that a fix says to write, or nothing if it only explains.
+priv fn line_in(fix: str) -> str { text_between("$fix\n", "Write `", "`") ?? "" }
+
 priv fn unused(code: str, place: str, message: str = "expected `()`, found `bool`; this function's return type is `()` (omitting ..)") -> str {
-    if words_for(code, place, "type_mismatch", message) is .Some(words) { "${words.line}: ${words.fix}" } else { "" }
+    if words_for(code, place, "type_mismatch", message) is .Some(words) { "${words.line}: ${line_in(words.fix)}" } else { "" }
 }
 
-priv fn untyped(code: str, place: str) -> str { if words_for(code, place, "untyped_literal", "type variable ?0 is still open") is .Some(words) { "${words.line}: ${words.fix}" } else { "" } }
+priv fn untyped(code: str, place: str) -> str { if words_for(code, place, "untyped_literal", "type variable ?0 is still open") is .Some(words) { "${words.line}: ${line_in(words.fix)}" } else { "" } }
 
 test "a call as the last line is named where it stands" {
     let head = "pub fn Boat._process(me: Boat, delta: f64) needs { gdblood.Godot } {\n"
-    assert unused("$head    let a = 1\n    me.node()\n        .slide()  // on\n}", "{\n    let") == "8: write `let _ = me.node()`"
-    assert unused("$head    // It falls.\n    f({ x => x }); me.slide() }", "{\n    //") == "8: write `let _ = me.slide()`"
-    assert unused("$head    if a { g() } else { h() }\n}", "{\n    if") == "7: write `let _ = if a { g() } else { h() }`"
+    assert unused("$head    // It falls.\n    f({ x => x }); me.slide() }", "{\n    //") == "8: let _ = me.slide()"
+    assert unused("$head    if a { g() } else { h() }\n}", "{\n    if") == "7: let _ = if a { g() } else { h() }"
+    assert unused("$head    if a { return }\n    g()\n}", "{\n    if") == "8: let _ = g()"
+    // Over several lines there is only the explanation.
+    assert unused("$head    let a = 1\n    me.node()\n        .slide()  // on\n}", "{\n    let") == "8: "
+    // Here Blood may mean the `return`.
+    assert unused("$head    if a { return 1 }\n    g()\n}", "{\n    if") == "" && unused("fn move_on() { return 1 }", "{ return") == ""
     // Only here can its author change what it returns.
-    assert unused("fn move_on() { slide() }", "{ slide").contains("put `-> bool`")
+    assert words_for("fn move_on() { slide() }", "{ slide", "type_mismatch", "this function's return type is `()`") is .Some(words) && words.fix.contains("with `->`")
 }
 
 test "a call at the end of a last `if` is named too" {
     let code = "fn move_on(a: bool) {\n    let b = 1\n    if a {\n        if f(b) {\n            g()\n            h(1)\n        }\n    }\n}"
-    assert unused(code, "if a", "expected `bool`, found `()`").starts_with("11: write `let _ = h(1)`")
-    assert unused(code, "if f(b)", "expected `bool`, found `()`") == ""
-    assert unused("fn move_on(a: bool) {\n    let b: bool = if a { g() }\n}", "if a", "expected `bool`, found `()`") == ""
-    assert unused("fn move_on(a: bool) -> bool {\n    if a { g() }\n}", "if a", "expected `bool`, found `()`") == ""
+    let inside = "expected `bool`, found `()`"
+    assert unused(code, "if a", inside) == "11: let _ = h(1)" && unused(code, "if f(b)", inside) == ""
+    // A result needs an `else` as well.
+    assert words_for(code, "if a", "type_mismatch", inside) is .Some(words) && !words.fix.contains("->")
+    assert unused("fn move_on(a: bool) {\n    let b: bool = if a { g() }\n}", "if a", inside) == ""
+    assert unused("fn move_on(a: bool) -> bool {\n    if a { g() }\n}", "if a", inside) == ""
 }
 
 test "a number without a type gets the whole line to write" {
-    assert untyped("fn f(a: bool) {\n    let goal = if a { 0.0 } else { 1.0 }\n    let b = 1\n}", "0.0") == "7: write `let goal: f64 = if a { 0.0 } else { 1.0 }`"
-    assert untyped("fn f() {\n    let low = -2.5\n}", "-2.5") == "7: write `let low: f64 = -2.5`"
-    assert untyped("fn f() {\n    let count = 3\n}", "3\n").starts_with("7: write `let count: i64 = 3`. For a place")
-    // The variable is no number.
-    assert untyped("fn f() {\n    let all = [0.0]\n}", "0.0") == "7: write `0.0f64`"
-    assert untyped("fn f() {\n    let all = xs.map() { x => 0.0 }\n}", "0.0") == "7: write `0.0f64`"
-    assert untyped("fn f() {\n    let a: f64 = 1.0\n    g(2.5)\n}", "2.5") == "8: write `2.5f64`"
+    assert untyped("fn f(a: bool) {\n    let goal = if a { 0.0 } else { 1.0 }\n    let b = 1\n}", "0.0") == "7: let goal: f64 = if a { 0.0 } else { 1.0 }"
+    assert untyped("fn f(a: bool) {\n    let goal = match a { true => 0.0, false => 1.0 }\n}", "0.0") == "7: let goal: f64 = match a { true => 0.0, false => 1.0 }"
+    assert untyped("fn f() {\n    let low = -2.5\n}", "-2.5") == "7: let low: f64 = -2.5"
+    assert untyped("fn f() {\n    let count = 3\n}", "3\n") == "7: let count: i64 = 3" && untyped("fn f() {\n    let mask = 0xE\n}", "0xE") == "7: let mask: i64 = 0xE"
+    assert untyped("fn f() {\n    let big = 1e5\n}", "1e5") == "7: let big: f64 = 1e5" && untyped("fn f() {\n    let low = 1.5e-5\n}", "1.5") == "7: let low: f64 = 1.5e-5"
     let open = words_for("fn f(xs: Vec<f64>) {\n    let best = 0.0\n    for x in xs { best = best.max(x) }\n}", "best = best.max", "type_mismatch", "found `?0`; this expression's type is still open")
-    assert open is .Some(words) && words.line == 7 && words.fix == "write `let best: f64 = 0.0`"
+    assert open is .Some(words) && words.line == 7 && line_in(words.fix) == "let best: f64 = 0.0"
+}
+
+test "a number inside of a value has no line to write" {
+    for value in ["[0.0]", "xs.map() { x => 0.0 }", "if a { g(0.0) } else { b }", "if a { 0.0; b } else { c }", "if a {\n        0.0\n        b\n    } else { c }", "if a {\n        0.0\n    } else { 1.0 }",
+        "match a { true => xs.map() { x => 0.0 }, false => b }", "0.0 * b", "a == 0.0"] {
+        assert words_for("fn f() {\n    let all = $value\n}", "0.0", "untyped_literal", "") is .Some(words) && line_in(words.fix) == "" && words.fix.contains("`0.0f64`")
+    }
+}
+
+test "what has to be given back is given back in one line or not at all" {
+    assert give_back("me.f()", "gdblood.Ref<gdblood.Tween>") == .Some("me.f().release()")
+    assert give_back("me.f()", "std.Option<gdblood.Ref<gdblood.Tween>>") == .Some("if me.f() is .Some(it) { it.release() }")
+    assert give_back("me\n.f()", "gdblood.Ref<gdblood.Tween>") is .None && give_back("me.f()", "bool") is .None && give_back("if a { f() } else { g() }", "gdblood.Ref<gdblood.Tween>") is .None
 }

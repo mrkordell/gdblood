@@ -369,8 +369,7 @@ first step that finds something, and names the line and what to change.
 
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
-as its `message`, but for two that gdblood says in its own words: a result as the last line of a function that returns nothing, and a
-number without a type. `fix` only adds what is about gdblood. The exit code is 0 for good, 1 for not good and 2
+as its `message`; `fix` only adds what is about gdblood. The exit code is 0 for good, 1 for not good and 2
 if it could not check.
 
 The run never opens a window, and makes a debug build. If your `.gdextension` names one file for `linux.debug` and

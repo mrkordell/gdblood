@@ -1,37 +1,39 @@
 namespace gdblood_cli
 
-// Two errors of Blood's that everybody new to it meets, said in gdblood's own words and at the line to change.
+// Two errors of Blood's that everybody new to it meets, explained at the line to change. Blood's own text stays above.
 //
 // The first is a call as the last line of a function that returns nothing, such as `body.move_and_slide()` in
 // `_physics_process`. Blood takes the last line for the result, points at the start of the function, and advises `-> bool` first, which is
 // wrong wherever Godot decides what a function returns. The second is a number that nothing gives a type to. About it Blood
 // speaks of its type variables.
 //
-// Everywhere else its text stays as it is (`blood_errors.blood`).
+// A finished line is only given where it is certain: the statement stands on one line and ends its block, and its kind is known. Otherwise
+// there is only the explanation, and where the code leaves even that open, nothing. `check_command_test.py` puts each finished line in and
+// compiles it.
 
-/// What to say in place of Blood's text.
+/// What to add to Blood's text, and the place to change.
 pub struct OwnWords {
     pub line: u64
     pub column: u64
-    pub message: str
     pub fix: str
-    /// The call whose result nobody takes, if that is the error, and the type of the result, as far as Blood says it.
+    /// The statement whose result nobody takes, if that is the error and it stands on one line.
     pub call: str = ""
-    pub kind: str = ""
 }
 
 /// gdblood's words for this error, if it is one of the two and the code leaves no doubt about it.
 pub fn GameKnowledge.own_words(mut k: GameKnowledge, r: Rejection) -> Option<OwnWords> needs { std.sys.Fs } fails { Stopped } {
     let words = k.source.own_words(r) ?? return .None
-    if words.call != "" {
-        let kind = if words.kind == "" { k.type_at(r.path, words.line, words.column)? } else { words.kind.clone() }
-        if give_back(words.call, kind) is .Some(code) { words.fix = "this result has to be given back: write `$code`" }
+    if r.code == "type_mismatch" && words.call != "" {
+        let kind = text_between(r.message, "found `", "`") ?? ""
+        if kind == "" || kind == "()" { kind = k.type_at(r.path, words.line, words.column)? }
+        if give_back(words.call, kind) is .Some(code) { words.fix = "line ${words.line} has a result that has to be given back. Write `$code`" }
     }
     .Some(words)
 }
 
 /// How to do without the result of `call`, if Blood lets nobody forget it. `let _ =` is not enough for these.
 pub fn give_back(call: str, kind: str) -> Option<str> {
+    if call == "" || call.contains("\n") || call.starts_with("if ") || call.starts_with("match ") { return .None }
     if kind.starts_with("gdblood.Ref<") || kind.starts_with("gdblood.Held<") { return .Some("$call.release()") }
     let inner = inside(without_prefix(kind.replace("std.", "")), "Option")
     if inner.starts_with("gdblood.Ref<") || inner.starts_with("Ref<") { .Some("if $call is .Some(it) { it.release() }") } else { .None }
@@ -47,79 +49,112 @@ pub fn AuthorSource.own_words(source: AuthorSource, r: Rejection) -> Option<OwnW
         "type_mismatch" => {
             let f = source.function_at(r.path, r.line) ?? return .None
             if r.line > f.last_line || f.result != "()" { return .None }
-            let (statement, end) = file.last_statement(file.body_of(f) ?? return .None) ?? return .None
-            let kind = ""
-            if r.message.contains("this function's return type is `()`") {
-                kind = text_between(r.message, "found `", "`") ?? ""
-            } else if r.message.ends_with("`, found `()`") && file.token_at(r.line, r.column) is .Some(at) && at == statement {
+            let body = file.body_of(f) ?? return .None
+            // Then Blood may mean that one: it has the same words for both.
+            if file.returns_value(body) { return .None }
+            let (statement, end) = file.last_statement(body) ?? return .None
+            let is_inside = false
+            if r.message.ends_with("`, found `()`") && file.token_at(r.line, r.column) is .Some(at) && at == statement {
                 // `if is_falling { body.move_and_slide() }` as the last line: Blood misses the `else`.
-                kind = text_between(r.message, "expected `", "`") ?? return .None
                 while file.token_is(statement, "if") {
                     let (inner, inner_end) = file.last_of_if(statement, end) ?? return .None
                     statement = inner
                     end = inner_end
+                    is_inside = true
                 }
-            } else { return .None }
-            .Some(source.explain_result(f, file, statement, end, kind))
+            }
+            if !is_inside && !r.message.contains("this function's return type is `()`") { return .None }
+            .Some(source.explain_result(f, file, statement, end, is_inside))
         }
         _ => .None
     }
 }
 
-priv fn AuthorSource.explain_result(source: AuthorSource, f: FunctionDeclaration, file: SourceFile, statement: u64, end: u64, kind: str) -> OwnWords {
+priv fn AuthorSource.explain_result(source: AuthorSource, f: FunctionDeclaration, file: SourceFile, statement: u64, end: u64, is_inside: bool) -> OwnWords {
     let token = file.tokens[statement]
     let is_handler = f.markers.any({ marker => marker.word == "handler" })
     let is_fixed = is_handler || (source.class_of(f.owner) != "" && (f.name.starts_with("_") || f.name == "changed"))
-    let or_return = if is_fixed || kind == "" { "" } else { ". Or, if whoever calls `${f.name}` should get it, put `-> $kind` before the `{` of `${f.name}`" }
+    let or_return = if is_fixed || is_inside { "" } else { ". Or give `${f.name}` a result with `->`, if its caller should get this one" }
+    let call = file.code_on_one_line(statement, end)
+    let how = if call == "" { "Nobody takes it: put `let _ =` before the statement, or `release()` it if it is a `Ref`" } else { "Write `let _ = $call`" }
     OwnWords {
         line: token.line
         column: column_of(file, token.start)
-        message: "`${f.name}` returns nothing, and its last line gives ${if kind == "" { "something" } else { "a `$kind`" }}"
-        fix: "write `let _ = ${file.first_line_of(statement, end)}`$or_return"
-        call: file.first_line_of(statement, end)
-        kind: kind.clone()
+        fix: "`${f.name}` returns nothing, and what ends it in line ${token.line} gives a result. $how$or_return"
+        call
     }
+}
+
+/// Whether a `return` between the bracket at `opening` and its end has a value.
+priv fn SourceFile.returns_value(file: SourceFile, opening: u64) -> bool {
+    for at in opening..after_brackets(file, opening) {
+        if !file.token_is(at, "return") || file.token_is(at + 1, "}") || file.token_is(at + 1, ";") || file.token_is(at + 1, ",") { continue }
+        if at + 1 < file.tokens.len() && file.tokens[at + 1].line == file.tokens[at].line { return true }
+    }
+    false
 }
 
 /// What to write for the number at `at`, which has no type.
 priv fn SourceFile.explain_number(file: SourceFile, at: u64) -> Option<OwnWords> {
     let first = if file.token_is(at, "-") { at + 1 } else { at }
-    if !(file.kind_at(first) is .Some(.Number)) { return .None }
-    // `0.5` is three tokens.
-    let is_whole = !file.token_is(first + 1, ".") || !(file.kind_at(first + 2) is .Some(.Number))
-    let last = if is_whole { first } else { first + 2 }
+    if !(file.kind_at(first) is .Some(.Number)) || file.token_starts_with(first, "'") { return .None }
+    // `0.5` is three tokens, and so is `1e-5`.
+    let last = first
+    if file.token_is(last + 1, ".") && file.kind_at(last + 2) is .Some(.Number) { last += 2 }
+    let is_power = !file.token_starts_with(first, "0x") && (file.token_text(last).contains("e") || file.token_text(last).contains("E"))
+    if is_power && (file.token_text(last).ends_with("e") || file.token_text(last).ends_with("E")) && file.kind_at(last + 2) is .Some(.Number) { last += 2 }
+    let is_whole = last == first && !is_power
     let number: str = file.text[file.tokens[at].start..file.tokens[last].end].clone()
     let kind = if is_whole { "i64" } else { "f64" }
     let which = if is_whole { ". For a place in a list or a `len()` it is `u64`" } else { "" }
+    if file.binding_of(at, last) is .Some(named) {
+        let name = file.token_text(named + 1)
+        let value = file.code_on_one_line(named + 3, file.end_of_statement(named))
+        if value != "" {
+            let token = file.tokens[named]
+            let fix = "nothing says what kind of number `$name` is in line ${token.line}. Write `let $name: $kind = $value`$which"
+            return .Some(OwnWords { line: token.line, column: column_of(file, token.start), fix })
+        }
+    }
     let token = file.tokens[at]
-    let words = OwnWords { line: token.line, column: column_of(file, token.start), message: "nothing says what kind of number `$number` is", fix: "write `$number$kind`$which" }
-    let named = file.binding_of(at, last) ?? return .Some(words)
-    let name = file.token_text(named + 1)
-    let end = file.end_of_statement(named)
-    words.line = file.tokens[named].line
-    words.column = column_of(file, file.tokens[named].start)
-    words.message = "nothing says what kind of number `$name` is"
-    words.fix = "write `let $name: $kind = ${file.first_line_of(named + 3, end)}`$which"
-    .Some(words)
+    .Some(OwnWords { line: token.line, column: column_of(file, token.start), fix: "nothing says what kind of number `$number` is in line ${token.line}. Its type can stand behind it, as in `$number$kind`$which" })
 }
 
-/// The `let` of `let goal = 0.0`, or of `let goal = if is_held { 0.0 } else { 1.0 }`, for the number from `first` to `last`. Of a `let`
-/// whose value only has the number in it, such as `[0.0]`, nobody knows the type here.
+/// The `let` of `let goal = 0.0`, or of `let goal = if is_held { 0.0 } else { 1.0 }`, whose value is the number from `first` to `last`. Of a
+/// `let` whose value only has the number in it, such as `[0.0]`, nobody knows the type here.
 priv fn SourceFile.binding_of(file: SourceFile, first: u64, last: u64) -> Option<u64> {
-    let before = if first == 0 { return .None } else { first - 1 }
-    if !file.token_is(before, "=") && !file.token_is(before, "{") && !file.token_is(before, "=>") { return .None }
-    let at = before
+    let at = first
     while !file.token_is(at, "let") {
         if at == 0 || (file.token_is(at, "fn") && file.starts_declaration(at)) { return .None }
         at -= 1
     }
-    if !file.token_is(at + 2, "=") || file.end_of_statement(at) < last { return .None }
-    if at + 3 == first || file.token_is(at + 3, "if") || file.token_is(at + 3, "match") { .Some(at) } else { .None }
+    let end = file.end_of_statement(at)
+    if !file.token_is(at + 2, "=") || end < last { return .None }
+    if at + 3 == first { return if last == end { .Some(at) } else { .None } }
+    let is_match = file.token_is(at + 3, "match")
+    if !file.token_is(end, "}") || (!is_match && !file.token_is(at + 3, "if")) { return .None }
+    if !file.token_is(last + 1, "}") && !(is_match && file.token_is(last + 1, ",")) { return .None }
+    // Over the brackets beside each other, so that a number deeper inside does not count.
+    let place = at + 4
+    while place <= end {
+        if file.token_is(place, "{") && is_match {
+            let arm = place + 1
+            while arm < end {
+                if arm + 1 == first && file.token_is(arm, "=>") { return .Some(at) }
+                arm = if file.opens(arm) { after_brackets(file, arm) } else { arm + 1 }
+            }
+            return .None
+        }
+        if file.token_is(place, "{") && place + 1 == first { return .Some(at) }
+        place = if file.opens(place) { after_brackets(file, place) } else { place + 1 }
+    }
+    .None
 }
 
 /// The number that the variable at the place of `r` began with.
 priv fn SourceFile.first_value(file: SourceFile, r: Rejection) -> Option<u64> {
     let at = file.token_at(r.line, r.column) ?? return .None
+    if at == 0 || file.token_is(at - 1, ".") { return .None }
     let name = file.token_text(at)
     while at > 0 {
         at -= 1
@@ -194,8 +229,8 @@ priv fn SourceFile.last_of_if(file: SourceFile, first: u64, end: u64) -> Option<
     file.last_statement(at)
 }
 
-/// The code from token `first` to `last`, or to the end of its first line.
-priv fn SourceFile.first_line_of(file: SourceFile, first: u64, last: u64) -> str {
-    let text: str = file.text[file.tokens[first].start..file.tokens[last].end].clone()
-    text.split("\n")[0].trim()
+/// The code from token `first` to `last`, or nothing if it goes over several lines.
+priv fn SourceFile.code_on_one_line(file: SourceFile, first: u64, last: u64) -> str {
+    let code: str = file.text[file.tokens[first].start..file.tokens[last].end].clone()
+    if code.contains("\n") { "" } else { code }
 }

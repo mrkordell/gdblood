@@ -2,7 +2,7 @@ namespace gdblood_cli
 
 // Adds to an error of Blood's what it means with Godot.
 //
-// Blood's own text stays, first and whole, but for the two errors in `own_words.blood`. A cure is added where the type is known to be one of gdblood's, and for
+// Blood's own text always stays, first and whole. A cure is added where the type is known to be one of gdblood's, and for
 // the few errors that name none (`blood_habits.blood`): a wrong cure costs more than none. `scripts/check_command_test.py` makes these
 // mistakes with the installed Blood, and fails if its words changed.
 
@@ -80,18 +80,6 @@ pub fn split_outside_brackets(text: str) -> Vec<str> {
 /// One error of Blood's, with its text as it is.
 pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
     let .Some(r) = Rejection.read(text) else { return Problem { message: text.trim(), stage: stage.clone() } }
-    if k.own_words(r)? is .Some(own) {
-        return Problem {
-            file: r.path.clone()
-            line: own.line
-            message: own.message.clone()
-            fix: own.fix.clone()
-            kind: r.code.clone()
-            stage: stage.clone()
-            source: k.source.line(r.path, own.line).trim()
-            column: .Some(own.column)
-        }
-    }
     let problem = Problem {
         file: r.path.clone()
         line: r.line
@@ -105,6 +93,12 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
     if r.code == "derive_attr" && k.source.find_field(r) is .Some(line) {
         problem.line = line
         problem.column = .None
+    }
+    // Blood points at the function, and one line in it is what to change.
+    if problem.fix == "" && k.own_words(r)? is .Some(own) {
+        problem.fix = own.fix.clone()
+        problem.line = own.line
+        problem.column = .Some(own.column)
     }
     problem
 }
@@ -391,7 +385,7 @@ priv fn GameKnowledge.advise_reading(mut k: GameKnowledge, r: Rejection) -> str 
             let part = "get_${name}_${file.token_text(at + 2)}"
             if k.api.find_change(k.workspace, owner, part)? is .Some(_) { return "write `$object.$part()`" }
         }
-        for way in ["get_$name", "is_$name"] { if k.api.method(k.workspace, owner, way)? is .Some(_) { return "write `$object.$way()`" } }
+        for way in ["get_$name", "is_$name"] { if k.api.method(k.workspace, owner, way)? is .Some(_) { return "write `$object.$way()` for `$object.$name`" } }
         return ""
     }
     ""
@@ -468,11 +462,8 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
         let is_said = !(plan.explain_engine_in_trait(r.first_line) is .None) || !(explain_missing_method(plan, r.first_line) is .None) ||
             !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None)
         if is_said { continue }
-        if k.own_words(r)? is .Some(own) {
-            if explained.insert("${r.path}:${own.line}: ${own.fix}") { said.push("${r.path}:${own.line}: ${own.message}. fix: ${own.fix}") }
-            continue
-        }
         let advice = k.advise_any(r)?
+        if advice == "" && k.own_words(r)? is .Some(own) { advice = own.fix.clone() }
         if advice != "" && explained.insert("${r.path}:${r.line}: fix: $advice") { said.push("${r.path}:${r.line}: fix: $advice") }
     }
 }
