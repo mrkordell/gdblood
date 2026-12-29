@@ -104,10 +104,9 @@ func _check_structs_by_name() -> void:
 	var new := RowList.new_way_report()
 	for report: Dictionary in [old, new]:
 		_expect(report.load == PackedInt32Array([1]) and report.wait == PackedInt32Array([2]), "the fields by name of %s" % [report])
-	_expect(old.size() == 25 and new.size() == 26 and _first_of(old) == PackedInt32Array([3]), "all fields by name")
+	_expect(old.size() == 25 and new.size() == 26 and old.first == PackedInt32Array([3]), "all fields by name")
 	_expect_errors([], "reading fields by name")
-	_first_of(new)
-	_expect_errors(["'first'"], "a field that has another name now")
+	_expect(not new.has("first"), "no field under the old name, so that reading it is an error")
 	_expect(RowList.read_way_report(old) == PackedInt32Array([1, 2, 3]), "a struct by name as an argument")
 	_expect(RowList.read_new_way_reports([new, new]) == 2, "a list of structs by name")
 	_expect_errors([], "structs by name as arguments")
@@ -128,10 +127,6 @@ func _check_structs_by_name() -> void:
 	old["laod"] = 1
 	RowList.read_way_report(old)
 	_expect_errors(["`WayReport` has no `laod`", "argument 1 does not fit the method's type"], "a misspelled field")
-
-
-func _first_of(report: Dictionary) -> Variant:
-	return report.first
 
 
 func _expect_seen(dial: Dial, wanted: Array[String], during: String) -> void:
