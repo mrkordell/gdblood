@@ -134,6 +134,15 @@ test "a report of failed tests gives the place of each" {
     assert path == "shop/till.blood" && line == 14
 }
 
+test "a skipped test has not failed, and its reason is told once" {
+    let text = "{\"picked\":3,\"passed\":1,\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Skipped\",\"detail\":\"no sound\"}},{\"name\":\"other.c\",\"observation\":{\"stop\":\"Skipped\",\"detail\":\"slow\"}}],\"exclusions\":[{\"name\":\"shop.d\",\"why\":\"no sound\"},{\"name\":\"shop.e\",\"why\":\"later\"}],\"refusals\":[]}"
+    let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
+    assert report.failures.is_empty() && report.picked == 5 && report.skipped.len() == 4
+    let reasons = skip_reasons(report.skipped, ["shop"])
+    assert reasons.len() == 2 && reasons[0].count == 2 && count_skipped(reasons) == 3
+    assert show_skipped(reasons, 1) == "3 of 4 tests, which were skipped: no sound (2 times); later"
+}
+
 test "a hang told from the watching thread is told nowhere" {
     let log = "gdblood: no frame ended within 12 seconds, 10 of them computing\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
     assert hang_is_nowhere(log)
