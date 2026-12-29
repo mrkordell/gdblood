@@ -1,3 +1,7 @@
+// Ported from Godot Engine's `core/templates/hashfuncs.h`, `core/string/ustring.cpp` and `core/variant/variant.cpp`.
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md in Godot).
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md).
 /// The numbers that `hash` has in GDScript, without asking Godot. Generated worlds and saved games depend on them.
 ///
 /// The formulas are those of `core/templates/hashfuncs.h` in Godot Engine, under its MIT License (see
@@ -14,6 +18,9 @@ pub trait GodotHash {
 ///
 /// Rules without the engine have no `Vector2i`: `hash_of((x, y))` with two `i32` is the hash of one, and three or four
 /// `i32` are a `Vector3i` or `Vector4i`. The list `[x, y]` has another hash: `hash_of_list((x, y))` with two `i64`.
+/// In the same way, two to four `f32` are a `Vector2`, `Vector3` or `Vector4`.
+///
+/// Decimals that look the same can differ in the last digit, and then their hashes have nothing in common.
 ///
 /// A `Vec` has the hash of an `Array`, not of a packed one. For values of several types see `hash_of_list`.
 pub fn hash_of<T: GodotHash>(value: view T) -> i64 { GodotHash.godot_hash(value).to_i64() }
@@ -54,6 +61,33 @@ impl GodotHash for (i32, i32, i32, i32) {
         finish_hash(mix_in(value.3.to_u32(), mix_in(value.2.to_u32(), mix_in(value.1.to_u32(), mix_in(value.0.to_u32(), HASH_START)))))
     }
 }
+
+/// GDScript's `float`. In Godot, `-0.0` has the hash of `0.0`, and everything that is no number has the same one.
+impl GodotHash for f64 {
+    fn godot_hash(value: view f64) -> u32 {
+        let x = value.clone()
+        let bits: u64 = if x == 0.0 { 0 } else if x != x { 0x7ff8000000000000 } else { x.to_bits() }
+        mix_in((bits >> 32).to_u32(), mix_in((bits & 0xffffffff).to_u32(), HASH_START))
+    }
+}
+
+impl GodotHash for (f32, f32) {
+    fn godot_hash(value: view (f32, f32)) -> u32 { finish_hash(mix_in(bits_of(value.1), mix_in(bits_of(value.0), HASH_START))) }
+}
+
+impl GodotHash for (f32, f32, f32) {
+    fn godot_hash(value: view (f32, f32, f32)) -> u32 {
+        finish_hash(mix_in(bits_of(value.2), mix_in(bits_of(value.1), mix_in(bits_of(value.0), HASH_START))))
+    }
+}
+
+impl GodotHash for (f32, f32, f32, f32) {
+    fn godot_hash(value: view (f32, f32, f32, f32)) -> u32 {
+        finish_hash(mix_in(bits_of(value.3), mix_in(bits_of(value.2), mix_in(bits_of(value.1), mix_in(bits_of(value.0), HASH_START)))))
+    }
+}
+
+priv fn bits_of(x: f32) -> u32 { if x == 0.0 { 0 } else if x != x { 0x7fc00000 } else { x.to_bits() } }
 
 impl<T: GodotHash> GodotHash for Vec<T> {
     fn godot_hash(value: view Vec<T>) -> u32 {
