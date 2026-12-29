@@ -349,6 +349,15 @@ for file in "$XDG_CACHE_HOME"/gdblood/libraries/*; do [[ "$file" == *.sha256 ]] 
 git -C "$folder/shared_2" checkout -q .
 build_in shared_2
 if is_shared; then fail "took a broken library"; fi
+# This one links nothing, but another linker may make a better library, so what is there does not count.
+git -C "$repo" clone -q . "$folder/shared_3"
+mkdir "$folder/linker"
+printf '#!/bin/sh\necho "LLD 23.0.0 (compatible with GNU linkers)"\n[ "$1" = --version ]\n' >"$folder/linker/ld.lld-23"
+chmod +x "$folder/linker/ld.lld-23"
+PATH="$folder/linker:$PATH" build_in shared_3 || true
+if is_shared; then fail "took a library that another linker made"; fi
+build_in shared_3
+is_shared || fail "built the same source again with the same linker, or a broken library stays broken"
 unset XDG_CACHE_HOME
 
 if [[ "$GODOT" == /nowhere ]]; then

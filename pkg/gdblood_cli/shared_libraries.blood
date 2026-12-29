@@ -12,15 +12,21 @@ priv const HARMLESS_SETTINGS: Vec<str> = [
     "BLOOD", "BLOOD_CACHE_DIR", "BLOOD_JOBS", "BLOOD_OFFLINE", "BLOOD_PKG_CACHE", "BLOOD_TOOLCHAIN", "BLOOD_TOOLCHAIN_AUTO"
 ]
 
+/// What `scripts/steam_linux_clang.sh` reads.
+priv const STEAM_SETTINGS: Vec<str> = ["GDBLOOD_LINUX_SYSROOT", "GDBLOOD_CLANG"]
+
 /// Where the library of this source would be, or nothing if it is not shared.
 pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Option<str> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
     // A debugger would look for the source in the other folder.
     if kind == "debugger" { return .None }
     let folder = shared_folder() ?? return .None
     let version = std.sys.Process.run_status(command_in("/", blood, ["--version"])) catch { std.sys.IoError { kind: why, path } => fail stop_on_io(std.sys.IoError { kind: why, path }) }
-    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version.stdout.clone(), this_processor()?]
+    // Whoever installs a program that makes a better library, and builds again, wants that one.
+    let tools = ask_library_source(["tools"])?
+    if !(tools.status is .Code { code: 0 }) { return .None }
+    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version.stdout.clone(), tools.stdout.clone(), this_processor()?]
     let settings: Vec<str> = []
-    for (name, value) in std.sys.Env.vars() { if name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name) { settings.push("$name=$value") } }
+    for (name, value) in std.sys.Env.vars() { if (name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name)) || STEAM_SETTINGS.contains(name) { settings.push("$name=$value") } }
     settings.sort()
     for setting in settings { made_from.push(setting.clone()) }
     .Some("$folder/libraries/${sha256_of(std.bytes.of_str(std.text.join(made_from, "\n")).view_of())}")
@@ -33,9 +39,13 @@ priv fn shared_folder() -> Option<str> needs { std.sys.Env } {
 
 /// Puts the library at `shared` into the file `to`. False if there is none, or not a whole one.
 pub fn take_shared(shared: str, to: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
-    let bytes = std.sys.Fs.read(shared) catch { std.sys.IoError { .. } => return false }
-    let noted = (try std.sys.Fs.read_text("$shared.sha256")).ok() ?? ""
-    if noted != sha256_of(bytes.view_of()) { return false }
+    let noted = (try std.sys.Fs.read_text("$shared.sha256")).ok() ?? return false
+    let bytes = (try std.sys.Fs.read(shared)).ok() ?? []
+    if noted != sha256_of(bytes.view_of()) {
+        // Without its note the next build puts a whole one there.
+        std.sys.Fs.remove_tree("$shared.sha256")?
+        return false
+    }
     std.sys.Fs.write_atomic(to, bytes.view_of())?
     // The one that was used last goes last.
     let _ = (try std.sys.Fs.write_atomic("$shared.sha256", std.bytes.of_str(noted).view_of())).is_ok()
