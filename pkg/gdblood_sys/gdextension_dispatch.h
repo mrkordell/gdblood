@@ -592,6 +592,12 @@ void gdblood_sys_job_work(uint64_t thread);
 // The same job as its own thread sees it.
 void gdblood_sys_job_total(uint64_t job, uint64_t steps);
 uint8_t gdblood_sys_job_step(uint64_t job);
+// Before and after its thread makes a part of a value for Godot. If the first says 0, Godot is gone, and it must not.
+uint8_t gdblood_sys_job_enter_godot(uint64_t job);
+void gdblood_sys_job_leave_godot(uint64_t job);
+// Takes the value from the top of the thread's stack and keeps it, in a new RefCounted object, until the job's handler has
+// returned. Answers with the id of the object.
+uint64_t gdblood_sys_job_keep_value(uint64_t handle);
 uint8_t gdblood_sys_job_is_cancelled(uint64_t job);
 void gdblood_sys_frame_take_box(void *box);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
