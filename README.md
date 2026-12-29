@@ -161,6 +161,7 @@ Godot's import, names that clash with Godot's, threads, and resources.
 
 ## Documentation
 
+- [A small game, whole](docs/SMALL_GAME.md): all its files on one page
 - [Getting started](docs/GETTING_STARTED.md): commands, markers, fields, screens and lists
 - [Sharing an engine](docs/SHARED_ENGINE.md): several games with one gdblood, or one engine of your own
 - [Rules and limits](docs/RULES.md): what to watch for, and what happens when something goes wrong

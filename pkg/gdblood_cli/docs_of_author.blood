@@ -44,10 +44,21 @@ pub fn AuthorSource.describe(source: AuthorSource, asked: str, generated: Author
         })
     }
     if generated.find_generated(name) is .Some(function) {
-        return .Some(DocsAnswer { name: asked.clone(), signature: "${function_name(function)}${signature_of(function, 0)}", about: function.doc.clone() })
+        let answer = DocsAnswer { name: asked.clone(), signature: "${function_name(function)}${signature_of(function, 0)}", about: function.doc.clone() }
+        source.add_field_behind(mut answer, function)
+        if split_owner(name).0 == "" && answer.line is .Some(_) {
+            let others: Vec<str> = []
+            for other in generated.declared.functions {
+                if other.name == function.name && other.owner != function.owner && !others.contains(function_name(other)) { others.push(function_name(other)) }
+            }
+            answer.about = "${answer.about}${also(others)}"
+        }
+        return .Some(answer)
     }
-    if source.describe_constant(asked, name) is .Some(answer) { return .Some(answer) }
-    if generated.describe_constant(asked, name) is .Some(answer) { return .Some(answer) }
+    if source.describe_derived(name) is .Some(answer) { return .Some(answer) }
+    if source.describe_constant(asked, name, source) is .Some(answer) { return .Some(answer) }
+    if generated.describe_constant(asked, name, source) is .Some(answer) { return .Some(answer) }
+    if source.find_signal(name) is .Some(signal) { return .Some(source.describe_signal(asked, signal)) }
     let (owner, member) = split_owner(name)
     if owner == "" { return .None }
     let declared = source.find_type(owner) ?? return .None
@@ -63,22 +74,118 @@ pub fn AuthorSource.describe(source: AuthorSource, asked: str, generated: Author
     .None
 }
 
-/// A constant of the author's, or one that gdblood writes for a handler, a job or steps: `Main.CLICKED`.
-priv fn AuthorSource.describe_constant(source: AuthorSource, asked: str, name: str) -> Option<DocsAnswer> {
+/// Points to what else has the name that somebody asked for without its class.
+priv fn also(others: Vec<str>) -> str {
+    if others.is_empty() { "" } else { " There ${if others.len() == 1 { "is" } else { "are" }} also ${std.text.join(others.slice(0, std.num.min(others.len(), 12)), ", ")}." }
+}
+
+/// Names the line of the field that gdblood wrote this function for: `s.speed` for `Ship.add_speed`.
+priv fn AuthorSource.add_field_behind(source: AuthorSource, mut answer: DocsAnswer, function: FunctionDeclaration) {
+    if is_object_member(function.name) { return }
+    let declared = source.find_type("${function.owner}.State") ?? source.find_type(function.owner) ?? return
+    let longest: u64 = 0
+    for field in declared.fields {
+        // `set_speed`, `speed`, and `add_position_x` for one part of a vector. Of `speed` and `max_speed`, `set_max_speed` is the
+        // longer one's.
+        if field.name.len() <= longest || !"_${function.name}_".contains("_${field.name}_") { continue }
+        longest = field.name.len()
+        answer.file = source.files[declared.file].path.clone()
+        answer.line = .Some(field.line)
+        answer.about = "gdblood writes it for the field `${declared.name}.${field.name}`. ${function.doc}".trim()
+    }
+}
+
+/// A signal of the author's by its name in Blood or in Godot: `CounterPanel.CountChanged`, `count_changed`.
+priv fn AuthorSource.find_signal(source: AuthorSource, name: str) -> Option<TypeDeclaration> {
+    let (owner, member) = split_owner(name)
+    for declared in source.declared.types {
+        if !has_derive(declared, "Signal") { continue }
+        let (class_name, signal) = split_owner(declared.name)
+        if (owner == "" || owner == class_name) && (member == signal || member == snake(signal)) { return .Some(declared.clone()) }
+    }
+    .None
+}
+
+/// A function that `@derive` writes for the author's type.
+priv struct DerivedFunction {
+    name: str
+    /// After the name. `T` is the type.
+    signature: str
+    about: str
+}
+
+/// What the derives of gdblood write for the author to call. What `gdblood.Class` writes is in the generated files or in `docs gdblood.Class`.
+priv fn derived_functions(declared: TypeDeclaration) -> Vec<DerivedFunction> {
+    let out: Vec<DerivedFunction> = []
+    if declared.derives.contains("gdblood_state.Difference") {
+        out.push(DerivedFunction {
+            name: "difference", signature: "(got: T, wanted: T) -> str"
+            about: "Where the two differ first, and in how many places: \"add[37].door: Auto, wanted Out, and 3 more\". Empty if they are the same. For tests: `assert got.difference(wanted) == \"\"`."
+        })
+    }
+    if has_derive(declared, "OneOf") {
+        out.push(DerivedFunction { name: "of", signature: "(object: gdblood.Object) -> Option<T> needs { gdblood.Godot }", about: "The object as the first variant whose class it has, or `.None`." })
+        out.push(DerivedFunction { name: "as_object", signature: "(target: T) -> gdblood.Object needs { gdblood.Godot }", about: "The object in it, whatever its class." })
+    }
+    out
+}
+
+priv fn DerivedFunction.show(function: DerivedFunction, type_name: str) -> str {
+    "${function.name}${function.signature.replace(": T", ": $type_name").replace("<T>", "<$type_name>")}"
+}
+
+priv fn AuthorSource.describe_derived(source: AuthorSource, name: str) -> Option<DocsAnswer> {
+    let (owner, member) = split_owner(name)
+    if owner == "" { return .None }
+    let declared = source.find_type(owner) ?? return .None
+    for function in derived_functions(declared) {
+        if function.name != member { continue }
+        return .Some(DocsAnswer {
+            name: name.clone(), signature: "${declared.name}.${function.show(declared.name)}", about: "${function.about} `@derive` writes it for this type:"
+            file: source.files[declared.file].path.clone(), line: .Some(declared.line)
+        })
+    }
+    .None
+}
+
+priv fn AuthorSource.describe_signal(source: AuthorSource, asked: str, signal: TypeDeclaration) -> DocsAnswer {
+    let answer = source.describe_own_type(signal, AuthorSource {})
+    answer.name = asked.clone()
+    answer.about = "A signal, `${snake(split_owner(signal.name).1)}` in Godot. ${signal.doc}".trim()
+    answer
+}
+
+/// A constant of the author's, or one that gdblood writes for a handler, a job or steps: `Main.CLICKED`. `CLICKED` alone
+/// finds it too, and names the other classes that have one. `author` has the functions.
+priv fn AuthorSource.describe_constant(source: AuthorSource, asked: str, name: str, author: AuthorSource) -> Option<DocsAnswer> {
+    let found: Vec<ConstantDeclaration> = []
     for constant in source.declared.constants {
-        if constant.name != name && "${constant.namespace_name}.${constant.name}" != name { continue }
-        let file = source.files[constant.file]
-        let answer = DocsAnswer { name: asked.clone(), signature: "${constant.name}: ${constant.type_text}" }
-        if file.text.starts_with(GENERATED_BANNER) {
-            answer.about = "gdblood writes it for the function `${function_of_constant(constant.name)}`."
-            return .Some(answer)
+        if constant.name == name || "${constant.namespace_name}.${constant.name}" == name || split_owner(constant.name).1 == name { found.push(constant.clone()) }
+    }
+    if found.is_empty() { return .None }
+    let constant = found[0]
+    let file = source.files[constant.file]
+    let answer = DocsAnswer { name: asked.clone(), signature: "${constant.name}: ${constant.type_text}" }
+    if file.text.starts_with(GENERATED_BANNER) {
+        let (owner, member) = split_owner(function_of_constant(constant.name))
+        answer.about = "gdblood writes it for the function `${function_of_constant(constant.name)}`."
+        let places: Vec<str> = if owner == "" { [member] } else { ["$owner.$member", "$owner.State.$member"] }
+        for place in places {
+            let function = author.find_function(place) ?? continue
+            answer.about = "gdblood writes it for the function `${function_name(function)}`."
+            answer.file = author.files[function.file].path.clone()
+            answer.line = .Some(function.line)
+            break
         }
+    } else {
         if constant.value != "" { answer.signature.push(" = ${constant.value}") }
         answer.file = file.path.clone()
         answer.line = .Some(constant.line)
-        return .Some(answer)
     }
-    .None
+    if found.len() > 1 {
+        answer.about = "${answer.about}${also([other.name.clone() for other in found[1..found.len()]])}".trim()
+    }
+    .Some(answer)
 }
 
 /// `Main.clicked` for `Main.CLICKED`.
@@ -109,6 +216,7 @@ priv fn AuthorSource.describe_own_type(source: AuthorSource, declared: TypeDecla
             lines.push("  ${if has_derive(other, "Signal") { "signal " } else { "" }}${other.name}${if fields.is_empty() { "" } else { " { ${std.text.join(fields, ", ")} }" }}")
         }
     }
+    for function in derived_functions(declared) { lines.push("  ${function.show(declared.name)}   (from `@derive`)") }
     let added: Vec<str> = []
     if has_derive(declared, "Class") {
         for function in generated.declared.functions { if function.owner == declared.name && !added.contains(function.name) { added.push(function.name.clone()) } }
@@ -128,6 +236,7 @@ pub fn AuthorSource.guesses(source: AuthorSource, asked: str, generated: AuthorS
         for field in declared.fields { names.push(field.name.clone()) }
         for function in source.declared.functions { if function.owner == declared.name { names.push(function.name.clone()) } }
         for function in generated.declared.functions { if function.owner == declared.name { names.push(function.name.clone()) } }
+        for function in derived_functions(declared) { names.push(function.name.clone()) }
         return closest_names(member, names, 3, 1.1).map { found => "$owner.$found" }
     }
     for declared in source.declared.types { names.push(declared.name.clone()) }

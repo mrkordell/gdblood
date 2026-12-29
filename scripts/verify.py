@@ -64,7 +64,7 @@ AREAS = [
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
-    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
+    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/lines-clang", "cli"),
     ("scripts/steam_linux_clang.sh", "cli"), ("scripts/rule_samples.c", "cli"),
 ]
 CODE = ("c", "runtime", "bindings", "codegen", "cli", "examples")
@@ -325,9 +325,16 @@ PARTS = [
             printf '#!/bin/sh\\nsleep 1000\\n' >"$work/stuck/addr2line"
             chmod +x "$work/stuck/addr2line"
             PATH="$work/stuck:$PATH" {CALLBACKS} --script author_lines_test.gd -- stuck""", GAME, 60, godot="one"),
-        Check("Blood values in gdb", """if ! command -v "${GDB:-gdb}" >/dev/null; then echo "Skipped: gdb is not installed (or set GDB=/path/to/gdb)"; exit; fi
-            scripts/gdb_blood_values_test.sh "$GODOT" "${GDB:-gdb}" """, ("runtime", "c", "examples", "scripts/gdb_blood_values.py"), 200, godot="one"),
+        # As with `addr2line` 2.42, which finds no line for the first address it is asked about in some of the files.
+        Check("lines of errors, unknown at first", f"""mkdir -p "$work/first"
+            printf '#!/bin/sh\\n%s "$@" | awk -f "%s"\\n' "$(command -v addr2line)" "$work/first/unknown.awk" >"$work/first/addr2line"
+            echo '/^0x/ {{ is_known = $0 == last; last = $0; print; next }} !is_known && /:/ {{ print "blood:?"; next }} {{ print }}' >"$work/first/unknown.awk"
+            chmod +x "$work/first/addr2line"
+            PATH="$work/first:$PATH" {CALLBACKS} --script author_lines_test.gd -- debug""", GAME, 300, godot="one"),
         Check("scene callback_checks, debug", f"{CALLBACKS} --quit-after 100000", GAME, 120, godot="each"),
+        Check("Blood values in gdb", """if ! command -v "${GDB:-gdb}" >/dev/null; then echo "Skipped: gdb is not installed (or set GDB=/path/to/gdb)"; exit; fi
+            (cd examples && ../gdblood build callback_checks --for-debugger)
+            scripts/gdb_blood_values_test.sh "$GODOT" "${GDB:-gdb}" """, ("runtime", "c", "examples", "scripts/gdb_blood_values.py"), 600, godot="one"),
     ], uses_examples=True),
     Part("game", "A new game: run, mistakes, exports", [
         Check("a project that was there before", 'mkdir -p "$work/pkg/existing" && scripts/existing_project_test.sh "$work/pkg/existing" "$GODOT"', GAME, 900, godot="one"),

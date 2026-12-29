@@ -10,6 +10,8 @@ cd my-game
 gdblood/gdblood watch       # a button that counts its clicks
 ```
 
+[A small game, whole](SMALL_GAME.md) is one page with all files of one: rules, tests, a menu, a saved file and the scene.
+
 `watch` builds the game and starts it. When you save a file it builds again and restarts the game. **To tune a number
 while the game runs, [put it in a resource](#tuning-numbers-while-the-game-runs)**: the running game takes the values of
 a changed `.tres` file. If the build fails, you see the error and the running game stays. Ctrl-C ends both.
@@ -31,7 +33,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
-| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
+| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
@@ -51,6 +53,10 @@ line for the author, such as `number 4 in line`, with a line break at its end; g
 again every 30 seconds. Write each beside the file and rename it over the old one. Without the file, `play` gives up
 after 120 seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`,
 `build` and `test` do not.
+
+`GDBLOOD_MAX_FPS=10` keeps every game that these commands start at 10 frames in a second, for a machine that others work on
+too. Without it, `check` runs its first 120 frames at 60 in a second and those after at 10, `play` runs at 10, and `run` and
+`watch` have no limit. `--max-fps` goes before the variable. Set it where you start `gdblood`: a launcher in `GODOT` comes too late for it.
 
 | | |
 |---|---|
@@ -214,6 +220,9 @@ There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
 
 ### Angles in rules
 
+New rules take `std.f64.sin`, `std.f64.cos` and `std.f64.atan2`. They are written in Blood, need nothing, and do not depend on
+the system's library. Their last bit can differ from GDScript's. For rules that replace GDScript, or are compared with it:
+
 `gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
 `@background` functions. They call the C library, as Godot does, and Blood wants a function to say so:
 
@@ -362,7 +371,12 @@ into them for assets. Without a name, the package is named after that folder.
 
 `--root` names the folder of your git repository. You can leave it out if you start `add` in that folder, or if it is the Godot project
 itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
-project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
+project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them. Where such a
+copy has no `.git` of its own, nothing tells how far it goes. Then everything goes into the Godot project, unless `--root` names the copy.
+
+If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md and every message then
+call it so. `add` and `upgrade` find a script beside `workspace.blood` that hands on what it gets, with `gdblood/gdblood "$@"`. The name stands in the
+first line of `workspace.blood`, where you can change it: `// @command ./gd`.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 
@@ -417,6 +431,12 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
   one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
   command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
+- **What is shared:** a library of source that is committed, once it is built, is copied for every other clone and worktree on this
+  computer with the same source and Blood. So is gdblood's own command. After your first change Blood goes through the whole game once in
+  a new folder, but a debug build compiles only what differs from what another folder has compiled. Keep a worktree and change its
+  branch, and Blood goes only through what differs. What `build --for-debugger` makes is not shared, because a debugger looks for
+  the source in the folder where it was built. The libraries and the compiled files take up to 1 GB each; the oldest go first.
+  `GDBLOOD_SHARED=0` turns this off, and `~/.cache/gdblood` can be deleted at any time.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
@@ -736,7 +756,7 @@ A rule that computes a lot, such as how a whole town walks home, can run by itse
 /// Everybody walks to the gate, at the same time.
 ///
 /// @command
-pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } { .. }
+pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } { walk_home(town, tuning, at)? }
 ```
 
 ```sh
@@ -752,6 +772,11 @@ command. `mut` first arguments work too: their value afterwards is the result. T
 starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
 process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
 `--memory` measures it for any number, and `compare --memory` shows the most and what changed the most.
+
+**Time a rule the way the game calls it.** A rule that runs once per frame starts slower than the same rule in a loop, because the processor
+has worked on other things since. A loop can make it look 1.5 to 4 times faster than it is. So wait 16 ms before each call, leave the wait
+out of the time, and take the middle of a hundred calls or more. A loop without a pause is still good for comparing two versions of the
+calculation itself, but check the winner with the pause before you believe the gain.
 
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 
@@ -872,6 +897,7 @@ gdblood/gdblood docs Button           # what a class has itself; --all adds what
 gdblood/gdblood docs _process         # how to override it
 gdblood/gdblood docs Player.take_hit  # your own classes, functions and fields, with their place
 gdblood/gdblood docs std.json.decode  # Blood's standard library; also Vec.retain, or all of std.text
+gdblood/gdblood docs Ship.add_speed   # a name that is in no file: the field, function or signal it comes from, with its line
 gdblood/gdblood docs await            # how to do here what GDScript or C# does with it
 gdblood/gdblood docs --find timer     # every name with that in it
 ```
@@ -2135,6 +2161,10 @@ nothing.
 In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint in a `.blood` file and press F5. The
 `.vscode/` folder that `gdblood new` makes has all the settings. `godot`, or the path in `GODOT`, has to be Godot itself: gdb
 cannot start a script around it.
+
+F5 makes a build of its own, `gdblood/gdblood build --for-debugger`. It is not optimized, so every variable is there at
+every line. In a normal debug build the debugger stops at your lines too, but shows many variables as `<optimized out>` or
+not at all. If one is missing, make the build with `--for-debugger`. The next `run`, `check` or `build` makes a normal one again.
 
 Text and lists are shown as such, and `me` with the fields of the object. The value of an enum, `Option` included, is
 missing, because Blood does not describe it to debuggers. For gdb on its own, start with

@@ -5,6 +5,15 @@ namespace gdblood_cli
 /// How many frames of a game pass in a second while a command of gdblood runs it and nobody looks.
 pub const QUIET_FPS: u64 = 10
 
+/// The speed that somebody chose for every game on this machine, as others work on it too, or nothing.
+pub fn chosen_fps() -> Option<u64> needs { std.sys.Env } fails { Stopped } {
+    let text = std.sys.Env.var("GDBLOOD_MAX_FPS") ?? return .None
+    if text == "" { return .None }
+    let fps = number_in(text) ?? 0
+    if fps == 0 { fail Stopped { reason: "GDBLOOD_MAX_FPS is `$text`, and has to be a number of frames in a second, such as 10" } }
+    .Some(fps)
+}
+
 /// How many seconds a game may compute for one frame before `check` and `play` take it for one that hangs.
 pub const PATIENCE: u64 = 10
 

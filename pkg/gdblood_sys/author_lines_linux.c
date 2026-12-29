@@ -1,6 +1,7 @@
 // Finds the author's lines on the stack, on Linux. See author_lines.h.
 //
-// A debug build asks its own symbols, a release build the table that `gdblood build` made from them.
+// A debug build asks its own symbols for lines and the table behind it for functions. A release build has only its table, which
+// `gdblood build` made from the symbols.
 //
 // Two things here depend on how Blood and its compiler work, and may stop working with another Blood:
 //   - a trap leaves Blood's code through `_longjmp`, which this file stands in front of;
@@ -410,11 +411,11 @@ static int gdblood_add_line(gdblood_author_line_t *out, int found, const gdblood
     return found + 1;
 }
 
-#ifdef __OPTIMIZE__
-
 // ---------------------------------------------------------------------------
-// Lines in a release build, from the table that scripts/author_lines_table.sh put behind the library. That file says
-// what is in it.
+// The table behind the library
+//
+// `gdblood build` puts one there. That of a release build has a line for every call, and scripts/author_lines_table.sh says
+// what is in it. That of a debug build only has where the author's functions, types and constants start.
 // ---------------------------------------------------------------------------
 
 typedef struct {
@@ -432,7 +433,7 @@ static struct {
     const char *build;
     const char **files;
     size_t file_count;
-    gdblood_author_line_t *places;
+    gdblood_author_line_t *places;  // In a debug build, where each function starts.
     size_t place_count;
     gdblood_declared_line_t *declared;
     size_t declared_count;
@@ -473,8 +474,15 @@ static char *gdblood_read_table(int file) {
     return text;
 }
 
-// Reads `FILE LINE`, the number of a file and a line in it.
-static uint8_t gdblood_read_place(const char *text, gdblood_author_line_t *out) {
+// Reads `FILE LINE`, the number of a file and a line in it, or `PATH:LINE`.
+static uint8_t gdblood_read_place(char *text, gdblood_author_line_t *out) {
+    char *colon = strrchr(text, ':');
+    if (colon) {
+        *colon = '\0';
+        out->file = text;
+        out->line = atoi(colon + 1);
+        return out->line > 0;
+    }
     char *end = NULL;
     const size_t file = (size_t)strtoul(text, &end, 10);
     if (end == text || file >= g_table.file_count) {
@@ -483,6 +491,17 @@ static uint8_t gdblood_read_place(const char *text, gdblood_author_line_t *out) 
     out->file = g_table.files[file];
     out->line = atoi(end);
     return 1;
+}
+
+static const char *gdblood_near(const char *name) {
+    static const char near[] = ", line unknown";
+    const size_t size = strlen(name) + sizeof(near);
+    char *text = (char *)malloc(size);
+    if (!text) {
+        return name;
+    }
+    snprintf(text, size, "%s%s", name, near);
+    return text;
 }
 
 static void gdblood_read_table_line(char *line) {
@@ -510,33 +529,20 @@ static void gdblood_read_table_line(char *line) {
         gdblood_declared_line_t *declared = &g_table.declared[g_table.declared_count];
         declared->name = declared->at.function = word;
         g_table.declared_count += gdblood_read_place(rest, &declared->at);
-    } else if (strcmp(line, "place") == 0 || strcmp(line, "near") == 0) {
+    } else if (strcmp(line, "place") == 0 || strcmp(line, "near") == 0 || strcmp(line, "function") == 0) {
         gdblood_author_line_t *place = &g_table.places[g_table.place_count];
         place->function = word;
         if (line[0] == 'n') {
             place->is_unknown = 1;
-            static const char near[] = ", line unknown";
-            const size_t size = strlen(word) + sizeof(near);
-            char *function = (char *)malloc(size);
-            if (function) {
-                snprintf(function, size, "%s%s", word, near);
-                place->function = function;
-            }
+            place->function = gdblood_near(word);
         }
         g_table.place_count += gdblood_read_place(rest, place);
     }
 }
 
-void gdblood_author_lines_open(void) {
-    if (g_library_start) {
-        return;
-    }
-    const int file = gdblood_open_library();
+static void gdblood_open_table(int file) {
     // Never freed, since the lines point into it.
     char *text = file >= 0 ? gdblood_read_table(file) : NULL;
-    if (file >= 0) {
-        close(file);
-    }
     if (!text) {
         return;
     }
@@ -559,6 +565,42 @@ void gdblood_author_lines_open(void) {
 
 const char *gdblood_author_build(void) {
     return g_table.build;
+}
+
+// The method, or else its class.
+int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
+    const char *member = strrchr(name, '.');
+    const size_t class_length = member ? (size_t)(member - name) : strlen(name);
+    int found = 0;
+    for (size_t i = 0; i < g_table.declared_count; ++i) {
+        const gdblood_declared_line_t *declared = &g_table.declared[i];
+        if (strcmp(declared->name, name) == 0) {
+            *out = declared->at;
+            return 1;
+        }
+        if (strlen(declared->name) == class_length && strncmp(declared->name, name, class_length) == 0) {
+            *out = declared->at;
+            found = 1;
+        }
+    }
+    return found;
+}
+
+#ifdef __OPTIMIZE__
+
+// ---------------------------------------------------------------------------
+// Lines in a release build
+// ---------------------------------------------------------------------------
+
+void gdblood_author_lines_open(void) {
+    if (g_library_start) {
+        return;
+    }
+    const int file = gdblood_open_library();
+    gdblood_open_table(file);
+    if (file >= 0) {
+        close(file);
+    }
 }
 
 int gdblood_has_author_lines(void) {
@@ -607,25 +649,6 @@ int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *ou
     return found;
 }
 
-// The method, or else its class.
-int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
-    const char *member = strrchr(name, '.');
-    const size_t class_length = member ? (size_t)(member - name) : strlen(name);
-    int found = 0;
-    for (size_t i = 0; i < g_table.declared_count; ++i) {
-        const gdblood_declared_line_t *declared = &g_table.declared[i];
-        if (strcmp(declared->name, name) == 0) {
-            *out = declared->at;
-            return 1;
-        }
-        if (strlen(declared->name) == class_length && strncmp(declared->name, name, class_length) == 0) {
-            *out = declared->at;
-            found = 1;
-        }
-    }
-    return found;
-}
-
 #else
 
 // ---------------------------------------------------------------------------
@@ -637,22 +660,24 @@ static int g_library_file = -1;     // Open for as long as the game runs: a buil
 void gdblood_author_lines_open(void) {
     if (g_library_file < 0) {
         g_library_file = gdblood_open_library();
+        gdblood_open_table(g_library_file);
     }
 }
 
-const char *gdblood_author_build(void) {
-    return NULL;
-}
-
 int gdblood_has_author_lines(void) {
-    return 1;
+    return g_table.place_count > 0;
 }
 
 // Cuts `path` down to what follows the workspace's folder, or returns NULL for a file the author did not write.
 static const char *gdblood_author_path(char *path) {
     char folder[4096];
-    if (!strstr(path, ".blood") || path[0] != '/' || strlen(path) >= sizeof(folder)) {
+    if (!strstr(path, ".blood") || strlen(path) >= sizeof(folder)) {
         return NULL;
+    }
+    // `scripts/lines-clang` has taken the folder out, unless the build is one for a debugger.
+    if (path[0] != '/') {
+        const char *inside = strncmp(path, "./", 2) == 0 ? path + 2 : path;
+        return strstr(inside, "gdblood_generated/") || strncmp(inside, ".gdblood/", 9) == 0 ? NULL : inside;
     }
     strcpy(folder, path);
     for (char *slash = strrchr(folder, '/'); slash && slash != folder; slash = strrchr(folder, '/')) {
@@ -669,49 +694,45 @@ static const char *gdblood_author_path(char *path) {
     return NULL;
 }
 
-// A symbol is `blood$game_game.Player.hurt$` and 32 digits: the package, the namespace and the name. No other package can
-// have the name of one of gdblood's.
-static int gdblood_is_own_function(const char *symbol) {
-    return strncmp(symbol, "blood$gdblood_gdblood.", 22) == 0 || strncmp(symbol, "blood$gdblood_sys_gdblood_sys.", 30) == 0 ||
-        strncmp(symbol, "blood$gdblood_state_gdblood_state.", 34) == 0;
+// The function, type or constant that `line` belongs to: the last that starts at or above it. The symbols often name another,
+// since Blood puts small functions into others before the compiler sees them. NULL in a file that is not the author's.
+static const gdblood_author_line_t *gdblood_function_at(const char *path, int line) {
+    const gdblood_author_line_t *best = NULL;
+    for (size_t i = 0; i < g_table.place_count; ++i) {
+        const gdblood_author_line_t *at = &g_table.places[i];
+        if (at->line <= line && (!best || at->line > best->line) && strcmp(at->file, path) == 0) {
+            best = at;
+        }
+    }
+    return best;
 }
 
-// The length of the `_` and digits that Blood adds to the name of a closure, of a generic function for one type, and of
-// what a derive wrote.
-static size_t gdblood_added_length(const char *name, size_t length) {
-    size_t digits = 0;
-    while (digits < length && strchr("0123456789abcdef", name[length - digits - 1])) {
-        ++digits;
+// For code without a line: the function of the file in `blood$game_game.Player.hurt$` and digits, or in `game.Player.hurt`,
+// whose namespace may have dots too. A closure and a generic function have `_` and digits as well.
+static const gdblood_author_line_t *gdblood_function_named(const char *path, const char *symbol) {
+    for (const char *name = strchr(symbol, '.'); name; name = strchr(name, '.')) {
+        ++name;
+        const size_t length = strcspn(name, "$");
+        for (size_t i = 0; i < g_table.place_count; ++i) {
+            const gdblood_author_line_t *at = &g_table.places[i];
+            const size_t own = strlen(at->function);
+            const uint8_t is_named = own <= length && strncmp(name, at->function, own) == 0 &&
+                (own == length || (name[own] == '_' && strspn(name + own + 1, "0123456789abcdef") >= 12));
+            if (is_named && strcmp(at->file, path) == 0) {
+                return at;
+            }
+        }
     }
-    return digits >= 12 && digits < length && name[length - digits - 1] == '_' ? digits + 1 : 0;
-}
-
-// `Player.hurt`, for that function and for a closure in it. NULL for one that a derive wrote, such as `Player.Class_for_State_`
-// and digits, and for gdblood's own. Blood cuts these names off, so all that is left of one may be `Player.Cla`, but a
-// function that somebody wrote does not start with a capital.
-static char *gdblood_author_function(const char *symbol) {
-    const char *from = strchr(symbol, '$');
-    const char *name = from ? strchr(from, '.') : NULL;
-    if (!name || gdblood_is_own_function(symbol)) {
-        return NULL;
-    }
-    name += 1;
-    const size_t length = strcspn(name, "$\n");
-    const size_t added = gdblood_added_length(name, length);
-    const char *derived = added ? strstr(name, "_for_") : NULL;
-    size_t last = length;
-    while (last > 0 && name[last - 1] != '.') {
-        --last;
-    }
-    const int has_capital = last < length && name[last] >= 'A' && name[last] <= 'Z';
-    return has_capital || (derived && derived < name + length) ? NULL : strndup(name, length - added);
+    return NULL;
 }
 
 // What is known about each address in this library. Starting a program for every error would stop a game that has
 // one in `_process`.
 typedef struct {
     uintptr_t offset;   // From the start of the library; 0 while unused.
-    gdblood_author_line_t at;   // `file` is NULL if no line of the author's is there, `function` if a derive wrote it.
+    // The author's lines there: several where the compiler put one function into another, the innermost first. Never freed.
+    gdblood_author_line_t *places;
+    int count;
 } gdblood_known_line_t;
 #define GDBLOOD_KNOWN_LINES 4096    // A power of two.
 static gdblood_known_line_t g_known[GDBLOOD_KNOWN_LINES];
@@ -739,8 +760,8 @@ static int64_t gdblood_now_ms(void) {
 // Starts `words` with `offsets` behind them. Returns where its answers arrive, or -1 if it cannot be run.
 static int gdblood_start_reader(const char *const *words, const uintptr_t *offsets, int count, pid_t *process) {
     char library[64];
-    char numbers[GDBLOOD_MAX_STACK][20];
-    char *arguments[GDBLOOD_MAX_READER_WORDS + 2 + GDBLOOD_MAX_STACK + 1];
+    char numbers[2 * GDBLOOD_MAX_STACK][20];
+    char *arguments[GDBLOOD_MAX_READER_WORDS + 2 + 2 * GDBLOOD_MAX_STACK + 1];
     int used = 0;
     while (words[used]) {
         arguments[used] = (char *)(uintptr_t)words[used];
@@ -841,24 +862,42 @@ static gdblood_read_result_t gdblood_read_lines(const char *const *words, const 
     }
     while (waitpid(process, NULL, 0) < 0 && errno == EINTR) {
     }
-    // Two lines for each address: the function, and `path:line`.
+    // The address, and then two lines for each function it is in: its name, and `path:line`.
     int read = 0;
     char *rest = answers;
-    while (answers && read < count) {
-        const char *symbol = gdblood_next_line(&rest);
-        char *place = symbol ? gdblood_next_line(&rest) : NULL;
+    gdblood_known_line_t *known = NULL;
+    for (char *symbol = answers ? gdblood_next_line(&rest) : NULL; symbol; symbol = gdblood_next_line(&rest)) {
+        if (strncmp(symbol, "0x", 2) == 0) {
+            known = read < count ? gdblood_known_line(offsets[read++]) : NULL;
+            if (known) {
+                known->count = 0;   // A program that failed may have begun.
+            }
+            continue;
+        }
+        char *place = gdblood_next_line(&rest);
         if (!place) {
+            read = 0;
             break;
         }
-        gdblood_known_line_t *known = gdblood_known_line(offsets[read++]);
+        if (!known) {
+            continue;
+        }
         char *colon = strrchr(place, ':');
-        const int line = colon ? atoi(colon + 1) : 0;
-        if (line > 0) {
-            *colon = '\0';
-            const char *path = gdblood_is_own_function(symbol) ? NULL : gdblood_author_path(place);
-            if (path) {
-                known->at = (gdblood_author_line_t){strdup(path), gdblood_author_function(symbol), line, 0};
-            }
+        if (!colon) {
+            continue;
+        }
+        *colon = '\0';
+        const int line = atoi(colon + 1);
+        const char *path = gdblood_author_path(place);
+        const gdblood_author_line_t *function =
+            !path ? NULL : line > 0 ? gdblood_function_at(path, line) : gdblood_function_named(path, symbol);
+        gdblood_author_line_t *places = function
+            ? (gdblood_author_line_t *)realloc(known->places, (size_t)(known->count + 1) * sizeof(*places)) : NULL;
+        if (places) {
+            known->places = places;
+            places[known->count++] = line > 0
+                ? (gdblood_author_line_t){function->file, function->function, line, 0}
+                : (gdblood_author_line_t){function->file, gdblood_near(function->function), function->line, 1};
         }
     }
     if (!answers) {
@@ -870,7 +909,7 @@ static gdblood_read_result_t gdblood_read_lines(const char *const *words, const 
 
 // Finds out about every offset that is not known yet. The caller has the lock.
 static void gdblood_learn_lines(const uintptr_t *offsets, int count) {
-    uintptr_t unknown[GDBLOOD_MAX_STACK];
+    uintptr_t unknown[2 * GDBLOOD_MAX_STACK];
     int unknown_count = 0;
     if (g_known_count + GDBLOOD_MAX_STACK > GDBLOOD_KNOWN_LINES / 2) {
         // The texts stay, because a caller may still use them.
@@ -882,13 +921,15 @@ static void gdblood_learn_lines(const uintptr_t *offsets, int count) {
         if (known->offset == 0) {
             known->offset = offsets[i];
             g_known_count += 1;
+            // Twice, since `addr2line` 2.42 finds no line for the first address in each file.
+            unknown[unknown_count++] = offsets[i];
             unknown[unknown_count++] = offsets[i];
         }
     }
     // Whichever failed is not asked again, and after one that was too slow, none is: each error would stop the game.
     static const char *const readers[][GDBLOOD_MAX_READER_WORDS] = {
-        {"addr2line", "-f", NULL},
-        {"llvm-symbolizer", "--output-style=GNU", "--no-inlines", "--functions=linkage", NULL},
+        {"addr2line", "-a", "-i", "-f", NULL},
+        {"llvm-symbolizer", "--output-style=GNU", "--addresses", "--functions=linkage", NULL},
     };
     static size_t reader = 0;
     const size_t reader_count = sizeof(readers) / sizeof(readers[0]);
@@ -915,133 +956,10 @@ int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *ou
     gdblood_learn_lines(offsets, count);
     int found = 0;
     for (int i = 0; i < count && found < max; ++i) {
-        const gdblood_author_line_t at = gdblood_known_line(offsets[i])->at;
-        if (at.file && at.function) {
-            found = gdblood_add_line(out, found, &at);
+        const gdblood_known_line_t *known = gdblood_known_line(offsets[i]);
+        for (int place = 0; place < known->count && found < max; ++place) {
+            found = gdblood_add_line(out, found, &known->places[place]);
         }
-    }
-    pthread_mutex_unlock(&g_known_lock);
-    return found;
-}
-
-typedef struct {
-    const char *image;  // The library's file, or NULL.
-    size_t size;
-    const ElfW(Sym) *symbols;
-    size_t count;
-    const char *names;
-} gdblood_symbols_t;
-
-static gdblood_symbols_t gdblood_open_symbols(void) {
-    gdblood_symbols_t table = {NULL, 0, NULL, 0, NULL};
-    struct stat info;
-    if (g_library_file < 0 || fstat(g_library_file, &info) != 0) {
-        return table;
-    }
-    void *image = mmap(NULL, (size_t)info.st_size, PROT_READ, MAP_PRIVATE, g_library_file, 0);
-    if (image == MAP_FAILED) {
-        return table;
-    }
-    table.image = (const char *)image;
-    table.size = (size_t)info.st_size;
-    const ElfW(Ehdr) *header = (const ElfW(Ehdr) *)image;
-    const ElfW(Shdr) *sections = (const ElfW(Shdr) *)(table.image + header->e_shoff);
-    for (int i = 0; i < header->e_shnum; ++i) {
-        if (sections[i].sh_type == SHT_SYMTAB) {
-            table.symbols = (const ElfW(Sym) *)(table.image + sections[i].sh_offset);
-            table.count = sections[i].sh_size / sizeof(*table.symbols);
-            table.names = table.image + sections[sections[i].sh_link].sh_offset;
-        }
-    }
-    return table;
-}
-
-// Whether `rest` is the end of a symbol such as `blood$game_game.Player.Class_for_State_29699435$`, after the class. Blood
-// fills the name up to this length with digits, and cuts off a longer one.
-#define GDBLOOD_SYMBOL_NAME_LENGTH 64
-static int gdblood_is_derived(const char *symbol, const char *rest) {
-    static const char derived[] = "Class_for_State_";
-    const size_t length = strcspn(rest, "$");
-    if (length >= sizeof(derived) - 1) {
-        return strncmp(rest, derived, sizeof(derived) - 1) == 0;
-    }
-    const int is_cut_off = (size_t)(rest + length - symbol) == strlen("blood$") + GDBLOOD_SYMBOL_NAME_LENGTH;
-    return is_cut_off && length > 0 && strncmp(rest, derived, length) == 0;
-}
-
-// Finds a function that the derive of gdblood.Class wrote for the class. Its symbol starts with the package and the
-// namespace of the class, and `scope_length` becomes their length. NULL if there is none, or if two classes have the name.
-static const ElfW(Sym) *gdblood_find_class(
-    const gdblood_symbols_t *table, const char *name, size_t length, size_t *scope_length) {
-    const ElfW(Sym) *found = NULL;
-    for (size_t i = 0; i < table->count; ++i) {
-        const char *symbol = table->names + table->symbols[i].st_name;
-        if (table->symbols[i].st_value == 0 || strncmp(symbol, "blood$", 6) != 0) {
-            continue;
-        }
-        const char *dot = strchr(symbol, '.');
-        while (dot && !(strncmp(dot + 1, name, length) == 0 && dot[1 + length] == '.' &&
-                        gdblood_is_derived(symbol, dot + length + 2))) {
-            dot = strchr(dot + 1, '.');
-        }
-        if (!dot) {
-            continue;
-        }
-        const size_t scope = (size_t)(dot - symbol);
-        if (found && (scope != *scope_length || strncmp(symbol, table->names + found->st_name, scope) != 0)) {
-            return NULL;
-        }
-        found = &table->symbols[i];
-        *scope_length = scope;
-    }
-    return found;
-}
-
-// Every function of the derive starts at the line of the class, but the compiler leaves some without a line. How many are
-// asked for it.
-#define GDBLOOD_DERIVED_ASKED 32
-
-int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
-    const char *member = strrchr(name, '.');
-    const gdblood_symbols_t table = gdblood_open_symbols();
-    size_t scope = 0;
-    const size_t class_length = member ? (size_t)(member - name) : strlen(name);
-    const ElfW(Sym) *of_class = gdblood_find_class(&table, name, class_length, &scope);
-    uintptr_t offsets[2 + GDBLOOD_DERIVED_ASKED];
-    int count = 0;
-    if (of_class) {
-        const char *const class_symbol = table.names + of_class->st_name;
-        const size_t length = strlen(name);
-        // A rule is `Class.State.member`, and gdblood has written `Class.member` around it, which is no line of the author's.
-        for (size_t i = 0; member && i < table.count && count < 2; ++i) {
-            const char *symbol = table.names + table.symbols[i].st_name;
-            if (table.symbols[i].st_value == 0 || strncmp(symbol, class_symbol, scope + 1 + class_length + 1) != 0) {
-                continue;
-            }
-            const char *function = symbol + scope + 1 + class_length + 1;
-            function += strncmp(function, "State.", 6) == 0 ? 6 : 0;
-            const size_t member_length = length - class_length - 1;
-            if (strncmp(function, member + 1, member_length) == 0 && function[member_length] == '$') {
-                offsets[count++] = (uintptr_t)table.symbols[i].st_value;
-            }
-        }
-        for (size_t i = 0; i < table.count && count <= GDBLOOD_DERIVED_ASKED + 1; ++i) {
-            const char *symbol = table.names + table.symbols[i].st_name;
-            if (table.symbols[i].st_value != 0 && strncmp(symbol, class_symbol, scope + 1 + class_length + 1) == 0 &&
-                gdblood_is_derived(symbol, symbol + scope + 1 + class_length + 1)) {
-                offsets[count++] = (uintptr_t)table.symbols[i].st_value;
-            }
-        }
-    }
-    if (table.image) {
-        munmap((void *)(uintptr_t)table.image, table.size);
-    }
-    int found = 0;
-    pthread_mutex_lock(&g_known_lock);
-    gdblood_learn_lines(offsets, count);
-    for (int i = 0; i < count && !found; ++i) {
-        *out = gdblood_known_line(offsets[i])->at;
-        found = out->file != NULL;
     }
     pthread_mutex_unlock(&g_known_lock);
     return found;

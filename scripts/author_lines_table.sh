@@ -4,6 +4,8 @@
 # pkg/gdblood_sys/author_lines_linux.c then reads: the author's lines of every call in the library.
 #
 #   author_lines_table.sh can-read                           whether the programs for the lines are here
+#   author_lines_table.sh has-lto LIBRARY                    whether a library with symbols was optimized at link time. Its mark
+#                                                            is from lines-clang
 #   author_lines_table.sh add LIBRARY OUT WORKSPACE HASH GAME FUNCTIONS
 #                                                            write the finished library to OUT. WORKSPACE is the folder that
 #                                                            Blood built in, and HASH the source's. FUNCTIONS is a file with a line
@@ -20,7 +22,7 @@
 #   place NAME FILE LINE      the author's code that a call can be in
 #   near NAME FILE LINE       the same, where only the class is known, or the function if that is in none, and LINE is where it
 #                             starts. The compiler made one of several equal calls, in this function or in what it put into
-#                             it. release_clang.sh prevents that, as far as it can. Numbered with the others
+#                             it. lines-clang prevents that, as far as it can. Numbered with the others
 #   call OFFSET PLACE...      where a call returns to, and its places. There are several where the
 #                             compiler put one function into another; the innermost is first
 #   gdblood-table SIZE        of the whole table, so that it can be found from the end
@@ -126,6 +128,7 @@ add() {
 
 case "${1:-}" in
   can-read) can_read ;;
+  has-lto) objdump -t "$2" | grep -w gdblood_linked_with_lto >/dev/null ;;
   add) add "${@:2}" ;;
   *) sed -n '2,/^set /{/^set /d;s/^# \{0,1\}//p}' "$0" >&2; exit 2 ;;
 esac

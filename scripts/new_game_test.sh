@@ -11,7 +11,10 @@ export GODOT="$godot"
 game="$folder/space-race"
 [[ -e "$game" ]] || "$ROOT/gdblood" new "$game"
 cd "$game"
-gdblood/gdblood build
+is_first=1
+if [[ -e .gdblood/debug ]]; then is_first=0; fi
+gdblood/gdblood build 2>&1 | tee "$folder/log"
+if ((is_first)); then grep -q 'the first build in a folder' "$folder/log"; fi
 gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
   tee "$folder/log"
 if grep -q ERROR "$folder/log"; then exit 1; fi
@@ -43,5 +46,6 @@ line="$(grep -n '// mistake$' space_race/main.blood | cut -d: -f1 | head -n 1)"
 gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
   tee "$folder/log"
 grep -qF "(space_race/main.blood:$line)" "$folder/log"
+if grep -q 'the first build in a folder' "$folder/log"; then exit 1; fi
 sed -i '/\/\/ mistake$/d' space_race/main.blood
 echo "ok: a new game"
