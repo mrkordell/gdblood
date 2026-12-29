@@ -118,6 +118,8 @@ pub struct GeneratedPlan {
     priv stopped_games: Map<str, Vec<str>> = Map.new()
     /// The functions that only have the state, to explain one that calls Godot.
     pub state_functions: Vec<StateFunction> = []
+    /// The rules that `gdblood game` runs.
+    pub commands: Vec<GameCommand> = []
     /// What the author's classes give to Godot, to compare with the methods of the engine classes, which are read later.
     pub members: Vec<GivenMember> = []
 }
@@ -296,7 +298,9 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.write_fields(classes, mut plan)
     source.check_trait_names(classes, mut plan)
     source.write_state_parts(classes, mut plan)
+    plan.commands = source.find_commands(mut plan)
     for game in games {
+        source.write_commands(plan.commands.clone(), game, mut plan)
         source.write_entry(classes, jobs, game, mut plan)
         plan.class_docs.push(source.class_docs(classes, game))
         plan.places.push(source.list_places(classes, game))
@@ -531,7 +535,7 @@ priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method
 priv fn is_misspelt(marker: Marker) -> bool { marker.meant != "" && !marker.is_plain }
 
 // Where each marker belongs.
-priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps` and `@background` above a function, `@tool` above a class and `@constant` above a `const`"
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps`, `@background` and `@command` above a function, `@tool` above a class and `@constant` above a `const`"
 
 /// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
 /// in an example.
@@ -555,7 +559,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
     }
     let text = match marker.word {
         "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
-        "handler" | "method" | "property" | "static" | "steps" | "background" => "`@${marker.word}` belongs above a function"
+        "handler" | "method" | "property" | "static" | "steps" | "background" | "command" => "`@${marker.word}` belongs above a function"
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => {
@@ -839,6 +843,11 @@ priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassL
 
     let marker: Option<Marker> = .None
     for candidate in function.markers {
+        // `find_commands` lists it. It is not for Godot, so the function can have another marker too.
+        if candidate.word == "command" {
+            if candidate.rest != "" { plan.report(file, candidate.line, "nothing can follow `@command`: what it takes are the parameters of the function") }
+            continue
+        }
         if !is_marker_word(candidate.word) {
             source.report_misplaced(function.file, candidate, mut plan)
             continue

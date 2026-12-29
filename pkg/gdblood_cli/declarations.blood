@@ -38,6 +38,8 @@ pub struct FunctionDeclaration {
     /// Its type parameters without a bound.
     pub unbounded: Vec<str> = []
     pub can_fail: bool
+    /// The types in its `fails`, as they are written there.
+    pub failures: Vec<str> = []
     pub parameters: Vec<Parameter> = []
     /// `()` when the function returns nothing.
     pub result: str = "()"
@@ -299,7 +301,7 @@ priv fn Preamble.add_doc_line(mut above: Preamble, file: SourceFile, at: u64) {
     above.doc.push(text)
 }
 
-priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "tool", "constant"]
+priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "tool", "constant", "command"]
 
 // Tags of other documentation, which stand alone on a line too. Godot's own help has the first two.
 priv const DOCUMENTATION_TAGS: Vec<str> = [
@@ -547,7 +549,10 @@ priv fn Declarations.read_function(
         at = type_end
     }
     while file.token_is(at, "needs") || file.token_is(at, "fails") || file.token_is(at, "from") {
-        if file.token_is(at, "fails") { function.can_fail = true }
+        if file.token_is(at, "fails") {
+            function.can_fail = true
+            function.failures = read_services(file, at + 1)
+        }
         if file.token_is(at, "needs") { for service in read_services(file, at + 1) { function.needs.push(service.clone()) } }
         at = if file.token_is(at + 1, "{") { after_brackets(file, at + 1) } else { after_type(file, at + 1) }
     }

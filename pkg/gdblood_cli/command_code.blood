@@ -1,0 +1,520 @@
+namespace gdblood_cli
+
+// `/// @command` above a rule makes it a command of the game: `gdblood game run day be8.json`. This finds them, and writes
+// the program that runs them.
+
+/// The marker. Nothing else knows how a command is marked.
+priv fn is_command(function: FunctionDeclaration) -> bool { function.markers.any({ marker => marker.word == "command" }) }
+
+/// How an argument gets its value.
+@derive(Copy, Eq)
+pub enum ArgumentKind {
+    /// `mut s: Shop.State`, which begins as `Shop.State.blank()`.
+    State
+    /// A struct from the JSON in a file.
+    File
+    /// A struct from a file that its own `read_case` reads.
+    OwnFile
+    /// Written out: `--turnout 0.8`.
+    Value
+}
+
+pub struct CommandArgument {
+    pub name: str
+    pub kind: ArgumentKind
+    /// As the author wrote it.
+    pub type_text: str
+    /// As every namespace knows it.
+    pub full_type: str
+    pub convention: str = ""
+    /// Its default value in full names, or nothing.
+    pub default_text: str = ""
+    pub default_shown: str = ""
+    /// The variants, if it is an enum.
+    pub variants: Vec<str> = []
+    pub can_change: bool = false
+    pub doc: str = ""
+}
+
+pub struct GameCommand {
+    pub name: str
+    pub package: str
+    /// `my_rules.day`
+    pub path: str
+    pub file: str
+    pub line: u64
+    pub doc: str
+    pub arguments: Vec<CommandArgument> = []
+    pub result: str = ""
+    /// Whether the result knows the names of its places.
+    pub has_places: bool = false
+    /// Place in `declared.functions`.
+    function: u64
+    /// The type of the result in full names, and which argument it is if the function changes one.
+    full_result: str = ""
+    changes_first: bool = false
+}
+
+pub const COMMANDS_NAMESPACE: str = "game_commands"
+
+// What `gdblood game` itself takes, so that no argument can have the name.
+priv const TAKEN_OPTIONS: Vec<str> = ["game", "help", "jobs", "json", "limit", "only", "out", "set", "show", "skip", "tolerance", "with"]
+
+priv const CASE_INPUT: str = "CaseInput"
+priv const CASE_PLACES: str = "CasePlaces"
+
+pub fn Source.find_commands(source: Source, mut plan: GeneratedPlan) -> Vec<GameCommand> {
+    let commands: Vec<GameCommand> = []
+    for i in 0..source.declared.functions.len() {
+        let function = source.declared.functions[i]
+        if !is_command(function) { continue }
+        if source.read_command(i, function, mut plan) is .Some(command) { commands.push(command) }
+    }
+    commands.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    commands
+}
+
+priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclaration, mut plan: GeneratedPlan) -> Option<GameCommand> {
+    let file = source.files[function.file]
+    let name = own_name(function)
+    let refusal = if function.namespace_name == "" {
+        "the file needs a namespace before a function can be a command"
+    } else if file.is_test() {
+        "Blood leaves test files out of a build, so `$name` cannot be a command here. Move it to another file"
+    } else if function.is_private {
+        "`$name` has to be `pub` to be a command"
+    } else if function.is_generic {
+        "`$name` takes a type, and a command cannot. Write a function for one type"
+    } else if function.needs.any({ service => service != "std.tasks.Tasks" && service != "Tasks" }) {
+        "`$name` needs ${std.text.join(function.needs, ", ")}, and a command runs without Godot and gets everything as arguments. It may only need `std.tasks.Tasks`"
+    } else { "" }
+    if refusal != "" {
+        plan.report(file, function.line, refusal)
+        return .None
+    }
+    let command = GameCommand {
+        name: function.name.clone()
+        package: file.package.clone()
+        path: full_name(function.namespace_name, name)
+        file: file.path.clone()
+        line: function.line
+        doc: function.doc.clone()
+        function: index
+    }
+    for i in 0..function.parameters.len() {
+        let parameter = function.parameters[i]
+        let argument = source.read_argument(function, parameter, i == 0) catch {
+            Stopped { reason } => {
+                plan.report(file, function.line, "`${parameter.name}` of the command `$name`: $reason")
+                return .None
+            }
+        }
+        command.arguments.push(argument)
+    }
+    command.result = function.result.clone()
+    command.full_result = source.full_names(function.namespace_name, function.result)
+    if function.result == "()" {
+        if function.parameters.is_empty() || function.parameters[0].convention != "mut" {
+            plan.report(file, function.line, "the command `$name` has no result to show. Return one, or change the first argument: `mut save: Save`")
+            return .None
+        }
+        command.changes_first = true
+        command.result = command.arguments[0].type_text.clone()
+        command.full_result = command.arguments[0].full_type.clone()
+    }
+    command.has_places = source.has_trait(function.namespace_name, command.result, CASE_PLACES)
+    .Some(command)
+}
+
+priv fn Source.read_argument(source: Source, function: FunctionDeclaration, parameter: Parameter, is_first: bool) -> CommandArgument fails { Stopped } {
+    let namespace_name = function.namespace_name
+    let argument = CommandArgument {
+        name: plain_name(parameter.name)
+        kind: .Value
+        type_text: parameter.type_text.clone()
+        full_type: source.full_names(namespace_name, parameter.type_text)
+        convention: parameter.convention.clone()
+        default_text: source.full_names(namespace_name, parameter.default_text)
+        default_shown: parameter.default_text.clone()
+    }
+    if TAKEN_OPTIONS.contains(argument.name) {
+        fail Stopped { reason: "--${argument.name} means something else for every command. Give it another name" }
+    }
+    if source.is_state(namespace_name, parameter.type_text) {
+        if !is_first { fail Stopped { reason: "only the first argument can be the state of a class" } }
+        argument.kind = .State
+        return argument
+    }
+    if source.find_type(namespace_name, parameter.type_text) is .Some(found) {
+        let declared = source.declared.types[found]
+        if declared.is_private { fail Stopped { reason: "`${declared.name}` has to be `pub`" } }
+        argument.can_change = declared.derives.contains("std.Json") || declared.derives.contains("Json")
+        argument.doc = declared.doc.clone()
+        if source.has_trait(namespace_name, parameter.type_text, CASE_INPUT) {
+            argument.kind = .OwnFile
+            return argument
+        }
+        if !argument.can_change && !declared.is_alias { fail Stopped { reason: "`${declared.name}` cannot be read from a file. Add `std.Json` to its `@derive`, or write `impl gdblood_state.$CASE_INPUT for ${declared.name}`" } }
+        if declared.is_struct {
+            argument.kind = .File
+        } else {
+            argument.variants = declared.variants.clone()
+        }
+        return argument
+    }
+    let inner = value_type(parameter.type_text)
+    if source.find_type(namespace_name, inner) is .Some(found) && !source.declared.types[found].is_struct {
+        argument.variants = source.declared.types[found].variants.clone()
+    } else if !is_number(inner) && inner != "bool" && inner != "str" {
+        fail Stopped { reason: "gdblood cannot read a `${parameter.type_text}`. It takes a struct from a file, and numbers, `str`, `bool`, enums, and an `Option` or a `Vec` of these" }
+    }
+    argument
+}
+
+/// `f64` in `Option<f64>` and `Vec<f64>`, and any other type as it is.
+pub fn value_type(type_text: str) -> str {
+    for container in ["Option", "Vec"] { if type_arguments(type_text, container) is .Some(inner) { return inner[0].clone() } }
+    type_text.clone()
+}
+
+/// Whether the author wrote an `impl` of this trait for the type.
+priv fn Source.has_trait(source: Source, namespace_name: str, type_text: str, trait_name: str) -> bool {
+    let wanted = source.find_type(namespace_name, type_text) ?? return false
+    for written in source.declared.traits {
+        if written.target == "" || split_owner(written.name).1 != trait_name { continue }
+        if source.find_type(written.namespace_name, written.target) == .Some(wanted) { return true }
+    }
+    false
+}
+
+/// A type or a default value with the whole names of what the author declared in it: `my_rules.Tuning {}`.
+pub fn Source.full_names(source: Source, namespace_name: str, text: str) -> str {
+    let out = ""
+    let start: u64 = 0
+    let is_text = false
+    for i in 0..text.len() + 1 {
+        let c = if i < text.len() { text.byte(i) } else { ' ' }
+        if is_name_start(c) || is_digit(c) || c == '.' { continue }
+        if i > start {
+            let word: str = text[start..i].clone()
+            let is_field = c == ':' && i + 1 < text.len()
+            out.push(if is_text || is_field { word } else { source.full_word(namespace_name, word) })
+        }
+        if c == '"' { is_text = !is_text }
+        if i < text.len() { out.push(text[i..i + 1]) }
+        start = i + 1
+    }
+    out
+}
+
+priv fn Source.full_word(source: Source, namespace_name: str, word: str) -> str {
+    if source.find_type(namespace_name, word) is .Some(found) {
+        let declared = source.declared.types[found]
+        return full_name(declared.namespace_name, if declared.is_state { state_type(declared.name) } else { declared.name.clone() })
+    }
+    for constant in source.declared.constants { if constant.name == word && constant.namespace_name == namespace_name { return full_name(namespace_name, word) } }
+    for function in source.declared.functions { if own_name(function) == word && function.namespace_name == namespace_name { return full_name(namespace_name, word) } }
+    // A variant or a function of a type: `Weather.Rain`.
+    let (owner, name) = split_owner(word)
+    if owner != "" && source.find_type(namespace_name, owner) is .Some(_) { "${source.full_word(namespace_name, owner)}.$name" } else { word.clone() }
+}
+
+/// The program, and the functions that write the results.
+priv struct CommandCode {
+    file: GeneratedFile
+    /// Structs that have a function to write them, by their full names.
+    structs: Vec<str> = []
+    written: u64 = 0
+}
+
+/// Writes the program with the commands of `game`, into the package that can name all of them.
+pub fn Source.write_commands(source: Source, commands: Vec<GameCommand>, game: GamePackages, mut plan: GeneratedPlan) {
+    let own: Vec<GameCommand> = []
+    for command in commands {
+        if !game.packages.contains(command.package) { continue }
+        if own.any({ other => other.name == command.name }) {
+            let index = source.declared.functions[command.function].file
+            plan.report(source.files[index], command.line, "there is another command `${command.name}`. Rename one of the two functions")
+            continue
+        }
+        own.push(command.clone())
+    }
+    if own.is_empty() { return }
+    let code = CommandCode { file: begin_file(game.packages[0], "$COMMANDS_NAMESPACE.blood", "${game.packages[0]}.$COMMANDS_NAMESPACE") }
+    for line in [
+        ""
+        "pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {"
+        "    let call = gdblood.GameCase.from_arguments(std.os.args())"
+        "    let done = match call.command {"
+    ] { code.file.push_line(line) }
+    for i in 0..own.len() {
+        let call = "try command$i(mut call)"
+        if !source.declared.functions[own[i].function].needs.is_empty() { call = "provide { std.tasks.PoolTasks } { $call }" }
+        code.file.push_line("        ${std.json.encode<str>(own[i].name)} => $call")
+    }
+    for line in ["        _ => return 2", "    }", "    call.exit_status(move done)", "}"] { code.file.push_line(line) }
+    for i in 0..own.len() { source.write_command(own[i], i, mut code, mut plan) }
+    while code.written < code.structs.len() {
+        let name = code.structs[code.written].clone()
+        source.write_struct_writer(name, code.written, mut code, mut plan)
+        code.written += 1
+    }
+    plan.files.push(move code.file)
+}
+
+priv fn Source.write_command(source: Source, command: GameCommand, index: u64, mut code: CommandCode, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[command.function]
+    let tasks: str = if function.needs.is_empty() { "" } else { ", std.tasks.Tasks" }
+    code.push(command, source, "")
+    code.push(command, source, "priv fn command$index(mut call: gdblood.GameCase) needs { std.sys.Fs, std.sys.Stdio$tasks } fails { gdblood.CaseStopped } {")
+    let passed: Vec<str> = []
+    for i in 0..command.arguments.len() {
+        let argument = command.arguments[i]
+        let (name, type_text) = ("a$i", argument.full_type.clone())
+        passed.push(if argument.convention == "" { name.clone() } else { "${argument.convention} $name" })
+        if argument.kind is .State {
+            code.push(command, source, "    let $name = $type_text.blank()")
+            continue
+        }
+        let read = match argument.kind {
+            .Value => "call.read_value<$type_text>(\"${argument.name}\")?"
+            .OwnFile => "call.read_own<$type_text>(\"${argument.name}\")?"
+            _ => "call.read_file<$type_text>(\"${argument.name}\")?"
+        }
+        let value = if argument.default_text == "" { read } else { "if call.has(\"${argument.name}\") { $read } else { ${argument.default_text} }" }
+        code.push(command, source, "    let $name: $type_text = $value")
+        if argument.kind is .Value { continue }
+        if argument.can_change { code.push(command, source, "    $name = call.with_changes<$type_text>(\"${argument.name}\", move $name)?") }
+        if argument.kind is .File { source.write_fills(argument.name, name, function.namespace_name, argument.type_text, "", command, mut code) }
+    }
+    for line in ["    call.check_changes()?", "    call.start()"] { code.push(command, source, line) }
+    let run = "${command.path}(${std.text.join(passed, ", ")})"
+    if source.failure_with_json(function) is .Some(failure) {
+        // With what the variant holds.
+        run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $failure $${std.json.encode<$failure>(failure)}\", status: 1 }\n    }"
+    } else if !function.failures.is_empty() {
+        run.push(" catch {")
+        for failure in function.failures { for line in source.catch_lines(function.namespace_name, failure, command.name) { run.push("\n        $line") } }
+        run.push("\n    }")
+    }
+    code.push(command, source, if command.changes_first { "    $run" } else { "    let result: ${command.full_result} = $run" })
+    let result: str = if command.changes_first { "a0" } else { "result" }
+    code.push(command, source, "    call.stop()")
+    code.push(command, source, "    let out = call.writer()")
+    let is_object = source.plain_struct(function.namespace_name, command.result) is .Some(_)
+    // A file has an object, and any other result is its only field.
+    if is_object { source.write_value(function.namespace_name, command.result, result, "\"\"", 1, command, mut code, mut plan) } else {
+        code.push(command, source, "    out.open(\"{\")")
+        source.write_result_field(function.namespace_name, command.result, result, "result", "\"\"", 1, command, mut code, mut plan)
+        code.push(command, source, "    out.close(\"}\")")
+    }
+    code.push(command, source, "    call.finish(mut out)?")
+    if command.has_places { code.push(command, source, "    call.name_places<${command.full_result}>($result)?") }
+    code.push(command, source, "}")
+}
+
+/// Adds a line, which stands for the command if Blood finds something wrong with it.
+priv fn CommandCode.push(mut code: CommandCode, command: GameCommand, source: Source, line: str) {
+    code.file.push_line(line)
+    if line == "" { return }
+    code.file.sources.push(GeneratedLine {
+        number: code.file.line_count
+        path: command.file.clone()
+        line: command.line
+        meaning: "the program that runs `${command.name}`, which gdblood wrote for its `@command`"
+    })
+}
+
+/// Fills the long lists of an argument from the `.bin`. Only those have a place there that fields lead to.
+priv fn Source.write_fills(source: Source, argument: str, value: str, namespace_name: str, type_text: str, prefix: str, command: GameCommand, mut code: CommandCode) {
+    let found = source.plain_struct(namespace_name, type_text) ?? return
+    let declared = source.declared.types[found]
+    for field in declared.fields {
+        let (space, text) = source.without_alias(declared.namespace_name, field.type_text)
+        let path = "$prefix${plain_name(field.name)}"
+        if type_arguments(text, "Vec") is .Some(inner) && is_number(inner[0]) {
+            code.push(command, source, "    call.fill<${inner[0]}>(\"$argument\", \"$path\", mut $value.${field.name})?")
+        } else { source.write_fills(argument, "$value.${field.name}", space, text, "$path.", command, mut code) }
+    }
+}
+
+/// The struct of the author whose fields are all open, so that they can be written one by one.
+priv fn Source.plain_struct(source: Source, namespace_name: str, type_text: str) -> Option<u64> {
+    let (space, text) = source.without_alias(namespace_name, type_text)
+    let found = source.find_type(space, text) ?? return .None
+    let declared = source.declared.types[found]
+    let is_open = declared.is_struct && !declared.is_special && !declared.is_private && !declared.fields.any({ field => field.is_private })
+    if is_open { .Some(found) } else { .None }
+}
+
+/// What a `type Percent = u64` stands for, with the namespace it is written in.
+priv fn Source.without_alias(source: Source, namespace_name: str, type_text: str) -> (str, str) {
+    let (space, text) = (namespace_name.clone(), type_text.clone())
+    for _depth in 0..8 {
+        let found = source.find_type(space, text) ?? break
+        let declared = source.declared.types[found]
+        if !declared.is_alias || declared.mentions.is_empty() { break }
+        space = declared.namespace_name.clone()
+        text = declared.mentions[0].clone()
+    }
+    (space, text)
+}
+
+/// The enum that the function fails with, if it is only one and has JSON.
+priv fn Source.failure_with_json(source: Source, function: FunctionDeclaration) -> Option<str> {
+    if function.failures.len() != 1 { return .None }
+    let index = source.find_type(function.namespace_name, function.failures[0]) ?? return .None
+    let declared = source.declared.types[index]
+    if declared.is_struct || !declared.derives.contains("std.Json") { return .None }
+    .Some(source.full_names(function.namespace_name, function.failures[0]))
+}
+
+/// The arms of a `catch` for one type that a command fails with.
+priv fn Source.catch_lines(source: Source, namespace_name: str, failure: str, command: str) -> Vec<str> {
+    let name = source.full_names(namespace_name, failure)
+    let known: Option<TypeDeclaration> = if source.find_type(namespace_name, failure) is .Some(found) { .Some(source.declared.types[found].clone()) } else { .None }
+    let .Some(declared) = known else { return ["$name { .. } => fail gdblood.CaseStopped { why: \"failed: $name\", status: 1 }"] }
+    if declared.is_struct {
+        for field in declared.fields {
+            if field.type_text != "str" || field.is_private { continue }
+            return ["$name { ${field.name}: why, .. } => fail gdblood.CaseStopped { why: \"failed: $$why ($name)\", status: 1 }"]
+        }
+        return ["$name { .. } => fail gdblood.CaseStopped { why: \"failed: $name\", status: 1 }"]
+    }
+    let lines: Vec<str> = []
+    for variant in declared.variants { lines.push("$name.$variant { .. } => fail gdblood.CaseStopped { why: \"failed: $name.$variant\", status: 1 }") }
+    lines
+}
+
+priv fn Source.write_struct_writer(source: Source, name: str, index: u64, mut code: CommandCode, mut plan: GeneratedPlan) {
+    let declared = source.declared.types[source.types.get_cloned(name) ?? return]
+    let about = GameCommand { name: declared.name.clone(), package: "", path: "", file: source.files[declared.file].path.clone(), line: declared.line, doc: "", function: 0 }
+    code.file.push_line("")
+    code.push(about, source, "priv fn write$index(mut out: gdblood.CaseWriter, path: str, value: $name) {")
+    code.push(about, source, "    out.open(\"{\")")
+    for field in declared.fields {
+        // What a class has of Godot is no result.
+        if declared.is_state && names_in_type(field.type_text).any({ part => part.starts_with("gdblood.") }) { continue }
+        source.write_result_field(declared.namespace_name, field.type_text, "value.${field.name}", plain_name(field.name), "path", 1, about, mut code, mut plan)
+    }
+    code.push(about, source, "    out.close(\"}\")")
+    code.push(about, source, "}")
+}
+
+/// Writes a field with its name.
+priv fn Source.write_result_field(source: Source, namespace_name: str, type_text: str, value: str, name: str, path: str, depth: u64, about: GameCommand, mut code: CommandCode, mut plan: GeneratedPlan) {
+    let indent = std.text.repeat("    ", depth)
+    let place = "gdblood.case_path($path, \"$name\")"
+    if source.number_list(namespace_name, type_text) is .Some(number) {
+        code.push(about, source, "${indent}out.list<$number>(\"$name\", $place, $value)")
+        return
+    }
+    code.push(about, source, "${indent}out.field(\"$name\")")
+    source.write_value(namespace_name, type_text, value, place, depth, about, mut code, mut plan)
+}
+
+/// The type of the numbers in `Vec<f64>` or `[f64; 3]`.
+priv fn Source.number_list(source: Source, namespace_name: str, type_text: str) -> Option<str> {
+    let item = item_type(source.without_alias(namespace_name, type_text).1) ?? return .None
+    let number = source.without_alias(namespace_name, item).1
+    if is_number(number) { .Some(number) } else { .None }
+}
+
+/// The type of the items of a list.
+priv fn item_type(type_text: str) -> Option<str> {
+    if type_arguments(type_text, "Vec") is .Some(inner) { return .Some(inner[0].clone()) }
+    if !type_text.starts_with("[") || !type_text.ends_with("]") { return .None }
+    let inside = type_text[1..type_text.len() - 1].clone()
+    .Some(inside.split(";")[0].trim().clone())
+}
+
+priv fn set_item(type_text: str) -> Option<str> {
+    let inner = type_arguments(type_text, "Set") ?? return .None
+    .Some(inner[0].clone())
+}
+
+/// Writes the lines that put `value` into the result. `path` is Blood code for its place there.
+priv fn Source.write_value(source: Source, namespace_name: str, type_text: str, value: str, path: str, depth: u64, about: GameCommand, mut code: CommandCode, mut plan: GeneratedPlan) {
+    let indent = std.text.repeat("    ", depth)
+    let (space, text) = source.without_alias(namespace_name, type_text)
+    let plain = without_std(text)
+    let listed: Option<str> = if item_type(text) is .Some(item) { .Some(item) } else { set_item(text) }
+    let paired: Option<Vec<str>> = if type_arguments(text, "Map") is .Some(inner) { .Some(inner) } else { type_arguments(text, "OrderedMap") }
+    if is_number(plain) {
+        code.push(about, source, "${indent}out.number<$plain>($value)")
+    } else if plain == "bool" {
+        code.push(about, source, "${indent}out.raw(if $value { \"true\" } else { \"false\" })")
+    } else if plain == "str" {
+        code.push(about, source, "${indent}out.raw(std.json.encode<str>($value))")
+    } else if source.number_list(space, text) is .Some(number) {
+        code.push(about, source, "${indent}out.list<$number>(\"\", gdblood.IN_A_LIST, $value)")
+    } else if type_arguments(text, "Option") is .Some(inner) {
+        code.push(about, source, "${indent}if $value is .Some(v$depth) {")
+        source.write_value(space, inner[0], "v$depth", "gdblood.IN_A_LIST", depth + 1, about, mut code, mut plan)
+        code.push(about, source, "$indent} else { out.raw(\"null\") }")
+    } else if listed is .Some(item) {
+        code.push(about, source, "${indent}out.open(\"[\")")
+        code.push(about, source, "${indent}for v$depth in $value${if plain.starts_with("Set<") { ".items_view()" } else { "" }} {")
+        code.push(about, source, "$indent    out.item()")
+        source.write_value(space, item, "v$depth", "gdblood.IN_A_LIST", depth + 1, about, mut code, mut plan)
+        code.push(about, source, "$indent}")
+        code.push(about, source, "${indent}out.close(\"]\")")
+    } else if paired is .Some(inner) && inner.len() == 2 {
+        // JSON has only texts for keys. Other keys make a list of pairs.
+        let has_names = inner[0] == "str" || is_integer(inner[0])
+        let (opening, closing) = if has_names { ("{", "}") } else { ("[", "]") }
+        code.push(about, source, "${indent}out.open(\"$opening\")")
+        code.push(about, source, "${indent}for k$depth in $value.keys_view() {")
+        code.push(about, source, "$indent    let .Some(v$depth) = $value.get_view(k$depth) else { continue }")
+        if has_names {
+            code.push(about, source, "$indent    out.field(std.text.show(k$depth))")
+            source.write_value(space, inner[1], "v$depth", "gdblood.IN_A_LIST", depth + 1, about, mut code, mut plan)
+        } else {
+            code.push(about, source, "$indent    out.item()")
+            code.push(about, source, "$indent    out.open(\"[\")")
+            code.push(about, source, "$indent    out.item()")
+            source.write_value(space, inner[0], "k$depth", "gdblood.IN_A_LIST", depth + 1, about, mut code, mut plan)
+            code.push(about, source, "$indent    out.item()")
+            source.write_value(space, inner[1], "v$depth", "gdblood.IN_A_LIST", depth + 1, about, mut code, mut plan)
+            code.push(about, source, "$indent    out.close(\"]\")")
+        }
+        code.push(about, source, "$indent}")
+        code.push(about, source, "${indent}out.close(\"$closing\")")
+    } else if text.starts_with("(") && text != "()" {
+        code.push(about, source, "${indent}out.open(\"[\")")
+        let parts = type_arguments("Tuple<${text[1..text.len() - 1]}>", "Tuple") ?? []
+        for i in 0..parts.len() {
+            code.push(about, source, "${indent}out.item()")
+            source.write_value(space, parts[i], "$value.$i", "gdblood.IN_A_LIST", depth, about, mut code, mut plan)
+        }
+        code.push(about, source, "${indent}out.close(\"]\")")
+    } else if source.plain_struct(space, text) is .Some(_) {
+        let name = source.full_names(space, text)
+        let index: u64 = 0
+        while index < code.structs.len() && code.structs[index] != name { index += 1 }
+        if index == code.structs.len() { code.structs.push(name) }
+        code.push(about, source, "${indent}write$index(mut out, $path, $value)")
+    } else {
+        source.write_encoded(space, text, value, indent, about, mut code, mut plan)
+    }
+}
+
+/// Writes an enum, or a type that gdblood cannot look into, with its `std.Json`.
+priv fn Source.write_encoded(source: Source, namespace_name: str, text: str, value: str, indent: str, about: GameCommand, mut code: CommandCode, mut plan: GeneratedPlan) {
+    if source.find_type(namespace_name, text) is .Some(found) {
+        let known = source.declared.types[found]
+        if known.derives.contains("std.Json") || known.derives.contains("Json") {
+            code.push(about, source, "${indent}out.raw(std.json.encode<${source.full_names(namespace_name, text)}>($value))")
+            return
+        }
+        if !known.is_struct && known.mentions.is_empty() {
+            code.push(about, source, "${indent}out.raw(match $value {")
+            for variant in known.variants { code.push(about, source, "$indent    .$variant => std.json.encode<str>(\"$variant\")") }
+            code.push(about, source, "$indent})")
+            return
+        }
+    }
+    for file in source.files {
+        if file.path == about.file { plan.report(file, about.line, "gdblood cannot write the `$text` of `${about.name}` as the result of a command. If the type is yours, add `std.Json` to its `@derive`") }
+    }
+}

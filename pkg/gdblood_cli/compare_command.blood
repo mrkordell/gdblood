@@ -1,0 +1,271 @@
+namespace gdblood_cli
+
+// `gdblood game compare`: runs each case with this code, and compares with what a commit, another checkout or a file says.
+
+/// What to compare with.
+priv struct Against {
+    /// For the first line: `f548a48, the last commit`
+    label: str
+    /// For messages: `f548a48`
+    name: str
+    /// The program of another version, or results.
+    program: Option<GameProgram> = .None
+    results: str = ""
+}
+
+/// What came of one case.
+priv struct ComparedCase {
+    label: str
+    /// 0 for the same, 1 for a difference and 2 if there was nothing to compare.
+    status: u8 = 0
+    /// After the label: why there is no answer, or how the two differ.
+    text: str = ""
+    path: str = ""
+    place: str = ""
+    old: str = ""
+    new: str = ""
+    count: u64 = 0
+    fields: u64 = 0
+    inexact: u64 = 0
+    left_out: Vec<str> = []
+    is_steady: bool = true
+    found: Option<FoundDifferences> = .None
+}
+
+// For more cases than these, only their number is shown.
+priv const MOST_SHOWN_CASES: u64 = 5
+
+pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if options.is_help {
+        std.sys.Stdio.write_out("$GAME_USAGE\n")?
+        return 0
+    }
+    if options.output != "" || options.show != "" { fail Stopped { reason: "--out and --show are for `gdblood game run`. To compare a part, name it with --only" } }
+    let program = open_program(root, root, gdblood, options.game, here)?
+    let command = find_command(program.commands, options.command)?
+    let cases = options.cases(command)?
+    let against = find_against(root, gdblood, here, options, program)?
+    let folder = results_folder(root)?
+    defer remove_results(folder)
+    let calls: Vec<CaseCall> = []
+    for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i.new" }) }
+    if against.program is .Some(other) {
+        let old_command = find_command(other.commands, options.command) catch { Stopped { reason } => fail Stopped { reason: "in ${against.name}, $reason. Compare with a later commit, or with results in a file" } }
+        for i in 0..cases.len() {
+            let words = options.words(old_command, cases[i]) catch { Stopped { reason } => fail Stopped { reason: "in ${against.name}, $reason" } }
+            calls.push(CaseCall { program: other.path.clone(), words, output: "$folder/$i.old" })
+        }
+    }
+    let ends = run_cases(calls, options.jobs, options.limit, true)?
+    let answers: Vec<ComparedCase> = []
+    let explained: u64 = 0
+    for i in 0..cases.len() {
+        let old_end: Option<CaseEnd> = if against.program is .Some(_) { .Some(ends[cases.len() + i].clone()) } else { .None }
+        let old_path = if against.program is .Some(_) { "$folder/$i.old.json" } else { find_results(against.results, cases[i], command.name) }
+        let answer = compare_case(command, cases[i], against, ends[i], old_end, "$folder/$i.new.json", old_path, options) catch {
+            Stopped { reason } => ComparedCase { label: cases[i].label(command), status: 2, text: reason }
+        }
+        if answer.found is .Some(found) && explained < MOST_SHOWN_CASES {
+            explained += 1
+            explain_difference(mut answer, found, calls[i], folder, against.name, options.limit)?
+        }
+        answers.push(answer)
+    }
+    let status: u8 = if answers.any({ one => one.status == 1 }) { 1 } else if answers.any({ one => one.status == 2 }) { 2 } else { 0 }
+    std.sys.Stdio.write_out(if options.is_json { json_answer(against, cases, answers, status) } else { text_answer(against, answers, options) })?
+    status
+}
+
+priv fn GameCase.label(one: GameCase, command: GameCommand) -> str { if one.file == "" { command.name.clone() } else { one.file.clone() } }
+
+priv fn find_against(root: str, gdblood: str, here: str, options: GameOptions, program: GameProgram) -> Against needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let with = options.with
+    if with != "" && exists(with) {
+        let path = std.sys.Fs.resolve(with) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        if !exists(std.path.join(path, "workspace.blood")) { return Against { label: "the results in $with", name: with.clone(), results: with.clone() } }
+        let other = open_program(root, path, gdblood, options.game, path) catch { Stopped { reason } => fail Stopped { reason: "in $with: $reason" } }
+        if other.source == program.source { fail Stopped { reason: "the rules in $with are the same as here, nothing compared" } }
+        return Against { label: "the code in $with", name: with.clone(), program: .Some(other) }
+    }
+    let commit = find_compared_commit(root, if with == "" { "HEAD" } else { with.clone() })? ?? {
+        if with == "" { fail Stopped { reason: "there is no commit here to compare with. Name results or another checkout: --with FOLDER" } }
+        fail Stopped { reason: "--with $with is no file, no folder and no commit" }
+    }
+    let name: str = commit.hash[0..7].clone()
+    let distance = match commit.back {
+        .Some(0) => "the last commit"
+        .Some(1) => "1 commit back"
+        .Some(count) => "$count commits back"
+        .None => "a commit of another branch"
+    }
+    // One at a time in the folder for the code of commits.
+    let lock = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "source.lock")
+    let other = try {
+        std.sys.Fs.with_lock(lock, .Exclusive) {
+            let source = write_commit(root, commit.hash)?
+            // Where the command was started says which game is meant, there as here.
+            let place = if here.starts_with("$root/") { std.path.join(source, here[root.len() + 1..here.len()].clone()) } else { source.clone() }
+            open_program(root, source, gdblood, options.game, place)?
+        }?
+    } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        Stopped { reason } => fail Stopped { reason: "in $name: $reason" }
+    }
+    if other.source == program.source { fail Stopped { reason: "nothing changed since $name (${commit.subject}), nothing compared. --with names another commit" } }
+    Against { label: "$name, $distance (${commit.subject})", name, program: .Some(other) }
+}
+
+/// The file with the results of a case: `ref/be8.day.json`, `ref/be8.json`, or the one that was named itself.
+priv fn find_results(results: str, one: GameCase, command: str) -> str needs { std.sys.Fs } {
+    let (name, input) = (one.name.clone(), one.file.clone())
+    if results.ends_with(".json") { return results.clone() }
+    let tried: Vec<str> = ["$name.$command", name.clone()]
+    if name.ends_with(".in") { tried.push("${name[0..name.len() - 3]}.out") }
+    // The input `be8.ready.json` is of the same case as the result `be8.day.json`.
+    if (try name.find(".")) is .Ok(dot) { tried.push("${name[0..dot]}.$command") }
+    for other in tried {
+        let path = std.path.join(results, "$other.json")
+        if exists(path) && !is_same_file(path, input) { return path }
+    }
+    std.path.join(results, "${tried[0]}.json")
+}
+
+// The inputs may be in the same folder as the results.
+priv fn is_same_file(path: str, other: str) -> bool needs { std.sys.Fs } {
+    let (a, b): (Option<str>, Option<str>) = (try std.sys.Fs.resolve(path), try std.sys.Fs.resolve(other))
+    a is .Some(_) && a == b
+}
+
+/// The two results, once more, for whoever names the first difference.
+priv struct FoundDifferences {
+    comparison: Comparison
+    old: CaseResult
+    new: CaseResult
+    has_places: bool
+    /// The field with the time of an object, if the old result names it.
+    time_field: str
+}
+
+priv fn compare_case(
+    command: GameCommand,
+    one: GameCase,
+    against: Against,
+    end: CaseEnd,
+    old_end: Option<CaseEnd>,
+    new_path: str,
+    old_path: str,
+    options: GameOptions,
+) -> ComparedCase needs { std.sys.Fs } fails { Stopped } {
+    let answer = ComparedCase { label: one.label(command) }
+    if old_end is .Some(old) && old.status != 0 { fail Stopped { reason: "${against.name} has no result to compare with: ${old.why}${if end.status != 0 { ". This code has none either: ${end.why}" } else { "" }}" } }
+    if end.status == 2 { fail Stopped { reason: end.why.clone() } }
+    if !exists(old_path) { fail Stopped { reason: "there is no $old_path to compare with" } }
+    if end.status != 0 {
+        answer.status = 1
+        answer.count = 1
+        answer.text = "fails now: ${end.why}"
+        return answer
+    }
+    let (old, new) = (CaseResult.read(old_path)?, CaseResult.read(new_path)?)
+    let time_field = ""
+    let order: Option<u64> = try old.root.names.index_of("order")
+    // It says how to read a file of results, and is a field of the result only if this code has one of that name too.
+    if against.results != "" && order is .Some(at) && old.root.items[at].kind is .Text && !new.root.names.contains("order") {
+        time_field = old.root.items[at].text.clone()
+        old.leave_out("order")
+    }
+    let found = compare_results(old, new, CompareRules { only: options.only.clone(), skip: options.skip.clone(), tolerance: options.tolerance })
+    if found.same + found.inexact + found.count() == 0 { fail Stopped { reason: "nothing is left to compare. There is ${std.text.join(new.root.names, ", ")}" } }
+    answer.count = found.count()
+    answer.fields = found.field_count()
+    answer.inexact = found.inexact
+    answer.left_out = found.left_out.clone()
+    if answer.count > 0 {
+        answer.status = 1
+        answer.found = .Some(FoundDifferences { comparison: found, old, new, has_places: command.has_places, time_field })
+    }
+    answer
+}
+
+@derive(std.Json)
+priv struct NamedPlace { line: u64, name: str }
+
+/// Runs the case again, for the name of the place that happens first, and to see whether the rule gives the same as before.
+priv fn explain_difference(mut answer: ComparedCase, found: FoundDifferences, call: CaseCall, folder: str, against: str, limit: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let again = CaseCall { program: call.program.clone(), words: call.words.clone(), output: "$folder/again" }
+    let first = NamedPlace { line: 0, name: "" }
+    let earliest = found.comparison.earliest(found.old, found.time_field)
+    if found.has_places {
+        let lines = found.comparison.place_lines()
+        if earliest is .Some(line) { lines = "${lines.lines()[line]}\n" }
+        write_file("$folder/places", lines)?
+        again.words.push("--places")
+        again.words.push("$folder/places")
+    }
+    let end = run_cases([again], 1, limit, true)?[0].clone()
+    if end.status == 0 {
+        answer.is_steady = read_file("$folder/again.json")? == read_file("${call.output}.json")?
+        let said = if found.has_places { read_file("$folder/again.place")? } else { "" }
+        if said != "" { first = std.json.decode<NamedPlace>(said) catch { std.json.Bad { .. } => NamedPlace { line: 0, name: "" } } }
+    } else if found.has_places {
+        // The author's `place_name` may have a mistake. The difference is there all the same.
+        std.sys.Stdio.eprintln("gdblood: the place of the first difference has no name: ${end.why}")
+    }
+    if earliest is .Some(line) { first.line = line }
+    let (path, old, new) = found.comparison.place_at(found.old, found.new, first.line)
+    answer.path = path.clone()
+    answer.place = first.name.clone()
+    answer.old = old.clone()
+    answer.new = new.clone()
+    let more = answer.count - 1
+    let rest = if more == 0 { "" } else if answer.fields == 1 { ", and $more more" } else { ", and $more more in ${answer.fields} fields" }
+    let note = ""
+    for difference in found.comparison.differences { if difference.note != "" && (path == difference.path || path.starts_with("${difference.path}[")) { note = " (${difference.note})" } }
+    answer.text = "$path${if answer.place == "" { "" } else { " (${answer.place})" }}: $old -> $new$note$rest"
+    if new == "missing" || old == "missing" { answer.text = "`$path` is missing ${if new == "missing" { "in the result of this code" } else { "in $against" }}$rest" }
+}
+
+priv fn case_count(count: u64) -> str { if count == 1 { "1 case" } else { "$count cases" } }
+
+priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameOptions) -> str {
+    let out = "against ${against.label}\n"
+    let same: u64 = 0
+    let inexact: u64 = 0
+    let shown: u64 = 0
+    let left_out: Vec<str> = []
+    for answer in answers {
+        if answer.status == 0 {
+            same += 1
+            inexact += answer.inexact
+            left_out = answer.left_out.clone()
+            continue
+        }
+        shown += 1
+        if shown > MOST_SHOWN_CASES { continue }
+        out.push("${answer.label}: ${if answer.status == 2 { "NOT COMPARED: " } else { "" }}${answer.text}\n")
+        if !answer.is_steady { out.push("  NOT STEADY: this code gave two results for the same case, so the difference may not come from your change\n") }
+    }
+    if shown > MOST_SHOWN_CASES { out.push("and ${shown - MOST_SHOWN_CASES} more that differ or could not be compared; --json has all\n") }
+    if same == 0 { return out }
+    let within = if options.tolerance is .Some(most) { " within ${float_text(most)}" } else { "" }
+    let part = if options.only.is_empty() { "" } else { " in ${std.text.join(options.only, ", ")}" }
+    out.push("same$within$part: ${case_count(same)}")
+    if inexact > 0 { out.push(", $inexact ${if inexact == 1 { "number is" } else { "numbers are" }} not exact") }
+    if !left_out.is_empty() { out.push("; not compared: ${std.text.join(left_out, ", ")}") }
+    out.push("\n")
+    out
+}
+
+priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<ComparedCase>, status: u8) -> str {
+    let all: Vec<str> = []
+    for i in 0..answers.len() {
+        let one = answers[i]
+        let state: str = if one.status == 0 { "same" } else if one.status == 1 { "different" } else { "not_compared" }
+        let text = ""
+        for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
+            text.push("\"$name\":${std.json.encode<str>(value)},")
+        }
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)}}")
+    }
+    "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
+}

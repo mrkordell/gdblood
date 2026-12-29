@@ -235,7 +235,8 @@ PARTS = [
     Part("command-watch", "The command: watching, and source that changes during a build", [
         Check("gdblood command, watching", command_test("watch"), timeout=600),
     ]),
-    Part("rename", "The command: rename", [
+    Part("rename", "The commands: rename and game", [
+        Check("gdblood command, rules by themselves", command_test("commands"), ("cli", "runtime", "examples"), 900),
         Check("gdblood command, renaming", command_test("rename"), ("cli", "runtime"), 900),
     ]),
     Part("values", "The command: values in scenes that no field takes", [

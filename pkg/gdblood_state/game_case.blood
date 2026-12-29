@@ -1,0 +1,30 @@
+namespace gdblood_state
+
+// What the rules of a game can say about a command of theirs, `/// @command`. Both are optional.
+
+/// Why a file is no input, in words for whoever gave it.
+pub struct CaseRefused { pub why: str }
+
+/// An input of a command that is not JSON of the struct's own shape, such as a save of the game.
+pub trait CaseInput {
+    /// `text` is the whole file.
+    fn read_case(text: str) -> Self fails { gdblood_state.CaseRefused }
+}
+
+/// A result that knows what its places are called. `gdblood game compare` then says "person 512, step 3" and begins with
+/// the difference that happens first.
+///
+/// `path` is the way to a list, such as `halls` or `arrive.times`, and `index` a place in it. For a list in a list
+/// both functions are asked about each of the two.
+pub trait CasePlaces {
+    /// Empty if there is nothing to say.
+    fn place_name(result: Self, path: str, index: u64) -> str { "" }
+    /// When it happens, in any unit that grows.
+    fn moment(result: Self, path: str, index: u64) -> Option<f64> { .None }
+}
+
+pub fn read_case<T: gdblood_state.CaseInput>(text: str) -> T fails { gdblood_state.CaseRefused } { T.read_case(text)? }
+
+pub fn place_name<T: gdblood_state.CasePlaces>(result: T, path: str, index: u64) -> str { result.place_name(path, index) }
+
+pub fn place_moment<T: gdblood_state.CasePlaces>(result: T, path: str, index: u64) -> Option<f64> { result.moment(path, index) }

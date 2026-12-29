@@ -1,0 +1,329 @@
+namespace gdblood_cli
+
+// What two results of a command differ in. Exact means the same bits, unless there is a tolerance.
+
+/// Places that differ: one, or several numbers of one list.
+pub struct Difference {
+    /// `halls[3].queue`; of a list, without the place in it.
+    pub path: str
+    /// The lists on the way and the places in them, with tabs between, as the program reads them to name a place.
+    pub levels: str = ""
+    /// Of a list, the places in it that differ.
+    pub places: Vec<u64> = []
+    /// The two values, if it is one place.
+    pub old: str = ""
+    pub new: str = ""
+    /// More about it, such as that only the sign of zero differs.
+    pub note: str = ""
+}
+
+pub struct Comparison {
+    pub differences: Vec<Difference> = []
+    /// Floats that are not equal and within the tolerance.
+    pub inexact: u64 = 0
+    /// How many values were the same or within the tolerance.
+    pub same: u64 = 0
+    pub left_out: Vec<str> = []
+}
+
+pub struct CompareRules {
+    pub only: Vec<str> = []
+    pub skip: Vec<str> = []
+    pub tolerance: Option<f64> = .None
+}
+
+/// `path` is one of `chosen`, or in one of them.
+priv fn is_in(path: str, chosen: Vec<str>) -> bool { chosen.any({ one => path == one || path.starts_with("$one.") || path.starts_with("$one[") }) }
+
+/// Whether one of `chosen` is in what is at `path`.
+priv fn leads_to(path: str, chosen: Vec<str>) -> bool { chosen.any({ one => one.starts_with("$path.") || one.starts_with("$path[") }) }
+
+priv fn CompareRules.leaves_out(rules: CompareRules, path: str) -> bool {
+    is_in(path, rules.skip) || (!rules.only.is_empty() && !is_in(path, rules.only) && !leads_to(path, rules.only))
+}
+
+pub fn compare_results(old: CaseResult, new: CaseResult, rules: CompareRules) -> Comparison {
+    let found = Comparison {}
+    found.compare(old, old.root, new, new.root, "", "", rules)
+    found
+}
+
+priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new: CaseResult, b: Node, path: str, levels: str, rules: CompareRules) {
+    if a.kind is .Object && b.kind is .Object {
+        found.compare_objects(old, a, new, b, path, levels, rules)
+    } else if a.kind is .Raw && b.kind is .Raw {
+        found.compare_raw(old, a, new, b, path, levels, rules)
+    } else if (a.kind is .List || a.kind is .Raw) && (b.kind is .List || b.kind is .Raw) {
+        let (count, other) = (list_length(a), list_length(b))
+        found.compare_length(count, other, path, levels)
+        for i in 0..std.num.min(count, other) {
+            let place = "$path[$i]"
+            if rules.leaves_out(place) { continue }
+            found.compare(old, old.item(a, i), new, new.item(b, i), place, "$levels${if levels == "" { "" } else { "\t" }}$path\t$i", rules)
+        }
+    } else { found.compare_single(old, a, new, b, path, levels, rules) }
+}
+
+priv fn list_length(node: Node) -> u64 { if node.kind is .Raw { node.length } else { node.items.len() } }
+
+priv fn CaseResult.item(result: CaseResult, node: Node, index: u64) -> Node {
+    if node.kind is .Raw { Node { kind: .Number, text: result.raw_text(node, index) } } else { node.items[index].clone() }
+}
+
+priv fn Comparison.compare_length(mut found: Comparison, old: u64, new: u64, path: str, levels: str) {
+    if old != new { found.differences.push(Difference { path: "the length of $path", levels: levels.clone(), old: "$old", new: "$new" }) }
+}
+
+priv fn Comparison.compare_objects(mut found: Comparison, old: CaseResult, a: Node, new: CaseResult, b: Node, path: str, levels: str, rules: CompareRules) {
+    let names = a.names.clone()
+    let known: Set<str> = Set.new()
+    for name in names { known.insert(name.clone()) }
+    for name in b.names { if known.insert(name.clone()) { names.push(name.clone()) } }
+    for name in names {
+        let way = if path == "" { name.clone() } else { "$path.$name" }
+        if rules.leaves_out(way) {
+            if !levels.contains("\t") { found.left_out.push(way) }
+            continue
+        }
+        let i: Option<u64> = try a.names.index_of(name)
+        let k: Option<u64> = try b.names.index_of(name)
+        if i is .Some(place) && k is .Some(other) {
+            found.compare(old, a.items[place], new, b.items[other], way, levels, rules)
+        } else {
+            let text = if i is .Some(place) { old.show_value(a.items[place]) } else { "missing" }
+            let other = if k is .Some(place) { new.show_value(b.items[place]) } else { "missing" }
+            found.differences.push(Difference { path: way, levels: levels.clone(), old: text, new: other })
+        }
+    }
+}
+
+priv fn Comparison.compare_single(mut found: Comparison, old: CaseResult, a: Node, new: CaseResult, b: Node, path: str, levels: str, rules: CompareRules) {
+    let is_equal = a.kind == b.kind && a.text == b.text
+    let note = ""
+    if !is_equal && as_float(a) is .Some(x) && as_float(b) is .Some(y) {
+        // Beyond 53 bits two whole numbers can be one float.
+        let are_whole = is_whole_text(a.text) && is_whole_text(b.text)
+        is_equal = !are_whole && x.to_bits() == y.to_bits()
+        if !is_equal && !are_whole && is_within(x, y, rules.tolerance) {
+            found.inexact += 1
+            is_equal = true
+        }
+        note = float_note(x, y)
+    }
+    if is_equal { found.same += 1 } else {
+        found.differences.push(Difference { path: if path == "" { "the result" } else { path.clone() }, levels: levels.clone(), old: old.show_value(a), new: new.show_value(b), note })
+    }
+}
+
+priv fn is_whole_text(text: str) -> bool { !text.contains(".") && !text.contains("e") && !text.contains("E") && !text.contains("n") }
+
+/// A number, or one of the three that JSON has only as texts.
+priv fn as_float(node: Node) -> Option<f64> {
+    if node.kind is .Text {
+        return match node.text {
+            "nan" => .Some(std.f64.NAN)
+            "inf" => .Some(std.f64.INFINITY)
+            "-inf" => .Some(-std.f64.INFINITY)
+            _ => .None
+        }
+    }
+    if node.kind is .Number { try std.num.parse_f64(node.text) } else { .None }
+}
+
+priv fn is_within(x: f64, y: f64, tolerance: Option<f64>) -> bool { if tolerance is .Some(most) { x - y <= most && y - x <= most } else { false } }
+
+priv fn float_note(x: f64, y: f64) -> str { if x == 0.0 && y == 0.0 { "only the sign of zero differs" } else { "" } }
+
+/// A value for a message: short, or only its kind.
+priv fn CaseResult.show_value(result: CaseResult, node: Node) -> str {
+    if node.kind is .Raw { return "a list of ${node.length} ${node.text}" }
+    if node.items.len() > 20 { return if node.kind is .List { "a list of ${node.items.len()}" } else { "${node.items.len()} fields" } }
+    let text = result.show_json(node)
+    if text.len() <= 60 { text } else if node.kind is .List { "a list of ${node.items.len()}" } else if node.kind is .Object { "${node.items.len()} fields" } else { "${text[0..text.floor_char_boundary(57)]}..." }
+}
+
+priv fn Comparison.compare_raw(mut found: Comparison, old: CaseResult, a: Node, new: CaseResult, b: Node, path: str, levels: str, rules: CompareRules) {
+    if a.text == b.text && a.length == b.length && a.sha256 == b.sha256 {
+        found.same += a.length
+        return
+    }
+    let is_float = a.is_float_list()
+    if (is_float || b.is_float_list()) && a.text != b.text {
+        found.differences.push(Difference { path: "the type of $path", levels: levels.clone(), old: a.text.clone(), new: b.text.clone() })
+        return
+    }
+    found.compare_length(a.length, b.length, path, levels)
+    let places: Vec<u64> = []
+    let only_signs = true
+    for i in 0..std.num.min(a.length, b.length) {
+        if is_float {
+            let (x, y) = (old.raw_float(a, i), new.raw_float(b, i))
+            // Whatever is in the bits of a NaN, it is no number.
+            if x.to_bits() == y.to_bits() || (x != x && y != y) { continue }
+            if is_within(x, y, rules.tolerance) {
+                found.inexact += 1
+                continue
+            }
+            only_signs = only_signs && x == y
+        } else if old.raw_whole(a, i) == new.raw_whole(b, i) { continue }
+        places.push(i)
+    }
+    found.same += std.num.min(a.length, b.length) - places.len()
+    if places.is_empty() { return }
+    found.differences.push(Difference {
+        path: path.clone()
+        levels: levels.clone()
+        places
+        note: if is_float && only_signs { "only the sign of zero differs" } else { "" }
+    })
+}
+
+/// A whole number of any width. The first says whether it is too large for an `i64`.
+priv fn CaseResult.raw_whole(result: CaseResult, node: Node, index: u64) -> (bool, i64) {
+    let bytes = result.bytes.view_of()
+    let at = node.at + index * raw_size(node.text)
+    match node.text {
+        "u8" => (false, bytes[at].to_i64())
+        "i32" => (false, std.bytes.load_i32_le(bytes, at).to_i64())
+        "u32" => (false, std.bytes.load_u32_le(bytes, at).to_i64())
+        "i64" => (false, std.bytes.load_i64_le(bytes, at))
+        _ => (std.bytes.load_i64_le(bytes, at) < 0, std.bytes.load_i64_le(bytes, at))
+    }
+}
+
+/// How many places differ.
+pub fn Comparison.count(found: Comparison) -> u64 {
+    let count: u64 = 0
+    for difference in found.differences { count += std.num.max(difference.places.len(), 1) }
+    count
+}
+
+/// In how many fields, where all items of a list count as one.
+pub fn Comparison.field_count(found: Comparison) -> u64 {
+    let fields: Set<str> = Set.new()
+    for difference in found.differences {
+        let name = ""
+        for part in difference.path.replace("the length of ", "").replace("the type of ", "").split("[") {
+            let after = part.split("]")
+            name.push(after[after.len() - 1])
+        }
+        fields.insert(name)
+    }
+    fields.len()
+}
+
+/// Every place that differs, one on a line, for `GameCase.name_places`. A place that is in no list has an empty line.
+pub fn Comparison.place_lines(found: Comparison) -> str {
+    let out = std.bytes.Bytes.new()
+    for difference in found.differences {
+        if difference.places.is_empty() {
+            out.push_str(difference.levels)
+            out.push_byte('\n')
+        }
+        for place in difference.places {
+            if difference.levels != "" {
+                out.push_str(difference.levels)
+                out.push_byte('\t')
+            }
+            out.push_str(difference.path)
+            out.push_byte('\t')
+            out.push_u64(place)
+            out.push_byte('\n')
+        }
+    }
+    out.into_str_lossy()
+}
+
+/// The line of `place_lines` that happened first, if the file with the old result says when things happened: a list names the
+/// list with its times as `order`, and an `order` at the top names the field with the time of an object.
+pub fn Comparison.earliest(found: Comparison, old: CaseResult, field: str) -> Option<u64> {
+    let best: Option<u64> = .None
+    let soonest = std.f64.INFINITY
+    let line: u64 = 0
+    for difference in found.differences {
+        if difference.places.is_empty() {
+            if old.time_of(difference.path, field) is .Some(time) && time < soonest {
+                soonest = time
+                best = .Some(line)
+            }
+            line += 1
+            continue
+        }
+        let list = old.find(difference.path) catch { Stopped { .. } => Node { kind: .Null } }
+        let times = if list.order == "" { Node { kind: .Null } } else { old.find(list.order) catch { Stopped { .. } => Node { kind: .Null } } }
+        for place in difference.places {
+            if times.kind is .Raw && place < times.length {
+                let time = old.raw_float(times, place)
+                if time < soonest {
+                    soonest = time
+                    best = .Some(line)
+                }
+            }
+            line += 1
+        }
+    }
+    best
+}
+
+/// The time of the innermost object around `path` that has one.
+priv fn CaseResult.time_of(result: CaseResult, path: str, field: str) -> Option<f64> {
+    if field == "" { return .None }
+    let node = result.root.clone()
+    let time: Option<f64> = .None
+    let way = ""
+    for step in path.replace("[", ".[").split(".") {
+        let index: Option<u64> = try node.names.index_of(field)
+        if index is .Some(at) && as_float(node.items[at]) is .Some(found) { time = .Some(found) }
+        way.push(if way == "" || step.starts_with("[") { step.clone() } else { ".$step" })
+        node = result.find(way) catch { Stopped { .. } => return time }
+    }
+    time
+}
+
+priv fn CaseResult.number_text(result: CaseResult, path: str, index: u64) -> str {
+    let node = result.find(path) catch { Stopped { .. } => return "?" }
+    if node.kind is .Raw { result.raw_text(node, index) } else { "?" }
+}
+
+/// The place on line `line` of `place_lines`: its path, and the old and the new value.
+pub fn Comparison.place_at(found: Comparison, old: CaseResult, new: CaseResult, line: u64) -> (str, str, str) {
+    let left = line
+    for difference in found.differences {
+        let count = std.num.max(difference.places.len(), 1)
+        if left >= count {
+            left -= count
+            continue
+        }
+        if difference.places.is_empty() { return (difference.path.clone(), difference.old.clone(), difference.new.clone()) }
+        let place = difference.places[left]
+        return ("${difference.path}[$place]", old.number_text(difference.path, place), new.number_text(difference.path, place))
+    }
+    ("", "", "")
+}
+
+test "the first difference is the one that happened first" {
+    let bytes: Vec<u8> = []
+    for x in [9u32, 9, 5, 1, 8, 7] { bytes.push_u32_le(x) }
+    let text = "{\"steps\":[{\"t\":3.0,\"open\":2},{\"t\":0.5,\"open\":2}],\"lists\":{\"tiles\":{\"at\":0,\"type\":\"i32\",\"length\":2,\"sha256\":\"a\",\"order\":\"times\"},\"times\":{\"at\":8,\"type\":\"i32\",\"length\":2,\"sha256\":\"b\"}}}"
+    let old = CaseResult.from_text("old.json", text, bytes.clone())?
+    let new = CaseResult.from_text("new.json", text.replace("\"at\":0", "\"at\":16").replace("\"a\"", "\"c\"").replace("\"open\":2", "\"open\":3"), bytes)?
+    let found = compare_results(old, new, CompareRules {})
+    let at: Vec<str> = []
+    for field in ["", "t"] { at.push(found.place_at(old, new, found.earliest(old, field) ?? 99).0.clone()) }
+    assert at == ["tiles[1]", "steps[1].open"]
+}
+
+test "every bit counts, NaN is NaN, and a missing field is a difference" {
+    let bytes: Vec<u8> = []
+    for x in [1.0f64, 0.0, std.f64.NAN, 1.0, -0.0, -std.f64.NAN] { bytes.push_u64_le(x.to_bits()) }
+    let text = "{\"halls\":[{\"queue\":41}],\"whole\":5.0,\"gone\":1,\"lists\":{\"day.times\":{\"at\":0,\"type\":\"f64\",\"length\":3,\"sha256\":\"a\"}}}"
+    let old = CaseResult.from_text("old.json", text, bytes.clone())?
+    let new = CaseResult.from_text("new.json", text.replace("\"at\":0", "\"at\":24").replace("\"a\"", "\"b\"").replace("41", "43").replace("5.0", "5").replace("gone", "came"), bytes)?
+    let found = compare_results(old, new, CompareRules {})
+    assert found.count() == 4
+    assert found.place_at(old, new, 0) == ("halls[0].queue", "41", "43")
+    assert found.place_lines().lines()[0] == "halls\t0"
+    assert found.differences.any({ one => one.path == "day.times" && one.places == [1] && one.note != "" })
+    let part = compare_results(old, new, CompareRules { only: ["day", "whole"], tolerance: .Some(0.1) })
+    assert part.count() == 0 && part.inexact == 1 && part.left_out == ["halls", "gone", "came"]
+}

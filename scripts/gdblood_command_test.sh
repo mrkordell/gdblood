@@ -4,7 +4,7 @@
 #
 #   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
 #
-# The parts are build, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
+# The parts are build, commands, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
 # What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
 wanted="${2:-}"
 case "$wanted" in
-  "" | build | docs | libraries | rename | values | watch) ;;
+  "" | build | commands | docs | libraries | rename | values | watch) ;;
   *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
 esac
 is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
@@ -868,6 +868,40 @@ expect_no_rename() {
   [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
   [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
 }
+if is_part commands; then
+echo "A rule runs without Godot, and is compared with a commit and with results"
+cp "$ROOT/examples/town_rules/walking.blood" space_race_rules/walking.blood
+sed -i 's/^namespace .*/namespace space_race_rules/' space_race_rules/walking.blood
+git init -q
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "A town"
+# expect_status STATUS TEXT ARGUMENTS...
+expect_status() {
+  local status=0
+  gdblood/gdblood game "${@:3}" >"$work/log" 2>&1 </dev/null || status=$?
+  [[ "$status" == "$1" ]] || fail "\`gdblood game ${*:3}\` ended with $status, not $1"
+  grep -qF -- "$2" "$work/log" || fail "\`gdblood game ${*:3}\` did not say: $2"
+}
+expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
+town=towns/found_town.found_town.json
+expect_status 0 "arrived 40" run walk "$town" --out results
+expect_status 2 "nothing changed since" compare walk "$town"
+expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
+expect_status 2 "no field has that name" run walk "$town" --set hight=3
+expect_status 2 "Did you mean \`walk\`" run wall "$town"
+
+# The difference that happened first is named, wherever it is in the list.
+sed -i 's/pub gap: f64 = 0.4$/pub gap: f64 = 0.5/' space_race_rules/walking.blood
+expect_status 1 "the last commit (A town)" compare walk "$town"
+grep -qE '^towns/.*json: times\[[0-9]+\] \(person [0-9]+, step [0-9]+\): [0-9.]+ -> [0-9.]+, and ' "$work/log" || fail "did not name the difference"
+expect_status 1 "times[" compare walk "$town" --with results
+expect_status 0 "same in arrived, lost: 1 case; not compared: ends," compare walk "$town" --only arrived,lost
+expect_status 0 "numbers are not exact" compare walk "$town" --tolerance 1000
+expect_status 2 "NOT COMPARED: there is no" compare walk "$town" --with towns
+git diff --quiet HEAD -- space_race || fail "comparing changed the author's files"
+expect_status 0 "" clean
+
+fi
 if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn

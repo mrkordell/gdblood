@@ -1,0 +1,312 @@
+namespace gdblood_cli
+
+// The result of a command, as it is in a file: JSON, and long lists of numbers in the `.bin` beside it. GDScript can write
+// the same, see "Results from GDScript" in docs/GETTING_STARTED.md.
+
+@derive(Copy, Eq)
+pub enum NodeKind { Null, Flag, Number, Text, List, Object, Raw }
+
+/// A value of a result. Structs and not variants, so that nothing is copied by looking at it.
+pub struct Node {
+    pub kind: NodeKind
+    /// The number as it is written, the text itself, or `true`. Of a raw list, the type of its numbers.
+    pub text: str = ""
+    /// The names of an object's fields.
+    pub names: Vec<str> = []
+    pub items: Vec<Node> = []
+    /// Where a raw list is in the `.bin`.
+    pub at: u64 = 0
+    pub length: u64 = 0
+    pub sha256: str = ""
+    /// The list with the time of each number of this one, if the file names it.
+    pub order: str = ""
+}
+
+@derive(std.Json)
+priv struct RawList {
+    at: u64
+    r#type: str
+    length: u64
+    sha256: str
+    order: str = ""
+}
+
+pub struct CaseResult {
+    /// For messages.
+    pub path: str
+    pub root: Node
+    pub bytes: Vec<u8> = []
+}
+
+pub fn CaseResult.read(path: str) -> CaseResult needs { std.sys.Fs } fails { Stopped } {
+    let text = read_file(path)?
+    let bin = "${path[0..path.len() - if path.ends_with(".json") { 5 } else { 0 }]}.bin"
+    let bytes: Vec<u8> = if exists(bin) { std.sys.Fs.read(bin) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) } } else { [] }
+    CaseResult.from_text(path, text, move bytes)?
+}
+
+pub fn CaseResult.from_text(path: str, text: str, move bytes: Vec<u8>) -> CaseResult fails { Stopped } {
+    let root = read_result_node(std.json.Cursor.new(text)) catch {
+        std.json.Bad { at, field, expected, found } => fail Stopped { reason: "$path is not the JSON of a result: ${std.json.Bad { at, field, expected, found }.format_in(text)}" }
+    }
+    let result = CaseResult { path: path.clone(), root: move root, bytes: move bytes }
+    result.place_lists()?
+    result
+}
+
+priv fn read_result_node(value: std.json.Cursor) -> Node fails { std.json.Bad } {
+    match value.kind()? {
+        .Null => Node { kind: .Null }
+        .Bool => Node { kind: .Flag, text: if value.as_bool()? { "true" } else { "false" } }
+        .Number => Node { kind: .Number, text: std.text.from_utf8_lossy(value.raw()?) }
+        .Str => Node { kind: .Text, text: value.as_str()? }
+        .Array => {
+            let node = Node { kind: .List }
+            let at = value
+            while at.next_elem()? is .Some(item) { node.items.push(read_result_node(item)?) }
+            node
+        }
+        .Object => {
+            let node = Node { kind: .Object }
+            let at = value
+            while at.next_field()? is .Some(field) {
+                node.names.push(field.key_str()?)
+                node.items.push(read_result_node(field.value)?)
+            }
+            node
+        }
+    }
+}
+
+/// Puts the lists of the `.bin` where they belong, and takes `lists` out.
+priv fn CaseResult.place_lists(mut result: CaseResult) fails { Stopped } {
+    let about = result.root.items[result.root.names.index_of("lists") ?? return].clone()
+    if !(about.kind is .Object) { return }
+    let lists: Vec<(str, RawList)> = []
+    for i in 0..about.names.len() {
+        // Any other field may be called `lists`.
+        let read = (try std.json.decode<RawList>(result.show_json(about.items[i]))).ok() ?? return
+        lists.push((about.names[i].clone(), read))
+    }
+    result.leave_out("lists")
+    for (path, list) in lists {
+        let size = raw_size(list.r#type)
+        if size == 0 { fail Stopped { reason: "${result.path}: the list `$path` has the unknown type ${list.r#type}. There are u8, i32, u32, f32, i64, u64 and f64" } }
+        if list.at > result.bytes.len() || list.length > (result.bytes.len() - list.at) / size {
+            fail Stopped { reason: "the .bin of ${result.path} is missing, or too short for its list `$path`" }
+        }
+        let node = Node { kind: .Raw, text: list.r#type.clone(), at: list.at, length: list.length, sha256: list.sha256.clone(), order: list.order.clone() }
+        // GDScript can have both `stops` and `stops.count`. No struct can, so the second keeps its whole name.
+        let steps: Vec<str> = if result.root.is_in_value(path) || lists.any({ other => path.starts_with("${other.0}.") }) { [path.clone()] } else { path.split(".") }
+        place_result_node(mut result.root, steps, 0, node)
+    }
+}
+
+/// Takes a field at the top away.
+pub fn CaseResult.leave_out(mut result: CaseResult, name: str) {
+    let names = move result.root.names
+    let items = move result.root.items
+    result.root = Node { kind: .Object }
+    for i in 0..names.len() {
+        if names[i] == name { continue }
+        result.root.names.push(names[i].clone())
+        result.root.items.push(items[i].clone())
+    }
+}
+
+/// Whether something on the way to `path` is there and is no object.
+priv fn Node.is_in_value(root: Node, path: str) -> bool {
+    let node = root.clone()
+    let steps = path.split(".")
+    for i in 0..steps.len() - 1 {
+        let index = node.names.index_of(steps[i]) ?? return false
+        node = node.items[index].clone()
+        if !(node.kind is .Object) { return true }
+    }
+    false
+}
+
+/// Makes the objects on the way that are not there: `fill` and `arrive.times` may both be only in `lists`.
+priv fn place_result_node(mut parent: Node, steps: Vec<str>, at: u64, node: Node) {
+    let index = parent.names.index_of(steps[at]) ?? parent.items.len()
+    let is_last = at + 1 == steps.len()
+    if index == parent.items.len() {
+        parent.names.push(steps[at].clone())
+        parent.items.push(if is_last { node.clone() } else { Node { kind: .Object } })
+    } else if is_last { parent.items[index] = node.clone() }
+    if !is_last { place_result_node(mut parent.items[index], steps, at + 1, node) }
+}
+
+pub fn raw_size(type_name: str) -> u64 {
+    match type_name {
+        "u8" => 1
+        "i32" | "u32" | "f32" => 4
+        "i64" | "u64" | "f64" => 8
+        _ => 0
+    }
+}
+
+pub fn Node.is_float_list(node: Node) -> bool { node.kind is .Raw && node.text.starts_with("f") }
+
+/// The number `index` of a raw list, as text that has every digit.
+pub fn CaseResult.raw_text(result: CaseResult, node: Node, index: u64) -> str {
+    let bytes = result.bytes.view_of()
+    let at = node.at + index * raw_size(node.text)
+    match node.text {
+        "f64" => float_text(std.f64.from_bits(std.bytes.load_u64_le(bytes, at)))
+        "f32" => {
+            let x = std.f32.from_bits(std.bytes.load_u32_le(bytes, at))
+            if x - x == x - x { std.json.encode<f32>(x) } else { float_text(x.to_f64()) }
+        }
+        "u8" => "${bytes[at]}"
+        "i32" => "${std.bytes.load_i32_le(bytes, at)}"
+        "u32" => "${std.bytes.load_u32_le(bytes, at)}"
+        "i64" => "${std.bytes.load_i64_le(bytes, at)}"
+        _ => "${std.bytes.load_u64_le(bytes, at)}"
+    }
+}
+
+/// The number `index` of a raw list of floats, or of short whole numbers.
+pub fn CaseResult.raw_float(result: CaseResult, node: Node, index: u64) -> f64 {
+    let bytes = result.bytes.view_of()
+    let at = node.at + index * raw_size(node.text)
+    match node.text {
+        "f64" => std.f64.from_bits(std.bytes.load_u64_le(bytes, at))
+        "f32" => std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64()
+        "u8" => bytes[at].to_f64()
+        "i32" => std.bytes.load_i32_le(bytes, at).to_f64()
+        "u32" => std.bytes.load_u32_le(bytes, at).to_f64()
+        "i64" => std.bytes.load_i64_le(bytes, at).to_f64()
+        _ => std.bytes.load_u64_le(bytes, at).to_f64()
+    }
+}
+
+pub fn float_text(x: f64) -> str { if x != x { "nan" } else if x - x != 0.0 { if x > 0.0 { "inf" } else { "-inf" } } else { std.json.encode<f64>(x) } }
+
+/// All of it as JSON, with the raw lists in place.
+pub fn CaseResult.show_json(result: CaseResult, node: Node) -> str {
+    let out = std.bytes.Bytes.new()
+    result.push_json(node, mut out)
+    out.into_str_lossy()
+}
+
+priv fn CaseResult.push_json(result: CaseResult, node: Node, mut out: std.bytes.Bytes) {
+    match node.kind {
+        .Null => out.push_str("null")
+        .Flag | .Number => out.push_str(node.text)
+        .Text => out.push_str(std.json.encode<str>(node.text))
+        .Raw => {
+            for i in 0..node.length {
+                out.push_byte(if i == 0 { '[' } else { ',' })
+                let text = result.raw_text(node, i)
+                if text.contains("n") { out.push_str("\"$text\"") } else { out.push_str(text) }
+            }
+            out.push_str(if node.length == 0 { "[]" } else { "]" })
+        }
+        _ => {
+            let is_object = node.kind is .Object
+            out.push_byte(if is_object { '{' } else { '[' })
+            for i in 0..node.items.len() {
+                if i > 0 { out.push_byte(',') }
+                if is_object {
+                    out.push_str(std.json.encode<str>(node.names[i]))
+                    out.push_byte(':')
+                }
+                result.push_json(node.items[i], mut out)
+            }
+            out.push_byte(if is_object { '}' } else { ']' })
+        }
+    }
+}
+
+/// The node at `halls[3].queue`, which may be a number of a raw list.
+pub fn CaseResult.find(result: CaseResult, path: str) -> Node fails { Stopped } {
+    let node = result.root.clone()
+    let way = ""
+    // See place_lists.
+    let whole: Option<u64> = try node.names.index_of(path)
+    if whole is .Some(index) { return node.items[index].clone() }
+    for step in path.replace("[", ".[").split(".") {
+        if step == "" { continue }
+        if step.starts_with("[") {
+            let index = number_in(step[1..step.len() - 1]) ?? fail Stopped { reason: "`$step` in --show $path is no place in a list. Write `halls[3]`" }
+            let length = if node.kind is .Raw { node.length } else { node.items.len() }
+            if !(node.kind is .Raw) && !(node.kind is .List) { fail Stopped { reason: "`$way` is no list" } }
+            if index >= length { fail Stopped { reason: "`$way` has $length items, and the first is [0]" } }
+            node = if node.kind is .Raw { Node { kind: .Number, text: result.raw_text(node, index) } } else { node.items[index].clone() }
+        } else {
+            let index = node.names.index_of(step) ?? {
+                let names = if node.names.is_empty() { "nothing in it" } else { std.text.join(node.names, ", ") }
+                fail Stopped { reason: "there is no `$step` in ${if way == "" { "the result" } else { "`$way`" }}. There is $names" }
+            }
+            node = node.items[index].clone()
+        }
+        way.push(if way == "" || step.starts_with("[") { step.clone() } else { ".$step" })
+    }
+    node
+}
+
+// So that a result fits on a screen.
+priv const MOST_LINES: u64 = 40
+
+// How much of a list or an object fits in a line.
+priv const MOST_IN_LINE: u64 = 100
+
+/// The fields, one on a line, in the order of the struct. A long list is described and not shown.
+pub fn CaseResult.describe(result: CaseResult, node: Node) -> str {
+    if !(node.kind is .Object) { return "${result.describe_list(node)}\n" }
+    let lines: Vec<str> = []
+    result.push_lines(node, "", mut lines)
+    let shown = lines.slice(0, std.num.min(lines.len(), MOST_LINES))
+    let rest = if lines.len() > MOST_LINES { "and ${lines.len() - MOST_LINES} more lines: --show NAME has a part, --json everything\n" } else { "" }
+    if lines.is_empty() { "nothing is in the result\n" } else { "${std.text.join(shown, "\n")}\n$rest" }
+}
+
+priv fn CaseResult.push_lines(result: CaseResult, node: Node, indent: str, mut lines: Vec<str>) {
+    for i in 0..node.items.len() {
+        let item = node.items[i]
+        let name = node.names[i]
+        if item.kind is .Object {
+            let text = result.short_json(item)
+            if text != "" {
+                lines.push("$indent$name $text")
+                continue
+            }
+            lines.push("$indent$name:")
+            result.push_lines(item, "$indent  ", mut lines)
+        } else { lines.push("$indent$name ${result.describe_list(item)}") }
+    }
+}
+
+/// The value in one line.
+priv fn CaseResult.describe_list(result: CaseResult, node: Node) -> str {
+    match node.kind {
+        .Raw => {
+            if node.length == 0 { return "[]" }
+            let least: u64 = 0
+            let most: u64 = 0
+            for i in 1..node.length {
+                let x = result.raw_float(node, i)
+                if x < result.raw_float(node, least) { least = i }
+                if x > result.raw_float(node, most) { most = i }
+            }
+            "${node.length} numbers from ${result.raw_text(node, least)} to ${result.raw_text(node, most)}"
+        }
+        .List => {
+            let text = result.short_json(node)
+            if text != "" { return text }
+            let first = result.short_json(node.items[0])
+            "${node.items.len()} items${if first == "" { "" } else { ", the first is $first" }}"
+        }
+        .Null => "none"
+        .Text | .Flag | .Number => node.text.clone()
+        .Object => result.short_json(node)
+    }
+}
+
+/// The value as JSON if that is short, or nothing.
+priv fn CaseResult.short_json(result: CaseResult, node: Node) -> str {
+    if node.items.len() > 20 || node.kind is .Raw || node.items.any({ item => item.kind is .Raw || item.items.len() > 20 }) { return "" }
+    let text = result.show_json(node)
+    if text.len() <= MOST_IN_LINE { text } else { "" }
+}
