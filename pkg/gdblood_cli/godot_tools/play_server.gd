@@ -25,11 +25,13 @@ var frame := 0
 var drawn := 0                   # The frame that was drawn last.
 var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
+var proofs: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
 var lock := Mutex.new()
 var catcher: Logger
+var is_peeking := false          # `play run` reads the variables of scripts, and what their getters say is no fault of the game.
 
 
 func keep_message(message: String) -> void:
@@ -39,6 +41,8 @@ func keep_message(message: String) -> void:
 
 
 func keep_error(error: Dictionary) -> void:
+	if is_peeking and OS.get_thread_caller_id() == OS.get_main_thread_id():
+		return
 	lock.lock()
 	var is_known := false
 	for old in errors:
@@ -66,7 +70,11 @@ func _initialize() -> void:
 	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
 	player.changes.play = self
 	player.names = load(get_script().resource_path.get_base_dir().path_join("play_names.gd")).new()
+	player.things = load(get_script().resource_path.get_base_dir().path_join("play_things.gd")).new()
 	player.names.play = self
+	proofs = load(get_script().resource_path.get_base_dir().path_join("play_proofs.gd")).new()
+	proofs.play = self
+	player.things.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -189,7 +197,9 @@ func serve() -> bool:
 
 func start_command(ask: Dictionary) -> void:
 	is_busy = true
+	proofs.begin(ask)
 	await run(ask)
+	proofs.tell()
 	player.release_all()
 	is_busy = false
 
@@ -198,6 +208,8 @@ func run(ask: Dictionary) -> void:
 	var words: PackedStringArray = ask.words
 	var rest := " ".join(words.slice(1))
 	var count := int(ask.get("frames", 0))
+	if proofs.forbids(words[0], rest):
+		return
 	match words[0]:
 		"status":
 			reply.build = Engine.get_meta("gdblood_build", "")
@@ -208,6 +220,14 @@ func run(ask: Dictionary) -> void:
 				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
 				return
 			await player.changes.pass_time(int(rest) if rest else 1)
+		"keep":
+			proofs.keep(rest)
+		"expect":
+			proofs.expect(rest)
+		"clocks":
+			await proofs.find_clocks()
+		"load":
+			await proofs.load_save(rest)
 		"wait":
 			await wait_for(rest, count if count else 600)
 		"tree":
@@ -229,15 +249,18 @@ func run(ask: Dictionary) -> void:
 					reply.text = describe(node)
 					reply.value = node_value(node)
 		"set":
+			proofs.ask_before()
+			proofs.note("it was set")
 			await assign(rest)
 		"press":
 			await player.press(rest, count)
 		"hover":
 			await player.hover(rest, count)
 		"look":
-			var part := find(rest) if rest else null
-			if part or not rest:
-				var lines: PackedStringArray = player.names.on_screen(part)
+			var of_kind: PackedStringArray = player.things.lines(rest) if rest else PackedStringArray()
+			var part := find(rest) if rest and not of_kind else null
+			if part or not rest or of_kind:
+				var lines: PackedStringArray = of_kind if of_kind else player.names.on_screen(part)
 				reply.text = "\n".join(lines)
 				reply.value = Array(lines)
 		"click":
@@ -261,7 +284,10 @@ func run(ask: Dictionary) -> void:
 func wait_for(condition: String, most: int) -> void:
 	var began := frame
 	var is_over := func() -> bool:
-		if evaluate(condition):
+		var found: Dictionary = proofs.truth(condition, (frame - began) % 10 == 0 or frame - began >= most)
+		if found.has("error"):
+			reply.error = found.error
+		elif found.is:
 			reply.frames = frame - began
 		return reply.has("frames") or reply.has("error")
 	if is_over.call():
@@ -269,7 +295,7 @@ func wait_for(condition: String, most: int) -> void:
 	await player.changes.pass_time(most, is_over)
 	if reply.has("frames") or reply.has("error"):
 		return
-	reply.error = "after %d frames `%s` is still not true. Now: %s" % [most, condition, parts_of(condition)]
+	reply.error = "after %d frames `%s` is still not true%s" % [most, condition, proofs.now(condition)]
 
 
 # Nothing is drawn unless somebody looks, or the game waits for it. The time since the last picture is for what moves
@@ -325,6 +351,9 @@ func find(path: String) -> Node:
 	if same.size() > 1:
 		reply.error = "%d nodes are called %s: %s" % [same.size(), path, ", ".join(same.slice(0, 8).map(short_path))]
 		return null
+	# The `@` of a made-up name is easily left out.
+	if path.contains("@") and not path.begins_with("@") and not path.contains("/"):
+		return find("@" + path)
 	var close: Array[String] = []
 	for node in root.find_children("*", "", true, false):
 		if str(node.name).similarity(path.get_file()) >= 0.5 and close.size() < 5:
@@ -384,17 +413,22 @@ func show(value: Variant, depth := 0) -> String:
 		var items := PackedStringArray()
 		for item in value.slice(0, 20):
 			items.append(show(item, depth + 1))
-		return "[%s%s]" % [", ".join(items), ", .. %d in all" % value.size() if value.size() > 20 else ""]
+		return "[%s%s]" % [", ".join(items), more_than(20, value.size())]
 	if value is Dictionary:
 		var items := PackedStringArray()
 		for k in value.keys().slice(0, 20):
 			items.append("%s: %s" % [k, show(value[k], depth + 1)])
-		return "{%s%s}" % [", ".join(items), ", .. %d in all" % value.size() if value.size() > 20 else ""]
+		return "{%s%s}" % [", ".join(items), more_than(20, value.size())]
 	if value is String or value is StringName:
-		return JSON.stringify(value.left(200))
+		return JSON.stringify(value if depth == 0 or value.length() <= 200 else value.left(200) + "..")
 	if value is float:
 		return str(snappedf(value, 0.0001))
-	return str(value).left(300)
+	var text := str(value)
+	return text if text.length() <= 300 else text.left(300) + ".."
+
+
+func more_than(shown: int, count: int) -> String:
+	return ", .. %d in all, for --json" % count if count > shown else ""
 
 
 func look_at(expression: String) -> void:
@@ -409,7 +443,7 @@ func look_at(expression: String) -> void:
 # Whether the expression calls a method of an object, which may change the game. Then a frame has to pass, as after
 # `set`: a game shows much of what changed only at the end of a frame.
 func calls_game(expression: String) -> bool:
-	for found in part.search_all(expression):
+	for found in parts_in(expression):
 		var called := method.search(expression, found.get_end())
 		if called and called.get_start() == found.get_end() and read_part(found) is Object:
 			return true
@@ -489,7 +523,7 @@ func node_value(node: Node) -> Dictionary:
 func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) -> void:
 	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
 	if "text" in node and str(node.text):
-		line += " " + show(node.text)
+		line += " " + player.names.readable(str(node.text), "get " + short_path(node))
 	elif node is Control and player.names.words(node):
 		line += " called " + player.names.quoted(player.names.words(node))
 	if (node is CanvasItem or node is Node3D) and not node.visible:
@@ -500,7 +534,7 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 		var items: PackedStringArray = []
 		for i in mini(node.item_count, MAX_SIBLINGS):
 			items.append(show(node.get_item_text(i)))
-		line += " items %s%s" % [", ".join(items), ", .. %d in all" % node.item_count if node.item_count > MAX_SIBLINGS else ""]
+		line += " items %s%s" % [", ".join(items), ", .. %d in all, for `look %s`" % [node.item_count, short_path(node)] if node.item_count > MAX_SIBLINGS else ""]
 	if node is Node2D or node is Node3D:
 		line += " at %s" % node.position
 	elif node is Control:
@@ -581,6 +615,11 @@ var method := RegEx.create_from_string("\\s*\\.\\s*\\w+\\s*\\(")
 var function := RegEx.create_from_string("(?<![.\\w])([A-Za-z_]\\w*)\\s*\\(")
 
 
+# Those of a text, without what only stands in quotes: `$Price.text == "$5"`.
+func parts_in(text: String) -> Array[RegExMatch]:
+	return part.search_all(proofs.without_strings(text))
+
+
 func read_part(found: RegExMatch) -> Variant:
 	var node := find(found.get_string(1) + found.get_string(2))
 	if not node:
@@ -610,7 +649,7 @@ func evaluate(text: String) -> Variant:
 	var values := []
 	var code := ""
 	var from := 0
-	for found in part.search_all(text):
+	for found in parts_in(text):
 		code += text.substr(from, found.get_start() - from) + "v%d" % names.size()
 		from = found.get_end()
 		names.append("v%d" % names.size())
@@ -618,6 +657,9 @@ func evaluate(text: String) -> Variant:
 		if reply.has("error"):
 			return null
 	code += text.substr(from)
+	for name in proofs.names_in(code):
+		names.append(name)
+		values.append(proofs.kept[name])
 	# `Expression` knows Godot's functions, and none of its singletons.
 	for name in Engine.get_singleton_list():
 		if code.contains(name + "."):
@@ -638,6 +680,6 @@ func evaluate(text: String) -> Variant:
 
 func parts_of(text: String) -> String:
 	var said := PackedStringArray()
-	for found in part.search_all(text):
+	for found in parts_in(text):
 		said.append("%s is %s" % [found.get_string(), show(read_part(found))])
 	return ", ".join(said) if said else "nothing with a $ in it"

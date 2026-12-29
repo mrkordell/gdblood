@@ -3476,6 +3476,11 @@ int main(void) {
     assert(g_last_default_arg_count == 1);
     assert(g_live_variants == 0);
 
+    // What only `gdblood play` may call is not there in any other game.
+    g_last_method_ptrcall_fn = NULL;
+    gdblood_sys_method_spec_begin((const uint8_t *)"Concrete", 8, (const uint8_t *)"_play_load_save", 15, 7, 1, 1, 3);
+    assert(gdblood_sys_method_spec_commit() == 0 && g_last_method_ptrcall_fn == NULL);
+
     // 8. Staged generic ptrcall returns Vector2, String, and multi-arg scalar.
     void *mb_v2 = gdblood_sys_get_method_bind((const uint8_t *)"Node2D", 6, (const uint8_t *)"get_pos", 7, 0x10);
     gdblood_sys_ptrcall_begin(mb_v2, MOCK_NODE);
