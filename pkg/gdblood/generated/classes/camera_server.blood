@@ -22,6 +22,7 @@ pub fn CameraServer.is_alive(obj: CameraServer) -> bool needs { Godot } {
 }
 pub fn CameraServer.as_gd(obj: CameraServer) -> Gd<CameraServer> { Gd.from_id(obj.id) }
 pub fn CameraServer.from_gd(handle: Gd<CameraServer>) -> CameraServer { CameraServer { id: handle.id } }
+/// The object itself, for its signals and to pass it on. Its methods need none: `CameraServer.method(..)`.
 pub fn CameraServer.singleton() -> CameraServer needs { Godot } {
     CameraServer.from_id(GodotCalls.singleton(32, "CameraServer"))
 }
@@ -48,29 +49,36 @@ impl GodotType for CameraServer {
 pub const SIGNAL_CAMERA_SERVER_CAMERA_FEED_ADDED: str = "camera_feed_added"
 pub const SIGNAL_CAMERA_SERVER_CAMERA_FEED_REMOVED: str = "camera_feed_removed"
 pub const SIGNAL_CAMERA_SERVER_CAMERA_FEEDS_UPDATED: str = "camera_feeds_updated"
-pub fn CameraServer.set_monitoring_feeds(obj: CameraServer, is_monitoring_feeds: bool) needs { Godot } {
+pub fn CameraServer.set_monitoring_feeds(is_monitoring_feeds: bool) needs { Godot } {
+    let obj = CameraServer.singleton()
     GodotCalls.call4_void(3170, "CameraServer.set_monitoring_feeds", 2586408642, obj.id, 1, cell_bool(is_monitoring_feeds), 0, 0, 0)
 }
-pub fn CameraServer.is_monitoring_feeds(obj: CameraServer) -> bool needs { Godot } {
+pub fn CameraServer.is_monitoring_feeds() -> bool needs { Godot } {
+    let obj = CameraServer.singleton()
     GodotCalls.call0_i64(3171, "CameraServer.is_monitoring_feeds", 36873697, obj.id) != 0
 }
-pub fn CameraServer.get_feed(obj: CameraServer, index: i64) -> Option<Ref<CameraFeed>> needs { Godot } {
+pub fn CameraServer.get_feed(index: i64) -> Option<Ref<CameraFeed>> needs { Godot } {
+    let obj = CameraServer.singleton()
     let _id = GodotCalls.call4_object(3172, "CameraServer.get_feed", 361927068, obj.id, 1, cell_i64(index), 0, 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(CameraFeed.from_id(_id), _id)) }
 }
-pub fn CameraServer.get_feed_count(obj: CameraServer) -> i64 needs { Godot } {
+pub fn CameraServer.get_feed_count() -> i64 needs { Godot } {
+    let obj = CameraServer.singleton()
     GodotCalls.call0_i64(3173, "CameraServer.get_feed_count", 2455072627, obj.id)
 }
-pub fn CameraServer.feeds(obj: CameraServer) -> Held<Vec<CameraFeed>> needs { Godot } {
+pub fn CameraServer.feeds() -> Held<Vec<CameraFeed>> needs { Godot } {
+    let obj = CameraServer.singleton()
     GodotCalls.begin(3174, "CameraServer.feeds", 2915620761, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => CameraFeed.from_id(read_variant_object_id(_e)) }, _box)
 }
-pub fn CameraServer.add_feed<A0: IsCameraFeed>(obj: CameraServer, feed: A0) needs { Godot } {
+pub fn CameraServer.add_feed<A0: IsCameraFeed>(feed: A0) needs { Godot } {
+    let obj = CameraServer.singleton()
     let _feed = IsCameraFeed.to_camera_feed(feed)
     GodotCalls.call4_void(3175, "CameraServer.add_feed", 3204782488, obj.id, 2, _feed.id, 0, 0, 0)
 }
-pub fn CameraServer.remove_feed<A0: IsCameraFeed>(obj: CameraServer, feed: A0) needs { Godot } {
+pub fn CameraServer.remove_feed<A0: IsCameraFeed>(feed: A0) needs { Godot } {
+    let obj = CameraServer.singleton()
     let _feed = IsCameraFeed.to_camera_feed(feed)
     GodotCalls.call4_void(3176, "CameraServer.remove_feed", 3204782488, obj.id, 2, _feed.id, 0, 0, 0)
 }
