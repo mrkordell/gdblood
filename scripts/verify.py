@@ -292,6 +292,7 @@ PARTS = [
         callbacks("`changed` shows a state once", "changed_test.gd", godot="each"),
         callbacks("rows that keep their nodes", "shop_rows_test.gd", godot="each"),
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
+        callbacks("a job in place of another", "job_restart_test.gd", godot="each"),
         callbacks("packed surfaces are Godot's to the byte", "packed_surface_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
