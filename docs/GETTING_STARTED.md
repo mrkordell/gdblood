@@ -112,7 +112,8 @@ Package {
 }
 ```
 
-`gdblood_state` only saves its types when the editor reloads your code. Then add `"my_game_rules"` to the `members` in
+`gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
+`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. Then add `"my_game_rules"` to the `members` in
 `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
 `my_game_rules.Stock`.
 
@@ -391,8 +392,8 @@ without the error that GDScript logs.
 
 ### A grid of tiles
 
-`Vector2i`, `Vector3i`, `Vector4i` and `Rect2i` can be keys of a `Map` or a `Set`. Those with decimals cannot, because `NAN` is not
-equal to itself.
+`Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
+is not equal to itself.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))

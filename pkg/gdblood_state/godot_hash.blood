@@ -1,0 +1,72 @@
+/// The numbers that `hash` has in GDScript, without asking Godot. Generated worlds and saved games depend on them.
+///
+/// The formulas are those of `core/templates/hashfuncs.h` in Godot Engine, under its MIT License (see
+/// THIRD_PARTY_LICENSES.md). They only use whole numbers, so they are the same on every computer.
+namespace gdblood_state
+
+/// A value that `hash_of` takes. gdblood gives it to `Vector2i` and its like.
+pub trait GodotHash {
+    fn godot_hash(value: view Self) -> u32
+}
+
+/// What `hash(value)` is in GDScript. It never asks Godot, so rules without the engine, `@background` functions and tests
+/// can call it.
+///
+/// Rules without the engine have no `Vector2i`: `hash_of((x, y))` with two `i32` is the hash of one, and three or four
+/// `i32` are a `Vector3i` or `Vector4i`.
+pub fn hash_of<T: GodotHash>(value: view T) -> i64 { GodotHash.godot_hash(value).to_i64() }
+
+impl GodotHash for i64 {
+    @overflow(wrap)
+    fn godot_hash(value: view i64) -> u32 {
+        let v = value.to_u64()
+        v = ~v + (v << 18)
+        v = (v ^ (v >> 31)) * 21
+        v = v ^ (v >> 11)
+        v += v << 6
+        (v ^ (v >> 22)).to_u32()
+    }
+}
+
+impl GodotHash for str {
+    @overflow(wrap)
+    fn godot_hash(value: view str) -> u32 {
+        let hash: u32 = 5381
+        for letter: u32 in value.chars() { hash = hash * 33 + letter }
+        hash
+    }
+}
+
+impl GodotHash for (i32, i32) {
+    fn godot_hash(value: view (i32, i32)) -> u32 { finish_hash(mix_in(value.1, mix_in(value.0, HASH_START))) }
+}
+
+impl GodotHash for (i32, i32, i32) {
+    fn godot_hash(value: view (i32, i32, i32)) -> u32 {
+        finish_hash(mix_in(value.2, mix_in(value.1, mix_in(value.0, HASH_START))))
+    }
+}
+
+impl GodotHash for (i32, i32, i32, i32) {
+    fn godot_hash(value: view (i32, i32, i32, i32)) -> u32 {
+        finish_hash(mix_in(value.3, mix_in(value.2, mix_in(value.1, mix_in(value.0, HASH_START)))))
+    }
+}
+
+priv const HASH_START: u32 = 0x07f07c65
+
+/// One step of MurmurHash3.
+@overflow(wrap)
+priv fn mix_in(value: i32, hash: u32) -> u32 {
+    let v = value.to_u32() * 0xcc9e2d51
+    v = ((v << 15) | (v >> 17)) * 0x1b873593
+    let h = hash ^ v
+    ((h << 13) | (h >> 19)) * 5 + 0xe6546b64
+}
+
+@overflow(wrap)
+priv fn finish_hash(hash: u32) -> u32 {
+    let h = (hash ^ (hash >> 16)) * 0x85ebca6b
+    h = (h ^ (h >> 13)) * 0xc2b2ae35
+    h ^ (h >> 16)
+}
