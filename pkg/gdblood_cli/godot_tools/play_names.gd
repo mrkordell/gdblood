@@ -27,7 +27,7 @@ func words(node: Node) -> String:
 				return clean(" ".join(inside))
 	if not node is Control:
 		return ""
-	for said in [node.accessibility_name, node.get("placeholder_text"), node.tooltip_text if node is BaseButton else ""]:
+	for said in [node.accessibility_name, node.get("placeholder_text"), node.tooltip_text if node is BaseButton or play.player.listens(node) else ""]:
 		if said is String and clean(said):
 			return clean(said)
 	return ""
@@ -59,7 +59,7 @@ func clean(text: String) -> String:
 
 
 # Those of `nodes` that are called this. The exact name counts before one with other capitals, and that before what is
-# only said about a button that has a text. Of several, those in sight are meant.
+# only said about a button that has a text. What is shown counts before all that is hidden.
 func called(wanted: String, nodes: Array) -> Array[Node]:
 	var name := clean(wanted)
 	var low := name.to_lower()
@@ -67,17 +67,19 @@ func called(wanted: String, nodes: Array) -> Array[Node]:
 		func(node): return wanted in [str(node.name), play.short_path(node), str(node.get_path())] or name in names_of(node),
 		func(node): return Array(names_of(node)).any(func(one): return one.to_lower() == low),
 		func(node): return node is Control and low in [clean(node.accessibility_name).to_lower(), clean(node.tooltip_text).to_lower()]]
-	var found: Array[Node] = []
+	var hidden: Array[Node] = []
 	if not name:
-		return found
+		return hidden
 	for way in ways:
+		var found: Array[Node] = []
 		found.assign(nodes.filter(way))
-		if found:
-			break
-	var visible := found.filter(is_shown)
-	if found.size() > 1 and visible:
-		found.assign(visible)
-	return found
+		var shown := found.filter(is_shown)
+		if shown:
+			found.assign(shown)
+			return found
+		if not hidden:
+			hidden = found
+	return hidden
 
 
 func names_of(node: Node) -> PackedStringArray:
@@ -113,7 +115,10 @@ func with_part(wanted: String) -> PackedStringArray:
 		if node.is_visible_in_tree() and low in words(node).to_lower() and found.size() < 8:
 			var line := "%s %s" % [play.short_path(node), quoted(words(node))]
 			if not text_of(node) and not node is BaseButton:
-				var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
-				line += " from %d,%d to %d,%d, which the game draws: `shot` shows its parts, and `click x,y` takes one" % [area.position.x, area.position.y, area.end.x, area.end.y]
+				var from: Dictionary = play.player.way_to(node, Vector2.ZERO)
+				var to: Dictionary = play.player.way_to(node, node.size)
+				# In a viewport that only the game shows somewhere, a place in the window means nothing.
+				if not from.outlet:
+					line += " from %d,%d to %d,%d, which the game draws: `shot` shows its parts, and `click x,y` takes one" % [from.at.x, from.at.y, to.at.x, to.at.y]
 			found.append(line)
 	return found

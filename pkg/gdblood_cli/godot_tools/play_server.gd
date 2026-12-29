@@ -106,6 +106,7 @@ func _process(_delta: float) -> bool:
 		passed.emit()
 		if is_busy and not passed.get_connections():
 			reply.error = "`play` itself has a mistake, and gave up on this command. `gdblood play log` has the error"
+			player.release_all()
 			is_busy = false
 	if not is_busy:
 		answer()
@@ -183,6 +184,7 @@ func serve() -> bool:
 func start_command(ask: Dictionary) -> void:
 	is_busy = true
 	await run(ask)
+	player.release_all()
 	is_busy = false
 
 

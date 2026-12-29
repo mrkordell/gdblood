@@ -194,6 +194,26 @@ func add_drawn() -> void:
 		if event is InputEventMouseButton and event.pressed:
 			done.append(event.as_text()))
 	add_child(strip)
+	for i in 3:
+		var pill := cover("", Rect2(500 + 40 * i, 545, 30, 30))
+		pill.accessibility_name = ["Lane right", "Lane", "Lane"][i]
+		pill.gui_input.connect(func(event):
+			if event is InputEventMouseButton and event.pressed:
+				done.append("lane"))
+	var roof := cover("", Rect2(500, 450, 20, 20))
+	roof.accessibility_name = "Roof"
+	roof.gui_input.connect(func(_event): pass)
+	cover("Tarp", Rect2(500, 450, 20, 20))
+	var price := Label.new()
+	price.text = "Cost: 1,000"
+	price.position = Vector2(740, 590)
+	add_child(price)
+	button("Open", Vector2(860, 590)).hide()
+	button("OPEN", Vector2(860, 590))
+	var shaky := cover("Shaky", Rect2(970, 590, 30, 30), $Canvas)
+	shaky.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask:
+			$Canvas.queue_free())
 	var pad := cover("Pad", Rect2(620, 590, 100, 40))
 	pad.gui_input.connect(func(event):
 		if event is InputEventMouseMotion and event.button_mask:

@@ -95,6 +95,17 @@ func holding(keys: PackedStringArray, act: Callable) -> void:
 		send_key(MODIFIERS[key_name][0], false)
 
 
+# After a command that broke off, for example because the game freed the viewport in the middle of a drag.
+func release_all() -> void:
+	for button in MOUSE_BUTTONS.values():
+		if held & (1 << (button - 1)):
+			turn(button, false, mouse)
+	for key_name in MODIFIERS:
+		if modifiers & MODIFIERS[key_name][1]:
+			modifiers &= ~MODIFIERS[key_name][1]
+			send_key(MODIFIERS[key_name][0], false)
+
+
 # What an input says at its end: `right`, `shift`, `ctrl+right`. {"button", "keys"}, or nothing if a word is something else.
 func read_hands(words: Array, takes_button := true) -> Dictionary:
 	var hands := {"button": "left", "keys": PackedStringArray()}
@@ -119,16 +130,20 @@ func with_keys(hands: Dictionary) -> String:
 	return " with " + "+".join(Array(hands.keys).map(func(one): return one.capitalize())) if hands.keys else ""
 
 
-# Takes those words from the end of a text: ["Turn", {hands}] for `Turn right`, unless a button is called that.
+# Takes those words from the end of a text: ["Turn", {hands}] for `Turn right`, unless something is called that.
 func split_hands(text: String, takes_button := true) -> Array:
 	var words := []
 	while true:
 		var cut := text.rfind(" ")
-		if cut < 0 or not read_hands([text.substr(cut + 1)], takes_button) or buttons_called(text):
+		if cut < 0 or not read_hands([text.substr(cut + 1)], takes_button) or is_called(text):
 			break
 		words.push_front(text.substr(cut + 1))
 		text = text.left(cut).strip_edges()
 	return [unquoted(text), read_hands(words, takes_button)]
+
+
+func is_called(text: String) -> bool:
+	return not parts_called(text).is_empty() or not names.called(text, play.root.find_children("*", "", true, false)).is_empty()
 
 
 func unquoted(text: String) -> String:
@@ -282,14 +297,14 @@ func place_of(text: String) -> Dictionary:
 		node = buttons[0]
 	else:
 		var parts := text.split(",")
-		if parts.size() == 2 and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float():
+		if parts.size() == 2 and not is_called(text) and parts[0].strip_edges().is_valid_float() and parts[1].strip_edges().is_valid_float():
 			var at := Vector2(float(parts[0]), float(parts[1]))
 			var size: Vector2 = play.root.get_visible_rect().size
 			if not Rect2(Vector2.ZERO, size).has_point(at):
 				play.reply.error = "%s is outside the window of %dx%d" % [at, size.x, size.y]
 				return {}
 			return {"at": at, "outlet": null, "node": null}
-		if Array(parts).any(func(one): return one.strip_edges().is_valid_float()):
+		if Array(parts).any(func(one): return one.strip_edges().is_valid_float()) and not is_called(text):
 			play.reply.error = "`%s` is no place. Write it as x,y, such as 320,200" % text
 			return {}
 		node = play.find(text)
@@ -329,11 +344,16 @@ func place_of(text: String) -> Dictionary:
 
 
 func place_of_part(control: Control, index: int) -> Dictionary:
+	var name := name_of(holder_of(control))
+	var text := text_of(control, index)
 	await scroll_to(control)
 	var area: Rect2 = await area_of(control, index)
+	if not is_instance_valid(control) or not control.is_inside_tree():
+		play.reply.error = "%s went away before the mouse was there" % name
+		return {}
 	var way := aim(control, area) if area.has_area() else {"why": "it cannot be brought into sight"}
 	if way.has("why"):
-		play.reply.error = "the mouse cannot get to %s in %s: %s" % [text_of(control, index), name_of(holder_of(control)), way.why]
+		play.reply.error = "the mouse cannot get to %s in %s: %s" % [text, name, way.why]
 		return {}
 	way.node = control
 	return way
@@ -432,6 +452,9 @@ func listeners_called(wanted: String) -> Array[Node]:
 func listens(node: Control) -> bool:
 	if node.mouse_filter == Control.MOUSE_FILTER_IGNORE or node is BaseButton:
 		return false
+	# Godot does not tell whether a class of an extension, as those in Blood are, overrides `_gui_input`.
+	if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
+		return true
 	return not node.get_signal_connection_list("gui_input").is_empty() or (node.get_script() != null and (node.has_method("_gui_input") or node.has_method("_GuiInput")))
 
 
@@ -497,8 +520,11 @@ func press(wanted: String, frames: int) -> void:
 	var items := items_called(wanted) + parts_called(wanted)
 	if not items:
 		var listeners := listeners_called(wanted)
-		if listeners.size() == 1:
-			await click(play.short_path(listeners[0]), frames)
+		if listeners.size() > 1:
+			play.reply.error = "%d things are called \"%s\". Use a path: %s" % [listeners.size(), wanted, ", ".join(listeners.map(name_of))]
+			return
+		if listeners:
+			await press_listener(listeners[0], frames)
 			return
 		var near := beginning_with(wanted, frames)
 		if near.size() == 1 and near[0].why == "":
@@ -536,6 +562,19 @@ func listed(button: Node) -> String:
 	var path: String = play.short_path(button)
 	var words: String = names.words(button)
 	return names.quoted(words) if words and ("@" in path or words == path) else "%s %s" % [path, names.quoted(words)] if words else path
+
+
+func press_listener(control: Control, frames: int) -> void:
+	var name := name_of(control)
+	await scroll_to(control)
+	if not is_instance_valid(control) or not control.is_inside_tree():
+		play.reply.error = "%s went away before it could be pressed" % name
+		return
+	var way := aim(control)
+	if way.has("why"):
+		play.reply.error = "a player cannot click %s: %s" % [name, way.why]
+		return
+	await with_changes(click_at.bind(way, read_hands([]), frames))
 
 
 func can_press(button: BaseButton) -> bool:

@@ -38,7 +38,7 @@ func between(before: Dictionary, after: Dictionary) -> Dictionary:
 	var found := {}
 	if before.paused != after.paused:
 		found.paused = "the game is paused" if after.paused else "the game is not paused any more"
-	if before.camera != after.camera:
+	if typeof(before.camera) != typeof(after.camera) or not before.camera.is_equal_approx(after.camera):
 		found.camera = "the camera %s" % ("moved" if before.camera is Transform2D or after.camera is Transform2D or before.camera.basis.is_equal_approx(after.camera.basis) else "turned")
 	for id in after.nodes:
 		var now: Dictionary = after.nodes[id]

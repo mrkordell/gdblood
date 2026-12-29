@@ -272,6 +272,11 @@ def check_drawn_buttons() -> None:
     says("what is no button", "press", "The day: morning, noon", text="clicked (550.0, 610.0), on @Control@")
     says("the same place by its words", "click", "The day: morning, noon shift", text="clicked (550.0, 610.0) with Shift, on @Control@")
     expect("the key counts", value("$Stage.done[-1]").startswith("Shift+Left Mouse Button"), True)
+    says("what is no button and ends like an option", "press", "Lane right", text="clicked (515.0, 560.0), on @ColorRect@")
+    refuses('2 things are called "Lane". Use a path: @ColorRect@', "press", "Lane")
+    refuses("it is covered by Tarp (ColorRect)", "press", "Roof")
+    says("a label with a number", "click", "Cost: 1,000", text="clicked (")
+    says("a visible button beside a hidden one with the exact name", "press", "Open", text="pressed OPEN")
     expect("the tree names it", 'called "Drinks"' in ask("tree", "Stage")["text"], True)
     refuses("Did you mean @Button@", "get", "Drinks")
 
@@ -383,6 +388,8 @@ def check_bad_company() -> None:
 
 
 def check_end() -> None:
+    ask("drag", "Shaky Canvas/Apart right shift")
+    expect("nothing is held after a drag whose viewport went away", value("Input.get_mouse_button_mask()"), 0)
     says("a new scene", "press", "Again", text="pressed Again", changed=["the scene is Stage now, and was Stage"])
     expect("a clock is known after that too", ask("press", "Nothing").get("changed"), [])
     answer = ask("press", "Leave")
