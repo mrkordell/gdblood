@@ -4,50 +4,61 @@ namespace gdblood_cli
 // `godot_tools/play_server.gd`, and the script beside it starts and ends it.
 
 pub const PLAY_USAGE: str = """
-    Usage: gdblood play start [--game GAME] [--scene res://x.tscn] [--headless] [--size 1152x648] [--seed 1]
-                              [--max-fps 10] [--patience 10]
+    Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1152x648] [--max-fps 10] [--seed 1]
+                              [--patience 10] [--game GAME] [COMMAND ..]
            gdblood play COMMAND [COMMAND ..]
            gdblood play again | log [LINES] | stop
 
-    Your game runs, and stands still between commands, so nothing happens while you think. `start` builds it
-    first, and opens a window that nobody sees, on a screen of its own; --headless opens none, and then there are no
-    pictures. Each COMMAND is one argument, in quotes:
+    Plays a Godot game with nobody at the screen. Run it in the folder of the game's project.godot, or name that folder:
+    `gdblood play --in FOLDER ..`. The game stands still between commands, so nothing happens while you think. Each COMMAND
+    is one argument, in quotes, and several can go into one call:
 
-      "tree [NODE]"                 nodes with class, text and place
+      gdblood play start --max-fps 60 "look"           start, and see what is on the screen
+      gdblood play "press New game" "step 60" "look"   press a button, let a second pass, look again
+      gdblood play "shot now.png"                      take a picture, and open it: only that shows colours and the world
+      gdblood play stop                                always, when you are done
+
+    See
+      "look [NODE]"                 what is on the screen, a line for each thing to read or press, with its words and place
+      "shot name.png"               a picture. What is in the 2D or 3D world has no words, so read its place, x,y, off this
+      "tree [NODE]"                 every node with class, text and place, down to what is hidden
       "get NODE"                    its properties, all fields of a Blood object, and its signal connections
-      "get $$Player.position.x"      one value; `$$Node.field` works in every expression, and needs its `$$` there
+      "get $$Player.position.x"      any value or expression. A node needs its `$$` there
+    Do
+      "press Start"                 a button, menu item, tab or row, by its words or the first of them. It scrolls there,
+                                    and says why the button did not fire, or that a player could not press it
+      "click 320,200"               the mouse at a place of the picture, on a node, or on anything by its words. A node of
+                                    the 3D world is clicked where it is in sight, and the answer says if it is not
+      "drag Crate 500,300"          the mouse held from one of these to another: drag "Row 3" "Row 5"
+      "wheel Rows down 3"           three turns: up, down, left or right
+      "hover Start"                 the mouse moves there and stays. Says the tooltip
+      "key Space" "key Ctrl+S"      "type hello" writes into the field that was clicked last
+      "action jump"                 an action of the project's input map
+                                    --frames 30 after press, click, drag, hover, key and action holds it for so long
+                                    `right` or `middle` after click and drag is for that button of the mouse, and shift,
+                                    ctrl, alt or meta is held meanwhile: "drag 700,400 900,400 right" turns many cameras
       "set Player.position = Vector2(10, 20)"
-      "press Start"                 click a button, menu item, tab or row of an ItemList by its text, name or path, or
-                                    by the first words of its text if no other begins so. A button without a text, which
-                                    the game draws, goes by its name for screen readers or its tooltip. `press` scrolls
-                                    there, or says why the button did not fire, or that a player could not
-      "action jump [--frames 10]"   hold an action of the project's input map
-      "key Space [--frames 10]"     "type hello"
-      "click 320,200"               a place in the window, a node, or anything by its words
-      "drag Crate 500,300"          hold the mouse from one of these to another: drag "Row 3" "Row 5"
-      "wheel Rows down 3"           turn the wheel three times: up, down, left or right
-                                    `right` or `middle` at the end of `click` and `drag` is for that mouse button, and
-                                    `shift`, `ctrl`, `alt` or `meta` for a key held meanwhile, with `wheel` too:
-                                    "drag 700,400 900,400 right" turns the camera of many games
-      "step 60"                     let 60 frames pass, which are one second of the game
-      "wait $$Player.score >= 3 [--frames 600]"       until it is true, or fail
-      "shot name.png"               a picture of the window
+    Let time pass
+      "step 60"                     60 frames, which are one second of the game
+      "wait $$Player.score >= 3 [--frames 600]"       until it is true. Fails after so many frames
 
-    Input is answered with what `changed` during it: texts, values of bars, on and off, shown, enabled, pause, nodes, the
-    scene. What also changes without input comes under `meanwhile`. Colours, places and fields are for `shot` and `get`.
-    After `set`, and after a `get` that calls a method, one frame passes, so the next command sees what came of it.
-    The game has low priority and 10 frames in a second, so 60 frames take 6 seconds. Raise that with --max-fps only for
-    a long stretch: `play start --max-fps 60 "step 3600"` is a minute of the game in a minute.
-    `again` and `stop` stand alone, not among other commands. `log` may stand among them.
-    `again` builds, starts over and repeats every command of this session. Errors that happened during a command are
-    shown with it. `play` stops at the first command that fails, with exit code 1. `again` goes on after one, and says
-    at the end which failed. A game that nobody asks anything
-    for 15 minutes ends, and so does one that computes for 10 seconds without a frame: then `play` says where it was.
-    With --json each answer is a line of JSON: `value` has what `get` or `tree` found, with all fields of Blood objects,
-    and `problems` the errors with `file`, `line`, `message` and `fix`.
+    After each input you read what `changed` during it: words first, then buttons, panels and the scene, and the 3D world as
+    numbers. What also changes without input, such as a clock, is under `meanwhile`. If an effect takes longer, `step 30`
+    and `look`. A game's own errors are shown with the command they happened in. `play` stops at the first command that
+    fails, with exit code 1.
+    A button that the game draws itself goes by its name for screen readers or its tooltip. If a thing has no words at all,
+    use the name that `look` gives it, such as @Button@12, or its place.
+
+    `start` builds the game first, and opens a window that nobody sees. --headless opens none, and then there is no `shot`.
+    10 frames pass in a second, so that other programs come first. --max-fps 60 is as fast as a player's.
+    `again` builds, starts over and repeats every command of the session, also after one that failed, and says at the end
+    which did. `log` is what Godot wrote. A game that nobody asks anything for 15 minutes ends, and so does one that
+    computes for 10 seconds without a frame (--patience): then `play` says where it was.
+    With --json each answer is a line of JSON: `value` has what `get`, `look` or `tree` found, and `problems` the errors
+    with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log"]
+priv const VERBS: Vec<str> = ["look", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log"]
 
 priv const MILLISECOND: u64 = 1000000
 
@@ -72,6 +83,8 @@ pub struct PlaySession {
     pub seed: u64 = 1
     pub max_fps: u64 = QUIET_FPS
     pub patience: u64 = PATIENCE
+    /// How long a frame took in the last long command, for the next one's estimate.
+    pub frame_us: u64 = 0
     pub is_headless: bool = false
     /// Ended by `stop`, and not by itself.
     pub is_stopped: bool = false
@@ -92,6 +105,8 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub waited: Option<u64> = .None
     /// What changed during input: texts, what is shown, nodes, the scene.
     @std.Json(omit_empty) pub changed: Vec<str> = []
+    /// An input after which nothing is different that `play` compares.
+    @std.Json(omit_empty) pub is_unchanged: Option<bool> = .None
     /// The same for what has changed without input before.
     @std.Json(omit_empty) pub meanwhile: Vec<str> = []
     @std.Json(omit_empty) pub hint: str = ""
@@ -121,12 +136,14 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let is_json = false
     for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
-    if left.is_empty() || left[0] == "help" || left[0] == "--help" || left[0] == "-h" {
+    if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
     }
-    let workspace = GameWorkspace.open(find_workspace(here)?)?
+    let plain = project_without_blood(here)?
+    let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
     let _ = own_folder(workspace.root, ".gdblood/play")?
+    if plain is .Some(_) && !exists(std.path.join(workspace.root, ".gdblood/.gitignore")) { write_file(std.path.join(workspace.root, ".gdblood/.gitignore"), "*\n")? }
     let earlier = read_session(workspace.root)?
     let was_started = earlier is .Some(_)
     let session = earlier ?? PlaySession {}
@@ -151,7 +168,14 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     }
     for command in commands { check_command(command)? }
 
-    let game = workspace.choose_game(session.game, here)?
+    let game = if plain is .Some(_) {
+        if session.game != "" { fail Stopped { reason: "--game names a game of a workspace with Blood, and ${workspace.root} is a Godot project without. Leave it out" } }
+        Game { package: "", project_folder: "", extension: "", libraries: [] }
+    } else {
+        workspace.choose_game(session.game, here) catch {
+            Stopped { reason } => fail Stopped { reason: if workspace.games.is_empty() { "$reason To play a project without Blood, run this in the folder of its project.godot, or `gdblood play --in FOLDER ..`" } else { reason } }
+        }
+    }
     session.game = game.package.clone()
     session.workspace = std.sys.Fs.resolve(workspace.root)?
     let player = Player { knowledge: GameKnowledge.open(workspace, gdblood, game, GeneratedPlan {})?, gdblood: gdblood.clone(), is_json, session }
@@ -203,6 +227,52 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     1
 }
 
+/// The Godot project that `here` is in, if no Blood belongs to it. A workspace may have such projects beside its games.
+priv fn project_without_blood(here: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    let folder = here.clone()
+    let project = ""
+    loop {
+        if project == "" && exists(std.path.join(folder, "project.godot")) { project = folder.clone() }
+        if exists(std.path.join(folder, "workspace.blood")) {
+            if project == "" { return .None }
+            // It may be of something else in Blood. Then only what the project itself uses says whether it is a game of it.
+            let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(folder, "workspace.blood"))?))
+            let workspace = GameWorkspace.with_members(folder, members) catch {
+                Stopped { .. } => return if has_extension(project) { .None } else { .Some(project) }
+            }
+            for game in workspace.games {
+                let own = if game.project_folder == "" { folder.clone() } else { std.path.join(folder, game.project_folder) }
+                if own == project { return .None }
+            }
+            return .Some(project)
+        }
+        folder = std.path.parent(folder) catch { NotFound { .. } => break }
+    }
+    if project != "" { return .Some(project) }
+    fail Stopped { reason: "no project.godot and no workspace.blood in $here or above it. Run this in the folder of your game, or name it: `gdblood play --in FOLDER start`" }
+}
+
+priv fn has_extension(project: str) -> bool needs { std.sys.Fs } {
+    for entry in std.sys.Fs.list(project) catch { std.sys.IoError { .. } => return false } {
+        if entry.name.ends_with(".gdextension") { return true }
+    }
+    false
+}
+
+/// Makes a project without Blood ready to start: C# is built, and a fresh copy is imported.
+priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let faults = check_csharp(p.knowledge)?
+    if !faults.is_empty() {
+        let lines: Vec<str> = []
+        for fault in faults { lines.push(fault.show()) }
+        fail Stopped { reason: "the C# code does not compile. The game was not started\n${std.text.join(lines, "\n")}" }
+    }
+    // Scripts do not know each other's classes before. The build of C# makes `.godot` too, but only an import this file.
+    if !exists(std.path.join(p.root(), ".godot/uid_cache.bin")) {
+        let _ = run_step(quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import")?
+    }
+}
+
 priv fn read_start_options(words: Vec<str>) -> (PlaySession, Vec<str>) fails { Stopped } {
     let session = PlaySession {}
     let i: u64 = 0
@@ -243,7 +313,7 @@ priv fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "action" || verb == "key" || verb == "click" || verb == "drag" || verb == "wheel"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "wheel"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -314,20 +384,29 @@ priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns:
 /// Builds the game and starts it over.
 priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let game = p.knowledge.game.clone()
-    let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
-        Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
+    if game.package == "" { p.prepare_plain()? } else {
+        let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
+            Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
+        }
     }
     let godot = find_godot()?
     let project = std.path.join(p.root(), game.project_folder)
     import_if_needed(p.root(), game.project_folder)?
     p.launch(godot, project)?
-    for _wait in 0..START_TIMEOUT_MS / PAUSE_MS {
-        if p.is_running() { return p.ask("status")? }
+    let left = START_TIMEOUT_MS / PAUSE_MS
+    let line = LauncherLine { file: "${p.session.folder}/waiting" }
+    while left > 0 {
+        if p.is_running() {
+            line.note_start()
+            return p.ask("status")?
+        }
         if is_session_over(p.session.folder) {
             if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
             fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
         }
         pause()
+        // `play_session_linux.sh` gives a launcher this file.
+        if !line.is_waiting(PAUSE_MS * MILLISECOND) { left -= 1 }
     }
     p.stop()?
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
@@ -421,10 +500,14 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
     }
     let passing = if verb == "step" && words.len() > 1 { number_in(words[1]) ?? 1 } else if verb == "wait" && frames == 0 { 600 } else { frames }
     let seconds = passing / p.session.max_fps
-    if seconds >= 30 {
-        std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$seconds seconds at ${p.session.max_fps} in a second. `play start --max-fps 60` is faster.")
+    // A large game may need longer for a frame than --max-fps leaves it.
+    let measured = passing * p.session.frame_us / 1000000
+    if std.num.max(seconds, measured) >= 30 {
+        let why = if measured > seconds + seconds / 10 { "$measured seconds, as long as this game took for its last frames" } else { "$seconds seconds at ${p.session.max_fps} in a second, and longer if the game does not get that far. `play start --max-fps 60` is faster" }
+        std.sys.Stdio.eprintln("gdblood: $passing frames take ${if verb == "wait" { "up to " } else { "" }}$why")
     }
-    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + seconds * 1000)?
+    let began = std.sys.Clock.now()
+    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -432,11 +515,25 @@ priv fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Cl
         }
         return PlayAnswer { command: command.clone(), error: "the game ended without an answer. Its last lines:\n${p.log(15)?}", ended: .Some(true) }
     }
-    p.read_answer(command, received) catch {
+    let answer = p.read_answer(command, received) catch {
         std.json.Bad { .. } => fail Stopped { reason: "the game gave an answer that nobody can read: $received" }
         Stopped { reason } => fail Stopped { reason }
     }
+    let passed = if verb == "step" { passing } else if verb == "wait" { answer.waited ?? passing } else { 0 }
+    if passed >= MEASURED_FRAMES { p.measure((std.sys.Clock.now() - began) / 1000 / passed)? }
+    answer
 }
+
+/// Keeps how long a frame took, for the next `gdblood play`. A `stop` or `start` meanwhile has the last word.
+priv fn Player.measure(mut p: Player, frame_us: u64) needs { std.sys.Clock, std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let lock = p.lock()?
+    defer lock.release()
+    p.session.frame_us = frame_us
+    if p.saved_folder()? == p.session.folder { p.save()? }
+}
+
+/// So many frames say how long the next ones take.
+priv const MEASURED_FRAMES: u64 = 30
 
 /// Takes `--frames 10` out of a command.
 priv fn split_frames(command: str) -> (str, u64) fails { Stopped } {
@@ -457,6 +554,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         hint: c.str_or("hint", "")?
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
+        is_unchanged: if c.get_field("nothing")? is .None { .None } else { .Some(true) }
         ended: if c.get_field("ended")? is .None { .None } else { .Some(true) }
     }
     if c.get_field("value")? is .Some(value) { answer.value = std.text.from_utf8_lossy(value.raw()?) }
@@ -493,6 +591,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
+    if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `shot` and `get`\n") }
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }

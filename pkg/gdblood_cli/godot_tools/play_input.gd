@@ -1,4 +1,10 @@
 extends RefCounted
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # The player of `gdblood play`: mouse and keyboard. Input arrives as from a real device, at the start of a frame, and the
 # answer says what came of it, not what was tried. Places are the game's own, as `tree` shows them; a window may be
 # larger or smaller than that.
@@ -14,6 +20,7 @@ const MOUSE_BUTTONS := {"left": MOUSE_BUTTON_LEFT, "right": MOUSE_BUTTON_RIGHT, 
 const WHEEL := {"up": MOUSE_BUTTON_WHEEL_UP, "down": MOUSE_BUTTON_WHEEL_DOWN, "left": MOUSE_BUTTON_WHEEL_LEFT, "right": MOUSE_BUTTON_WHEEL_RIGHT}
 const MODIFIERS := {"ctrl": [KEY_CTRL, KEY_MASK_CTRL], "shift": [KEY_SHIFT, KEY_MASK_SHIFT], "alt": [KEY_ALT, KEY_MASK_ALT], "meta": [KEY_META, KEY_MASK_META]}
 const DRAG_FRAMES := 10
+const SPOTS := 24                 # So many places of a mesh are tried for one that nothing covers.
 const MOST_NAMED := 40           # Buttons in an answer that lists them.
 # Where on a button to try, in parts of its size, when its middle is covered.
 const STEPS := [0.5, 0.3, 0.7, 0.1, 0.9]
@@ -335,13 +342,173 @@ func place_of(text: String) -> Dictionary:
 			way = way_to(node, node.size / 2)
 		way.node = node
 		return way
+	return place_in_world(node)
+
+
+func place_in_world(node: Node) -> Dictionary:
+	var name := name_of(node)
+	var spot := {}
 	if node is Node2D:
-		return {"at": node.get_global_transform_with_canvas().origin, "outlet": null, "node": node}
+		spot.at = node.get_global_transform_with_canvas() * (node.get_rect().get_center() if node.has_method("get_rect") else Vector2.ZERO)
+	elif node is Node3D and play.root.get_camera_3d():
+		if not node.is_visible_in_tree():
+			play.reply.error = "%s is hidden. If the game is still building it, `step 30` first" % name
+			return {}
+		spot = spot_on(node, play.root.get_camera_3d())
+	var size: Vector2 = play.root.get_visible_rect().size
+	if not spot:
+		play.reply.error = "%s has no place on the screen" % name
+		return {}
+	if not Rect2(Vector2.ZERO, size).has_point(spot.at):
+		play.reply.error = "%s is outside the window of %dx%d, at %d,%d" % [name, size.x, size.y, spot.at.x, spot.at.y]
+		return {}
+	return {"at": spot.at, "outlet": null, "node": node, "world": spot.get("world", "")}
+
+
+# A place in the window at which this node, or one below it, is drawn in front of all others, and what to say of it. Many
+# nodes lie at 0,0,0 and draw somewhere else, so their own place says nothing. Empty if it is behind the camera.
+func spot_on(node: Node3D, camera: Camera3D) -> Dictionary:
+	var name := name_of(node)
+	var window := Rect2(Vector2.ZERO, play.root.get_visible_rect().size)
+	var free: Array[Vector2] = []
+	var outside := {}
+	var covered := {}
+	var drawn := false
+	var tried := 0
+	for part in [node] + node.find_children("*", "GeometryInstance3D", true, false):
+		if not part is GeometryInstance3D or not part.is_visible_in_tree():
+			continue
+		drawn = true
+		for point in points_of(part):
+			tried += 1
+			if camera.is_position_behind(point):
+				continue
+			var at := camera.unproject_position(point)
+			if not window.has_point(at):
+				outside = {"at": at}
+				continue
+			var first := drawn_at(at)
+			if first and (first == node or node.is_ancestor_of(first)):
+				free.append(at)
+			elif not covered:
+				covered = {"at": at, "world": ". But %s is not in front there: look at a `shot`%s" % [name, there_is(first)]}
+	# The middle of what is in sight, as the first place may be a sliver at its edge.
+	var middle: Vector2 = free.reduce(func(sum, at): return sum + at, Vector2.ZERO) / maxi(free.size(), 1)
+	free.sort_custom(func(a, b): return a.distance_squared_to(middle) < b.distance_squared_to(middle))
+	# The mouse moves only now, as many games draw a mark where it is, and that would lie over the node.
+	var over: Control = null
+	for at in free:
+		move(at)
+		var hit := control_at(at, null)
+		if not hit:
+			return {"at": at, "world": ", where %s is in front, as at %d of %d places tried%s" % [name, free.size(), tried, "" if free.size() * 5 > tried else ". Little of it is in sight"]}
+		over = hit if not over else over
+	if free:
+		return {"at": free[0], "world": ". But %s lies over %s: hide it, or turn the camera" % [name_of(over), name]}
+	if covered or outside:
+		return covered if covered else outside
+	if drawn or camera.is_position_behind(node.global_position):
+		return {}
+	var at := camera.unproject_position(node.global_position)
+	var body := body_at(at)
+	if body and (body == node or node.is_ancestor_of(body)):
+		return {"at": at, "world": ", where %s is in front" % name}
+	return {"at": at, "world": ". That is where %s lies, but it draws nothing%s" % [name, there_is(drawn_at(at))]}
+
+
+# Middles of some of its triangles, spread over the whole.
+func points_of(part: GeometryInstance3D) -> PackedVector3Array:
+	var points: PackedVector3Array = []
+	var to_world := part.global_transform
+	var mesh := mesh_of(part)
+	if part is MultiMeshInstance3D and part.multimesh and part.multimesh.instance_count:
+		to_world *= part.multimesh.get_instance_transform(part.multimesh.instance_count / 2)
+	var faces: PackedVector3Array = mesh.get_faces() if mesh else PackedVector3Array()
+	var triangles := faces.size() / 3
+	for i in mini(triangles, SPOTS):
+		var first := i * triangles / mini(triangles, SPOTS) * 3
+		points.append(to_world * ((faces[first] + faces[first + 1] + faces[first + 2]) / 3))
+	if not points:
+		points.append(part.global_transform * part.get_aabb().get_center())
+	return points
+
+
+func mesh_of(part: GeometryInstance3D) -> Mesh:
+	if part is MeshInstance3D:
+		return part.mesh
+	if part is MultiMeshInstance3D and part.multimesh:
+		return part.multimesh.mesh
+	return null
+
+
+# What the 3D world draws first under a place in the window, by its triangles, or null. A game's physics knows less: many
+# have no bodies for it. A shader that moves what it draws is not seen.
+func drawn_at(at: Vector2) -> Node:
 	var camera: Camera3D = play.root.get_camera_3d()
-	if node is Node3D and camera and not camera.is_position_behind(node.global_position):
-		return {"at": camera.unproject_position(node.global_position), "outlet": null, "node": node}
-	play.reply.error = "%s has no place on the screen" % name_of(node)
-	return {}
+	if not camera:
+		return null
+	var from := camera.project_ray_origin(at)
+	var along := camera.project_ray_normal(at)
+	var nearest := INF
+	var first: Node = null
+	for part in play.root.find_children("*", "GeometryInstance3D", true, false):
+		var mesh := mesh_of(part)
+		if not mesh or not part.is_visible_in_tree() or not (part.global_transform * part.get_aabb()).intersects_ray(from, along):
+			continue
+		var triangles := mesh.generate_triangle_mesh()
+		if not triangles:
+			continue
+		var places: Array[Transform3D] = [part.global_transform]
+		if part is MultiMeshInstance3D:
+			places.clear()
+			var box := mesh.get_aabb()
+			for i in part.multimesh.instance_count if part.multimesh.visible_instance_count < 0 else part.multimesh.visible_instance_count:
+				var place: Transform3D = part.global_transform * part.multimesh.get_instance_transform(i)
+				if (place * box).intersects_ray(from, along):
+					places.append(place)
+		for place in places:
+			if is_zero_approx(place.basis.determinant()):
+				continue
+			var back := place.affine_inverse()
+			var hit := triangles.intersect_ray(back * from, (back.basis * along).normalized())
+			if hit and from.distance_to(place * hit.position) < nearest:
+				nearest = from.distance_to(place * hit.position)
+				first = part
+	return first
+
+
+# The body or area of the game's physics that lies first under a place in the window, or null.
+func body_at(at: Vector2) -> Node:
+	var camera: Camera3D = play.root.get_camera_3d()
+	if not camera or not camera.is_inside_tree():
+		return null
+	var from := camera.project_ray_origin(at)
+	var ray := PhysicsRayQueryParameters3D.create(from, from + camera.project_ray_normal(at) * camera.far)
+	ray.collide_with_areas = true
+	return camera.get_world_3d().direct_space_state.intersect_ray(ray).get("collider")
+
+
+# A mesh often has a name that Godot made up, and what it belongs to has the one that says something.
+func name_in_world(node: Node) -> String:
+	var name := "%s (%s)" % [name_of(node), node.get_class()]
+	var above := node.get_parent()
+	while str(node.name).begins_with("@") and above and above != play.current_scene and above != play.root:
+		if not str(above.name).begins_with("@"):
+			return "%s in %s" % [name, name_of(above)]
+		above = above.get_parent()
+	return name
+
+
+func there_is(node: Node) -> String:
+	return ". In the 3D world, %s is there" % name_in_world(node) if node else ""
+
+
+# What a click on no Control may have hit, for an answer. Asked before the click, which may change it.
+func in_world(place: Dictionary) -> String:
+	if place.outlet or place.has("world"):
+		return place.get("world", "")
+	var first := drawn_at(place.at)
+	return there_is(first if first else body_at(place.at))
 
 
 func place_of_part(control: Control, index: int) -> Dictionary:
@@ -584,7 +751,8 @@ func can_press(button: BaseButton) -> bool:
 	if not button.is_visible_in_tree():
 		play.reply.error = "the button %s is hidden" % name_of(button)
 	elif button.disabled:
-		play.reply.error = "the button %s is disabled" % name_of(button)
+		var tip: String = names.clean(button.tooltip_text)
+		play.reply.error = "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % names.quoted(tip) if tip and tip != names.words(button) else ""]
 	return not play.reply.has("error")
 
 
@@ -759,6 +927,7 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 	var is_button := hit is BaseButton
 	var exclusive := taker()
 	var popups := open_popups()
+	var below := in_world(place) if not hit or place.has("world") else ""
 	var ear := listen(hit)
 	turn(index, true, place.at, place.outlet)
 	await play.frames(maxi(frames, 1))
@@ -767,7 +936,7 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 	stop_listening(ear)
 	var text := "%s %s%s" % [did("clicked", hands), place.at, with_keys(hands)]
 	if not is_hit:
-		play.reply.text = text + (", but %s is open and takes all input" % name_of(exclusive) if is_instance_valid(exclusive) and exclusive.visible else ", on no Control")
+		play.reply.text = text + (", but %s is open and takes all input" % name_of(exclusive) if is_instance_valid(exclusive) and exclusive.visible else ", on no Control" + below)
 		return
 	text += ", on %s (%s)" % [name, kind]
 	if is_button and not "pressed" in ear.heard:
@@ -779,7 +948,41 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 		text += ": %s" % ", ".join(told(ear))
 	elif not "gui_input" in ear.heard:
 		text += ", but it did not get the click: %s" % ("the tree is paused" if play.paused else "`play` does not know why")
-	play.reply.text = text
+	play.reply.text = text + below
+
+
+# Moves the mouse there and leaves it.
+func hover(what: String, frames: int) -> void:
+	var place: Dictionary = await place_of(unquoted(what))
+	if place:
+		await with_changes(hover_at.bind(place, frames))
+
+
+func hover_at(place: Dictionary, frames: int) -> void:
+	move(place.at, place.outlet)
+	await play.frames(maxi(frames, 2))
+	var hit := control_at(place.at, place.outlet)
+	if not hit:
+		play.reply.text = "the mouse is at %s, on no Control%s" % [place.at, in_world(place)]
+		return
+	var text := "the mouse is at %s, on %s (%s)" % [place.at, name_of(hit), play.kind_of(hit)]
+	var tip := tooltip_at(hit)
+	play.reply.text = text + (", whose tooltip says %s" % names.quoted(tip) if tip else ", which has no tooltip")
+
+
+# Godot shows a tooltip after half a second. One that a game builds itself says more than its text, once it is there.
+func tooltip_at(hit: Control) -> String:
+	for window in play.root.get_embedded_subwindows():
+		if window.visible and window.theme_type_variation == "TooltipPanel":
+			var shown: PackedStringArray = names.labels_in(window)
+			if shown:
+				return " / ".join(shown)
+	while hit:
+		var tip: String = hit.get_tooltip(hit.get_global_transform_with_canvas().affine_inverse() * hit.get_viewport().get_mouse_position())
+		if tip:
+			return names.clean(tip)
+		hit = hit.get_parent_control()
+	return ""
 
 
 # `drag Crate 500,300`, `drag "Row 3" "Row 5" shift`, `drag 700,400 900,400 right`
@@ -849,10 +1052,10 @@ func wheel(what: String) -> void:
 	var index: int = WHEEL[words.pop_back()]
 	var place: Dictionary = await place_of(unquoted(" ".join(words)))
 	if place:
-		await with_changes(holding.bind(split[1].keys, wheel_at.bind(place, index, count)))
+		await with_changes(holding.bind(split[1].keys, wheel_at.bind(place, split[1], index, count)))
 
 
-func wheel_at(place: Dictionary, index: int, count: int) -> void:
+func wheel_at(place: Dictionary, hands: Dictionary, index: int, count: int) -> void:
 	move(place.at, place.outlet)
 	var hit := control_at(place.at, place.outlet)
 	var scrolls: Array[ScrollContainer] = []
@@ -868,7 +1071,7 @@ func wheel_at(place: Dictionary, index: int, count: int) -> void:
 			turn(index, is_down, place.at, place.outlet)
 		await play.frames(1)
 	stop_listening(ear)
-	var text := "turned the wheel at %s, on %s" % [place.at, name_of(hit) if is_instance_valid(hit) else "no Control"]
+	var text := "turned the wheel%s at %s, on %s" % [with_keys(hands), place.at, name_of(hit) if is_instance_valid(hit) else "no Control"]
 	for i in scrolls.size():
 		var now: Vector2 = Vector2(scrolls[i].scroll_horizontal, scrolls[i].scroll_vertical) if is_instance_valid(scrolls[i]) else before[i]
 		if now != before[i]:
@@ -951,11 +1154,35 @@ func hold_action(action: String, frames: int) -> void:
 
 
 func key(wanted: String, frames: int) -> void:
-	var code := OS.find_keycode_from_string(wanted)
-	if code == KEY_NONE:
-		play.reply.error = "Godot has no key \"%s\". Names are like Space, Left, Escape, A, Ctrl+S" % wanted
+	var code := key_called(wanted)
+	if code & KEY_CODE_MASK == KEY_NONE:
+		var near := near_keys(wanted.get_slice("+", wanted.get_slice_count("+") - 1))
+		play.reply.error = "Godot has no key \"%s\". %sNames are like Space, Left, Escape, A, -, Ctrl+S" % [wanted, "Did you mean %s? " % ", ".join(near) if near else ""]
 		return
 	await with_changes(hold_key.bind(code, frames))
+
+
+# Godot calls the key `-` Minus. What stands on a key names it just as well: `-`, `Ctrl++`.
+func key_called(wanted: String) -> int:
+	var code := OS.find_keycode_from_string(wanted)
+	if code & KEY_CODE_MASK or not wanted:
+		return code
+	var sign := wanted.unicode_at(wanted.length() - 1)
+	if sign <= 32 or sign >= 127 or (wanted.length() > 1 and wanted[-2] != "+"):
+		return KEY_NONE
+	return OS.find_keycode_from_string(wanted.left(-1) + OS.get_keycode_string(sign))
+
+
+func near_keys(wanted: String) -> PackedStringArray:
+	var found := {}
+	for code in range(KEY_ESCAPE, KEY_ESCAPE + 200) + range(32, 127):
+		var named := OS.get_keycode_string(code)
+		var likeness := named.to_lower().similarity(wanted.to_lower())
+		if likeness >= 0.5:
+			found[named] = likeness
+	var names := found.keys()
+	names.sort_custom(func(a, b): return found[a] > found[b])
+	return PackedStringArray(names.slice(0, 3))
 
 
 func hold_key(code: int, frames: int) -> void:

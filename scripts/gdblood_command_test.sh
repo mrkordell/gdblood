@@ -4,7 +4,7 @@
 #
 #   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
 #
-# The parts are build, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
+# The parts are build, commands, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
 # What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
 wanted="${2:-}"
 case "$wanted" in
-  "" | build | docs | libraries | rename | values | watch) ;;
+  "" | build | commands | docs | libraries | rename | values | watch) ;;
   *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
 esac
 is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
@@ -393,6 +393,11 @@ gdblood/scripts/library_source.sh own "$debug_library" || fail "does not know it
 cp "$work/next.so" "$debug_library"
 gdblood/gdblood build || fail "does not know its library after a stop before the notes"
 [[ "$(sha256sum <"$debug_library" | cut -d ' ' -f 1)" == "$hash" ]] || fail "did not build the library again"
+for command in new build run watch test source generate check play docs rename upgrade; do
+  gdblood/gdblood "$command" --help >"$work/log" 2>&1 || fail "\`$command --help\` fails: $(<"$work/log")"
+  grep -q "gdblood $command" "$work/log" || fail "\`$command --help\` does not say how to use it"
+  [[ ! -e ./--help ]] || fail "\`$command --help\` made a folder"
+done
 session="$work/gdblood-engine"
 cp -r "$mine" "$session"
 if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi
@@ -522,6 +527,40 @@ expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
+# Nothing counts a job as a reader of a frozen value that it was not started with. So it can have no other, in its input or
+# in the frozen value it shares, whatever that one hides in.
+printf '%s\n' "$good" > "$source"
+cat >> "$rules" <<'BLOOD'
+
+pub struct Wrap<T> { pub value: T }
+BLOOD
+cat >> "$source" <<'BLOOD'
+
+pub struct Scores { pub list: Vec<i64> }
+pub enum Prize { None, Won(i64, gdblood.Frozen<Scores>) }
+pub struct Hidden<T> { priv scores: Map<str, Option<gdblood.Frozen<T>>> }
+pub struct Compared { pub scores: gdblood.Frozen<Scores> }
+impl std.Eq for Compared { fn eq(_a: Compared, _b: Compared) -> bool { true } }
+/// @background
+pub fn frozen_plain(_x: Compared) {}
+/// @background
+pub fn frozen_in_enum(_x: Prize) {}
+/// @background
+pub fn frozen_in_option(_x: Option<gdblood.Frozen<Scores>>) {}
+/// @background
+pub fn frozen_in_tuple(_x: (i64, gdblood.Frozen<Scores>)) {}
+/// @background
+pub fn frozen_in_wrap(_x: space_race_rules.Wrap<gdblood.Frozen<Scores>>) {}
+/// @background
+pub fn frozen_in_generic(_x: Hidden<Scores>) {}
+/// @background
+pub fn frozen_in_frozen(_x: Compared, move _times: i64) {}
+BLOOD
+expect_refusal "which the job would not keep alive"
+for place in plain in_enum in_option in_tuple in_wrap in_generic in_frozen; do
+  grep -qF "Blood's message above is about \`frozen_$place\`" "$work/log" || fail "a job may read a frozen value that nobody counts: $place"
+done
+printf '%s\n' "$good_rules" > "$rules"
 printf '%s\n' "$good" > "$source"
 sed -i 's/me\.button()/me.buton()/' "$source"
 expect_refusal "no method \`.buton\`"
@@ -868,6 +907,120 @@ expect_no_rename() {
   [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
   [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
 }
+if is_part commands; then
+echo "A rule runs without Godot, and is compared with a commit and with results"
+cp "$ROOT/examples/town_rules/walking.blood" space_race_rules/walking.blood
+sed -i 's/^namespace .*/namespace space_race_rules/' space_race_rules/walking.blood
+cat > space_race_rules/shelf.blood <<'EOF'
+namespace space_race_rules
+
+pub enum Size { Round(f64), Square { side: f32 }, Flat }
+
+pub struct Label { pub text: Option<str>, pub at: (i64, f64) }
+
+/// A field for each way in which a value is written.
+pub struct Shelf {
+    pub size: Size
+    pub big: u64
+    pub order: std.OrderedMap<str, i64>
+    pub twice: Option<Option<i64>>
+    pub long: Vec<f64>
+    pub short: Vec<f64>
+    pub rows: Vec<Vec<f32>>
+    pub names: Map<str, f64>
+    pub places: Map<(i64, i64), f64>
+    pub kinds: Set<i64>
+    pub label: Label
+    pub labels: Vec<Label>
+}
+
+/// Everything that JSON or a float could lose. Each `which` changes one field by no more than that.
+///
+/// @command
+pub fn shelf(which: i64 = 0) -> Shelf {
+    let (nan, inf) = (std.f64.NAN, std.f64.INFINITY)
+    let shelf = Shelf {
+        size: .Round(if which == 1 { inf } else { nan })
+        big: if which == 2 { 9007199254740992 } else { 9007199254740993 }
+        order: std.OrderedMap.new()
+        twice: if which == 4 { .None } else { .Some(.None) }
+        long: Vec.filled<f64>(40, nan)
+        short: [if which == 6 { 0.0 } else { -0.0 }]
+        rows: [[], [if which == 7 { std.f32.INFINITY } else { std.f32.NAN }]]
+        names: Map.new()
+        places: Map.new()
+        kinds: Set.new()
+        label: Label { text: if which == 11 { .None } else { .Some("null") }, at: (1, 2.0) }
+        labels: [Label { text: .None, at: (1, if which == 12 { inf } else { nan }) }]
+    }
+    for name in if which == 3 { ["b", "a"] } else { ["a", "b"] } { shelf.order.insert(name.clone(), 1) }
+    if which == 5 { shelf.long[39] = inf }
+    shelf.names.insert("a.b", if which == 8 { inf } else { nan })
+    shelf.places.insert((1, 2), if which == 9 { inf } else { nan })
+    let _ = shelf.kinds.insert(if which == 10 { 9007199254740992 } else { 9007199254740993 })
+    shelf
+}
+EOF
+git init -q
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "A town"
+# expect_status STATUS TEXT ARGUMENTS...
+expect_status() {
+  local status=0
+  gdblood/gdblood game "${@:3}" >"$work/log" 2>&1 </dev/null || status=$?
+  [[ "$status" == "$1" ]] || fail "\`gdblood game ${*:3}\` ended with $status, not $1"
+  grep -qF -- "$2" "$work/log" || fail "\`gdblood game ${*:3}\` did not say: $2"
+}
+expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
+town=towns/found_town.found_town.json
+expect_status 0 "arrived 40" run walk "$town" --out results
+expect_status 2 "nothing changed since" compare walk "$town"
+expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
+expect_status 2 "no field has that name" run walk "$town" --set hight=3
+expect_status 2 "Did you mean \`walk\`" run wall "$town"
+
+# The difference that happened first is named, wherever it is in the list.
+sed -i 's/pub gap: f64 = 0.4$/pub gap: f64 = 0.5/' space_race_rules/walking.blood
+expect_status 1 "the last commit (A town)" compare walk "$town"
+grep -qE '^towns/.*json: times\[[0-9]+\] \(person [0-9]+, step [0-9]+\): [0-9.]+ -> [0-9.]+, and ' "$work/log" || fail "did not name the difference"
+expect_status 1 "times[" compare walk "$town" --with results
+expect_status 0 "same in arrived, lost: 1 case; not compared: ends," compare walk "$town" --only arrived,lost
+expect_status 0 "numbers are not exact" compare walk "$town" --tolerance 1000
+expect_status 2 "NOT COMPARED: there is no" compare walk "$town" --with towns
+expect_status 2 "there is no \`arived\`" compare walk "$town" --only arived --only lost
+
+# Nothing that differs is the same.
+expect_status 0 "shelf: " run shelf --out results
+expect_status 0 "same: 1 case" compare shelf --with results
+which=0
+for field in size.Round.0 big 'order\[0\]\[0\]' twice 'long\[39\]' 'short\[0\]' 'rows\[1\]\[0\]' names.a.b 'places\[0\]\[1\]' 'kinds\[0\]' label.text 'labels\[0\].at\[1\]'; do
+  which=$((which + 1))
+  name="${field%%[.\\]*}"
+  for rule in "--only $name" "--skip long[0],short[1],labels[].text"; do
+    # shellcheck disable=SC2086
+    expect_status 1 " -> " compare shelf --with results --which $which $rule
+    grep -qE "^shelf: $field( |:)" "$work/log" || fail "did not name $field as the difference with '$rule'"
+  done
+  expect_status 0 "not compared: $name" compare shelf --with results --which $which --skip "$name"
+done
+cat > space_race_rules/closed.blood <<'EOF'
+namespace space_race_rules
+
+@derive(std.Json)
+pub struct Closed { priv weight: f64 }
+
+/// @command
+pub fn closed(weight: f64) -> Closed { Closed { weight } }
+EOF
+expect_status 2 "cannot write the \`Closed\`" run closed --weight 1
+rm space_race_rules/closed.blood
+printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
+printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
+expect_status 2 "the checksum of the list" compare walk "$town" --with results
+git diff --quiet HEAD -- space_race || fail "comparing changed the author's files"
+expect_status 0 "" clean
+
+fi
 if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn

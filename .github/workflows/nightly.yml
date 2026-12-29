@@ -1,7 +1,7 @@
 name: Nightly
 
-# What takes too long for a change or depends on luck, and the whole of CI with the newest Blood. It stops nobody.
-# GitHub only starts it from the default branch.
+# What a pull request does not wait for: the other Godot, the parts that rarely find something, what takes too long or depends
+# on luck, and all of it with the newest Blood. It stops nobody. GitHub only starts it from the default branch.
 
 on:
   schedule:
@@ -10,10 +10,51 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
+  news:
+    name: Is there something new?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      is-changed: ${{ steps.ask.outputs.is-changed }}
+      is-newer: ${{ steps.ask.outputs.is-newer }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: ask
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .github/toolchain.env
+          read -r commit last < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/nightly.yml/runs?branch=$GITHUB_REF_NAME&status=success&per_page=1" \
+            --jq '.workflow_runs[0] | "\(.head_sha // "none") \(.created_at // "1970-01-01T00:00:00Z")"')
+          is_changed=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule && "$commit" == "$GITHUB_SHA" ]]; then
+            is_changed=false
+            echo "Nothing has changed since the last night that found nothing wrong." >>"$GITHUB_STEP_SUMMARY"
+          fi
+          read -r newest released < <(gh api repos/anomalyco/blood/releases/latest --jq '"\(.tag_name) \(.published_at)"')
+          echo "We use Blood $BLOOD_VERSION. The newest is ${newest#v}." | tee -a "$GITHUB_STEP_SUMMARY"
+          is_newer=false
+          if [[ "${newest#v}" != "$BLOOD_VERSION" && ( "$is_changed" == true || "$released" > "$last" ) ]]; then is_newer=true; fi
+          echo "is-changed=$is_changed" >>"$GITHUB_OUTPUT"
+          echo "is-newer=$is_newer" >>"$GITHUB_OUTPUT"
+
+  night:
+    name: Night
+    needs: news
+    if: needs.news.outputs.is-changed == 'true'
+    uses: ./.github/workflows/ci.yml
+    with:
+      kind: night
+
   long:
     name: ${{ matrix.name }}
+    needs: news
+    if: needs.news.outputs.is-changed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     strategy:
@@ -49,32 +90,11 @@ jobs:
           path: ${{ runner.temp }}/logs
           retention-days: 3
 
-  newest:
-    name: Is there a newer Blood?
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs:
-      is-newer: ${{ steps.ask.outputs.is-newer }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: ask
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          source .github/toolchain.env
-          newest="$(gh api repos/anomalyco/blood/releases/latest --jq .tag_name)"
-          echo "We use Blood $BLOOD_VERSION. The newest is ${newest#v}." | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "is-newer=$([[ "${newest#v}" != "$BLOOD_VERSION" ]] && echo true || echo false)" >>"$GITHUB_OUTPUT"
-
   newest-blood:
     name: Newest Blood
-    needs: newest
-    if: needs.newest.outputs.is-newer == 'true'
-    permissions:
-      contents: read
-      pull-requests: read
+    needs: news
+    if: needs.news.outputs.is-newer == 'true'
     uses: ./.github/workflows/ci.yml
     with:
+      kind: everything
       blood: newest

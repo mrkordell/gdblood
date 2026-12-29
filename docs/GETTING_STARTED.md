@@ -41,6 +41,13 @@ default, because it can crash the editor when scripts call scene objects from th
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
 a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
+`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine. It
+gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the launcher
+is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it right before it
+starts Godot. The time until then counts against no limit of `check` and `play`. Without the file, `play` gives up after 120
+seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`, `build` and
+`test` do not.
+
 | | |
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
@@ -115,10 +122,22 @@ Package {
 ```
 
 `gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. [`sin`, `cos` and `atan2`](#angles-in-rules)
-are there too. Then add `"my_game_rules"` to the `members` in
-`workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
-`my_game_rules.Stock`.
+`gdblood_state.pow(x, 0.75)`, [`sin`, `cos` and `atan2`](#angles-in-rules), and [`hash_of`](#hashes-in-rules). Then add
+`"my_game_rules"` to the `members` in `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in
+`my_game/package.blood`. The game writes `my_game_rules.Stock`.
+
+`assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
+does, bit by bit and with the types inside it:
+
+```blood
+@derive(Eq, gdblood_state.Difference)
+pub struct Plan { pub add: Vec<House> = [] }
+
+test "the plan is the recorded one" { assert plan_street(town()).difference(recorded()) == "" }
+```
+
+A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
+that it cannot read, such as a node, is named and never counts as the same.
 
 ### Angles in rules
 
@@ -143,6 +162,37 @@ the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
 libraries, so two players who must see the same cannot rely on them.
+
+### Hashes in rules
+
+The type of the numbers decides what is hashed. Two `i32` are a `Vector2i`, and `hash_of` does not say that you may have meant a
+list:
+
+| GDScript | Blood |
+|---|---|
+| `hash(5)`, `hash("oak")` | `gdblood_state.hash_of(5i64)`, `gdblood_state.hash_of("oak")` |
+| `hash(Vector2i(1, 2))` | `gdblood_state.hash_of((1i32, 2i32))` |
+| `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
+| `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+
+### Rules without a game
+
+Rules can also begin in a repository of their own, with nothing but Blood:
+
+```sh
+gdblood/gdblood new --rules prices
+cd prices
+blood test
+```
+
+Your packages are the folders in `blood/`. Beside them is `gdblood_state/`, a copy of gdblood's, because Blood takes no package from
+outside the repository. Commit it, and do not edit it: `~/gdblood/gdblood --in prices upgrade` replaces it with a newer one.
+
+**When a package moves into a game,** move its folder and nothing else. In a game from [`gdblood add`](#adding-blood-to-a-game-you-already-have)
+it goes to `blood/`, and in one from `gdblood new` beside `my_game/`, with a line in the `members`. Then the class package lists it in its
+`deps`, and `gdblood/gdblood upgrade` adds [what its tests may need there](#angles-in-rules). No line of the package changes: it finds the `gdblood_state` of the game, and the copy stays behind.
+
+If the game is there already, skip all this. `blood test prices` in the game runs only that package's tests, without Godot.
 
 ### More about classes
 
@@ -217,6 +267,10 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   takes them. The library is up to date then.
 - **A Godot that has to be started in a special way,** as through a queue on a shared computer: name that program in `GODOT`. A
   small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
+- **Several people or agents** each need a folder of their own, a clone or a worktree: in one folder, everybody's build has the
+  others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
+  one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
+  command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
@@ -346,8 +400,11 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 ## Is it good?
 
 `gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
-whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It stops at the
-first step that finds something, and names the line and what to change.
+whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It names the
+mistakes in the code together, each with its line and what to change. Blood itself does not look at types while it misses
+a name, so there `check` looks further with a declaration in place of that name, for a moment and in a file of its own.
+It then says that there may be more, because what depends on a missing name cannot be judged. After the code it stops at
+the first step that finds something.
 
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
@@ -363,7 +420,7 @@ The run never opens a window, and makes a debug build. If your `.gdextension` na
 between commands:
 
 ```sh
-gdblood/gdblood play start "tree" "press Click me" "get Main"
+gdblood/gdblood play start "look" "press Click me" "get Main"
 gdblood/gdblood play "action ui_right --frames 30" 'wait $Player.score >= 3' "shot now.png"
 gdblood/gdblood play again            # build, start over, and repeat all of that
 gdblood/gdblood play stop
@@ -371,8 +428,9 @@ gdblood/gdblood play stop
 
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
-input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+input is answered with what `changed` during it, words first, or that nothing did. What also changes without input, such as a
+clock, is listed apart, under `meanwhile`. `look` lists what is on the screen, a line for each thing to read or press, and
+`tree` every node. `hover` says a tooltip. `again` goes on after a command that failed.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -380,7 +438,84 @@ mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
+Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
+elsewhere with `gdblood play --in FOLDER start`.
 `gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
+
+## Game commands
+
+A rule that computes a lot, such as how a whole town walks home, can run by itself: no Godot, no scene, a release build. Write
+`@command` above a function that gets everything as arguments:
+
+```blood
+/// Everybody walks to the gate, at the same time.
+///
+/// @command
+pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } { .. }
+```
+
+```sh
+gdblood/gdblood game                                                   # the commands of this game
+gdblood/gdblood game run walk towns/north.json --at 60,120             # the result, its time and memory
+gdblood/gdblood game run walk towns/north.json --set gap=0.5 --show moments[1]
+gdblood/gdblood game compare walk towns/*.json                         # does it still give what the last commit gave?
+gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
+```
+
+A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
+command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
+starts at once. `--out FOLDER` keeps results, which can be the input of the next command.
+
+`compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
+
+```
+against 7131dca, the last commit (The town)
+towns/north.json: times[16260] (person 88, step 1): 1.9 -> 1.95, and 29132 more in 3 fields
+```
+
+Without `--with` it is the last commit, whose code is built apart from yours. It can also be another commit, the folder of another checkout, or
+a folder of results: `results/north.walk.json`, or `results/north.json`. Every bit of a float counts. `--tolerance 0.001`
+allows a difference between floats, and the answer says so. NaN equals NaN, `5` equals `5.0`, and `0.0` is not `-0.0`. A field that is
+missing on one side is a difference: leave it out with `--skip`, which takes `moments[].time` too. What was not compared is always named,
+and a file that gdblood does not fully understand is refused. So is a command with a result that it cannot write in full, such as a struct with `priv` fields.
+
+The person and the step come from your own type, and `moment` makes the first difference the one that happened first, wherever it is in the list:
+
+```blood
+impl gdblood_state.CasePlaces for Walk {
+    fn place_name(walk: Walk, path: str, index: u64) -> str { if path == "times" { "person ${walk.person_at(index)}" } else { "" } }
+    fn moment(walk: Walk, path: str, index: u64) -> Option<f64> { if path == "times" { .Some(walk.times[index]) } else { .None } }
+}
+```
+
+A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
+
+### Results from GDScript
+
+To compare with what GDScript computes, write the same fields as JSON. Long lists of numbers can go into a `.bin` of the same name
+instead, one after the other, each starting at a multiple of 8 bytes:
+
+```gdscript
+func write_result(path: String, fields: Dictionary, lists: Dictionary) -> void:
+	var about := {}
+	var bytes := PackedByteArray()
+	for key: String in lists: # "times", or "walk.times" for a list in the field `walk`
+		var raw: PackedByteArray = lists[key].to_byte_array()
+		var type: String = {TYPE_PACKED_INT32_ARRAY: "i32", TYPE_PACKED_INT64_ARRAY: "i64", TYPE_PACKED_FLOAT32_ARRAY: "f32", TYPE_PACKED_FLOAT64_ARRAY: "f64"}[typeof(lists[key])]
+		var sum := HashingContext.new()
+		sum.start(HashingContext.HASH_SHA256)
+		if raw: sum.update(raw)
+		about[key] = {"at": bytes.size(), "type": type, "length": lists[key].size(), "sha256": sum.finish().hex_encode()}
+		bytes.append_array(raw)
+		bytes.resize((bytes.size() + 7) / 8 * 8)
+	fields["lists"] = about
+	FileAccess.open(path + ".json", FileAccess.WRITE).store_string(JSON.stringify(fields, " ", true, true))
+	FileAccess.open(path + ".bin", FileAccess.WRITE).store_buffer(bytes)
+```
+
+The last `true` of `stringify` keeps every digit. A list can also have `"order": "times"`, the list that says when each of its
+numbers happened. `gdblood` checks every checksum, and an `f32` list in a `.bin` is only equal to another `f32` list. No field can be called `lists`.
+An `OrderedMap`, and a map whose keys are neither texts nor whole numbers, is a list of pairs: `[[key, value], ..]`. What the outer of two `Option`s has is in a list: `[null]`.
 
 ## Finding the engine's methods
 
@@ -397,8 +532,9 @@ gdblood/gdblood docs await            # how to do here what GDScript or C# does 
 gdblood/gdblood docs --find timer     # every name with that in it
 ```
 
-The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
-workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`, which has all of them:
+The descriptions are Godot's own and part of gdblood, so `docs` starts no Godot. Blood can search the signatures
+too, more slowly. Your workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`,
+which has all of them:
 
 ```sh
 cd gdblood
@@ -630,7 +766,6 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
-| a list or map that may hold a resource, such as a `StyleBox` | to change it, only `me.set_styles(..)` and `me.edit()` |
 | `node` | `me.node()` |
 | `priv` | none |
 

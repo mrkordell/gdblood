@@ -8,9 +8,11 @@ pub const QUIET_FPS: u64 = 10
 /// How many seconds a game may compute for one frame before `check` and `play` take it for one that hangs.
 pub const PATIENCE: u64 = 10
 
-/// The author's Godot.
-pub fn find_godot() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
-    program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+/// The author's Godot, for a command that starts it now. It says so, because that takes long on a busy machine.
+pub fn find_godot() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let godot = program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+    std.sys.Stdio.eprintln("gdblood: starting Godot")
+    godot
 }
 
 /// Godot for a player: with a window, sound and all the frames it wants.
@@ -27,6 +29,81 @@ pub fn quiet_godot(folder: str, godot: str, args: Vec<str>, changes: Vec<(str, s
     let command = command_in(folder, "nice", all)
     command.env = .Some(godot_environment(godot, changes))
     command
+}
+
+/// The variable that names a file to a launcher in `GODOT`. While the file is there, the launcher waits for its turn to
+/// start Godot, and that time counts against no limit. `play_session_linux.sh` sets it for a game.
+priv const WAITING: str = "GDBLOOD_WAITING"
+
+/// Runs a Godot that ends by itself, in the workspace `root`. A limit like that of `run_step` counts from when Godot starts.
+pub fn run_godot(root: str, command: std.sys.Command, what: str) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    // Another command may run its own Godot in this workspace.
+    let files = std.path.join(own_folder(root, ".gdblood")?, "godot-${std.os.current_pid()}")
+    let waiting = "$files.waiting"
+    let out = "$files.output"
+    let errors = "$files.errors"
+    defer { for path in [waiting.clone(), out.clone(), errors.clone()] { let _ = try std.sys.Fs.remove(path) } }
+    remove_file(waiting)?
+    let tied = tied_to_us(command)
+    let variables: Vec<str> = []
+    // This command may itself be run by something that waits, and a shell takes the last of two.
+    for entry in command.env ?? environment_with([]) { if !entry.starts_with("$WAITING=") { variables.push(entry.clone()) } }
+    variables.push("$WAITING=$waiting")
+    tied.env = .Some(variables)
+    try {
+        let options = std.sys.SpawnOptions { stdin: .Null, stdout: .File { path: out.clone() }, stderr: .File { path: errors.clone() }, own_group: false, reset_sigpipe: true }
+        let godot = std.sys.spawn_io(tied, options)?
+        let ended = await_godot(mut godot, waiting)
+        // Ends it if it still runs.
+        godot.abort()
+        let status = ended ?? fail Stopped { reason: took_too_long(what) }
+        std.sys.Output { status, stdout: std.text.from_utf8_lossy(std.sys.Fs.read(out)?), stderr: std.text.from_utf8_lossy(std.sys.Fs.read(errors)?) }
+    } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        Stopped { reason } => fail Stopped { reason }
+    }
+}
+
+/// How Godot ended, or nothing when the limit is reached.
+priv fn await_godot(mut godot: std.sys.IoChild, waiting: str) -> Option<std.sys.Exit> needs { std.sys.Fs, std.sys.Stdio } {
+    let left = STEP_TIMEOUT_NS / WAITING_STEP_NS
+    let line = LauncherLine { file: waiting.clone() }
+    while left > 0 {
+        let ended = godot.wait_within(WAITING_STEP_NS) catch { std.sys.IoError { .. } => return .Some(.Unknown) }
+        if ended is .Some(status) {
+            line.note_start()
+            return .Some(status)
+        }
+        if !line.is_waiting(WAITING_STEP_NS) { left -= 1 }
+    }
+    .None
+}
+
+priv const WAITING_STEP_NS: u64 = 1000000000
+
+/// Whether a launcher waits for its turn, which may take long and is no hang.
+pub struct LauncherLine {
+    /// The file that is there while it waits.
+    pub file: str
+    pub waited_ns: u64 = 0
+}
+
+/// To ask again every `step_ns`. Says when the wait begins and how long it was.
+pub fn LauncherLine.is_waiting(mut line: LauncherLine, step_ns: u64) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    if exists(line.file) {
+        if line.waited_ns == 0 { std.sys.Stdio.eprintln("gdblood: the launcher in GODOT waits for its turn. That may take long and counts against no limit") }
+        line.waited_ns += step_ns
+        return true
+    }
+    line.note_start()
+    false
+}
+
+/// For a Godot that has started since the last question, and may have ended too.
+pub fn LauncherLine.note_start(mut line: LauncherLine) needs { std.sys.Stdio } {
+    if line.waited_ns == 0 { return }
+    std.sys.Stdio.eprintln("gdblood: Godot starts, after about ${line.waited_ns / 1000000000} seconds in line")
+    line.waited_ns = 0
 }
 
 /// The environment for a Godot. Two builds of the same minor version crash on what the other one cached

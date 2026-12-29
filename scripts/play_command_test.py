@@ -8,6 +8,7 @@ GAME_FOLDER is the game `ball` that `check_command_test.py` made.
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -77,6 +78,72 @@ def games() -> list[str]:
     return found
 
 
+PLAIN = {
+    "project.godot": 'config_version=5\n\n[application]\n\nconfig/name="Plain"\nrun/main_scene="res://main.tscn"\n\n[debug]\n\n'
+    + "".join(f"gdscript/warnings/{name}=2\n" for name in (
+        "untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access", "unsafe_cast",
+        "unsafe_call_argument", "return_value_discarded", "missing_await", "shadowed_variable_base_class")),
+    "thing.gd": "class_name Thing extends Node\nvar count: int = 7\n",
+    "main.gd": "extends Control\nvar thing: Thing = Thing.new()\nvar none: Node = null\n\nfunc _on_go() -> void:\n\tthing.count += 1\n\tnone.queue_free()\n",
+    "main.tscn": '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://main.gd" id="1"]\n\n'
+    '[node name="Main" type="Control"]\nscript = ExtResource("1")\n\n[node name="Go" type="Button" parent="."]\n'
+    'offset_right = 100.0\noffset_bottom = 40.0\ntext = "Go"\n\n[connection signal="pressed" from="Go" to="." method="_on_go"]\n',
+}
+
+
+def check_plain() -> None:
+    """A project without Blood, never opened before, whose warnings are errors: that must not count for `play`'s scripts."""
+    project = GAME.parent / "plain"
+    (project / "deeper").mkdir(parents=True)
+    for name, text in PLAIN.items():
+        (project / name).write_text(text)
+    # Of something else in Blood, above the project. And the build of C# leaves a `.godot` before the first import.
+    (project / "workspace.blood").write_text('Workspace { members: ["tools/*"] }\n')
+    (project / ".godot/mono").mkdir(parents=True)
+
+    def plain(*words: str) -> tuple[int, list[dict], str]:
+        run = subprocess.run([GAME / "gdblood/gdblood", "play", *words], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        return run.returncode, [json.loads(line) for line in run.stdout.splitlines()], run.stderr
+
+    try:
+        here = ("--in", str(project / "deeper"), "--json")
+        status, answers, said = plain(*here, "start", "--headless", "--max-fps", "60", "press Go", "get $Main.thing.count")
+        expect(status == 0 and answers[-1]["value"] == 8, "does not play a project without Blood", (answers, said))
+        problem = answers[1]["problems"][0]
+        expect((problem["file"], problem["line"]) == ("main.gd", 7), "names another line than the error's", problem)
+        expect("changed" not in answers[1], "says that something changed", answers[1])
+        plain(*here, "step 40")
+        expect(json.loads((project / ".gdblood/play/session.json").read_text())["frame_us"] > 0, "forgets how long a frame took", "")
+        expect((project / ".gdblood/.gitignore").read_text() == "*\n", "Git would see its folder", "")
+    finally:
+        plain(*here, "stop")
+        shutil.rmtree(project)
+
+
+def try_launcher() -> None:
+    """GODOT is a script that waits for its turn, and says so."""
+    launcher, godot = GAME.parent / "launcher", os.environ.get("GODOT", "godot")
+    launcher.write_text(f'#!/usr/bin/env bash\nsleep 2\ntouch "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n')
+    launcher.chmod(0o755)
+    # What waits for gdblood itself has a file of its own, and that must not be taken for the launcher's.
+    other = GAME.parent / "other_waiting"
+    os.environ |= {"GODOT": str(launcher), "GDBLOOD_WAITING": str(other)}
+    try:
+        status, _, said = play("start", "--headless", "step 1")
+        expect(status == 0 and "waits for its turn" in said and "seconds in line" in said, "does not wait for a launcher", said)
+        play("stop")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect(run.returncode == 0 and "seconds in line" in run.stderr, "`check` does not wait for a launcher", run.stdout + run.stderr)
+        # Two at once do not take each other's files.
+        both = [subprocess.Popen([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        said = [one.communicate(timeout=1500) for one in both]
+        expect(all(one.returncode == 0 and "seconds in line" in text[1] for one, text in zip(both, said)), "two checks at once disturb each other", said)
+        expect(not other.exists() and not list((GAME / ".gdblood").glob("godot-*")), "leaves files", os.listdir(GAME / ".gdblood"))
+    finally:
+        os.environ["GODOT"] = godot
+        del os.environ["GDBLOOD_WAITING"]
+
+
 def main() -> int:
     has_screen = shutil.which("Xvfb") is not None
     start = ["start"] if has_screen else ["start", "--headless"]
@@ -84,6 +151,7 @@ def main() -> int:
     slate = GAME / "ball/slate.blood"
     slate.write_text(SLATE)
     try:
+        try_launcher()
         # Of two at once, the later one keeps its game, and the other ends.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
         for one in both:
@@ -141,6 +209,8 @@ def main() -> int:
             status, answers, _ = play("shot seen.png")
             expect(status == 0 and (GAME / "seen.png").read_bytes().startswith(b"\x89PNG"), "takes no picture", answers)
             (GAME / "seen.png").unlink()
+
+        check_plain()
 
         WALKER.write_text(good.replace(STEP, STEP + "    let none: Vec<str> = []\n    gdblood.print_godot(none[0])\n"))
         expect("files changed" in play("status")[2], "does not notice a changed file", "")
