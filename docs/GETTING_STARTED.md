@@ -144,6 +144,30 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
+### Numbers that do not fit
+
+Blood's `to_u32()` and its like cut off silently what does not fit: -1 becomes 4294967295, and `to_u64()` makes 18446744073709551615 of it.
+`gdblood_state` has two for each of `u8`, `u16`, `u32`, `i16`, `i32` and `u64`:
+
+- `gdblood_state.fit_u32(x)?` fails with `DoesNotFit`. For numbers from outside, such as a save.
+- `gdblood_state.must_fit_u32(x)` stops the call. For numbers that only a mistake in the code can make wrong, such as a key made of several.
+
+They take any number, also a float; only `fit_u64` wants one with a sign and no float. Both name the number: `-2 does not fit, only whole numbers from 0 to 4294967295 do`. A fraction or a `nan` does not fit either. Asking costs next
+to nothing where a key is then looked up: 0.60 ns instead of 0.55. A loop that only makes keys goes from 0.07 to 0.40 ns for each.
+
+`gdblood check` warns of a key made of several numbers, where two different things can get the same one: `x.to_u32() << 5`, and
+`(x.to_u64() << 32) | z.to_u64()` with an `i32`, whose sign sets all upper bits. `z.to_u32().to_u64()` is right there. `@overflow(wrap)`
+above the function says that this is wanted, as in a hash; `+` and `*` in it do not stop either then.
+
+It only warns if it knows the type, from a parameter, a field, a `let` or `for c in cells`, and if no `assert` or `if` before asks about
+the number. So it misses:
+
+- keys of what a function returned, of an item such as `cells[i].x`, and those made with `*` or `+`
+- `let a = x.to_u32()` with `a << 5` later
+- a bare `.to_u64()` of a number below 0, which only `must_fit_u64` finds
+
+There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
+
 ### Angles in rules
 
 `gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and

@@ -1,0 +1,51 @@
+namespace gdblood_cli
+
+priv const TRAP: str = "blood trap: bounds_check in gdblood_state:gdblood_state.trap_with at .gdblood/engine/gdblood_state/trap_reason.blood:13: index 13839000835259957249 out of bounds for len 0"
+
+test "a stop of must_fit_ names the function that called it" {
+    let text = "$TRAP\nbacktrace:\n  #0 gdblood_state_gdblood_state.trap_with (0x1)\n  #1 gdblood_state_gdblood_state.stop_unfit_4b932e (0x2)\n  #2 gdblood_state_gdblood_state.must_fit_u32_eab088 (0x3)\n  #3 my_farm_my_farm.Field.key (0x4)\n  #4 my_farm_my_farm.all (0x5)\n"
+    let .Some(stop) = find_unfit_stop(text) else { assert false; return }
+    assert stop.kind == "u32" && stop.function == "my_farm.Field.key"
+
+    assert stop.text() == "`must_fit_u32` got a number that does not fit in my_farm.Field.key or what it calls. With `fit_u32` the message has the number"
+    let sentence = ".gdblood/engine/gdblood_state/checked_numbers.blood:99: -2 does not fit, only whole numbers from 0 to 9 do"
+    let .Some(told) = find_unfit_stop("  fail cases=1: $sentence\n$text") else { assert false; return }
+    assert told.text() == "-2 does not fit, only whole numbers from 0 to 9 do (`must_fit_u32` in my_farm.Field.key or what it calls)"
+
+    // Another stop with a sentence of its own, and a mistake that has nothing to do with it.
+    assert find_unfit_stop(text.replace("must_fit_u32", "other").replace("stop_unfit", "other")) is .None
+    let other = text.replace(".gdblood/engine/gdblood_state/trap_reason", "my_farm/keys")
+    assert find_unfit_stop(other) is .None
+    // Nor does it get the sentence of the next test.
+    assert find_unfit_stop("$other\n  fail cases=1: $sentence\n$text") is .None
+}
+
+test "the function that called it is found whatever its package is called" {
+    for (symbol, function) in [
+        ("hello_gdblood_hello_gdblood.Spinner.key", "hello_gdblood.Spinner.key"),
+        ("gdblood_farm_gdblood_farm.key", "gdblood_farm.key"),
+        ("game_gameplay_game_gameplay.key", "game_gameplay.key"),
+        ("a_a_a_a.key", "a_a.key"),
+        ("my_farm_my_farm.fields.key", "my_farm.fields.key"),
+    ] {
+        // What gdblood wrote into the author's package is not the author's.
+        let text = "$TRAP\n  #1 gdblood_state_gdblood_state.must_fit_u32_eab088 (0x3)\n  #2 my_farm_my_farm.Field.gdblood_code.save (0x4)\n  #3 gdblood_gdblood.run (0x4)\n  #4 $symbol (0x5)\n"
+        let .Some(stop) = find_unfit_stop(text) else { assert false; return }
+        assert stop.kind == "u32" && stop.function == function
+    }
+}
+
+test "a stop in a method is not one in a free function of the same name" {
+    for places in ["function key farm/keys.blood:5\nfunction Cell.key farm/keys.blood:9", "function Cell.key farm/keys.blood:9\nfunction key farm/keys.blood:5"] {
+        let plan = GeneratedPlan { places: [places.clone()] }
+        for (function, line) in [("farm.Cell.key", 9u64), ("farm.key", 5u64)] {
+            let .Some(place) = plan.place_of_function(UnfitStop { kind: "u32", function: function.clone() }) else { assert false; return }
+            assert place.0 == "farm/keys.blood" && place.1 == line
+        }
+    }
+}
+
+test "the line of a stop is that of the call, if there is only one" {
+    let file = SourceFile.read("farm/keys.blood", "farm", "namespace farm\n\nfn one(x: i64) -> u32 {\n    let y = x * 2\n    gdblood_state.must_fit_u32(y)\n}\n\nfn two(x: i64) -> u32 {\n    gdblood_state.must_fit_u32(x) +\n        gdblood_state.must_fit_u32(x)\n}\n")
+    assert line_of_unfit(file, 3) == 5 && line_of_unfit(file, 8) == 8
+}
