@@ -15,6 +15,20 @@ gdblood/gdblood build
 gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
   tee "$folder/log"
 if grep -q ERROR "$folder/log"; then exit 1; fi
+grep -qx 'gdblood: debug build' "$folder/log"
+if grep -q 'names it for' "$folder/log"; then exit 1; fi
+# A release library over the debug one, as a script that measures may copy it. Its name says nothing about it.
+gdblood/gdblood build --to "$folder/fast.so"
+library=godot/bin/libspace_race.debug.so
+mv "$library" "$folder/kept.so"
+cp "$folder/fast.so" "$library"
+"$godot" --headless --path godot --quit-after 10 2>&1 | tee "$folder/log"
+grep -qxF 'gdblood: libspace_race.debug.so is a release build, but space_race.gdextension names it for debug' "$folder/log"
+mv "$folder/kept.so" "$library"
+# There on purpose.
+gdblood/gdblood run --release -- --headless --quit-after 10 2>&1 | tee "$folder/log"
+grep -qx 'gdblood: release build' "$folder/log"
+if grep -q 'names it for' "$folder/log"; then exit 1; fi
 # What an import writes about a script, which Godot itself says nothing of when it is C#.
 scripts="godot/.godot/global_script_class_cache.cfg"
 mkdir -p godot/.godot

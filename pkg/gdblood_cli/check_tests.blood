@@ -149,6 +149,39 @@ test "a report of failed tests gives the place of each" {
     assert path == "shop/till.blood" && line == 14
 }
 
+test "a long list in a function gets a warning, and in a constant none" {
+    let numbers = "1, ".repeat(10000)
+    let file = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub const A: Vec<i64> = [$numbers]\nfn few() -> i64 { 3 }\nfn many() -> Vec<i64> { [$numbers] }\nfn after() -> i64 { 4 }\n")
+    let found = find_lists_in_functions([file])
+    assert found.len() == 1 && found[0].line == 5
+    let written = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub fn before() -> i64 { 1 }\npub struct Table {\n    pub rows: Vec<i64> = [$numbers]\n}\nfn é() -> Vec<i64> { [$numbers] }\n")
+    let again = find_lists_in_functions([written])
+    assert again.len() == 1 && again[0].line == 7 && again[0].source.len() < 110
+}
+
+test "a printed line is not the place of a failure" {
+    let failure = FailedTest { name: "shop.a", detail: "shop/till.blood:5: a.txt\nblood failure: assert failed in shop:shop.a (shop/till_tests.blood:9)" }
+    let (path, line) = failure.place()
+    assert path == "shop/till_tests.blood" && line == 9
+    let (none, _) = (FailedTest { name: "shop.a", detail: "shop/till.blood:5: a.txt\nblood failure: test shop.a returned error std.sys.IoError (tag 1), propagated by '?' or 'fail'" }).place()
+    assert none == ""
+    let (trapped, at) = (FailedTest { name: "shop.a", detail: "shop/till.blood:5: 0\nblood trap: division_by_zero in shop:shop.a at shop/till_tests.blood:12" }).place()
+    assert trapped == "shop/till_tests.blood" && at == 12
+}
+
+test "an error that ended a test gets a way to find it" {
+    let line = "  fail cases=1: blood failure: test shop.a returned error std.sys.IoError (tag 1), propagated by '?' or 'fail'"
+    assert (explain_lost_error(line, "/shop") ?? "").contains("dbg(path.clone())")
+    assert (explain_lost_error(line.replace("std.sys.IoError", "shop.Refused"), "/shop") ?? "").contains("`shop.Refused`")
+    assert explain_lost_error(line.replace("std.sys.IoError", "std.Malformed"), "/shop") is .Some(_)
+    assert explain_lost_error("shop/till.blood:5: a.txt\n${line.trim()}", "/shop") is .None
+    assert explain_lost_error(line.trim(), "/shop", "  fail cases=1: shop/till.blood:5: a.txt") is .None
+    assert !(explain_lost_error(line.replace("std.sys.IoError", "gdblood_state.CaseRefused"), "/shop") ?? "derive").contains("derive")
+    let lines: Vec<str> = ["  fail cases=1: blood failure: test shop.b returned error E (tag 1)", "  fail cases=1: shop/till.blood:5: two", "lines", "blood failure: test shop.a returned error E (tag 1)"]
+    assert printed_before(lines, 3).contains("till.blood:5") && printed_before(lines, 0) == "" && printed_before(lines, 1) == ""
+    assert explain_lost_error("blood failure: assert failed in shop:shop.a (shop/till.blood:9)", "/shop") is .None
+}
+
 test "a skipped test has not failed, and its reason is told once" {
     let text = "{\"picked\":3,\"passed\":1,\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Skipped\",\"detail\":\"no sound\"}},{\"name\":\"other.c\",\"observation\":{\"stop\":\"Skipped\",\"detail\":\"slow\"}}],\"exclusions\":[{\"name\":\"shop.d\",\"why\":\"no sound\"},{\"name\":\"shop.e\",\"why\":\"later\"}],\"refusals\":[]}"
     let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }

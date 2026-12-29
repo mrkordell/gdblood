@@ -56,6 +56,17 @@ pub struct GameCase {
     pub places: str = ""
     pub started: u64 = 0
     pub took: u64 = 0
+    /// How long of that it was ready and had no core, or nothing where the system does not say.
+    pub waited: Option<u64> = .None
+    /// How often to call the rule, and how long each call took and waited for a core. Only the last one's result is kept.
+    pub runs: u64 = 0
+    pub is_last: bool = false
+    /// Where the inputs are in their lists: 0, which the compiler does not know. Else it could work the rule out once for all calls.
+    pub place: u64 = 0
+    /// When the first call began.
+    pub began: u64 = 0
+    pub each: Vec<u64> = []
+    pub each_waited: Vec<u64> = []
     pub memory: Option<u64> = .None
 }
 
@@ -379,12 +390,62 @@ pub fn GameCase.check_changes(call: GameCase) fails { gdblood.CaseStopped } {
     }
 }
 
-/// The rule begins now.
-pub fn GameCase.start(mut call: GameCase) { call.started = std.perf.now_ns() }
+/// Whether the rule is called once more. `gdblood game profile` asks for several calls with the input that was read once.
+pub fn GameCase.goes_on(mut call: GameCase) -> bool needs { std.sys.Env } {
+    if call.is_last { return false }
+    if call.runs == 0 {
+        call.runs = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_RUNS") ?? "1")).ok() ?? 1
+        call.began = std.perf.now_ns()
+    }
+    // Making the inputs and writing the results may take far longer than the rule.
+    let is_enough = call.each.len() >= 2 && std.sys.Env.var("GDBLOOD_PAUSE_MS") is .None && std.perf.now_ns() - call.began > MOST_REPEATING_NS
+    call.is_last = is_enough || call.each.len() + 1 >= call.runs
+    call.place = 0u64.black_box()
+    true
+}
 
-pub fn GameCase.stop(mut call: GameCase) {
+const MOST_REPEATING_NS: u64 = 1000000000
+
+/// An input for the calls. It is in a list so that `place` can hide which one it is.
+pub fn hold_input<T>(move value: T) -> Vec<T> {
+    let held: Vec<T> = Vec.new()
+    held.push(move value)
+    held
+}
+
+/// What the rule may change or use up: a copy of the input, and for the last call the input itself.
+pub fn GameCase.own_input<T: std.Clone>(call: GameCase, mut held: Vec<T>) -> T fails { gdblood.CaseStopped } {
+    if !call.is_last { return held[call.place].clone() }
+    held.pop() catch { std.NotFound { .. } => fail CaseStopped { why: "an input was used up twice" } }
+}
+
+/// The rule begins now. With GDBLOOD_PAUSE_MS it sleeps first, as a game does between two frames.
+pub fn GameCase.start(mut call: GameCase) needs { std.sys.Clock, std.sys.Env, std.sys.Fs } {
+    let pause = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_PAUSE_MS") ?? "0")).ok() ?? 0
+    if pause > 0 { std.time.sleep(std.time.Duration { ns: pause.to_i64() * 1000000 }) }
+    call.waited = waited_for_core()
+    call.started = std.perf.now_ns()
+}
+
+/// How long this thread has been ready and had to wait for a core. Linux brings the number up to date as the thread gets one,
+/// so it is right for a thread that asks.
+priv fn waited_for_core() -> Option<u64> needs { std.sys.Fs } {
+    let text = std.sys.Fs.read_text("/proc/thread-self/schedstat") catch { std.sys.IoError { .. } | std.Malformed => return .None }
+    let numbers = text.trim().split(" ")
+    if numbers.len() < 2 { return .None }
+    (try std.num.parse_u64(numbers[1])).ok()
+}
+
+pub fn GameCase.stop(mut call: GameCase) needs { std.sys.Fs } {
     call.took = std.perf.now_ns() - call.started
+    call.waited = if call.waited is .Some(before) && waited_for_core() is .Some(now) {
+        // A wait longer than the call was while this asked, not in the call.
+        let waited = now.saturating_sub(before)
+        .Some(if waited > call.took { 0 } else { waited })
+    } else { .None }
     call.memory = std.perf.peak_rss_bytes()
+    call.each.push(call.took)
+    if call.waited is .Some(waited) { call.each_waited.push(waited) }
 }
 
 /// Writes a result as JSON, with its long lists beside it.
@@ -471,18 +532,20 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
         out.raw("{${std.text.join(out.lists, ",")}}}")
     }
     out.raw("\n")
+    // Every result is made ready, or the compiler would leave out the calls before the last one.
+    if !call.is_last { return }
     try {
         // `write` would wait for the disk each time, which takes longer than most rules.
         std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
         if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
-        std.sys.Stdio.write_out("{\"ns\":${call.took},\"memory\":${std.json.encode<Option<u64>>(call.memory)}}\n")?
+        std.sys.Stdio.write_out("${std.json.encode<CaseDone>(call.done())}\n")?
     } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
 
 /// Finds which of the listed places happens first, and what it is called. Each line of the file is a place: the path of a
 /// list and a number in it, and perhaps the same again for a list in that one, with tabs between.
 pub fn GameCase.name_places<T: gdblood_state.CasePlaces>(call: GameCase, result: T) needs { std.sys.Fs } fails { gdblood.CaseStopped } {
-    if call.places == "" { return }
+    if call.places == "" || !call.is_last { return }
     let lines = read_case_text(call.places)?.lines()
     let first: u64 = 0
     let earliest: Option<f64> = .None
@@ -538,11 +601,20 @@ pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
 }
 
 @derive(std.Json)
-pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None }
+pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None, pub waited: Option<u64> = .None, @std.Json(omit_empty) pub each: Vec<u64> = [], @std.Json(omit_empty) pub each_waited: Vec<u64> = [] }
+
+priv fn GameCase.done(call: GameCase) -> CaseDone {
+    let done = CaseDone { status: 0, ns: call.took, memory: call.memory, waited: call.waited }
+    if call.each.len() > 1 {
+        done.each = call.each.clone()
+        done.each_waited = call.each_waited.clone()
+    }
+    done
+}
 
 /// The end of a run. In a batch it goes into a file, so that a run which stops the program is known by having none.
 pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) needs { std.sys.Fs, std.sys.Stdio } {
-    let end = CaseDone { status: 0, ns: call.took, memory: call.memory }
+    let end = call.done()
     if done is .Err(CaseStopped { why, status }) { end = CaseDone { status, why: why.clone() } }
     if runs.is_batch {
         // It would be that of the greatest run so far.

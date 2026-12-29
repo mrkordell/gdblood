@@ -34,6 +34,8 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
+var kept := {}                   # What `hold` keeps down: {"left": {"button"}, "W": {"key"}, "shift": {"modifier"}}.
+var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
 var modifiers := 0               # The mask of the keys such as Shift that are down.
 
@@ -45,6 +47,7 @@ func move(at: Vector2, outlet: Viewport = null) -> void:
 	event.button_mask = held
 	event.relative = at - mouse
 	mouse = at
+	outlet_now = outlet
 	send(event, at, outlet)
 
 
@@ -106,6 +109,8 @@ func modify(event: InputEventWithModifiers, mask: int) -> void:
 
 # Does something while keys such as Shift are down. A game may ask the event or the keyboard.
 func holding(keys: PackedStringArray, act: Callable) -> void:
+	# `hold shift` keeps it down after this too.
+	keys = Array(keys).filter(func(key_name): return not kept.has(key_name))
 	for key_name in keys:
 		modifiers |= MODIFIERS[key_name][1]
 		send_key(MODIFIERS[key_name][0], true)
@@ -115,15 +120,171 @@ func holding(keys: PackedStringArray, act: Callable) -> void:
 		send_key(MODIFIERS[key_name][0], false)
 
 
-# After a command that broke off, for example because the game freed the viewport in the middle of a drag.
+# After a command that broke off, for example because the game freed the viewport in the middle of a drag. What `hold` keeps
+# down stays.
 func release_all() -> void:
-	for button in MOUSE_BUTTONS.values():
-		if held & (1 << (button - 1)):
-			turn(button, false, mouse)
+	for button_name in MOUSE_BUTTONS:
+		if held & (1 << (MOUSE_BUTTONS[button_name] - 1)) and not kept.has(button_name):
+			turn(MOUSE_BUTTONS[button_name], false, mouse, outlet_now if is_instance_valid(outlet_now) else null)
 	for key_name in MODIFIERS:
-		if modifiers & MODIFIERS[key_name][1]:
+		if modifiers & MODIFIERS[key_name][1] and not kept.has(key_name):
 			modifiers &= ~MODIFIERS[key_name][1]
 			send_key(MODIFIERS[key_name][0], false)
+
+
+# What is down over several commands
+
+# `hold 700,450 right shift`, `hold W`, `hold Ctrl+W`. A name that a key has is the key, and `hold "W"` is a thing.
+func hold(what: String) -> void:
+	var keys := keys_in(what)
+	if keys:
+		var free := keys.filter(func(name): return not kept.has(name))
+		if not free or kept.has(keys[-1]):
+			play.reply.error = "%s is held already" % label_of(keys[-1])
+			return
+		play.proofs.has_no_mouse = true
+		await with_changes(keep_keys.bind(free))
+		play.reply.text = "holds %s" % " and ".join(free.map(label_of))
+		return
+	var split := split_hands(what)
+	if not split[0]:
+		play.reply.error = "write it as: hold 700,450, hold Crate right shift, or hold W"
+		return
+	var place: Dictionary = await place_of(split[0])
+	if place:
+		await with_changes(keep_button.bind(place, split[1]))
+
+
+# The keys of `W`, `shift`, `Ctrl+W` or `key Left` by the names that `kept` has for them, the last one last.
+func keys_in(what: String) -> Array:
+	what = what.trim_prefix("key ").strip_edges()
+	var low := what.to_lower()
+	if MODIFIERS.has(low):
+		return [low]
+	var code := key_called(what)
+	if not code & KEY_CODE_MASK:
+		return []
+	var last := OS.get_keycode_string(code & KEY_CODE_MASK)
+	return MODIFIERS.keys().filter(func(name): return code & MODIFIERS[name][1]) + [last.to_lower() if MODIFIERS.has(last.to_lower()) else last]
+
+
+# `left` is the button of the mouse, and `Left` also a key.
+func label_of(name: String) -> String:
+	return "key " + name if not kept.get(name, {}).has("button") and MOUSE_BUTTONS.has(name.to_lower()) else name
+
+
+func keep_keys(names: Array) -> void:
+	for name in names:
+		await keep_key(name, 0 if MODIFIERS.has(name) else key_called(name))
+
+
+# What a key types. With Ctrl, Alt or Meta it is a command and no letter.
+func letter_of(code: int) -> int:
+	var letter := code & KEY_CODE_MASK
+	return letter if letter >= 32 and letter < 127 and not (code | modifiers) & (KEY_MASK_CTRL | KEY_MASK_ALT | KEY_MASK_META) else 0
+
+
+func keep_key(name: String, code: int) -> void:
+	if MODIFIERS.has(name):
+		kept[name] = {"modifier": true}
+		modifiers |= MODIFIERS[name][1]
+		send_key(MODIFIERS[name][0], true)
+	else:
+		kept[name] = {"key": code}
+		send_key(code, true, letter_of(code))
+	await play.frames(2)
+
+
+func keep_button(place: Dictionary, hands: Dictionary) -> void:
+	move(place.at, place.outlet)
+	if not things.is_still(place):
+		return
+	var hit := control_at(place.at, place.outlet)
+	if hit is BaseButton and hit.disabled:
+		play.reply.error = is_disabled(hit)
+		return
+	for name in hands.keys:
+		if not kept.has(name):
+			await keep_key(name, 0)
+	var on := ", on %s (%s)" % [name_of(hit), play.kind_of(hit)] if hit else ", on no Control"
+	if not things.stops(hit):
+		on += in_world(place)
+	kept[hands.button] = {"button": true}
+	turn(MOUSE_BUTTONS[hands.button], true, place.at, place.outlet)
+	await play.frames(2)
+	play.reply.text = "holds %s%s at %d,%d%s" % [hands.button, with_keys(hands), place.at.x, place.at.y, on]
+
+
+# `release` for all, or `release right`, `release W`. If both the button and the arrow key are held, `release mouse right` or
+# `release key Right`.
+func release(what: String) -> void:
+	var names := kept.keys()
+	if what:
+		var low := what.to_lower()
+		var button := [low.trim_prefix("mouse ")].filter(func(name): return MOUSE_BUTTONS.has(name) and kept.has(name))
+		var keys := keys_in(what).filter(func(name): return kept.has(name) and not name in button)
+		if button and keys:
+			play.reply.error = "the button %s of the mouse and the key %s are held. Say `release mouse %s` or `release key %s`" % [button[0], keys[0], button[0], keys[0]]
+			return
+		names = button + keys
+	if not names:
+		play.reply.error = "%s is not held" % what if what and kept else "nothing is held"
+		return
+	await with_changes(let_go_and_wait.bind(names))
+
+
+func let_go_and_wait(names: Array) -> void:
+	play.reply.text = let_go(names)
+	await play.frames(2)
+
+
+# Returns what was let go, and where: a button that goes up may well build something.
+func let_go(names: Array) -> String:
+	var said: PackedStringArray = []
+	# The mouse first, as a game reads the keys then, and Ctrl and its like last.
+	var kinds := ["button", "key", "modifier"]
+	names.sort_custom(func(a, b): return kinds.find(kept[a].keys()[0]) < kinds.find(kept[b].keys()[0]))
+	for name in names:
+		var one: Dictionary = kept[name]
+		kept.erase(name)
+		if one.has("button"):
+			turn(MOUSE_BUTTONS[name], false, mouse, outlet_now if is_instance_valid(outlet_now) else null)
+			said.append("%s at %d,%d" % [name, mouse.x, mouse.y])
+		elif one.has("key"):
+			send_key(one.key, false)
+			said.append("key " + name if MOUSE_BUTTONS.has(name.to_lower()) else name)
+		else:
+			modifiers &= ~MODIFIERS[name][1]
+			send_key(MODIFIERS[name][0], false)
+			said.append(name)
+	return "released %s" % " and ".join(said) if said else ""
+
+
+func held_line() -> String:
+	return ", ".join(kept.keys().map(func(name): return "%s at %d,%d" % [name, mouse.x, mouse.y] if kept[name].has("button") else label_of(name)))
+
+
+# Whether a command would press what is held already, or drag it about.
+func is_taken(verb: String, rest: String) -> bool:
+	var name := ""
+	match verb:
+		"press":
+			name = "left"
+		"click", "drag", "hold":
+			if verb != "hold" or not keys_in(rest):
+				name = split_hands(rest)[1].get("button", "")
+		"key":
+			var keys := keys_in(rest)
+			name = keys[-1] if keys else ""
+		"places":
+			var buttons := kept.keys().filter(func(one): return kept[one].has("button"))
+			if buttons and "hover" in rest.split(" "):
+				play.reply.error = "%s is held, and the mouse would drag over all points. `release` first, or use `places` without hover" % buttons[0].capitalize()
+				return true
+	if not kept.has(name):
+		return false
+	play.reply.error = "%s is held already, so `%s` cannot press it. `release` first" % [label_of(name), verb]
+	return true
 
 
 # What an input says at its end: `right`, `shift`, `ctrl+right`. {"button", "keys"}, or nothing if a word is something else.
@@ -364,6 +525,8 @@ func place_of(text: String) -> Dictionary:
 				play.reply.error += ". On the screen, this has it as a part: %s" % ", ".join(near)
 			elif kinds:
 				play.reply.error += ". The game itself names, with the tool in hand: %s. `look KIND` lists them, and x,y is a place in the window. What is smaller than 6 pixels needs `/// @places`" % kinds
+			elif things.askers():
+				play.reply.error += ". The game names nothing in sight now. What is smaller than 6 pixels needs `/// @places`"
 			return {}
 		node = others[0]
 	if node is Control:
@@ -478,7 +641,7 @@ func mesh_of(part: GeometryInstance3D) -> Mesh:
 
 # What the 3D world draws first under a place in the window, by its triangles, or null. A game's physics knows less: many
 # have no bodies for it. A shader that moves what it draws is not seen.
-func drawn_at(at: Vector2) -> Node:
+func drawn_at(at: Vector2, parts := world_parts()) -> Node:
 	var camera: Camera3D = play.root.get_camera_3d()
 	if not camera:
 		return null
@@ -486,30 +649,65 @@ func drawn_at(at: Vector2) -> Node:
 	var along := camera.project_ray_normal(at)
 	var nearest := INF
 	var first: Node = null
-	for part in play.root.find_children("*", "GeometryInstance3D", true, false):
-		var mesh := mesh_of(part)
-		if not mesh or not part.is_visible_in_tree() or not (part.global_transform * part.get_aabb()).intersects_ray(from, along):
+	for part in parts:
+		if not part.box.intersects_ray(from, along):
 			continue
-		var triangles := mesh.generate_triangle_mesh()
+		if not part.has("triangles"):
+			part.triangles = mesh_of(part.node).generate_triangle_mesh()
+			part.places = places_of(part.node)
+		var triangles: TriangleMesh = part.triangles
 		if not triangles:
 			continue
-		var places: Array[Transform3D] = [part.global_transform]
-		if part is MultiMeshInstance3D:
-			places.clear()
-			var box := mesh.get_aabb()
-			for i in part.multimesh.instance_count if part.multimesh.visible_instance_count < 0 else part.multimesh.visible_instance_count:
-				var place: Transform3D = part.global_transform * part.multimesh.get_instance_transform(i)
-				if (place * box).intersects_ray(from, along):
-					places.append(place)
-		for place in places:
+		for place: Transform3D in part.places:
+			if part.places.size() > 1 and not (place * mesh_of(part.node).get_aabb()).intersects_ray(from, along):
+				continue
 			if is_zero_approx(place.basis.determinant()):
 				continue
 			var back := place.affine_inverse()
 			var hit := triangles.intersect_ray(back * from, (back.basis * along).normalized())
 			if hit and from.distance_to(place * hit.position) < nearest:
 				nearest = from.distance_to(place * hit.position)
-				first = part
+				first = part.node
 	return first
+
+
+# All that the 3D world draws: {"node", "box"}, for several questions about the same moment.
+func world_parts() -> Array:
+	var found := []
+	var camera: Camera3D = play.root.get_camera_3d()
+	if not camera:
+		return found
+	# What lies in the world of a SubViewport, or in a layer that the camera leaves out, is not in the window.
+	var world := camera.get_world_3d()
+	for part in play.root.find_children("*", "GeometryInstance3D", true, false):
+		if mesh_of(part) and part.is_visible_in_tree() and part.layers & camera.cull_mask and part.get_world_3d() == world and not is_clear(part):
+			found.append({"node": part, "box": part.global_transform * part.get_aabb()})
+	return found
+
+
+# Whether nothing of it shows, as far as a plain material says.
+func is_clear(part: GeometryInstance3D) -> bool:
+	if part.transparency >= 1:
+		return true
+	if part.material_override:
+		return shows_nothing(part.material_override)
+	# A house may have its glass first.
+	return part is MeshInstance3D and part.mesh.get_surface_count() > 0 and range(part.mesh.get_surface_count()).all(func(i): return shows_nothing(part.get_active_material(i)))
+
+
+func shows_nothing(material: Material) -> bool:
+	return material is BaseMaterial3D and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and material.albedo_color.a <= 0
+
+
+# A MultiMeshInstance3D draws its mesh in many places.
+func places_of(part: GeometryInstance3D) -> Array[Transform3D]:
+	if not part is MultiMeshInstance3D:
+		return [part.global_transform]
+	var places: Array[Transform3D] = []
+	var many: MultiMesh = part.multimesh
+	for i in many.instance_count if many.visible_instance_count < 0 else many.visible_instance_count:
+		places.append(part.global_transform * many.get_instance_transform(i))
+	return places
 
 
 # The body or area of the game's physics that lies first under a place in the window, or null.
@@ -1281,8 +1479,7 @@ func near_keys(wanted: String) -> PackedStringArray:
 
 
 func hold_key(code: int, frames: int) -> void:
-	var letter := code & KEY_CODE_MASK
-	send_key(code, true, letter if letter >= 32 and letter < 127 else 0)
+	send_key(code, true, letter_of(code))
 	await play.frames(frames)
 	send_key(code, false)
 	await play.frames(1)

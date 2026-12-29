@@ -279,14 +279,32 @@ func add_things() -> void:
 	var tiles := GDScript.new()
 	tiles.source_code = """extends Node3D
 var asked := 0
-var lists := false
+var tells := false
+var is_lazy := false
+var busy_until := 0
+var waiting: InputEvent = null
 func _play_pointed(from: Vector3, along: Vector3) -> Dictionary:
 	asked += 1
 	var at := (from - along * (from.z / along.z)).floor()
 	if at.x < -6 or at.x > -4 or at.y < 3 or at.y > 4:
 		return {}
-	return {"text": "tile %d,%d" % [at.x, at.y], "kind": "tile", "key": "%d,%d" % [at.x, at.y]}
+	return {"text": "tile %d,%d" % [at.x, at.y], "kind": "tile", "key": "%d,%d" % [at.x, at.y], "does": "takes the tile" if at.x < -4 else ""}
+func _process(_delta: float) -> void:
+	if waiting and Time.get_ticks_usec() >= busy_until:
+		var event := waiting
+		waiting = null
+		_unhandled_input(event)
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and tells and is_lazy:
+		if Time.get_ticks_usec() < busy_until:
+			waiting = event
+			return
+		OS.delay_usec(6000)
+		busy_until = Time.get_ticks_usec() + 18000
+	if event is InputEventMouseMotion and tells:
+		var here := get_viewport().get_camera_3d()
+		var name: String = _play_pointed(here.project_ray_origin(event.position), here.project_ray_normal(event.position)).get("text", "")
+		get_parent().get_node("Sign").text = "Free: " + name if name else "Point at a tile"
 	if event is InputEventMouseButton and event.pressed:
 		var camera := get_viewport().get_camera_3d()
 		get_parent().done.append(_play_pointed(camera.project_ray_origin(event.position), camera.project_ray_normal(event.position)).get("text", ""))
@@ -301,7 +319,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _play_pointed(at: Vector2) -> Dictionary:
 	return {"text": "Morning" if at.x < 60 else "Evening", "kind": "time"}
 func _play_places() -> Array:
-	return [{"text": "Morning", "kind": "time", "at": Vector2(30, 10)}, {"text": "Evening", "kind": "time", "at": Vector2(90, 10)}, {"text": "Night", "kind": "time", "at": Vector2(90, 10)}]
+	return [{"text": "Morning", "kind": "time", "at": Vector2(30, 10)}, {"text": "Evening", "kind": "time", "at": Vector2(90, 10)}, {"text": "Night", "kind": "time", "at": Vector2(90, 10), "first": "press Later"}]
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		get_parent().done.append(_play_pointed(event.position).text)
@@ -314,6 +332,22 @@ func _gui_input(event: InputEvent) -> void:
 	day.size = Vector2(120, 20)
 	day.set_script(halves)
 	add_child(day)
+
+
+# So many boxes with names in the 3D world, one behind the other, or none.
+func put_boxes(count: int) -> void:
+	if has_node("Boxes"):
+		$Boxes.free()
+	var boxes := Node3D.new()
+	boxes.name = "Boxes"
+	add_child(boxes)
+	var camera := get_viewport().get_camera_3d()
+	for i in count:
+		var box := MeshInstance3D.new()
+		box.name = "Box%d" % i
+		box.mesh = BoxMesh.new()
+		boxes.add_child(box)
+		box.global_position = camera.global_position - camera.global_basis.z * (20 + i * 0.01) + camera.global_basis.x * (i % 7 - 3)
 
 
 # Things of one name without a key, in a layer of its own that lies elsewhere. One of them flees from the mouse.

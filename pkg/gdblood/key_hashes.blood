@@ -1,0 +1,39 @@
+namespace gdblood
+
+// The hash for the keys of a `Map` or `Set`. Only the types of whole numbers have one: a key has to be equal to itself and have
+// the hash of what it equals. A NaN is not equal to itself, and 0.0 is equal to -0.0 with other bits.
+//
+// `@derive(Hash)` of Blood 0.0.26 gives many values with negative numbers the same hash, and a `Map` then looks at one after the other.
+
+impl std.Hash for Vector2i {
+    @inline
+    fn hash(v: Vector2i) -> u64 { hash_numbers(v.x, v.y, 0, 0) }
+}
+
+impl std.Hash for Vector3i {
+    @inline
+    fn hash(v: Vector3i) -> u64 { hash_numbers(v.x, v.y, v.z, 0) }
+}
+
+impl std.Hash for Vector4i {
+    @inline
+    fn hash(v: Vector4i) -> u64 { hash_numbers(v.x, v.y, v.z, v.w) }
+}
+
+impl std.Hash for Rect2i {
+    @inline
+    fn hash(r: Rect2i) -> u64 { hash_numbers(r.position.x, r.position.y, r.size.x, r.size.y) }
+}
+
+/// Spreads lines, planes and boxes of cells like random numbers, also with steps such as 4096 between them. Each step is
+/// needed: `Map` multiplies once more, and with less before that such a line falls into a few places of its table.
+@inline
+@overflow(wrap)
+priv fn hash_numbers(a: i32, b: i32, c: i32, d: i32) -> u64 {
+    let first = a.to_u32().to_u64() | (b.to_u32().to_u64() << 32)
+    let second = c.to_u32().to_u64() | (d.to_u32().to_u64() << 32)
+    let mixed = first * 0x9E3779B97F4A7C15
+    mixed = (mixed ^ (mixed >> 32)) + second * 0xC2B2AE3D27D4EB4F
+    mixed = (mixed ^ (mixed >> 32)) * 0xBF58476D1CE4E5B9
+    mixed ^ (mixed >> 32)
+}
