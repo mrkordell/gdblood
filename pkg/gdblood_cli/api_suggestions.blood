@@ -85,6 +85,13 @@ pub fn ApiLookup.needs_no_object(mut lookup: ApiLookup, workspace: GameWorkspace
     lookup.find_change(workspace, owner, name)? is .Some(_)
 }
 
+/// What stands between `gdblood.$owner` and `.$name(..)` in such a class: nothing, or how to get the object. `.None` if it has no `name`.
+pub fn ApiLookup.object_for(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    if lookup.needs_no_object(workspace, owner, name)? { return .Some("") }
+    if lookup.method(workspace, owner, name)? is .None { return .None }
+    .Some(if lookup.api.functions_of(owner).any({ function => function.name == name }) { ".singleton()" } else { ".singleton().as_object()" })
+}
+
 /// The names of all functions of an engine class, inherited ones too, except gdblood's own on every class.
 pub fn ApiLookup.method_names(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let names: Vec<str> = []

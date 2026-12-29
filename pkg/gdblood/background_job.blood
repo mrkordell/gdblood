@@ -311,3 +311,17 @@ priv fn start_job_thread(job: u64) -> i64 needs { std.sys.Threads, gdblood_sys.J
         .Err(_) => 0
     }
 }
+
+/// Lets the next thread that you start here, with `std.sys.Thread.spawn`, run with the same priority as the game. For one
+/// that must never come late, as for sound. gdblood lowers all others, so that they do not make frames late.
+///
+/// ```blood
+/// gdblood.next_thread_is_urgent()
+/// let mixer = std.sys.Thread.spawn(sounds, { move sounds => mix(sounds) })
+/// ```
+pub fn next_thread_is_urgent() needs { Godot } { gdblood_sys.GdExtensionDispatch.next_thread_is_urgent() }
+
+/// Lets jobs, `par_map` and your own threads run with the same priority as the game from now on. For a game in which the work
+/// matters more than smooth frames, as behind a loading screen. Call it before the first of them: a thread that runs already
+/// stays lowered, and those of `par_map` run until the game ends.
+pub fn all_threads_are_urgent() needs { Godot } { gdblood_sys.GdExtensionDispatch.all_threads_are_urgent() }
