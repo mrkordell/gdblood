@@ -43,9 +43,10 @@ a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` 
 
 `GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine.
 It gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the
-launcher is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it
-right before it starts Godot. One that gives up leaves the file there or ends with code 75, and gdblood says that no
-Godot started. The wait counts against no limit of `check` and `play`. The file may hold one
+launcher is ended, so must its Godot be: gdblood sends it `SIGTERM`, also when somebody ends gdblood. While it waits, it
+makes the file that `GDBLOOD_WAITING` names, and removes it right before it starts Godot. One that gives up leaves the
+file there or ends with code 75, and gdblood says that no Godot started. The wait counts against no limit of
+`check` and `play`. The file may hold one
 line for the author, such as `number 4 in line`, with a line break at its end; gdblood shows it, and the newest one
 again every 30 seconds. Write each beside the file and rename it over the old one. Without the file, `play` gives up
 after 120 seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`,
@@ -94,7 +95,8 @@ first, then `changed`, and the rest last:**
 pub struct Shop.State {
     pub node: gdblood.Control
     pub stock: Stock = Stock {}
-    @gdblood.Class(node: "Panel/Coins") pub coins: gdblood.Label
+    /// The node `Coins` of the scene.
+    pub coins: gdblood.Label
 }
 
 /// @handler with item
@@ -124,10 +126,10 @@ Package {
 }
 ```
 
-`gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, [`sin`, `cos` and `atan2`](#angles-in-rules), and [`hash_of`](#hashes-in-rules). Then add
-`"my_game_rules"` to the `members` in `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in
-`my_game/package.blood`. The game writes `my_game_rules.Stock`.
+`gdblood_state` saves its types when the editor reloads your code. It also has GDScript's functions for numbers without the
+engine: `gdblood_state.move_toward(x, 1.0, 0.1)`, `gdblood_state.pow(x, 0.75)`, [`sin` and its like](#angles-in-rules), and
+[`hash_of`](#hashes-in-rules). Then add `"my_game_rules"` to the `members` in `workspace.blood`, and
+`Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 `assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
 does, bit by bit and with the types inside it:
@@ -144,8 +146,8 @@ that it cannot read, such as a node, is named and never counts as the same.
 
 ### Angles in rules
 
-`gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
-call the C library, as Godot does, and Blood wants a function to say so:
+`gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
+`@background` functions. They call the C library, as Godot does, and Blood wants a function to say so:
 
 ```blood
 pub fn height_at(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) * 3.0 }
@@ -162,9 +164,28 @@ Once a test provides `Libm`, Blood also wants `allow_ffi: true` in two places, a
 the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The other is the way to it from the game:
 `Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
 `Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
+`gdblood/gdblood check` names a missing line. Plain `blood check` does not if the package has an `ffi`: then `blood test` ends
+with `undefined reference to gdblood_state_sin`.
+
+A test that provides a layer of your own over `Libm`, such as `layer LikeGodot: Trig needs { gdblood_state.Libm }`, needs one more
+line in the `package.blood` of that layer, after the `deps`: `ffi: Ffi { symbols: [] }`. `gdblood upgrade` writes this too. The
+empty list is enough, although Blood's error asks for symbols.
+
+A [`@background` function](#heavy-work-on-other-threads) that calls `height_at` says so among its own needs, and the package
+of the game lists `Dep { name: "gdblood_state" }` beside `my_game_rules`:
+
+```blood
+/// @background
+pub fn make_waves(count: u64) -> Vec<f64> needs { std.tasks.Tasks, gdblood.Progress, gdblood_state.Libm } {
+    [my_game_rules.height_at(i.to_f64() * 0.1) for i in 0..count]
+}
+```
+
+Nobody has to provide it: the job gets `Libm` from gdblood.
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
-libraries, so two players who must see the same cannot rely on them.
+libraries, and on Linux between a processor made since about 2013 and an older one. So two players who must see the same cannot
+rely on them, and a recording that is compared to the last bit holds for the kind of computer it was made on.
 
 ### Hashes in rules
 
@@ -175,8 +196,29 @@ list:
 |---|---|
 | `hash(5)`, `hash("oak")` | `gdblood_state.hash_of(5i64)`, `gdblood_state.hash_of("oak")` |
 | `hash(Vector2i(1, 2))` | `gdblood_state.hash_of((1i32, 2i32))` |
+| `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+
+### Random numbers in rules
+
+`gdblood_state.RandomNumberGenerator` is Godot's class without Godot: from the same seed, the same numbers. It is a plain value,
+so it can be in the state, and a test can choose the seed:
+
+```blood
+pub fn roll_twice(mut rng: gdblood_state.RandomNumberGenerator) -> i64 { rng.randi_range(1, 6) + rng.randi_range(1, 6) }
+
+test "the same seed gives the same rolls" {
+    let rng = gdblood_state.RandomNumberGenerator.with_seed(5)
+    let first = roll_twice(mut rng)
+    rng.set_seed(5)
+    assert roll_twice(mut rng) == first
+}
+```
+
+It has `randi`, `randf`, `randi_range` and `randf_range`, and `get_state` and `set_state` for a saved game. It never seeds itself:
+take a seed from outside, such as `gdblood.randi()`. GDScript's `randf_range` without a generator gives other numbers than
+`rng.randf_range`, in Godot too.
 
 ### Rules without a game
 
@@ -253,6 +295,36 @@ project in a folder that git ignores, a worktree and a submodule are projects of
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 
+### Rewriting a script in Blood
+
+Compare the results with those of the script for the same input, to the last bit and not within a tolerance. If you recorded the
+script's, compare on the kind of computer the recording was made on: elsewhere `sin`, `pow` and their like
+[can differ](#angles-in-rules) with nothing wrong. These two are easy to miss:
+
+**A number in a vector is an `f32`.** A plain `float` of GDScript has 64 bits, but a number out of a `Vector2`, `Vector3`,
+`Color` or `PackedFloat32Array` has only 32, also when a script reads it back. So keep the pair as it is, and not the number alone:
+
+| GDScript | Blood |
+|---|---|
+| `const GATE = Vector2(0.3, 2.1)` | `const GATE: (f32, f32) = (0.3, 2.1)` |
+| `GATE.x * 0.5` | `GATE.0.to_f64() * 0.5` |
+
+With `const GATE_WIDE: f64 = 0.3` the result is a little off, and nothing tells you.
+
+**The files of a package share their names.** A `priv fn` belongs to the package: another file can call it, and two files
+cannot both have a `priv fn top_of`. The same goes for types and constants. So make one type for each script, and put its
+functions and constants on it. There `priv` means this file only:
+
+```blood
+pub struct Fence {}
+
+priv const Fence.HEIGHT: f64 = 1.2
+
+priv fn Fence.top_of(ground: f64) -> f64 { ground + Fence.HEIGHT }
+```
+
+A type needs a name of its own in the package.
+
 ## A fresh clone, a second worktree
 
 ```sh
@@ -284,6 +356,7 @@ Godot calls its own methods, such as `_ready`, `_process`, `_draw`, `_gui_input`
 pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
 ```
 
+One that needs nothing of Godot can be a rule, which a test can call: `pub fn Main.State._process(mut s: Main.State, delta: f64) { s.time += delta }`.
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
 is not one of Godot's is an error, so that `_raedy` does not go unnoticed.
 
@@ -617,6 +690,9 @@ A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInpu
 
 ### Results from GDScript
 
+Recorded results hold for the kind of computer they were made on: elsewhere `sin` and its like
+[can differ in the last bit](#angles-in-rules) with nothing wrong.
+
 To compare with what GDScript computes, write the same fields as JSON. Long lists of numbers can go into a `.bin` of the same name
 instead, one after the other, each starting at a multiple of 8 bytes:
 
@@ -821,8 +897,8 @@ pub struct Walker.State {
     pub node: gdblood.Node2D
     /// Pixels per second. `export` shows it in the Inspector.
     @gdblood.Class(export) pub speed: f64 = 200.0
-    /// The node at this path below the walker, as `@onready var label: Label = $Label` in GDScript.
-    @gdblood.Class(node: "Label") pub label: gdblood.Label
+    /// The node `Label` below the walker, as `@onready var label: Label = $Label` in GDScript.
+    pub label: gdblood.Label
 }
 
 pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
@@ -836,12 +912,18 @@ pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
 
 After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
 
-- **`node: "Panel/Bar"` takes the same paths as `get_node` in GDScript**, also `%Bar` for a unique name and `..` for the
-  parent. The field is filled just before `_ready`, and needs no default.
+- **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
+  and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
+  `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.
+- **Only nodes of the same scene count.** What is inside an instance of another scene belongs to that one. For
+  this, and if two nodes have the name, give the path: `@gdblood.Class(node: "Panel/Bar") pub bar: gdblood.ProgressBar`. Only if the scene has no
+  node of the name, one that code added before counts too, so a row that you copy with `row.duplicate()` finds the nodes of the copy.
+  It takes the same paths as `get_node` in GDScript, also `%Bar` for a unique name and `..` for the parent.
+- **For a node that your code makes,** give the field the default `gdblood.Label.none()`, and set it when you have the node.
 - **The type says what has to be there:** an engine class, or `Gauge` for a class of yours. If the node is missing or
   of another class, the log names the line of the field and what is there instead. An `Option` may stay `.None` when there
   is no node.
-- **`gdblood build` and `gdblood test` warn about a path that your `.tscn` files do not have.** They only read the files,
+- **`gdblood build` and `gdblood check` warn about a path that your `.tscn` files do not have.** They only read the files,
   so a node that code adds or renames can be there all the same. The running game is what counts, and its log names the
   line.
 - **For a node that you don't keep,** write `me.node().get_node_as<gdblood.Label>("Panel/Name")`. If there is no such `Label`,
@@ -1200,18 +1282,27 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
 }
 ```
 
-`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`.
+`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`. It has room for one job: once it gets another, the one that was in it is
+asked to stop and its handler is never called.
 
 - **A job cannot touch the scene.** An engine call in it, or in anything it calls, does not compile. Give it
   the values it needs: an input or a result with a node, a resource or an object of a class anywhere in it does not compile
   either. The handler runs on the main thread, between two frames.
 - **It can use the rest of the system.** Name what it needs: `std.tasks.Tasks` for `par_map`, `std.sys.Fs` for files, or
   `gdblood.System` for everything.
+- **An old answer never comes after a new one**, so press the button as often as you like. The job in the field may have
+  ended already: if its handler has not run yet, it never will. `me.set_run(gdblood.Run.none())` lets go of a job without
+  another.
+- **To hear from every job**, as when each saves a file, keep them out of the field: `let _ = me.start_job(..)`. To watch
+  two at once, give each a field.
 - **Stopping is up to the job.** `cancel` only asks. `Progress.step()` and `Progress.is_cancelled()` tell the job, and
   then its result does not matter. The handler gets `.Cancelled`.
 - **`Progress.total` takes a `u64`**, which is what `len()` gives. For an `i64` write `count.to_u64()`.
 - **If something goes wrong in it**, the handler gets `.Failed`, and Godot's log says what. Endless recursion is the
   exception: it ends the game, in a job as in a method.
+- **It is the same if the job could not even start**, because there was no room for its input or no thread to have.
+  Two mistakes only show in the log, `start_job` returns `Run.none()`, and no handler is called: the handler is unknown to
+  Godot, or the extension is being unloaded.
 - **If the object is freed**, as when the scene changes, its jobs are asked to stop and no handler is called. If the
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the

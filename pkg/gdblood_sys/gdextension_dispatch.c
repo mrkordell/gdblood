@@ -500,6 +500,7 @@ typedef struct gdblood_frame {
     gdblood_references_t held;  // Given up by Blood, alive until the callback returns.
     char *text;  // Why the callback is about to trap, or the name Blood was asked for.
     const void **filled_args;  // In place of the caller's, when some were left out.
+    uint64_t traps_before;  // `gdblood_trap_count` as it began.
 } gdblood_frame_t;
 
 static _Thread_local gdblood_frame_t *g_frame;
@@ -4819,7 +4820,9 @@ static int gdblood_place_in(const char *message, char *file, size_t size) {
     const char *start = strstr(message, " at ");
     const char *end = start ? strstr(start, ".blood:") : NULL;
     const char *function = strstr(message, " in ");
-    if (!end || !function || strncmp(message, "trap: ", 6) != 0) {
+    // Further lines are about something else.
+    const char *line_end = strchr(message, '\n');
+    if (!end || (line_end && line_end < end) || !function || strncmp(message, "trap: ", 6) != 0) {
         return 0;
     }
     if (strncmp(function, " in gdblood:", 12) == 0 || strncmp(function, " in gdblood_sys:", 16) == 0) {
@@ -4913,25 +4916,72 @@ GDBLOOD_COLD void gdblood_report_engine_call_in_closure(void) {
 // return a value of that type: zero, or empty.
 static void gdblood_return_zero(gdblood_frame_t *frame);
 
-// What a trap says in Godot's log. A trap that gdblood caused on purpose in a pure function, which
+// Why there was a trap, for the first line of `line`. One that gdblood caused on purpose in a pure function, which
 // cannot call C, is a wrong index into an empty list: the index is the handle of a box with the text.
 // Blood does not always name the function, so every such index is tried. One that an author got wrong
-// is no box of that kind.
-static char *gdblood_trap_message(const gdblood_frame_t *frame) {
+// is no box of that kind. This returns the text, or NULL.
+static char *gdblood_trap_reason(const gdblood_frame_t *frame, const char *line, uint8_t stays) {
+    const char *index = strstr(line, ": index ");
+    const char *end = strchr(line, '\n');
+    const char *bounds = strstr(line, " out of bounds for len 0");
+    if (!index || !bounds || (end && (index > end || bounds > end))) {
+        return NULL;
+    }
+    gdblood_frame_t asking = {0};
+    asking.prev = g_frame;
+    g_frame = &asking;
+    gdblood_dispatch(GDBLOOD_EVENT_EXPLAIN, frame->class_id, stays, strtoull(index + 8, NULL, 10), 0, 0);
+    g_frame = asking.prev;
+    return asking.text;
+}
+
+// Several errors, one in each line. Which one is of whom is not known, so their boxes stay for a job that may ask for its own.
+static char *gdblood_with_reasons(const gdblood_frame_t *frame, char *message) {
+    for (size_t at = 0; message[at];) {
+        const size_t length = strcspn(message + at, "\n");
+        char *reason = gdblood_trap_reason(frame, message + at, 1);
+        size_t taken = length;
+        if (reason) {
+            const size_t indent = strspn(message + at, " ");
+            const size_t rest = strlen(message + at + length);
+            char *longer = (char *)malloc(at + indent + strlen(reason) + rest + 1);
+            if (longer) {
+                memcpy(longer, message, at + indent);
+                taken = indent + strlen(reason);
+                memcpy(longer + at + indent, reason, strlen(reason));
+                memcpy(longer + at + taken, message + at + length, rest + 1);
+                free(message);
+                message = longer;
+            }
+            free(reason);
+        }
+        at += taken + (message[at + taken] == '\n');
+    }
+    return message;
+}
+
+// What a trap says in Godot's log. `stack` is where it was, and changes if that was on another thread.
+static char *gdblood_trap_message(const gdblood_frame_t *frame, gdblood_stack_t *stack) {
     const char *text = frame->text ? frame->text : blood_last_trap_msg();
     char *message = gdblood_dup_cstr((const uint8_t *)text, strlen(text));
-    const char *index = message && !frame->text && strstr(message, " out of bounds for len 0")
-        ? strstr(message, ": index ") : NULL;
-    if (index) {
-        gdblood_frame_t asking = {0};
-        asking.prev = g_frame;
-        g_frame = &asking;
-        gdblood_dispatch(GDBLOOD_EVENT_EXPLAIN, frame->class_id, 0, strtoull(index + 8, NULL, 10), 0, 0);
-        g_frame = asking.prev;
-        if (asking.text) {
-            free(message);
-            message = asking.text;
-        }
+    gdblood_stack_t there = *stack;
+    char *elsewhere = gdblood_trap_elsewhere(blood_last_trap_msg(), frame->traps_before, &there);
+    if (frame->text) {
+        free(elsewhere);
+        return message;
+    }
+    if (elsewhere) {
+        free(message);
+        message = elsewhere;
+        *stack = there;
+    }
+    if (message && strchr(message, '\n')) {
+        return gdblood_with_reasons(frame, message);
+    }
+    char *reason = message ? gdblood_trap_reason(frame, message, 0) : NULL;
+    if (reason) {
+        free(message);
+        message = reason;
     }
     return message;
 }
@@ -5051,7 +5101,7 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     const uint8_t had_no_memory = strstr(blood_last_trap_msg(), "out_of_memory") != NULL;
     gdblood_stack_t stack;
     gdblood_stack_take_trap(&stack, frame);
-    char *message = gdblood_trap_message(frame);
+    char *message = gdblood_trap_message(frame, &stack);
     if (had_no_memory) {
         message = gdblood_name_lost_object(message);
     }
@@ -5183,6 +5233,7 @@ static int64_t gdblood_run_frame(
         atomic_fetch_add(&g_callbacks_elsewhere, 1);
     }
     gdblood_stack_forget_trap();
+    frame->traps_before = gdblood_trap_count();
     int64_t result = gdblood_dispatch(event, class_id, member, handle, frame->object_id, cell);
     g_frame = frame->prev;
     const uint8_t has_trapped = blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap();
@@ -5197,6 +5248,10 @@ static int64_t gdblood_run_frame(
     if (has_trapped) {
         result = 0;
         gdblood_end_after_trap(frame, outer_base, outer_values);
+        if (g_frame) {
+            // Its log has them. An error of the callback further out is another one.
+            g_frame->traps_before = gdblood_trap_count();
+        }
     }
     g_held_base = outer_base;
     if (frame->result_type != GDEXTENSION_VARIANT_TYPE_NIL) {
@@ -6893,6 +6948,8 @@ typedef struct gdblood_job {
     _Atomic uint64_t total;
     _Atomic uint64_t steps;
     _Atomic uint8_t is_cancelled;
+    uint8_t is_let_go;  // It was in a field of its object and is in none now. It is cancelled too.
+    uint8_t is_in_field;
     // ---
     uint8_t has_run;  // Whether `box` is the result, and not the input any more.
     uint64_t box;
@@ -7012,17 +7069,26 @@ uint64_t gdblood_sys_job_start(
         run = job->run = ++g_last_run;
         *(g_last_job ? &g_last_job->next : &g_jobs) = job;
         g_last_job = job;
-        g_waiting_job = g_waiting_job ? g_waiting_job : job;
+        if (input) {
+            g_waiting_job = g_waiting_job ? g_waiting_job : job;
+        } else {
+            // Its handler hears that it failed, after a frame like any other.
+            job->state = GDBLOOD_JOB_HAS_ENDED;
+        }
         atomic_fetch_add(&g_jobs_and_threads, 1);
     }
     gdblood_unlock(&g_jobs_lock);
     if (!is_open) {
         g_rt.print_error("a job cannot start while the extension is being unloaded", job->name, "gdblood", 0, 0);
-        gdblood_background(GDBLOOD_JOB_DROP_INPUT, function, 0, input);
+        if (input) {
+            gdblood_background(GDBLOOD_JOB_DROP_INPUT, function, 0, input);
+        }
         gdblood_free_job(job);
         return 0;
     }
-    gdblood_start_job_thread(job);
+    if (input) {
+        gdblood_start_job_thread(job);
+    }
     return run;
 }
 
@@ -7038,7 +7104,7 @@ static gdblood_job_t *gdblood_find_job(uint64_t run) {
 uint8_t gdblood_sys_job_is_running(uint64_t run) {
     gdblood_lock(&g_jobs_lock);
     const gdblood_job_t *job = gdblood_find_job(run);
-    uint8_t is_running = job && !job->is_answering;
+    uint8_t is_running = job && !job->is_answering && !job->is_let_go;
     gdblood_unlock(&g_jobs_lock);
     return is_running;
 }
@@ -7047,7 +7113,7 @@ double gdblood_sys_job_progress(uint64_t run) {
     gdblood_lock(&g_jobs_lock);
     gdblood_job_t *job = gdblood_find_job(run);
     double progress = run ? 1.0 : 0.0;
-    if (job && job->state != GDBLOOD_JOB_HAS_ENDED) {
+    if (job && job->state != GDBLOOD_JOB_HAS_ENDED && !job->is_let_go) {
         uint64_t total = atomic_load_explicit(&job->total, memory_order_relaxed);
         uint64_t steps = atomic_load_explicit(&job->steps, memory_order_relaxed);
         progress = total == 0 ? 0.0 : steps >= total ? 1.0 : (double)steps / (double)total;
@@ -7065,18 +7131,42 @@ void gdblood_sys_job_cancel(uint64_t run) {
     gdblood_unlock(&g_jobs_lock);
 }
 
+void gdblood_sys_job_fields(uint64_t object_id, const uint64_t *runs, size_t count) {
+    if (atomic_load_explicit(&g_jobs_and_threads, memory_order_relaxed) == 0) {
+        return;
+    }
+    gdblood_lock(&g_jobs_lock);
+    for (gdblood_job_t *job = g_jobs; job; job = job->next) {
+        if (job->object_id != object_id) {
+            continue;
+        }
+        uint8_t is_in_field = 0;
+        for (size_t i = 0; i < count; ++i) {
+            is_in_field |= runs[i] == job->run;
+        }
+        if (job->is_in_field && !is_in_field) {
+            job->is_let_go = 1;
+            atomic_store(&job->is_cancelled, 1);
+        }
+        job->is_in_field = is_in_field;
+    }
+    gdblood_unlock(&g_jobs_lock);
+}
+
 static void gdblood_run_job(gdblood_job_t *job) {
     gdblood_stack_forget_trap();
     if (!g_stack_floor) {
         g_stack_floor = gdblood_find_stack_floor();
         gdblood_crash_log_add_thread(&g_frame);
     }
+    const uint64_t traps_before = gdblood_trap_count();
     uint64_t result = gdblood_background(GDBLOOD_JOB_RUN, job->function, (uint64_t)(uintptr_t)job, job->box);
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
         gdblood_frame_t frame = {0};
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
+        frame.traps_before = traps_before;
         gdblood_stack_take_trap(&job->trap, &frame);
-        job->problem = gdblood_trap_message(&frame);
+        job->problem = gdblood_trap_message(&frame, &job->trap);
         atomic_fetch_add(&g_errors, 1);
         result = 0;
     }
@@ -7121,13 +7211,17 @@ uint8_t gdblood_sys_job_step(uint64_t handle) {
     return !gdblood_sys_job_is_cancelled(handle);
 }
 
-// The job's object hears of the end, if it is still there. The job stays on the list meanwhile, for its progress.
+// The job's object hears of the end, if it is still there and has not let go of the job. The job stays on the list meanwhile, for its progress.
 static void gdblood_answer_job(gdblood_job_t *job) {
-    const uint8_t is_cancelled = atomic_load(&job->is_cancelled);
     if (job->problem) {
         gdblood_print_with_place(g_rt.print_error, job->problem, job->name, &job->trap);
     }
-    if (gdblood_find_object(job->object_id)) {
+    // Only now: a `Logger` of the game may have let go of it just then.
+    gdblood_lock(&g_jobs_lock);
+    const uint8_t is_let_go = job->is_let_go;
+    gdblood_unlock(&g_jobs_lock);
+    const uint8_t is_cancelled = atomic_load(&job->is_cancelled);
+    if (!is_let_go && gdblood_find_object(job->object_id)) {
         gdblood_variant_t answer = {{0}};
         gdblood_variant_t ignored = {{0}};
         // 0 and 1 are `RESULT_FAILED` and `RESULT_CANCELLED` in background_job.blood.

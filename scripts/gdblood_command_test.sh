@@ -213,6 +213,9 @@ printf '%s\n' "$launch" > .vscode/launch.json
 
 fi
 if is_part docs; then
+echo "The page of a new game is short"
+python3 "$ROOT/scripts/check_docs_test.py" . page || fail "AGENTS.md is too long"
+
 echo "Each whole file in the docs builds by itself"
 package="$(cat space_race/package.blood)"
 grep -q '"gdblood_state"' space_race/package.blood || sed -i 's/^    deps: \[$/&\n        Dep { name: "gdblood_state" }/' space_race/package.blood
@@ -739,6 +742,8 @@ gdblood/gdblood upgrade --dry-run >"$work/log"
 grep -q '^  [0-9]* + ".gdblood/engine/gdblood_state"$' "$work/log" || fail "did not show the line for workspace.blood"
 [[ "$(cat "${upgraded[@]}")" == "$old" ]] || fail "\`upgrade --dry-run\` or a build changed a file"
 gdblood/gdblood upgrade | tee "$work/log"
+grep -q '^      because a class keeps `Row` of this package in its state' "$work/log" || fail "did not say why space_race_rules needs gdblood_state"
+if grep -q "allow_ffi\|ffi:" "$work/log"; then fail "wrote a line for C that nothing asks for"; fi
 diff <(cat "${upgraded[@]}") - <<<"$(sed -e 's|^\( *\)".gdblood/engine/gdblood_sys"$|&\n\1".gdblood/engine/gdblood_state"|' \
   -e 's/^Package { name: "space_race_rules"/&, deps: [Dep { name: "gdblood_state" }]/' -e 's/kind: gdblood_sys/kind: gdblood/' <<<"$old")" || fail "\`upgrade\` changed something else"
 gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` found something"
@@ -1294,7 +1299,12 @@ changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
 # In a group of its own, since a rename has children.
 setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
 renaming=$!
-wait_until "the rename did not begin to write" eval '[[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]'
+# Without a pause: a fast computer writes all 400 within a tenth of a second.
+begin=$SECONDS
+until [[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]; do
+  ((SECONDS - begin < 60)) || fail "the rename did not begin to write"
+  kill -0 "$renaming" 2>/dev/null || fail "the rename ended before it was seen to write"
+done
 kill -9 -- "-$renaming"
 wait "$renaming" || true
 [[ "$(changed_scenes)" -lt 400 ]] || fail "the rename was done before it could be killed"

@@ -1,9 +1,10 @@
 /// Fields that hold a node of the scene, as `@onready var bar: ProgressBar = $Panel/Bar` does in GDScript.
 namespace gdblood
 
-/// A field with `@gdblood.Class(node: "Panel/Bar")`.
+/// A field with `@gdblood.Class(node: "Panel/Bar")`, or one for a node that has neither this nor a default.
 pub struct SceneField {
     pub name: str
+    /// Empty if the field's name says which node it is.
     pub path: str
     pub shape: TypeShape
     /// An `Option`, whose node may be missing.
@@ -18,6 +19,8 @@ priv struct FoundNode {
     /// `Object.none()` if there is nothing at the path.
     object: Object
     fits: bool = false
+    /// How many nodes have the field's name, if there is no path.
+    count: u64 = 1
 }
 
 /// Called by derived code.
@@ -59,8 +62,21 @@ priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable
     Class.scene_fields<T>(mut fields)
     let owner = Node { id: me.object.id }
     let nodes: Vec<FoundNode> = []
+    let named = if fields.any({ field => field.path == "" && !skipped.contains(field.name) }) { NamedNodes.read(nodes_of_scene(owner)) } else { NamedNodes {} }
+    // Read once some field needs them.
+    let loose: Option<NamedNodes> = .None
     for i in 0..fields.len() {
         if skipped.contains(fields[i].name) { continue }
+        if fields[i].path == "" {
+            let same = named.called(fields[i].name)
+            if same.is_empty() {
+                let others = loose ?? NamedNodes.read(nodes_of_no_scene(owner))
+                same = others.called(fields[i].name)
+                loose = .Some(others)
+            }
+            nodes.push(FoundNode { index: i, object: if same.len() == 1 { same[0].as_object() } else { Object.none() }, count: same.len() })
+            continue
+        }
         let object = if owner.get_node_or_null(fields[i].path) is .Some(node) { node.as_object() } else { Object.none() }
         nodes.push(FoundNode { index: i, object })
     }
@@ -78,9 +94,90 @@ priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable
 
     for node in nodes {
         let field = fields[node.index].clone()
-        if node.fits || (node.object.is_null() && field.is_optional) { continue }
+        if node.fits || (node.object.is_null() && field.is_optional && node.count < 2) { continue }
         report_scene_field(owner, Class.class_name<T>(), field, node.object)
     }
+}
+
+/// The nodes below `owner` that belong to its own scene, or to the one it is an instance in. Those inside another instance
+/// are that scene's own.
+priv fn nodes_of_scene(owner: Node) -> Vec<Node> needs { Godot } {
+    let scene = if owner.get_owner() is .Some(root) { root.id } else { owner.id }
+    let found: Vec<Node> = []
+    let left = owner.get_children()
+    let at: u64 = 0
+    while at < left.len() {
+        let node = left[at]
+        at += 1
+        if node.get_owner() is .Some(root) && (root.id == owner.id || root.id == scene) { found.push(node) }
+        for child in node.get_children() { left.push(child) }
+    }
+    found
+}
+
+/// The nodes below `owner` that belong to no scene, and are not inside an instance: those that code made, and all in a copy that
+/// `duplicate` made of a part of a scene.
+priv fn nodes_of_no_scene(owner: Node) -> Vec<Node> needs { Godot } {
+    let found: Vec<Node> = []
+    let left = owner.get_children()
+    let at: u64 = 0
+    while at < left.len() {
+        let node = left[at]
+        at += 1
+        if node.get_owner() is .None { found.push(node) }
+        if node.get_scene_file_path() != "" { continue }
+        for child in node.get_children() { left.push(child) }
+    }
+    found
+}
+
+/// Nodes, and what counts of their names.
+priv struct NamedNodes {
+    nodes: Vec<Node> = []
+    letters: Vec<str> = []
+}
+
+priv fn NamedNodes.read(nodes: Vec<Node>) -> NamedNodes needs { Godot } {
+    let letters: Vec<str> = []
+    for node in nodes { letters.push(letters_of(node.get_name())) }
+    NamedNodes { nodes: nodes.clone(), letters }
+}
+
+/// Those that a field of this name means.
+priv fn NamedNodes.called(named: NamedNodes, field: str) -> Vec<Node> {
+    let wanted = letters_of(field)
+    [named.nodes[i] for i in 0..named.nodes.len() if named.letters[i] == wanted]
+}
+
+/// `collision_shape_2d` and `CollisionShape2D` are one name.
+priv fn letters_of(name: str) -> str { name.replace("_", "").lower() }
+
+/// Says why the name of a field without a path leads to no node.
+priv fn describe_named(owner: Node, field: SceneField, wanted: str, found: Object) -> str needs { Godot } {
+    let all = nodes_of_scene(owner)
+    let loose = nodes_of_no_scene(owner)
+    let same = NamedNodes.read(all).called(field.name)
+    if same.is_empty() { same = NamedNodes.read(loose).called(field.name) }
+    let place = owner.get_path()
+    if same.len() > 1 {
+        let paths: Vec<str> = []
+        for node in same { paths.push("`${owner.get_path_to(node)}`") }
+        return "`${field.name}` needs one $wanted below $place, and ${same.len()} nodes have that name: ${std.text.join(paths, ", ")}. Say which: `@gdblood.Class(node: \"${owner.get_path_to(same[0])}\")`"
+    }
+    if same.len() == 1 { return "`${field.name}` needs a $wanted, but ${describe_found(owner, owner.get_path_to(same[0]), wanted, found)} of that name below $place" }
+    let names: Vec<str> = []
+    for node in loose { all.push(node) }
+    for node in all {
+        let name = "`${node.get_name()}`"
+        if names.contains(name) { continue }
+        if names.len() == 8 {
+            names.push("..")
+            break
+        }
+        names.push(name)
+    }
+    let there = if names.is_empty() { "it has no nodes" } else { "only ${std.text.join(names, ", ")}" }
+    "`${field.name}` needs a $wanted of that name below $place, and there is none, $there"
 }
 
 /// The node at `path`, or a trap that says what is there instead.
@@ -110,6 +207,10 @@ priv fn report_scene_field(owner: Node, class_name: str, field: SceneField, foun
         line = (std.num.parse_i64(parts[1]) catch { std.Malformed => 0, std.Overflow => 0 }).to_i32()
     }
     let wanted = field.shape.object_class.clone()
+    if field.path == "" {
+        print_error(describe_named(owner, field, wanted, found), class_name, file, line)
+        return
+    }
     let there = describe_found(owner, field.path, wanted, found)
     print_error("`${field.name}` needs a $wanted at `${field.path}` of ${owner.get_path()}, but $there", class_name, file, line)
 }

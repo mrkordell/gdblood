@@ -77,8 +77,8 @@ MISTAKES = {
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
     "sine in a function without needs": ([(COUNTER, "/// @handler\n", "fn height(angle: f64) -> f64 { gdblood_state.Libm.sin(angle) }\n\n/// @handler\n")],
         "types", COUNTER, "Libm.sin(", "`needs { gdblood_state.Libm }`"),
-    "hash of a float": ([(COUNTER, "/// @handler\n", "fn mark(size: f64) -> i64 { gdblood_state.hash_of(size) }\n\n/// @handler\n")],
-        "types", COUNTER, "hash_of(", "takes no floats"),
+    "hash of a float": ([(COUNTER, "/// @handler\n", "fn mark(size: f32) -> i64 { gdblood_state.hash_of(size) }\n\n/// @handler\n")],
+        "types", COUNTER, "hash_of(", "`x.to_f64()`"),
     "hash of a list": ([(COUNTER, "/// @handler\n", "fn mark(size: i64) -> i64 { gdblood_state.hash_of([size, size]) }\n\n/// @handler\n")],
         "types", COUNTER, "hash_of(", "`gdblood_state.hash_of_list((a, b))`"),
     "hash of plain numbers": ([(COUNTER, "/// @handler\n", "fn mark() -> i64 { gdblood_state.hash_of((1, 2)) }\n\n/// @handler\n")],
@@ -497,6 +497,30 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
     return ""
 
 
+def try_named_nodes(game: Path, _name: str) -> str:
+    """The name of a field says which node it is. `check --quick` compares it with the scenes."""
+    replace(game, WALKER, "pub label: gdblood.Label = gdblood.Label.none()", "pub label: gdblood.Label")
+    wrong = []
+
+    def expect(what: str, *said: str) -> None:
+        status, answer = check(game, "--quick")
+        found = " ".join(one["file"] + " " + one["message"] + " " + one["fix"] for one in answer.get("problems", []))
+        if status != (1 if said else 0) or any(word not in found for word in said) or said and answer["not_checked"] != ["build", "run"]:
+            wrong.append(f"{what}: {json.dumps(answer, indent=2)}")
+
+    node = '[node name="Label" type="Label" parent="Walker"]\n'
+    expect("a node that is there")
+    replace(game, SCENE, node, node.replace('"Label" type', '"Place" type'))
+    expect("a renamed node", WALKER, "there is none, only `Place`")
+    replace(game, SCENE, node.replace('"Label" type', '"Place" type'), node.replace('type="Label"', 'type="Button"'))
+    expect("another class", WALKER, "is a Button")
+    replace(game, SCENE, node.replace('type="Label"', 'type="Button"'), node + "\n" + node.replace("Walker", "Walker/Label"))
+    expect("two nodes", "`Label`, `Label/Label`", '`@gdblood.Class(node: "Label")`')
+    replace(game, WALKER, "pub label: gdblood.Label", '@gdblood.Class(node: "Label") pub label: gdblood.Label')
+    expect("the fix for two nodes")
+    return "\n".join(wrong)
+
+
 def try_unmarked_setter(game: Path, _name: str) -> str:
     """A rule that is named like gdblood's setter runs in its place."""
     append(game, COUNTER, "\npub fn ClickCounter.State.set_clicks(mut s: ClickCounter.State, clicks: i64) { s.clicks = clicks * 2 }\n")
@@ -686,7 +710,7 @@ def try_deleted_class(game: Path, _name: str) -> str:
 
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
+    "calls in edit": try_calls_in_edit, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
@@ -695,7 +719,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check", "nodes by name"}
 
 
 def make_game(work: Path) -> Path:
