@@ -79,7 +79,11 @@ pub fn split_outside_brackets(text: str) -> Vec<str> {
 
 /// One error of Blood's, with its text as it is.
 pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
-    let .Some(r) = Rejection.read(text) else { return Problem { message: text.trim(), stage: stage.clone() } }
+    let .Some(r) = Rejection.read(text) else {
+        // The linker names no place in the code.
+        let fix = if text.contains("link exit") && text.contains("${STATE_PACKAGE}_") { k.missing_lines("") } else { "" }
+        return Problem { message: text.trim(), stage: stage.clone(), fix }
+    }
     let problem = Problem {
         file: r.path.clone()
         line: r.line
@@ -154,9 +158,9 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     match r.code {
         "dot_call" => k.advise_method(r)?
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash` for `(") || r.message.contains("`gdblood_state.GodotHash` for `[") || r.message.contains("`gdblood_state.HashedTogether`") =>
-            "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`"
+            "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`. For a `Vector2`, `Vector3` or `Vector4` it wants `f32`"
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash`") =>
-            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, a tuple of two to four `i32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
+            "`hash_of` takes an `i64`, an `f64`, a `str`, Godot's vectors, a tuple of two to four `i32` or `f32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`, and for an `f32` `x.to_f64()`, as GDScript does"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
@@ -171,7 +175,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
             let advice = k.advise_assignment(r, source)?
             if advice == "" && r.code == "unknown_field" { k.advise_reading(r)? } else { advice }
         }
-        "service_wiring" if r.message.contains("cannot provide `gdblood_state.Libm`") => k.advise_permission(r)
+        "service_wiring" if r.message.contains("cannot provide `") && r.message.contains("capability `.Ffi`") => k.advise_permission(r)
         "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
             "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
@@ -216,13 +220,23 @@ priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u6
 
 /// Which `Dep` lacks its `allow_ffi: true`.
 priv fn GameKnowledge.advise_permission(k: GameKnowledge, r: Rejection) -> str {
-    for package in k.workspace.packages {
-        if !r.path.starts_with("${package.folder}/") { continue }
-        let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in k.workspace.missing_permissions(package.name)]
-        if places.is_empty() { continue }
-        return "a test may provide a function of C only if `allow_ffi: true` stands in each `Dep` on the way to it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
-    }
+    let missing = k.missing_lines(r.path)
+    if missing != "" || !r.message.contains("`gdblood_state.Libm`") { return missing }
     "a function cannot provide this. Write `needs { gdblood_state.Libm }`, and let a test or a method of a class provide it"
+}
+
+/// What the manifests lack before the tests can provide `gdblood_state.Libm`: those in the package of the file at `path`, or
+/// in the first package that lacks something.
+priv fn GameKnowledge.missing_lines(k: GameKnowledge, path: str) -> str {
+    for package in k.workspace.packages {
+        if path != "" && !path.starts_with("${package.folder}/") { continue }
+        let missing = k.workspace.missing_for_libm(package.name, k.source.files)
+        let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in missing.permissions]
+        for manifest in missing.manifests { places.push("$manifest, after its `deps`: `$EMPTY_FFI`") }
+        if places.is_empty() { continue }
+        return "a test may provide a function of C only if the packages allow it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
+    }
+    ""
 }
 
 priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
@@ -233,7 +247,7 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
     let singleton = without_prefix(receiver)
-    if receiver == "gdblood.$singleton" && k.api.is_singleton(k.workspace, singleton)? && k.api.method(k.workspace, singleton, name)? is .Some(_) {
+    if receiver == "gdblood.$singleton" && k.api.is_singleton(k.workspace, singleton)? && k.api.needs_no_object(k.workspace, singleton, name)? {
         return k.source.direct_call(r, singleton, name)
     }
     let advice = k.advise_missing_method(receiver, name)?
@@ -289,7 +303,7 @@ priv fn GameKnowledge.guess_method(k: GameKnowledge, receiver: str, name: str) -
 }
 
 /// Reads the names of Blood's library, if one of these errors is about a name that it may have.
-pub fn GameKnowledge.learn_library(mut k: GameKnowledge, texts: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+pub fn GameKnowledge.learn_library(mut k: GameKnowledge, texts: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     if !texts.any({ text => text.contains("rejected dot_call") || text.contains("no trait impl providing `") || text.contains("has no associated function") }) { return }
     // Without them there is a suggestion less.
     k.library = (try { StdNames.ask()? } catch { Stopped { .. } | std.sys.IoError { .. } => StdNames {} })
@@ -303,9 +317,12 @@ priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str
     if class_name != "" { return k.advise_missing_member(class_name, name)? }
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
+    // A signal, and what every object has, such as `connect`, needs the object also of a class that has only one.
+    if k.api.is_singleton(k.workspace, owner)? && k.api.method(k.workspace, owner, name)? is .Some(_) {
+        let object = if k.api.api.functions_of(owner).any({ function => function.name == name }) { "singleton()" } else { "singleton().as_object()" }
+        return "`$name` needs the object: `gdblood.$owner.$object.$name(..)`"
+    }
     let near = k.api.close_methods(k.workspace, owner, name)?
-    // What every object has, such as `connect`, needs the object also of a class that has only one.
-    if near.contains(name) && k.api.is_singleton(k.workspace, owner)? { return "`$name` needs the object: `gdblood.$owner.singleton().$name(..)`" }
     // Whoever writes `new` wants one, whatever its name is here.
     if name == "new" && near.is_empty() {
         for function in k.api.api.functions_of(owner) { if function.result == owner && !is_method_of(function, owner) { near.push(function.name.clone()) } }
@@ -386,6 +403,12 @@ priv fn GameKnowledge.advise_missing_member(mut k: GameKnowledge, class_name: st
     "the fields of $class_name are ${std.text.join(fields, ", ")}$engine"
 }
 
+/// What to call a method of the engine class on, where the code has `object`: the class itself, if there is only one of it.
+priv fn GameKnowledge.called_on(mut k: GameKnowledge, class: str, object: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let name = without_prefix(class)
+    if k.api.is_singleton(k.workspace, name)? { "gdblood.$name" } else { object.clone() }
+}
+
 /// `me.clicks += 1` and `label.text = "a"`.
 priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, source: str) -> str needs { std.sys.Fs } fails { Stopped } {
     let line = SourceFile.read("", "", source)
@@ -422,6 +445,7 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
             let use = if sign == "+" { "$owner.add_$field($value)" } else if sign == "-" { "$owner.add_$field(-$value)" } else if is_sum { "$owner.set_$field($owner.$field() $sign $value)" } else { "$owner.set_$field($value)" }
             return "`$owner` is an object: write `$use`, or several fields at once with `$owner.edit() { mut s => s.$field = .. }`"
         }
+        owner = k.called_on(kind, owner)?
         let new = if is_sum { "$owner.get_$field() $sign $value" } else { value.clone() }
         return "write `$owner.set_$field($new)`. Every property of Godot is `get_x()` and `set_x(value)` here"
     }
@@ -458,18 +482,19 @@ priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: 
     let name = "${if sign == "" || (is_scale && part != "") { "set" } else { "add" }}_$property${if part == "" { "" } else { "_$part" }}"
     let (_, change) = k.api.find_change(k.workspace, without_prefix(kind), name)? ?? return .None
     let owner: str = source[line.tokens[chain_start(line, property_at - 1)].start..line.tokens[property_at - 1].start].clone()
+    owner = k.called_on(kind, owner)?
     let whole = if has_outside_brackets(value, "+-*/% ") { "($value)" } else { value.clone() }
     let now = "$owner.get_$property${if part == "" { "" } else { "_$part" }}()"
     if is_scale {
         // A whole vector has `scale`, and a number of an object has its two functions, which the other advice names.
         if part != "" { return .Some("write `$owner.$name($now $sign $whole)`") }
-        if !change.parameters[1].type_text.starts_with("Vector") { return .None }
+        if !change.parameters[change.parameters.len() - 1].type_text.starts_with("Vector") { return .None }
         let factor = if sign == "*" { value.clone() } else { "1.0 / $whole" }
         return .Some("write `$owner.set_$property($owner.get_$property().scale($factor))`")
     }
     let is_negative = value.starts_with("-") && !has_outside_brackets(value[1..value.len()], "+-*/% ")
     // The value may ask for the place again.
-    let given = if sign != "-" { value.replace(place, now) } else if is_negative { value[1..value.len()].clone() } else if change.parameters[1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
+    let given = if sign != "-" { value.replace(place, now) } else if is_negative { value[1..value.len()].clone() } else if change.parameters[change.parameters.len() - 1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
     .Some("write `$owner.$name($given)`. gdblood has this for every number, vector and color of an engine object: `add_x` for `x += ..`, `set_x_y` for `x.y = ..`, and `get_x_y` to read `x.y`")
 }
 
@@ -482,12 +507,13 @@ priv fn GameKnowledge.advise_reading(mut k: GameKnowledge, r: Rejection) -> str 
     for at in 1..file.tokens.len() {
         let token = file.tokens[at]
         if token.line != r.line || column_of(file, token.start) < r.column || !file.token_is(at, name) || !file.token_is(at - 1, ".") { continue }
-        let object: str = file.text[file.tokens[chain_start(file, at - 1)].start..file.tokens[at - 1].start].clone()
+        let written: str = file.text[file.tokens[chain_start(file, at - 1)].start..file.tokens[at - 1].start].clone()
+        let object = k.called_on(owner, written)?
         if file.token_is(at + 1, ".") {
             let part = "get_${name}_${file.token_text(at + 2)}"
             if k.api.find_change(k.workspace, owner, part)? is .Some(_) { return "write `$object.$part()`" }
         }
-        for way in ["get_$name", "is_$name"] { if k.api.method(k.workspace, owner, way)? is .Some(_) { return "write `$object.$way()` for `$object.$name`" } }
+        for way in ["get_$name", "is_$name"] { if k.api.method(k.workspace, owner, way)? is .Some(_) { return "write `$object.$way()` for `$written.$name`" } }
         return ""
     }
     ""

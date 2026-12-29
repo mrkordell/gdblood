@@ -22,10 +22,19 @@ pub fn SingletonClasses.read(gdblood: str, sources: Vec<SourceFile>) -> Singleto
     found
 }
 
-/// Whether `gdblood.$class.$name(..)` is how to call it: not for what needs the object, such as `on_settings_changed`.
+/// Whether `gdblood.$class.$name(..)` is how to call it: not for what needs the object, such as `on_settings_changed<T: ClassHandle>(obj: ..)`,
+/// nor for what the class does not have itself, such as `clone` or `connect`.
 priv fn SingletonClasses.is_direct(classes: SingletonClasses, class: str, name: str) -> bool {
     let text = classes.files.get_cloned(class) ?? return false
-    text.contains("pub fn $class.singleton()") && !text.contains("pub fn $class.$name(obj:") && name != "singleton"
+    if !text.contains("pub fn $class.singleton()") || name == "singleton" { return false }
+    for (start, end) in [("(", ""), ("<", ">(")] {
+        let from = (try text.find("pub fn $class.$name$start")).ok() ?? continue
+        let parameters = from + "pub fn $class.$name(".len()
+        if end != "" { parameters = ((try text.find_from(end, parameters)).ok() ?? return false) + end.len() }
+        return !text[parameters..text.len()].starts_with("obj:")
+    }
+    // `Engine.add_max_fps` is only written once some code names it.
+    changes_named(name).any({ change => change.write(class, text) is .Some(_) })
 }
 
 /// The class, if `gdblood.Input.singleton()` begins at the token `at`.
@@ -55,7 +64,7 @@ pub fn SingletonClasses.rewrite(classes: SingletonClasses, file: SourceFile) -> 
         }
         if at < 3 || !file.token_is(at - 1, "=") || !file.token_is(at - 3, "let") { continue }
         // `let engine = gdblood.Engine.singleton().as_object()` was left above, and this may go on in another way.
-        let is_end = at + 7 >= file.tokens.len() || file.token_is(at + 7, "}") || file.token_is(at + 7, ";") || file.tokens[at + 7].line > file.tokens[at + 6].line
+        let is_end = at + 7 >= file.tokens.len() || file.token_is(at + 7, "}") || file.token_is(at + 7, ";") || (file.tokens[at + 7].line > file.tokens[at + 6].line && !file.token_is(at + 7, "."))
         if is_end { classes.rewrite_variable(file, at, class, mut edits) }
     }
     edits.sort_by() { a, b => a.0.cmp(b.0) }

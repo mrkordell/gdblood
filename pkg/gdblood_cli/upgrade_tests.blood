@@ -44,7 +44,7 @@ test "only the name that moved is changed" {
 }
 
 test "a singleton's methods lose the object, and what needs it stays" {
-    let input = "pub fn Input.singleton() -> Input needs { Godot } {\npub fn Input.get_axis(a: str, b: str) -> f64\npub fn Input.on_joy_connection_changed(obj: Input, target: T)\npub fn Input.as_object(obj: Input) -> Object\n"
+    let input = "pub fn Input.singleton() -> Input needs { Godot } {\npub fn Input.get_axis(a: str, b: str) -> f64\npub fn Input.on_joy_connection_changed<T: ClassHandle>(obj: Input, me: T)\npub fn Input.as_object(obj: Input) -> Object\n"
     let classes = SingletonClasses {}
     classes.files.insert("Input", input)
     for (before, after) in [
@@ -58,10 +58,34 @@ test "a singleton's methods lose the object, and what needs it stays" {
         ("fn f() {\n    let i = gdblood.Input.singleton()\n    i.get_axis()\n    let i = other()\n    i.get_axis()\n}\n", "fn f() {\n    let i = gdblood.Input.singleton()\n    gdblood.Input.get_axis()\n    let i = other()\n    i.get_axis()\n}\n"),
         ("fn f() { gdblood.Input.singleton().as_object(); keep(gdblood.Input.singleton()); \"gdblood.Input.singleton().get_axis()\" }", ""),
         ("fn f() { gdblood.Engine.singleton().get_axis() }", ""),
+        ("fn f() {\n    let id = gdblood.Input.singleton()\n        .id\n}\n", ""),
         ("fn f() {\n    gdblood.Input.singleton() // Both.\n        .get_axis()\n}\n", "fn f() {\n    gdblood.Input // Both.\n        .get_axis()\n}\n"),
     ] {
         assert classes.rewrite(SourceFile.read("game/a.blood", "game", before)) == if after == "" { before } else { after }
     }
+}
+
+test "in the generated files, only what has no object first is called on a singleton's class" {
+    provide { std.sys.Host } {
+        let old = "fn f() {\n    CLASS.singleton().NAME(1)\n    let it = CLASS.singleton()\n    it.NAME(1)\n}\n"
+        for class in ["Input", "Engine", "AudioServer", "ProjectSettings", "RenderingServer"] {
+            let sources: Vec<SourceFile> = [SourceFile.read("game/a.blood", "game", old.replace("CLASS", "gdblood.$class"))]
+            let classes = SingletonClasses.read("../..", sources)?
+            let names: Vec<(str, bool)> = [("clone", false), ("connect", false), ("id", false), ("has_meta", false)]
+            for line in (classes.files.get_cloned(class) ?? "").lines() {
+                let rest = if line.starts_with("pub fn $class.") { line["pub fn $class.".len()..line.len()].clone() } else { continue }
+                let name = rest.split("(")[0].split("<")[0].clone()
+                if name != "singleton" { names.push((name, !rest.contains("(obj:"))) }
+            }
+            assert names.len() > 20 && names.any({ one => one.0.starts_with("on_") }) == (class != "Engine")
+            if class == "Engine" { for name in ["add_max_fps", "add_time_scale"] { names.push((name.clone(), true)) } }
+            for (name, is_direct) in names {
+                let text = old.replace("CLASS", "gdblood.$class").replace("NAME", name)
+                let direct = "fn f() {\n    gdblood.$class.$name(1)\n    gdblood.$class.$name(1)\n}\n"
+                assert classes.rewrite(SourceFile.read("game/a.blood", "game", text)) == if is_direct { direct } else { text }
+            }
+        }
+    } catch { _ => { assert false } }
 }
 
 test "a new variable with the name of a singleton's keeps its calls" {

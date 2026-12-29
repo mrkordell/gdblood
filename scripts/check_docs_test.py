@@ -138,7 +138,7 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
         return "the guide does not say how to test a job"
     season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
     pages = re.findall(r"```blood\n(.*?)```", page, re.S)
-    examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}"}
+    examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}\n{block('pub struct Loot')}"}
     examples |= {f"page{index}": text for index, text in enumerate(pages)}
     before = json.loads(run("check", "--json", "--quick").stdout)
     try:
@@ -203,6 +203,7 @@ def main() -> int:
                 sys.exit(f"`gdblood docs` denies names of Godot {dump.parent.name}: {denied[:40]}")
         print(f"{len(names)} names of Godot {dump.parent.name} are known", flush=True)
     for name, part in {"AcceptDialog.dialog_text": "set_text(text: str)", "Control.offset_left": "`gdblood.Side.LEFT`", "Vector2.x": "f32",
+                       "Engine.max_fps": "Engine.set_max_fps(max_fps: i64)\nEngine.get_max_fps() -> i64\nEngine.add_max_fps(step: i64)", "Engine.add_max_fps": "Engine.add_max_fps(step: i64)",
                        "KEY_MASK_SHIFT": "33554432", "Color.WHITE": "gdblood.Color.WHITE", "Side": "gdblood.Side.TOP = 1", "Control.set_h_size_flags": "flags: .SHRINK_BEGIN, .FILL",
                        "tuning": '`tuning = ExtResource("1")`'}.items():
         said = run("docs", name).stdout
