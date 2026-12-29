@@ -30,6 +30,7 @@ func _ready() -> void:
 	$Far.position = FAR
 	add_more()
 	add_choices()
+	add_drawn()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
@@ -161,6 +162,42 @@ func add_choices() -> void:
 	slot.gui_input.connect(func(event):
 		if event is InputEventMouseButton:
 			slot.queue_free())
+
+
+# What says nothing by itself, and has no name of its own either, as in a game that draws its tools.
+func add_drawn() -> void:
+	var tools := HBoxContainer.new()
+	tools.position = Vector2(10, 590)
+	add_child(tools)
+	for text in ["Drinks", "Undo   Ctrl+Z", "Turn right", "Twice", "Twice"]:
+		var tool := Button.new()
+		tool.custom_minimum_size = Vector2(60, 40)
+		if text.begins_with("Undo"):
+			tool.tooltip_text = text
+		else:
+			tool.accessibility_name = text
+		tool.pressed.connect(func(): done.append(text))
+		tools.add_child(tool)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(100, 40)
+	card.pressed.connect(func(): done.append("card"))
+	tools.add_child(card)
+	for text in ["Stand", "40 seats"]:
+		var line := Label.new()
+		line.text = text
+		card.add_child(line)
+	var strip := Control.new()
+	strip.accessibility_name = "The day: morning, noon"
+	strip.position = Vector2(500, 590)
+	strip.size = Vector2(100, 40)
+	strip.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed:
+			done.append(event.as_text()))
+	add_child(strip)
+	var pad := cover("Pad", Rect2(620, 590, 100, 40))
+	pad.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask:
+			done.append([event.button_mask, event.shift_pressed, Input.is_key_pressed(KEY_SHIFT)]))
 
 
 func halt(is_halted: bool) -> void:

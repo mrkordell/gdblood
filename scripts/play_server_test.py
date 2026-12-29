@@ -173,7 +173,7 @@ def check_what_a_click_did() -> None:
     says("a half covered button", "press", "Half", text="pressed Half")
     says("a button for the right mouse button", "press", "Other", text="pressed Other, with the right mouse button")
     says("the left one there", "click", "760,70", text="clicked (760.0, 70.0), on Other (Button), but it did not fire: it does not take this mouse button")
-    says("the right one there", "click", "760,70 right", text="clicked (760.0, 70.0), on Other (Button): pressed")
+    says("the right one there", "click", "760,70 right", text="right-clicked (760.0, 70.0), on Other (Button): pressed")
     refuses("but it did not fire: it was disabled when the mouse button went down", "press", "Fading")
     refuses("it is covered by Canvas/CanvasLid (ColorRect)", "press", "Buried")
     ask("set", "Shown/View.gui_disable_input = true")
@@ -252,6 +252,38 @@ def check_dragging() -> None:
     ask("set", "Stage.mouse_filter = 0")
     refuses("write it as: drag Crate 500,300", "drag", "Crate")
     refuses("there is no node Nobody", "drag", "Crate Nobody")
+
+
+def check_drawn_buttons() -> None:
+    """A button without a text goes by what the game says of it elsewhere, in what is asked and in what is answered."""
+    says("its name for screen readers", "press", "Drinks", text="pressed @Button@")
+    expect("the answer names it", ask("press", "drinks").get("text", "").endswith(' "Drinks"'), True)
+    says("its tooltip", "press", "Undo Ctrl+Z", text="pressed @Button@")
+    says("the first word of its tooltip", "press", "Undo", text="pressed @Button@")
+    says("the labels in it", "press", "Stand 40 seats", text="pressed @Button@")
+    says("one of them", "press", "40 seats", text="pressed @Button@")
+    says("a name that ends like an option", "click", "Turn right", text="clicked (")
+    says("in quotes, with an option", "click", '"Turn right" right', text="right-clicked (")
+    expect("what they did", value("$Stage.done.slice(-7)"), ["Drinks", "Drinks", "Undo   Ctrl+Z", "Undo   Ctrl+Z", "card", "card", "Turn right"])
+    refuses('2 buttons match "Twice". Use a path: @Button@', "press", "Twice")
+    refuses('"Drinks", "Undo Ctrl+Z", "Turn right", "Twice", "Twice", "Stand 40 seats"', "press", "Sell")
+    refuses('This has it as a part: @Control@', "press", "noon")
+    refuses("from 500,590 to 600,630, which the game draws", "press", "noon")
+    says("what is no button", "press", "The day: morning, noon", text="clicked (550.0, 610.0), on @Control@")
+    says("the same place by its words", "click", "The day: morning, noon shift", text="clicked (550.0, 610.0) with Shift, on @Control@")
+    expect("the key counts", value("$Stage.done[-1]").startswith("Shift+Left Mouse Button"), True)
+    expect("the tree names it", 'called "Drinks"' in ask("tree", "Stage")["text"], True)
+    refuses("Did you mean @Button@", "get", "Drinks")
+
+
+def check_mouse_buttons() -> None:
+    says("the right one", "drag", "Pad 700,600 right shift", text="right-dragged with Shift from (670.0, 610.0), on Pad (ColorRect), to (700.0, 600.0)")
+    expect("what the game got", value("$Stage.done[-1]"), [2, True, True])
+    says("the middle one", "drag", "630,600 Pad middle", text="middle-dragged from (630.0, 600.0)")
+    expect("what the game got then", value("$Stage.done[-1]"), [4, False, False])
+    expect("nothing is held afterwards", value("[Input.is_key_pressed(4194325), Input.get_mouse_button_mask()]"), [False, 0])
+    refuses("After that may come right or middle", "drag", "Pad 700,600 sideways")
+    says("a row by its words", "drag", "'Item 1' Pad", text="dragged from (")
 
 
 def check_keys() -> None:
@@ -377,7 +409,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
