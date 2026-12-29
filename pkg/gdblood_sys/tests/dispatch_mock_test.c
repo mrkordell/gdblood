@@ -1157,7 +1157,20 @@ void (*g_test_race)(int step);
 #define JOB_WAITS 2
 #define JOB_TRAPS 3
 #define JOB_KEEPS 4  // Makes a value for Godot, which is nested too deep.
+#define JOB_HIDES 5  // Puts an object into its value.
+#define JOB_IS_LEFT 6  // Has made one value when Godot stops, and makes another long after.
 static uint64_t g_kept_by_job = 0;
+static _Atomic int g_left_step = 0;
+// Its memory is lost on purpose, so the leak check does not count what is allocated in between. NULL without that check.
+void __lsan_disable(void) __attribute__((weak));
+void __lsan_enable(void) __attribute__((weak));
+static void lose_memory(int is_lost) {
+    void (*say)(void) = is_lost ? __lsan_disable : __lsan_enable;
+    if (say) {
+        say();
+    }
+}
+static int64_t g_rest_milliseconds = 1;
 static _Thread_local int g_job_trapped = 0;
 static pthread_t g_main;
 static int g_results_dropped = 0;
@@ -1219,11 +1232,37 @@ uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, ui
     while (function == JOB_WAITS && gdblood_sys_job_step(job)) {
         nanosleep(&(struct timespec){0, 1000000}, NULL);
     }
-    if (function == JOB_KEEPS) {
+    if (function == JOB_KEEPS || function == JOB_HIDES) {
+        assert(gdblood_sys_job_enter_godot(job));
         gdblood_sys_value_push_i64(7);
-        gdblood_sys_value_push_too_deep();
+        if (function == JOB_KEEPS) {
+            gdblood_sys_value_push_too_deep();
+        } else {
+            gdblood_sys_value_push_object(MOCK_NODE);
+        }
         gdblood_sys_value_push_array(2);
+        gdblood_sys_job_leave_godot(job);
         g_kept_by_job = gdblood_sys_job_keep_value(job);
+    }
+    if (function == JOB_IS_LEFT) {
+        lose_memory(1);
+        assert(gdblood_sys_job_enter_godot(job));
+        gdblood_sys_value_push_i64(7);
+        gdblood_sys_job_leave_godot(job);
+        assert(gdblood_sys_job_keep_value(job) != 0);
+        // Godot stops in the middle of the second value.
+        assert(gdblood_sys_job_enter_godot(job));
+        gdblood_sys_value_push_i64(8);
+        gdblood_sys_job_leave_godot(job);
+        lose_memory(0);
+        g_left_step = 1;
+        while (g_left_step < 2) {
+            nanosleep(&(struct timespec){0, 1000000}, NULL);
+        }
+        const int variants = g_live_variants;
+        assert(!gdblood_sys_job_enter_godot(job) && gdblood_sys_job_keep_value(job) == 0);
+        assert(g_live_variants == variants);
+        g_left_step = 3;
     }
     g_jobs_running--;
     return box * 2;
@@ -1266,7 +1305,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             return g_milliseconds;
         case GDBLOOD_EVENT_REST_FOR_JOBS:
             assert(nanosleep(&(struct timespec){0, 1000000}, NULL) == 0);
-            return ++g_milliseconds;
+            return g_milliseconds += g_rest_milliseconds;
         case GDBLOOD_EVENT_LOAD:
             // Some runs only ask for the names.
             if (!gdblood_sys_register_blood_class(1, (const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4, 1)) {
@@ -2716,15 +2755,23 @@ static void test_jobs(void) {
     assert(given->type == GDEXTENSION_VARIANT_TYPE_ARRAY && given->data.list->count == 2);
     mock_variant_destroy(&g_given_by_handler);
     assert(g_error_reports == reports + 1);
-    expect_refused("a `GodotValue` is nested over 100 deep, and what is deeper arrives as null");
+    expect_refused("the job `job` made a `GodotValue` that is nested over 100 deep, and what is deeper arrives as null");
     // Afterwards it is lost, and that is said.
     gdblood_sys_value_push_kept_callable(g_kept_by_job);
     gdblood_sys_value_pop_into(&g_given_by_handler, 0);
     mock_variant_destroy(&g_given_by_handler);
     assert(g_error_reports == reports + 2 && strstr(g_last_error, "`GodotValue` that no field keeps any more, and arrives empty"));
+    // The scene may free any object while a job runs, so none gets into a value.
+    g_resource_references[3] = 1;
+    start_job(JOB_HIDES, 21);
+    run_frames_until(6);
+    memcpy(&given, &g_given_by_handler, sizeof(given));
+    assert(given->type == GDEXTENSION_VARIANT_TYPE_ARRAY && mock_of(&given->data.list->items[1])->data.obj == NULL);
+    mock_variant_destroy(&g_given_by_handler);
+    assert(g_error_reports == reports + 3 && strstr(g_last_error, "the job `job` put an object into a `GodotValue`"));
     g_kept_by_job = 0;
     g_next_object = next_object;
-    g_answers--;
+    g_answers -= 2;
 
     // Many, one of which starts another as it ends.
     g_start_in_answer = 100;
@@ -2863,6 +2910,39 @@ static void test_jobs(void) {
     run_frames_until(1013 + 984 + 17);
     assert(g_answer_sum == 1 + 8);
     assert(g_live_variants == variants && g_jobs_running == 0);
+}
+
+// A job that does not stop is left behind. It must not get at Godot, which may be gone, and what it made so far goes.
+static void test_job_that_is_left(GDExtensionInitialization *init) {
+    const uintptr_t next_object = g_next_object;
+    const int64_t answers = g_answers;
+    g_next_object = MOCK_RESOURCE + 0x30;
+    g_resource_references[3] = 1;
+    lose_memory(1);
+    start_job(JOB_IS_LEFT, 21);
+    lose_memory(0);
+    while (g_left_step < 1) {
+        sched_yield();
+    }
+    assert(g_resource_references[3] == 1);
+    g_rest_milliseconds = 1000;
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    g_rest_milliseconds = 1;
+    assert(g_resource_references[3] == 0 && strstr(g_last_warning, "did not stop within 5 seconds"));
+    // Not in a thread's stack of values, which is lost, but for the 8 that it has.
+    assert(g_live_variants == 1);
+    g_left_step = 2;
+    while (g_left_step < 3) {
+        sched_yield();
+    }
+    g_next_object = next_object;
+    start_next_build(init);
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    assert(g_answers == answers);
+    g_live_variants--;
 }
 
 static void run_member(int member) {
@@ -3219,6 +3299,7 @@ static void test_blood_classes(void) {
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();
+    test_job_that_is_left(&init);
     test_stand_ins(&init);
 
     // Unloading waits for the jobs, and lets the objects that are left hear of it.
