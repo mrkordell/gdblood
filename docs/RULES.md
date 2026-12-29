@@ -119,7 +119,8 @@ It does not see everything. This is up to you:
 - **Jobs give way to the game.** On Linux every thread that Blood starts in a game has a lower priority (nice 10): jobs, those of
   `par_map`, and any you start with `std.sys.Thread.spawn`. Otherwise as many busy threads as the computer has cores make frames late. For
   a thread that must never come late itself, as for sound or a connection, call `gdblood.next_thread_is_urgent()` right before you
-  start it.
+  start it. If the work matters more than smooth frames in the whole game, call `gdblood.all_threads_are_urgent()` before the first
+  job or `par_map`: a thread that runs already stays as it is.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. On Linux the log says where it was. If such errors come at the

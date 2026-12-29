@@ -55,6 +55,10 @@ int main(void) {
     assert(pthread_create(&thread, NULL, start_from_urgent, &nice) == 0 && pthread_join(thread, NULL) == 0);
     assert(nice == lowered);
 
+    gdblood_sys_all_threads_are_urgent();
+    assert(nice_of_new_thread() == own);
+    gdblood_lower_new_threads();
+
     // A game that somebody started lower than that is not raised.
     assert(setpriority(PRIO_PROCESS, (id_t)syscall(SYS_gettid), 15 > own ? 15 : own) == 0);
     assert(nice_of_new_thread() == nice_now());

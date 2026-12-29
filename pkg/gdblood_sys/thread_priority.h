@@ -6,5 +6,7 @@
 void gdblood_lower_new_threads(void);
 // The next thread that this thread starts is not.
 void gdblood_sys_next_thread_is_urgent(void);
+// No thread is lowered from now on, until the library is loaded again.
+void gdblood_sys_all_threads_are_urgent(void);
 
 #endif

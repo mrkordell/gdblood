@@ -23,6 +23,10 @@ void gdblood_sys_next_thread_is_urgent(void) {
     g_next_is_urgent = 1;
 }
 
+void gdblood_sys_all_threads_are_urgent(void) {
+    atomic_store(&g_lowers_threads, 0);
+}
+
 #if defined(__linux__) && defined(__GLIBC__)
 
 #include <dlfcn.h>
