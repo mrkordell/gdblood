@@ -909,6 +909,7 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
+| the same, with a default | `me.take_rows()` returns the value without a copy and leaves an empty one |
 | `node` | `me.node()` |
 | `priv` | none |
 
@@ -926,6 +927,13 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
   log warns about a class that spends 10 ms of a second on such copies, and names the field that takes the time. If you
   mostly read it, [freeze it](#large-data-that-jobs-only-read): a `gdblood.Frozen` is not copied. `edit_in_place` makes no
   copy either, but an error in it puts the object back to its default values.
+- **To use up what a list holds**, such as the results of a job, take it: `for row in me.take_rows() { .. }`. The field has the
+  default of its type afterwards, `[]` or `.None`, not the one you declared. A struct of your own needs
+  `@derive(Default)` for it. Resources in the value live until the method returns. If that goes wrong afterwards, the field stays
+  empty. In a class whose `changed` has `was`, the first change after each `changed` copies the state, and so does this one.
+  Inside an `edit`, write `std.mem.take(mut s.rows)`. Take resources with `me.take_icons()` before the `edit`: those that only
+  the field kept are gone after it.
+  Do not hand a job the only copy of what cannot be made again: a job that is cancelled or goes wrong does not bring it back.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
@@ -1415,8 +1423,8 @@ With `set_use_colors(true)` each copy has four numbers more, and with `set_use_c
 
 ### Many meshes from a job, without a long frame
 
-A few hundred meshes are too many for one frame, even when a job has packed them. So keep them, hand over a few in each frame, and show all of them
-at once. This is `my_game/town.blood`:
+A few hundred meshes are too many for one frame, even when a job has packed them. So make the new nodes unseen, a few in each frame, below a
+parent of their own. At the end hide the old parent and show the new one. This is `my_game/town.blood`:
 
 ```blood
 namespace my_game
@@ -1427,7 +1435,11 @@ pub struct Town.State {
     /// Counts the towns that were asked for. An older one that comes late is not wanted any more.
     pub order: i64 = 0
     pub waiting: Vec<gdblood_state.PackedSurface> = []
-    pub ready: Vec<gdblood.ArrayMesh> = []
+    /// The parent of the houses that the player sees, and of those that are being made.
+    pub shown: gdblood.Node3D = gdblood.Node3D.none()
+    pub next: gdblood.Node3D = gdblood.Node3D.none()
+    /// Hidden for good.
+    pub old: Vec<gdblood.Node3D> = []
 }
 
 pub struct Houses { pub order: i64, pub surfaces: Vec<gdblood_state.PackedSurface> }
@@ -1457,43 +1469,63 @@ pub fn Town.build(me: Town) needs { gdblood.Godot } {
 pub fn Town.houses_built(me: Town, move result: gdblood.JobResult<Result<Houses, gdblood_state.SurfaceError>>) needs { gdblood.Godot } {
     let .Done(.Ok(houses)) = move result else { return }
     if houses.order != me.order() { return }
-    me.set_ready([])
+    // One that was not finished yet.
+    me.give_up(me.next())
+    let next = gdblood.Node3D.new()
+    next.hide()
+    me.node().add_child(next)
+    me.set_next(next)
     let waiting = houses.surfaces
     // `_process` takes them from the end.
     waiting.reverse()
     me.set_waiting(move waiting)
 }
 
+fn Town.give_up(me: Town, houses: gdblood.Node3D) needs { gdblood.Godot } {
+    if houses.is_null() { return }
+    houses.hide()
+    me.push_old(houses)
+}
+
 pub fn Town._process(me: Town, _delta: f64) needs { gdblood.Godot } {
-    if me.waiting_len() == 0 { return }
     let start = std.perf.now_ns()
-    // One at least, and then until two milliseconds are over.
+    // One step at least, and then until two milliseconds are over.
     while std.perf.now_ns() - start < 2000000 {
-        let .Some(surface) = me.edit_in_place() { mut s => s.waiting.try_pop() } else { break }
-        me.push_ready(gdblood.ArrayMesh.from_surfaces([move surface]).until_return())
+        if (me.edit_in_place() { mut s => s.waiting.try_pop() }) is .Some(surface) {
+            let house = gdblood.MeshInstance3D.new()
+            house.set_mesh(gdblood.ArrayMesh.from_surfaces([move surface]).until_return())
+            me.next().add_child(house)
+        } else if !me.next().is_null() {
+            // All are there: the whole town changes in this frame.
+            me.next().show()
+            me.give_up(me.shown())
+            me.set_shown(me.next())
+            me.set_next(gdblood.Node3D.none())
+        } else if me.old_len() > 0 {
+            let old = me.old_at(0)
+            // `queue_free` would leave all of them for the end of the frame, where no clock looks.
+            if old.get_child_count() > 0 {
+                if old.get_child(-1) is .Some(house) { house.as_object().call("free").release() }
+            } else {
+                old.queue_free()
+                me.edit() { mut s => let _ = s.old.try_remove(0) }
+            }
+        } else {
+            return
+        }
     }
-    if me.waiting_len() > 0 { return }
-    // All are there: every house changes in this frame.
-    let meshes = me.ready_copy()
-    let node = me.node()
-    while node.get_child_count() < meshes.len().to_i64() { node.add_child(gdblood.MeshInstance3D.new()) }
-    for i in 0..meshes.len() {
-        let .Some(child) = node.get_child(i.to_i64()) else { return }
-        if gdblood.MeshInstance3D.downcast(child.as_object()) is .Some(house) { house.set_mesh(meshes[i]) }
-    }
-    // Only now: until a house has it, nothing else keeps a mesh alive.
-    me.set_ready([])
 }
 ```
 
-- **One loop with a clock is all it takes.** The time counts the calls, and not what the graphics driver does at the first drawing, so leave room.
-  One surface cannot be divided: many small meshes spread better than one large.
+- **When this pays:** if everything changes at once. Two calls change all nodes, where a `set_mesh` on each takes about 10 microseconds, or 10
+  milliseconds for a thousand. The price is new nodes, and both towns in memory for a while.
+- **If only a few nodes change**, keep them: hand each its new mesh with `set_mesh`, all in the last frame. If they may come one by one, call
+  `set_surfaces` in the loop on the mesh that is shown.
+- **Free the old nodes a few at a time too.** Each takes 10 to 20 microseconds.
+- **The clock sees only your calls**, and not what the graphics driver does at the first drawing, so leave room. One surface cannot be divided:
+  many small meshes spread better than one large.
 - **`edit_in_place` takes the surface out without a copy.** An `edit` would copy all that are waiting, for each one.
-- **To change a few of many meshes**, or if nobody minds seeing them come one by one, call `set_surfaces` in the loop on the mesh that is shown. Then
-  nothing has to wait in `ready`.
-- **The last frame costs too**: about 10 microseconds for each node, and as long as any other frame to draw. The old and the new meshes
-  are in memory together until then.
-- **For a `MultiMesh`** it is the same: keep the buffers, make new ones over several frames, and end with `set_multimesh` for all nodes.
+- **For a `MultiMesh`** it is the same: keep the buffers, and make the nodes with a new `MultiMesh` each.
 
 ### Threads in a method
 

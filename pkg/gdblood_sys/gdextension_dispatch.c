@@ -4848,6 +4848,17 @@ static void gdblood_hold_keepers(gdblood_references_t *dropped) {
     }
 }
 
+// For `me.take_icons()`, whose caller gets what the object no longer keeps.
+void gdblood_sys_state_hold_dropped(void) {
+    if (!g_frame) {
+        return;
+    }
+    for (size_t i = 0; i < g_exchanged.count; ++i) {
+        gdblood_references_add(&g_frame->held, g_exchanged.items[i]);
+    }
+    g_exchanged.count = 0;
+}
+
 void gdblood_sys_state_release_dropped(void) {
     // If the object was freed meanwhile, or an error came before the exchange.
     g_kept_before = g_kept_after = 0;

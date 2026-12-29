@@ -1219,6 +1219,12 @@ func _check_kept_resources() -> void:
 	keeper.reverse_icons()
 	keeper.reverse_icons()
 	_expect(style.get_reference_count() == kept and keeper.icons_width() == 192, "references change with an unrelated edit")
+	var icon: WeakRef = weakref(keeper.first_icon())
+	_expect(keeper.take_icons_width() == 192 and keeper.icons_width() == 0, "taken icons were gone, or stayed")
+	_expect(icon.get_ref() == null and style.get_reference_count() == kept, "taken icons outlived the method")
+	keeper.keep_spare(7.0)
+	_expect(keeper.take_spare_margin() == 7.0 and keeper.take_spare_margin() == -1.0, "a taken style was gone, or stayed")
+	keeper.keep_everywhere(style)
 	keeper.forget_everything()
 	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(second), "forgotten resources are still kept")
 

@@ -1764,6 +1764,12 @@ static void test_kept_resources(void *class_tag) {
     assert(keep(cell, (const uint64_t[]){c}, 1) == 1);
     gdblood_sys_state_release_dropped();
     assert(references[1] == 0 && !gdblood_sys_object_is_alive(b));
+    // Outside of a callback nothing can hold it for the caller.
+    assert(keep(cell, (const uint64_t[]){c, a}, 2) == 1 && references[0] == 2);
+    assert(keep(cell, (const uint64_t[]){c}, 1) == 1);
+    gdblood_sys_state_hold_dropped();
+    gdblood_sys_state_release_dropped();
+    assert(references[0] == 1);
     // A freed object in the state is no reason to fail.
     assert(keep(cell, (const uint64_t[]){c, b}, 2) == 1);
     gdblood_sys_state_release_dropped();
