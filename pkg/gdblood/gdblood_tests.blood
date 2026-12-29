@@ -305,6 +305,7 @@ priv struct OldGate.State {
     pub paint: Option<Color> = .None
     pub guards: Vec<(str, u64)> = []
     pub doors: Map<str, Shelf> = Map.new()
+    pub tiles: Map<Vector3i, i64> = Map.new()
     pub name: str = ""
     pub tag: str = ""
     pub depth: i64 = 0
@@ -330,6 +331,7 @@ priv struct NewGate.State {
     pub guards: Vec<(str, u64)> = []
     pub paint: Option<Color> = .None
     pub doors: Map<str, Shelf> = Map.new()
+    pub tiles: Map<Vector3i, i64> = Map.new()
     pub front: NewLatch = .Open
     pub back: NewLatch = .Open
     pub times_opened: i64 = 0
@@ -361,6 +363,8 @@ test "the next build takes the saved fields it still has a place for and notes t
     old.paint = .Some(Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 })
     old.guards = [("Ada", std.u64.MAX)]
     old.doors.insert("oak", Shelf { icon: .Some(Texture2D.from_id(8)) })
+    for i in 0i32..40 { old.tiles.insert(Vector3i.new(-i, i, i - 20), i.to_i64()) }
+    old.tiles.remove(Vector3i.new(-3, 3, -17))
     old.name = "north"
     old.tag = "x"
     old.depth = -1
@@ -380,6 +384,7 @@ test "the next build takes the saved fields it still has a place for and notes t
     assert new.paint is .Some(color) && color.g == 0.5
     assert new.guards.len() == 1 && new.guards[0].0 == "Ada" && new.guards[0].1 == std.u64.MAX
     assert new.doors.get_view("oak") is .Some(shelf) && shelf.icon is .Some(icon) && icon.id == 8
+    assert new.tiles.keys() == old.tiles.keys() && new.tiles.lookup(Vector3i.new(-39, 39, 19)) is .Some(39)
     let all = SavedFields { type_name: "", entries: [] }
     close_saved(mut all, fields)
     // Neither has a number that the other type could be.

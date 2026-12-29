@@ -616,7 +616,8 @@ Blood takes the last line of a function for what it returns. So a call that answ
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
-is not equal to itself.
+is not equal to itself. Rather than a struct of your own with numbers in it, take one of these or a tuple as the key, such as
+`(tile, floor)`: with negative numbers, `@derive(Hash)` of Blood 0.0.26 can make a large `Map` half as fast.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
