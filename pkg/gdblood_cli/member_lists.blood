@@ -1035,10 +1035,20 @@ priv fn Source.refuses_shape(source: Source, function: FunctionDeclaration, word
         return true
     }
     // The first of a rule is the state, which is not Godot's.
-    let first: u64 = if class_of_state(function.owner) is .Some(_) { 1 } else { 0 }
+    let is_rule = class_of_state(function.owner) is .Some(_)
+    if !is_rule && word != "static" && !function.parameters.is_empty() && function.parameters[0].convention != "" {
+        let me = function.parameters[0]
+        plan.report(file, function.line, "write `${me.name}: ${me.type_text}` in `$name`, without `${me.convention}`: it is a handle, which changes the object without that")
+        return true
+    }
+    let first: u64 = if is_rule { 1 } else { 0 }
     for parameter in function.parameters.slice(first, function.parameters.len()) {
         if parameter.convention != "" && !source.can_take(function, word, parameter) {
             plan.report(file, function.line, "`$name` is lent its arguments, so `${parameter.name}` cannot be `${parameter.convention}`; `clone()` it to keep or change it")
+            return true
+        }
+        if parameter.convention == "move" && is_rule && function.parameters[0].convention != "mut" {
+            plan.report(file, function.line, "`$name` only reads the state, and is lent its arguments with it, so `${parameter.name}` cannot be `move`. Leave that out, or take `mut ${function.parameters[0].name}` to keep it in the state")
             return true
         }
         if parameter.convention == "mut" {
@@ -1155,7 +1165,7 @@ priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64,
     let target = "${owner_class(function)}.${function.name}"
     let form = if is_static { "static" } else { "method" }
     let body = target.clone()
-    if function.parameters.any({ parameter => parameter.convention == "move" }) {
+    if function.parameters.slice(first, function.parameters.len()).any({ parameter => parameter.convention == "move" }) {
         form = if is_static { "static_taking" } else { "taking" }
         let given: Vec<str> = if is_static { [] } else { ["me"] }
         let passed = given.clone()

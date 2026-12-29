@@ -147,6 +147,11 @@ test "a function that Godot calls can keep its arguments" {
     assert members.contains("m.static_taking1(\"joined\", [\"first\"], { move _0 => Counter.joined(move _0) })")
     assert members.contains("m.taking1(\"typed\", [\"text\"], { me, move _1 => Counter.typed(me, move _1) })")
     assert only_says(plan_with("/// @steps\npub fn Counter.cycle(me: Counter, move step: i64) -> gdblood.Wait { gdblood.Wait.done() }"), "`step` cannot be `move`")
+    // It compiles only where the closure around the rule is inlined, and that of a rule that reads is not.
+    assert only_says(plan_with("/// @method\npub fn Counter.State.look(s: Counter.State, move text: str) -> u64 { text.len() }"), "`text` cannot be `move`")
+    for marker in ["method", "handler", "steps"] {
+        assert only_says(plan_with("/// @$marker\npub fn Counter.rest(move me: Counter) {}"), "write `me: Counter` in `Counter.rest`, without `move`")
+    }
 }
 
 test "a function that waits between its steps gets a constant" {

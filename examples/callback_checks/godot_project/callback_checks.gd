@@ -880,6 +880,13 @@ func _check_row_handlers() -> void:
 	list.show_rows(rows, 4)
 	await get_tree().process_frame
 	_expect(list.get_child_count() == 4 and rows == PackedInt64Array([1, 2, 3]), "%d rows from %s" % [list.get_child_count(), rows])
+	_expect(RowList.add_lists(rows, rows) == PackedInt64Array([2, 4, 6]) and rows == PackedInt64Array([1, 2, 3]), "one list twice: %s" % [rows])
+	RowList.add_lists(PackedInt64Array([1]), rows)
+	_expect_errors(["out of bounds"], "an error in a function that was given its list")
+	list.keep_rows(rows)
+	list.callv("keep_rows", ["no list"])
+	_expect_errors(["Cannot convert argument 1"], "a text for a list")
+	_expect(rows == PackedInt64Array([1, 2, 3]), "the list is %s" % [rows])
 
 	# The same handler with another value on each button, and one of them taken off.
 	var buttons: Array[Button] = []
