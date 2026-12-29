@@ -110,6 +110,11 @@ older CPU that Godot itself still supports, the game dies with an illegal instru
 `BLOOD_CPU=x86-64-v2` matches Godot's own minimum (SSE4.2), and `BLOOD_CPU=generic` goes lower. Loops
 that work on many numbers at once become slower.
 
+### Priority of threads
+
+The threads that Blood starts in a game run at nice 10, so that they do not make frames late. This is only so on Linux with
+glibc. If the system refuses, and on Windows and macOS, they have the priority of any other thread, and nothing says so.
+
 ## Windows
 
 `blood build --target windows-x64` compiles everything and then needs, from the MSVC Build Tools and

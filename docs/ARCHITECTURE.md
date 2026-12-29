@@ -231,6 +231,11 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
   than 16 run again. So jobs that never end cannot block the rest, and an author need not know the number or say which
   kind a job is. `par_map` uses Blood's own pool, which starts with the first use and lasts as long as the process.
   Both are Blood's. The list is in C because Blood has no globals.
+- **Priority.** Blood has no option for it, and starts the threads of `par_map` itself. So `thread_priority.c` defines the
+  `pthread_create` that Blood's code calls, hidden from everything outside the library, and each new thread lowers itself. It does
+  so in all of them, because a thread otherwise gets the priority of the one that started it, and which one starts the pool is chance.
+  It is nice 10 and not 19 because of a `par_map` in a method, which a frame waits for. `blood test` and the command run without Godot,
+  and nothing is lowered there.
 - **No objects.** The `gdblood` command writes a struct with each job's input and result, and derives `JobValues` for
   it. That deriver looks through the types and refuses an engine object at any depth. It runs only because the entry
   names the struct.

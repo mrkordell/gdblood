@@ -9,6 +9,7 @@
 #include "crash_log.h"
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
+#include "thread_priority.h"
 
 #include <stdatomic.h>
 #include <stdio.h>
@@ -8139,6 +8140,7 @@ static void gdblood_blood_init_level(int32_t level) {
     }
     if (level == GDEXTENSION_INITIALIZATION_SCENE) {
         g_is_main_thread = 1;
+        gdblood_lower_new_threads();
         gdblood_resources_add_loader();
         gdblood_allow_inspection();
         gdblood_print_build();
