@@ -43,6 +43,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     let to = own_folder(workspace.root, ENGINE_FOLDER)?
     let files: Vec<(str, str)> = []
     let words: Set<str> = Set.new()
+    let calls: Set<str> = Set.new()
     let own: Vec<(str, str)> = []
     for name in ENGINE_PACKAGES {
         for path in engine_files(from, name)? {
@@ -53,7 +54,11 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     }
     for package in workspace.packages {
         if !package.is_extension_code() { continue }
-        for path in workspace.blood_files_of(package, "")? { add_words(mut words, read_file(std.path.join(workspace.root, path))?) }
+        for path in workspace.blood_files_of(package, "")? {
+            let text = read_file(std.path.join(workspace.root, path))?
+            add_words(mut words, text)
+            add_change_calls(mut calls, text)
+        }
     }
     let classes = EngineClasses.read(read_file(std.path.join(from, "gdblood/generated/class_names.tsv"))?)
     let written = std.path.join(to, CLASSES)
@@ -63,11 +68,12 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     let names = std.path.join(to, INHERITED_NAMES)
     if !is_clean && exists(names) { add_words(mut words, read_file(names)?) }
     let inherited: Set<str> = Set.new()
-    let needed = classes.needed_by(words, std.path.join(from, CLASSES), mut inherited)?
+    let needed = classes.needed_by(words, std.path.join(from, CLASSES), mut inherited, calls)?
 
     // Before the classes: whoever stops this command must not make it forget a name that a class already has.
     let listed: Vec<str> = []
-    for name in inherited.items_view() { listed.push(name.clone()) }
+    // Not a getter that is only there for a change.
+    for name in inherited.items_view() { if words.contains(name) { listed.push(name.clone()) } }
     listed.sort()
     files.push((INHERITED_NAMES.clone(), "${std.text.join(listed, "\n")}\n"))
     // The classes first and the names of the others last, so that Blood finds each class in one of the two at any moment.

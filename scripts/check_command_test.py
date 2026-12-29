@@ -49,6 +49,10 @@ MISTAKES = {
     "method of every object": ([(WALKER, MOVE, "let _ = me.node().emit_signal(\"moved\")")], "types", WALKER, "emit_signal(", "`x.as_object().emit_signal(..)`"),
     "assigned property": ([(WALKER, MOVE, "me.node().position = position")],
         "types", WALKER, "me.node().position", "`me.node().set_position(position)`"),
+    "part of a property": ([(WALKER, MOVE, "me.node().position.x -= 5.0")], "types", WALKER, "me.node().position.x", "`me.node().add_position_x(-5.0)`"),
+    "part of a property that is called": ([(WALKER, MOVE, "me.node().position().x += 5.0")], "types", WALKER, "me.node().position().x", "`me.node().add_position_x(5.0)`"),
+    "vector that is multiplied": ([(WALKER, MOVE, "me.node().scale *= 2.0")], "types", WALKER, "me.node().scale", "`me.node().set_scale(me.node().get_scale().scale(2.0))`"),
+    "part of a property of a variable": ([(WALKER, MOVE, "let node = me.node(); node.position.y = 5.0")], "types", WALKER, "node.position.y", "`node.set_position_y(5.0)`"),
     "operator between vectors": ([(WALKER, "get_position().add(step)", "get_position() + step")],
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
@@ -59,6 +63,10 @@ MISTAKES = {
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
+    "sine in a function without needs": ([(COUNTER, "/// @handler\n", "fn height(angle: f64) -> f64 { gdblood_state.Libm.sin(angle) }\n\n/// @handler\n")],
+        "types", COUNTER, "Libm.sin(", "`needs { gdblood_state.Libm }`"),
+    "hash of a float": ([(COUNTER, "/// @handler\n", "fn mark(size: f64) -> i64 { gdblood_state.hash_of(size) }\n\n/// @handler\n")],
+        "types", COUNTER, "hash_of(", "takes no floats"),
     "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
     "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
     "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
@@ -206,6 +214,8 @@ FORMS = {"forms that Blood cannot read": {
         "pub fn f(a: Map<str, i64>) -> i64 { let n: i64 = 0; for k in a.keys() { n += a.get_cloned(k) ?? 0 }; a.for_each() { k, x => n += x }; n }"),
     "unwrap": ("pub fn f(a: Option<i64>) -> i64 { a.unwrap() }", "`found ?? other`", "pub fn f(a: Option<i64>) -> i64 { let .Some(n) = a else { return a ?? 0 }; n }"),
     "place that is an i64": ("pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i] }", "`xs[i.to_u64()]`", "pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i.to_u64()] }"),
+    "count that is a u64": ("pub fn f(a: i32) -> i32 { let n: i32 = a; for i in 0..4 { n += i }; n }", "`0i32..`", "pub fn f(a: i32) -> i32 { let n: i32 = a; for i in 0i32..4 { n += i }; n }"),
+    "place that is an i32": ("pub fn f(a: Vec<i64>, i: i32) -> i64 { a[i] }", "`xs.get_cloned(i.to_u64())`", "pub fn f(a: Vec<i64>, i: i32) -> i64 { a.get_cloned(i.to_u64()) ?? 0 }"),
     "place from the end": ("pub fn f(a: Vec<i64>) -> i64 { a[-1] }", "`xs[xs.len() - 1]`", "pub fn f(a: Vec<i64>) -> i64 { a[a.len() - 1] }"),
     "element that is changed": ("pub struct Foe { pub hp: i64 }\npub fn f(mut a: Vec<Foe>) { for foe in a { foe.hp -= 1 } }", "`for foe in mut xs`", "pub struct Foe { pub hp: i64 }\npub fn f(mut a: Vec<Foe>) { for foe in mut a { foe.hp -= 1 } }"),
     "default before a comparison": ("pub fn f(a: Option<u64>) -> bool { a ?? 0 == 1 }", "`(x ?? 0) == y`", "pub fn f(a: Option<u64>) -> bool { (a ?? 0) == 1 }"),
@@ -576,6 +586,8 @@ def make_game(work: Path) -> Path:
     work.mkdir(exist_ok=True)
     subprocess.run([ROOT / "gdblood", "new", game], check=True, capture_output=True)
     (game / "ball/main.blood").unlink()
+    # For the mistakes with its functions.
+    replace(game, "ball/package.blood", "    deps: [\n", '    deps: [\n        Dep { name: "gdblood_state" }\n')
     set_back(game)
     return game
 

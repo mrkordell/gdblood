@@ -115,9 +115,34 @@ Package {
 ```
 
 `gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. Then add `"my_game_rules"` to the `members` in
+`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. [`sin`, `cos` and `atan2`](#angles-in-rules)
+are there too. Then add `"my_game_rules"` to the `members` in
 `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
 `my_game_rules.Stock`.
+
+### Angles in rules
+
+`gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
+call the C library, as Godot does, and Blood wants a function to say so:
+
+```blood
+pub fn height_at(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) * 3.0 }
+
+test "a wave starts level" {
+    provide { gdblood_state.Libm } { assert height_at(0.0) == 0.0 }
+}
+```
+
+What calls `height_at` needs the same words, unless it has `needs { gdblood.Godot }`, which includes them. The package lists
+`Dep { name: "gdblood_state" }`.
+
+Once a test provides `Libm`, Blood also wants `allow_ffi: true` in two places, and `gdblood upgrade` writes it there. One is
+the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The other is the way to it from the game:
+`Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
+`Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
+
+On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
+libraries, so two players who must see the same cannot rely on them.
 
 ### Rules without a game
 
@@ -134,7 +159,7 @@ outside the repository. Commit it, and do not edit it: `~/gdblood/gdblood --in p
 
 **When a package moves into a game,** move its folder and nothing else. In a game from [`gdblood add`](#adding-blood-to-a-game-you-already-have)
 it goes to `blood/`, and in one from `gdblood new` beside `my_game/`, with a line in the `members`. Then the class package lists it in its
-`deps`. No line of it changes: it finds the `gdblood_state` of the game, and the copy stays behind.
+`deps`, and `gdblood/gdblood upgrade` adds [what its tests may need there](#angles-in-rules). No line of the package changes: it finds the `gdblood_state` of the game, and the copy stays behind.
 
 If the game is there already, skip all this. `blood test prices` in the game runs only that package's tests, without Godot.
 
@@ -445,6 +470,20 @@ error, as it does for a plain whole number. Godot's log then names your method, 
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
+### Changing a property, or one part of it
+
+| GDScript | Blood |
+|---|---|
+| `tug.position.x += way` | `tug.add_position_x(way)` |
+| `tug.position += step` | `tug.add_position(step)` |
+| `tug.position.x = 5` | `tug.set_position_x(5.0)` |
+| `sprite.modulate.a = 0.5` | `sprite.set_modulate_a(0.5)` |
+| `bar.value += 1` | `bar.add_value(1.0)` |
+
+Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
+One part takes `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
+your code calls.
+
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
@@ -456,6 +495,7 @@ let left = blocks.contains(tile.add(gdblood.Vector3i.LEFT))         // cells.has
 for place in corner.up_to(corner.moved(4, 1, 3)) { free.insert(place) }     // a loop for each axis
 ```
 
+Tiles count in `i32`, and so does `for side in 0i32..4`. Plain `0..4` counts in `u64`, as places in a list do.
 `gdblood docs grid` shows a whole example, with the neighbours of a tile and the change of one block.
 
 ### Godot's enums and flags
