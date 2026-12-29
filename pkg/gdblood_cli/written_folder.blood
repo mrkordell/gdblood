@@ -1,0 +1,144 @@
+namespace gdblood_cli
+
+// Which folder a command writes to. It looks for one above the folder it was started in, and must not end up in a
+// project that only happens to be around it: a copy in a folder that git ignores, a worktree and a submodule are
+// projects of their own.
+
+/// These change files of the author's, or are the first command in a folder. They work in the folder they were started in
+/// or in the one that `--root` names, never in one that they found.
+priv const NEEDS_ITS_FOLDER: Vec<str> = ["setup", "upgrade", "generate", "rename"]
+/// These write what git ignores, so they may be started in any folder of the game.
+priv const FINDS_ITS_FOLDER: Vec<str> = ["build", "run", "watch", "check", "play", "docs", "test"]
+
+/// Says where the command writes, or stops it if that could be another project. Returns the folder it works in.
+/// `asked` is that of `--root`, or empty.
+pub fn work_folder(command: str, here: str, asked: str, words: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let is_strict = NEEDS_ITS_FOLDER.contains(command)
+    if !is_strict && !FINDS_ITS_FOLDER.contains(command) {
+        if asked != "" && command != "add" { fail Stopped { reason: "`$command` does not take --root" } }
+        return here.clone()
+    }
+    let folder = here.clone()
+    if asked != "" {
+        folder = std.sys.Fs.resolve(asked)?
+        if !exists(std.path.join(folder, "workspace.blood")) { fail Stopped { reason: "there is no workspace.blood in $folder, which --root names. Nothing was written" } }
+    }
+    if words.contains("--help") || words.contains("-h") { return folder }
+    // The command itself says what is missing.
+    let root = (try find_workspace(folder)).ok() ?? return folder
+    if root != folder {
+        let why = why_apart(folder, root)
+        if is_strict || why != "" {
+            fail Stopped { reason: "`$command` was started in $folder, and the workspace.blood above it is in $root.${if why == "" { "" } else { " $why." }} Nothing was written. If you mean that folder, add `--root ${for_shell(root)}`" }
+        }
+        std.sys.Stdio.eprintln("gdblood: `$command` works in $root")
+    }
+    if is_strict && !words.contains("--dry-run") { std.sys.Stdio.eprintln("gdblood: `$command` writes into $root: ${written_by(command)}") }
+    folder
+}
+
+priv fn written_by(command: str) -> str {
+    match command {
+        "setup" => "generated files, the library, gdblood's plugin for exports, and what Godot imports"
+        "generate" => "generated files, in `.gdblood` and `gdblood_generated`"
+        "rename" => "the new name in code, scenes, resources and scripts, and generated files"
+        _ => "what changed in workspace.blood, the package.blood files and the code, and the folder `gdblood` if this is another one"
+    }
+}
+
+/// Why a folder is no part of the project in `root`, which is around it. Empty if it is a part.
+pub fn why_apart(folder: str, root: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let repository = repository_of(folder) ?? return ""
+    if repository.starts_with("$root/") { return "$repository is a git repository or worktree of its own" }
+    // Without an answer from git, the command still says where it works.
+    let is_apart = (try is_ignored(repository, folder)) is .Ok(true) && !((try is_ignored(repository, root)) is .Ok(true))
+    if is_apart { "Git ignores $folder there, so it is no part of that project" } else { "" }
+}
+
+/// Where `add` puts Blood.
+pub struct PlaceForBlood {
+    /// The folder that gets `gdblood`, `blood` and `workspace.blood`.
+    pub root: str
+    /// Whether git can bring back what was there before.
+    pub is_in_git: bool
+}
+
+/// `project` is the folder of `project.godot`, and `asked` that of `--root`, or empty. Changes nothing.
+pub fn PlaceForBlood.find(project: str, here: str, asked: str) -> PlaceForBlood needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let around = repository_of(project)
+    // Git may keep a project in a folder that it ignores otherwise, so this asks about a file.
+    let is_apart = if around is .Some(repository) { is_ignored(repository, std.path.join(project, "project.godot"))? } else { false }
+    let is_in_git = around is .Some(_) && !is_apart
+    if asked == "" {
+        let root = if is_in_git { around ?? project.clone() } else { project.clone() }
+        if root != here && root != project {
+            fail Stopped { reason: "`add` was started in $here for $project, and Blood would go into $root, the git repository around it. Nothing was written. Say which folder you mean: `--root ${for_shell(root)}`, or `--root ${for_shell(project)}` for the project alone" }
+        }
+        return PlaceForBlood { root, is_in_git }
+    }
+    let root = std.sys.Fs.resolve(asked)?
+    if root != project && !project.starts_with("$root/") { fail Stopped { reason: "$project is not in $root, which --root names. Nothing was written" } }
+    if around is .Some(repository) {
+        if repository.starts_with("$root/") { fail Stopped { reason: "$repository is a git repository or worktree of its own, and no part of $root. Nothing was written. Name that or a folder in it with --root" } }
+        if is_apart && !is_ignored(repository, root)? { fail Stopped { reason: "git ignores $project, so it is no part of the project in $root. Nothing was written. Without --root, Blood goes into $project" } }
+    }
+    PlaceForBlood { root, is_in_git }
+}
+
+/// The folder of the git repository, worktree or submodule that `folder` is in.
+priv fn repository_of(folder: str) -> Option<str> needs { std.sys.Fs } {
+    let found = folder.clone()
+    loop {
+        // A file in a worktree and in a submodule. A folder without HEAD is none of git's.
+        let git = std.path.join(found, ".git")
+        if kind_at(git) is .Some(.File) || exists(std.path.join(git, "HEAD")) { return .Some(found) }
+        found = std.path.parent(found) catch { NotFound { .. } => return .None }
+    }
+}
+
+priv fn is_ignored(repository: str, path: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    if path == repository { return false }
+    let said = ask_git(repository, ["check-ignore", "-q", "--", path.clone()])?
+    match said.status {
+        .Code { code: 0 } => true
+        .Code { code: 1 } => false
+        _ => fail Stopped { reason: "git cannot say whether it ignores $path: ${said.stderr.trim()}\nNothing was written" }
+    }
+}
+
+/// What in the folder is not committed, a few lines of it; empty if everything is.
+pub fn uncommitted_in(root: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let said = ask_git(root, ["status", "--porcelain", "--untracked-files=normal", "--", "."])?
+    if !(said.status is .Code { code: 0 }) { fail Stopped { reason: "git cannot say whether the files in $root are committed: ${said.stderr.trim()}\nNothing was written" } }
+    let lines = said.stdout.trim_end().lines()
+    let shown = std.text.join(lines.slice(0, std.num.min(lines.len(), MAX_UNCOMMITTED)), "\n")
+    if lines.len() > MAX_UNCOMMITTED { "$shown\nand ${lines.len() - MAX_UNCOMMITTED} more" } else { shown }
+}
+
+priv const MAX_UNCOMMITTED: u64 = 10
+
+priv fn ask_git(folder: str, words: Vec<str>) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let git = std.sys.which("git", .AllowScripts) ?? fail Stopped { reason: "$folder is in a git repository, and git is not installed, so nothing says what belongs to it. Nothing was written" }
+    std.sys.Process.run_status(git_command(folder, git, words)) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+}
+
+/// Git in this folder's own repository, also when a hook of another one started this program.
+pub fn git_command(folder: str, git: str, words: Vec<str>) -> std.sys.Command needs { std.sys.Env } {
+    let command = command_in(folder, git, words)
+    let environment: Vec<str> = []
+    let left_out: Vec<str> = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"]
+    for (name, value) in std.sys.Env.vars() {
+        if !left_out.contains(name) { environment.push("$name=$value") }
+    }
+    command.env = .Some(environment)
+    command
+}
+
+/// What is at the path, which may be a link to nothing.
+pub fn kind_at(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return .None
+    .Some(found.kind)
+}
+
+/// For a command that the author copies.
+pub fn for_shell(path: str) -> str { if path.contains(" ") || path.contains("'") { quoted(path) } else { path.clone() } }

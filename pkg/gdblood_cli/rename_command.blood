@@ -663,8 +663,8 @@ pub fn files_not_in_git(root: str, paths: Vec<str>) -> str needs { std.sys.Env, 
         known.push(path.clone())
         state.push(path.clone())
     }
-    if !(std.sys.Process.run_status(command_in(root, git, known))?.status is .Code { code: 0 }) { return "commit your files to git first. It is the way back, and it does not know all of them" }
-    let changed = std.sys.Process.run_status(command_in(root, git, state))?
+    if !(std.sys.Process.run_status(git_command(root, git, known))?.status is .Code { code: 0 }) { return "commit your files to git first. It is the way back, and it does not know all of them" }
+    let changed = std.sys.Process.run_status(git_command(root, git, state))?
     if !(changed.status is .Code { code: 0 }) { return "git cannot say whether your files are committed: ${changed.stderr.trim()}" }
     if changed.stdout.trim() == "" { "" } else { "commit these files to git first, which is the way back:\n${changed.stdout.trim_end()}" }
 }
