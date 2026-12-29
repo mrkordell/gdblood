@@ -309,8 +309,15 @@ export BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-$HOME/.cache/blood}"
 library=client/bin/libfarm.debug.so
 build_in() { (cd "$folder/$1" && gdblood/gdblood build --debug) 2>&1 | tee "$folder/log"; }
 is_shared() { grep -q "is built already" "$folder/log"; }
+objects="$XDG_CACHE_HOME/gdblood/objects"
+count_objects() { find "$objects" -name '*.o' -size +0 | wc -l; }
 build_in shared_1
 if is_shared; then fail "took a library from nowhere"; fi
+objects_before="$(count_objects)"
+((objects_before > 5)) || fail "kept only $objects_before objects"
+truncate -s 600M "$objects/older.o" "$objects/old.o"
+touch -d "3 days ago" "$objects/older.o"
+touch -d "2 days ago" "$objects/old.o"
 build_in shared_2
 is_shared || fail "built the same source twice"
 cmp "$folder/shared_1/$library" "$folder/shared_2/$library"
@@ -320,6 +327,23 @@ build_in shared_2
 if is_shared; then fail "took a library of other source"; fi
 if cmp -s "$folder/shared_1/$library" "$folder/shared_2/$library"; then fail "did not build the change"; fi
 [[ "$(find "$XDG_CACHE_HOME/gdblood/libraries" -name '*.sha256' | wc -l)" == 1 ]] || fail "shared source that is in no commit"
+[[ ! -e "$objects/older.o" && -e "$objects/old.o" ]] || fail "the oldest object did not go first, or more than that one"
+rm "$objects/old.o"
+compiled=$(($(count_objects) - objects_before))
+((compiled >= 1 && compiled <= 3)) || fail "one line changed, and $compiled files were compiled"
+if grep -qa "$folder/shared_" "$folder/shared_2/$library"; then fail "a library names the folder where its objects were made"; fi
+if compgen -G "$objects/making.*"; then fail "left an unfinished object"; fi
+# Neither an empty object nor a store that cannot be there stops a build.
+find "$objects" -name '*.o' -exec truncate -s 0 {} +
+sed -i 's/crates \* 4/crates * 5/; s/== 8/== 10/' "$folder/shared_2/blood/farm_prices/prices.blood"
+git -C "$repo" clone -q . "$folder/shared_3"
+cp "$folder/shared_2/blood/farm_prices/prices.blood" "$folder/shared_3/blood/farm_prices/prices.blood"
+build_in shared_3
+cmp "$folder/shared_3/$library" <(cd "$folder/shared_2" && GDBLOOD_SHARED=0 gdblood/gdblood build --debug >&2 && cat "$library") || fail "an object of the store is another than one just made"
+rm -r "$objects" && touch "$objects"
+sed -i 's/crates \* 5/crates * 6/; s/== 10/== 12/' "$folder/shared_2/blood/farm_prices/prices.blood"
+build_in shared_2
+rm "$objects"
 # Not a whole one.
 for file in "$XDG_CACHE_HOME"/gdblood/libraries/*; do [[ "$file" == *.sha256 ]] || echo "x" >"$file"; done
 git -C "$folder/shared_2" checkout -q .

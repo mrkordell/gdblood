@@ -533,8 +533,13 @@ int gdblood_has_author_lines(void) {
 // Cuts `path` down to what follows the workspace's folder, or returns NULL for a file the author did not write.
 static const char *gdblood_author_path(char *path) {
     char folder[4096];
-    if (!strstr(path, ".blood") || path[0] != '/' || strlen(path) >= sizeof(folder)) {
+    if (!strstr(path, ".blood") || strlen(path) >= sizeof(folder)) {
         return NULL;
+    }
+    // `scripts/lines-clang` has taken the folder out, unless the build is one for a debugger.
+    if (path[0] != '/') {
+        const char *inside = strncmp(path, "./", 2) == 0 ? path + 2 : path;
+        return strstr(inside, "gdblood_generated/") || strncmp(inside, ".gdblood/", 9) == 0 ? NULL : inside;
     }
     strcpy(folder, path);
     for (char *slash = strrchr(folder, '/'); slash && slash != folder; slash = strrchr(folder, '/')) {

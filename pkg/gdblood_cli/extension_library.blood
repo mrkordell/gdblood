@@ -101,6 +101,9 @@ pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command 
 /// How often a build or a test starts over because the source changed under it.
 pub const MAX_TRIES: u64 = 10
 
+/// What the command tells `lines-clang`.
+priv const OWN_SETTINGS: Vec<str> = ["GDBLOOD_LINES_CLANG", "GDBLOOD_ROOT", "GDBLOOD_CLANG_VERSION", "GDBLOOD_OBJECTS"]
+
 /// Of the store that builds use in Blood's cache. In one store, a command that starts after a change stops the one that
 /// is running. So a build of `watch` would end the author's `blood test` with an error that is not about their code.
 priv const BUILD_SLOT: str = "gdblood"
@@ -251,7 +254,7 @@ priv fn compile_library(
         }
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
-        if has_lines { command.env = .Some(clang_environment()?) }
+        if has_lines { command.env = .Some(clang_environment(if build_kind is .Debug { root } else { "" })?) }
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
             if !has_no_answer(output.stderr) { break }
@@ -266,6 +269,7 @@ priv fn compile_library(
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
         std.sys.Fs.write_atomic(built_with, std.bytes.of_str(version).view_of())?
+        clean_objects()
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
     let functions = ""
     for i in 0..plan.places.len() { if workspace.games[i].package == game.package { functions = plan.places[i].clone() } }
@@ -285,17 +289,26 @@ priv fn add_functions(library: str, functions: str) -> str needs { std.sys.Fs } 
 }
 
 /// The variables for a build whose errors name lines: `lines-clang` keeps apart the calls that Clang would join.
-/// Without a Clang to run they stay as they are, and Blood says how to install one.
-priv fn clang_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
+/// Without a Clang to run they stay as they are, and Blood says how to install one. A debug build names its workspace in
+/// `root`, and shares its objects with other folders.
+priv fn clang_environment(root: str) -> Vec<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let environment: Vec<str> = []
     for (name, value) in std.sys.Env.vars() {
-        if name != "BLOOD_CC" && name != "GDBLOOD_LINES_CLANG" { environment.push("$name=$value") }
+        if name != "BLOOD_CC" && !OWN_SETTINGS.contains(name) { environment.push("$name=$value") }
     }
     environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/lines-clang")}")
     if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_LINES_CLANG=$chosen") }
     let asked = gdblood_script("lines-clang", ["--version"])?
     asked.env = .Some(environment.clone())
-    if std.sys.Process.run_status(asked)?.status is .Code { code: 0 } { return environment }
+    let answer = std.sys.Process.run_status(asked)?
+    if answer.status is .Code { code: 0 } {
+        if root != "" {
+            environment.push("GDBLOOD_ROOT=$root")
+            environment.push("GDBLOOD_CLANG_VERSION=${answer.stdout}")
+            if shared_objects() is .Some(folder) { environment.push("GDBLOOD_OBJECTS=$folder") }
+        }
+        return environment
+    }
     let unchanged: Vec<str> = []
     for (name, value) in std.sys.Env.vars() { unchanged.push("$name=$value") }
     unchanged

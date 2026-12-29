@@ -426,6 +426,10 @@ would name no line of the author's. The stack has it.
   and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
 - **A function whose last step is a call** gives up its place on the stack to the called one. A debug build forbids that, by the same
   script. A release build does not, so the function is missing in the backtrace.
+- **A second folder with the same code** would compile all of it again, because Blood 0.0.26 writes the workspace's path into the debug
+  information of every file, and so into the key of its own store. The script takes the path out for a debug build and keeps the
+  objects under a hash of the code, the options, Clang's version and path, and itself. A build for a debugger keeps the path,
+  and a release build with link-time optimization is another case. When Blood no longer names the path, this store can go.
 - **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
   come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
   library is a new one after every change of the source, even of a comment.

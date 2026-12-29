@@ -283,9 +283,10 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
   command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
 - **What is shared:** a library of source that is committed, once it is built, is copied for every other clone and worktree on this
-  computer with the same source and Blood. So is gdblood's own command. After your first change a new folder needs one whole build,
-  because Blood starts over in each; keep a worktree and change its branch, and only what differs is built. A debugger
-  looks for the source of a copied library in the folder where it was built, until your first change.
+  computer with the same source and Blood. So is gdblood's own command. After your first change Blood goes through the whole game once in
+  a new folder, but a debug build compiles only what differs from what another folder has compiled. Keep a worktree and change its
+  branch, and Blood goes only through what differs. What `build --for-debugger` makes is not shared, because a debugger looks for
+  the source in the folder where it was built. The libraries and the compiled files take up to 1 GB each; the oldest go first.
   `GDBLOOD_SHARED=0` turns this off, and `~/.cache/gdblood` can be deleted at any time.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
