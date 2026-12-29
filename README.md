@@ -29,7 +29,7 @@ move code.
 
 ## What it looks like
 
-This is a whole class, a button that counts its clicks. Every new project starts with it, in
+This is a whole class, which counts the clicks on a button and shows them. Every new project starts with it, in
 [`main.blood`](starter/my_game/main.blood), and you put your own game in its place:
 
 ```blood
@@ -40,7 +40,8 @@ namespace my_game
 pub struct Main.State {
     pub node: gdblood.CenterContainer
     pub clicks: i64 = 0
-    @gdblood.Class(node: "Button") pub button: gdblood.Button
+    @gdblood.Class(node: "Box/Label") pub label: gdblood.Label
+    @gdblood.Class(node: "Box/Button") pub button: gdblood.Button
 }
 
 /// A rule: it changes the state `s`, and has no Godot.
@@ -50,7 +51,7 @@ pub fn Main.State.clicked(mut s: Main.State) { s.clicks += 1 }
 
 /// Shows the state. gdblood runs this after `_ready`, and then before the next frame is drawn whenever the state changed.
 pub fn Main.changed(_me: Main, s: Main.State) needs { gdblood.Godot } {
-    s.button.set_text(click_text(s.clicks))
+    s.label.set_text(click_text(s.clicks))
 }
 
 pub fn Main._ready(me: Main) needs { gdblood.Godot } {
@@ -59,7 +60,7 @@ pub fn Main._ready(me: Main) needs { gdblood.Godot } {
 
 pub fn click_text(clicks: i64) -> str {
     match clicks {
-        0 => "Click me"
+        0 => "No clicks yet"
         1 => "Clicked once"
         _ => "Clicked $clicks times"
     }
@@ -67,7 +68,7 @@ pub fn click_text(clicks: i64) -> str {
 
 test "a click counts, and one is not `1 times`" {
     let s = Main.State.blank()
-    assert click_text(s.clicks) == "Click me"
+    assert click_text(s.clicks) == "No clicks yet"
     s.clicked()
     assert click_text(s.clicks) == "Clicked once"
 }
@@ -98,7 +99,7 @@ gdblood/gdblood watch
 `gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder into your game, so
 the last line runs the game's own copy.
 
-The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
+The first build is the slowest. Then a window opens with the button in it. Change `"No clicks yet"` in
 `my_game/main.blood` and save: `watch` builds again and restarts the game. For numbers you want to
 [tune while the game runs](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs), use a resource. If your
 change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
