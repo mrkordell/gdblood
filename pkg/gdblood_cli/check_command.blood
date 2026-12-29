@@ -512,6 +512,7 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
             kind: "test_failed"
             stage: "tests"
             source: k.source.line(path, line).trim()
+            fix: explain_lost_error(failure.detail, k.workspace.root) ?? ""
         })
     }
     found
@@ -590,13 +591,16 @@ pub fn show_skipped(reasons: Vec<SkipReason>, passed: u64) -> str {
 
 /// The first `file.blood:line` in what Blood says.
 pub fn FailedTest.place(failure: FailedTest) -> (str, u64) {
-    let end = (try failure.detail.find(".blood:")).ok() ?? return ("", 0)
+    // What `dbg` printed comes before.
+    let first = (try failure.detail.find("blood failure: ")).ok() ?? (try failure.detail.find("blood trap: ")).ok() ?? 0
+    let detail: str = failure.detail[first..failure.detail.len()].clone()
+    let end = (try detail.find(".blood:")).ok() ?? return ("", 0)
     let start = end
-    while start > 0 && failure.detail.byte(start - 1) > ' ' && failure.detail.byte(start - 1) != '(' { start -= 1 }
+    while start > 0 && detail.byte(start - 1) > ' ' && detail.byte(start - 1) != '(' { start -= 1 }
     let digits = end + ".blood:".len()
     let after = digits
-    while after < failure.detail.len() && is_digit(failure.detail.byte(after)) { after += 1 }
-    (failure.detail[start..end + ".blood".len()].clone(), number_in(failure.detail[digits..after].clone()) ?? 0)
+    while after < detail.len() && is_digit(detail.byte(after)) { after += 1 }
+    (detail[start..end + ".blood".len()].clone(), number_in(detail[digits..after].clone()) ?? 0)
 }
 
 pub struct TestReport {
