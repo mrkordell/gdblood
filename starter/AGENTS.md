@@ -1,18 +1,18 @@
 # My Game: how to work here
 
-This page is enough to begin: copy its forms, and look names up, don't guess. Read no guide first.
+This page is enough to begin: copy its forms, and look names up. Read no guide first.
 The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn` has a node of the class `Main` in
-`my_game/main.blood`: put your game in place of both. GDScript and C# work beside it.
+`my_game/main.blood`: your game replaces both. GDScript and C# work beside it.
 
 | | |
 |---|---|
-| `gdblood/gdblood check --quick` | **After every change:** types and tests, with what to write instead. In between `blood test -k NAME` runs one test |
+| `gdblood/gdblood check --quick` | **After every change:** all it can find, with the cure, and tests. `blood test -k NAME` runs one test. If it says `run_gdblood_generate`: this |
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 | `blood show --callers Harbour.State.send` | Who uses a function |
 
-`check` and `play` build it. Don't edit `gdblood/`, `gdblood_generated/`.
+`check` and `play` build it and start Godot. Don't edit `gdblood/`, `gdblood_generated/`.
 
 ## A whole class
 
@@ -57,7 +57,7 @@ pub fn Harbour.State.send(mut s: Harbour.State, id: i64) {
 }
 
 pub fn Harbour.changed(me: Harbour, s: Harbour.State) needs { gdblood.Godot } {
-    // A row for each ship: its key, how to make one, and what it shows.
+    // For each ship: its key, how to make a row, what it shows.
     gdblood.show_rows(s.rows, s.ships, { ship => ship.id },
         { id => let row = gdblood.Button.new(); row.on_pressed(me, Harbour.SEND.with(id)); row },
         { row, ship => row.set_text("Ship ${ship.id}, ${ship.crates} crates") })

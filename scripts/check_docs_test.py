@@ -138,7 +138,9 @@ def main() -> int:
     command = game / "gdblood/gdblood"
 
     def run(*words: str) -> subprocess.CompletedProcess:
-        return subprocess.run([command, *words], cwd=game, capture_output=True, text=True, timeout=3600)
+        # Nobody needs a Godot to look something up, and starting one takes long on a busy machine.
+        environment = {**os.environ, "GODOT": "/bin/false"} if words[0] == "docs" else None
+        return subprocess.run([command, *words], cwd=game, env=environment, capture_output=True, text=True, timeout=3600)
 
     # A shown example has to be the one that is compiled here.
     shown = run("docs", "Button.pressed").stdout
@@ -159,19 +161,14 @@ def main() -> int:
         if "gdblood.FileAccess.ModeFlags.READ = 1" not in run("docs", name).stdout:
             sys.exit(f"`gdblood docs {name}` does not know the constant")
     # Whoever hears that a name does not exist believes it, so none of Godot's may be denied.
-    version = subprocess.run([os.environ.get("GODOT", "godot").split(":")[0], "--version"], capture_output=True, text=True).stdout.split("\n")
-    minor = ".".join(next(line for line in version if line[:1].isdigit()).split(".")[:2])
-    dump = Path(__file__).resolve().parents[1] / f"third_party/godot/{minor}-stable/extension_api.json"
-    if dump.exists():
+    for dump in sorted((Path(__file__).resolve().parents[1] / "third_party/godot").glob("*-stable/extension_api.json")):
         names = names_of(json.loads(dump.read_text()))
         for start in range(0, len(names), NAMES_AT_ONCE):
             answers = [json.loads(line) for line in run("docs", "--json", *names[start:start + NAMES_AT_ONCE]).stdout.splitlines()]
             denied = [answer["name"] for answer in answers if "error" in answer]
             if denied or len(answers) != len(names[start:start + NAMES_AT_ONCE]):
-                sys.exit(f"`gdblood docs` denies names of Godot {minor}: {denied[:40]}")
-        print(f"{len(names)} names of Godot {minor} are known", flush=True)
-    else:
-        print(f"Skipped: the names of Godot {minor}, whose description is not in third_party", flush=True)
+                sys.exit(f"`gdblood docs` denies names of Godot {dump.parent.name}: {denied[:40]}")
+        print(f"{len(names)} names of Godot {dump.parent.name} are known", flush=True)
     for name, part in {"AcceptDialog.dialog_text": "set_text(text: str)", "Control.offset_left": "`gdblood.Side.LEFT`", "Vector2.x": "f32",
                        "KEY_MASK_SHIFT": "33554432", "Color.WHITE": "gdblood.Color.WHITE", "Side": "gdblood.Side.TOP = 1", "Control.set_h_size_flags": "flags: .SHRINK_BEGIN, .FILL",
                        "tuning": '`tuning = ExtResource("1")`'}.items():
