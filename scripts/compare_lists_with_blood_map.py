@@ -95,9 +95,9 @@ def method_call(function: str, signature: str, path: str, is_static: bool = Fals
     moves = re.findall(r"[(,]\s*move (?:r#)?(\w+):", signature)
     if moves:
         form = "static_taking" if is_static else "taking"
-        me = [] if is_static else ["me"]
-        taken = [f"move _{i + 1}" for i in range(len(arguments))]
-        given = [f"move _{i + 1}" if name in moves else f"_{i + 1}" for i, (name, *_) in enumerate(arguments)]
+        me, first = ([], 0) if is_static else (["me"], 1)
+        taken = [f"move _{i}" for i in range(first, first + len(arguments))]
+        given = [f"move _{i}" if name in moves else f"_{i}" for i, (name, *_) in enumerate(arguments, first)]
         path = f"{{ {', '.join(me + taken)} => {path}({', '.join(me + given)}) }}"
     return f'm.{form}{len(arguments)}("{function}", {names}{path})'
 

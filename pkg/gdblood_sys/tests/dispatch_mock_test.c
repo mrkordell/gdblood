@@ -625,15 +625,20 @@ static void mock_array_size(
     mock_list_t *list = NULL; memcpy(&list, base, sizeof(list));
     memcpy(ret, &list->count, sizeof(list->count));
 }
+static uint8_t g_resize_fails = 0;
 // New items are zeros, as a null is in Godot, and need not be destroyed before others take their place.
 static void mock_array_resize(
     GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
     mock_list_t *list = NULL; memcpy(&list, base, sizeof(list));
+    const int64_t error = g_resize_fails ? 1 : 0;
+    memcpy(ret, &error, sizeof(error));
+    if (error) {
+        return;
+    }
     assert(count == 1 && list->count == 0);
     memcpy(&list->count, args[0], sizeof(list->count));
     list->items = (gdblood_variant_t *)calloc((size_t)list->count, sizeof(gdblood_variant_t));
     assert(list->items != NULL);
-    memset(ret, 0, sizeof(int64_t));
 }
 static void mock_dictionary_list(GDExtensionTypePtr base, GDExtensionTypePtr ret, int64_t first) {
     mock_list_t *entries = NULL; memcpy(&entries, base, sizeof(entries));
@@ -1036,6 +1041,20 @@ static GDExtensionInterfaceFunctionPtr incomplete_get_proc_address(const char *p
     if (strcmp(p_name, "object_method_bind_ptrcall") == 0) {
         return NULL;
     }
+    return mock_get_proc_address(p_name);
+}
+
+// What a Godot without one of the functions that read an Array or a Dictionary would answer.
+static const char *g_left_out = NULL;
+static GDExtensionPtrBuiltInMethod mock_get_builtin_method_but_one(
+    GDExtensionVariantType type, GDExtensionConstStringNamePtr p_name, GDExtensionInt hash) {
+    const char *name = NULL;
+    memcpy(&name, p_name, sizeof(name));
+    return strcmp(name, g_left_out) == 0 ? NULL : mock_get_builtin_method(type, p_name, hash);
+}
+static GDExtensionInterfaceFunctionPtr get_proc_address_but_one(const char *p_name) {
+    if (strcmp(p_name, g_left_out) == 0) return NULL;
+    if (strcmp(p_name, "variant_get_ptr_builtin_method") == 0) return MOCK_FN(mock_get_builtin_method_but_one);
     return mock_get_proc_address(p_name);
 }
 
@@ -3026,6 +3045,11 @@ int main(void) {
 
     // 1. Missing required proc address must fail cleanly.
     assert(gdblood_sys_init((void *)incomplete_get_proc_address, NULL, &init, 2, NULL, NULL) == 0);
+    const char *const needed[] = {"keys", "values", "size", "array_operator_index", "array_operator_index_const"};
+    for (size_t i = 0; i < sizeof(needed) / sizeof(needed[0]); ++i) {
+        g_left_out = needed[i];
+        assert(gdblood_sys_init((void *)get_proc_address_but_one, NULL, &init, 2, NULL, NULL) == 0);
+    }
 
     // 2. Complete mock init succeeds and reports version + single precision.
     assert(gdblood_sys_init((void *)mock_get_proc_address, NULL, &init, 2, NULL, NULL) == 1);
@@ -3148,6 +3172,30 @@ int main(void) {
     gdblood_sys_variant_box_free(list_box);
     assert(gdblood_sys_live_variant_boxes() == 0);
     assert(g_live_variants == 0 && g_live_lists == 0 && g_live_strings == 0);
+
+    // An Array that Godot does not make longer in one step gets its values one after the other, and none is lost.
+    for (int fails = 0; fails <= 1; ++fails) {
+        g_resize_fails = (uint8_t)fails;
+        gdblood_sys_value_push_i64(7);
+        gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)"two", 3);
+        gdblood_sys_value_push_array(2);
+        gdblood_sys_value_push_array(0);
+        gdblood_sys_value_push_dictionary(1);
+        gdblood_variant_t made = {{0}};
+        gdblood_sys_value_pop_into(&made, GDEXTENSION_VARIANT_TYPE_NIL);
+        void *keys = gdblood_sys_dictionary_list_box(&made, 0);
+        void *values = gdblood_sys_dictionary_list_box(&made, 1);
+        assert(gdblood_sys_packed_len(keys, GDEXTENSION_VARIANT_TYPE_ARRAY) == 1);
+        const void *key = gdblood_sys_array_item(keys, 0);
+        assert(gdblood_sys_packed_len(key, GDEXTENSION_VARIANT_TYPE_ARRAY) == 2);
+        assert(gdblood_sys_variant_to_i64(gdblood_sys_array_item(key, 0)) == 7);
+        assert(gdblood_sys_packed_len(gdblood_sys_array_item(values, 0), GDEXTENSION_VARIANT_TYPE_ARRAY) == 0);
+        gdblood_sys_variant_box_free(values);
+        gdblood_sys_variant_box_free(keys);
+        mock_variant_destroy(&made);
+        assert(g_live_variants == 0 && g_live_lists == 0 && g_live_strings == 0);
+    }
+    g_resize_fails = 0;
 
     // 14. Packed arrays round-trip as bytes, including the empty one.
     const int32_t numbers[3] = {1, -2, 3};

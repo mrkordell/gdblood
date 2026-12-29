@@ -880,6 +880,23 @@ func _check_row_handlers() -> void:
 	list.show_rows(rows, 4)
 	await get_tree().process_frame
 	_expect(list.get_child_count() == 4 and rows == PackedInt64Array([1, 2, 3]), "%d rows from %s" % [list.get_child_count(), rows])
+	_expect(RowList.add_lists(rows, rows) == PackedInt64Array([2, 4, 6]) and rows == PackedInt64Array([1, 2, 3]), "one list twice: %s" % [rows])
+	for shapes: Array in [
+		[PackedVector3Array([Vector3(1, 2, 3)]), PackedVector4Array([Vector4(1, 2, 3, 4)]), PackedColorArray([Color.RED, Color.BLUE])],
+		[PackedVector3Array(), PackedVector4Array(), PackedColorArray()],
+	]:
+		_expect(RowList.same_shapes(shapes) == shapes, "%s came back as something else" % [shapes])
+	var many := {}
+	for i in 5000:
+		many[Vector3i(i, 0, 1)] = [i, "text %d" % i, {}]
+	for value: Variant in [[], {}, many, many.values()]:
+		_expect(RowList.same_value(value) == value, "%d values came back as others" % value.size())
+	RowList.add_lists(PackedInt64Array([1]), rows)
+	_expect_errors(["out of bounds"], "an error in a function that was given its list")
+	list.keep_rows(rows)
+	list.callv("keep_rows", ["no list"])
+	_expect_errors(["Cannot convert argument 1"], "a text for a list")
+	_expect(rows == PackedInt64Array([1, 2, 3]), "the list is %s" % [rows])
 
 	var typed: Array[Vector2] = [Vector2(1, 2), Vector2(3, 4)]
 	var spots: Variant = list.shift_spots(typed, Vector2.ONE)

@@ -3781,27 +3781,37 @@ void gdblood_sys_value_push_staged_pod(int32_t variant_type) {
     g_rt.from_type[variant_type](gdblood_value_slot(), &g_staged_pod);
 }
 
-// Makes the array of `count` elements in `array`, which the caller destroys.
-static void gdblood_new_packed(int32_t variant_type, void *array, const void *data, int64_t count) {
+// Makes the array of `count` elements in `array`, which the caller destroys. If it returns 0, the array is empty.
+static uint8_t gdblood_new_packed(int32_t variant_type, void *array, const void *data, int64_t count) {
     g_rt.construct_type[variant_type](array, NULL);
+    if (count <= 0) {
+        return 0;
+    }
     const GDExtensionConstTypePtr args[1] = {&count};
     int64_t error = 0;
     g_rt.packed[variant_type].resize(array, args, &error, 1);
     void *first = error == 0 ? (void *)g_rt.packed[variant_type].at(array, 0) : NULL;
-    if (first) {
-        memcpy(first, data, (size_t)count * g_rt.packed[variant_type].element_bytes);
+    if (!first) {
+        return 0;
     }
+    memcpy(first, data, (size_t)count * g_rt.packed[variant_type].element_bytes);
+    return 1;
 }
 
 void gdblood_sys_value_push_array(int64_t count) {
-    if (count > 0 && count <= g_values.count && g_rt.packed[GDEXTENSION_VARIANT_TYPE_ARRAY].element_bytes) {
-        // The new Array takes over the values, and its own slot is the first of theirs.
-        g_values.count -= count;
+    if (count > 0 && count <= g_values.count) {
         uint64_t moved[2] = {0, 0};
-        gdblood_new_packed(GDEXTENSION_VARIANT_TYPE_ARRAY, moved, &g_values.items[g_values.count], count);
-        g_rt.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](gdblood_value_slot(), moved);
+        const uint8_t is_moved = gdblood_new_packed(
+            GDEXTENSION_VARIANT_TYPE_ARRAY, moved, &g_values.items[g_values.count - count], count);
+        if (is_moved) {
+            // The new Array has taken over the values, and its own slot is the first of theirs.
+            g_values.count -= count;
+            g_rt.from_type[GDEXTENSION_VARIANT_TYPE_ARRAY](gdblood_value_slot(), moved);
+        }
         g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_ARRAY](moved);
-        return;
+        if (is_moved) {
+            return;
+        }
     }
     gdblood_variant_t *items = gdblood_values_detach(count);
     gdblood_variant_t array = {{0}};
