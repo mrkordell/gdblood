@@ -31,7 +31,8 @@ The arithmetic in `pkg/gdblood/utility_values.blood` and in the files of `pkg/gd
 Godot's `core/math` and `core/variant/variant_utility.cpp`, under the same license and copyright.
 
 The hashes in `pkg/gdblood_state/godot_hash.blood` are those of Godot's `core/templates/hashfuncs.h`, `core/string/ustring.cpp`
-and `core/variant/variant.cpp`, under the same license and copyright.
+and `core/variant/variant.cpp`, under the same license and copyright. The way that `pkg/gdblood_state/packed_surface.blood` packs a
+mesh is that of `servers/rendering/rendering_server.cpp` and `core/math/vector3.cpp`, under the same license and copyright.
 
 ## Arm Optimized Routines
 

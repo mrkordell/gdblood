@@ -1,0 +1,57 @@
+namespace gdblood
+
+// `ArrayMesh.from_surfaces` and `ArrayMesh.set_surfaces` call this, and are in `generated`: only a game that names `ArrayMesh` then has that class.
+//
+// Godot's public ways into an `ArrayMesh` take arrays and pack them again, which is what a large mesh waits for.
+// `RenderingServer.mesh_add_surface` takes packed bytes, but the `ArrayMesh` does not hear of it: it then has no surfaces, no
+// materials and no size. `_set_surfaces` is how Godot loads a mesh from a file, so the mesh is like any other afterwards.
+
+// `RenderingServer.MAX_MESH_SURFACES`. Godot would leave out the rest, and the `ArrayMesh` would still count them.
+priv const MOST_SURFACES: u64 = 256
+
+/// Everything that can be wrong traps here: nobody would release a new mesh, and an old one has to stay whole.
+priv fn describe_surfaces(move surfaces: Vec<gdblood_state.PackedSurface>, materials: Vec<Object>, blend_shapes: i64) -> Vec<Variant> {
+    if !materials.is_empty() && materials.len() != surfaces.len() {
+        trap_with("a mesh needs a material for each of its surfaces or none at all, and got ${materials.len()} for ${surfaces.len()}")
+    }
+    if blend_shapes > 0 { trap_with("a packed surface has no blend shapes, and this mesh has $blend_shapes") }
+    let described: Vec<Variant> = []
+    let place: u64 = 0
+    for surface in move surfaces {
+        let material = if materials.is_empty() { Object.none() } else { materials[place] }
+        place += 1
+        if !surface.is_empty() { described.push(describe_surface(move surface, material)) }
+    }
+    if described.len() > MOST_SURFACES { trap_with("Godot allows $MOST_SURFACES surfaces in one mesh, and here are ${described.len()}") }
+    described
+}
+
+/// The bytes are copied here, once, into arrays of Godot.
+priv fn replace_surfaces(mesh: Object, move described: Vec<Variant>) needs { Godot } {
+    mesh.call("_set_surfaces", [.Array(move described)]).release()
+    // Godot does not say it here. A `MeshInstance3D` would go on with the old number of surfaces for its own materials.
+    mesh.call("emit_changed").release()
+}
+
+priv fn describe_surface(move surface: gdblood_state.PackedSurface, material: Object) -> Variant {
+    let (position, size) = surface.bounds()
+    let entries: Vec<DictionaryEntry> = [
+        entry("primitive", 3i64) // `Mesh.PRIMITIVE_TRIANGLES`
+        entry("format", surface.format())
+        entry("vertex_count", surface.vertex_count().to_i64())
+        entry("aabb", AABB {
+            position: Vector3 { x: position.0, y: position.1, z: position.2 }
+            size: Vector3 { x: size.0, y: size.1, z: size.2 }
+        })
+    ]
+    if !material.is_null() { entries.push(entry("material", material)) }
+    let index_count = surface.index_count().to_i64()
+    let (vertex_data, attribute_data, index_data) = gdblood_state.PackedSurface.into_data(move surface)
+    entries.push(entry("vertex_data", Variant.PackedByteArray(move vertex_data)))
+    if !attribute_data.is_empty() { entries.push(entry("attribute_data", Variant.PackedByteArray(move attribute_data))) }
+    if index_count > 0 {
+        entries.push(entry("index_count", index_count))
+        entries.push(entry("index_data", Variant.PackedByteArray(move index_data)))
+    }
+    .Dictionary(move entries)
+}
