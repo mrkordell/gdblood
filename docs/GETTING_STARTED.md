@@ -95,7 +95,8 @@ first, then `changed`, and the rest last:**
 pub struct Shop.State {
     pub node: gdblood.Control
     pub stock: Stock = Stock {}
-    @gdblood.Class(node: "Panel/Coins") pub coins: gdblood.Label
+    /// The node `Coins` of the scene.
+    pub coins: gdblood.Label
 }
 
 /// @handler with item
@@ -333,6 +334,7 @@ Godot calls its own methods, such as `_ready`, `_process`, `_draw`, `_gui_input`
 pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
 ```
 
+One that needs nothing of Godot can be a rule, which a test can call: `pub fn Main.State._process(mut s: Main.State, delta: f64) { s.time += delta }`.
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
 is not one of Godot's is an error, so that `_raedy` does not go unnoticed.
 
@@ -801,8 +803,8 @@ pub struct Walker.State {
     pub node: gdblood.Node2D
     /// Pixels per second. `export` shows it in the Inspector.
     @gdblood.Class(export) pub speed: f64 = 200.0
-    /// The node at this path below the walker, as `@onready var label: Label = $Label` in GDScript.
-    @gdblood.Class(node: "Label") pub label: gdblood.Label
+    /// The node `Label` below the walker, as `@onready var label: Label = $Label` in GDScript.
+    pub label: gdblood.Label
 }
 
 pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
@@ -816,12 +818,18 @@ pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
 
 After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
 
-- **`node: "Panel/Bar"` takes the same paths as `get_node` in GDScript**, also `%Bar` for a unique name and `..` for the
-  parent. The field is filled just before `_ready`, and needs no default.
+- **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
+  and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
+  `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.
+- **Only nodes of the same scene count.** What is inside an instance of another scene belongs to that one. For
+  this, and if two nodes have the name, give the path: `@gdblood.Class(node: "Panel/Bar") pub bar: gdblood.ProgressBar`. Only if the scene has no
+  node of the name, one that code added before counts too, so a row that you copy with `row.duplicate()` finds the nodes of the copy.
+  It takes the same paths as `get_node` in GDScript, also `%Bar` for a unique name and `..` for the parent.
+- **For a node that your code makes,** give the field the default `gdblood.Label.none()`, and set it when you have the node.
 - **The type says what has to be there:** an engine class, or `Gauge` for a class of yours. If the node is missing or
   of another class, the log names the line of the field and what is there instead. An `Option` may stay `.None` when there
   is no node.
-- **`gdblood build` and `gdblood test` warn about a path that your `.tscn` files do not have.** They only read the files,
+- **`gdblood build` and `gdblood check` warn about a path that your `.tscn` files do not have.** They only read the files,
   so a node that code adds or renames can be there all the same. The running game is what counts, and its log names the
   line.
 - **For a node that you don't keep,** write `me.node().get_node_as<gdblood.Label>("Panel/Name")`. If there is no such `Label`,
