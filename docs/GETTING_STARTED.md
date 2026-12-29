@@ -369,13 +369,16 @@ GDScript and C# get a `Dictionary` with the names of the fields, and give one:
 ```gdscript
 var loot := Barrel.loot()
 print(loot.coins, loot.gems)
-Barrel.worth({ "coins": coins, "gems": gems })
+Barrel.worth({ "coins": [5, 5], "gems": loot.gems })
 ```
+
+A list may be an ordinary `Array`, an `Array[int]` or a `PackedInt32Array`, as long as every item fits.
 
 Fields may change places and new ones may come, and scripts still read the right one. After you rename `gems`, `loot.gems` is an
 error on the line that says it. `loot.get("gems")` is not: it gives null, so write `loot.gems` or `loot["gems"]`.
 In the other direction a name that `Loot` does not have is an error, and so is a missing field, unless it is an `Option` or has a
-default. The error says where, as in `[3].gems: ..` for the fourth of a list.
+default. The error says where, and what is there: `[3].gems[0]: expected an int from -2147483648 to 2147483647, got String "ruby"` for the
+fourth of a list.
 
 Records that a script already has in a `Dictionary`, with a cell as the key, need no script that takes them apart:
 
@@ -394,7 +397,8 @@ pub fn Barrel.count_gates(tiles: Map<gdblood.Vector3i, Tile>) -> i64 {
 `ignore_others` leaves out what a record has more than the struct. An error names the cell and the field, as in
 `[(4, 0, 2)].kind: ..`.
 
-Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. That is faster:
+Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. By name takes 3 to 5 times as long and twice the memory. That
+matters for thousands of structs in one frame, and not for the few that most calls hand over:
 
 | | by name | by place |
 |---|---|---|

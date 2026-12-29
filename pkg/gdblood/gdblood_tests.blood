@@ -606,6 +606,51 @@ test "a struct by name refuses what was written for other fields, and says where
     assert misfit_of<WayPlan>(number).starts_with(".ways:")
 }
 
+/// Beside each other in an `Array`.
+@derive(gdblood.GodotType)
+priv struct Limits { low: f64, high: f64 }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Lists { small: Vec<i32>, bytes: Vec<u8>, parts: Vec<f64>, texts: Vec<str>, spots: Vec<Vector2>, rows: Vec<Vec<i64>>, pair: Limits, by_key: Map<i64, Vec<i32>> }
+
+priv fn some_lists() -> Vec<DictionaryEntry> {
+    [
+        entry("small", Variant.Array([.Int(5), .Int(-5)])), entry("bytes", Variant.Array([.Int(255)])), entry("parts", Variant.Array([.Int(1), .Float(0.5)])), entry("texts", Variant.Array([.String("a")]))
+        entry("spots", Variant.Array([.Vector2(Vector2 { x: 1.0, y: 2.0 })])), entry("rows", Variant.Array([.Array([.Int(7)]), .PackedInt64Array([8]), .Array([])]))
+        entry("pair", Variant.Array([.Float(1.0), .Float(2.0)])), entry("by_key", Variant.Dictionary([entry(3i64, Variant.Array([.Int(4)]))]))
+    ]
+}
+
+test "a list in a struct may be a plain Array" {
+    let read = GodotType.from_variant<Lists>(.Dictionary(some_lists()))
+    assert read is .Some(found) && found.small == [5, -5] && found.bytes == [255] && found.parts == [1.0, 0.5] && found.texts == ["a"]
+    assert read is .Some(rest) && rest.spots.len() == 1 && rest.rows == [[7], [8], []] && rest.by_key.get_cloned(3) == .Some([4])
+    assert GodotType.from_variant<Vec<Variant>>(.Array([.Int(1)])) is .Some(_)
+}
+
+test "the error names the item that does not fit, and what it is" {
+    let wrong: Vec<(u64, Variant, str)> = [
+        (0, .Array([.Int(1), .Int(5000000000)]), ".small[1]: expected an int from -2147483648 to 2147483647, got int 5000000000")
+        (0, .Array([.Int(1), .Nil]), ".small[1]: expected an int from -2147483648 to 2147483647, got null")
+        (0, .String("5"), ".small: expected Array or PackedInt32Array, got String \"5\"")
+        (1, .Array([.Int(256)]), ".bytes[0]: expected an int from 0 to 255, got int 256")
+        (2, .Array([.Float(1.0), .String("x")]), ".parts[1]: expected float, got String \"x\"")
+        (4, .Array([.Vector2i(Vector2i { x: 1, y: 2 })]), ".spots[0]: expected Vector2, got Vector2i")
+        (5, .Array([.Array([.Int(1)]), .Array([.Float(1.5)])]), ".rows[1][0]: expected int, got float 1.5")
+        (6, .Array([.Float(1.0), .Int(2)]), ".pair[1]: expected float, got int 2")
+        (6, .Array([.Float(1.0)]), ".pair: `Limits` has 2 fields, and the Array has 1 items")
+        (7, .Dictionary([entry(3i64, Variant.Array([.Bool(true)]))]), ".by_key[3][0]: expected an int from -2147483648 to 2147483647, got bool")
+        (7, .Dictionary([entry("a", Variant.Array([]))]), ".by_key[\"a\"]: the key: expected int, got String \"a\"")
+    ]
+    for (i, value, said) in wrong {
+        let entries = some_lists()
+        entries[i].value = value.clone()
+        let whole = Variant.Dictionary(move entries)
+        assert GodotType.from_variant<Lists>(whole.clone()) is .None
+        assert misfit_of<Lists>(whole) == said
+    }
+}
+
 /// Every kind of field: needed, one that may be missing, and one with a default.
 @derive(gdblood.GodotType) @gdblood.GodotType(by_name)
 priv struct Mixed { load: Vec<i32>, pace: f64, rate: Option<f64>, limit: i64 = 8, plan: Relaxed = Relaxed {} }
