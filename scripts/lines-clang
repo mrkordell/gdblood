@@ -99,6 +99,8 @@ take_or_make() {
   done
   if [[ -z "$to" ]] || ! is_all_known "${others[@]}"; then return 1; fi
   program="$(readlink -f "$(type -P "$clang")")" || return 1
+  # A script may take more from its surroundings than the key below knows.
+  if [[ "$(head -c 2 "$program" 2>/dev/null | tr -d '\0')" == '#!' ]]; then return 1; fi
   making="$(mktemp -d "$GDBLOOD_OBJECTS/making.XXXXXX" 2>/dev/null)" || return 1
   trap 'rm -rf "$making"' EXIT
   code_of_debug_build >"$making/code.ll" 2>/dev/null || return 1

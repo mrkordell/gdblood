@@ -340,6 +340,13 @@ git -C "$repo" clone -q . "$folder/shared_3"
 cp "$folder/shared_2/blood/farm_prices/prices.blood" "$folder/shared_3/blood/farm_prices/prices.blood"
 build_in shared_3
 cmp "$folder/shared_3/$library" <(cd "$folder/shared_2" && GDBLOOD_SHARED=0 gdblood/gdblood build --debug >&2 && cat "$library") || fail "an object of the store is another than one just made"
+# What a script makes of the code may depend on more than the store knows.
+printf '#!/bin/sh\nexec clang "$@"\n' >"$folder/my-clang"
+chmod +x "$folder/my-clang"
+objects_before="$(count_objects)"
+sed -i 's/crates \* 5/crates * 7/; s/== 10/== 14/' "$folder/shared_3/blood/farm_prices/prices.blood"
+BLOOD_CC="$folder/my-clang" build_in shared_3
+[[ "$(count_objects)" == "$objects_before" ]] || fail "kept what a script compiled"
 rm -r "$objects" && touch "$objects"
 sed -i 's/crates \* 5/crates * 6/; s/== 10/== 12/' "$folder/shared_2/blood/farm_prices/prices.blood"
 build_in shared_2
@@ -350,13 +357,13 @@ git -C "$folder/shared_2" checkout -q .
 build_in shared_2
 if is_shared; then fail "took a broken library"; fi
 # This one links nothing, but another linker may make a better library, so what is there does not count.
-git -C "$repo" clone -q . "$folder/shared_3"
+git -C "$repo" clone -q . "$folder/shared_4"
 mkdir "$folder/linker"
 printf '#!/bin/sh\necho "LLD 23.0.0 (compatible with GNU linkers)"\n[ "$1" = --version ]\n' >"$folder/linker/ld.lld-23"
 chmod +x "$folder/linker/ld.lld-23"
-PATH="$folder/linker:$PATH" build_in shared_3 || true
+PATH="$folder/linker:$PATH" build_in shared_4 || true
 if is_shared; then fail "took a library that another linker made"; fi
-build_in shared_3
+build_in shared_4
 is_shared || fail "built the same source again with the same linker, or a broken library stays broken"
 unset XDG_CACHE_HOME
 
