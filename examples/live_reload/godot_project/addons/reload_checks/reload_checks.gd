@@ -194,6 +194,7 @@ func _run_rounds(rounds: int) -> void:
 		GONE % ["ReloadBox", "ReloadBox"], DROPPED % ["hp", "hp"], DROPPED % ["boxes", "boxes"],
 		"Reload: `ReloadPlain.mana` has another type now",
 		GONE % ["ReloadQuietNote", "ReloadQuietNote"], GONE % ["ReloadDeepNote", "ReloadDeepNote"],
+		GONE % ["ReloadLostBoard", "ReloadLostBoard"],
 	], "first reload")
 	_check_state("new unknown", "true default", "none")
 	_check_members("after", "before", "new_answer", "ReloadNewPanel", "ReloadOldPanel")
@@ -219,14 +220,25 @@ func _run_rounds(rounds: int) -> void:
 	_check_edits()
 	await _check_jobs()
 	_check_deep_state()
+	await _check_waiting_changes()
 
 	for i in THREADS:
 		var thread := Thread.new()
 		thread.start(_call_from_thread.bind(i))
 		_threads.append(thread)
 	_make_recipes()
+	# Their `changed` runs again by itself after a reload, once each, with nothing that it showed before.
+	var boards: Array[Node] = []
+	for i in 5:
+		boards.append(ClassDB.instantiate(&"ReloadBoard"))
+		add_child(boards[i])
+	await get_tree().process_frame
 	for i in rounds:
 		var before: PackedInt64Array = _stage.call(&"counts")
+		for board in boards:
+			board.set_meta(&"shown", "")
+			# What is not shown yet is shown after the reload.
+			board.call(&"add", 1)
 		_reload_under_threads("after" if _build == "before" else "before")
 		_expect_equal(_stage.get_class(), "ReloadStage", "class after a reload")
 		_expect_equal(_stage.call(&"build"), _build, "build after a reload")
@@ -240,6 +252,14 @@ func _run_rounds(rounds: int) -> void:
 		for frame in 8:
 			await get_tree().process_frame
 		_check_recipes()
+		for board in boards:
+			_expect_equal(board.get_meta(&"shown"), "%s nothing to %d;" % [_build, 2 * i + 1], "what `changed` shows after a reload")
+			board.call(&"add", 1)
+		await get_tree().process_frame
+		for board in boards:
+			_expect(board.get_meta(&"shown").ends_with(";%s %d to %d;" % [_build, 2 * i + 1, 2 * i + 2]), "after a rule `changed` showed %s" % board.get_meta(&"shown"))
+	for board in boards:
+		board.free()
 	_recipes.clear()
 	_stop_all_threads()
 	var counts: PackedInt64Array = _stage.call(&"counts")
@@ -410,6 +430,56 @@ func _check_edits() -> void:
 		other.free()
 	_reload("before")
 	_log.take()
+
+
+# A `changed` that still waits when a reload comes runs once after it, whatever becomes of the build and of the class.
+func _check_waiting_changes() -> void:
+	var boards: Array[Node] = []
+	for name: StringName in [&"ReloadBoard", &"ReloadLostBoard", &"ReloadBareBoard"]:
+		boards.append(ClassDB.instantiate(name))
+		add_child(boards[-1])
+	# What makes the build `renamed` try every saved state, and be refused.
+	var shelf: Node = ClassDB.instantiate(&"ReloadShelf")
+	shelf.call(&"hide", ClassDB.instantiate(&"ReloadBook"))
+	await _expect_shown_by(boards, ["before nothing to 0;", "before nothing to 0;", "before nothing to 0;"], "at first")
+	var score := 0
+	for build: String in ["refused", "renamed", "before"]:
+		for board in boards:
+			board.call(&"add", 1)
+		score += 1
+		_replace_library(build)
+		GDExtensionManager.reload_extension(EXTENSION)
+		var shown := "before nothing to %d;" % score
+		await _expect_shown_by(boards, [shown, shown, shown], "after the build `%s`, which left the old one running" % build)
+		for board in boards:
+			board.call(&"add", 1)
+		score += 1
+		shown = "before %d to %d;" % [score - 1, score]
+		await _expect_shown_by(boards, [shown, shown, shown], "after a change that followed the build `%s`" % build)
+	shelf.free()
+	for board in boards:
+		board.call(&"add", 1)
+	_reload("after")
+	await _expect_shown_by(boards, ["after nothing to 7;", "", "after nothing to no field;"], "without a class and a field")
+	boards[0].call(&"add", 1)
+	_reload("before")
+	await _expect_shown_by(boards, ["before nothing to 8;", "before nothing to 7;", "before nothing to 0;"], "with both again")
+	# The state also holds a table of the rules, whose package compares it without the engine.
+	boards[0].call(&"mark", 7)
+	await _expect_shown_by(boards, ["before 8 to 8;", "", ""], "after a change in what the rules keep")
+	boards[0].call(&"mark", 7)
+	await _expect_shown_by(boards, ["", "", ""], "after a rule that changed nothing")
+	for board in boards:
+		board.free()
+	_log.take()
+
+
+func _expect_shown_by(boards: Array[Node], expected: Array, when: String) -> void:
+	for frame in 3:
+		await get_tree().process_frame
+	_expect_equal(boards.map(func(board: Node) -> String: return board.get_meta(&"shown", "")), expected, "what `changed` showed " + when)
+	for board in boards:
+		board.set_meta(&"shown", "")
 
 
 # Saving stops where Godot would refuse the value, long before the stack is full.

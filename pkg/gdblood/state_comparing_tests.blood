@@ -1,0 +1,183 @@
+namespace gdblood
+
+/// Says that all wounds are the same, as an author's `Eq` may.
+priv struct Wound {
+    pub place: str = ""
+    pub depth: f64 = 0.0
+}
+
+impl Eq for Wound {
+    fn eq(_a: Wound, _b: Wound) -> bool { true }
+}
+
+priv enum Mood {
+    Calm
+    Angry { at: Vec<str>, wounds: Vec<Wound> }
+    Named(str, i64)
+}
+
+/// A generic struct, whose field types are only known where it is used.
+priv struct Pair<A, B> {
+    pub first: A
+    pub second: B
+}
+
+priv fn empty_pair() -> Pair<Vec<i64>, Option<str>> { Pair { first: [], second: .None } }
+priv fn no_action() -> Callable { Callable { object: Object.none(), method: "" } }
+priv fn no_numbers() -> (i64, (str, f64)) { (0, ("", 0.0)) }
+
+/// A field of every kind.
+@derive(Copy, Eq)
+priv struct Gate { place: ObjectPlace }
+priv fn gate(id: u64) -> Gate { Gate { place: ObjectPlace { block: 1, cell: 1, object: Object.from_id(id) } } }
+
+/// Contains itself, which only a type with a `ComparedPart` can.
+priv struct Branch {
+    pub leaves: Vec<Branch> = []
+}
+
+@derive(StateComparison)
+priv struct Branch.Comparison { whole: Branch, part0: Branch }
+impl ComparedPart for Branch { fn same(a: Branch, b: Branch) -> bool { Branch.Comparison.same(a, b, ALL_FIELDS) } }
+
+@derive(StateComparison)
+priv struct Mood.Comparison { whole: Mood }
+impl ComparedPart for Mood { fn same(a: Mood, b: Mood) -> bool { Mood.Comparison.same(a, b, ALL_FIELDS) } }
+
+priv struct Everything {
+    pub node: Node
+    pub count: i64 = 0
+    pub small: u8 = 0
+    pub is_open: bool = false
+    pub name: str = ""
+    pub share: f64 = 0.0
+    pub part: f32 = 0.0
+    pub wound: Wound = Wound {}
+    pub wounds: Vec<Wound> = []
+    pub mood: Mood = .Calm
+    pub grid: Vec<Vec<f64>> = []
+    pub scores: Map<str, Vec<f64>> = Map.new()
+    pub seen: Set<i64> = Set.new()
+    pub maybe: Option<Option<Wound>> = .None
+    pub both: (i64, (str, f64)) = no_numbers()
+    pub corners: [f64; 3] = [0.0; 3]
+    pub pair: Pair<Vec<i64>, Option<str>> = empty_pair()
+    pub place: Vector2 = Vector2.new(0.0, 0.0)
+    pub label: Label = Label.none()
+    pub icon: Option<Texture2D> = .None
+    pub door: Gate = gate(0)
+    pub doors: Map<i64, Gate> = Map.new()
+    pub frozen: Frozen<Vec<str>> = Frozen.none()
+    pub root: Branch = Branch {}
+    pub anything: Variant = .Nil
+    pub action: Callable = no_action()
+}
+
+@derive(StateComparison)
+priv struct Everything.Comparison { whole: Everything, part0: Mood, part1: Branch }
+
+priv fn full_state() -> Everything {
+    let all = Everything { node: Node.none() }
+    all.count = 4
+    all.name = "Ann"
+    all.share = 0.5
+    all.wounds = [Wound { place: "arm", depth: 1.0 }]
+    all.mood = .Angry { at: ["Bob"], wounds: [Wound { place: "leg", depth: 2.0 }] }
+    all.grid = [[1.0, 2.0], []]
+    all.scores.insert("a", [1.0])
+    all.scores.insert("b", [])
+    all.seen.insert(3)
+    all.maybe = .Some(.Some(Wound { depth: 3.0 }))
+    all.both = (1, ("x", 1.5))
+    all.pair = Pair { first: [1], second: .Some("s") }
+    all.label = Label.from_id(7)
+    all.icon = .Some(Texture2D.from_id((1 << 63) + 1))
+    all.door = gate(8)
+    all.doors.insert(1, gate(8))
+    all.root = Branch { leaves: [Branch {}, Branch { leaves: [Branch {}] }] }
+    all.anything = .Dictionary([DictionaryEntry { key: .String("k"), value: .Array([.Float(1.0), .Object(Object.from_id(9))]) }])
+    all.action = Callable { object: Object.from_id(2), method: "go", bound: [.Int(1)] }
+    all
+}
+
+/// Whether a copy counts as the same, and as different after `change`.
+priv fn is_noticed(change: |mut Everything| -> ()) -> bool {
+    let before = full_state()
+    let after = before.clone()
+    if !Everything.Comparison.same(before, after, ALL_FIELDS) { return false }
+    change(mut after)
+    !Everything.Comparison.same(before, after, ALL_FIELDS) && !Everything.Comparison.same(after, before, ALL_FIELDS)
+}
+
+test "a copy of a state is the same, and so is a state with a NaN" {
+    assert !is_noticed() { mut _s => {} }
+    let a = full_state()
+    a.share = 0.0 / 0.0
+    a.anything = .Float(0.0 / 0.0)
+    assert Everything.Comparison.same(a, a.clone(), ALL_FIELDS)
+}
+
+test "a change of a plain field is noticed" {
+    assert is_noticed() { mut s => s.count = 5 }
+    assert is_noticed() { mut s => s.small = 1 }
+    assert is_noticed() { mut s => s.is_open = true }
+    assert is_noticed() { mut s => s.name = "Anna" }
+    assert is_noticed() { mut s => s.share = 0.0 / 0.0 }
+    assert is_noticed() { mut s => s.part = -0.0 }
+}
+
+test "a change deep in a struct, enum, list, map, set, option, tuple or array is noticed" {
+    assert is_noticed() { mut s => s.wound.depth = 1.0 }
+    assert is_noticed() { mut s => s.wounds[0].place = "leg" }
+    assert is_noticed() { mut s => s.wounds.push(Wound {}) }
+    assert is_noticed() { mut s => s.mood = .Calm }
+    assert is_noticed() { mut s => s.mood = .Angry { at: ["Bob"], wounds: [Wound { place: "leg", depth: 2.5 }] } }
+    assert is_noticed() { mut s => s.mood = .Named("Bob", 1) }
+    assert is_noticed() { mut s => s.grid[0][1] = 2.5 }
+    assert is_noticed() { mut s => s.grid[1].push(0.0) }
+    assert is_noticed() { mut s => s.scores.insert("b", [0.0]) }
+    assert is_noticed() { mut s => s.scores.insert("c", []) }
+    assert is_noticed() { mut s => let _ = s.seen.insert(4) }
+    assert is_noticed() { mut s => s.maybe = .Some(.None) }
+    assert is_noticed() { mut s => s.maybe = .Some(.Some(Wound { depth: 4.0 })) }
+    assert is_noticed() { mut s => s.both = (1, ("x", 2.5)) }
+    assert is_noticed() { mut s => s.corners[2] = 1.0 }
+    assert is_noticed() { mut s => s.pair.second = .None }
+}
+
+test "a change of an engine value, a resource or an object is noticed" {
+    assert is_noticed() { mut s => s.place.y = 1.0 }
+    assert is_noticed() { mut s => s.label = Label.none() }
+    assert is_noticed() { mut s => s.icon = .Some(Texture2D.from_id((1 << 63) + 2)) }
+    assert is_noticed() { mut s => s.door = gate(10) }
+    assert is_noticed() { mut s => s.doors.insert(1, gate(0)) }
+    assert is_noticed() { mut s =>
+        s.anything = .Dictionary([DictionaryEntry { key: .String("k"), value: .Array([.Float(1.5), .Object(Object.from_id(9))]) }])
+    }
+    assert is_noticed() { mut s => s.action.bound = [.Int(2)] }
+}
+
+test "a type that contains itself is compared as deep as it goes" {
+    assert is_noticed() { mut s => s.root.leaves[1].leaves[0].leaves.push(Branch {}) }
+}
+
+test "one field is compared on its own" {
+    let before = full_state()
+    let after = before.clone()
+    after.name = "Anna"
+    // `node`, `count`, `small` and `is_open` come first.
+    assert !Everything.Comparison.same(before, after, 4)
+    assert Everything.Comparison.same(before, after, 3)
+}
+
+/// What a class has without the command: `Sapling` has no `ComparedPart`.
+priv struct Sapling { pub leaves: Vec<Sapling> = [] }
+priv struct Garden { pub size: i64 = 0, pub root: Sapling = Sapling {} }
+@derive(StateComparison)
+priv struct Garden.Comparison { whole: Garden }
+
+test "what cannot be compared never counts as the same" {
+    let garden = Garden {}
+    assert !Garden.Comparison.same(garden, garden, ALL_FIELDS)
+    assert Garden.Comparison.same(garden, garden, 0)
+}

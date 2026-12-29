@@ -412,6 +412,8 @@ would name no line of the author's. The stack has it.
   and Blood may have put one of them there from another function. So a build with a table goes through
   `scripts/release_clang.sh`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
   full of equal calls 5.5 %. If a call is joined all the same, the error names only the class.
+- **Blood 0.0.26 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
+  and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
 - **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
   come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
   library is a new one after every change of the source, even of a comment.
@@ -437,6 +439,48 @@ would name no line of the author's. The stack has it.
 A debug build started with `GDBLOOD_INSPECT=1` answers `object.get("gdblood_fields")` with a dictionary of every field,
 exported or not. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
 `state_is_moving` tells Blood to save and drop nothing. That C code is left out of a release build, like the lines above.
+
+### Rules and `changed`
+
+- **A rule gets a function around it.** For `Shop.State.buy(mut s, ..)` the command writes `Shop.buy(me, ..)`, which is an `edit`. It
+  has the rule's own name, so that an author can call it as `me.buy(..)`, and so that a rule `set_fill` takes the place of the setter.
+  The compiler refuses the engine in a rule because a rule has no `needs`. The command refuses `needs` there, and puts its own advice
+  before Blood's `service_wiring` error, whose hint is to add them.
+- **C counts the changes and decides when to show them** ("Showing what changed" in `gdextension_dispatch.c`). Blood tells it of each
+  difference with the object's box open, so that no other thread can free the object meanwhile. That only counts and adds the object
+  to a list. An object is in it once, so one that does not change costs nothing, however many there are.
+- **A class without a `changed` has no code for all this.** What compares and tells is in functions that the command calls
+  only for a class with one (`state_showing.blood`), after the same change that every class has. Questions like "does this class show?"
+  inside the change itself are code for each class and field, which made the library of a big game 7% larger.
+- **The list is shown from Godot's queue of deferred calls, and never inside a call.** Godot redraws and sorts its controls from
+  the same queue. `changed` is the author's code, and an earlier design that ran it at the end of the call ran it wherever Godot happened
+  to call: while a parent may not get a child, while the object is locked, and halfway through a reload. Now there is one
+  moment for all changes, whoever made them.
+- **Godot empties that queue several times a frame**: after a physics step, around `_process`, and after the timers and tweens, just
+  before it draws. So "once a frame" is not enough, and the first change after each time asks for another go. `frame_pre_draw` is
+  too late, since controls redraw from the queue, and the callback after each frame comes when it has been drawn.
+- **What `changed` changes is shown in the same go**, new objects included, so no frame has half of it. An object that was already shown
+  waits until all others have been. So a total that every object of a long chain changes is shown twice, and only what
+  goes in a circle is shown eight times in every frame, where it stops until the next one. A `changed` that brings about the next go by a
+  deferred call stops after a hundred.
+- **What was changed last is shown next.** If every object of a chain changes in the same frame, in any order, each round halves the places
+  from which there is something left to do: 300 objects take eight rounds. From front to back it would be one place less in each round.
+- **An object at its limit is no mistake yet**, since a chain gets further in every frame. In the third frame running it is a circle.
+  The error comes once, until a frame passes without it.
+- **What other threads change is asked for once a frame**, or a busy one would keep Godot in its queue for ever.
+- **The call in the queue goes to an object of gdblood's own by its id**, so one that is still there when the library is reloaded does
+  nothing. If the queue is emptied while nothing can be shown, in a reload or in the frames of a modal dialog, the end of
+  the frame asks again.
+- **`was` is stored after `changed` returns.** Stored before, it would be a state that a trap kept off the screen.
+
+**Whether a state differs** is found out by comparing (`state_comparing.blood`):
+
+- **An `edit` has both states anyway**, the copy and the one it replaces, so comparing costs no memory. It stops at the first difference.
+  A method for one field compares only that. `edit_in_place` has nothing to compare with.
+- **An author's `Eq` is not asked.** One that only looks at an id would keep a change off the screen, and nobody would know why. An error
+  in the other direction, showing once too often, cannot be seen. So whatever cannot be compared counts as changed, and floats are
+  compared by their bits.
+- **The code is made for each type**, like that for saving a state, and only for the types in the states of classes with a `changed`.
 
 ### Reloading in the editor
 
@@ -510,6 +554,8 @@ decided against:
   order of events without saying so.
 - **A box for each field.** Blood allows 65,535 of them in a library.
 
+A function that needs no engine can have the state, since nothing can call back meanwhile. That is a rule.
+
 **Each class has a type of its own for its objects**, and not one `Instance<ClickCounter>` for all. Blood finds a
 method and an `impl` by the first name of a type. With one name for every class, each `me.clicks()` in the game had to be
 compared with every class, so the memory and the time of a build grew with the square of their number. The struct is
@@ -553,7 +599,7 @@ Godot lets a value be nested, and the log says that a reload loses what is deepe
 
 **The box key is worked out on each call.** `std.hot` needs a hash of the type each time a box is opened. The derive
 could keep it in a constant. Older versions of Blood then loaded every package again after any edit to a file with a
-class. Blood 0.0.25 does not, so this is worth trying.
+class. Blood 0.0.25 and later do not, so this is worth trying.
 
 ### Caching and interning
 

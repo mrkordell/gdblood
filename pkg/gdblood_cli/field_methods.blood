@@ -13,6 +13,8 @@ pub struct FieldOffer {
     pub methods: Vec<str> = []
     /// The author's own function that changes the field, which is why there is no other.
     pub own_function: str = ""
+    /// The author's rules without a marker that take the place of a method, as places in `declared.functions`.
+    pub own_rules: Vec<u64> = []
 }
 
 pub struct SavedField {
@@ -36,6 +38,10 @@ pub struct ClassOffer {
     /// Why the class may take a value of any name, or empty if it surely takes no others.
     pub doubt: str = ""
     pub fields: Vec<FieldOffer> = []
+    /// Its other methods: the author's functions, and what every object has.
+    pub object_functions: Vec<str> = []
+    /// Names of rules that have no marker, so there is no method for them.
+    pub unmarked_rules: Vec<str> = []
 }
 
 /// A line to write, and the field it is for.
@@ -50,6 +56,8 @@ priv struct FieldMethods {
     class: TypeDeclaration
     /// The methods that the class has whatever its fields are.
     object_members: Vec<str>
+    /// Whether the class has a `changed`, which is not to run after a setter that made no difference.
+    shows: bool = false
     lines: Vec<FieldLine> = []
     /// The field each method belongs to.
     taken: Map<str, str> = Map.new()
@@ -75,8 +83,8 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         let class = source.declared.types[classes[i].class]
         let path = full_name(class.namespace_name, class.name)
         plan.files.push(begin_file(source.files[class.file].package, "$path$FIELDS_ENDING", class.namespace_name))
-        let m = FieldMethods { class: class.clone(), object_members: classes[i].object_members() }
-        let offer = ClassOffer { path, name: class.name.clone(), package: source.files[class.file].package.clone() }
+        let m = FieldMethods { class: class.clone(), object_members: classes[i].object_members(), shows: classes[i].changed is .Some(_) }
+        let offer = ClassOffer { path, name: class.name.clone(), package: source.files[class.file].package.clone(), object_functions: functions[i].clone() }
         for field in class.fields { if field.is_exported { offer.saved.push(source.saved_field(class, plain_name(field.name), field.type_text)) } }
         for function in source.declared.functions {
             let is_property = function.markers.any({ marker => marker.word == "property" }) && function.name.starts_with("get_")
@@ -85,16 +93,75 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
         offer.engine_class = source.base_of(class)
         offer.engine_names = source.bindings.names_of(offer.engine_class)
         offer.doubt = source.doubt_about(class, functions[i])
-        for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], mut plan)) }
-        plan.offers.push(offer)
+        for name in classes[i].object_members() { offer.object_functions.push(name.clone()) }
+        let unmarked = source.unmarked_rules(classes, i)
+        for index in unmarked { offer.unmarked_rules.push(source.declared.functions[index].name.clone()) }
+        for field in class.fields { offer.fields.push(source.write_field(mut m, field, functions[i], unmarked, mut plan)) }
+        source.check_unmarked_setters(offer, unmarked, mut plan)
         let last = plan.files.len() - 1
         source.write_object_type(classes[i], mut plan.files[last])
         m.write(source.files[class.file].path, mut plan.files[last])
-        source.write_class_state(class, mut plan.files[last])
+        for field in offer.fields { for index in field.own_rules { source.write_rule(index, mut plan.files[last]) } }
+        source.write_class_state(class, m.shows, mut plan.files[last])
+        plan.offers.push(offer)
     }
 }
 
-/// The names of the author's functions of each class.
+/// The functions of a class's state that have no marker, as places in `declared.functions`. A helper in a test file is none: a build
+/// leaves that file out.
+priv fn Source.unmarked_rules(source: Source, classes: Vec<ClassLines>, class: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for i in 0..source.declared.functions.len() {
+        let function = source.declared.functions[i]
+        if class_of_state(function.owner) is .None || source.files[function.file].is_test() || source.class_of(function, classes) != .Some(class) { continue }
+        // The setter of a property is a rule too, though the marker is above the getter.
+        if !classes[class].rules.contains(i) { found.push(i) }
+    }
+    found
+}
+
+/// Warns about a rule such as `Meter.State.set_fill` without a marker: what `me.set_fill` and `me.add_fill` have to do with it, which
+/// may have a limit or something else that a plain setter goes around.
+priv fn Source.check_unmarked_setters(source: Source, offer: ClassOffer, rules: Vec<u64>, mut plan: GeneratedPlan) {
+    for index in rules {
+        let rule = source.declared.functions[index]
+        let name = plain_name(rule.name)
+        // As a test or a `read` may use it, a rule may have the name of a field.
+        let is_change = name.starts_with("set_") || name.starts_with("add_") || name.starts_with("toggle_") || name.starts_with("push_") || name.starts_with("insert_")
+        if !is_change { continue }
+        for field in offer.fields {
+            if !field.methods.contains(name) || field.name == name { continue }
+            let path = "${rule.owner}.$name"
+            let text = if field.own_rules.contains(index) {
+                "`me.$name(..)` runs your rule `$path`, but whatever else gdblood writes for the field `${field.name}` goes around it. Mark the rule `/// @method`, so that it is the only way to change the field from outside and GDScript can call it too."
+            } else {
+                "`me.$name(..)`, which gdblood writes for the field `${field.name}`, goes around the rule `$path`, which takes something else or is `priv`. Mark the rule `/// @method`, so that it replaces the method, or give it another name."
+            }
+            plan.report(source.files[rule.file], rule.line, text, true)
+        }
+    }
+}
+
+/// Whether a rule can be called just as the method that gdblood would write with these parameters, so that it can take its place
+/// without a change to any call.
+priv fn FunctionDeclaration.replaces(rule: FunctionDeclaration, method: FieldMethod) -> bool {
+    if plain_name(rule.name) != plain_name(method.name) || rule.is_private || rule.is_generic || rule.can_fail { return false }
+    if rule.result != "()" || !rule.needs.is_empty() || rule.parameters.is_empty() || rule.parameters[0].convention != "mut" { return false }
+    // The names that `changing_methods` gives them.
+    for first in ["index", "key"] {
+        let text = ""
+        for i in 1..rule.parameters.len() {
+            let given = rule.parameters[i]
+            text.push(if given.convention == "" { ", " } else { ", ${given.convention} " })
+            text.push(if i == rule.parameters.len() - 1 { "value" } else { first })
+            text.push(": ${given.type_text}")
+        }
+        if text == method.parameters { return true }
+    }
+    false
+}
+
+/// The names of each class's functions that receive the object: the author's, and those around rules.
 pub fn Source.functions_of_classes(source: Source, classes: Vec<ClassLines>) -> Vec<Vec<str>> {
     let found: Vec<Vec<str>> = []
     for _class in classes { found.push([]) }
@@ -103,6 +170,7 @@ pub fn Source.functions_of_classes(source: Source, classes: Vec<ClassLines>) -> 
         // `Counter.State.add` belongs to the state, not to the object.
         if class_of_state(function.owner) is .None { found[c].push(function.name.clone()) }
     }
+    for c in 0..classes.len() { for index in classes[c].rules { found[c].push(source.declared.functions[index].name.clone()) } }
     found
 }
 
@@ -126,7 +194,7 @@ priv fn FieldMethods.write_lines(m: FieldMethods, path: str, mut file: Generated
 }
 
 /// Writes the methods for one field, or reports why there can be none.
-pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, mut plan: GeneratedPlan) -> FieldOffer {
+pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, unmarked: Vec<u64>, mut plan: GeneratedPlan) -> FieldOffer {
     let plain = plain_name(field.name)
     let offer = FieldOffer { name: plain.clone(), is_private: field.is_private }
     if field.is_private { return offer }
@@ -136,7 +204,7 @@ pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDecla
         return offer
     }
     let methods = source.reading_methods(m.class, field)
-    let changes = source.changing_methods(m.class, field)
+    let changes = source.changing_methods(m.class, field, m.shows)
     for change in changes { if functions.contains(change.name) { offer.own_function = change.name.clone() } }
     // An author's own `Meter.set_fill` is `me.set_fill(1.0)` too, and does something besides.
     if offer.own_function == "" { for change in changes { methods.push(change.clone()) } }
@@ -161,8 +229,10 @@ pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDecla
             continue
         }
         m.taken.insert(name.clone(), plain.clone())
-        m.add(method, field.line, plain)
         offer.methods.push(name)
+        let own: Option<u64> = .None
+        for index in unmarked { if source.declared.functions[index].replaces(method) { own = .Some(index) } }
+        if own is .Some(index) { offer.own_rules.push(index) } else { m.add(method, field.line, plain) }
     }
     offer
 }
@@ -209,11 +279,12 @@ priv fn reading_shared(class: TypeDeclaration, field: FieldDeclaration, value: s
 ///
 /// The method has no result: Blood refuses a function without one that ends in `me.add_clicks(1)` if that has
 /// one.
-priv fn changing(class: TypeDeclaration, field: FieldDeclaration, given: TakenValue, step: str, check: str) -> Vec<str> {
+priv fn changing(class: TypeDeclaration, field: FieldDeclaration, given: TakenValue, step: str, check: str, shows: bool) -> Vec<str> {
     let lines: Vec<str> = given.copies.clone()
     let result = if check == "" { "" } else { "let outcome = " }
     lines.push("$result${changing_call(class, field, "change_field", given, step)}")
     if check != "" { lines.push(check.clone()) }
+    if shows { lines.push(noting(class)) }
     lines
 }
 
@@ -276,7 +347,34 @@ pub fn Source.reading_methods(source: Source, class: TypeDeclaration, field: Fie
     methods
 }
 
-pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration) -> Vec<FieldMethod> {
+/// `==` for two values of a type that is quickly compared: nothing for any other type, and for what an author wrote.
+priv fn Source.is_equal(source: Source, namespace_name: str, type_text: str, a: str, b: str) -> Option<str> {
+    if type_text == "f64" || type_text == "f32" { return .Some("gdblood.same_$type_text($a, $b)") }
+    if is_number(type_text) || type_text == "bool" || type_text == "str" || source.class_of_object(namespace_name, type_text) is .Some(_) { return .Some("$a == $b") }
+    if source.engine_class(type_text) is .Some(_) { .Some("$a.id == $b.id") } else { .None }
+}
+
+/// For a class with a `changed`, which only these classes pay for.
+priv fn noting(class: TypeDeclaration) -> str { "gdblood.note_change(me.place, ${class.name}.$STATE_CONSTANT)" }
+
+/// The body of `set_rows` in a class with a `changed`, which compares the value with the one before.
+priv fn Source.setting_compared(source: Source, class: TypeDeclaration, field: FieldDeclaration, taken: TakenValue, is_kept: bool) -> Vec<str> {
+    let name = field.name.clone()
+    let lines: Vec<str> = taken.copies.clone()
+    let change = if is_kept { "change_kept" } else { "change_field" }
+    if source.is_equal(class.namespace_name, field.type_text, "s.$name", "taken") is .Some(same) {
+        lines.push("let differs = ${changing_call(class, field, change, taken, "let differs = !($same); s.$name = move taken; differs")}")
+        lines.push("if differs { ${noting(class)} }")
+        return lines
+    }
+    let index: u64 = 0
+    while class.fields[index].name != field.name { index += 1 }
+    lines.push("let old = ${changing_call(class, field, change, taken, "std.mem.replace(mut s.$name, move taken)")}")
+    lines.push("gdblood.note_difference(me.place, ${class.name}.$STATE_CONSTANT, $index, move old) { mut s, move old => s.$name = move old }")
+    lines
+}
+
+pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: FieldDeclaration, shows: bool) -> Vec<FieldMethod> {
     let name = field.name.clone()
     let plain = plain_name(name)
     let kind = field.type_text.clone()
@@ -284,37 +382,47 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
     let taken = source.taken_value(home, "value", kind)
     let set = "s.$name = move taken"
     if source.may_hold_resource(home, kind) {
-        let body: Vec<str> = [changing_call(class, field, "change_kept", taken, set)]
+        let body: Vec<str> = if shows { source.setting_compared(class, field, taken, true) } else { [changing_call(class, field, "change_kept", taken, set)] }
         return [FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body }]
     }
     let methods: Vec<FieldMethod> = [
-        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: changing(class, field, taken, set, "") }
+        FieldMethod { name: "set_$plain", parameters: ", ${taken.parameter}", body: if shows { source.setting_compared(class, field, taken, false) } else { changing(class, field, taken, set, "", false) } }
     ]
     if is_number(kind) {
         let sum = if is_integer(kind) { "try std.$kind.checked_add(s.$name, taken)" } else { ".Ok(s.$name + taken)" }
         let types = if is_integer(kind) { "" } else { "<$kind, std.Overflow>" }
         let check = "gdblood.check_sum(outcome, ${label_of(class, field)})"
-        let body = changing(class, field, taken, "gdblood.store_sum$types(mut s.$name, $sum)", check)
+        let step = "gdblood.store_sum$types(mut s.$name, $sum)"
+        let body = changing(class, field, taken, step, check, false)
+        if shows {
+            let same = source.is_equal(home, kind, "before", "s.$name") ?? "false"
+            body = [
+                "let (outcome, differs) = ${changing_call(class, field, "change_field", taken, "let before = s.$name; let fits = $step; (move fits, !($same))")}"
+                "if differs { ${noting(class)} }"
+                check
+            ]
+        }
         methods.push(FieldMethod { name: "add_$plain", parameters: ", ${taken.parameter}", body })
     }
     if kind == "bool" {
-        let body = changing(class, field, TakenValue { value: "true" }, "s.$name = s.$name != taken", "")
+        let body = changing(class, field, TakenValue { value: "true" }, "s.$name = s.$name != taken", "", shows)
         methods.push(FieldMethod { name: "toggle_$plain", body })
     }
     if type_arguments(kind, "Vec") is .Some(inner) {
         let item = source.taken_value(home, "value", inner[0])
         let push = item.copies.clone()
         push.push(changing_call(class, field, "push_element", item, "gdblood.push_if_room(mut s.$name, move taken)"))
+        if shows { push.push(noting(class)) }
         methods.push(FieldMethod { name: "push_$plain", parameters: ", ${item.parameter}", body: push })
         let check = "gdblood.check_element(outcome, index, ${label_of(class, field)})"
-        let body = changing(class, field, item, "gdblood.change_element(mut s.$name, index, move taken)", check)
+        let body = changing(class, field, item, "gdblood.change_element(mut s.$name, index, move taken)", check, shows)
         methods.push(FieldMethod { name: "set_${plain}_at", parameters: ", index: u64, ${item.parameter}", body })
     }
     if type_arguments(kind, "Map") is .Some(inner) {
         // A trap in an author's own `Hash` would cost the object all its values.
         if !source.is_hashed_by_author(home, inner[0]) {
             let pair = taken_pair(source.taken_value(home, "key", inner[0]), source.taken_value(home, "value", inner[1]))
-            let body = changing(class, field, pair, "gdblood.insert_pair(mut s.$name, move taken)", "")
+            let body = changing(class, field, pair, "gdblood.insert_pair(mut s.$name, move taken)", "", shows)
             methods.push(FieldMethod { name: "insert_$plain", parameters: ", ${pair.parameter}", body })
         }
     }
@@ -323,6 +431,10 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
 
 /// What to do about `me.<missing>()`, which Blood does not find on an object of the class.
 pub fn ClassOffer.explain_missing(offer: ClassOffer, missing: str) -> Option<str> {
+    if offer.unmarked_rules.contains(missing) {
+        let rule = "${state_type(offer.name)}.$missing"
+        return .Some("the rule `$rule` has no marker, so an object has no `$missing`. Mark it `/// @method`, or run it with `me.edit() { mut s => s.$missing(..) }`.")
+    }
     for field in offer.fields {
         let name = field.name.clone()
         let is_about = missing == name || missing.ends_with("_$name") || missing.starts_with("${name}_") || missing == "set_${name}_at"

@@ -1,0 +1,161 @@
+/// The same shop twice: one keeps the rows of its list, the other makes them all again.
+namespace callback_checks
+
+pub struct Ware { pub name: str, pub price: i64, pub owned: i64 = 0 }
+
+pub fn Ware.line(ware: Ware) -> str { "Buy ${ware.name} for ${ware.price} (have ${ware.owned})" }
+
+pub fn buy_ware(mut coins: i64, mut wares: Vec<Ware>, name: str) {
+    for i in 0..wares.len() {
+        if wares[i].name != name || wares[i].price > coins { continue }
+        coins -= wares[i].price
+        wares[i].owned += 1
+    }
+}
+
+@derive(gdblood.Class)
+pub struct KeptShop.State {
+    pub node: gdblood.VBoxContainer
+    pub coins: i64 = 10
+    pub wares: Vec<Ware> = [Ware { name: "Rope", price: 3 }, Ware { name: "Lamp", price: 5 }, Ware { name: "Oar", price: 8 }]
+}
+
+/// @handler with name
+pub fn KeptShop.State.buy(mut s: KeptShop.State, name: str) { buy_ware(mut s.coins, mut s.wares, name) }
+
+pub fn KeptShop.changed(me: KeptShop, s: KeptShop.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.wares, { ware => ware.name.clone() },
+        { name => let row = gdblood.Button.new(); row.on_pressed(me, KeptShop.BUY.with(name.clone())); row },
+        { row, ware => row.set_text(ware.line()); row.set_disabled(ware.price > s.coins) })
+}
+
+@derive(gdblood.Class)
+pub struct RebuiltShop.State {
+    pub node: gdblood.VBoxContainer
+    pub coins: i64 = 10
+    pub wares: Vec<Ware> = [Ware { name: "Rope", price: 3 }, Ware { name: "Lamp", price: 5 }, Ware { name: "Oar", price: 8 }]
+}
+
+/// @handler with name
+pub fn RebuiltShop.State.buy(mut s: RebuiltShop.State, name: str) { buy_ware(mut s.coins, mut s.wares, name) }
+
+pub fn RebuiltShop.changed(me: RebuiltShop, s: RebuiltShop.State) needs { gdblood.Godot } {
+    for old in s.node.get_children() {
+        s.node.remove_child(old)
+        old.queue_free()
+    }
+    for ware in s.wares {
+        let button = gdblood.Button.new()
+        button.on_pressed(me, RebuiltShop.BUY.with(ware.name.clone()))
+        button.set_text(ware.line())
+        button.set_disabled(ware.price > s.coins)
+        s.node.add_child(button)
+    }
+}
+
+pub struct Team { pub id: str, pub players: Vec<str> = [] }
+
+/// A row that is an object of its own.
+@derive(Copy, gdblood.Class)
+pub struct TeamRow.State {
+    pub node: gdblood.HBoxContainer
+}
+
+/// Teams with their players: rows in rows, above a footer that is no row.
+@derive(gdblood.Class)
+pub struct TeamList.State {
+    pub node: gdblood.VBoxContainer
+    pub teams: Vec<Team> = []
+}
+
+/// One team for each word, such as "red:Ann,Bo".
+///
+/// @method
+pub fn TeamList.State.set_all(mut s: TeamList.State, text: str) {
+    s.teams = []
+    for word in text.split(" ") {
+        let parts = word.split(":")
+        if parts.len() < 2 { continue }
+        let players: Vec<str> = []
+        for name in parts[1].split(",") { players.push(name.clone()) }
+        s.teams.push(Team { id: parts[0].clone(), players })
+    }
+}
+
+pub fn TeamList.changed(_me: TeamList, s: TeamList.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.teams,
+        { team => team.id.clone() },
+        { id => if id == "nobody" { TeamRow.none() } else { TeamRow.new() } },
+        { row, team =>
+            gdblood.show_rows(row.node(), team.players,
+                { name => name.clone() },
+                { _name => gdblood.LineEdit.new() },
+                { line, name => line.show_text(name) },
+            )
+        },
+    )
+}
+
+pub struct TypedLine { pub id: i64, pub text: str = "" }
+
+/// What the player types goes through a rule, and `changed` shows it in the row it came from.
+@derive(gdblood.Class)
+pub struct TypedList.State {
+    pub node: gdblood.VBoxContainer
+    pub entries: Vec<TypedLine> = [TypedLine { id: 1 }, TypedLine { id: 2 }]
+    pub is_tidy: bool = false
+    pub note: str = ""
+    @gdblood.Class(node: "Plain") pub plain: gdblood.TextEdit
+    @gdblood.Class(node: "Code") pub code: gdblood.CodeEdit
+}
+
+/// @handler with id
+pub fn TypedList.State.typed(mut s: TypedList.State, text: str, id: i64) {
+    for i in 0..s.entries.len() { if s.entries[i].id == id { s.entries[i].text = if s.is_tidy { text.replace("z", "Z").replace("(c)", "©") } else { text.clone() } } }
+}
+
+/// @handler
+pub fn TypedList.note_typed(me: TypedList) needs { gdblood.Godot } { me.set_note(me.plain().get_text()) }
+
+/// @handler
+pub fn TypedList.code_typed(me: TypedList) needs { gdblood.Godot } { me.set_note(me.code().get_text()) }
+
+/// @method
+pub fn TypedList.State.be_tidy(mut s: TypedList.State) { s.is_tidy = true }
+
+/// @method
+pub fn TypedList.State.write_note(mut s: TypedList.State, text: str) { s.note = text.clone() }
+
+pub fn TypedList._ready(me: TypedList) needs { gdblood.Godot } {
+    me.plain().on_text_changed(me, TypedList.NOTE_TYPED)
+    me.code().on_text_changed(me, TypedList.CODE_TYPED)
+}
+
+pub fn TypedList.changed(me: TypedList, s: TypedList.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.entries, { entry => entry.id },
+        { id => let line = gdblood.LineEdit.new(); line.on_text_changed(me, TypedList.TYPED.with(id)); line },
+        { line, entry => line.show_text(entry.text) })
+    s.plain.show_text(s.note)
+    s.code.show_text(s.note)
+}
+
+/// Fills one container with keys of one type or the other, or, by mistake, with two lists.
+@derive(gdblood.Class)
+pub struct OneContainer.State {
+    pub node: gdblood.VBoxContainer
+    pub has_numbers: bool = false
+    pub has_names: bool = true
+}
+
+/// @method
+pub fn OneContainer.State.choose(mut s: OneContainer.State, has_numbers: bool, has_names: bool) {
+    s.has_numbers = has_numbers
+    s.has_names = has_names
+}
+
+pub fn OneContainer.changed(_me: OneContainer, s: OneContainer.State) needs { gdblood.Godot } {
+    let names: Vec<str> = ["one", "two"]
+    let numbers: Vec<i64> = [1, 2, 3]
+    if s.has_names { gdblood.show_rows(s.node, names, { name => name.clone() }, { _name => gdblood.Label.new() }, { row, name => row.set_text(name) }) } // names
+    if s.has_numbers { gdblood.show_rows(s.node, numbers, { number => number }, { _number => gdblood.Label.new() }, { row, number => row.set_text("$number") }) } // numbers
+}

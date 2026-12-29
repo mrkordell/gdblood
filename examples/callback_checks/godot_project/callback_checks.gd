@@ -130,7 +130,7 @@ func _ready() -> void:
 	await _check_jobs()
 	await _check_callables()
 	await _check_waiting()
-	_check_shared_behaviour()
+	await _check_shared_behaviour()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -166,21 +166,27 @@ func _keep_lambda(keeper: CallableKeeper) -> int:
 
 func _check_shared_behaviour() -> void:
 	var barrel := Barrel.new()
+	add_child(barrel)
 	var gate := Gate.new()
 	barrel.hit(1)
+	await get_tree().process_frame
 	_expect(barrel.modulate.g == 0.5 and not barrel.is_queued_for_deletion(), "a hit shows")
 	barrel.hit(1)
-	_expect(barrel.is_queued_for_deletion(), "a barrel bursts")
+	await _frames(2)
+	_expect(not is_instance_valid(barrel), "a barrel bursts")
 	gate.hit(50)
 	_expect(gate.modulate.g == 0.5 and gate.name == "OpenGate", "a gate opens")
 	gate.free()
 
 	var bomb := Bomb.new()
 	var near: Array[Node2D] = [Barrel.new(), Gate.new(), Barrel.new()]
+	add_child(near[0])
 	_expect(near.all(bomb.touch) and not bomb.touch(bomb), "a bomb finds what can be hit")
 	near[2].free()
 	bomb.explode(50)
-	_expect(near[0].is_queued_for_deletion() and near[1].name == "OpenGate", "a bomb hits different things")
+	await _frames(3)
+	_expect(not is_instance_valid(near[0]), "a bomb bursts a barrel")
+	_expect(near[1].name == "OpenGate", "a bomb hits different things")
 	_expect_errors([], "a bomb leaves out what was freed")
 	near[1].free()
 	bomb.free()

@@ -29,10 +29,10 @@ pub fn generate_files(
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
-/// Games used to be compiled in a copy. Says that it can go, and names the line for gdb that led from the copy to the author's files.
+/// Games used to be compiled in a copy. Says that nothing uses it, and names the line for gdb that led from the copy to the author's files.
 priv fn leave_old_workspace(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let copy = std.path.join(root, ".gdblood/workspace")
-    if exists(copy) { std.sys.Stdio.eprintln("gdblood: $copy is not used any more. Delete it") }
+    if exists(copy) { std.sys.Stdio.eprintln("gdblood: $copy is not used any more. If nothing in it is yours, it can go") }
     let launch = std.path.join(root, ".vscode/launch.json")
     if !exists(launch) || !read_file(launch)?.contains("/.gdblood/workspace ") { return }
     std.sys.Stdio.eprintln(".vscode/launch.json: remove the line with `set substitute-path`: .gdblood/workspace is not used any more, and gdb finds your files without it")
@@ -91,7 +91,9 @@ pub fn plan_workspace(workspace: GameWorkspace, gdblood: str, mut unread: str) -
             return GeneratedPlan {}
         }
     }
-    plan_generated(move files, read_bindings(gdblood)?, game_packages(workspace), workspace.plain_packages())
+    let plan = plan_generated(move files, read_bindings(gdblood)?, game_packages(workspace), workspace.plain_packages())
+    plan.warn_hidden_methods(std.path.join(gdblood, "pkg/gdblood/generated"))?
+    plan
 }
 
 priv fn game_packages(workspace: GameWorkspace) -> Vec<GamePackages> {
@@ -147,7 +149,7 @@ priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { s
 pub fn explain_first(plan: GeneratedPlan, output: str, mut said: Vec<str>) {
     let explained: Set<str> = Set.new()
     for line in output.lines() {
-        let text = plan.explain_engine_in_trait(line) ?? continue
+        let text = plan.explain_engine_in_trait(line) ?? plan.explain_engine_in_rule(line) ?? explain_many_edits(line) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -156,15 +158,29 @@ pub fn explain_first(plan: GeneratedPlan, output: str, mut said: Vec<str>) {
 /// Reads "rejected service_wiring: this call needs .. (shop.Hittable_for_Barrel_State) at shop/barrel.blood:14:5".
 pub fn GeneratedPlan.explain_engine_in_trait(plan: GeneratedPlan, line: str) -> Option<str> {
     if !line.contains("service_wiring") || !line.contains("gdblood") { return .None }
+    let (path, number) = error_place(line) ?? return .None
+    for found in plan.traits {
+        if found.path != path || number < found.line || number > found.last_line { continue }
+        return .Some("${found.path}:$number: error: a method of the trait `${found.name}` cannot use Godot, nor the fields of an object. Do not add `needs`, as Blood says below. Change only the state here, and call Godot in the function of the class that calls this.")
+    }
+    .None
+}
+
+/// What to say about more calls of `edit` than Blood expands in one function. Blood says that `edit` calls itself.
+/// Reads "rejected block_expand: shop.Barrel.edit takes a block and reaches itself; .. at shop/barrel.blood:14:5".
+pub fn explain_many_edits(line: str) -> Option<str> {
+    if !line.contains("edit takes a block and reaches itself") && !line.contains("edit_in_place takes a block and reaches itself") { return .None }
+    let (path, number) = error_place(line) ?? return .None
+    .Some("$path:$number: error: this function calls `edit` too often: Blood takes at most 256 calls of it in one function, and says something else about that below. Change several fields in one `edit`, use a loop, or split the function.")
+}
+
+/// The file and the line that an error of Blood ends with.
+priv fn error_place(line: str) -> Option<(str, u64)> {
     let parts = line.split(" at ")
     let place = parts[parts.len() - 1].split(":")
     if parts.len() < 2 || place.len() < 2 { return .None }
     let number = std.num.parse_u64(place[1]) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
-    for found in plan.traits {
-        if found.path != place[0] || number < found.line || number > found.last_line { continue }
-        return .Some("${found.path}:$number: error: a method of the trait `${found.name}` cannot use Godot, nor the fields of an object. Do not add `needs`, as Blood says below. Change only the state here, and call Godot in the function of the class that calls this.")
-    }
-    .None
+    .Some((place[0].clone(), number))
 }
 
 /// Says what Blood's errors mean for the author where Blood cannot know: those in a generated file, and
@@ -185,7 +201,7 @@ pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str
     for i in 0..lines.len() {
         // The line of code is the third after the error.
         let code = if i + 3 < lines.len() { lines[i + 3].clone() } else { "" }
-        let text = explain_missing_method(plan, lines[i]) ?? plan.enums.advise_line(lines[i], code) ?? continue
+        let text = explain_missing_method(plan, lines[i]) ?? plan.explain_object_in_rule(lines[i]) ?? plan.enums.advise_line(lines[i], code) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -195,8 +211,10 @@ pub fn explain_missing_method(plan: GeneratedPlan, line: str) -> Option<str> {
     let missing = text_between(line, "no method `.", "`") ?? return .None
     let path = text_between(line, "` on `", "`") ?? return .None
     for offer in plan.offers {
-        if offer.path != path { continue }
-        let why = offer.explain_missing(missing) ?? return .None
+        let is_state = state_type(offer.path) == path
+        if offer.path != path && !is_state { continue }
+        let found = if is_state { offer.explain_missing_on_state(missing, plan.state_name_in(line)) } else { offer.explain_missing(missing) }
+        let why = found ?? return .None
         return .Some(at_place_of(line, why))
     }
     .None
@@ -221,6 +239,12 @@ pub fn EngineEnums.advise_line(known: EngineEnums, line: str, code: str = "") ->
     // Without a place in a file the line is not an error of its own.
     if !message.contains(" at ") { return .None }
     .Some(at_place_of(line, known.advise(message, code) ?? return .None))
+}
+
+/// What the function that an error is in calls the state: `s`, unless it is a rule that says otherwise.
+priv fn GeneratedPlan.state_name_in(plan: GeneratedPlan, line: str) -> str {
+    for rule in plan.state_functions { if line.contains("(${rule.path}) at ") { return rule.state.clone() } }
+    "s"
 }
 
 /// What stands between two marks, the first time.

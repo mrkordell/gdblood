@@ -212,7 +212,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
     for function in knowledge.source.declared.functions {
         let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
-        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${function.owner}.${function.name}") }
+        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
     }
     if has_error(found) { return found }
     state.done.push("rules")
@@ -542,18 +542,19 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
         remove_file(report)?
         output = run_step(command, "godot")?
     }
+    let log = "${output.stdout}\n${output.stderr}"
     let lines: Vec<str> = if exists(report) { read_file(report)?.lines() } else { [] }
     remove_file(report)?
     let found: Vec<Problem> = [known.problem.clone() for known in saved]
     let is_done = false
     for line in lines {
-        k.read_report_line(line, saved, mut found, mut is_done, mut state) catch {
+        k.read_report_line(line, log, saved, mut found, mut is_done, mut state) catch {
             // A game that crashes may leave half a line, and is reported below.
             std.json.Bad { .. } => break
             Stopped { reason } => fail Stopped { reason }
         }
     }
-    if !is_done { found.push(k.explain_hang("${output.stdout}\n${output.stderr}", "run")? ?? describe_crash(output)) }
+    if !is_done { found.push(k.explain_hang(log, "run")? ?? describe_crash(output)) }
     if !has_error(found) || found[0].stage == "run" { state.done.push("scenes") }
     if !has_error(found) && state.main_scene != "" && state.frames > 0 { state.done.push("run") }
     found
@@ -568,7 +569,7 @@ priv fn AuthorSource.classes_and_hooks(source: AuthorSource) -> Vec<str> {
     }
 }
 
-priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, saved: Vec<SavedProblem>, mut found: Vec<Problem>, mut is_done: bool, mut state: CheckState) needs { std.sys.Fs } fails { Stopped, std.json.Bad } {
+priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, log: str, saved: Vec<SavedProblem>, mut found: Vec<Problem>, mut is_done: bool, mut state: CheckState) needs { std.sys.Fs } fails { Stopped, std.json.Bad } {
     let bytes = std.bytes.of_str(line)
     let c = std.json.Cursor.new(bytes.view_of())
     if !(c.get_field("done")? is .None) {
@@ -589,6 +590,7 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, saved: Vec<S
         return
     }
     let error = EngineError.read(c)?
+    if is_fault_of_crash_handler(log, error) { return }
     let problem = k.explain_engine_error(error, if error.during == "run" { "run" } else { "scenes" })?
     for i in 0..saved.len() {
         if !saved[i].covers(problem) { continue }
@@ -616,7 +618,9 @@ priv fn follows_from(problem: Problem, earlier: Vec<Problem>) -> bool {
     let says = problem.message
     if says.starts_with("Failed to load") || says.starts_with("Failed loading") || says.starts_with("Error loading") { return true }
     if says.starts_with("Node ") && says.contains(" of type ") { return true }
-    causes[0].message.contains("does not exist") && says.contains("nonexistent signal")
+    let has_unknown_class = causes.any({ found => found.kind == "class_gone" || found.message.contains("Cannot get class") })
+    // Godot puts a plain `Node` in its place.
+    has_unknown_class && ((says.contains("Object of type 'Node'") && says.contains("nonexistent signal")) || says.contains("callable is not valid: 'Node::"))
 }
 
 pub fn describe_crash(output: std.sys.Output) -> Problem {

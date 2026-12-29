@@ -1,0 +1,28 @@
+namespace live_reload
+
+/// Writes down each time its state is shown, and by which build.
+///
+/// @tool
+@derive(gdblood.Class)
+pub struct ReloadBoard.State {
+    pub node: gdblood.Node
+    pub score: i64 = 0
+    /// Its fields are `priv`, and its package has no engine.
+    pub table: live_reload_rules.Table = live_reload_rules.filled_table()
+}
+
+/// @method
+pub fn ReloadBoard.State.add(mut s: ReloadBoard.State, points: i64) { s.score += points }
+
+/// @method
+pub fn ReloadBoard.State.mark(mut s: ReloadBoard.State, place: i64) { s.table.mark(place.to_u64()) }
+
+pub fn ReloadBoard.changed(me: ReloadBoard, s: ReloadBoard.State, was: Option<view ReloadBoard.State>) needs { gdblood.Godot } {
+    log_shown(me.as_object(), if was is .Some(old) { "${old.score}" } else { "nothing" }, "${s.score}")
+}
+
+pub fn log_shown(object: gdblood.Object, before: str, now: str) needs { gdblood.Godot } {
+    let log = object.get_meta("shown", .String(""))
+    object.set_meta("shown", .String("${log.value.to<str>() ?? ""}$BUILD $before to $now;"))
+    log.release()
+}

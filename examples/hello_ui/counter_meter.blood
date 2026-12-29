@@ -20,13 +20,16 @@ pub struct CounterMeter.State {
 }
 
 /// @property range 0,10,0.1
-pub fn CounterMeter.get_fill(me: CounterMeter) -> f64 needs { gdblood.Godot } {
-    me.fill()
-}
+pub fn CounterMeter.State.get_fill(s: CounterMeter.State) -> f64 { s.fill }
+pub fn CounterMeter.State.set_fill(mut s: CounterMeter.State, fill: f64) { s.fill = fill }
 
 /// @method
-pub fn CounterMeter.get_draw_count(me: CounterMeter) -> i64 needs { gdblood.Godot } {
-    me.draw_count()
+pub fn CounterMeter.State.get_draw_count(s: CounterMeter.State) -> i64 { s.draw_count }
+
+/// `_draw` counts itself, which is a change too. Without looking at `was` the meter would draw in every frame.
+pub fn CounterMeter.changed(me: CounterMeter, s: CounterMeter.State, was: Option<view CounterMeter.State>) needs { gdblood.Godot } {
+    if was is .Some(old) && old.fill == s.fill { return }
+    me.node().queue_redraw()
 }
 
 /// Rectangle of one of the `COUNT_LIMIT` segments in a bar of the given size.
@@ -42,11 +45,6 @@ pub fn count_at(x: f32, width: f32) -> i64 {
         return 0
     }
     clamp_count((x / width * COUNT_LIMIT.to_f32()).to_i64() + 1)
-}
-
-pub fn CounterMeter.set_fill(me: CounterMeter, fill: f64) needs { gdblood.Godot } {
-    me.edit() { mut s => s.fill = fill }
-    me.node().queue_redraw()
 }
 
 pub fn CounterMeter._get_minimum_size(_me: CounterMeter) -> gdblood.Vector2 needs { gdblood.Godot } {

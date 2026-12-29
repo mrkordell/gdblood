@@ -100,8 +100,11 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
 /// What to change, if the error is about something of gdblood's. Otherwise nothing.
 priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
     let source = k.source.line(r.path, r.line)
-    if k.plan.explain_engine_in_trait(r.first_line) is .Some(text) { return text_between("$text\n", "error: ", "\n") ?? text }
+    let first = k.plan.explain_engine_in_trait(r.first_line) ?? k.plan.explain_engine_in_rule(r.first_line) ?? k.plan.explain_object_in_rule(r.first_line) ?? ""
+    if first == "" && r.message.contains(".State`") { first = explain_missing_method(k.plan, r.first_line) ?? "" }
+    if first != "" { return text_between("$first\n", "error: ", "\n") ?? first }
     if k.plan.enums.advise(after_code(r.first_line), source) is .Some(text) { return text }
+    if k.plan.advise_one_of(r.message) is .Some(text) { return text }
     match r.code {
         "dot_call" => k.advise_method(r)?
         "trait_impl" if r.message.contains("gdblood.GodotType") && r.message.contains("`u64`") =>

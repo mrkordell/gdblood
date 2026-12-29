@@ -2,8 +2,8 @@ namespace gdblood_cli
 
 /// A class `Hero` with these fields.
 priv fn classes_with(fields: str, functions: str = "", base: str = "Node2D") -> Map<str, ClassOffer> {
-    let hero = "namespace shop\n\ntype Points = i64\n\npub enum Mood { Good, Bad }\n\n@derive(gdblood.Class)\npub struct Hero.State {\n    pub node: gdblood.$base\n$fields\n}\n$functions"
-    let bindings = "class\tObject\t\nnames\tscript\nclass\tNode2D\tObject\nnames\tposition\nclass\tMeshInstance3D\tObject\nmakes_up\nclass\tSoftBody3D\tMeshInstance3D\nnames\tpinned_points\nclass\tResource\tObject\n"
+    let hero = "namespace shop\n\ntype Points = i64\n\n@derive(gdblood.GodotType)\npub enum Mood { Good, Bad }\n\n@derive(gdblood.Class)\npub struct Hero.State {\n    pub node: gdblood.$base\n$fields\n}\n$functions"
+    let bindings = "class\tObject\t\nnames\tscript\nclass\tNode2D\tObject\nnames\tposition\ntakes\tframes\nclass\tMeshInstance3D\tObject\nmakes_up\nclass\tSoftBody3D\tMeshInstance3D\nnames\tpinned_points\nclass\tResource\tObject\n"
     let plan = plan_generated([SourceFile.read("shop/hero.blood", "shop", hero)], Bindings.parse(bindings), [GamePackages { packages: ["shop"] }])
     let classes: Map<str, ClassOffer> = Map.new()
     for class in plan.offers { classes.insert(class.name.clone(), class.clone()) }
@@ -22,20 +22,21 @@ priv fn field(name: str, type_text: str) -> str { "    @gdblood.Class(export) pu
 
 test "a value that neither the class nor the engine has a place for is lost" {
     let classes = classes_with(field("life", "i64"))
-    assert lost(classes, "life = 3\nhealth = 4\nposition = Vector2(1, 2)") == ["health"]
+    assert lost(classes, "life = 3\nhealth = 4\nposition = Vector2(1, 2)\nframes = 3") == ["health"]
     assert lost(classes, "metadata/health = 1\ntheme_override_colors/font_color = Color(1, 1, 1, 1)\n_edit_lock_ = true").is_empty()
     assert lost(classes, "position = Vector2(\nhealth = 1)\nlife = 3").is_empty()
 }
 
-test "where something else may take a value, only a field that was there is surely lost" {
+test "where something else may take a value, it is not surely lost" {
     let gone: Set<str> = Set.new()
     gone.insert("Hero.health")
     let dynamic = classes_with(field("life", "i64"), "pub fn Hero._set(me: Hero, property: str, value: gdblood.Variant) -> bool { false }")
-    assert lost(dynamic, "health = 4\nmana = 1", gone) == ["health", "mana?"]
+    assert lost(dynamic, "health = 4\nmana = 1", gone) == ["health?", "mana?"]
     let classes = classes_with(field("life", "i64"))
-    assert lost(classes, "mana = 1\nscript = ExtResource(\"1\")\nhealth = 4\nspeed = 2", gone) == ["mana?", "health", "speed?"]
+    assert lost(classes, "mana = 1\nscript = ExtResource(\"1\")\nhealth = 4\nspeed = 2", gone) == ["mana?", "health?", "speed?"]
     let body = classes_with(field("life", "i64"), "", "SoftBody3D")
-    assert lost(body, "pinned_points = [1]\nhealth = 4\nmana = 1", gone) == ["health", "mana?"]
+    assert lost(body, "pinned_points = [1]\nhealth = 4\nmana = 1", gone) == ["health?", "mana?"]
+    assert lost(classes, "health = 4", gone) == ["health"]
 }
 
 test "a value of another kind than its field is lost" {
@@ -44,6 +45,17 @@ test "a value of another kind than its field is lost" {
     assert lost(classes, "a = &\"x\"\nb = 2.5\nc = 1\nd = Array[int]([1])\ne = Vector2i(1, 2)\nf = SubResource(\"1\")\ng = {\n\"a\": 1\n}\nh = 1").is_empty()
     assert lost(classes, "d = PackedInt64Array(1)\nf = null\ng = Dictionary[String, int]({})\nb = true").is_empty()
     assert lost(classes, "a = 8\nb = \"8\"\nc = Vector2(1, 1)\nd = 1\ne = [1]\nf = 2\ng = \"x\"") == ["astr", "bPoints", "cMood", "dVec<i64>", "egdblood.Vector2", "fOption<gdblood.Resource>", "gMap<str, i64>"]
+}
+
+test "an enum that converts itself may be saved as a text" {
+    let code = "pub enum Element { Fire, Water }\nimpl gdblood.GodotType for Element { fn variant_type() -> Option<i64> { .None } }"
+    let classes = classes_with(field("element", "Element"), code)
+    assert lost(classes, "element = \"fire\"").is_empty()
+}
+
+test "a script may take a value of any name" {
+    assert takes_any_name("func _set(name, value): return true") && takes_any_name("public override bool _Set(StringName p, Variant v)")
+    assert !takes_any_name("func _set_speed(a): pass\nhero._set()")
 }
 
 test "a script takes a value for a variable that it declares" {

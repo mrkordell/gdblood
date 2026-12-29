@@ -432,7 +432,9 @@ priv fn SceneProject.may_add_nodes(project: SceneProject, scene: u64, path: str,
         // The class of another extension.
         if node.type_name != "" && !classes.parents.contains(node.type_name) { return true }
         if node.instance == "" { continue }
-        if project.scene_named(node.instance) is .Some(inner) {
+        // Nothing of such a scene is there before code asks for it, and then it takes only this node's place.
+        if node.placeholder != "" && !is_ready { continue }
+        if project.scene_named(if node.placeholder == "" { node.instance } else { node.placeholder }) is .Some(inner) {
             if project.may_add_nodes(inner, "", classes, is_ready, depth + 1) { return true }
         } else if node.instance.ends_with(".tscn") || node.instance.ends_with(".scn") || node.instance == "unknown" {
             return true

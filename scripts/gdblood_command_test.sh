@@ -53,6 +53,11 @@ is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
 if is_part build; then
+for name in loop Test gdblood 2048 _ con; do
+  if "$ROOT/gdblood" new "$work/names/$name" 2>"$work/log"; then fail "\`new\` made a game called $name"; fi
+  grep -q "^gdblood: .*named after" "$work/log" || fail "\`new\` did not say why no game can be called $name: $(cat "$work/log")"
+done
+[[ ! -e "$work/names" ]] || fail "\`new\` wrote something for a name it refused"
 printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n' >"$work/old_blood"
 chmod +x "$work/old_blood"
 if BLOOD="$work/old_blood" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with an old Blood"; fi
@@ -89,7 +94,7 @@ echo "The library that players get knows the author's lines and its source, and 
 table() { tail -c "$(tail -c 11 "$1" | sed 's/^0*//')" "$1"; }
 table "$library" >"$work/table"
 grep -q '^declared Main.clicked ' "$work/table" || fail "the library does not know where a method is"
-grep -q '^place Main.clicked ' "$work/table" || fail "the library has no line for a call"
+grep -q '^place Main.State.clicked ' "$work/table" || fail "the library has no line for a call"
 grep -qx 'file space_race_rules/clicks.blood' "$work/table" || fail "the library names other files: $(cat "$work/table")"
 if grep '^near ' "$work/table"; then fail "the compiler joined calls, so they have no line"; fi
 if grep -qaF "$work" "$library"; then fail "players could see the folder $work"; fi
@@ -126,7 +131,7 @@ expect_refusal "space_race/door.blood:1: error: the file needs a namespace. Make
 rm space_race/door.blood
 
 echo "A constant of Godot's is reported under its name in Blood, and a missing value with all there are"
-sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
+sed -i 's/^    me.button().on_pressed(.*/&\n    me.button().set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
 expect_refusal "error: \`gdblood.Control.FOCUS_NONE\` is \`gdblood.Control.FocusMode.NONE\` in Blood, and \`.NONE\` is enough"
 printf '%s\n' "$good" > "$source"
 
@@ -136,7 +141,7 @@ grep -q "error: .gdblood.Control.FocusMode. has NONE, CLICK, ALL, ACCESSIBILITY"
 printf '%s\n' "$good" > "$source"
 
 # The other cases are in `field_methods_tests.blood`.
-sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.Other(2))/' "$source"
+sed -i 's/^    me.button().on_pressed(.*/&\n    me.button().set_focus_mode(.Other(2))/' "$source"
 expect_refusal 'write `from_i64(number)`'
 printf '%s\n' "$good" > "$source"
 
@@ -196,7 +201,7 @@ mkdir -p .gdblood/workspace/space_race
 launch="$(cat .vscode/launch.json)"
 sed -i 's|"text": "set breakpoint pending on"|"text": "set substitute-path ${workspaceFolder}/.gdblood/workspace ${workspaceFolder}"|' .vscode/launch.json
 gdblood/gdblood generate 2>"$work/log"
-[[ -d .gdblood/workspace ]] && grep -q "gdblood/workspace is not used any more. Delete it" "$work/log" || fail "the old copy was not left to the author"
+[[ -d .gdblood/workspace ]] && grep -q "gdblood/workspace is not used any more. If nothing in it is yours" "$work/log" || fail "the old copy was not left to the author"
 rm -r .gdblood/workspace
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
@@ -241,10 +246,10 @@ cp -r godot space_race space_race_rules workspace.blood "$work/other/"
   cd "$work/other"
   store="$work/store"
   (cd "$game" && "${BLOOD:-blood}" --db "$store" check space_race_rules)
-  sed -i 's/{ "Clicked once" }/{ false }/' space_race_rules/clicks.blood
+  sed -i 's/=> "Clicked once"/=> false/' space_race_rules/clicks.blood
   # It needs no copy of gdblood: any will do.
   if BLOOD_DB="$store" "$ROOT/gdblood" test >"$work/log" 2>&1; then fail "\`test\` answered for the code of another copy"; fi
-  grep -q "space_race_rules/clicks.blood:5" "$work/log" || fail "\`test\` did not name the line"
+  grep -q "space_race_rules/clicks.blood:$(grep -n false space_race_rules/clicks.blood | cut -d: -f1)" "$work/log" || fail "\`test\` did not name the line"
 )
 rm -r "$work/other"
 
@@ -413,13 +418,26 @@ sed -i 1d godot/addons/gdblood/{plugin.cfg,export_plugin.gd} "$debug_library.xml
 cp "$debug_library.xml" "$work/page.xml"
 printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_description>\n' >"$debug_library.xml"
 expect_refusal "an older gdblood made these files"
-if grep -q "\.xml'" "$work/log"; then fail "advises to delete a page that somebody else wrote"; fi
+if grep -q "\.xml'" "$work/log"; then fail "advises to move a page that somebody else wrote"; fi
 cp "$work/page.xml" "$debug_library.xml"
+# Whatever the author put or changed there is moved with the folder, also under a name that gdblood once used, and into no older folder.
+mkdir .gdblood/engine/mine .gdblood/engine.old
+echo mine | tee .gdblood/engine/mine/notes.txt >.gdblood/engine/gdblood/state_saving_derive.blood
 expect_refusal "an older gdblood made these files"
-command="$(grep '^    rm -r ' "$work/log")"
-[[ "$(grep -o "'[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
+if grep -q "rm " "$work/log"; then fail "advises to delete what may be somebody else's"; fi
+command="$(grep '^    mv -n ' "$work/log")"
+[[ "$(grep -o "mv -n '[^']*'" <<<"$command" | wc -l)" == 4 ]] || fail "did not name all four"
 eval "$command"
 gdblood/gdblood build 2>"$work/log" || fail "stopped again after the command"
+saved="$(cat godot/addons/gdblood/plugin.cfg.old)"
+echo "# Changed." >>godot/addons/gdblood/plugin.cfg
+eval "$command" || true
+[[ "$(cat godot/addons/gdblood/plugin.cfg.old)" == "$saved" ]] || fail "the command wrote over what it had moved the first time"
+rm -rf .gdblood/engine.old2/engine godot/addons/gdblood/plugin.cfg
+gdblood/gdblood build 2>"$work/log" || fail "stopped after the command had run twice"
+[[ "$(cat .gdblood/engine.old2/{mine/notes.txt,gdblood/state_saving_derive.blood})" == $'mine\nmine' ]] || fail "lost the author's files"
+[[ -z "$(ls .gdblood/engine.old)" && ! -e .gdblood/engine/mine ]] || fail "mixed up the folders"
+rm -r .gdblood/engine.old{,2} godot/addons/gdblood/*.old "$debug_library.xml.old"
 
 echo "A game that was copied or renamed goes on without a question"
 cp -r . "$work/copied"
@@ -494,16 +512,17 @@ printf '\n/// @method\npub fn Main.rank(me: Main, by: (bool, i64)) {}\n' >> "$so
 expect_refusal "space_race/main.blood:$(($(wc -l < "$source"))): error: Blood's message above is about \`Main.rank\`"
 printf '%s\n' "$good" > "$source"
 sed -i 's/pub clicks: i64 = 0/&\n    pub on: bool = false/' "$source"
-expect_refusal "space_race/main.blood:8: error: every object of the class has a \`me.on\` already"
+expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f1): error: every object of the class has a \`me.on\` already"
 # An object may be freed at any moment, so no job can get at one, however deep it is hidden.
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
 printf '%s\n' "$good" > "$source"
-sed -i 's/me\.set_clicks(/me.set_click(/' "$source"
-expect_refusal "no method \`.set_click\`"
-printf '%s\n\npub fn Main.set_button(me: Main) {}\n' "$good" > "$source"
-expect_refusal "expected 1 argument, got 2"  # The author's own `set_button` is the only one.
+sed -i 's/me\.button()/me.buton()/' "$source"
+expect_refusal "no method \`.buton\`"
+printf '%s\n' "$good" 'pub fn Main.set_clicks(me: Main) {}' \
+  '/// @method' 'pub fn Main.start_again(me: Main) needs { gdblood.Godot } { me.set_clicks(0) }' > "$source"
+expect_refusal "expected 1 argument, got 2"  # The author's own `set_clicks` is the only one.
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
@@ -513,6 +532,14 @@ BLOOD
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of Godot in a trait"; fi
 grep -qF "space_race/main.blood:$(wc -l < "$source"): error: a method of the trait \`Resettable\` cannot use Godot" "$work/log" ||
   fail "\`test\` did not explain Blood's error: $(cat "$work/log")"
+{
+  printf '%s\n\npub fn Main.add_often(me: Main) needs { gdblood.Godot } {\n' "$good"
+  for _ in {1..257}; do echo '    me.edit() { mut s => s.clicks += 1 }'; done
+  echo '}'
+} > "$source"
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "Blood takes more than 256 calls of \`edit\` now: change what gdblood says about it"; fi
+grep -q "space_race/main.blood:[0-9]*: error: this function calls \`edit\` too often" "$work/log" ||
+  fail "\`test\` did not explain the limit of \`edit\`: $(cat "$work/log")"
 printf '%s\n' "$good" > "$source"
 cat >> "$source" <<'BLOOD'
 
@@ -531,6 +558,69 @@ printf '%s\n' "$good" > "$source"
 sed -i 's/pub button: /priv button: /' "$source"
 expect_refusal "error: the field \`button\` is \`priv\`, so it has no methods. Use it in \`read\` and \`edit\`."
 printf '%s\n' "$good" > "$source"
+
+echo "The guide's lists of different objects and shared rules work in a game that lists only gdblood"
+awk '/^## / { here = /^## Sharing behaviour between classes$/ } !here { next }
+  /^```blood$/ { inside = 1; next } /^```$/ { inside = 0; print "" } inside' gdblood/docs/GETTING_STARTED.md > "$work/shared"
+grep -q "gdblood.OneOf" "$work/shared" && grep -q "^impl Hittable for" "$work/shared" || fail "the guide to shared behaviour has other examples"
+{
+  printf '%s\n\n' "$good"
+  cat "$work/shared"
+  cat <<'BLOOD'
+@derive(gdblood.Class)
+pub struct Barrel.State { pub node: gdblood.Node2D, pub strength: i64 = 2 }
+
+@derive(gdblood.Class)
+pub struct Gate.State { pub node: gdblood.StaticBody2D }
+pub fn Gate.hit(me: Gate, _power: i64) needs { gdblood.Godot } { me.node().hide() }
+
+pub fn show_damage(node: gdblood.Node2D, share: f32) needs { gdblood.Godot } { node.set_scale(gdblood.Vector2 { x: share, y: 1.0 }) }
+
+@derive(Copy, gdblood.OneOf)
+pub enum Found { Wall(gdblood.StaticBody2D), Any(gdblood.Node) }
+
+/// @method
+pub fn Main.hit_all(me: Main) needs { gdblood.Godot } {
+    for child in me.node().get_children() {
+        if Target.of(child.as_object()) is .Some(target) { target.hit(1) }
+        if Found.of(child.as_object()) is .Some(.Wall(wall)) { wall.hide() }
+    }
+}
+BLOOD
+} > "$source"
+gdblood/gdblood test >"$work/log" 2>&1 && gdblood/gdblood build >"$work/log" 2>&1 || fail "the guide's shared behaviour does not work: $(cat "$work/log")"
+if grep warning "$work/log"; then fail "warns about the guide's shared behaviour"; fi
+printf '%s\n' "$good" > "$source"
+
+echo "A rule that calls Godot is told where that belongs, before Blood advises \`needs\`"
+refuse_in_rule() {
+  sed -i "s/{ s.clicks += 1 }/{ $1 }/" "$source"
+  local advice
+  advice="space_race/main.blood:$(grep -nF "$1" "$source" | cut -d: -f1): error: \`Main.State.clicked\` only has the state \`s\`, and so neither Godot nor other objects"
+  expect_refusal "$advice"
+  [[ "$(grep -nF -m1 "$advice" "$work/log" | cut -d: -f1)" -lt "$(grep -n -m1 service_wiring "$work/log" | cut -d: -f1)" ]] ||
+    fail "Blood's advice came first"
+  if gdblood/gdblood test >"$work/log" 2>&1; then fail "tested in spite of a mistake in a rule"; fi
+  grep -qF -- "$advice" "$work/log" || fail "\`test\` did not explain the error"
+  printf '%s\n' "$good" > "$source"
+}
+refuse_in_rule "s.button.grab_focus()"
+good_state="$good"
+good="$(sed 's/pub clicks: i64 = 0/&\n    pub other: Main = Main.none()/' <<<"$good")"
+printf '%s\n' "$good" > "$source"
+refuse_in_rule "s.other.set_clicks(9)"
+good="$good_state"
+printf '%s\n' "$good" > "$source"
+
+echo "A rule that uses a method of the object, or \`me\`, is told how a rule does it"
+explain_in_rule() {
+  sed -i "s/{ s.clicks += 1 }/{ $1 }/" "$source"
+  expect_refusal "space_race/main.blood:$(grep -nF "$1" "$source" | cut -d: -f1): error: $2"
+  printf '%s\n' "$good" > "$source"
+}
+explain_in_rule "s.set_clicks(3)" "\`s\` is the state, which has the fields themselves: write \`s.clicks = ..\`"
+explain_in_rule "me.set_clicks(3)" "\`Main.State.clicked\` is a rule and has no \`me\`"
+
 printf '// Written by gdblood.\nnamespace gone\nfn broken( {\n' > space_race/gdblood_generated/gone_members.blood
 gdblood/gdblood build
 [[ ! -e space_race/gdblood_generated/gone_members.blood ]] || fail "an old file is still there"
@@ -814,7 +904,7 @@ ln -s "$work/elsewhere" godot/elsewhere
 expect_no_rename "godot/elsewhere/far.tscn is " PressCounter Main
 rm godot/elsewhere
 mkdir parts
-printf '[gd_scene format=3]\n\n[node name="Near" type="PressCounter"]\n' > parts/near.tscn
+printf '[gd_scene format=3]\n\n[node name="Near" type="PressCounter"]\n\n[node name="Button" type="Button" parent="."]\n' > parts/near.tscn
 chmod 755 parts/near.tscn
 ln -s ../parts godot/parts
 ln -s .. godot/parts/round
@@ -877,14 +967,54 @@ pub fn Ship.fill(me: Ship) needs { gdblood.Godot } {
     me.push_dents(Ship.Dent { depth: 1 })
     me.set_fuel(me.fuel() + me.tank().fuel())
 }
+
+pub trait Burns { fn burn(mut s: Self, much: i64) }
+impl Burns for Ship.State { fn burn(mut s: Ship.State, much: i64) { s.fuel -= much } }
+
+/// @method
+pub fn Ship.State.sail(mut s: Ship.State, far: i64) {
+    s.burn(far)
+    if s.fuel < 0 { s.fuel = 0 }
+}
+
+/// @property
+pub fn Ship.State.get_share(s: Ship.State) -> f64 { s.fuel.to_f64() / 3.0 }
+pub fn Ship.State.set_share(mut s: Ship.State, share: f64) { s.fuel = (share * 3.0).to_i64() }
+
+pub fn Ship.changed(_me: Ship, s: Ship.State, was: Option<view Ship.State>) needs { gdblood.Godot } {
+    let burnt = if was is .Some(old) { old.fuel - s.fuel } else { 0 }
+    gdblood.print([.Int(burnt)])
+}
+
+test "a ship burns its fuel" {
+    let ship = Ship.State.blank()
+    ship.sail(1)
+    assert ship.fuel == 2 && ship.get_share() > 0.6
+    ship.sail(9)
+    assert ship.fuel == 0
+}
 SHIP
+printf '[gd_scene format=3]\n\n[node name="Ship" type="Ship"]\nfuel = 5\nshare = 0.5\n' >godot/ship.tscn
+gdblood/gdblood test 2>"$work/log" || fail "the ships do not work before the rename: $(cat "$work/log")"
+if grep -q 'godot/ship.tscn' "$work/log"; then fail "warned of a property whose getter is a rule"; fi
 git add -A
 git -c user.name=test -c user.email=test@example.com commit -qm "Ships"
 gdblood/gdblood rename Ship Boat
 git -c user.name=test -c user.email=test@example.com commit -qam "Boats"
 gdblood/gdblood rename Boat.fuel Boat.petrol
 grep -qF 'me.set_petrol(me.petrol() + me.tank().fuel())' space_race/ship.blood && ! grep -q 'Ship\.\|: Ship' space_race/ship.blood || fail "did not rename a class with types of its own: $(cat space_race/ship.blood)"
-rm space_race/ship.blood
+# In rules, in `changed`, in a trait for the state and in a test.
+for line in 'mut s: Boat.State, much: i64) { s.petrol -= much }' 'if s.petrol < 0 { s.petrol = 0 }' 'old.petrol - s.petrol' 'let ship = Boat.State.blank()' 'assert ship.petrol == 0'; do
+  grep -qF "$line" space_race/ship.blood || fail "did not rename \`$line\`: $(cat space_race/ship.blood)"
+done
+grep -qx 'petrol = 5' godot/ship.tscn || fail "did not rename the value of a field that rules use"
+gdblood/gdblood test 2>"$work/log" || fail "the boats do not work after the rename: $(cat "$work/log")"
+expect_no_rename "\`share\` is a property with functions of yours" Boat.share Boat.part
+sed -i 's/_share/_part/g' space_race/ship.blood
+git -c user.name=test -c user.email=test@example.com commit -qam "Its functions renamed by hand"
+gdblood/gdblood rename Boat.share Boat.part
+grep -qx 'part = 0.5' godot/ship.tscn || fail "did not finish a property whose getter is a rule"
+rm space_race/ship.blood godot/ship.tscn
 gdblood/gdblood generate
 git add -A
 git -c user.name=test -c user.email=test@example.com commit -qm "No ships"
@@ -992,9 +1122,9 @@ expect_no_rename "every object of the class has a \`me.on\` already" Main.clicks
 expect_no_rename "Godot's \`Control\` has a \`theme\` already" Main.clicks Main.theme
 expect_no_rename "a field stays in its class" Main.clicks PressCounter.count
 gdblood/gdblood rename Main.clicks Main.count
-grep -qF 'me.set_count(me.count() + 1)' "$source" && grep -qx 'count = 3' godot/old.tscn || fail "did not rename the field"
+grep -qF '{ s.count += 1 }' "$source" && grep -qF 'click_text(s.count)' "$source" && grep -qx 'count = 3' godot/old.tscn || fail "did not rename the field"
 git -c user.name=test -c user.email=test@example.com commit -qam "A renamed field"
-sed -i 's/pub count: /pub total: /; s/me.count()/me.total()/; s/me.set_count(/me.set_total(/' "$source"
+sed -i 's/pub count: /pub total: /; s/s\.count/s.total/g' "$source"
 for _ in 1 2; do
   gdblood/gdblood generate 2>"$work/log"
   grep -A1 '^godot/old.tscn:4: warning: `Main` has no property `count`' "$work/log" | grep -q '^  fix: .* run `gdblood rename Main.count Main.total`' ||
@@ -1010,6 +1140,7 @@ gdblood/gdblood rename Main.total Main.sum 2>"$work/log" && fail "renamed a fiel
 sed -i 's/pub total: /pub clicks: /; s/total/clicks/g' "$source"
 gdblood/gdblood rename Main.total Main.sum
 grep -qx 'sum = 3' godot/old.tscn || fail "did not rename the value for a property"
+printf '\n[node name="Button" type="Button" parent="."]\n' >> godot/old.tscn
 gdblood/gdblood generate 2>"$work/log"
 if grep -q warning "$work/log"; then fail "still warns: $(cat "$work/log")"; fi
 gdblood/gdblood test
@@ -1125,7 +1256,7 @@ grep -q "main.blood:$(wc -l < "$source")" "$work/log" || fail "\`test\` did not 
 printf '%s\n' "$good" > "$source"
 
 echo "A test that gives up shows what the last try found"
-sed -i 's/{ "Clicked once" }/{ "wrong" }/' "$rules"
+sed -i 's/=> "Clicked once"/=> "wrong"/' "$rules"
 stand_in busy_blood test "echo '// Saved again.' >> '$source'"
 if BLOOD="$work/busy_blood" gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a failed assertion"; fi
 grep -q "assert failed in space_race_rules" "$work/log" || fail "\`test\` hid the failed assertion"

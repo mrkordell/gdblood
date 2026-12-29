@@ -30,6 +30,8 @@ COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
 FIND_LABEL = '    if me.node().get_node("Label")'
 
+RULE = "pub fn ClickCounter.State.count(mut s: ClickCounter.State) {{ {} }}\n\n/// @handler\n"
+
 # Name: what to change, the step that finds it, the file and a part of the line it is about, and what the answer has to
 # contain. An empty part means that no line is known.
 MISTAKES = {
@@ -57,6 +59,9 @@ MISTAKES = {
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
+    "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
+    "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
+    "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
     "let mut": ([(WALKER, "let step", "let mut step")], "types", WALKER, "let mut", "`let`"),
     "assigned field": ([(COUNTER, COUNT, "    me.clicks += 1\n")], "types", COUNTER, "me.clicks +=", "`me.add_clicks(1)`"),
     "misspelled field": ([(COUNTER, COUNT, "    me.set_click(1)\n")], "types", COUNTER, "me.set_click(", "`set_clicks`"),
@@ -90,8 +95,14 @@ MISTAKES = {
         "types", COUNTER, "file.get()", "`.object`"),
     "handler with u64": ([(COUNTER, "/// @handler\n", "/// @method\npub fn ClickCounter.pick(me: ClickCounter, at: u64) needs { gdblood.Godot } { me.set_clicks(at.to_i64()) }\n\n/// @handler\n")],
         "types", COUNTER, "", "`i64`"),
+    "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
+        "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
+    "enum of objects used like an object": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found { Label(gdblood.Label) }\n\n'
+        'pub fn wrong(it: Found) needs { gdblood.Godot } { it.hide() }\n\ntest "one')],
+        "types", COUNTER, "it.hide()", "`match` it"),
     "test without an end": ([(COUNTER, 'test "one', 'pub fn deeper(n: i64) -> i64 { deeper(n + 1) + 1 }\n\ntest "goes too deep" { assert deeper(1) == 0 }\n\ntest "one')],
         "tests", COUNTER, 'test "goes too deep"', "stack overflow"),
+    "marker with a letter missing": ([(COUNTER, "/// @handler\n", "/// @hander\n")], "markers", COUNTER, "/// @hander", "`/// @handler`"),
     "loop without an end": ([(COUNTER, "    me.set_button(button)\n", "    me.set_button(button)\n    while me.clicks() == 0 { me.set_clicks(0) }\n")],
         "run", COUNTER, "while me.clicks()", "--patience"),
     "loop without an end in a script": ([(HUD, "func _on_walker", "func _ready():\n\twhile true:\n\t\tpass\n\nfunc _on_walker")],
@@ -100,6 +111,9 @@ MISTAKES = {
         "tests", COUNTER, "assert click_text(1)", '"Clicked 1 times"'),
     "handler of a scene": ([(SCENE, 'method="_on_walker_moved"', 'method="_on_moved"')],
         "scenes", SCENE, 'method="_on_moved"', "no such method"),
+    "renamed handler of a scene": ([(HUD, "_on_walker_moved", "_on_walker_move")], "scenes", SCENE, "_on_walker_moved", 'write `method="_on_walker_move"`'),
+    "renamed signal of a scene": ([(WALKER, "Walker.Moved", "Walker.Shifted"), (WALKER, "Walker.Moved", "Walker.Shifted")],
+        "scenes", SCENE, 'signal="moved"', "`Walker` has `shifted`"),
     "arguments of a scene's handler": ([(HUD, "_on_walker_moved(steps: int)", "_on_walker_moved(steps: int, more: int)")],
         "scenes", SCENE, "_on_walker_moved", "takes 2"),
     "property that the class lacks": ([(SCENE, 'text = "', 'texxt = "')], "scenes", SCENE, "texxt", "Did you mean `text`?"),
@@ -108,6 +122,8 @@ MISTAKES = {
     "class of a scene": ([(SCENE, 'type="Walker"', 'type="Waker"')], "scenes", SCENE, 'type="Waker"', "ClickCounter, Walker"),
     "misspelled node": ([(WALKER, 'get_node("Label")', 'get_node("Lable")')],
         "run", WALKER, 'get_node("Lable")', "it has: Label"),
+    "misspelled unique name": ([(WALKER, "pub label: gdblood.Label = gdblood.Label.none()", '@gdblood.Class(node: "%Lable") pub label: gdblood.Label')],
+        "run", WALKER, "%Lable", "no node has the unique name `%Lable`"),
     "freed object": ([(WALKER, KEEP_LABEL, KEEP_LABEL.replace(" }", "; label.queue_free() }")),
         (WALKER, "    let input", '    me.label().set_text("a")\n    let input')],
         "run", WALKER, 'me.label().set_text("a")', "is_alive()"),
@@ -162,19 +178,56 @@ pub fn ClickCounter.fine(me: ClickCounter) needs { gdblood.Godot } {
 }
 """
 
-TAKES_MANA = '\n\nfunc _set(property: StringName, _value: Variant) -> bool:\n\treturn property == &"mana"\n'
+# Values that Godot takes though they look wrong: an enum that converts itself, the names of Godot 3 on Blood classes and
+# on Godot's own, and a field of the script that an object of a Blood class has.
+ODD_CODE = """
+pub enum Element { Fire, Water }
+impl gdblood.GodotType for Element {
+    fn variant_type() -> Option<gdblood.VariantType> { .Some(.String) }
+    fn to_variant(move e: Element) -> gdblood.Variant { .String(match e { .Fire => "fire", .Water => "water" }) }
+    fn from_variant(move v: gdblood.Variant) -> Option<Element> {
+        match v { .String(text) => if text == "water" { .Some(.Water) } else { .Some(.Fire) }, _ => .None }
+    }
+}
+
+@derive(gdblood.Class)
+pub struct Spell.State { pub node: gdblood.AnimatedSprite2D, @gdblood.Class(export) pub element: Element = .Fire }
+
+@derive(gdblood.Class)
+pub struct Scout.State { pub node: gdblood.NavigationAgent2D }
+"""
+ODD_SCENE = """
+[node name="Spell" type="Spell" parent="."]
+element = "water"
+frames = SubResource("frames")
+
+[node name="Walker2" type="Walker" parent="."]
+script = ExtResource("2")
+mana = 3
+
+[node name="Label" type="Label" parent="Walker2"]
+
+[node name="Scout" type="Scout" parent="."]
+time_horizon = 2.0
+
+[node name="Sprite" type="AnimatedSprite2D" parent="."]
+frames = SubResource("frames")
+"""
+
+TAKES_MANA = '\n\nfunc _set(property: StringName, _value: Variant) -> bool:\n\treturn %s\n'
 
 # Name: what to append to which file, the header in the scene below which `mana = 3` stands, and why nobody can be sure
-# that it is a mistake.
+# that it is a mistake. Empty where Godot says that the value was taken.
 UNSURE = {
-    "`_set` in a script": (HUD, TAKES_MANA, '[node name="Hud" type="Label" parent="."]', "its script has a `_set`"),
+    "`_set` that takes it": (HUD, TAKES_MANA % 'property == &"mana"', '[node name="Hud" type="Label" parent="."]', ""),
+    "`_set` in a script": (HUD, TAKES_MANA % "false", '[node name="Hud" type="Label" parent="."]', "its script has a `_set`"),
     "`_set` in a Blood class": (WALKER, "\npub fn Walker._set(me: Walker, property: str, value: gdblood.Variant) -> bool { property == \"mana\" }\n",
         '[node name="Walker" type="Walker" parent="."]', "`Walker` has a `_set`"),
 }
 
 
-def check(game: Path, *options: str) -> tuple[int, dict]:
-    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *options, "--max-fps", os.environ.get("MAX_FPS", "10")], cwd=game, capture_output=True, text=True, timeout=1800)
+def check(game: Path, *options: str, programs: str = os.environ["PATH"]) -> tuple[int, dict]:
+    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *options, "--max-fps", os.environ.get("MAX_FPS", "10")], cwd=game, env={**os.environ, "PATH": programs}, capture_output=True, text=True, timeout=1800)
     try:
         return run.returncode, json.loads(run.stdout)
     except json.JSONDecodeError:
@@ -209,6 +262,16 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
     return ""
+
+
+def without_binutils(folder: Path) -> str:
+    """A PATH for a computer without the programs of binutils, made in `folder`."""
+    folder.mkdir()
+    for place in os.environ["PATH"].split(":"):
+        for program in Path(place).glob("*"):
+            if not program.name.endswith(("addr2line", "objdump", "strip", "objcopy", "readelf")) and not (folder / program.name).is_symlink():
+                (folder / program.name).symlink_to(program)
+    return str(folder)
 
 
 def godots(game: Path) -> list[str]:
@@ -280,8 +343,10 @@ def try_unsure(game: Path, name: str) -> str:
     replace(game, SCENE, header, header + "\nmana = 3")
     status, answer = check(game)
     said = [found for found in answer["warnings"] if "no property `mana`" in found["message"]]
-    if status != 0 or len(said) != 1 or said[0]["file"] != SCENE or reason not in said[0]["message"]:
-        return f"not a warning with its reason\n{json.dumps(answer, indent=2)}"
+    if status != 0 or len(said) != (1 if reason else 0) or reason and (said[0]["file"] != SCENE or reason not in said[0]["message"]):
+        return f"not {'a warning with its reason' if reason else 'silent'}\n{json.dumps(answer, indent=2)}"
+    if not reason:
+        return ""
     told = repeated(game)
     return f"not told once\n{told}" if told else ""
 
@@ -296,6 +361,17 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
         said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
         if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
             return f"`{command}` says something else than `check`\n{said.stdout}\n{said.stderr}"
+    return ""
+
+
+def try_unmarked_setter(game: Path, _name: str) -> str:
+    """A rule that is named like gdblood's setter runs in its place."""
+    append(game, COUNTER, "\npub fn ClickCounter.State.set_clicks(mut s: ClickCounter.State, clicks: i64) { s.clicks = clicks * 2 }\n")
+    replace(game, COUNTER, "    me.set_button(button)\n", '    me.set_button(button)\n    me.set_clicks(2)\n    gdblood.push_warning([.String("now ${me.clicks()}")])\n')
+    status, answer = check(game)
+    said = [found["message"] for found in answer["warnings"]]
+    if status != 0 or len(said) != 2 or "now 4" not in said or not any("runs your rule `ClickCounter.State.set_clicks`" in text for text in said):
+        return json.dumps(answer, indent=2)
     return ""
 
 
@@ -323,6 +399,43 @@ def try_renamed_field(game: Path, _name: str) -> str:
     about = [found for found in answer.get("problems", []) + answer["warnings"] if "steps" in found["message"]]
     if status != 1 or len(about) != 1 or about[0]["line"] == 0 or "gdblood rename Walker.steps Walker.paces" not in about[0]["fix"]:
         return json.dumps(answer, indent=2)
+    built = subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, capture_output=True, text=True, timeout=1800)
+    said = built.stdout + built.stderr
+    if built.returncode != 0 or said.count("warning: ") != 1 or "gdblood rename Walker.steps Walker.paces" not in said:
+        return f"`build` does not warn once\n{said}"
+    return ""
+
+
+def try_odd_values(game: Path, _name: str) -> str:
+    append(game, WALKER, ODD_CODE)
+    # As a field of the class first, so that gdblood remembers the name.
+    code = (game / WALKER).read_text()
+    replace(game, WALKER, "    pub steps", "    @gdblood.Class(export) pub mana: i64 = 1\n    pub steps")
+    subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, check=True, capture_output=True, timeout=1800)
+    (game / WALKER).write_text(code)
+    script = game / "godot/moth.gd"
+    script.write_text("extends Walker\n@export var mana := 2\n")
+    replace(game, SCENE, "[node ", '[ext_resource type="Script" path="res://moth.gd" id="2"]\n\n[sub_resource type="SpriteFrames" id="frames"]\n\n[node ')
+    replace(game, SCENE, "\n[connection ", ODD_SCENE + "\n[connection ")
+    try:
+        status, answer = check(game)
+        built = subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, capture_output=True, text=True, timeout=1800)
+    finally:
+        script.unlink()
+    if status != 0 or answer["warnings"] or "warning" in built.stderr + built.stdout:
+        return f"{json.dumps(answer, indent=2)}\n{built.stdout}{built.stderr}"
+    return ""
+
+
+def try_hang_without_binutils(game: Path, _name: str) -> str:
+    """Godot's crash handler then fails with an error of its own, which is not the game's."""
+    hang = MISTAKES["loop without an end in a script"]
+    for path, old, new in hang[0]:
+        replace(game, path, old, new)
+    status, answer = check(game, "--patience", "3", programs=without_binutils(game.parent / "programs"))
+    wrong = judge(game, hang, status, answer)
+    if wrong or len(answer["problems"]) != 1:
+        return f"{wrong}\n{json.dumps(answer, indent=2)}"
     return ""
 
 
@@ -330,19 +443,31 @@ def try_killed(game: Path, _name: str) -> str:
     return "Godot goes on" if leaves_godot(game) else ""
 
 
+def try_uncalled_rule(game: Path, _name: str) -> str:
+    """A rule is called by the name that the object has for it."""
+    replace(game, COUNTER, "    me.set_button(button)\n", "    me.set_button(button)\n    me.node().on_ready(me, ClickCounter.ENTERED)\n")
+    append(game, COUNTER, "".join(f"/// @handler\npub fn ClickCounter.State.{name}(mut s: ClickCounter.State) {{ s.clicks += 1 }}\n" for name in ("entered", "left_out")))
+    _, answer = check(game)
+    left = " ".join(answer.get("not_checked", []))
+    if "ClickCounter.left_out" not in left or "ClickCounter.entered" in left:
+        return json.dumps(answer, indent=2)
+    return ""
+
+
 def try_deleted_class(game: Path, _name: str) -> str:
     """What was generated for a class that is gone must not be the error: the scene is."""
     (game / WALKER).unlink()
     status, answer = check(game)
-    if status != 1 or answer["problems"][0]["file"] != SCENE or "`Walker`, and that class is gone" not in answer["problems"][0]["message"]:
+    if status != 1 or len(answer["problems"]) != 1 or answer["problems"][0]["file"] != SCENE or "`Walker`, and that class is gone" not in answer["problems"][0]["message"]:
         return json.dumps(answer, indent=2)
     return ""
 
 
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field,
-    "killed check": try_killed, "deleted class": try_deleted_class,
+    "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
+    "hang without binutils": try_hang_without_binutils,
+    "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
 }
 
 

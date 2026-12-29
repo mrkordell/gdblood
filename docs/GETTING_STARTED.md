@@ -56,6 +56,53 @@ from any folder, and [several games can share a gdblood, or an engine of your ow
 Of Godot's 954 classes, a build only compiles those your code names, and finds them itself. When you use another one, the
 next build has it.
 
+## What goes where
+
+**Keep the game in plain structs and functions.** Players, matches, rows and prices are plain structs, and what happens to them is
+functions without `needs`, best in `my_game_rules/`. Make a Godot class, a struct with `@derive(gdblood.Class)`, only when
+
+1. Godot must call it: `_process`, `_draw`, input,
+2. a scene, the Inspector or GDScript must name it, or
+3. it must outlive a call and receive signals.
+
+A screen is one class, not one for each row. Every class more takes time in each build, puts its name into scenes, and
+is one more thing that can go wrong when you rename or reload it.
+
+**A class has two types.** `Shop.State` is the struct with the fields, which you write. `Shop` is the object, which gdblood adds:
+functions receive it as `me`, other objects keep it in a field, and Godot knows the class by this name. **Write the rules
+first, then `changed`, and the rest last:**
+
+| | | |
+|---|---|---|
+| A rule | `Shop.State.bought(mut s: Shop.State, ..)` | Changes the state, and has no engine. Most handlers are rules |
+| `changed` | `Shop.changed(me: Shop, s: Shop.State)` | Shows the state: sets texts, builds rows, emits signals |
+| A function of the object | `Shop.open(me: Shop, ..)` | Everything else: `_ready`, input, saving, starting other things |
+
+```blood
+@derive(gdblood.Class)
+pub struct Shop.State {
+    pub node: gdblood.Control
+    pub stock: my_game_rules.Stock = my_game_rules.Stock {}
+    @gdblood.Class(node: "Panel/Coins") pub coins: gdblood.Label
+}
+
+/// @handler with item
+pub fn Shop.State.bought(mut s: Shop.State, item: i64) { s.stock.sell(item) }
+
+pub fn Shop.changed(_me: Shop, s: Shop.State) needs { gdblood.Godot } {
+    s.coins.set_text("${s.stock.coins} coins")
+}
+```
+
+**Build the screen in the scene**, and name its nodes in fields, as `coins` here. Then `changed` can use them and `_ready` only
+connects signals. Make nodes in code when their number depends on the state, such as the [rows of a list](#building-a-list).
+
+A test makes a state without Godot: `let s = Shop.State.blank()` has every field as in a new object, and `node` is `none()`. Then
+`s.bought(3)` runs the rule. Write a `blank` of your own to begin with something else.
+
+`my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`
+runs. When several classes need the same rule, [make it a trait](#sharing-behaviour-between-classes).
+
 ## Moving to a newer gdblood
 
 Install the Blood it needs, replace the folder `gdblood/`, or move the submodule, and run `gdblood/gdblood upgrade`. It adds the lines
@@ -64,7 +111,12 @@ each line first, and `--dry-run` only shows them. Your own lines and comments st
 nothing. Other commands never edit these files, but say when an upgrade is due.
 
 A manifest that is written in an unusual way stays as it is, and `upgrade` says what to add. The rest is for you too:
-generic code that hands on what a call returned may need `+ std.Storable` on its type. `gdblood/gdblood check` says where.
+generic code that hands on what a call returned may need `+ std.Storable` on its type, and a function of yours that is called
+`changed` needs another name, unless it is meant to [show the state](RULES.md#rules-and-changed). `gdblood/gdblood check` says
+where.
+
+One call may do something else than before: if you have a `Hero.State.set_health(mut s, health: i64)`, `me.set_health(5)` now runs it, where
+gdblood's own setter only stored the 5. The same goes for `add_`, `toggle_`, `push_` and `insert_`. A warning names each of them.
 
 ## Adding Blood to a game you already have
 
@@ -81,14 +133,11 @@ gdblood/gdblood build
 ```
 
 You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and the class `Main` of
-`main.blood` is in the list when you add a node. Rename it to what it will be in your game. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet.
+`main.blood` is in the list when you add a node. Rename it to what it will be in your game. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet. The class wants a `Button` named `Button` as its child.
 
 ## Giving functions to Godot
 
-A class has two types. `Main.State` is the struct with the fields, which you write with
-`@derive(gdblood.Class)`. `Main` is the object, which gdblood adds: your functions receive it as `me`, other
-objects keep it in a field, and Godot knows the class by this name. Godot calls its own methods, such as `_ready`,
-`_process`, `_draw`, `_gui_input` and `_notification`, if the class has them:
+Godot calls its own methods, such as `_ready`, `_process`, `_draw`, `_gui_input` and `_notification`, if the class has them:
 
 ```blood
 pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
@@ -97,14 +146,16 @@ pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
 is not one of Godot's is an error, so that `_raedy` does not go unnoticed.
 
-For any other function, a line above it says what Godot does with it:
+For any other function, a line above it says what Godot does with it. It may be a function of the object, or a rule, as
+[above](#what-goes-where). Then `Main.State.clicked` is `clicked` for Godot, `Main.CLICKED` for a signal and
+`me.clicked()` for you:
 
 | | |
 |---|---|
 | `/// @handler` | A signal can be connected to it. `Main.clicked` becomes the constant `Main.CLICKED` |
 | `/// @handler with row` | The same, and `row`, its last argument, is given where the signal is connected |
 | `/// @method` | GDScript, C# and scenes can call it |
-| `/// @static` | The same for a function without `me`: `Main.with_clicks(3)` in GDScript |
+| `/// @static` | The same for a function without an object: `Main.with_clicks(3)` in GDScript |
 | `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`, which scripts use by that name. `/// @property range 0,10,0.1` adds a slider |
@@ -122,7 +173,7 @@ pub const Main.MOST: i64 = 100
 pub enum Main.Mode { Up, CountDown }
 
 /// @method
-pub fn Main.add(me: Main, by: i64 = 1, mode: Main.Mode = .Up) needs { gdblood.Godot } { .. }
+pub fn Main.State.add(mut s: Main.State, by: i64 = 1, mode: Main.Mode = .Up) { .. }
 ```
 
 Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build. In a sentence
@@ -138,15 +189,24 @@ A signal is a struct named after its class, and `me.emit(Main.Counted { count })
 pub struct Main.Counted { pub count: i64 }
 ```
 
-This function sends it, and GDScript can call it:
+A rule has no `me`, so `changed` sends it. GDScript can call `reset`:
 
 ```blood
 /// @method
-pub fn Main.reset(me: Main) needs { gdblood.Godot } {
-    me.set_clicks(0)
-    me.emit(Main.Counted { count: 0 })
+pub fn Main.State.reset(mut s: Main.State) { s.clicks = 0 }
+
+pub fn Main.changed(me: Main, s: Main.State, was: Option<view Main.State>) needs { gdblood.Godot } {
+    s.button.set_text(my_game_rules.click_text(s.clicks))
+    if was is .Some(old) && old.clicks != s.clicks { me.emit(Main.Counted { count: s.clicks }) }
 }
 ```
+
+Compare with `was`, the state shown last. `changed` also runs at the start, where `was` is empty and nobody has clicked, and
+after a change to any other field. A label can be set again without harm, but whoever hears `Counted` would count too often.
+
+`changed` runs before the next frame is drawn, once for all changes until then. So `counter.reset()` gives the new state at once, while
+the label is still the old one: read the state, and not the label. A game can end in between, so
+[do not save in `changed`](RULES.md#rules-and-changed).
 
 The `///` comments above a class, its methods, signals, properties and `export` fields appear in the editor: in
 the built-in help, and as tooltips in the Inspector and where you add a node. An `icons/Main.svg` in the
@@ -162,10 +222,12 @@ main.reset()
 
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
 function that Godot cannot call, at a marker it does not know, and at a constant whose function is not marked. It warns about an
-unmarked function with the name of a Godot method, and about one that nothing calls.
+unmarked function with the name of a Godot method, about one that nothing calls, and about a rule for a signal in a class without
+`changed`.
 
 A method, property or signal needs a name of its own. Godot 4.8 also counts what the class inherits: it leaves
-out a method called `name` and logs `already has member 'name'`. `gdblood` only compares your own names.
+out a method called `name` and logs `already has member 'name'`. `gdblood` refuses a name of yours used twice, and warns about a
+function with the name of a method that the engine class has, such as `rotate` in a `Node2D`.
 
 After you add, rename or delete a class, a marker or a field, use `gdblood/gdblood check`. It writes the generated files
 first. `blood check`, `blood test` and your editor work on your files too, with what the last command wrote. Run
@@ -439,7 +501,7 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
 
 ## Reading and changing fields
 
-Every field of a class has methods:
+A rule uses the fields of `s` like any struct's. With `me`, every field of a class has methods:
 
 | Field | Methods |
 |---|---|
@@ -457,7 +519,7 @@ Every field of a class has methods:
   `me.edit() { mut s => .. }` lend the whole struct.
   ```blood
   let best = me.read() { s => s.best_player() }
-  me.edit() { mut s => s.cut(number); s.cuts += 1 }
+  me.edit() { mut s => s.cut_player(number); s.cuts += 1 }
   ```
   In the head of an `if`, `while`, `for` or `match` the call needs parentheses: `if (me.read() { s => s.is_full() }) { .. }`.
   A value from outside goes in as a copy: `me.edit() { mut s => s.title = title.clone() }`.
@@ -466,8 +528,8 @@ Every field of a class has methods:
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
   log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
   an error in it puts the object back to its default values.
-- **Your own `set_fill` replaces the written one.** With a function `pub fn Meter.set_fill(me: Meter, fill: f64)` that also
-  redraws, there is no `me.set_fill` or `me.add_fill` that would forget to. In it, use `me.edit`.
+- **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
+  a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
   does not. A thread that needs an object which another is editing waits, and gives up with an error after
   five seconds.
@@ -476,9 +538,8 @@ Every field of a class has methods:
   `rows_len`, or `on`, `edit` and `clone`, which every object has already. Rename it or make it `priv`. A field and a
   function cannot share a name either, since both would be `me.level(..)`: call the function `get_level`. An exported
   field or a property cannot have the name of a property, method or signal of the engine class, such as `theme`.
-- **A function that only works on the fields** can take the state: `pub fn Roster.State.cut(mut s: Roster.State, number: i64)`
-  is `s.cut(number)` inside an `edit`. It needs no Godot, so a test can call it: `let s = Roster.State.blank()` has every
-  field as in a new object, and `node` is `none()`. Write a `blank` of your own to begin with something else.
+- **A rule needs no marker** if only your own code calls it: `pub fn Roster.State.cut(mut s: Roster.State, number: i64)` is
+  `s.cut(number)` in another rule or inside an `edit`.
 
 ## Fields in the Inspector
 
@@ -619,35 +680,59 @@ pub struct Roster.State {
     pub players: Vec<Player> = [Player { name: "Ada", number: 7 }, Player { name: "Bo", number: 12 }]
 }
 
-pub fn Roster._ready(me: Roster) needs { gdblood.Godot } { me.build_rows() }
-
-pub fn Roster.build_rows(me: Roster) needs { gdblood.Godot } {
-    let list = me.node()
-    for old in list.get_children() { old.queue_free() }
-    for i in 0..me.players_len() {
-        let player = me.players_at(i)
-        let button = gdblood.Button.new()
-        button.set_text("Cut ${player.name}")
-        button.on_pressed(me, Roster.CUT_PLAYER.with(player.number))
-        list.add_child(button)
-    }
-}
-
 /// @handler with number
-pub fn Roster.cut_player(me: Roster, number: i64) needs { gdblood.Godot } {
-    me.edit() { mut s => s.cut(number) }
-    me.build_rows()
-}
+pub fn Roster.State.cut_player(mut s: Roster.State, number: i64) { s.players.retain() { player => player.number != number } }
 
-pub fn Roster.State.cut(mut s: Roster.State, number: i64) {
-    let kept: Vec<Player> = []
-    for player in s.players { if player.number != number { kept.push(player.clone()) } }
-    s.players = kept
+pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.players, { player => player.number },
+        { number => let row = gdblood.Button.new(); row.on_pressed(me, Roster.CUT_PLAYER.with(number)); row },
+        { row, player => row.set_text("Cut ${player.name}") })
 }
 ```
 
-`Roster.CUT_PLAYER` without `with`, or with a value of another type, does not compile. Free old rows with
-`queue_free`, not at once: one of them holds the button whose signal is still running.
+`show_rows` gives a node one row for each item, in their order. It takes three functions:
+
+- **The key** tells the items apart: an id or a unique name, not the place in the list.
+- **The second makes a row** that is not there yet, and connects its signals. It only gets the key, because it does not run again
+  when the item changes. `TeamRow.new()` or a scene's `instantiate` does as well as `Button.new()`.
+- **The third fills a row**, each time. It may use the rest of the state too, as in `row.set_disabled(player.price > s.coins)`.
+
+A text key is borrowed from the item, so give the handler a `.clone()` of it, which it keeps:
+
+```blood
+/// @handler with name
+pub fn Roster.State.cut_named(mut s: Roster.State, name: str) { s.players.retain() { player => player.name != name } }
+
+pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.players, { player => player.name.clone() },
+        { name => let row = gdblood.Button.new(); row.on_pressed(me, Roster.CUT_NAMED.with(name.clone())); row },
+        { row, player => row.set_text("Cut ${player.name}") })
+}
+```
+
+A row whose key is still there stays the same node, so it keeps the keyboard, the scroll position and running tweens. The others
+are freed for you. The rows are always the first children of the node, and whatever else it has comes after them, such as an
+"Add" button. A heading needs a place outside: a `VBoxContainer` with the heading and the node of the rows. Rows in rows are a
+`show_rows` in the third function. Two `show_rows` for one node would take each other's rows away, which is an error. For thousands of rows use an `ItemList` or a `Tree`, which draw them without a node for each.
+
+A row to type in is a `LineEdit`, and shows its text with `show_text`. `set_text` puts the caret at the start, which would turn
+every "abc" into "cba":
+
+```blood
+/// @handler with number
+pub fn Roster.State.name_typed(mut s: Roster.State, text: str, number: i64) {
+    for i in 0..s.players.len() { if s.players[i].number == number { s.players[i].name = text.clone() } }
+}
+
+pub fn Roster.changed(me: Roster, s: Roster.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.players, { player => player.number },
+        { number => let row = gdblood.LineEdit.new(); row.on_text_changed(me, Roster.NAME_TYPED.with(number)); row },
+        { row, player => row.show_text(player.name) })
+}
+```
+
+`Roster.CUT_PLAYER` without `with`, or with a value of another type, does not compile. If you free rows
+yourself, use `queue_free`: one of them holds the button whose signal is still running.
 
 - **Up to four values:** `/// @handler with number, direction` and `Roster.MOVE.with2(number, "up")`, or `with3`
   and `with4`.
@@ -812,8 +897,31 @@ handler. Blood cannot make one of a closure.
 
 ## Sharing behaviour between classes
 
-Write a trait for the states. It has no engine in it, so you can test it without Godot. A function of the class uses it
-and does what needs the engine:
+**When different things can be hit**, list them in an enum. Each class keeps its own `hit`, and the compiler says when a variant
+has no line. Blood has no type for "whatever is `Hittable`":
+
+```blood
+@derive(Copy, gdblood.OneOf)
+pub enum Target {
+    Barrel(Barrel)
+    Gate(Gate)
+}
+
+pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    if !target.as_object().is_alive() { return }
+    match target {
+        .Barrel(barrel) => barrel.hit(power)
+        .Gate(gate) => gate.hit(power)
+    }
+}
+```
+
+`gdblood.OneOf` writes `Target.of(object)`, which is the object as a `Target` or `.None`, and `target.as_object()`. The first
+variant that fits counts, so a narrower class has to stand above a wider one. A variant can also hold an engine class, such as
+`Wall(gdblood.StaticBody2D)`.
+
+**When the classes would repeat the same rule**, write it once, as a method of a trait for their states. Like every rule it has no engine, and a test can call it.
+Each class calls it where it changes its state, in a rule of its own or in an `edit`, and `changed` shows what came of it:
 
 ```blood
 pub trait Hittable {
@@ -827,10 +935,11 @@ impl Hittable for Barrel.State {
 }
 
 /// @method
-pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } {
-    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
-    flash(me.node())                        // a function for any gdblood.Node2D
-    if broken { me.node().queue_free() }
+pub fn Barrel.State.hit(mut s: Barrel.State, power: i64) { s.weaken(power) }
+
+pub fn Barrel.changed(_me: Barrel, s: Barrel.State) needs { gdblood.Godot } {
+    show_damage(s.node, s.strength.to_f32() / 2.0)        // a function for any gdblood.Node2D
+    if s.is_broken() { s.node.queue_free() }
 }
 
 test "a barrel breaks" {
@@ -840,31 +949,9 @@ test "a barrel breaks" {
 }
 ```
 
-A method of a trait cannot use the engine, nor the fields of an object.
+Godot cannot call a method of a trait, so the marker is on the rule `hit`. The two have different names, because Blood would take
+the wrong one without a word.
 [Rules and limits](RULES.md#traits) says what else to know.
-
-**A list of different things that can be hit** is a list of an enum. Blood has none for "whatever is `Hittable`":
-
-```blood
-@derive(Copy)
-pub enum Target {
-    Barrel(Barrel)
-    Gate(Gate)
-}
-
-pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
-    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
-    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
-    .None
-}
-
-pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
-    match target {
-        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
-        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
-    }
-}
-```
 
 For whatever has a method `hit`, in GDScript too, ask Godot by name, which nothing checks before the game runs:
 `if object.has_method("hit") { object.call("hit", [.Int(power)]).release() }`.

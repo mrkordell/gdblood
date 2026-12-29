@@ -1,9 +1,7 @@
 /// What the methods that the `gdblood` command writes for each field call.
 ///
-/// Blood finds a method such as `me.clicks()` for one class among many only if it belongs to a trait,
-/// and trait functions cannot use the engine. So a mistake ends the callback with a trap whose message
-/// says what was wrong, and a change of a field that may hold a resource, which has to be kept alive,
-/// is a function of the class instead.
+/// A mistake ends the callback with a trap whose message says what was wrong. The functions with `kept` in their name are for
+/// a field that may hold a resource, which has to be kept alive. Looking for resources takes time, so the others do not.
 ///
 /// `key` is a constant in the written file, because working it out takes longer than all the rest.
 /// `field` is `ClickCounter.clicks`, for the message.
@@ -15,7 +13,7 @@ pub fn open_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
-) -> OpenedState<T> {
+) -> OpenedState<T> needs { Godot } {
     loop {
         match open_state<T>(me, key, field) {
             .Some(opened) => return move opened
@@ -31,7 +29,7 @@ pub fn share_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
-) -> Shared<T> {
+) -> Shared<T> needs { Godot } {
     share_opened<T>(open_to_read<T>(me, key, field))
 }
 
@@ -43,7 +41,7 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     field: str,
     move value: V,
     change: |mut T, move V| -> R,
-) -> R {
+) -> R needs { Godot } {
     let (state, guard) = begin_change<T>(me, key, field)
     let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
     let old: Option<Shared<T>> = .Some(move changed)
@@ -61,17 +59,18 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
 }
 
 /// `change_field` for a field that may hold a resource, which the object then keeps alive.
-pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable>(
+pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
     move value: V,
-    change: |mut T, move V| -> (),
-) needs { Godot } {
+    change: |mut T, move V| -> R,
+) -> R needs { Godot } {
     let (state, guard) = begin_change<T>(me, key, field)
-    let (changed, _) = change_guarded<T, V, ()>(move state, guard, move value, change)
+    let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
     put_state<T>(me, key, move changed, false)
     Shared.release_mutex(move guard)
+    result
 }
 
 /// Marks the cell as being changed by this thread. The state stays in it if somebody is reading it: then it has
@@ -80,7 +79,7 @@ priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
-) -> (Shared<T>, Shared<std.sync.Mutex<bool>>) {
+) -> (Shared<T>, Shared<std.sync.Mutex<bool>>) needs { Godot } {
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else {
@@ -124,7 +123,7 @@ pub fn push_element<T: Class + std.Storable + std.Portable + std.Shareable, E: s
     field: str,
     move element: E,
     push: |mut T, move NewElement<E>| -> Option<RefusedElement<E>>,
-) {
+) needs { Godot } {
     let given = NewElement { element: move element, room: Vec.new() }
     loop {
         let .Some(refused) = change_field<T, NewElement<E>, Option<RefusedElement<E>>>(me, key, field, move given, push) else { return }

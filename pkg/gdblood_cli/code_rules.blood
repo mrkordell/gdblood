@@ -172,3 +172,128 @@ priv fn call_name_end(file: SourceFile, first: u64) -> u64 {
     while file.token_is(end, ".") && file.kind_at(end + 1) is .Some(.Name) { end += 2 }
     end
 }
+
+/// Warns of `set_text` on a control in which the player types, inside `changed`: with the rule that `text_changed` runs, each letter
+/// would bring the caret back to the start. That is `s.line.set_text(..)` for a field, and `row.set_text(..)` in a `show_rows`
+/// that makes such rows. Nothing is said where the code asks the control something first, such as for its text.
+pub fn find_replaced_texts(files: Vec<SourceFile>, all: Declarations) -> Vec<Problem> {
+    let found: Vec<Problem> = []
+    for file in files {
+        if file.fault != "" { return [] }
+        for at in 0..file.tokens.len() {
+            if !file.token_is(at, "fn") { continue }
+            let (path, opening) = read_path(file, at + 1)
+            let (class_name, name) = split_owner(path)
+            if name == "set_text" { return [] }
+            if name != SHOWING_FUNCTION || class_name == "" || !file.token_is(opening, "(") { continue }
+            let body = after_brackets(file, opening)
+            while body < file.tokens.len() && !file.token_is(body, "{") && !file.token_is(body, "fn") { body += if file.token_is(body, "needs") && file.token_is(body + 1, "{") { after_brackets(file, body + 1) - body } else { 1 } }
+            if !file.token_is(body, "{") { continue }
+            let end = after_brackets(file, body)
+            let controls = file.text_fields(class_name, opening, body, all)
+            for i in body..end { if file.token_is(i, "show_rows") && file.token_is(i + 1, "(") { file.add_text_row(i + 1, mut controls) } }
+            for i in body..end {
+                if !file.token_is(i, "set_text") || !file.token_is(i + 1, "(") { continue }
+                for control in controls {
+                    if !file.is_call_on(i, control.name) || i < control.first || i >= control.end || file.is_asked(control) { continue }
+                    let line = file.tokens[i].line
+                    let source = file.text.lines()[line - 1].trim()
+                    found.push(Problem {
+                        file: file.path.clone()
+                        line
+                        message: "`${control.name}.set_text(..)` in `changed` puts the caret at the start, so what a player types comes out backwards"
+                        fix: "`${control.name}.show_text(..)`, which leaves an equal text alone and keeps the caret"
+                        kind: "warning"
+                        stage: "rules"
+                        source
+                    })
+                    break
+                }
+            }
+        }
+    }
+    found
+}
+
+priv const TEXT_CONTROLS: Vec<str> = ["LineEdit", "TextEdit", "CodeEdit"]
+
+/// `s.line`, `me.line()` or `row`, and where in the file that is a control for typing.
+priv struct TextControl {
+    name: str
+    first: u64
+    end: u64
+}
+
+/// The fields of the class that are such controls, by what they are called in its `changed`.
+priv fn SourceFile.text_fields(file: SourceFile, class_name: str, opening: u64, body: u64, all: Declarations) -> Vec<TextControl> {
+    let controls: Vec<TextControl> = []
+    let class: Option<TypeDeclaration> = .None
+    for declared in all.types {
+        if declared.name != class_name || !has_derive(declared, "Class") { continue }
+        if class is .Some(_) { return [] }
+        class = .Some(declared.clone())
+    }
+    let .Some(known) = class else { return [] }
+    // `(me: Shop, s: Shop.State` with any names.
+    let me = file.token_text(opening + 1)
+    let (_, next) = read_path(file, opening + 3)
+    if !file.token_is(next, ",") || !file.token_is(next + 2, ":") { return [] }
+    let state = file.token_text(next + 1)
+    let end = after_brackets(file, body)
+    for field in known.fields {
+        if !field.type_text.starts_with("gdblood.") || !TEXT_CONTROLS.contains(without_prefix(field.type_text)) { continue }
+        let name = plain_name(field.name)
+        for control in ["$state.$name", "$me.$name()"] { controls.push(TextControl { name: control.clone(), first: body, end }) }
+    }
+    controls
+}
+
+/// Adds the row of `gdblood.show_rows(.., { id => gdblood.LineEdit.new() }, { row, item => .. })`, whose brackets begin at `opening`.
+priv fn SourceFile.add_text_row(file: SourceFile, opening: u64, mut controls: Vec<TextControl>) {
+    let end = after_brackets(file, opening)
+    // The closures among the arguments: what makes the key, the row and what the row shows.
+    let closures: Vec<u64> = []
+    let at = opening + 1
+    while at < end - 1 {
+        if file.token_is(at, "{") { closures.push(at) }
+        at = if file.token_is(at, "{") || file.token_is(at, "(") || file.token_is(at, "[") { after_brackets(file, at) } else { at + 1 }
+    }
+    if closures.len() < 2 { return }
+    let fill = closures[closures.len() - 1]
+    let make = closures[closures.len() - 2]
+    let made = after_brackets(file, make) - 1
+    // The row is the last value of the closure: `gdblood.LineEdit.new()`, or the name that got one.
+    let last = file.token_text(made - 1)
+    let is_text = false
+    for i in make..made {
+        if !file.token_is(i, "gdblood") || !TEXT_CONTROLS.contains(file.token_text(i + 2)) || !file.token_is(i + 4, "new") { continue }
+        if i + 7 == made || (file.token_is(i - 1, "=") && file.token_is(i - 2, last) && file.token_is(i - 3, "let")) { is_text = true }
+    }
+    if is_text && file.token_is(fill + 2, ",") { controls.push(TextControl { name: file.token_text(fill + 1), first: fill, end: after_brackets(file, fill) }) }
+}
+
+/// Whether the method at `at` is called on exactly `name`.
+priv fn SourceFile.is_call_on(file: SourceFile, at: u64, name: str) -> bool {
+    let parts = name.replace("()", ".(.)").split(".")
+    let first = at - 1
+    if !file.token_is(first, ".") { return false }
+    for i in 0..parts.len() {
+        let part = parts[parts.len() - 1 - i]
+        if first == 0 || !file.token_is(first - 1, part) { return false }
+        first -= 1
+        if part != "(" && part != ")" && i + 1 < parts.len() {
+            if !file.token_is(first - 1, ".") { return false }
+            first -= 1
+        }
+    }
+    !file.token_is(first - 1, ".")
+}
+
+/// Whether the code asks the control for its text or the focus, and so may know when not to touch it.
+priv fn SourceFile.is_asked(file: SourceFile, control: TextControl) -> bool {
+    for i in control.first..control.end {
+        let is_question = file.token_is(i, "get_text") || file.token_is(i, "has_focus") || file.token_is(i, "is_editing") || file.token_is(i, "set_caret_column")
+        if is_question && file.is_call_on(i, control.name) { return true }
+    }
+    false
+}

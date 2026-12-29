@@ -109,3 +109,21 @@ priv fn weight_of(code: str) -> u64 {
     }
     total
 }
+
+test "a method with the name of an engine class's own is warned about" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/g/classes")?
+        std.sys.write_text("/g/class_names.tsv", "Node2D\tnode2d.blood\t\nNode\tnode.blood\t\n")?
+        std.sys.write_text("/g/classes/node2d.blood", "    GodotCalls.call1_f64(1, \"Node2D.rotate\", 2, obj.id, radians)\n")?
+        std.sys.write_text("/g/classes/node.blood", "    GodotCalls.call0(3, \"Node.queue_free\", 4, obj.id)\n")?
+        let plan = GeneratedPlan {}
+        for name in ["rotate", "queue_free", "rotate_it", "free"] {
+            plan.members.push(GivenMember { package: "game", path: "game/a.blood", line: 7, function: "T.State.$name", name: name.clone(), bases: ["Node2D", "Node"] })
+        }
+        plan.warn_hidden_methods("/g")?
+        let problems = plan.problems
+        assert problems.len() == 2 && problems[0].kind == "warning"
+        assert problems[0].show().starts_with("game/a.blood:7: warning: every `Node2D` has a method `rotate` already. With `T.State.rotate`")
+        assert problems[1].message.contains("`queue_free`")
+    }
+}

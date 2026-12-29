@@ -1,0 +1,66 @@
+namespace gdblood_cli
+
+// Enums that derive `gdblood.OneOf`: an object of one of several classes.
+
+/// What to change where the author uses such an enum like an object. Blood's `message` names its type.
+pub fn GeneratedPlan.advise_one_of(plan: GeneratedPlan, message: str) -> Option<str> {
+    for before in ["` on `", "` for `", "found `"] {
+        let type_name = text_between(message, before, "`") ?? continue
+        let variant = plan.one_ofs.get_cloned(type_name) ?? continue
+        return .Some("a `$type_name` is an object of one of several classes: `match` it, with a line such as `.$variant(it) => ..` for each. What every object can do is on its `as_object()`, such as `target.as_object().is_alive()`")
+    }
+    .None
+}
+
+/// Reports each variant of a `gdblood.OneOf` that `of` never gives, because one above it takes its objects.
+pub fn Source.check_one_ofs(source: Source, mut plan: GeneratedPlan) {
+    for declared in source.declared.types {
+        if has_derive(declared, "OneOf") && !declared.variants.is_empty() {
+            plan.one_ofs.insert(full_name(declared.namespace_name, declared.name), declared.variants[0].clone())
+        }
+        // With more or fewer types than variants, the derive itself says what is wrong.
+        if !has_derive(declared, "OneOf") || declared.mentions.len() != declared.variants.len() { continue }
+        let above: Map<str, u64> = Map.new()
+        for i in 0..declared.variants.len() {
+            let classes = source.class_and_parents(declared.namespace_name, declared.mentions[i])
+            for j in 0..classes.len() {
+                let first = above.get_cloned(classes[j]) ?? continue
+                let (variant, wider) = (declared.variants[i].clone(), declared.variants[first].clone())
+                let text = if j == 0 {
+                    "`$variant` never gets an object: `$wider` above it has the same class. Remove one of the two."
+                } else {
+                    "`$variant` never gets an object: every `${declared.mentions[i]}` is also a `${declared.mentions[first]}`, which `$wider` above it takes. Put the narrower class first."
+                }
+                plan.report(source.files[declared.file], declared.variant_lines[i], text)
+                break
+            }
+            if !classes.is_empty() && above.get_cloned(classes[0]) is .None { above.insert(classes[0].clone(), i) }
+        }
+    }
+}
+
+/// The class and those it inherits from, up to `gdblood.Object`. Nothing if it is no class.
+priv fn Source.class_and_parents(source: Source, namespace_name: str, type_text: str) -> Vec<str> {
+    let classes: Vec<str> = []
+    let current = type_text.clone()
+    let place = namespace_name.clone()
+    for _step in 0..64 {
+        if current.starts_with("gdblood.") {
+            let name: str = current["gdblood.".len()..current.len()].clone()
+            if !source.bindings.has_class(name) { return classes }
+            classes.push(current)
+            let parent = source.bindings.parent_of(name) ?? return classes
+            current = "gdblood.$parent"
+            continue
+        }
+        let declared = source.declared.types[source.find_type(place, current) ?? return classes]
+        if declared.is_alias && !declared.mentions.is_empty() {
+            current = declared.mentions[0].clone()
+        } else if has_derive(declared, "Class") && !declared.fields.is_empty() {
+            classes.push(full_name(declared.namespace_name, declared.name))
+            current = declared.fields[0].type_text.clone()
+        } else { return classes }
+        place = declared.namespace_name.clone()
+    }
+    classes
+}

@@ -270,6 +270,8 @@ PARTS = [
         *[scene(example) for example in EXAMPLES.split()],
         Check("leak test", '"$GODOT" --headless --path examples/hello_gdblood/godot_project --script create_free_test.gd', GAME, 120, godot="one"),
         callbacks("rows of a list", "row_list_test.gd -- 10"),
+        callbacks("`changed` shows a state once", "changed_test.gd", godot="each"),
+        callbacks("rows that keep their nodes", "shop_rows_test.gd", godot="each"),
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),

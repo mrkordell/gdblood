@@ -13,7 +13,7 @@ game="$folder/space-race"
 cd "$game"
 gdblood/gdblood build
 # Shows below which source a library was made from.
-sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
+sed -i 's/^    me.button().on_pressed(.*$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
 mkdir -p "$folder/exported" godot/addons/other_build
 # Any program can stand in for Godot's template, which copying does not run.
 printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="%s"\ncustom_template/release="%s"\n' \

@@ -27,6 +27,8 @@ pub struct Bindings {
     priv enums: EngineEnums = EngineEnums {}
     /// The properties, signals and methods of each engine class, without those it inherits.
     priv member_names: Map<str, Set<str>> = Map.new()
+    /// Names that the class takes and lists nowhere, by class: `frames` of `AnimatedSprite2D`, which was its name in Godot 3.
+    priv unlisted_names: Map<str, Set<str>> = Map.new()
     /// The classes whose objects also have properties that Godot lists nowhere, without a slash in the name. Only some of those are in `member_names`.
     priv making_up: Set<str> = Set.new()
     /// Godot's other names for types, such as `Color` and `Key`.
@@ -60,6 +62,10 @@ pub fn Bindings.parse(text: str) -> Bindings {
             let names: Set<str> = Set.new()
             for name in columns[1].split(" ") { names.insert(name.clone()) }
             list.member_names.insert(class_name.clone(), names)
+        } else if columns[0] == "takes" && columns.len() == 2 {
+            let names: Set<str> = Set.new()
+            for name in columns[1].split(" ") { names.insert(name.clone()) }
+            list.unlisted_names.insert(class_name.clone(), names)
         } else if columns[0] == "makes_up" {
             list.making_up.insert(class_name.clone())
         } else if columns[0] == "type" && columns.len() == 2 {
@@ -84,6 +90,17 @@ pub fn Bindings.parse(text: str) -> Bindings {
         }
     }
     list
+}
+
+/// `class_name` and every class above it.
+pub fn Bindings.with_parents(list: Bindings, class_name: str) -> Vec<str> {
+    let classes: Vec<str> = []
+    let next = class_name.clone()
+    while list.parents.contains(next) {
+        classes.push(next.clone())
+        next = list.parents.get_cloned(next) ?? ""
+    }
+    classes
 }
 
 pub fn Bindings.has_class(list: Bindings, class_name: str) -> bool { list.parents.contains(class_name) }
@@ -117,12 +134,14 @@ pub fn Bindings.maker_of_properties(list: Bindings, class_name: str) -> Option<s
     .None
 }
 
-/// The names of all properties, signals and methods of the class, as far as they are known.
+/// The names of all properties, signals and methods of the class, as far as they are known, and every other name that it
+/// takes a value for.
 pub fn Bindings.names_of(list: Bindings, class_name: str) -> Set<str> {
     let all: Set<str> = Set.new()
     let current = class_name.clone()
     while current != "" {
         if list.member_names.lookup(current) is .Some(names) { for name in names.items_view() { all.insert(name.clone()) } }
+        if list.unlisted_names.lookup(current) is .Some(names) { for name in names.items_view() { all.insert(name.clone()) } }
         current = list.parents.lookup(current) ?? ""
     }
     all
@@ -193,16 +212,21 @@ pub fn nearest_of(move names: Vec<str>, name: str) -> Option<str> {
 /// Whether gdblood itself declares a type with this full name, such as `gdblood.Vector2`.
 pub fn Bindings.has_type(list: Bindings, name: str) -> bool { list.types.contains(name) }
 
-/// How many letters have to be added, removed or changed to make one name of the other.
-priv fn letters_apart(a: str, b: str) -> u64 {
+/// How many letters have to be added, removed or changed to make one name of the other. Two neighbours that changed
+/// places count as one.
+pub fn letters_apart(a: str, b: str) -> u64 {
     // Each row of the table is made from the one above it.
     let above: Vec<u64> = [i for i in 0..b.len() + 1]
+    let before: Vec<u64> = []
     for i in 0..a.len() {
         let row: Vec<u64> = [i + 1]
         for j in 0..b.len() {
             let changed = above[j] + if a.byte(i) == b.byte(j) { 0 } else { 1 }
-            row.push(std.num.min(changed, std.num.min(above[j + 1], row[j]) + 1))
+            let least = std.num.min(changed, std.num.min(above[j + 1], row[j]) + 1)
+            let is_swap = i > 0 && j > 0 && a.byte(i) == b.byte(j - 1) && a.byte(i - 1) == b.byte(j)
+            row.push(if is_swap { std.num.min(least, before[j - 1] + 1) } else { least })
         }
+        before = move above
         above = move row
     }
     above[b.len()]

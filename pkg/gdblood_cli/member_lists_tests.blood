@@ -117,8 +117,9 @@ test "an edit inside a function leaves the lists alone" {
 test "a marked function that Godot cannot call is an error at its line" {
     let me = "me: Counter"
     assert only_says(plan_with("/// @handler\npub fn clicked($me) {}"), "shop/counter.blood:12: error: `clicked` is marked `@handler` but belongs to no class")
-    assert only_says(plan_with("/// @handler\npub fn Counter.clicked(s: Counter.State) {}"), "its first parameter has to be `me: Counter`")
-    assert only_says(plan_with("/// @method\npub fn Counter.State.clicked(mut s: Counter.State) {}"), "name it `Counter.clicked`, with `me: Counter`")
+    assert only_says(plan_with("/// @handler\npub fn Counter.clicked(s: Counter.State) {}"), "it is a rule: name it `Counter.State.clicked`. To receive the object, begin with `me: Counter`")
+    assert only_says(plan_with("/// @method\npub fn Counter.State.clicked($me) {}"), "To receive the object, name it `Counter.clicked`, with `me: Counter`")
+    assert only_says(plan_with("/// @static\npub fn Counter.State.of() -> i64 { 0 }"), "a function of the state, as `@static`. Name it `Counter.of`.")
     assert only_says(plan_with("/// @method\npriv fn Counter.clicked($me) {}"), "cannot be `priv`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me) fails { NotFound } {}"), "cannot have `fails`")
     assert only_says(plan_with("/// @method\npub fn Counter.clicked($me, move text: str) {}"), "`text` cannot be `move`")
@@ -398,8 +399,13 @@ test "Blood objects, static functions and many arguments go to Godot" {
     assert plan.files[0].text.contains("m.method9(\"nine\", ")
 }
 
-test "a marker that does not exist is an error wherever it stands" {
-    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: error: gdblood has no marker `@onready`")
+test "a word that is no marker is a warning wherever it stands" {
+    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: warning: gdblood has no marker `@onready`, so nothing happens")
+    for line in ["/// @anna", "/// @foo", "/// @stop"] {
+        let plan = plan_with("$line\n/// @method\npub fn Counter.show(me: Counter) {}")
+        assert only_says(plan, "warning: gdblood has no marker") && !plan.has_errors()
+        assert plan.files[0].text.contains("\"show\"")
+    }
     assert only_says(plan_with("/// @signal\npub struct Counter.Went { pub by: i64 }"), "no marker `@signal`")
     assert only_says(plan_with("/// @export\npub fn helper() {}"), "no marker `@export`")
     assert problems_of(plan_with("/// @derive(gdblood.Class) goes above a struct.\npub fn helper() {}")) == ""
@@ -459,9 +465,11 @@ test "a library learns where every function of its game is" {
         pub fn Lamp.turn_on(me: Lamp) needs { gdblood.Godot } {}
         priv fn double(x: i64) -> i64 { x * 2 }
         pub trait Shines { fn shine(self: Self) {} }
+        /// @method
+        pub fn Lamp.State.dim(mut s: Lamp.State) {}
         """)])
     let places = plan.places[0].lines()
-    for line in ["declared Lamp shop/lamp.blood:3", "declared Lamp.turn_on shop/lamp.blood:5", "function Lamp shop/lamp.blood:3", "function double shop/lamp.blood:6", "function Shines.shine shop/lamp.blood:7"] {
+    for line in ["declared Lamp shop/lamp.blood:3", "declared Lamp.turn_on shop/lamp.blood:5", "function Lamp shop/lamp.blood:3", "function double shop/lamp.blood:6", "function Shines.shine shop/lamp.blood:7", "function Lamp.State.dim shop/lamp.blood:9", "declared Lamp.dim shop/lamp.blood:9"] {
         assert places.contains(line)
     }
     assert !places.contains("declared double shop/lamp.blood:6")
@@ -529,17 +537,28 @@ test "only a class with exported fields or nodes of the scene has the code for t
     }
 }
 
-test "a line that looks like a marker but marks nothing is an error" {
+test "a line that is almost a marker is an error, and a plain comment a warning" {
     let tool = "@derive(gdblood.Class)\npub struct Knob.State { pub node: gdblood.Node }"
-    for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
+    for line in ["// @tool", "//@tool", "//// @tool"] {
+        let plan = plan_with("$line\n$tool")
+        assert only_says(plan, "shop/counter.blood:11: warning: `$line` marks nothing") && !plan.has_errors()
+        assert problems_of(plan).contains("Did you mean `/// @tool`?")
+    }
+    for line in ["/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
         assert only_says(plan_with("$line\n$tool"), "shop/counter.blood:11: error:")
         assert problems_of(plan_with("$line\n$tool")).contains("`/// @tool`")
     }
     let method = "pub fn Counter.show(me: Counter) {}\nfn f() { me.show() }"
-    for line in ["// @method", "/// @Method", "/// @method.", "/// @metod"] {
-        assert only_says(plan_with("$line\n$method"), "a line of its own: `/// @method`")
+    for line in ["/// @Method", "/// @method.", "/// @metod", "/// @mehtod", "/// @metodd"] {
+        assert only_says(plan_with("$line\n$method"), "Write `/// @method`, on a line of its own")
     }
-    assert only_says(plan_with("// @handler with row\n$method"), "`// @handler` marks nothing")
+    assert only_says(plan_with("// @handler with row\n$method"), "warning: `// @handler` marks nothing")
+    for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @hander with row"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
+    let used = "pub fn Counter.shown(me: Counter) {}\nfn g() { Counter.SHOWN }"
+    assert only_says(plan_with("/// @hander\n$used"), "Write `/// @handler`")
+    assert problems_of(plan_with("// @handler\n$used")).contains("needs a function marked `/// @handler`")
+    for line in ["/// @step", "/// @setps", "/// @backgroud"] { assert only_says(plan_with("$line\n$method"), "error: `$line` marks nothing") }
+    assert only_says(plan_with("/// @steps of it\n$method"), "nothing can follow `@steps`")
     assert only_says(plan_with("/// @Constant\npub const Counter.MOST: i64 = 9"), "`/// @constant`")
     for line in ["/// Turns. @tool", "/// Unlike GDScript, this needs no @tool", "/// @tool, like GDScript", "// @methods below", "/// @param size", "/// @see", "/// @deprecated", "/// @experimental", "// a @tool class", "/// Like `@tool`.", "// @todo", "// /// @tool", "/// @derive(gdblood.Class)"] {
         assert problems_of(plan_with("$line\n$tool")) == ""
@@ -627,6 +646,43 @@ test "a function with the name of a trait's method on the same type is refused" 
     ])
     assert only_says(elsewhere, "from the trait `rules.Hittable`")
     assert only_says(plan_with("pub trait Named { fn title(s: Self) -> str }\nimpl Named for Counter { fn title(s: Counter) -> str { \"\" } }\npub fn Counter.title(me: Counter) -> str { \"\" }"), "`Counter` also has `title` from")
+}
+
+test "a trait's method with the name of one that gdblood writes for the object is refused" {
+    let named = "pub trait Named { fn NAME(s: Self) -> i64 }\nimpl Named for Counter { fn NAME(s: Counter) -> i64 { 0 } }"
+    assert only_says(plan_with(named.replace("NAME", "count")), "`Counter` already has a `.count(..)`, which gdblood writes for the field `count`.")
+    assert only_says(plan_with(named.replace("NAME", "is_alive")), "`Counter` already has a `.is_alive(..)`, which gdblood writes for every object of a class.")
+    assert problems_of(plan_with(named.replace("NAME", "total"))) == ""
+    // The state has its fields and none of these methods.
+    assert problems_of(plan_with(named.replace("NAME", "count").replace("Counter", "Counter.State"))) == ""
+}
+
+test "too many calls of `edit` are explained before Blood speaks of recursion" {
+    let error = "[access] rejected block_expand: shop.Counter.edit takes a block and reaches itself; a recursive .. (shop:shop.Counter.fill) at shop/counter.blood:261:5 (expr 2561)"
+    assert (explain_many_edits(error) ?? "").starts_with("shop/counter.blood:261: error: this function calls `edit` too often")
+    assert explain_many_edits(error.replace(".edit takes", ".edit_in_place takes")) is .Some(_)
+    assert explain_many_edits(error.replace(".edit takes", ".visit takes")) is .None
+}
+
+priv fn one_of_problems(variants: str) -> str {
+    let game = "namespace shop\n@derive(gdblood.Class)\npub struct Box.State { pub node: gdblood.Button }\npub type Crate = Box\n@derive(Copy, gdblood.OneOf)\npub enum Target {\n"
+    problems_of(plan_files([("shop/box.blood", "shop", "$game$variants\n}")]))
+}
+
+test "a variant of `gdblood.OneOf` that never gets an object is an error at its line" {
+    assert one_of_problems("Box(Box)\nPress(gdblood.Button)\nAny(gdblood.Object)") == ""
+    assert one_of_problems("Press(gdblood.Button)\nBox(Box)").contains("shop/box.blood:8: error: `Box` never gets an object: every `Box` is also a `gdblood.Button`, which `Press` above it takes. Put the narrower class first.")
+    assert one_of_problems("Any(gdblood.Object)\nPress(gdblood.Button)").contains("shop/box.blood:8:")
+    assert one_of_problems("Box(Box)\nOther(shop.Crate)").contains("`Other` never gets an object: `Box` above it has the same class.")
+}
+
+test "an enum of objects that is used like an object is explained" {
+    let plan = plan_with("@derive(Copy, gdblood.OneOf)\npub enum Target { Counter(Counter) }\npub enum Other { One }")
+    let text = plan.advise_one_of("no method `.hide` on `shop.Target`") ?? ""
+    assert text.contains("`match` it") && text.contains("`.Counter(it) => ..`")
+    assert plan.advise_one_of("no impl of `shop.Hittable` for `shop.Target`") is .Some(_)
+    assert plan.advise_one_of("expected `gdblood.Node2D`, found `shop.Target`") is .Some(_)
+    assert plan.advise_one_of("no method `.hide` on `shop.Other`") is .None
 }
 
 test "a marker in a trait or an impl says what to mark" {

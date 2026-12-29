@@ -1,13 +1,15 @@
 namespace gdblood_cli
 
-// An older gdblood left files without the marks of `own_files.blood`. What they say shows that they are gdblood's, so an
-// author can delete them, and hears of all of them at once.
+// An older gdblood left files without the marks of `own_files.blood`. They look like gdblood's, but an author may have changed
+// them, or put others beside them. Nothing proves that they have not, so nobody is told to delete anything.
 
-/// Fails if there are such files in the workspace, with one command that deletes them.
+/// Fails if there are such files in the workspace, with one command that gives them other names.
 pub fn GameWorkspace.stop_at_older_files(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
     let found: Vec<str> = []
     let engine = std.path.join(workspace.root, ENGINE_FOLDER)
-    if !is_link(engine) && exists("$engine/gdblood_sys/package.blood") && !exists(std.path.join(engine, OWN_LIST)) { found.push(engine.clone()) }
+    if !is_link(engine) && exists("$engine/gdblood_sys/package.blood") && !exists(std.path.join(engine, OWN_LIST)) {
+        found.push(engine.clone())
+    }
     for game in workspace.games {
         let project = std.path.join(workspace.root, game.project_folder)
         let plugin = std.path.join(project, PLUGIN_FOLDER)
@@ -19,10 +21,21 @@ pub fn GameWorkspace.stop_at_older_files(workspace: GameWorkspace) needs { std.s
         for library in game.libraries { add_older("${path_of(library, project, file)}.xml", "<class name=\"", "\"><brief_description>", mut found) }
     }
     if found.is_empty() { return }
-    let names: Vec<str> = []
-    for path in found { names.push("'${path.replace("'", "'\\''")}'") }
-    fail Stopped { reason: "an older gdblood made these files, without the mark by which this one knows its own. Delete them, and it makes them again:\n\n    rm -r ${std.text.join(names, " ")}\n" }
+    let moves: Vec<str> = []
+    for path in found {
+        let name = "$path.old"
+        let number: u64 = 2
+        while exists(name) {
+            name = "$path.old$number"
+            number += 1
+        }
+        // The name may be taken by the time that somebody runs the command once more.
+        moves.push("mv -n ${quoted(path)} ${quoted(name)}")
+    }
+    fail Stopped { reason: "an older gdblood made these files, without the mark by which this one knows its own. Move them away, and it makes them again. If you had put files of your own beside them, take those out of there:\n\n    ${std.text.join(moves, " && ")}\n" }
 }
+
+priv fn quoted(path: str) -> str { "'${path.replace("'", "'\\''")}'" }
 
 /// gdblood began every such file with `start` and wrote `sign` in it. Other class pages have line breaks where its own
 /// have `sign`.

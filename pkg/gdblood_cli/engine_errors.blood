@@ -138,14 +138,38 @@ priv fn GameKnowledge.explain_message(k: GameKnowledge, e: EngineError, mut p: P
         return
     }
     if text_between(text, "nonexistent signal '", "'") is .Some(name) {
-        p.fix = "declare it: `@derive(gdblood.Signal) pub struct Class.Name { .. }`"
+        p.fix = k.source.cure_signal(text_between(text, "Object of type '", "'") ?? "", name)
         if k.find_in_scenes("signal=\"$name\"")? is .Some(place) {
             p.file = place.0.clone()
             p.line = place.1
         }
         return
     }
+    if text.contains(", and ") && text.contains(" has no such method") {
+        let new_name = text_between(text, "Did you mean `", "`")
+        p.fix = if new_name is .Some(name) { "connect it to `$name`: write `method=\"$name\"` in this line" } else { "write a method that is there after `method=` in this line, or add this one" }
+        return
+    }
     k.explain_csharp(text, mut p)
+}
+
+/// `ScoreChanged` for `score_changed`.
+priv fn signal_type(name: str) -> str {
+    let out = ""
+    for word in name.split("_") { if word != "" { out.push("${word[0..1].upper()}${word[1..word.len()]}") } }
+    out
+}
+
+/// What to do about a connection to the signal `name`, which objects of the class do not have.
+priv fn AuthorSource.cure_signal(source: AuthorSource, class_name: str, name: str) -> str {
+    if source.class_of(class_name) == "" { return "change `$name` to a signal that a `$class_name` has, or give it one" }
+    let declare = "declare it: `@derive(gdblood.Signal) pub struct $class_name.${signal_type(name)} { .. }`"
+    let own: Vec<str> = []
+    for found in source.declared.types {
+        let (owner, signal) = split_owner(found.name)
+        if owner == class_name && has_derive(found, "Signal") { own.push("`${snake(signal)}`") }
+    }
+    if own.is_empty() { declare } else { "if it has another name now, write that in the scene: `$class_name` has ${std.text.join(own, ", ")}. If it is new, $declare" }
 }
 
 /// An exception of C#: "System.X: text" and lines with "   at Shop.Buy() in /game/Shop.cs:line 12".
@@ -175,9 +199,25 @@ priv const HANG_START: str = "gdblood: no frame ended within "
 /// Whether Godot told where the watching thread was, instead of the game. That thread sent the signal, and Linux hands a
 /// signal for the main thread to another one now and then.
 pub fn hang_is_nowhere(log: str) -> bool {
-    if !log.contains(HANG_START) { return false }
-    let callers = callers_in(log, "GDScript backtrace")
+    let end = after_hang(log) ?? return false
+    let callers = callers_in(end, "GDScript backtrace")
     !callers.is_empty() && callers[0].file.ends_with("/hang_watch.gd")
+}
+
+/// The log from where `hang_watch.gd` ended the game, or nothing if it did not.
+priv fn after_hang(log: str) -> Option<str> {
+    let start = (try log.find(HANG_START)).ok() ?? return .None
+    .Some(log[start..log.len()].clone())
+}
+
+/// Whether Godot made this error itself while it answered the signal of `hang_watch.gd`. It asks `addr2line` for the lines
+/// and, without that program, takes one from the empty answer. An error that was there before the signal is the game's.
+pub fn is_fault_of_crash_handler(log: str, e: EngineError) -> bool {
+    let end = after_hang(log) ?? return false
+    let signal = (try end.find("handle_crash: Program crashed with signal 8\n")).ok() ?? return false
+    let is_empty_list = e.message == "FATAL: Index p_index = 1 is out of bounds (size() = 0)." && e.file.ends_with("core/templates/cowdata.h")
+    let answer = log.len() - end.len() + signal
+    is_empty_list && log[answer..log.len()].contains(e.message) && !log[0..answer].contains(e.message)
 }
 
 /// A game that `hang_watch.gd` ended, from what Godot wrote about it, or nothing.
@@ -188,8 +228,9 @@ pub fn GameKnowledge.explain_hang(k: GameKnowledge, log: str, stage: str) -> Opt
     let is_waiting = computed * 2 < (number_in(seconds) ?? 0)
     let why = if is_waiting { "The game computed for only $computed of them, so it waits for something: a lock, a thread, a file or another program" } else { "A loop may never end, or this is too much work for one frame" }
     let e = EngineError { kind: "hang", message: "no frame ended within $seconds seconds. $why", file: "", line: 0, function: "" }
-    e.blood = k.from_own_code(callers_in(log, "Blood backtrace"))
-    if !hang_is_nowhere(log) { e.scripts = callers_in(log, "GDScript backtrace") }
+    let answer = after_hang(log) ?? return .None
+    e.blood = k.from_own_code(callers_in(answer, "Blood backtrace"))
+    if !hang_is_nowhere(log) { e.scripts = callers_in(answer, "GDScript backtrace") }
     let p = k.explain_engine_error(e, stage)?
     p.fix = if e.blood.is_empty() && e.scripts.is_empty() { "nothing says where. Try again. If it stays so, install binutils (`addr2line`, `objdump`, `strip`), change a source file and build again" } else {
         "this is where it was after $seconds seconds. If it only needs longer, raise `--patience`"
@@ -207,12 +248,12 @@ priv fn GameKnowledge.from_own_code(k: GameKnowledge, callers: Vec<Caller>) -> V
     callers.clone()
 }
 
-/// The lines "    [0] Main._ready (shoplist/main.blood:53)" below a title.
+/// The lines "    [0] Main._ready (shoplist/main.blood:53)" below a title, which is indented where it belongs to an error.
 priv fn callers_in(log: str, title: str) -> Vec<Caller> {
     let callers: Vec<Caller> = []
     let is_below = false
     for line in log.lines() {
-        if line.starts_with(title) {
+        if line.trim().starts_with(title) {
             is_below = true
             continue
         }

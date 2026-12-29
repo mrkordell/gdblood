@@ -86,6 +86,46 @@ test "nothing is said of a call inside `edit` that may be right" {
     assert calls_found("me.edit() { mut s => s.label.set_text(\"a\") }", "pub fn gdblood.Label.set_text(x: gdblood.Label) {}") == 0
 }
 
+priv const FORM: str = """
+    namespace shop
+
+    @derive(gdblood.Class)
+    pub struct Form.State {
+        pub node: gdblood.Node
+        pub line: gdblood.LineEdit
+        pub note: gdblood.TextEdit
+        pub label: gdblood.Label
+        pub names: Vec<str> = []
+    }
+
+    pub fn Form.changed(me: Form, s: Form.State, was: Option<view Form.State>) needs { gdblood.Godot } {
+        LINE
+    }
+
+    pub fn Form.clear(me: Form) needs { gdblood.Godot } { me.line().set_text("") }
+    """
+
+/// What gets the warning about the caret, one after the other.
+priv fn replaced_in(line: str, more: str = "") -> str {
+    let source = AuthorSource.from_files([SourceFile.read("shop/form.blood", "shop", "${FORM.replace("LINE", line)}\n$more")])
+    let names: Vec<str> = []
+    for problem in find_replaced_texts(source.files, source.declared) {
+        assert problem.kind == "warning" && problem.line == 13
+        names.push(problem.message.split("`")[1].clone())
+    }
+    std.text.join(names, " ")
+}
+
+test "a text that is set again while the player types gets a warning" {
+    assert replaced_in("s.line.set_text(s.names[0])") == "s.line.set_text(..)"
+    assert replaced_in("if a { me.note().set_text(\"\") } else { s.line.set_text(\"\") }") == "me.note().set_text(..) s.line.set_text(..)"
+    let rows = "gdblood.show_rows(s.node, s.names, { name => name.clone() }, { id => MAKE }, { row, name => row.set_text(name) })"
+    for make in ["gdblood.LineEdit.new()", "let line = gdblood.CodeEdit.new(); line.on_text_changed(me, Form.TYPED); line"] { assert replaced_in(rows.replace("MAKE", make)) == "row.set_text(..)" }
+    for make in ["gdblood.Button.new()", "let line = gdblood.LineEdit.new(); let box = gdblood.HBoxContainer.new(); box.add_child(line); box", "Row.new()"] { assert replaced_in(rows.replace("MAKE", make)) == "" }
+    for line in ["s.label.set_text(\"\")", "s.line.show_text(\"\")", "if s.line.get_text() != a { s.line.set_text(a) }", "if !s.line.has_focus() { s.line.set_text(a) }", "x.s.line.set_text(a)"] { assert replaced_in(line) == "" }
+    assert replaced_in("s.line.set_text(a)", "pub trait Wordy { fn set_text(x: Self, text: str) }") == ""
+}
+
 test "a report of failed tests gives the place of each" {
     let text = "{\"picked\":2,\"passed\":1,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
     let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
@@ -98,6 +138,27 @@ test "a hang told from the watching thread is told nowhere" {
     let log = "gdblood: no frame ended within 12 seconds, 10 of them computing\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
     assert hang_is_nowhere(log)
     assert !hang_is_nowhere(log.replace("watch (/a/godot_tools/hang_watch.gd", "_ready (res://hud.gd"))
+    let without_binutils = "ERROR: early\n   GDScript backtrace (most recent call first):\n       [0] _ready (res://hud.gd:2)\n${log.replace("\n", "\n   ")}"
+    assert hang_is_nowhere(without_binutils)
+}
+
+test "only what Godot's crash handler does after our signal is no error of the game" {
+    let fatal = "FATAL: Index p_index = 1 is out of bounds (size() = 0)."
+    let start = "gdblood: no frame ended within 7 seconds, 3 of them computing\n"
+    let signal = "handle_crash: Program crashed with signal 8\nLoad address: 400000\n"
+    let e = EngineError { kind: "error", message: fatal.clone(), file: "./core/templates/cowdata.h", line: 208, function: "get" }
+    let log = "$start${signal}ERROR: $fatal\n"
+    assert is_fault_of_crash_handler(log, e)
+    // The game's own: before the signal, without one of ours, and with another text or place.
+    for other in ["ERROR: $fatal\n$start${signal}", "$start${"ERROR: $fatal\n"}$signal", "ERROR: $fatal\n$log", "${signal}ERROR: $fatal\n", log.replace("signal 8", "signal 4")] {
+        assert !is_fault_of_crash_handler(other, e)
+    }
+    let second = e.clone()
+    second.message = "FATAL: Index p_index = 3 is out of bounds (size() = 2)."
+    assert !is_fault_of_crash_handler(log.replace(fatal, second.message), second)
+    second = e.clone()
+    second.file = "./scene/main/node.cpp"
+    assert !is_fault_of_crash_handler(log, second)
 }
 
 priv fn shown_core(file: SourceFile, name: str) -> str {
