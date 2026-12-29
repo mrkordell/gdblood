@@ -1,7 +1,7 @@
 namespace gdblood
 
 /// The service extension code names in `needs { gdblood.Godot }` when it calls the engine.
-pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, gdblood_state.Libm }
+pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, ValueStack, gdblood_state.Libm }
 
 /// What Blood's own library asks for: threads, files, the clock, the network and the rest of the system.
 ///
@@ -49,6 +49,7 @@ pub bundle System = {
         gdblood.array_type,
         gdblood.append_value,
         gdblood.array_of,
+        gdblood.end_array,
         gdblood.placed_misfit,
         gdblood.placed_count,
         gdblood.value_in_array,
@@ -82,6 +83,9 @@ pub trait GodotType {
     /// The value as it comes from Godot, whose objects can be of any class. A type of your own that holds
     /// objects needs this function too, and hands `find` on: `GodotType.from_godot<gdblood.Texture2D>(value, find)`.
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
+    /// Hands the value to `give` in steps, so that no list has to be made of it first: the parts of an array one after the
+    /// other, and then how many there were and the type of all of them, or `.Nil`. With a value the number is -1.
+    fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
     /// Whether a struct that Godot sees by its names may come without this field.
     fn may_be_missing() -> bool { false }
     /// Whether it is a `float`, for which GDScript also writes a whole number.
@@ -202,6 +206,8 @@ pub fn append_value(move values: Vec<Variant>, move value: Variant) -> Vec<Varia
 }
 
 pub fn array_of(move values: Vec<Variant>) -> Variant { .Array(move values) }
+
+pub fn end_array(give: |Variant, i64, VariantType| -> (), count: u64) { give(.Nil, count.to_i64(), .Nil) }
 
 /// Takes the value numbered `index` out of an array of exactly `count`.
 pub fn value_in_array(mut value: Variant, count: u64, index: u64) -> Option<Variant> {
@@ -528,6 +534,12 @@ impl<T: GodotType> GodotType for Vec<T> {
         TypeShape { variant_type: GodotType.variant_type<Vec<T>>(), parts: [GodotType.shape<T>()] }
     }
     fn to_variant(move x: Vec<T>) -> Variant { GodotType.pack<T>(move x) }
+    fn give_to_godot(move x: Vec<T>, give: |Variant, i64, VariantType| -> ()) {
+        if GodotType.packed_type<T>() is .Some(_) { give(GodotType.pack<T>(move x), -1, .Nil); return }
+        let count = x.len()
+        for item in move x { GodotType.give_to_godot<T>(move item, give) }
+        give(.Nil, count.to_i64(), GodotType.variant_type<T>() ?? .Nil)
+    }
     fn from_variant(move value: Variant) -> Option<Vec<T>> {
         if is_packed<T>() && value is .Array(_) { return read_plain_list<T>(value, cannot_check) }
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
@@ -757,9 +769,12 @@ priv fn write_list(value: Variant, shape: TypeShape) needs { Godot } {
 
 /// Passes on an `Array` that only takes what `shape` says, so that GDScript can keep it in an `Array[Item]`.
 priv fn push_list(value: Variant, shape: TypeShape) needs { Godot } {
-    push_value_variant(value)
+    // `GodotValue.none()`. Godot does not make a list with a type of null.
+    if value is .Nil { push_value_variant(.Array([])) } else { push_value_variant(value) }
+    // What a `GodotValue` keeps has its type already.
+    if value is .Callable(_) { return }
     if shape.parts.get_view(0) is .Some(item) && item.variant_type is .Some(kind) {
-        gdblood_sys.GdExtensionDispatch.value_restrict_array(kind.to_raw_tag(), item.object_class)
+        gdblood_sys.Values.value_restrict_array(kind.to_raw_tag(), item.object_class)
     }
 }
 
