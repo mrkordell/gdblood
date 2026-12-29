@@ -985,7 +985,7 @@ def main() -> int:
         os.environ["GODOT"] = "/bin/false"
     else:
         status, answer = check(game)
-        if status != 0 or not answer["ok"] or answer["tests_passed"] != 2 or answer["frames"] != 120:
+        if status != 0 or not answer["ok"] or answer["tests_passed"] != 2 or answer["frames"] != 120 or answer["build"] != "debug":
             print(f"the game without a mistake is not good: {json.dumps(answer, indent=2)}")
             return 1
         if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
