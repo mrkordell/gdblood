@@ -503,7 +503,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
     let variant_type = Class.property_type<T>(index)
     if number % 2 == 0 {
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, VariantType.Nil.to_raw_tag()) == 0 { return }
-        let .Some(value) = read_frame_variant(0, variant_type) else { return }
+        let .Some(value) = read_frame_variant<Variant>(0, variant_type) else { return }
         let me = running_place(block, object, cell)
         let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
         let wrong: Option<WrongObject> = .None
@@ -533,7 +533,12 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         if gdblood_sys.GdExtensionDispatch.frame_begin_call(0, variant_tag(variant_type)) == 0 { return }
         let me = running_place(block, object, cell)
         let value = read_state<T, Variant>(me) { state => Class.get_property<T>(state, index) }
-        if variant_type is .Some(.Array) { write_list(value, Class.property_shape<T>(index)) } else { write_declared_result(value, variant_type) }
+        if variant_type is .Some(.Array) {
+            push_list(value, Class.property_shape<T>(index))
+            gdblood_sys.GdExtensionDispatch.frame_return_value(variant_tag(variant_type))
+        } else {
+            write_declared_result(value, variant_type)
+        }
     }
 }
 
@@ -822,7 +827,7 @@ priv fn read_signal<S: Signal, R: ?Discard + GodotType + std.Storable>(extra: i6
     let values: Vec<Variant> = []
     let index: i64 = 0
     for argument in arguments {
-        let .Some(value) = read_frame_variant(index, argument.shape.variant_type) else { return .None }
+        let .Some(value) = read_frame_variant<Variant>(index, argument.shape.variant_type) else { return .None }
         values.push(move value)
         index += 1
     }

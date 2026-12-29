@@ -45,15 +45,15 @@ typedef int gdblood_author_lines_unused_t;
 // Stacks
 // ---------------------------------------------------------------------------
 
-static _Thread_local gdblood_stack_t g_trap_stack;
+_Thread_local gdblood_stack_t gdblood_trap_stack;
 // Where on the stack each of its steps was.
 static _Thread_local uintptr_t g_trap_frames[GDBLOOD_MAX_STACK];
 
 // Following frame pointers ended at Godot's code, which has none. What called the callback is still running, and
 // `backtrace` sees all of it, back to Blood code further out. So this joins the two.
 void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller) {
-    *stack = g_trap_stack;
-    g_trap_stack.count = 0;
+    *stack = gdblood_trap_stack;
+    gdblood_trap_stack.count = 0;
     int kept = 0;
     while (kept < stack->count && g_trap_frames[kept] < (uintptr_t)caller) {
         ++kept;
@@ -75,10 +75,6 @@ void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller) {
     for (++i; i < outside.count && stack->count < GDBLOOD_MAX_STACK; ++i) {
         stack->addresses[stack->count++] = outside.addresses[i];
     }
-}
-
-void gdblood_stack_forget_trap(void) {
-    g_trap_stack.count = 0;
 }
 
 // `backtrace` stops at the functions that raise a trap, which have no unwind tables, so this follows
@@ -208,7 +204,7 @@ void gdblood_stack_take(gdblood_stack_t *stack) {
 __attribute__((visibility("hidden"), noreturn)) void gdblood_leave_trap(
     struct __jmp_buf_tag *env, int value) __asm__("_longjmp");
 void gdblood_leave_trap(struct __jmp_buf_tag *env, int value) {
-    gdblood_follow_frames(&g_trap_stack, g_trap_frames, __builtin_frame_address(0));
+    gdblood_follow_frames(&gdblood_trap_stack, g_trap_frames, __builtin_frame_address(0));
     longjmp(env, value);
 }
 
