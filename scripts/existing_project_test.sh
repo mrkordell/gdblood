@@ -134,18 +134,31 @@ echo "Rules without a game, and later in one"
   "${BLOOD:-blood}" test | tee "$folder/log"
   git init -q && commit "Rules"
   [[ -z "$(git status --porcelain --ignored | grep -v '\.blood/$')" ]] || fail "a test leaves files: $(git status --porcelain --ignored)"
+  grep -q "picked=2 " "$folder/log" || fail "tests that are not the author's ran"
   "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "a new project is not up to date"
+  # What Blood leaves in a folder is no difference.
+  mkdir gdblood_state/.blood
+  "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "took Blood's own folder for a change"
+  rmdir gdblood_state/.blood
   echo "// older" >>gdblood_state/godot_hash.blood
   if "$ROOT/gdblood" --in . upgrade 2>/dev/null; then fail "threw away changes that are not in git"; fi
+  # A test with functions of C needs a word in the manifest, which `upgrade` writes.
+  printf '\npub fn wave(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) }\n\ntest "a wave starts level" { provide { gdblood_state.Libm } { assert wave(0.0) == 0.0 } }\n' >>blood/yields/growth.blood
+  sed -i 's/toolchain: ".*"/toolchain: "0.0.1"/' workspace.blood
   commit "Older"
+  "$ROOT/gdblood" --in . upgrade --dry-run >"$folder/log"
+  for changed in "gdblood_state/" "toolchain: \"0.0.1\"" "allow_ffi: true" "Nothing was written"; do grep -qF "$changed" "$folder/log" || fail "a dry run does not name $changed"; done
+  [[ -z "$(git status --porcelain)" ]] || fail "a dry run changed something"
   "$ROOT/gdblood" --in . upgrade
+  "${BLOOD:-blood}" test | tee "$folder/log"
+  grep -q "picked=3 .*refused=0" "$folder/log" || fail "a test cannot provide functions of C"
   cmp gdblood_state/godot_hash.blood "$ROOT/pkg/gdblood_state/godot_hash.blood"
 )
 grep -q "failed=0" "$folder/log" || fail "the rules have no tests that pass"
 cp -r "$folder/yields/blood/yields" blood/
-sed -i 's/^        Dep { name: "farm_rules" }/&\n        Dep { name: "yields" }/' blood/farm/package.blood
+sed -i 's/^        Dep { name: "farm_rules" }/&\n        Dep { name: "yields", allow_ffi: true }/' blood/farm/package.blood
 gdblood/gdblood check --quick | tee "$folder/log"
-grep -q "4 tests" "$folder/log" || fail "the rules do not run in the game"
+grep -q "5 tests" "$folder/log" || fail "the rules do not run in the game"
 "${BLOOD:-blood}" test yields
 git checkout -q blood && rm -r blood/yields
 

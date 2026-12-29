@@ -14,10 +14,11 @@ pub fn new_rules(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } 
     if folder == gdblood || folder.starts_with("$gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-rules." } }
     let package = std.path.join(folder, "$CODE_FOLDER/$name")
     std.sys.Fs.make_dir_all(package)?
+    std.sys.Fs.make_dir_all(std.path.join(folder, STATE_PACKAGE))?
     for file in ["package.blood", "greeting.blood"] {
         write_file(std.path.join(package, file), read_file(std.path.join(gdblood, "$EXISTING_STARTER/$RULES_OF_STARTER/$file"))?.replace("my_game_rules", name))?
     }
-    copy_tree(std.path.join(gdblood, "pkg/$STATE_PACKAGE"), std.path.join(folder, STATE_PACKAGE))?
+    for (name, text) in state_files(gdblood)? { write_file(std.path.join(folder, name), text)? }
     write_file(std.path.join(folder, ".gitignore"), ".blood/\n")?
     write_file(std.path.join(folder, "workspace.blood"), """
         // Rules without Godot. `blood check` and `blood test` are all you need.
@@ -37,43 +38,70 @@ pub fn new_rules(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } 
 /// Whether the workspace is one of `new --rules`.
 pub fn is_rules_project(members: Vec<str>) -> bool { members.contains(STATE_PACKAGE) }
 
-/// Brings gdblood_state and the version of Blood up to date. Returns the exit status.
+/// Brings gdblood_state and the manifests up to date. Returns the exit status.
 pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let manifest = std.path.join(root, "workspace.blood")
-    let before = read_file(manifest)?
-    let after = with_blood(before, wanted_blood(gdblood)?)
-    let copy = std.path.join(root, STATE_PACKAGE)
-    let newer = std.path.join(gdblood, "pkg/$STATE_PACKAGE")
-    let is_new = !has_same_files(copy, newer)?
-    if !is_new && before == after {
-        std.sys.Stdio.write_out("There is nothing to upgrade.\n")?
-        return 0
+    let upgrade = Upgrade {}
+    let before = read_file(std.path.join(root, "workspace.blood"))?
+    upgrade.change("workspace.blood", before, with_blood(before, wanted_blood(gdblood)?))
+    let workspace = GameWorkspace.with_members(root, members_in(SourceFile.read("workspace.blood", "", before)))?
+    // `read_sources` leaves out what no game uses.
+    let sources: Vec<SourceFile> = []
+    for package in workspace.packages {
+        if package.name == STATE_PACKAGE { continue }
+        for path in workspace.blood_files_of(package, GENERATED_FOLDER)? { sources.push(SourceFile.read(path, package.name, read_file(std.path.join(root, path))?)) }
+    }
+    upgrade.add_permissions(mut workspace, sources)?
+    upgrade.leave_links(root)?
+    let files = state_files(gdblood)?
+    let is_older = !has_state(root, files)?
+
+    let changes: Vec<str> = []
+    if is_older { changes.push("$STATE_PACKAGE/, all of it\n") }
+    for file in upgrade.files { changes.push(show_changes(file)) }
+    for text in upgrade.by_hand { std.sys.Stdio.eprintln("gdblood: $text") }
+    let status: u8 = if upgrade.by_hand.is_empty() { 0 } else { 1 }
+    if changes.is_empty() {
+        std.sys.Stdio.write_out(if status == 0 { "There is nothing to upgrade.\n" } else { "Nothing was changed.\n" })?
+        return status
     }
     if is_dry_run {
-        std.sys.Stdio.write_out("This would bring ${if is_new { "$STATE_PACKAGE/" } else { "the version of Blood in workspace.blood" }} up to date. Nothing was written.\n")?
-        return 0
+        std.sys.Stdio.write_out("This would change:\n${std.text.join(changes, "")}Nothing was written.\n")?
+        return status
     }
-    let unsaved = files_not_in_git(root, [STATE_PACKAGE.clone(), "workspace.blood"])?
+    let paths: Vec<str> = [file.path.clone() for file in upgrade.files]
+    if is_older { paths.push(STATE_PACKAGE.clone()) }
+    let unsaved = files_not_in_git(root, paths)?
     if unsaved != "" { fail Stopped { reason: unsaved } }
-    if is_new {
-        let next = own_folder(root, ".blood/next-$STATE_PACKAGE")?
+    if is_older {
+        // Whole before the old one goes.
+        let next = own_folder(root, ".blood/next-state")?
         std.sys.Fs.remove_tree(next)?
-        copy_tree(newer, next)?
-        std.sys.Fs.remove_tree(copy)?
-        std.sys.Fs.rename(next, copy)?
+        std.sys.Fs.make_dir_all(std.path.join(next, STATE_PACKAGE))?
+        for (name, text) in files { write_file(std.path.join(next, name), text)? }
+        std.sys.Fs.remove_tree(std.path.join(root, STATE_PACKAGE))?
+        std.sys.Fs.rename(std.path.join(next, STATE_PACKAGE), std.path.join(root, STATE_PACKAGE))?
+        std.sys.Fs.remove_tree(next)?
     }
-    if before != after { write_file(manifest, after)? }
-    std.sys.Stdio.write_out("$STATE_PACKAGE/ and workspace.blood are up to date. Now run `blood test`.\n")?
-    0
+    if write_all(root, upgrade.files)? is .Some(failure) { fail Stopped { reason: "${failure.reason}. Run this again" } }
+    std.sys.Stdio.write_out("Changed:\n${std.text.join(changes, "")}Now run `blood test`.\n")?
+    status
 }
 
-/// Of two folders without folders in them.
-priv fn has_same_files(one: str, other: str) -> bool needs { std.sys.Fs } fails { Stopped } {
-    let names: Vec<str> = [entry.name.clone() for entry in list_folder(one)?]
-    let others: Vec<str> = [entry.name.clone() for entry in list_folder(other)?]
-    if names.len() != others.len() { return false }
-    for name in names {
-        if !others.contains(name) || read_file(std.path.join(one, name))? != read_file(std.path.join(other, name))? { return false }
+/// The files of gdblood_state, each with its text, as `gdblood_state/package.blood`. Without its tests, which are not the
+/// author's, and with the licenses that its code names.
+priv fn state_files(gdblood: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<(str, str)> = []
+    for path in engine_files(std.path.join(gdblood, "pkg"), STATE_PACKAGE)? { files.push((path.clone(), read_file(std.path.join(gdblood, "pkg/$path"))?)) }
+    for name in ["LICENSE", "THIRD_PARTY_LICENSES.md"] { files.push(("$STATE_PACKAGE/$name", read_file(std.path.join(gdblood, name))?)) }
+    files
+}
+
+/// Whether the project has these files and no other source beside them.
+priv fn has_state(root: str, files: Vec<(str, str)>) -> bool needs { std.sys.Fs } fails { Stopped } {
+    for (name, text) in files {
+        let path = std.path.join(root, name)
+        if !exists(path) || read_file(path)? != text { return false }
     }
+    for path in engine_files(root, STATE_PACKAGE)? { if !files.any({ file => file.0 == path }) { return false } }
     true
 }
