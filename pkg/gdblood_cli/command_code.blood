@@ -46,6 +46,8 @@ pub struct GameCommand {
     pub doc: str
     pub arguments: Vec<CommandArgument> = []
     pub result: str = ""
+    /// Whether the result is a struct. Any other is the field `result` in its file.
+    pub is_object: bool = false
     /// Whether the result knows the names of its places.
     pub has_places: bool = false
     /// The fields of a class's state that no result can have, such as nodes.
@@ -125,6 +127,7 @@ priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclar
         command.full_result = command.arguments[0].full_type.clone()
     }
     if source.plain_struct(function.namespace_name, command.result) is .Some(found) {
+        command.is_object = true
         let declared = source.declared.types[found]
         if has_lists_field(declared) {
             plan.report(file, function.line, "the result of the command `$name`: $LISTS_REFUSAL")
@@ -178,7 +181,15 @@ priv fn Source.read_argument(source: Source, function: FunctionDeclaration, para
     if source.find_type(namespace_name, inner) is .Some(found) && !source.declared.types[found].is_struct {
         argument.variants = source.declared.types[found].variants.clone()
     } else if !is_number(inner) && inner != "bool" && inner != "str" {
-        fail Stopped { reason: "gdblood cannot read a `${parameter.type_text}`. It takes a struct from a file, and numbers, `str`, `bool`, enums, and an `Option` or a `Vec` of these" }
+        // A list of structs has no fields to set, and otherwise it is read as one struct is.
+        if source.find_type(namespace_name, inner) is .Some(listed) {
+            let declared = source.declared.types[listed]
+            if declared.is_struct && !declared.is_private && (declared.derives.contains("std.Json") || declared.derives.contains("Json")) {
+                argument.kind = .File
+                return argument
+            }
+        }
+        fail Stopped { reason: "gdblood cannot read a `${parameter.type_text}`. It takes a struct from a file, and numbers, `str`, `bool`, enums, and an `Option` or a `Vec` of these. A struct in one has to be `pub`, with `@derive(std.Json)`" }
     }
     argument
 }
@@ -260,15 +271,17 @@ pub fn Source.write_commands(source: Source, commands: Vec<GameCommand>, game: G
     for line in [
         ""
         "pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {"
-        "    let call = gdblood.GameCase.from_arguments(std.os.args())"
-        "    let done = match call.command {"
+        "    let runs = gdblood.CaseRuns.from_arguments(std.os.args())"
+        "    while runs.next() is .Some(words) {"
+        "        let call = gdblood.GameCase.from_arguments(words)"
+        "        let done = match call.command {"
     ] { code.file.push_line(line) }
     for i in 0..own.len() {
         let call = "try command$i(mut call)"
         if !source.declared.functions[own[i].function].needs.is_empty() { call = "provide { std.tasks.PoolTasks } { $call }" }
-        code.file.push_line("        ${std.json.encode<str>(own[i].name)} => $call")
+        code.file.push_line("            ${std.json.encode<str>(own[i].name)} => $call")
     }
-    for line in ["        _ => return 2", "    }", "    call.exit_status(move done)", "}"] { code.file.push_line(line) }
+    for line in ["            _ => return 2", "        }", "        runs.note(call, move done)", "    }", "    runs.status", "}"] { code.file.push_line(line) }
     for i in 0..own.len() { source.write_command(own[i], i, mut code, mut plan) }
     while code.written < code.structs.len() {
         let name = code.structs[code.written].clone()
@@ -366,7 +379,7 @@ priv fn Source.plain_struct(source: Source, namespace_name: str, type_text: str)
     let (space, text) = source.without_alias(namespace_name, type_text)
     let found = source.find_type(space, text) ?? return .None
     let declared = source.declared.types[found]
-    let is_open = declared.is_struct && !declared.is_special && !declared.is_private && !declared.fields.any({ field => field.is_private })
+    let is_open = declared.is_struct && !declared.is_special && !declared.is_private && !declared.fields.any({ field => field.is_private && !(declared.is_state && has_engine_part(field.type_text)) })
     if is_open { .Some(found) } else { .None }
 }
 
@@ -603,22 +616,32 @@ priv fn Source.is_open_enum(source: Source, namespace_name: str, type_text: str)
 /// Every value is written by the lines above. A type that they cannot look into has only its `std.Json`, which writes `null` for a
 /// `nan` and for an `inf`, and may leave out more.
 priv fn Source.refuse_value(source: Source, namespace_name: str, text: str, about: GameCommand, mut plan: GeneratedPlan) {
-    let cure = if source.find_type(namespace_name, text) is .Some(_) { "Make the type and all of its fields `pub`, and give it no type to fill in, as `Pair<A>` has" } else { "It takes numbers, `bool`, `str`, structs and enums, and an `Option`, a `Vec`, a `Set`, a `Map` or a tuple of these" }
+    let cure = if source.find_type(namespace_name, text) is .Some(found) { source.way_out(source.declared.types[found]) } else { "It takes numbers, `bool`, `str`, structs and enums, and an `Option`, a `Vec`, a `Set`, a `Map` or a tuple of these" }
     for file in source.files {
         if file.path == about.file { plan.report(file, about.line, "gdblood cannot write the `$text` of `${about.name}` as the result of a command. $cure") }
     }
+}
+
+/// The line that makes the type one that can be written.
+priv fn Source.way_out(source: Source, declared: TypeDeclaration) -> str {
+    let place = source.files[declared.file].path
+    for field in declared.fields { if field.is_private { return "Write `pub ${field.name}: ${field.type_text}` in $place:${field.line}, or return a struct of your own with what to compare, such as `pub struct Seen { pub count: i64 }`" } }
+    if declared.is_private { return "Write `pub` in place of `priv` in $place:${declared.line}" }
+    "Give it no type to fill in, as `Pair<A>` has, or return a struct of your own with what to compare, such as `pub struct Seen { pub count: i64 }`"
 }
 
 /// Notes the fields that `write_struct_writer` leaves out, wherever a state is in the result.
 priv fn Source.find_unwritten(source: Source, namespace_name: str, type_text: str, path: str, mut seen: Set<u64>, mut out: Vec<str>) {
     for name in names_in_type(type_text) {
         let found = source.find_type(namespace_name, name) ?? continue
+        // Only the types around it, so that two fields of one type both have their paths.
         if !seen.insert(found) { continue }
         let declared = source.declared.types[found]
         for field in declared.fields {
             let way = if path == "" { plain_name(field.name) } else { "$path.${plain_name(field.name)}" }
-            if declared.is_state && has_engine_part(field.type_text) { out.push(way) } else { source.find_unwritten(declared.namespace_name, field.type_text, way, mut seen, mut out) }
+            if declared.is_state && has_engine_part(field.type_text) { if !out.contains(way) { out.push(way) } } else { source.find_unwritten(declared.namespace_name, field.type_text, way, mut seen, mut out) }
         }
         for mention in declared.mentions { source.find_unwritten(declared.namespace_name, mention, path, mut seen, mut out) }
+        let _ = seen.remove(found)
     }
 }
