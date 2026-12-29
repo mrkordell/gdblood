@@ -238,13 +238,14 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
 }
 
 /// The Godot project that `here` is in, if no Blood belongs to it. A workspace may have such projects beside its games.
-priv fn project_without_blood(here: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+pub fn project_without_blood(here: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let folder = here.clone()
     let project = ""
     loop {
         if project == "" && exists(std.path.join(folder, "project.godot")) { project = folder.clone() }
         if exists(std.path.join(folder, "workspace.blood")) {
             if project == "" { return .None }
+            if why_apart(project, folder) != "" { return .Some(project) }
             // It may be of something else in Blood. Then only what the project itself uses says whether it is a game of it.
             let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(folder, "workspace.blood"))?))
             let workspace = GameWorkspace.with_members(folder, members) catch {
