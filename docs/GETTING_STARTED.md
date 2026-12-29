@@ -162,6 +162,25 @@ list:
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
 
+### Rules without a game
+
+Rules can also begin in a repository of their own, with nothing but Blood:
+
+```sh
+gdblood/gdblood new --rules prices
+cd prices
+blood test
+```
+
+Your packages are the folders in `blood/`. Beside them is `gdblood_state/`, a copy of gdblood's, because Blood takes no package from
+outside the repository. Commit it, and do not edit it: `~/gdblood/gdblood --in prices upgrade` replaces it with a newer one.
+
+**When a package moves into a game,** move its folder and nothing else. In a game from [`gdblood add`](#adding-blood-to-a-game-you-already-have)
+it goes to `blood/`, and in one from `gdblood new` beside `my_game/`, with a line in the `members`. Then the class package lists it in its
+`deps`, and `gdblood/gdblood upgrade` adds [what its tests may need there](#angles-in-rules). No line of the package changes: it finds the `gdblood_state` of the game, and the copy stays behind.
+
+If the game is there already, skip all this. `blood test prices` in the game runs only that package's tests, without Godot.
+
 ### More about classes
 
 `my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`
