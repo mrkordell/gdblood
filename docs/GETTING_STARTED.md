@@ -142,7 +142,8 @@ that it cannot read, such as a node, is named and never counts as the same.
 ### How much memory a value takes
 
 `gdblood_state.bytes_of(town)` is what a copy of any value takes with everything it owns, such as one step of an undo. To see where it
-goes, write `@derive(gdblood_state.MemoryByField)` on the struct and show `town.memory_use().text()`:
+goes, write `@derive(gdblood_state.MemoryByField)` on the struct and show `town.memory_use().text()`. The package needs
+`Dep { name: "gdblood_state" }`:
 
 ```text
 58.1 KB, and 25.5 KB that its lists keep free
@@ -152,6 +153,10 @@ goes, write `@derive(gdblood_state.MemoryByField)` on the struct and show `town.
 
 A list that grew keeps room for more, also after you moved it into the undo. A `clone()` has no such room. What a `gdblood.Frozen` has is
 not counted, because others have it too: `me.league().read() { league => gdblood_state.bytes_of(league) }`.
+
+This is the size of a value. What a rule needs while it runs is the peak that [`gdblood game run`](#game-commands) shows. An object in
+a running game also keeps free room that is not named here, in maps and in lists within lists: a map that was emptied counted 1.3 MB
+and held 4.6 MB.
 
 ### Numbers that do not fit
 
@@ -504,6 +509,7 @@ A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbe
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
 starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
 process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
+`--memory` measures it for any number, and `compare --memory` shows the most and what changed the most.
 
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 

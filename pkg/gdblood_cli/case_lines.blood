@@ -168,6 +168,8 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
                     if head.names[at] == "none" && !columns.none.contains(column) { columns.none.insert(column.clone(), read_none(path, column, value)?) }
                 }
             }
+            let seen: Set<str> = Set.new()
+            for column in columns.names { if !seen.insert(column.clone()) { fail Stopped { reason: "$path:1: `$name` has the column `$column` twice" } } }
             for column in columns.names { if is_line_path(column) { fail Stopped { reason: "$path:1: no column can be called `$column`, which is a place in the line" } } }
             if columns.key > columns.names.len() { fail Stopped { reason: "$path:1: `$name` has a `key` of ${columns.key} columns, and only ${columns.names.len()} names" } }
             for named in columns.values.keys_view() { if !columns.names.contains(named) { fail Stopped { reason: "$path:1: `values` of `$name` has `$named`, which is no column" } } }

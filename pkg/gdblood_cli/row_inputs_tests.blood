@@ -2,8 +2,8 @@ namespace gdblood_cli
 
 priv fn row_of(numbers: str, names: Vec<str>) -> str {
     let input = RowInput { path: "input.houses", fields: [
-        RowField { path: "cell.x", kind: .Number, is_optional: false }
-        RowField { path: "cell.y", kind: .Number, is_optional: true }
+        RowField { path: "cell.x", kind: .Number("u8"), is_optional: false }
+        RowField { path: "cell.y", kind: .Number("i64"), is_optional: true }
         RowField { path: "kind", kind: .Choice(["Farm", "Mill"]), is_optional: true }
         RowField { path: "empty", kind: .Flag, is_optional: false }
     ] }
@@ -37,8 +37,19 @@ test "a row becomes the struct, and nothing gets a default" {
         ("[1,3,4,2]", "refused")
         ("[1,3,4,3]", "refused")
         ("[1,3,4]", "refused")
+        ("[1,255.0,4,1]", "{\"cell\":{\"x\":255,\"y\":4},\"kind\":\"Mill\",\"empty\":true}")
+        ("[1,256,4,1]", "refused")
+        ("[1,-2,4,1]", "refused")
+        ("[1,3,4.5,1]", "refused")
+        ("[1,3,null,1]", "refused")
         ("[1,\"3\",4,1]", "refused")
     ] { assert row_of(numbers, names) == wanted }
     assert row_of("[1,3,4]", ["empty", "cell.x", "cell.y"]) == "refused"
     assert row_of("[1,3,4,1,9]", ["empty", "cell.x", "cell.y", "kind", "roof"]) == "refused"
+}
+
+test "a column may be there only once" {
+    for (names, is_right) in [("\"x\",\"y\"", true), ("\"x\",\"y\",\"x\"", false)] {
+        assert (try read_row_names("towns.jsonl", "{\"columns\":{\"house\":{\"names\":[$names]}}}")).is_ok() == is_right
+    }
 }

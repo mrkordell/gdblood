@@ -1010,8 +1010,11 @@ found = [run["memory_bytes"] for run in json.load(open(sys.argv[1]))["runs"]]
 assert len(found) == int(sys.argv[2]) and all(bytes is None if len(found) > 8 else bytes > 0 for bytes in found), found
 EOF
 done
-expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}"
-rm towns/copy*
+expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}" --out copies
+gdblood/gdblood game run walk "${towns_named[@]}" --memory --json >"$work/runs.json" 2>"$work/log" || fail "9 cases with --memory did not run"
+grep -q '"memory_bytes":[1-9]' "$work/runs.json" && ! grep -q '"memory_bytes":null' "$work/runs.json" || fail "\`--memory\` did not measure 9 cases"
+expect_status 0 "memory: at most " compare walk "${towns_named[@]}" --with copies --memory
+rm -r towns/copy* copies
 expect_status 2 "nothing changed since" compare walk "$town"
 expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
 expect_status 2 "no field has that name" run walk "$town" --set hight=3
