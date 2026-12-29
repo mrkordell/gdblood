@@ -1,9 +1,13 @@
+// The formulas are from Godot Engine's `core/math`.
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md in Godot).
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md).
 namespace gdblood
 
 // The types that `lerp`, `clamp`, `snapped` and their like work on. Godot declares these functions for
 // any value and logs an error for the ones they cannot handle; here such a call does not compile.
 //
-// As in `utility_math.blood`, the answers are Godot's to the last bit. For a number Godot computes in 64
+// As in `plain_arithmetic.blood` of gdblood_state, the answers are Godot's to the last bit. For a number Godot computes in 64
 // bits, for a vector in the 32 bits of its components.
 
 /// What `min`, `max`, `clamp` and `wrap` work on. All arguments have one type.
@@ -14,25 +18,25 @@ pub trait Number {
 impl Number for i32 {
     fn is_less(a: i32, b: i32) -> bool { a < b }
     fn wrap_between(value: i32, min: i32, max: i32) -> i32 {
-        blood_wrapi(value.to_i64(), min.to_i64(), max.to_i64()).to_i32()
+        gdblood_state.wrapi(value.to_i64(), min.to_i64(), max.to_i64()).to_i32()
     }
 }
 // Godot cuts the whole numbers given to `wrap` down to 32 bits, but not those given to `wrapi`.
 impl Number for i64 {
     fn is_less(a: i64, b: i64) -> bool { a < b }
     fn wrap_between(value: i64, min: i64, max: i64) -> i64 {
-        blood_wrapi(value.to_i32().to_i64(), min.to_i32().to_i64(), max.to_i32().to_i64())
+        gdblood_state.wrapi(value.to_i32().to_i64(), min.to_i32().to_i64(), max.to_i32().to_i64())
     }
 }
 impl Number for f32 {
     fn is_less(a: f32, b: f32) -> bool { a < b }
     fn wrap_between(value: f32, min: f32, max: f32) -> f32 {
-        blood_wrapf(value.to_f64(), min.to_f64(), max.to_f64()).to_f32()
+        gdblood_state.wrapf(value.to_f64(), min.to_f64(), max.to_f64()).to_f32()
     }
 }
 impl Number for f64 {
     fn is_less(a: f64, b: f64) -> bool { a < b }
-    fn wrap_between(value: f64, min: f64, max: f64) -> f64 { blood_wrapf(value, min, max) }
+    fn wrap_between(value: f64, min: f64, max: f64) -> f64 { gdblood_state.wrapf(value, min, max) }
 }
 
 // Written so that a NaN and a `min` above `max` come out as in Godot, which is not as in `minf` and `clampf`.
@@ -54,20 +58,20 @@ pub trait NumberOrVector {
     fn snap_parts(x: Self, step: Self) -> Self
 }
 impl NumberOrVector for f64 {
-    fn floor_parts(x: f64) -> f64 { blood_floorf(x) }
-    fn ceil_parts(x: f64) -> f64 { blood_ceilf(x) }
-    fn round_parts(x: f64) -> f64 { blood_roundf(x) }
-    fn abs_parts(x: f64) -> f64 { blood_absf(x) }
-    fn sign_parts(x: f64) -> f64 { blood_signf(x) }
-    fn snap_parts(x: f64, step: f64) -> f64 { blood_snappedf(x, step) }
+    fn floor_parts(x: f64) -> f64 { gdblood_state.floorf(x) }
+    fn ceil_parts(x: f64) -> f64 { gdblood_state.ceilf(x) }
+    fn round_parts(x: f64) -> f64 { gdblood_state.roundf(x) }
+    fn abs_parts(x: f64) -> f64 { gdblood_state.absf(x) }
+    fn sign_parts(x: f64) -> f64 { gdblood_state.signf(x) }
+    fn snap_parts(x: f64, step: f64) -> f64 { gdblood_state.snappedf(x, step) }
 }
 impl NumberOrVector for i64 {
     fn floor_parts(x: i64) -> i64 { x }
     fn ceil_parts(x: i64) -> i64 { x }
     fn round_parts(x: i64) -> i64 { x }
-    fn abs_parts(x: i64) -> i64 { blood_absi(x) }
-    fn sign_parts(x: i64) -> i64 { blood_signi(x) }
-    fn snap_parts(x: i64, step: i64) -> i64 { blood_snappedi(x.to_f64(), step) }
+    fn abs_parts(x: i64) -> i64 { gdblood_state.absi(x) }
+    fn sign_parts(x: i64) -> i64 { gdblood_state.signi(x) }
+    fn snap_parts(x: i64, step: i64) -> i64 { gdblood_state.snappedi(x.to_f64(), step) }
 }
 impl NumberOrVector for f32 {
     fn floor_parts(x: f32) -> f32 { NumberOrVector.floor_parts(x.to_f64()).to_f32() }
@@ -309,11 +313,11 @@ pub trait Blendable {
     fn blend(from: Self, to: Self, weight: f64) -> Option<Self>
 }
 impl Blendable for f64 {
-    fn blend(from: f64, to: f64, weight: f64) -> Option<f64> { .Some(blood_lerpf(from, to, weight)) }
+    fn blend(from: f64, to: f64, weight: f64) -> Option<f64> { .Some(gdblood_state.lerpf(from, to, weight)) }
 }
 impl Blendable for f32 {
     fn blend(from: f32, to: f32, weight: f64) -> Option<f32> {
-        .Some(blood_lerpf(from.to_f64(), to.to_f64(), weight).to_f32())
+        .Some(gdblood_state.lerpf(from.to_f64(), to.to_f64(), weight).to_f32())
     }
 }
 priv fn blend_component(from: f32, to: f32, weight: f64) -> f32 { from + (to - from) * weight.to_f32() }
@@ -383,3 +387,5 @@ priv fn blend_in_godot<T: GodotType + std.Copy>(
     gdblood_sys.GdExtensionDispatch.variant_box_free(box)
     GodotType.from_variant<T>(move result) ?? from
 }
+
+priv fn blood_rid_from_int64(base: i64) -> RID { RID { id: base } }

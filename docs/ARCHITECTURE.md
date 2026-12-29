@@ -184,6 +184,9 @@ that runs may read the same object.
 ### Nodes of the scene
 
 A field with `node: "Panel/Bar"` is filled when Godot sends `NOTIFICATION_POST_ENTER_TREE`, if the node is not ready yet.
+So is one for a node with neither a path nor a default. Its node is the one with the field's name, without regard to `_` and capitals,
+among the nodes whose `owner` is the object or the object's own owner: those that the scene's file names. So the command, which reads
+only the file, and the running game agree. The derive cannot know which classes are nodes, so the command says that a `Texture2D` needs a default.
 That is the last callback before `_ready`: Godot runs `_ready` first and only then sends an extension
 `NOTIFICATION_READY`. The nodes below are ready by then. All nodes are looked up before the state is taken, because a call to the
 engine could come back to it.
@@ -251,6 +254,9 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
 - **Every end is the same.** The job's thread writes the result or the error, then the state `HAS_ENDED`, both under
   the lock that the main thread reads them with. If the object is gone, the result is dropped by the job's own
   function, which knows its type.
+- **A job's place is its field.** After each change of a state with fields of the type `Run`, `gdblood_sys_job_fields` gets
+  what they have. A job that was in one and is in none now is cancelled and marked `is_let_go`. `gdblood_answer_job`
+  looks at that last, on the main thread, so it does not matter how far the job had come.
 - **Unloading** cancels all jobs, waits up to five seconds, and lets the objects that are left hear of it. A job that
   goes on is named in the log, and keeps its thread and its record. The library stays mapped, and nothing of Godot's is
   in reach.
@@ -425,6 +431,9 @@ would name no line of the author's. The stack has it.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
+- **A trap in a `par_map` closure** ends on Blood's thread. The one that waits for it traps again, with a message that has no place
+  in Blood 0.0.26. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
+  looks for the first among those since its call or job began. Nothing says which of them it was, so different places are all named.
 - **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
   release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
   the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and
