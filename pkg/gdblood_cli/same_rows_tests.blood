@@ -60,3 +60,43 @@ test "rows are only surely the same if nothing differs" {
     }
     assert sure > 2000 && unsure > 1000
 }
+
+test "a difference in a row is found unless the rules leave out its place" {
+    let head = "{\"columns\":{\"house\":{\"names\":[\"cell.x\",\"cell.y\",\"kind\",\"empty\"],\"key\":2}},\"rows\":{\"want.houses\":\"house\"},\"values\":{\"kind\":[\"Farm\",\"Mill\"]},\"none\":{\"kind\":-1},\"maps\":[]}"
+    let rows = read_row_names("towns.jsonl", head)?
+    let dice = Dice { state: 8 }
+    let (same, other): (u64, u64) = (0, 0)
+    for round in 0..4000u64 {
+        let count = 1 + dice.next(3)
+        let at = dice.next(count)
+        let field: str = ["cell.x", "kind", "empty", ""][dice.next(4)]
+        let (wanted, own, bytes): (Vec<str>, Vec<str>, Vec<u8>) = ([], [], [])
+        for i in 0..count {
+            let (kind, empty) = (dice.next(3), dice.next(2))
+            for number in [i.to_i64(), 4, kind.to_i64() - 1, empty.to_i64()] { bytes.push_u32_le(number.to_i32().cast_unsigned()) }
+            wanted.push("[$i,4,${kind.to_i64() - 1},$empty]")
+            let (is_kind, is_empty) = (i == at && field == "kind", i == at && field == "empty")
+            let name: str = ["null", "\"Farm\"", "\"Mill\""][if is_kind { (kind + 1) % 3 } else { kind }]
+            own.push("{\"cell\":{\"x\":${if i == at && field == "cell.x" { 9 } else { i }},\"y\":4},\"kind\":$name,\"empty\":${(empty == 1) != is_empty}}")
+        }
+        let rules = CompareRules { rows: rows.clone(), is_recorded: true }
+        for _n in 0..dice.next(3) {
+            let place: str = ["houses", "houses[]", "houses[${dice.next(count)}]"][dice.next(3)]
+            let part: str = ["", ".cell", ".cell.x", ".kind", ".empty"][if place == "houses" { 0 } else { dice.next(5) }]
+            if dice.next(2) == 0 { rules.only.push("$place$part") } else { rules.skip.push("$place$part") }
+        }
+        let is_raw = dice.next(2) == 0
+        let line = if is_raw {
+            "{\"case\":1,\"want\":{},\"lists\":{\"want.houses\":{\"at\":0,\"type\":\"i32\",\"length\":${count * 4},\"wide\":4,\"sha256\":\"${sha256_bytes(bytes)}\"}}}"
+        } else { "{\"case\":1,\"want\":{\"houses\":[${std.text.join(wanted, ",")}]}}" }
+        let file = CaseLines { path: "towns.jsonl", lines: [line], names: ["1"], bytes: if is_raw { bytes } else { [] }, rows: rows.clone() }
+        let found = compare_results(file.wanted(0, false)?, CaseResult.from_text("own", "{\"houses\":[${std.text.join(own, ",")}]}", [])?, rules)
+        // A row with another key is another row, and is missing as a whole.
+        let place = "houses[$at]${if field == "cell.x" || field == "" { "" } else { ".$field" }}"
+        let is_left = !rules.skip.any({ name => is_in(place, name) }) && (rules.only.is_empty() || rules.only.any({ name => is_in(place, name) || (field == "cell.x" && leads_to(place, name)) }))
+        let is_wanted = field != "" && is_left
+        if is_wanted { other += 1 } else { same += 1 }
+        if found.problem != "" || (found.count() > 0) != is_wanted { assert "round $round: ${found.count()} differences ${found.problem} after a change of $place, only ${std.text.join(rules.only, " ")}, skip ${std.text.join(rules.skip, " ")}" == "" }
+    }
+    assert same > 500 && other > 500
+}

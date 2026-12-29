@@ -988,8 +988,27 @@ pub struct Closed { priv weight: f64 }
 /// @command
 pub fn closed(weight: f64) -> Closed { Closed { weight } }
 EOF
-expect_status 2 "cannot write the \`Closed\`" run closed --weight 1
+expect_status 2 "Write \`pub weight: f64\` in space_race_rules/closed.blood:4" run closed --weight 1
 rm space_race_rules/closed.blood
+# What a state has of the engine is named, for every field that has such a state.
+cat > space_race/dock.blood <<'EOF'
+namespace space_race.dock
+
+@derive(gdblood.Class)
+pub struct Dock.State { pub node: gdblood.Node, priv label: Option<gdblood.Label> = .None, pub ships: i64 = 2 }
+
+pub struct Docks { pub north: Dock.State, pub south: Dock.State }
+
+/// @command
+pub fn docks(ships: i64) -> Docks {
+    let south = Dock.State.blank()
+    south.ships = ships
+    Docks { north: Dock.State.blank(), south }
+}
+EOF
+expect_status 0 'south {"ships":5}' run docks --ships 5 --out docks
+expect_status 0 "not compared: north.node, north.label, south.node, south.label" compare docks --ships 5 --with docks
+rm space_race/dock.blood
 # Many cases in one file, with rows of numbers for structs.
 python3 - <<'EOF'
 import json
@@ -1008,12 +1027,16 @@ EOF
 expect_status 0 "same: 200 cases" compare street streets.jsonl
 expect_status 1 'changed.jsonl:137: result[1].kind (cell.x 1, cell.y 2): "Farm" -> "Mill"' compare street changed.jsonl
 expect_status 0 "same: 1 case" compare street changed.jsonl:136
+sed 's/{"case": 137,/{"case": 137, "marks": {"order_may_differ": true, "seen": false},/' changed.jsonl > marked.jsonl
+expect_status 1 "  marked: order may differ" compare street marked.jsonl
 expect_status 2 "has no name for it" compare street unnamed.jsonl
 cp streets.jsonl streets_2.jsonl
 expect_status 2 "streets_2.jsonl goes on where" compare street streets.jsonl
 expect_status 0 "how many \`parts\`" compare street streets.jsonl streets_2.jsonl
 sed -i '1s/"maps"/"parts": 3, "maps"/' streets_2.jsonl
 expect_status 2 "streets_3.jsonl is not among" compare street streets.jsonl streets_2.jsonl
+sed '1s/"maps"/"cases": 200, "maps"/; 50d' streets.jsonl > short.jsonl
+expect_status 2 "has 199 cases, and its first line says 200" compare street short.jsonl
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results

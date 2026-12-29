@@ -60,6 +60,16 @@ test "a first line with a mistake is refused" {
     }
 }
 
+test "a whole result can be one number with a name" {
+    let rows = read_row_names("towns.jsonl", "{\"columns\":{},\"values\":{\"want\":[\"Sun\",\"Rain\"]},\"none\":{\"want\":-1},\"maps\":[]}")?
+    rows.is_single = true
+    for (want, own, count) in [("1", "\"Rain\"", 0u64), ("-1", "null", 0u64), ("0", "\"Rain\"", 1u64)] {
+        let file = CaseLines { path: "towns.jsonl", lines: ["{\"case\":1,\"want\":$want}"], names: ["1"], rows: rows.clone() }
+        let found = compare_results(file.wanted(0, true)?, CaseResult.from_text("own", "{\"result\":$own}", [])?, CompareRules { rows: rows.clone(), is_recorded: true })
+        assert found.count() == count && found.problem == ""
+    }
+}
+
 test "only the place that a pattern names fits it" {
     assert fits_place("want.a[].b", "want.a[12].b") && fits_place("want.a[1]", "want.a[1]") && fits_place("want[][1]", "want[3][1]")
     assert !fits_place("want.a[1]", "want.a[0]") && !fits_place("want.a[]", "want.a[1][2]") && !fits_place("want.a[]", "want.b[1]") && !fits_place("want[][1]", "want[1][0]")

@@ -25,6 +25,8 @@ pub struct RowNames {
     priv unrecorded: Vec<str> = []
     /// How many files have the cases, if the first line says so.
     pub parts: Option<u64> = .None
+    /// How many cases are in this file, if the first line says so.
+    priv cases: Option<u64> = .None
     /// Whether the result is no struct, so that `want` itself is what the program calls `result`.
     pub is_single: bool = false
 }
@@ -64,6 +66,9 @@ pub fn RowNames.is_map(rows: RowNames, path: str) -> bool { (rows.maps ?? []).an
 
 pub fn RowNames.is_unrecorded(rows: RowNames, path: str) -> bool { rows.unrecorded.any({ pattern => fits_place(pattern, path) }) }
 
+/// Whether the first line means a place in the line by it: `want`, `want[][0]` or `input.day`, and no column.
+priv fn is_line_path(name: str) -> bool { ["want", "input"].any({ part => name == part || name.starts_with("$part.") || name.starts_with("$part[") }) }
+
 /// `want.days[].at[1]` fits `want.days[12].at[1]`.
 priv fn fits_place(pattern: str, path: str) -> bool {
     if pattern == path { return true }
@@ -96,6 +101,7 @@ pub fn CaseLines.open(path: str) -> CaseLines needs { std.sys.Fs } fails { Stopp
             file.lines.push(line.clone())
         } else if number == 1 { file.rows = read_row_names(path, line)? } else { fail Stopped { reason: "$path:$number: this line has no `case`" } }
     }
+    if file.rows.cases is .Some(count) && count != file.names.len() { fail Stopped { reason: "$path has ${file.names.len()} cases, and its first line says $count" } }
     if file.names.is_empty() { fail Stopped { reason: "there is no case in $path" } }
     file
 }
@@ -104,9 +110,10 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
     let result = RowNames.new()
     let head = CaseResult.from_text(path, line, [])?.root
     for i in 0..head.names.len() {
-        if head.names[i] == "parts" {
-            result.parts = number_in(head.items[i].text)
-            if !(head.items[i].kind is .Number) || (result.parts ?? 0) == 0 { fail Stopped { reason: "$path:1: `parts` has to be the number of files" } }
+        if head.names[i] == "parts" || head.names[i] == "cases" {
+            let count = if head.items[i].kind is .Number { number_in(head.items[i].text) ?? 0 } else { 0 }
+            if count == 0 { fail Stopped { reason: "$path:1: `${head.names[i]}` has to be a number from 1 up" } }
+            if head.names[i] == "parts" { result.parts = .Some(count) } else { result.cases = .Some(count) }
             continue
         }
         if head.names[i] == "maps" || head.names[i] == "unrecorded" {
@@ -119,8 +126,8 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
         for k in 0..head.items[i].names.len() {
             let (name, item) = (head.items[i].names[k].clone(), head.items[i].items[k].clone())
             if head.names[i] == "values" || head.names[i] == "none" {
-                // A path is a single field. Any other name is that of a column.
-                if name.contains(".") {
+                // The path of a single field. Any other name is that of a column.
+                if is_line_path(name) {
                     let at = result.fields.len()
                     for n in 0..result.fields.len() { if result.fields[n].0 == name { at = n } }
                     if at == result.fields.len() { result.fields.push((name.clone(), Columns { names: ["value"], values: Map.new(), none: Map.new() })) }
@@ -150,6 +157,7 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
                     if head.names[at] == "none" && !columns.none.contains(column) { columns.none.insert(column.clone(), read_none(path, column, value)?) }
                 }
             }
+            for column in columns.names { if is_line_path(column) { fail Stopped { reason: "$path:1: no column can be called `$column`, which is a place in the line" } } }
             if columns.key > columns.names.len() { fail Stopped { reason: "$path:1: `$name` has a `key` of ${columns.key} columns, and only ${columns.names.len()} names" } }
             for named in columns.values.keys_view() { if !columns.names.contains(named) { fail Stopped { reason: "$path:1: `values` of `$name` has `$named`, which is no column" } } }
             for named in columns.none.keys_view() { if named != "*" && !columns.names.contains(named) { fail Stopped { reason: "$path:1: `none` of `$name` has `$named`, which is no column" } } }
@@ -187,6 +195,20 @@ pub fn CaseLines.wanted(file: CaseLines, index: u64, is_single: bool) -> CaseRes
     let root = line.root.items[at].clone()
     if is_single || !(root.kind is .Object) { root = Node { kind: .Object, names: ["result"], items: [root] } }
     CaseResult { path: line.path.clone(), root, bytes: move line.bytes }
+}
+
+/// What `marks` says about the case, for whoever looks at a difference: `order may differ`, or `order may differ [3,7]`.
+pub fn CaseLines.marks(file: CaseLines, index: u64) -> Vec<str> fails { Stopped } {
+    let line = file.read(index)?
+    let at = (try line.root.names.index_of("marks")).ok() ?? return []
+    let marks = line.root.items[at]
+    let found: Vec<str> = []
+    for i in 0..marks.names.len() {
+        let (name, value) = (marks.names[i].replace("_", " "), marks.items[i].clone())
+        if value.kind is .Null || value.text == "false" || (value.kind is .List && value.items.is_empty()) { continue }
+        found.push(if value.text == "true" { name } else { "$name ${line.show_json(value)}" })
+    }
+    found
 }
 
 /// Writes the arguments of a case into files that start with `place`, for a program to read.

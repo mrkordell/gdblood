@@ -372,7 +372,7 @@ priv fn Source.plain_struct(source: Source, namespace_name: str, type_text: str)
     let (space, text) = source.without_alias(namespace_name, type_text)
     let found = source.find_type(space, text) ?? return .None
     let declared = source.declared.types[found]
-    let is_open = declared.is_struct && !declared.is_special && !declared.is_private && !declared.fields.any({ field => field.is_private })
+    let is_open = declared.is_struct && !declared.is_special && !declared.is_private && !declared.fields.any({ field => field.is_private && !(declared.is_state && has_engine_part(field.type_text)) })
     if is_open { .Some(found) } else { .None }
 }
 
@@ -603,22 +603,32 @@ priv fn Source.is_open_enum(source: Source, namespace_name: str, type_text: str)
 /// Every value is written by the lines above. A type that they cannot look into has only its `std.Json`, which writes `null` for a
 /// `nan` and for an `inf`, and may leave out more.
 priv fn Source.refuse_value(source: Source, namespace_name: str, text: str, about: GameCommand, mut plan: GeneratedPlan) {
-    let cure = if source.find_type(namespace_name, text) is .Some(_) { "Make the type and all of its fields `pub`, and give it no type to fill in, as `Pair<A>` has" } else { "It takes numbers, `bool`, `str`, structs and enums, and an `Option`, a `Vec`, a `Set`, a `Map` or a tuple of these" }
+    let cure = if source.find_type(namespace_name, text) is .Some(found) { source.way_out(source.declared.types[found]) } else { "It takes numbers, `bool`, `str`, structs and enums, and an `Option`, a `Vec`, a `Set`, a `Map` or a tuple of these" }
     for file in source.files {
         if file.path == about.file { plan.report(file, about.line, "gdblood cannot write the `$text` of `${about.name}` as the result of a command. $cure") }
     }
+}
+
+/// The line that makes the type one that can be written.
+priv fn Source.way_out(source: Source, declared: TypeDeclaration) -> str {
+    let place = source.files[declared.file].path
+    for field in declared.fields { if field.is_private { return "Write `pub ${field.name}: ${field.type_text}` in $place:${field.line}, or return a struct of your own with what to compare, such as `pub struct Seen { pub count: i64 }`" } }
+    if declared.is_private { return "Write `pub` in place of `priv` in $place:${declared.line}" }
+    "Give it no type to fill in, as `Pair<A>` has, or return a struct of your own with what to compare, such as `pub struct Seen { pub count: i64 }`"
 }
 
 /// Notes the fields that `write_struct_writer` leaves out, wherever a state is in the result.
 priv fn Source.find_unwritten(source: Source, namespace_name: str, type_text: str, path: str, mut seen: Set<u64>, mut out: Vec<str>) {
     for name in names_in_type(type_text) {
         let found = source.find_type(namespace_name, name) ?? continue
+        // Only the types around it, so that two fields of one type both have their paths.
         if !seen.insert(found) { continue }
         let declared = source.declared.types[found]
         for field in declared.fields {
             let way = if path == "" { plain_name(field.name) } else { "$path.${plain_name(field.name)}" }
-            if declared.is_state && has_engine_part(field.type_text) { out.push(way) } else { source.find_unwritten(declared.namespace_name, field.type_text, way, mut seen, mut out) }
+            if declared.is_state && has_engine_part(field.type_text) { if !out.contains(way) { out.push(way) } } else { source.find_unwritten(declared.namespace_name, field.type_text, way, mut seen, mut out) }
         }
         for mention in declared.mentions { source.find_unwritten(declared.namespace_name, mention, path, mut seen, mut out) }
+        let _ = seen.remove(found)
     }
 }

@@ -28,6 +28,8 @@ priv struct ComparedCase {
     fields: u64 = 0
     inexact: u64 = 0
     left_out: Vec<str> = []
+    /// What the author of the cases says about this one.
+    marks: Vec<str> = []
     is_steady: bool = true
     found: Option<FoundDifferences> = .None
 }
@@ -171,6 +173,7 @@ priv fn compare_case(
     if wanted is .None && !exists(old_path) { fail Stopped { reason: "there is no $old_path to compare with" } }
     if end.status != 0 {
         answer.status = 1
+        if wanted is .Some((file, line)) { answer.marks = set.files[file].marks(line)? }
         answer.count = 1
         answer.text = "fails now: ${end.why}"
         return answer
@@ -203,6 +206,7 @@ priv fn compare_case(
     for field in command.unwritten { answer.left_out.push(field.clone()) }
     if answer.count > 0 {
         answer.status = 1
+        if wanted is .Some((file, line)) { answer.marks = set.files[file].marks(line)? }
         answer.found = .Some(FoundDifferences { comparison: found, old, new, has_places: command.has_places, time_field })
     }
     answer
@@ -272,6 +276,7 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
         shown += 1
         if shown > MOST_SHOWN_CASES { continue }
         out.push("${answer.label}: ${if answer.status == 2 { "NOT COMPARED: " } else { "" }}${answer.text}\n")
+        if !answer.marks.is_empty() { out.push("  marked: ${std.text.join(answer.marks, ", ")}\n") }
         if !answer.is_steady { out.push("  NOT STEADY: this code gave two results for the same case, so the difference may not come from your change\n") }
     }
     if shown > MOST_SHOWN_CASES { out.push("and ${shown - MOST_SHOWN_CASES} more that differ or could not be compared; --json has all\n") }
@@ -294,7 +299,7 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
             text.push("\"$name\":${std.json.encode<str>(value)},")
         }
-        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)}}")
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
     }
     "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
 }
