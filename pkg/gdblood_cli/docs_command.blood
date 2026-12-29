@@ -136,6 +136,16 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     status
 }
 
+/// What does the same without Godot, for those of its functions that a rule or a `@background` function cannot call.
+priv fn without_engine(name: str) -> str {
+    let call = match name {
+        "pow" => "gdblood_state.pow(x, y)"
+        "hash" => "gdblood_state.hash_of(value)"
+        _ => return ""
+    }
+    "Without the engine, in rules, `@background` functions and tests: `$call`, with `Dep { name: \"gdblood_state\" }` in package.blood. This one asks Godot. "
+}
+
 priv const MAX_NAMES: u64 = 40
 
 priv fn show_names(found: Vec<str>, is_json: bool) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
@@ -218,7 +228,7 @@ priv fn DocsReader.look_up(mut docs: DocsReader, asked: str, shows_all: bool) ->
         if function.name != member { continue }
         let about = if function.doc != "" { function.doc.clone() } else { docs.api.index.docs.get_cloned(".$member") ?? "" }
         let (text, example) = split_example(about)
-        return .Some(DocsAnswer { name: name.clone(), signature: "$name${signature_of(function, 0)}", about: text, example })
+        return .Some(DocsAnswer { name: name.clone(), signature: "$name${signature_of(function, 0)}", about: "${without_engine(name)}$text", example })
     }
     if docs.describe_constant(name)? is .Some(answer) { return .Some(answer) }
     if docs.api.api.types.get_cloned(owner) is .Some(declared) {
