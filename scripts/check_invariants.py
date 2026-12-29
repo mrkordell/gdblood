@@ -82,7 +82,7 @@ def check_vendored_header(errors: list[str]) -> None:
 
 
 def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
-    for folder in ("pkg/gdblood", "pkg/gdblood_state", "examples", "starter"):
+    for folder in ("pkg/gdblood", "pkg/gdblood_state", "examples", "starter", "starter_existing"):
         for blood_file in sorted((ROOT / folder).rglob("*.blood")):
             text = blood_file.read_text(encoding="utf-8")
             if "std.Unsafe" in text:

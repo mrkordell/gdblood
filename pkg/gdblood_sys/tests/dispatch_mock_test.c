@@ -1662,6 +1662,40 @@ static void test_kept_resources(void *class_tag) {
     references[0] = references[2] = 0;
 }
 
+static uint64_t g_changed_cell;
+static void change_and_trap(void) {
+    // As when another thread holds the object for too long, in a method that sets a field.
+    const uint64_t list[] = {MOCK_RESOURCE + 0x20, MOCK_RESOURCE + 0x20};
+    assert(!gdblood_sys_state_keeps(g_changed_cell, list, 2));
+    gdblood_sys_state_prepare(list, 2);
+    g_trapped = 1;
+}
+
+// An error between taking the references of a change and the change itself leaves nothing for the next one.
+static void test_kept_resources_after_a_trap(void *class_tag) {
+    _Atomic int *references = g_resource_references;
+    const int free_events = g_free_events;
+    references[0] = references[1] = references[2] = 1;
+    g_last_class_info.create_instance_func(class_tag, 0);
+    g_changed_cell = last_cell();
+    const uint64_t list[] = {MOCK_RESOURCE, MOCK_RESOURCE + 0x10, MOCK_RESOURCE + 0x20};
+    assert(keep(g_changed_cell, list, 2) == 1);
+    g_in_call = change_and_trap;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+    assert(references[0] == 2 && references[1] == 2 && references[2] == 1);
+    // Nor would one that nobody cleaned up after.
+    change_and_trap();
+    g_trapped = 0;
+    assert(references[2] == 3);
+    assert(keep(g_changed_cell, list, 3) == 1);
+    gdblood_sys_state_release_dropped();
+    assert(references[0] == 2 && references[1] == 2 && references[2] == 2);
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    assert(references[0] == 1 && references[1] == 1 && references[2] == 1 && g_live_variants == 0);
+    references[0] = references[1] = references[2] = 0;
+    g_free_events = free_events;
+}
+
 static uint64_t g_new_frozen = 0;
 static void make_frozen(void) {
     gdblood_sys_frozen_new(g_new_frozen);
@@ -3019,6 +3053,7 @@ static void test_blood_classes(void) {
 
     test_calls_while_a_trap_is_cleaned_up();
     test_kept_resources(class_tag);
+    test_kept_resources_after_a_trap(class_tag);
     test_calls_on_itself(class_tag);
     test_showing(class_tag);
     test_frozen_values(class_tag);

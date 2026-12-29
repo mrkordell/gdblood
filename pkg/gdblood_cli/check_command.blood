@@ -4,7 +4,7 @@ namespace gdblood_cli
 // what comes later is mostly a consequence, and says what it has not looked at.
 
 pub const CHECK_USAGE: str = """
-    Usage: gdblood check [GAME] [--json] [--frames 120] [--max-fps 10] [--patience 10] [--quick]
+    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--quick]
 
     Steps, each only if the one before found nothing:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
@@ -13,7 +13,8 @@ pub const CHECK_USAGE: str = """
       tests    the game's tests
       build    the library, and the C# project if there is one
       scenes   every script, scene and resource opens; every connection in a scene has its method
-      run      the main scene runs for 120 frames without an error, and nobody touches it
+      run      the main scene runs for 120 frames without an error, and nobody touches it.
+               --scene names another
 
     The run is slow and of low priority, so that it does not get in the way of anything else: 10 frames in a second, or
     as many as --max-fps says. A game that computes for 10 seconds without a frame is ended, and the answer says where it
@@ -23,13 +24,15 @@ pub const CHECK_USAGE: str = """
 priv const STEPS: Vec<str> = ["markers", "rules", "types", "tests", "build", "scenes", "run"]
 
 // Long enough for a first build on a busy machine. Running into it says nothing about the game.
-priv const STEP_TIMEOUT_NS: u64 = 1200000000000
+pub const STEP_TIMEOUT_NS: u64 = 1200000000000
 
 // In seconds. It has to fit into STEP_TIMEOUT_NS.
 priv const LONGEST_RUN: u64 = 900
 
 priv struct CheckOptions {
     game: str = ""
+    /// Empty for the project's main scene.
+    scene: str = ""
     is_json: bool = false
     is_quick: bool = false
     frames: u64 = 120
@@ -62,6 +65,9 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
             options.is_json = true
         } else if word == "--quick" {
             options.is_quick = true
+        } else if word == "--scene" && i < words.len() {
+            options.scene = words[i].clone()
+            i += 1
         } else if word == "--frames" && i < words.len() {
             options.frames = number_in(words[i]) ?? fail Stopped { reason: "--frames needs a number" }
             i += 1
@@ -84,7 +90,7 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
 }
 
 /// Returns the exit status.
-pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
     if words.contains("--help") || words.contains("help") || words.contains("-h") {
         std.sys.Stdio.write_out("$CHECK_USAGE\n")?
         return 0
@@ -202,26 +208,12 @@ priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     left
 }
 
-priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(find_workspace(here)?)?
     let game = workspace.choose_game(options.game, here)?
-    let plan = GeneratedPlan {}
-    let found = check_markers(workspace, gdblood, game, mut plan)?
-    if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return found }
-    state.done.push("markers")
-    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
-    for function in knowledge.source.declared.functions {
-        let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
-        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
-    }
-    if has_error(found) { return found }
-    state.done.push("rules")
-    for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
-    if has_error(found) { return found }
-    state.done.push("types")
-    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
-    if has_error(found) { return found }
-    state.done.push("tests")
+    let checked = in_turn(workspace.root) { check_code(workspace, gdblood, game, mut state)? }?
+    let found = checked.found
+    let .Some(knowledge) = checked.knowledge else { return found }
     if options.is_quick { return found }
     let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
@@ -237,6 +229,34 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let saved = workspace.find_old_names(knowledge.plan, [game.package.clone()])?
     for problem in check_scenes(knowledge, gdblood, options, saved, mut state)? { found.push(problem.clone()) }
     found
+}
+
+priv struct CheckedCode {
+    found: Vec<Problem>
+    /// Nothing if something is wrong, so that the steps after this one have to wait.
+    knowledge: Option<GameKnowledge> = .None
+}
+
+/// The steps before the build.
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state: CheckState) -> CheckedCode needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let plan = GeneratedPlan {}
+    let found = check_markers(workspace, gdblood, game, mut plan)?
+    if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return CheckedCode { found } }
+    state.done.push("markers")
+    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
+    for function in knowledge.source.declared.functions {
+        let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
+        if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
+    }
+    if has_error(found) { return CheckedCode { found } }
+    state.done.push("rules")
+    for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
+    if has_error(found) { return CheckedCode { found } }
+    state.done.push("types")
+    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
+    if has_error(found) { return CheckedCode { found } }
+    state.done.push("tests")
+    CheckedCode { found, knowledge: .Some(knowledge) }
 }
 
 priv fn has_error(problems: Vec<Problem>) -> bool {
@@ -283,14 +303,16 @@ pub fn run_step(command: std.sys.Command, what: str) -> std.sys.Output needs { s
         }
         output
     } catch {
-        std.sys.IoError { kind: .TimedOut, .. } => fail Stopped { reason: "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
+        std.sys.IoError { kind: .TimedOut, .. } => fail Stopped { reason: took_too_long(what) }
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
 }
 
+pub fn took_too_long(what: str) -> str { "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
+
 /// The same command, ended when this process is: whoever stops `gdblood check` stops the game it runs too. Linux only,
 /// where every distribution has the program.
-priv fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
     let tied = command.clone()
     tied.args = ["--pdeathsig", "KILL", command.program.clone()]
@@ -485,7 +507,7 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
 /// exported games load the same file, it stays a release build, so that no debug build is shipped by accident.
 ///
 /// With `is_reported` the caller has what a build warns of, and says it itself.
-pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
     let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_reported }
@@ -523,24 +545,22 @@ priv fn GameKnowledge.read_csharp_error(k: GameKnowledge, text: str) -> Option<P
 /// The scripts that Godot runs for `check` and `play`, in gdblood's folder.
 pub const GODOT_TOOLS: str = "pkg/gdblood_cli/godot_tools"
 
-priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, saved: Vec<SavedProblem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, saved: Vec<SavedProblem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = k.workspace.root
     let project = std.path.join(root, k.game.project_folder)
     let godot = find_godot()?
-    if !exists(std.path.join(project, ".godot/imported")) && !k.project_files(".import")?.is_empty() {
-        let _ = run_step(quiet_godot(root, godot, ["--headless", "--path", project.clone(), "--import"], []), "godot --import")?
-    }
-    let report = std.path.join(root, ".gdblood/check_report.jsonl")
+    import_if_needed(root, k.game.project_folder)?
+    let report = std.path.join(root, ".gdblood/check_report-${std.os.current_pid()}.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
-    let output = run_step(command, "godot")?
+    let output = run_godot(root, command, "godot")?
     if hang_is_nowhere("${output.stdout}\n${output.stderr}") {
         remove_file(report)?
-        output = run_step(command, "godot")?
+        output = run_godot(root, command, "godot")?
     }
     let log = "${output.stdout}\n${output.stderr}"
     let lines: Vec<str> = if exists(report) { read_file(report)?.lines() } else { [] }
@@ -604,7 +624,7 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, log: str, sa
     if !follows_from(problem, found) { add_once(mut found, problem) }
 }
 
-priv fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
+pub fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
     if !exists(path) { return }
     std.sys.Fs.remove(path) catch { std.sys.IoError { kind, path: at } => fail stop_on_io(std.sys.IoError { kind, path: at }) }
 }
