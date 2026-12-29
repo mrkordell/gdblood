@@ -95,6 +95,28 @@ pub fn StdNames.find(names: StdNames, part: str) -> Vec<str> {
     found
 }
 
+/// The methods of `kind`, such as `std.Vec`: what takes one first. Those of `str` stand in `std.text`.
+pub fn StdNames.methods(names: StdNames, kind: str) -> Vec<str> {
+    let owner = if kind == "str" { "std.text" } else { kind }
+    let found: Vec<str> = []
+    for entry in names.entries {
+        let (its_owner, name) = split_owner(entry.name)
+        // It may be written `Vec<T>` there.
+        let first = after_first_colon(entry.signature)
+        let takes_one = first.starts_with(kind) || first.starts_with("${kind.replace("std.", "")}<")
+        if its_owner == owner && takes_one && !found.contains(name) { found.push(name) }
+    }
+    found
+}
+
+/// What follows the colon of the first parameter: `std.Vec<T>) -> Option<T>` in `fn std.Vec.pop<T>(mut v: std.Vec<T>) -> Option<T>`.
+priv fn after_first_colon(signature: str) -> str {
+    let start = (try signature.find("(")).ok() ?? return ""
+    let rest: str = signature[start..signature.len()].clone()
+    let colon = (try rest.find(": ")).ok() ?? return ""
+    rest[colon + 2..rest.len()].clone()
+}
+
 /// Names that look like the one asked for.
 pub fn StdNames.guesses(names: StdNames, asked: str) -> Vec<str> {
     let (owner, member) = split_owner(std_name(asked))
