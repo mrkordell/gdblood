@@ -359,3 +359,7 @@ func big_text() -> Array:
 
 func stop_answering() -> void:
 	OS.crash("as a test")
+
+
+func say(text: String) -> void:
+	$Sign.text = text

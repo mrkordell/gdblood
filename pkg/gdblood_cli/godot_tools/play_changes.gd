@@ -10,6 +10,7 @@ extends RefCounted
 const MOST := 12                 # Lines in an answer.
 const MOST_MEANWHILE := 4
 const LONGEST := 60              # Letters of a text that only says which thing is meant.
+const NEW_SECONDS := 5.0         # What a game shows for a moment is gone by then.
 const FEW := 3                   # So many nodes of the 3D world are named, and more are counted.
 const FREE_TEXTS := 3            # What has said so many different things by itself may say anything.
 # What a player reads and presses comes first.
@@ -18,6 +19,9 @@ enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
 var play: SceneTree              # play_server.gd
 var alone := {}                  # How often each thing changed while there was no input.
 var last := {}
+var dated := {}                  # How everything stood when `since` was brought up to date.
+var since := {}                  # The frame in which a text was seen to change or appear, by the id of its node.
+var restless := {}               # How often it changed while there was no input.
 var digits := RegEx.create_from_string("\\d+([.,:]\\d+)*")
 
 
@@ -126,12 +130,44 @@ func notice() -> void:
 
 
 func count(before: Dictionary, after: Dictionary) -> void:
+	for id in date(after):
+		restless[id] = restless.get(id, 0) + 1
 	for key in between(before, after):
 		alone[key] = alone.get(key, 0) + 1
 		var text: int = key.find(" text ")
 		if text > 0 and alone[key] == 1:
 			var any: String = key.left(text) + " texts"
 			alone[any] = alone.get(any, 0) + 1
+
+
+# Remembers when texts changed or appeared, and returns which did.
+func date(after: Dictionary) -> Array:
+	var changed := []
+	var before := dated
+	dated = after
+	if before.get("scene") != after.scene:
+		since = {}
+		return changed
+	for id in after.nodes:
+		var now: Dictionary = after.nodes[id]
+		var was: Dictionary = before.nodes.get(id, {})
+		if not was or now.text != was.text or (now.visible and not was.visible):
+			since[id] = play.frame
+			changed.append(id)
+	return changed
+
+
+# For how many seconds of the game a player has seen this as it is, or -1 if that is long, or it changes all the time.
+# Between two commands no time passes, so a hint that fades after two seconds may be read an hour later.
+func age(node: Node) -> float:
+	if restless.get(node.get_instance_id(), 0) >= 2:
+		return -1
+	var newest := -1
+	while node:
+		newest = maxi(newest, since.get(node.get_instance_id(), -1))
+		node = node.get_parent()
+	var seconds := float(play.frame - newest) / Engine.physics_ticks_per_second
+	return seconds if newest >= 0 and seconds <= NEW_SECONDS else -1.0
 
 
 # How often this was seen without input. Once may have been a late effect of the input before.
@@ -150,6 +186,7 @@ func times_alone(key: String) -> int:
 # With `is_over`, it ends in the first frame where that is true.
 func pass_time(frames: int, is_over := Callable()) -> void:
 	last = look()
+	date(last)
 	var first := last
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
@@ -169,6 +206,7 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 
 # Fills in the answer: what changed during the input, and apart from it what is known to change without any.
 func tell(before: Dictionary, after: Dictionary) -> void:
+	date(after)
 	var found := between(before, after)
 	var keys := {true: [], false: []}
 	for key in found:

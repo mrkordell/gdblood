@@ -800,9 +800,25 @@ func can_press(button: BaseButton) -> bool:
 	if not button.is_visible_in_tree():
 		play.reply.error = "the button %s is hidden" % name_of(button)
 	elif button.disabled:
-		var tip: String = names.clean(button.tooltip_text)
-		play.reply.error = "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % JSON.stringify(tip) if tip and tip != names.words(button) else ""]
+		play.reply.error = is_disabled(button)
 	return not play.reply.has("error")
+
+
+# Often the only place where a game says why.
+func is_disabled(button: BaseButton) -> String:
+	var tip := tip_of(button)
+	return "the button %s is disabled%s" % [name_of(button), ". Its tooltip: %s" % JSON.stringify(tip) if tip and tip != names.words(button) else ", and has no tooltip that says why"]
+
+
+# What Godot would show over the middle of a control: its own tooltip, or that of what it lies in.
+func tip_of(control: Control) -> String:
+	var at := control.get_global_transform_with_canvas() * (control.size / 2)
+	while control:
+		var tip: String = names.clean(control.get_tooltip(control.get_global_transform_with_canvas().affine_inverse() * at))
+		if tip:
+			return tip
+		control = control.get_parent_control()
+	return ""
 
 
 func press_button(button: BaseButton, frames := 0) -> void:
@@ -975,6 +991,9 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 	# It may free itself when it is clicked, and then only this is left of it.
 	var is_hit := hit != null
 	var is_button := hit is BaseButton
+	if is_button and hit.disabled:
+		play.reply.error = is_disabled(hit)
+		return
 	var exclusive := taker()
 	var popups := open_popups()
 	var below := in_world(place) if not hit or place.has("world") else ""

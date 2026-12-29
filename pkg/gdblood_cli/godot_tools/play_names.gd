@@ -134,6 +134,7 @@ func with_part(wanted: String) -> PackedStringArray:
 func on_screen(top: Node = null) -> PackedStringArray:
 	var lines: PackedStringArray = []
 	var player: RefCounted = play.player
+	player.changes.date(player.changes.look())
 	var exclusive: Window = player.taker()
 	if exclusive:
 		lines.append("%s is open and takes all input" % label(exclusive))
@@ -151,6 +152,8 @@ func on_screen(top: Node = null) -> PackedStringArray:
 			away += 1
 			continue
 		lines.append(line_of(node, draws, node == top))
+	if Array(lines).any(func(line): return line.ends_with(" s of the game")):
+		lines.append("The game's time stands still between commands, so what it shows only for a moment is still there. `step 120` lets two seconds pass")
 	if away:
 		lines.append("%d more are out of sight, and `press` scrolls to them" % away)
 	if not top:
@@ -166,6 +169,7 @@ func line_of(node: Control, draws: bool, is_whole := false) -> String:
 	var path: String = play.short_path(node)
 	var show := func(text: String) -> String: return JSON.stringify(text) if is_whole else readable(text, "look " + path)
 	var line := "%s %s" % [show.call(said), path] if said else path
+	var tip := clean(node.get_tooltip(node.size / 2))
 	if node is LineEdit or node is TextEdit:
 		line += " says %s" % show.call("*".repeat(node.text.length()) if node is LineEdit and node.secret else node.text)
 	if node is BaseButton:
@@ -173,12 +177,18 @@ func line_of(node: Control, draws: bool, is_whole := false) -> String:
 			line += " on" if node.button_pressed else " off"
 		if node.disabled:
 			line += " DISABLED"
+			tip = play.player.tip_of(node)
 	elif node is Range:
 		line += " at %s of %s to %s" % [node.value, node.min_value, node.max_value]
 	elif node is ItemList or node is TabBar:
 		var rows: Array = range(node.tab_count if node is TabBar else node.item_count).map(func(i): return quoted(play.player.text_of(node, i)))
 		line += " has %s%s" % [", ".join(rows if is_whole else rows.slice(0, 12)), ", .. %d in all, for `look %s`" % [rows.size(), path] if rows.size() > 12 and not is_whole else ""]
+	if tip and tip != said:
+		line += "%s %s" % [":" if node is BaseButton and node.disabled else " with the tooltip", show.call(tip)]
 	var area: Rect2 = node.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, node.size)
+	var age: float = play.player.changes.age(node) if text_of(node) and not node is BaseButton else -1.0
+	if age >= 0:
+		return line + " at %d,%d, new for %.1f s of the game" % [area.get_center().x, area.get_center().y, age]
 	if draws:
 		return line + " from %d,%d to %d,%d, drawn by the game" % [area.position.x, area.position.y, area.end.x, area.end.y]
 	return line + " at %d,%d" % [area.get_center().x, area.get_center().y]
