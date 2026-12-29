@@ -350,7 +350,11 @@ gdblood/gdblood play stop
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
 input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `click`, `drag` and `wheel` take a node or a place, and `again` goes on after a command that failed.
+clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+
+A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
+a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
+mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
@@ -433,6 +437,20 @@ error, as it does for a plain whole number. Godot's log then names your method, 
 [Code generation](CODEGEN.md#methods-of-value-types) says which methods call Godot, and which accept wrong input
 without the error that GDScript logs.
 
+### Changing a property, or one part of it
+
+| GDScript | Blood |
+|---|---|
+| `tug.position.x += way` | `tug.add_position_x(way)` |
+| `tug.position += step` | `tug.add_position(step)` |
+| `tug.position.x = 5` | `tug.set_position_x(5.0)` |
+| `sprite.modulate.a = 0.5` | `sprite.set_modulate_a(0.5)` |
+| `bar.value += 1` | `bar.add_value(1.0)` |
+
+Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
+One part takes `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
+your code calls.
+
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
@@ -444,6 +462,7 @@ let left = blocks.contains(tile.add(gdblood.Vector3i.LEFT))         // cells.has
 for place in corner.up_to(corner.moved(4, 1, 3)) { free.insert(place) }     // a loop for each axis
 ```
 
+Tiles count in `i32`, and so does `for side in 0i32..4`. Plain `0..4` counts in `u64`, as places in a list do.
 `gdblood docs grid` shows a whole example, with the neighbours of a tile and the change of one block.
 
 ### Godot's enums and flags
