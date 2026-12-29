@@ -29,7 +29,7 @@ pub struct Comparison {
     /// What the rules leave out, with `[]` for every place in a list.
     pub left_out: Vec<str> = []
     /// The names in the rules that fit something.
-    priv fitting: Set<str>
+    pub fitting: Set<str>
     /// Why the two cannot be compared at all, if so.
     pub problem: str = ""
 }
@@ -113,6 +113,10 @@ priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new:
     } else if a.kind is .Object && b.kind is .Object {
         found.compare_objects(old, a, new, b, path, levels, rules)
     } else if are_lists && rules.rows.find(rules.rows.path_of(path)) is .Some(columns) {
+        if !is_split && columns.are_surely_same(old, a, b) {
+            found.same += list_length(a) * columns.names.len()
+            return
+        }
         found.compare_rows(old, a, new, b, path, levels, columns, rules)
     } else if a.kind is .Raw && b.kind is .Raw && !is_split && a.wide == b.wide {
         found.compare_raw(old, a, new, b, path, levels, rules)
@@ -136,7 +140,7 @@ priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new:
 }
 
 /// `a` are rows, and `b` rows or structs. If some columns say which row it is, a row is compared with the one of that name.
-priv fn Comparison.compare_rows(
+pub fn Comparison.compare_rows(
     mut found: Comparison,
     old: CaseResult,
     a: Node,
@@ -166,12 +170,14 @@ priv fn Comparison.compare_rows(
     let own_names: Vec<str> = []
     for i in 0..count {
         let row = old.item(a, i)
-        own_names.push(columns.row_name(row))
-        ours.insert(own_names[i].clone())
         if row.items.len() != columns.names.len() {
             if found.problem == "" { found.problem = "$path[$i]: ${columns.match_row(row, row).problem}" }
             return
         }
+        // By what its numbers mean, as the struct says it. Any struct shows which columns are a `bool`.
+        let meant = if other == 0 { row } else { columns.match_row(row, new.item(b, 0)).row }
+        own_names.push(columns.row_name(if meant.items.len() == row.items.len() { meant } else { row }))
+        ours.insert(own_names[i].clone())
     }
     let has_names = columns.key > 0 && ours.len() == count && theirs.len() == other
     let is_moved = false
@@ -332,7 +338,7 @@ priv fn Comparison.compare_raw(mut found: Comparison, old: CaseResult, a: Node, 
 }
 
 /// A whole number of any width. The first says whether it is too large for an `i64`.
-priv fn CaseResult.raw_whole(result: CaseResult, node: Node, index: u64) -> (bool, i64) {
+pub fn CaseResult.raw_whole(result: CaseResult, node: Node, index: u64) -> (bool, i64) {
     let bytes = result.bytes.view_of()
     let at = node.at + index * raw_size(node.text)
     match node.text {

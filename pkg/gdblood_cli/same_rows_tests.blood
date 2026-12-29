@@ -1,0 +1,62 @@
+namespace gdblood_cli
+
+priv const VALUES: Vec<str> = ["null", "0", "1", "2", "-1", "5", "5.0", "\"Farm\"", "\"Mill\"", "\"0\"", "\"1\"", "-0.0", "{}", "[1]"]
+priv const NUMBERS: Vec<str> = ["0", "1", "2", "-1", "5", "5.0", "-0.0", "\"Farm\""]
+
+/// A struct for the row that `dice` makes, which nearly always says the same.
+priv fn struct_of(mut dice: Dice, row: Vec<str>) -> str {
+    let kind = match row[2] { "0" => "\"Farm\"", "1" => "\"Mill\"", _ => "null" }
+    let flag = if row[3] == "1" { "true" } else { "false" }
+    let values: Vec<str> = [row[0].clone(), row[1].clone(), kind, flag]
+    if dice.next(12) == 0 {
+        let at = dice.next(4)
+        values[at] = if at == 3 { if row[3] == "1" { "false" } else { "true" } } else { VALUES[dice.next(VALUES.len())].clone() }
+    }
+    match dice.next(30) {
+        0 => "{\"cell\":{\"y\":${values[1]},\"x\":${values[0]}},\"kind\":${values[2]},\"empty\":${values[3]}}"
+        1 => "{\"cell\":{\"x\":${values[0]}},\"kind\":${values[2]},\"empty\":${values[3]}}"
+        2 => "{\"cell\":null,\"kind\":${values[2]},\"empty\":${values[3]}}"
+        3 => "{\"cell\":{\"x\":${values[0]},\"z\":${values[1]}},\"kind\":${values[2]},\"empty\":${values[3]}}"
+        _ => "{\"cell\":{\"x\":${values[0]},\"y\":${values[1]}},\"kind\":${values[2]},\"empty\":${values[3]}}"
+    }
+}
+
+test "rows are only surely the same if nothing differs" {
+    let head = "{\"columns\":{\"house\":{\"names\":[\"cell.x\",\"cell.y\",\"kind\",\"empty\"],\"key\":2}},\"rows\":{\"want.houses\":\"house\"},\"values\":{\"kind\":[\"Farm\",\"Mill\"]},\"none\":{\"kind\":-1,\"empty\":-1,\"cell.y\":5},\"maps\":[]}"
+    let rows = read_row_names("towns.jsonl", head)?
+    let columns = rows.find("want.houses") ?? fail Stopped { reason: "no columns" }
+    let dice = Dice { state: 5 }
+    let (sure, unsure): (u64, u64) = (0, 0)
+    for round in 0..8000u64 {
+        let wanted: Vec<str> = []
+        let own: Vec<str> = []
+        let bytes: Vec<u8> = []
+        let is_raw = dice.next(2) == 0
+        for _n in 0..1 + dice.next(4) {
+            let row = [NUMBERS[dice.next(if is_raw { 5 } else if dice.next(8) == 0 { 8 } else { 5 })].clone() for _i in 0..4]
+            if dice.next(8) != 0 {
+                row[2] = ["0", "1", "-1"][dice.next(3)].clone()
+                row[3] = ["0", "1", "-1"][dice.next(3)].clone()
+            }
+            for text in row { bytes.push_u32_le(((try std.num.parse_i64(text)).ok() ?? 0).to_i32().cast_unsigned()) }
+            wanted.push("[${std.text.join(row, ",")}]")
+            own.push(struct_of(mut dice, row))
+        }
+        if dice.next(20) == 0 { own.push(own[0].clone()) }
+        let line = if is_raw {
+            "{\"case\":1,\"want\":{},\"lists\":{\"want.houses\":{\"at\":0,\"type\":\"i32\",\"length\":${wanted.len() * 4},\"wide\":4,\"sha256\":\"${sha256_bytes(bytes)}\"}}}"
+        } else { "{\"case\":1,\"want\":{\"houses\":[${std.text.join(wanted, ",")}]}}" }
+        let file = CaseLines { path: "towns.jsonl", lines: [line], names: ["1"], bytes: if is_raw { bytes } else { [] }, rows: rows.clone() }
+        let old = file.wanted(0, false)?
+        let new = CaseResult.from_text("own", "{\"houses\":[${std.text.join(own, ",")}]}", [])?
+        if !columns.are_surely_same(old, old.root.items[0], new.root.items[0]) {
+            unsure += 1
+            continue
+        }
+        sure += 1
+        let found = Comparison { fitting: Set.new() }
+        found.compare_rows(old, old.root.items[0], new, new.root.items[0], "houses", "", columns, CompareRules { rows: rows.clone(), is_recorded: true })
+        if found.count() != 0 || found.problem != "" || found.same != own.len() * 4 { assert "round $round: ${found.count()} differences, ${found.same} the same, ${found.problem}: ${std.text.join(wanted, " ")} and ${std.text.join(own, " ")}" == "" }
+    }
+    assert sure > 2000 && unsure > 1000
+}

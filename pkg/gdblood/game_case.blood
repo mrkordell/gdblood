@@ -472,8 +472,9 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
     }
     out.raw("\n")
     try {
-        std.sys.Fs.write("${call.output}.json", out.json.view_of().to_vec())?
-        if !out.bytes.is_empty() { std.sys.Fs.write("${call.output}.bin", out.bytes)? }
+        // `write` would wait for the disk each time, which takes longer than most rules.
+        std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
+        if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
         std.sys.Stdio.write_out("{\"ns\":${call.took},\"memory\":${call.memory}}\n")?
     } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
 }
@@ -546,7 +547,7 @@ pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(
     if runs.is_batch {
         // It would be that of the greatest run so far.
         end.memory = 0
-        let _ = (try std.sys.Fs.write("${call.output}.done", std.bytes.of_str(std.json.encode<CaseDone>(end)))).is_ok()
+        let _ = (try std.sys.Fs.write_atomic("${call.output}.done", std.bytes.of_str(std.json.encode<CaseDone>(end)).view_of())).is_ok()
         return
     }
     if end.status != 0 { std.sys.Stdio.eprintln(end.why) }

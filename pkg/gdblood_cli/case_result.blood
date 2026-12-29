@@ -69,9 +69,11 @@ pub fn CaseResult.from_shared(path: str, text: str, shared: [u8]) -> CaseResult 
 
 priv fn read_text(path: str, text: str) -> Node fails { Stopped } {
     let root = try {
-        // The cursor does not look at what comes after a value.
-        let _ = std.json.Value.parse(text)?
-        read_result_node(std.json.Cursor.new(text))?
+        let at = std.json.Cursor.new(text)
+        let only = at.next_doc()? ?? fail Stopped { reason: "it is empty" }
+        let read = read_result_node(only)?
+        if at.next_doc()? is .Some(_) { fail Stopped { reason: "something comes after its end" } }
+        read
     } catch {
         std.json.Bad { at, field, expected, found } => fail Stopped { reason: "$path is not the JSON of a result: ${std.json.Bad { at, field, expected, found }.format_in(text)}" }
         Stopped { reason } => fail Stopped { reason: "$path: $reason" }
@@ -82,6 +84,9 @@ priv fn read_text(path: str, text: str) -> Node fails { Stopped } {
 
 // What Blood makes of a text that is no text.
 priv const LOST_SIGN: str = "\u{FFFD}"
+
+// So many names are compared one by one, which takes less than to keep a set of them.
+priv const FEW_NAMES: u64 = 24
 
 priv fn read_result_node(value: std.json.Cursor) -> Node fails { std.json.Bad, Stopped } {
     match value.kind()? {
@@ -113,7 +118,8 @@ priv fn read_result_node(value: std.json.Cursor) -> Node fails { std.json.Bad, S
             while at.next_field()? is .Some(field) {
                 let name = field.key_str()?
                 if name.contains(LOST_SIGN) { fail Stopped { reason: "the name `$name` has half a character" } }
-                if !known.insert(name.clone()) { fail Stopped { reason: "`$name` is there twice in one object" } }
+                if node.names.len() == FEW_NAMES { for one in node.names { let _ = known.insert(one.clone()) } }
+                if if node.names.len() < FEW_NAMES { node.names.contains(name) } else { !known.insert(name.clone()) } { fail Stopped { reason: "`$name` is there twice in one object" } }
                 node.names.push(name)
                 node.items.push(read_result_node(field.value)?)
             }
@@ -201,14 +207,9 @@ priv fn read_raw_list(about: Node) -> Node fails { Stopped } {
 
 /// Takes a field at the top away.
 pub fn CaseResult.leave_out(mut result: CaseResult, name: str) {
-    let names = move result.root.names
-    let items = move result.root.items
-    result.root = Node { kind: .Object }
-    for i in 0..names.len() {
-        if names[i] == name { continue }
-        result.root.names.push(names[i].clone())
-        result.root.items.push(items[i].clone())
-    }
+    let at = result.root.names.index_of(name) catch { NotFound { .. } => return }
+    let _ = (try result.root.names.remove(at)).is_ok()
+    let _ = (try result.root.items.remove(at)).is_ok()
 }
 
 /// Whether something on the way to `path` is there and is neither an object nor a list.

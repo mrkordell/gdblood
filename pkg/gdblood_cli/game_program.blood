@@ -188,9 +188,6 @@ pub struct CaseEnd {
 @derive(Copy, std.Json)
 priv struct CaseMeasure { ns: u64, memory: u64 }
 
-// So many calls go to one process. Starting it takes longer than most rules do.
-priv const MOST_IN_BATCH: u64 = 100
-
 @derive(std.Json)
 priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: u64 = 0 }
 
@@ -205,9 +202,10 @@ pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: boo
     while !waiting.is_empty() {
         round += 1
         let batches: Vec<Vec<u64>> = []
+        let most = (waiting.len() + width - 1) / width
         for i in waiting {
             let last = batches.len()
-            if last == 0 || batches[last - 1].len() == MOST_IN_BATCH || calls[batches[last - 1][0]].program != calls[i].program { batches.push([i]) } else { batches[last - 1].push(i) }
+            if last == 0 || batches[last - 1].len() == most || calls[batches[last - 1][0]].program != calls[i].program { batches.push([i]) } else { batches[last - 1].push(i) }
         }
         let starts: Vec<CaseCall> = []
         for n in 0..batches.len() {
