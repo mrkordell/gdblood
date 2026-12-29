@@ -512,7 +512,7 @@ A rule that computes a lot, such as how a whole town walks home, can run by itse
 /// Everybody walks to the gate, at the same time.
 ///
 /// @command
-pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } { .. }
+pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } { walk_home(town, tuning, at)? }
 ```
 
 ```sh
