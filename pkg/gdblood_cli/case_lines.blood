@@ -153,7 +153,11 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
                 let value = item.items[at]
                 match item.names[at] {
                     "names" => { for one in value.items { columns.names.push(one.text.clone()) } }
-                    "key" => { columns.key = (whole_number(value) ?? fail Stopped { reason: "$path:1: `key` of `$name` has to be a number of columns" }).to_u64() }
+                    "key" => {
+                        let count = whole_number(value) ?? -1
+                        if count < 0 { fail Stopped { reason: "$path:1: `key` of `$name` has to be a number of columns" } }
+                        columns.key = count.to_u64()
+                    }
                     "values" => { for n in 0..value.names.len() { columns.values.insert(value.names[n].clone(), read_names(path, name, value.items[n])?) } }
                     "none" => { for n in 0..value.names.len() { columns.none.insert(value.names[n].clone(), read_none(path, name, value.items[n])?) } }
                     _ => fail Stopped { reason: "$path:1: `$name` has `${item.names[at]}`, which gdblood does not know" }
@@ -168,6 +172,8 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
                     if head.names[at] == "none" && !columns.none.contains(column) { columns.none.insert(column.clone(), read_none(path, column, value)?) }
                 }
             }
+            let seen: Set<str> = Set.new()
+            for column in columns.names { if !seen.insert(column.clone()) { fail Stopped { reason: "$path:1: `$name` has the column `$column` twice" } } }
             for column in columns.names { if is_line_path(column) { fail Stopped { reason: "$path:1: no column can be called `$column`, which is a place in the line" } } }
             if columns.key > columns.names.len() { fail Stopped { reason: "$path:1: `$name` has a `key` of ${columns.key} columns, and only ${columns.names.len()} names" } }
             for named in columns.values.keys_view() { if !columns.names.contains(named) { fail Stopped { reason: "$path:1: `values` of `$name` has `$named`, which is no column" } } }
@@ -190,11 +196,14 @@ priv fn read_none(path: str, name: str, node: Node) -> Option<i64> fails { Stopp
     .Some(whole_number(node) ?? fail Stopped { reason: "$path:1: `none` of `$name` has to be a whole number or null" })
 }
 
+/// `-0` is a float with a sign that an `i64` would lose.
+pub fn exact_whole(text: str) -> Option<i64> { if text == "-0" { .None } else { try std.num.parse_i64(text) } }
+
 /// `5`, or `5.0` as GDScript may write it. The text `"5"` is no number.
 priv fn whole_number(node: Node) -> Option<i64> {
     if !(node.kind is .Number) { return .None }
     let text = node.text.clone()
-    try std.num.parse_i64(if text.ends_with(".0") { text[0..text.len() - 2].clone() } else { text })
+    exact_whole(if text.ends_with(".0") { text[0..text.len() - 2].clone() } else { text })
 }
 
 /// The whole line.
@@ -225,7 +234,9 @@ pub fn CaseLines.wanted(file: CaseLines, index: u64, is_single: bool) -> CaseRes
     let line = file.read(index)?
     let at = line.root.names.index_of("want") ?? fail Stopped { reason: "it has no `want` to compare with. --with names a commit or results" }
     let root = line.root.items[at].clone()
-    if is_single || !(root.kind is .Object) { root = Node { kind: .Object, names: ["result"], items: [root] } }
+    // As a field `result` it would hide that nobody recorded the others.
+    if !is_single && !(root.kind is .Object) { fail Stopped { reason: "${line.path}: the command gives a struct, so `want` has to be an object" } }
+    if is_single { root = Node { kind: .Object, names: ["result"], items: [root] } }
     CaseResult { path: line.path.clone(), root, bytes: move line.bytes }
 }
 
@@ -234,11 +245,13 @@ pub fn CaseLines.marks(file: CaseLines, index: u64) -> Vec<str> fails { Stopped 
     let line = file.read(index)?
     let at = (try line.root.names.index_of("marks")).ok() ?? return []
     let marks = line.root.items[at]
+    if marks.kind is .Null { return [] }
+    if !(marks.kind is .Object) { fail Stopped { reason: "${line.path}: `marks` has to be an object: {\"order_may_differ\": true}" } }
     let found: Vec<str> = []
     for i in 0..marks.names.len() {
         let (name, value) = (marks.names[i].replace("_", " "), marks.items[i].clone())
-        if value.kind is .Null || value.text == "false" || (value.kind is .List && value.items.is_empty()) { continue }
-        found.push(if value.text == "true" { name } else { "$name ${line.show_json(value)}" })
+        if value.kind is .Null || (value.kind is .Flag && value.text == "false") || (value.kind is .List && value.items.is_empty()) { continue }
+        found.push(if value.kind is .Flag { name } else { "$name ${line.show_json(value)}" })
     }
     found
 }
@@ -285,6 +298,10 @@ pub struct MatchedRow { pub row: Node, pub other: Node, pub problem: str = "" }
 /// `row` is of the file. `other` is a row too, or a struct whose fields have the names of the columns: `cell.x` is in `cell`.
 pub fn Columns.match_row(columns: Columns, row: Node, other: Node) -> MatchedRow {
     let matched = MatchedRow { row: Node { kind: .Object, names: columns.names.clone() }, other: Node { kind: .Object, names: columns.names.clone() } }
+    if !(row.kind is .List) {
+        matched.problem = "a row has to be a list of ${columns.names.len()} numbers"
+        return matched
+    }
     if row.items.len() != columns.names.len() {
         matched.problem = "a row has ${row.items.len()} numbers, and there are ${columns.names.len()} columns"
         return matched
