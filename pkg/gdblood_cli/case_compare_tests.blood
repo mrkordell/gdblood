@@ -122,6 +122,17 @@ priv fn MadeUp.change(mut made: MadeUp, mut dice: Dice) -> str {
     what
 }
 
+/// Makes `f64` of the first `f32`, and keeps the numbers.
+priv fn MadeUp.change_type(mut made: MadeUp) -> bool {
+    for i in 0..made.lists.len() {
+        if made.lists[i].1 == "f32" {
+            made.lists[i].1 = "f64"
+            return true
+        }
+    }
+    false
+}
+
 priv fn change_node(mut node: Node, mut dice: Dice) -> str {
     if !node.items.is_empty() && dice.next(4) != 0 { return change_node(mut node.items[dice.next(node.items.len())], mut dice) }
     let before = CaseResult { path: "", root: Node { kind: .Null } }.show_json(node)
@@ -166,12 +177,98 @@ test "whatever is changed in a result, it is not the same any more" {
         let what = made.change(mut dice)
         let found = compare_results(old, made.read(round % 3 == 0)?, no_rules())
         if found.count() == 0 { assert "round $round: no difference after a change of $what in ${old.show_json(old.root)}" == "" }
-        // Leaving one name out may hide the change, and has to say so.
-        if old.root.names.is_empty() { continue }
-        let name = old.root.names[dice.next(old.root.names.len())].clone()
-        let part = compare_results(old, made.read(false)?, CompareRules { skip: [name.clone()] })
-        assert part.count() > 0 || part.left_out == [name]
     }
+}
+
+/// Every value of a result by its path. Lists also have a length, and those in a `.bin` a type.
+priv fn CaseResult.flatten(result: CaseResult, node: Node, path: str, mut out: Map<str, str>) {
+    match node.kind {
+        .Object => {
+            out.insert("$path is", "an object")
+            for i in 0..node.names.len() { result.flatten(node.items[i], if path == "" { node.names[i].clone() } else { "$path.${node.names[i]}" }, mut out) }
+        }
+        .List | .Raw => {
+            out.insert("$path is", "a list")
+            out.insert("$path has", "${list_length(node)}")
+            if node.kind is .Raw { out.insert("$path of", if node.is_float_list() { node.text.clone() } else { "whole numbers" }) }
+            for i in 0..list_length(node) { result.flatten(result.item(node, i), "$path[$i]", mut out) }
+        }
+        .Number => { out.insert("$path is", "the number ${plain_number(node.text)}") }
+        .Text => { out.insert("$path is", "the text ${node.text}") }
+        _ => { out.insert("$path is", node.text.clone()) }
+    }
+}
+
+priv fn plain_number(text: str) -> str {
+    if !text.contains(".") && !text.contains("e") { return text.clone() }
+    let x = (try std.num.parse_f64(text)).ok() ?? 0.0
+    if x.to_bits() != 0.0f64.to_bits() && x == 0.0 { return "-0" }
+    // Those of the tests that are whole numbers too.
+    if x == 9007199254740992.0 || (x > -1000.0 && x < 1000.0 && x == x.to_i64().to_f64()) { "${x.to_i64()}" } else { "${x.to_bits()}" }
+}
+
+/// Whether two results differ in what the rules leave, found in another way than by `compare_results`.
+priv fn is_other(old: Map<str, str>, new: Map<str, str>, rules: CompareRules) -> bool {
+    for (one, other) in [(old.clone(), new.clone()), (new.clone(), old.clone())] {
+        for key in one.keys_view() {
+            let parts = key.split(" ")
+            let path = parts[0].clone()
+            if rules.skip.any({ name => is_in(path, name) }) { continue }
+            let is_whole = rules.only.is_empty() || rules.only.any({ name => is_in(path, name) })
+            if !is_whole && !(path == "" || rules.only.any({ name => leads_to(path, name) })) { continue }
+            // Of a list with only some items to compare, the length says nothing.
+            if parts[1] == "has" && !is_whole { continue }
+            // A list in the JSON has no type.
+            if parts[1] == "of" && !other.contains(key) { continue }
+            if other.get_cloned(key) != one.get_cloned(key) { return true }
+        }
+    }
+    false
+}
+
+/// The path of something in the result, or of a part around it. Some have `[]` for a place in a list.
+priv fn CaseResult.any_path(result: CaseResult, mut dice: Dice) -> str {
+    let node = result.root.clone()
+    let path = ""
+    while node.kind is .Object || node.kind is .List || node.kind is .Raw {
+        let count = if node.kind is .Object { node.names.len() } else { list_length(node) }
+        if count == 0 || (path != "" && dice.next(3) == 0) { break }
+        let i = dice.next(count)
+        if node.kind is .Object {
+            path = if path == "" { node.names[i].clone() } else { "$path.${node.names[i]}" }
+            node = node.items[i].clone()
+        } else {
+            path.push(if dice.next(3) == 0 { "[]" } else { "[$i]" })
+            node = result.item(node, i)
+        }
+    }
+    path
+}
+
+test "whatever the rules leave is compared, however it was written" {
+    let dice = Dice { state: 21 }
+    let (same, other): (u64, u64) = (0, 0)
+    for round in 0..6000u64 {
+        let made = MadeUp.make(mut dice)
+        let old = made.read(dice.next(4) == 0)?
+        let what = if dice.next(3) == 0 && made.change_type() { "the type of a list" } else { made.change(mut dice) }
+        let new = made.read(dice.next(4) == 0)?
+        let rules = no_rules()
+        for _n in 0..dice.next(3) {
+            let path = old.any_path(mut dice)
+            if path == "" { continue }
+            if dice.next(2) == 0 { rules.only.push(path) } else { rules.skip.push(path) }
+        }
+        let (before, after): (Map<str, str>, Map<str, str>) = (Map.new(), Map.new())
+        old.flatten(old.root, "", mut before)
+        new.flatten(new.root, "", mut after)
+        let is_wanted = is_other(before, after, rules)
+        if is_wanted { other += 1 } else { same += 1 }
+        let found = compare_results(old, new, rules)
+        if (found.count() > 0) != is_wanted { assert "round $round: ${found.count()} differences after a change of $what, only ${std.text.join(rules.only, " ")}, skip ${std.text.join(rules.skip, " ")}, in ${old.show_json(old.root)}" == "" }
+    }
+    // Both have to be common, or the test says nothing.
+    assert same > 500 && other > 500
 }
 
 priv fn why_refused(text: str, bytes: Vec<u8>) -> str { match try CaseResult.from_text("a.json", text, bytes.clone()) { .Ok(_) => "", .Err(Stopped { reason }) => reason } }
@@ -204,6 +301,16 @@ priv fn said(old: CaseResult, new: CaseResult, only: str, skip: str) -> str {
     let rules = CompareRules { only: if only == "" { [] } else { only.split(",") }, skip: if skip == "" { [] } else { skip.split(",") } }
     let found = compare_results(old, new, rules)
     "${found.count()} ${std.text.join(found.left_out, ",")}; ${std.text.join(found.unfitting(rules), ",")}"
+}
+
+test "places in the rules" {
+    for (path, name, is_inside, is_before) in [
+        ("a[0].b[0]", "a[].b[0]", true, true), ("a[0].b[1]", "a[].b[0]", false, false), ("a[3]", "a[].b[0]", false, true), ("a[0].b[2].c", "a[0].b[]", true, false)
+        ("ab", "a", false, false), ("a", "a", true, true), ("a", "ab", false, false), ("a.b", "a", true, false)
+    ] {
+        assert is_in(path, name) == is_inside
+        assert leads_to(path, name) == is_before
+    }
 }
 
 test "names in the rules" {

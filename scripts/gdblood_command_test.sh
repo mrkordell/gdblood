@@ -877,14 +877,48 @@ namespace space_race_rules
 
 pub enum Size { Round(f64), Square { side: f32 }, Flat }
 
-pub struct Shelf { pub size: Size, pub order: std.OrderedMap<str, i64>, pub big: u64 }
+pub struct Label { pub text: Option<str>, pub at: (i64, f64) }
 
-/// What JSON or a float could lose.
+/// A field for each way in which a value is written.
+pub struct Shelf {
+    pub size: Size
+    pub big: u64
+    pub order: std.OrderedMap<str, i64>
+    pub twice: Option<Option<i64>>
+    pub long: Vec<f64>
+    pub short: Vec<f64>
+    pub rows: Vec<Vec<f32>>
+    pub names: Map<str, f64>
+    pub places: Map<(i64, i64), f64>
+    pub kinds: Set<i64>
+    pub label: Label
+    pub labels: Vec<Label>
+}
+
+/// Everything that JSON or a float could lose. Each `which` changes one field by no more than that.
 ///
 /// @command
 pub fn shelf(which: i64 = 0) -> Shelf {
-    let shelf = Shelf { size: .Round(if which == 1 { std.f64.INFINITY } else { std.f64.NAN }), order: std.OrderedMap.new(), big: if which == 2 { 9007199254740992 } else { 9007199254740993 } }
+    let (nan, inf) = (std.f64.NAN, std.f64.INFINITY)
+    let shelf = Shelf {
+        size: .Round(if which == 1 { inf } else { nan })
+        big: if which == 2 { 9007199254740992 } else { 9007199254740993 }
+        order: std.OrderedMap.new()
+        twice: if which == 4 { .None } else { .Some(.None) }
+        long: Vec.filled<f64>(40, nan)
+        short: [if which == 6 { 0.0 } else { -0.0 }]
+        rows: [[], [if which == 7 { std.f32.INFINITY } else { std.f32.NAN }]]
+        names: Map.new()
+        places: Map.new()
+        kinds: Set.new()
+        label: Label { text: if which == 11 { .None } else { .Some("null") }, at: (1, 2.0) }
+        labels: [Label { text: .None, at: (1, if which == 12 { inf } else { nan }) }]
+    }
     for name in if which == 3 { ["b", "a"] } else { ["a", "b"] } { shelf.order.insert(name.clone(), 1) }
+    if which == 5 { shelf.long[39] = inf }
+    shelf.names.insert("a.b", if which == 8 { inf } else { nan })
+    shelf.places.insert((1, 2), if which == 9 { inf } else { nan })
+    let _ = shelf.kinds.insert(if which == 10 { 9007199254740992 } else { 9007199254740993 })
     shelf
 }
 EOF
@@ -919,9 +953,28 @@ expect_status 2 "there is no \`arived\`" compare walk "$town" --only arived --on
 # Nothing that differs is the same.
 expect_status 0 "shelf: " run shelf --out results
 expect_status 0 "same: 1 case" compare shelf --with results
-expect_status 1 'size.Round.0: "nan" -> "inf"' compare shelf --with results --which 1
-expect_status 1 "big: 9007199254740993 -> 9007199254740992" compare shelf --with results --which 2 --tolerance 9
-expect_status 1 "order[0][0]: " compare shelf --with results --which 3
+which=0
+for field in size.Round.0 big 'order\[0\]\[0\]' twice 'long\[39\]' 'short\[0\]' 'rows\[1\]\[0\]' names.a.b 'places\[0\]\[1\]' 'kinds\[0\]' label.text 'labels\[0\].at\[1\]'; do
+  which=$((which + 1))
+  name="${field%%[.\\]*}"
+  for rule in "--only $name" "--skip long[0],short[1],labels[].text"; do
+    # shellcheck disable=SC2086
+    expect_status 1 " -> " compare shelf --with results --which $which $rule
+    grep -qE "^shelf: $field( |:)" "$work/log" || fail "did not name $field as the difference with '$rule'"
+  done
+  expect_status 0 "not compared: $name" compare shelf --with results --which $which --skip "$name"
+done
+cat > space_race_rules/closed.blood <<'EOF'
+namespace space_race_rules
+
+@derive(std.Json)
+pub struct Closed { priv weight: f64 }
+
+/// @command
+pub fn closed(weight: f64) -> Closed { Closed { weight } }
+EOF
+expect_status 2 "cannot write the \`Closed\`" run closed --weight 1
+rm space_race_rules/closed.blood
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results

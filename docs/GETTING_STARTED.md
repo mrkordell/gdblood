@@ -397,7 +397,7 @@ Without `--with` it is the last commit, whose code is built apart from yours. It
 a folder of results: `results/north.walk.json`, or `results/north.json`. Every bit of a float counts. `--tolerance 0.001`
 allows a difference between floats, and the answer says so. NaN equals NaN, `5` equals `5.0`, and `0.0` is not `-0.0`. A field that is
 missing on one side is a difference: leave it out with `--skip`, which takes `moments[].time` too. What was not compared is always named,
-and a file that gdblood does not fully understand is refused.
+and a file that gdblood does not fully understand is refused. So is a command with a result that it cannot write in full, such as a struct with `priv` fields.
 
 The person and the step come from your own type, and `moment` makes the first difference the one that happened first, wherever it is in the list:
 
@@ -435,7 +435,7 @@ func write_result(path: String, fields: Dictionary, lists: Dictionary) -> void:
 
 The last `true` of `stringify` keeps every digit. A list can also have `"order": "times"`, the list that says when each of its
 numbers happened. `gdblood` checks every checksum, and an `f32` list in a `.bin` is only equal to another `f32` list. No field can be called `lists`.
-An `OrderedMap`, and a map whose keys are neither texts nor whole numbers, is a list of pairs: `[[key, value], ..]`.
+An `OrderedMap`, and a map whose keys are neither texts nor whole numbers, is a list of pairs: `[[key, value], ..]`. What the outer of two `Option`s has is in a list: `[null]`.
 
 ## Finding the engine's methods
 

@@ -50,14 +50,23 @@ priv fn general_path(path: str) -> str {
     out
 }
 
-/// Whether `path` is `name`, or in it.
-priv fn is_in(path: str, name: str) -> bool {
-    if path.starts_with(name) && (path.len() == name.len() || path.byte(name.len()) == '.' || path.byte(name.len()) == '[') { return true }
-    name.contains("[]") && path.contains("[") && !path.contains("[]") && is_in(general_path(path), name)
-}
+/// Whether `path` is `name`, or in it. `[]` in a name is any place in a list.
+priv fn is_in(path: str, name: str) -> bool { is_start(steps_of(name), steps_of(path)) }
 
 /// Whether `name` is in what is at `path`.
-priv fn leads_to(path: str, name: str) -> bool { is_in(name, path) || (name.contains("[]") && path.contains("[") && is_in(name, general_path(path))) }
+priv fn leads_to(path: str, name: str) -> bool {
+    let (outer, inner) = (steps_of(path), steps_of(name))
+    outer.len() <= inner.len() && is_start(inner.slice(0, outer.len()), outer)
+}
+
+/// `a[2].b` -> `a`, `[2]`, `b`
+priv fn steps_of(path: str) -> Vec<str> { path.replace("[", ".[").split(".") }
+
+priv fn is_start(names: Vec<str>, steps: Vec<str>) -> bool {
+    if names.len() > steps.len() { return false }
+    for i in 0..names.len() { if names[i] != steps[i] && !(names[i] == "[]" && steps[i].starts_with("[")) { return false } }
+    true
+}
 
 priv fn Comparison.leaves_out(mut found: Comparison, rules: CompareRules, path: str) -> bool {
     let is_out = !rules.only.is_empty()
@@ -98,7 +107,9 @@ priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new:
     let are_lists = (a.kind is .List || a.kind is .Raw) && (b.kind is .List || b.kind is .Raw)
     // A rule may be about some items.
     let is_split = rules.only.any({ name => name != path && leads_to(path, name) }) || rules.skip.any({ name => leads_to(path, name) })
-    if a.kind is .Object && b.kind is .Object {
+    if a.kind is .Raw && b.kind is .Raw && a.text != b.text && (a.is_float_list() || b.is_float_list()) {
+        found.differences.push(Difference { path: "the type of $path", levels: levels.clone(), old: a.text.clone(), new: b.text.clone() })
+    } else if a.kind is .Object && b.kind is .Object {
         found.compare_objects(old, a, new, b, path, levels, rules)
     } else if a.kind is .Raw && b.kind is .Raw && !is_split {
         found.compare_raw(old, a, new, b, path, levels, rules)
@@ -209,10 +220,6 @@ priv fn Comparison.compare_raw(mut found: Comparison, old: CaseResult, a: Node, 
         return
     }
     let is_float = a.is_float_list()
-    if (is_float || b.is_float_list()) && a.text != b.text {
-        found.differences.push(Difference { path: "the type of $path", levels: levels.clone(), old: a.text.clone(), new: b.text.clone() })
-        return
-    }
     found.compare_length(a.length, b.length, path, levels)
     let places: Vec<u64> = []
     let only_signs = true
