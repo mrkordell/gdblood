@@ -4572,6 +4572,10 @@ static void gdblood_frozen_grow(void) {
 // The first reference may be the first that is heard of the box: a state that was loaded after a reload has new ones.
 static void gdblood_frozen_count(uint64_t box, int change) {
     gdblood_lock(&g_frozen_lock);
+    if (change < 0 && !g_frozen_slots) {
+        gdblood_unlock(&g_frozen_lock);
+        return;
+    }
     if (g_frozen_values == g_frozen_slots) {
         gdblood_frozen_grow();
     }

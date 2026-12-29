@@ -31,6 +31,7 @@ pub struct Frozen<T> {
 priv const HIGHEST_BIT: u64 = 1 << 63
 
 /// What the box refers to.
+@derive(Copy)
 @repr(C)
 pub struct FrozenValue<T> {
     /// Tells the C layer where in memory the value is.
@@ -109,8 +110,8 @@ pub fn push_frozen<T>(mut out: Vec<u64>, frozen: Frozen<T>) {
 pub fn take_out<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Vec<T> {
     let .Some(shared) = std.hot.try_box_take<Shared<FrozenValue<T>>>(frozen.box) else { return [] }
     match Shared.try_unwrap(move shared) {
-        .Ok(frozen) => {
-            let FrozenValue { value, .. } = move frozen
+        .Ok(taken) => {
+            let FrozenValue { value, .. } = move taken
             [move value]
         }
         .Err(shared) => {
