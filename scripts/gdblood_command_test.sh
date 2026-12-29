@@ -53,6 +53,10 @@ is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
 if is_part build; then
+printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n' >"$work/old_blood"
+chmod +x "$work/old_blood"
+if BLOOD="$work/old_blood" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with an old Blood"; fi
+grep -q "old_blood is Blood 0.0.9, and gdblood needs [0-9.]*[.] Install Blood" "$work/log" || fail "did not say that Blood is old"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 [[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
