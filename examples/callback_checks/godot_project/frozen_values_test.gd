@@ -18,8 +18,6 @@ var _failures := 0
 
 func _initialize() -> void:
 	await _check_limit()
-	# The errors are meant to be.
-	Engine.print_error_messages = false
 	await _check_history()
 	await _check_errors("read", func(chronicle: Chronicle) -> void: chronicle.misread(3))
 	await _check_errors("read of an aligned value", func(chronicle: Chronicle) -> void: chronicle.misread_plate(WORDS))

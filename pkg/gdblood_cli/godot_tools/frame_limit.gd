@@ -10,6 +10,9 @@ extends RefCounted
 
 var next_us := 0
 var length_us := 1000000 / maxi(int(OS.get_environment("GDBLOOD_MAX_FPS")), 1)
+# So many frames come first, as fast as players have them. A short run is then over before it is in anyone's way.
+var brisk := int(OS.get_environment("GDBLOOD_BRISK_FRAMES"))
+const BRISK_US := 1000000 / 60
 
 
 # Call it once in each frame.
@@ -18,4 +21,5 @@ func wait() -> void:
 	if now < next_us:
 		OS.delay_usec(next_us - now)
 	# A frame that came late, or after a pause, does not let the ones after it hurry.
-	next_us = maxi(next_us, now) + length_us
+	next_us = maxi(next_us, now) + (BRISK_US if brisk > 0 else length_us)
+	brisk -= 1

@@ -40,6 +40,7 @@ func _initialize() -> void:
 	limit = load(get_script().resource_path.get_base_dir().path_join("frame_limit.gd")).new()
 	watch = load(get_script().resource_path.get_base_dir().path_join("hang_watch.gd")).new()
 	watch.ends_alone_after_ms = 5000
+	watch.ends_by_ms = 18 * 60000    # `check` gives Godot 20 minutes.
 	watch.start()
 	seed(1)
 	var files: PackedStringArray = []
@@ -73,7 +74,7 @@ func _finalize() -> void:
 	for error in unmade_connections:
 		if not missing_methods.has(missing_method_in(error)):
 			write(error)
-	write({"done": true, "called": called(), "scenes": opened_scenes, "main_scene": scene, "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
+	write({"done": true, "called": called(), "build": Engine.get_meta("gdblood_build", ""), "scenes": opened_scenes, "main_scene": scene, "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
 	OS.remove_logger(catcher)
 	watch.stop()
 

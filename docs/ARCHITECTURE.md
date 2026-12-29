@@ -159,6 +159,12 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   instance binding, which is how `Counter.new` and `Counter.downcast` find the cell of an object they were given.
   Records are used again and never freed, because another thread may still be reading one.
 - On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.
+- **The copy of an `edit` that trapped is never given back.** It lies in the stack that the trap left. The author's code may have moved
+  a field out of it, into a `Frozen` or another object, so to drop it could free that a second time. Blood does the same with a `Mutex` that
+  a trap poisoned.
+- **The reference of a `read` that trapped is given back.** The state it counted is still whole in its cell. Left alone, the next change
+  would copy the state, and the old one would stay for ever. After the outermost callback that trapped, or after the frame if others still
+  run, C asks each block of objects for this. Only then is each reference to a state known: one of the cell, and one for `was`.
 - A trap in `edit_in_place`, which makes no copy, puts the class's defaults in the box.
 - An engine handle is Godot's instance id, not a pointer. C looks the object up on every call, so a
   freed one is reported instead of touched, and an id is never reused for another object.
@@ -248,6 +254,11 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
   than 16 run again. So jobs that never end cannot block the rest, and an author need not know the number or say which
   kind a job is. `par_map` uses Blood's own pool, which starts with the first use and lasts as long as the process.
   Both are Blood's. The list is in C because Blood has no globals.
+- **Priority.** Blood has no option for it, and starts the threads of `par_map` itself. So `thread_priority.c` defines the
+  `pthread_create` that Blood's code calls, hidden from everything outside the library, and each new thread lowers itself. It does
+  so in all of them, because a thread otherwise gets the priority of the one that started it, and which one starts the pool is chance.
+  It is nice 10 and not 19 because of a `par_map` in a method, which a frame waits for. `blood test` and the command run without Godot,
+  and nothing is lowered there.
 - **No objects.** The `gdblood` command writes a struct with each job's input and result, and derives `JobValues` for
   it. That deriver looks through the types and refuses an engine object at any depth. It runs only because the entry
   names the struct.
@@ -426,20 +437,33 @@ Blood names the line of a trap, and cannot ask for the line of a caller, so an e
 would name no line of the author's. The stack has it.
 
 - `author_lines_linux.c` takes stacks and turns them into lines. It is the one place for that, whoever has a stack to
-  explain. A debug build asks `addr2line`, once for each address. C sees a release build by `__OPTIMIZE__`, since Blood
-  passes on no other sign of it.
+  explain. A debug build asks `addr2line`, once for each address.
+- **A debug build is optimized a little**, with `blood build --dev --opt 1`. A function inside another then has no step of its own on
+  the stack, but the symbols know it, and an error names it too. `build --for-debugger` leaves the option out. Blood compiles
+  the C code without optimization in both, so C sees a release build by `__OPTIMIZE__`; Blood passes on no other sign of it.
 - **A release build has a table** of the author's lines at every call, because a player has no `addr2line`, and symbols are five
   times as large as the library. `scripts/author_lines_table.sh` makes it from a build with symbols, which it then takes away.
   It is behind the end of the file, where the system's loader does not look, so it needs no program to put it there and
   the hash of the source is there even without binutils.
-- **The function of a line** comes from the command, which knows where each starts. Blood puts small functions into others before the
+- **The function of a line** comes from the command, which knows where each starts and also puts that behind a debug build. Blood puts small functions into others before the
   compiler sees them, so the symbols often name the one around it.
 - **Clang joins equal calls** of a function, and the one that is left has no line. `set_text` in two branches of a `match` is enough,
-  and Blood may have put one of them there from another function. So a build with a table goes through
-  `scripts/release_clang.sh`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
+  and Blood may have put one of them there from another function. So a build goes through
+  `scripts/lines-clang`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
   full of equal calls 5.5 %. If a call is joined all the same, the error names only the class.
+- **Optimization at link time (LTO)** is Blood's default for release libraries, and Blood leaves it out without a word when it finds no
+  `ld.lld` or when the compiler's file name does not look like Clang's: `clang`, `clang-*`, `*-clang` or `*-clang-*`. Hence the script's
+  name. It puts a symbol into the library when Blood does ask for LTO; `gdblood build` looks for that before it takes the symbols away, and
+  says so if it is missing. An `ld.lld` older than Clang cannot read what Clang writes, and the build would fail, so
+  then `gdblood` sets `BLOOD_LTO=off`. Blood still links with that `ld.lld`, which was tried with a stand-in only.
 - **Blood 0.0.26 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
   and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
+- **A function whose last step is a call** gives up its place on the stack to the called one. A debug build forbids that, by the same
+  script. A release build does not, so the function is missing in the backtrace.
+- **A second folder with the same code** would compile all of it again, because Blood 0.0.26 writes the workspace's path into the debug
+  information of every file, and so into the key of its own store. The script takes the path out for a debug build and keeps the
+  objects under a hash of the code, the options, Clang's version and path, and itself. A build for a debugger keeps the path,
+  and a release build with link-time optimization is another case. When Blood no longer names the path, this store can go.
 - **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
   come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
   library is a new one after every change of the source, even of a comment.

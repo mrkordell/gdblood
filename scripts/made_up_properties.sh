@@ -40,7 +40,7 @@ for godot in "$@"; do
     echo "made_up_properties: Godot $version did not get to its last class: $(tail -n 3 "$work/out")" >&2
     exit 1
   fi
-  sed -n -e "s/^MADE_UP/$version/p" -e "s/^TAKES\t\([^\t]*\)/$version\t\1\ttakes/p" "$work/out" | LC_ALL=C sort >"$work/found"
+  sed -n -e "s/^MADE_UP/$version/p" -e "s/^TAKES\t\([^\t]*\)/$version\t\1\ttakes/p" "$work/out" | sed 's/\t$//' | LC_ALL=C sort >"$work/found"
   grep "^$version"$'\t' "$list" >"$work/known" || true
   if ((is_check)); then
     if ! diff "$work/known" "$work/found"; then

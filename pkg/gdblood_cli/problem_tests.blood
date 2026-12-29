@@ -26,3 +26,17 @@ test "a problem as text" {
     let note = Problem { message: "unsure", kind: "note", stage: "scenes" }
     assert note.show() == "note: unsure" && !note.is_error()
 }
+
+priv fn from_blood(line: u64, what: str) -> Problem {
+    let message = "[check] rejected dot_call: $what (a.f(x)) at a.blood:$line:9 (expr 0)\n --> a.blood:$line:9"
+    Problem { file: "a.blood", line, message, fix: "write\n  this", kind: "dot_call", stage: "types" }
+}
+
+test "of many problems the first is told in full, and each other cause in a line with its places" {
+    let shown = show_all([from_blood(1, "no `.a`"), from_blood(2, "no `.b`"), from_blood(3, "no `.a`"), from_blood(4, "no `.b`"), from_blood(4, "no `.b`")])
+    let lines = shown.trim_end().lines()
+    assert shown.starts_with("${from_blood(1, "no `.a`").show()}\n  the same at a.blood:3\n")
+    assert lines[lines.len() - 1] == "a.blood:2: dot_call: no `.b`. Fix: write this. The same at a.blood:4"
+    let many = [Problem { message: "wrong $i", stage: "rules" } for i in 0..60]
+    assert show_all(many).lines().len() < 45
+}

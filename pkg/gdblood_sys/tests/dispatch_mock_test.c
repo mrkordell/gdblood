@@ -474,6 +474,7 @@ static void mock_variant_construct(
 }
 // What an extension keeps in the metadata of the `Engine` singleton.
 static GDExtensionBool g_has_engine_meta = 0;
+static uint8_t g_told_kind = 0;  // Whether the right kind of build was told.
 static gdblood_variant_t g_engine_meta;
 static void mock_answered_job(int64_t result);
 // A dictionary is a list of keys and values in turn. Returns the place of the key, or -1.
@@ -518,6 +519,15 @@ static void mock_variant_call(
         mock_variant_new_nil(r_return);
     } else if (strcmp(method, "get_meta") == 0 && self && self->type == GDEXTENSION_VARIANT_TYPE_OBJECT && mock_references(self->data.obj)) {
         mock_variant_new_copy(r_return, &g_resource_meta[mock_references(self->data.obj) - g_resource_references]);
+    } else if (strcmp(method, "set_meta") == 0 && mock_variant_get_type(args[1]) == GDEXTENSION_VARIANT_TYPE_STRING) {
+        const mock_variant_t *kind = NULL;
+        memcpy(&kind, args[1], sizeof(kind));
+#ifdef __OPTIMIZE__
+        g_told_kind = strcmp(kind->data.str, "release") == 0;
+#else
+        g_told_kind = strcmp(kind->data.str, "debug") == 0;
+#endif
+        mock_variant_new_nil(r_return);
     } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
         g_has_engine_meta = 1;
@@ -1163,6 +1173,9 @@ static void (*g_in_changed)(void);
 #endif
 void (*g_test_race)(int step);
 
+// thread_priority_test.c tests the real one, without the sanitizers, which have a `pthread_create` of their own here.
+void gdblood_lower_new_threads(void) {}
+
 // Jobs: the input is a number, and the result its double. `JOB_WAITS` steps until it is cancelled.
 #define JOB_DOUBLES 1
 #define JOB_WAITS 2
@@ -1292,6 +1305,7 @@ static void *free_from_thread(void *instance) {
     return NULL;
 }
 
+static int g_state_mends = 0;
 int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell) {
     assert(event == GDBLOOD_EVENT_DESCRIBE || event == GDBLOOD_EVENT_EXPLAIN || object == gdblood_sys_frame_object());
     g_trapped = 0;
@@ -1339,6 +1353,10 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             return class_id == 1 ? mock_drop_frozen((uint64_t)member, 600) : 0;
         case GDBLOOD_EVENT_MEND_FROZEN:
             return class_id == 1 ? mock_mend_frozen((uint64_t)member, 600) : 0;
+        case GDBLOOD_EVENT_MEND_STATES:
+            assert(class_id == 1 && instance == 77);
+            g_state_mends++;
+            return 0;
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() == g_next_object);
             assert(instance == 0 || instance == 77);
@@ -1866,6 +1884,46 @@ static void test_errors_with_frozen_values(void *class_tag) {
     assert(gdblood_sys_frozen_counter(NULL, 0, 8, 2) == 0);
 }
 
+static void trap_in_call(void) { g_trapped = 1; }
+static void *call_and_trap(void *instance) {
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, instance, NULL, NULL);
+    return NULL;
+}
+static void trap_in_inner_call(void) {
+    const int before = g_state_mends;
+    g_in_call = trap_in_call;
+    call_and_trap(g_last_instance);
+    // The callback further out may be reading the state.
+    assert(g_state_mends == before);
+    g_trapped = 0;
+}
+
+// References that errors leave are given back when no callback runs: right after the outermost one, or after the frame.
+static void test_errors_with_states(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    g_state_mends = 0;
+    g_after_frame();
+    assert(g_state_mends == 0);
+    g_in_call = trap_in_call;
+    call_and_trap(g_last_instance);
+    assert(g_state_mends == 1);
+    g_after_frame();
+    assert(g_state_mends == 1);
+    g_in_call = trap_in_inner_call;
+    call_and_trap(g_last_instance);
+    assert(g_state_mends == 1);
+    g_after_frame();
+    assert(g_state_mends == 2);
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_after_frame();
+
+    uint64_t memory[2] = {3, 0};
+    assert(gdblood_sys_state_counter(&memory[1], 1, 8, 0) == 3);
+    assert(gdblood_sys_state_counter(&memory[1], 1, 8, 2) == 3 && memory[0] == 2);
+    assert(gdblood_sys_is_same_place(memory, 1, memory, 1) && !gdblood_sys_is_same_place(memory, 1, memory + 1, 1));
+    assert(!gdblood_sys_is_same_place(NULL, 0, NULL, 0));
+}
+
 // A frozen value goes when no state has it, and never while a callback runs that may still name it.
 static void test_frozen_values(void *class_tag) {
     g_last_class_info.create_instance_func(class_tag, 0);
@@ -2049,10 +2107,10 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(g_seen_handle == 0 && gdblood_sys_object_state(mock_get_instance_id(object), (const uint8_t *)"Adder", 5) == 0);
 
     memset(init, 0, sizeof(*init));
-    assert(setenv("GDBLOOD_INSPECT", "1", 1) == 0);
+    assert(setenv("GDBLOOD_INSPECT", "1", 1) == 0 && setenv("GDBLOOD_SAY_BUILD", "quietly", 1) == 0);
     assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
     init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
-    assert(!g_has_engine_meta);
+    assert(!g_has_engine_meta && g_told_kind);
     void *instance = g_last_class_info.recreate_instance_func(class_tag, object);
     assert(instance && instance != old_instance && g_restored == 0);
     // The state is back before the first call.
@@ -3477,8 +3535,9 @@ static void test_blood_classes(void) {
     test_showing(class_tag);
     test_frozen_values(class_tag);
     test_errors_with_frozen_values(class_tag);
+    test_errors_with_states(class_tag);
     test_errors_in_closures(class_tag);
-    assert(g_free_events == 6 && gdblood_sys_live_instances() == 0);
+    assert(g_free_events == 7 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();

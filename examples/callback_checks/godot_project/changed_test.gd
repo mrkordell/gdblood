@@ -52,7 +52,7 @@ func _check_all() -> void:
 	board.add(2)
 	await _expect_shown(board, "5;", "after a rule")
 	_expect(board.total() == 5 and board.total(3) == 15, "a rule that only reads")
-	_expect(board.look() == 10 and board.get_half() == 2, "reading")
+	_expect(board.look() == 10 and board.half == 2, "reading")
 	await _expect_shown(board, "", "after reading")
 	_expect(board.add_name("Ada") == 1, "the result of a rule")
 	await _expect_shown(board, "5;", "after a rule with a result")
@@ -545,7 +545,8 @@ func _check_odd_moments(board: ScoreBoard) -> void:
 	var look := func() -> void: drawn.append([board.get_child(0).text, board.total()])
 	var change := func() -> void:
 		board.add(1)
-		look.call_deferred()
+		# gdblood goes to the end of the queue once more when its turn comes, and so does this, after it.
+		(func() -> void: look.call_deferred()).call_deferred()
 	process_frame.connect(change, CONNECT_ONE_SHOT)
 	physics_frame.connect(change, CONNECT_ONE_SHOT)
 	create_timer(0).timeout.connect(change)

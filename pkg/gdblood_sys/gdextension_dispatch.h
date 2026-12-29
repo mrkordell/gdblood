@@ -412,6 +412,7 @@ int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
 const void *gdblood_sys_array_item(const void *var_ptr, int64_t index);
 void *gdblood_sys_dictionary_list_box(const void *var_ptr, uint8_t values);
+void *gdblood_sys_dictionary_named_box(const void *var_ptr, const uint8_t *name, size_t name_len);
 void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index);
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr);
 void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_t len);
@@ -444,6 +445,7 @@ enum {
     GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
     GDBLOOD_EVENT_DROP_FROZEN = 16,  // Drop the value in the box `member` if a field of the class can have it; answers 1.
     GDBLOOD_EVENT_MEND_FROZEN = 19,  // Give back what errors left of the value in the box `member`. Answers 1 if that is done.
+    GDBLOOD_EVENT_MEND_STATES = 20,  // Give back what errors left of the states in the box `instance`.
     // This build may replace another one: try the saved state, and call state_refuse for each object that no field can
     // take back. Answer 1.
     GDBLOOD_EVENT_TRY = 18,
@@ -577,6 +579,9 @@ int64_t gdblood_sys_steps_new_run(void);
 void gdblood_sys_frozen_new(uint64_t box);
 // How often Blood has the value that begins with `mark`; puts `value` there unless it is 0.
 uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value);
+// The same for the state of an object, during GDBLOOD_EVENT_MEND_STATES.
+uint64_t gdblood_sys_state_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value);
+uint8_t gdblood_sys_is_same_place(const uint64_t *a, size_t a_len, const uint64_t *b, size_t b_len);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
 // `input`, or 0 if there was no room for one: then its handler hears that the job failed. `name` is what errors call the
 // job. `lent` are the boxes of frozen values that it reads. Returns the number of the run, or 0 after reporting an error.

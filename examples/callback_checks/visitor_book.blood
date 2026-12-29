@@ -1,0 +1,59 @@
+namespace callback_checks
+
+/// An object with a large state, and errors while somebody looks at it.
+@derive(gdblood.Class)
+pub struct VisitorBook.State {
+    pub node: gdblood.RefCounted
+    pub entries: Vec<i64> = []
+    pub visits: i64 = 0
+}
+
+/// @method
+pub fn VisitorBook.fill(me: VisitorBook, entries: i64) needs { gdblood.Godot } { me.set_entries(Vec.filled(entries.to_u64(), 7)) }
+
+/// @method
+pub fn VisitorBook.visit(me: VisitorBook) -> i64 needs { gdblood.Godot } {
+    me.add_visits(1)
+    me.visits()
+}
+
+/// Goes wrong while it reads, `depth` reads deep.
+///
+/// @method
+pub fn VisitorBook.misread(me: VisitorBook, depth: i64) -> i64 needs { gdblood.Godot } {
+    me.read() { s => if depth > 1 { me.misread(depth - 1) } else { s.entries[s.entries.len()] } }
+}
+
+/// Reads while `call` runs, which may go wrong. What is read must stay as it was.
+///
+/// @method
+pub fn VisitorBook.read_around(me: VisitorBook, call: gdblood.Callable) -> i64 needs { gdblood.Godot } {
+    me.read() { s =>
+        let _ = call.call([]).until_return()
+        s.visits + s.entries[0]
+    }
+}
+
+/// `VisitorBook` with a `changed` that keeps the state it showed.
+@derive(gdblood.Class)
+pub struct ShownVisitorBook.State {
+    pub node: gdblood.RefCounted
+    pub entries: Vec<i64> = []
+    pub visits: i64 = 0
+    pub seen: i64 = 0
+}
+
+/// @method
+pub fn ShownVisitorBook.fill(me: ShownVisitorBook, entries: i64) needs { gdblood.Godot } { me.set_entries(Vec.filled(entries.to_u64(), 7)) }
+
+/// @method
+pub fn ShownVisitorBook.visit(me: ShownVisitorBook) -> i64 needs { gdblood.Godot } {
+    me.add_visits(1)
+    me.visits()
+}
+
+/// Goes wrong at every second change, before it reads, or while it does.
+pub fn ShownVisitorBook.changed(_me: ShownVisitorBook, s: ShownVisitorBook.State, was: Option<view ShownVisitorBook.State>) needs { gdblood.Godot } {
+    let before = if was is .Some(old) { old.visits } else { 0 }
+    assert s.visits % 2 == 0 || before > s.visits
+}

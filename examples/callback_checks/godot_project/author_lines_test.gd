@@ -38,6 +38,8 @@ const MESSAGES := {
 	"no object": "`Mishaps.small` used through `none()`, which is no object",
 	"call in edit": "engine call inside `edit`",
 	"null": "`Label.set_text` called on a null object",
+	"equal": "`Label.set_text` called on a null object",
+	"equal too": "`Label.set_text` called on a null object",
 	"missing node": "Node not found: \"Nope\"",
 }
 
@@ -125,6 +127,11 @@ func _initialize() -> void:
 	check("closure", MESSAGES["null"], place_of("closure"),
 		["Mishaps.make " + place_of("closure"), "Mishaps.begin " + place_of("caller")],
 		mishaps.begin.bind("closure"))
+	# Without the function, a player's error starts one further out.
+	if is_debug:
+		check("last step", MESSAGES["field index"], place_of("last step"),
+			["Mishaps.name_at " + place_of("last step"), "Mishaps.make " + place_of("calls name_at"), "Mishaps.begin " + place_of("caller")],
+			mishaps.begin.bind("last step"))
 	check("recursion", MESSAGES["null"], place_of("down"),
 		["Mishaps.down " + place_of("down"), "Mishaps.make " + place_of("recursion"), "Mishaps.begin " + place_of("caller")],
 		mishaps.begin.bind("recursion"))
@@ -156,7 +163,7 @@ func _initialize() -> void:
 			mishaps.call.bind(method, endless))
 	endless.clear()
 	var node := Node2D.new()
-	check("a property", "expected a Sprite2D, got a Node2D", place_of("declared: class" if is_debug else "declared: struct"), [],
+	check("a property", "expected a Sprite2D, got a Node2D", place_of("declared: struct"), [],
 		mishaps.set.bind("picture", node))
 	node.free()
 	# The error comes on the main thread, after the job's own has gone on.

@@ -43,7 +43,9 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
       s.focused = .Some(s.names.len())
       s.names.push("")
   }
-  // in `changed`, where the line is made:
+  ```
+  And in `changed`, where the line numbered `i` is made:
+  ```blood
   if s.focused == .Some(i) { line.grab_focus() }
   ```
 - **In `_process` it runs after each frame's change.** A counter that grows in every frame is a change. Compare with `was`, below, if
@@ -118,6 +120,11 @@ It does not see everything. This is up to you:
   And a job that was let go does not come back when its `Run` is put into the field again later.
 - **A game has room for about 65,000 `Frozen` values**, together with its jobs and blocks of objects. At 10,000 the log has a warning,
   and when there is no room, `Frozen.new` ends the call with an error. So remove the oldest entries of a history.
+- **Jobs give way to the game.** On Linux every thread that Blood starts in a game has a lower priority (nice 10): jobs, those of
+  `par_map`, any you start with `std.sys.Thread.spawn`, and those that a C library in your extension starts. Otherwise as many
+  busy threads as the computer has cores make frames late. For a thread that must never come late itself, as for sound or a
+  connection, call `gdblood.next_thread_is_urgent()` right before you start it. If the work matters more than smooth frames in the
+  whole game, call `gdblood.all_threads_are_urgent()` before the first job or `par_map`: a thread that runs already stays as it is.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. On Linux the log says where it was. If such errors come at the
@@ -202,7 +209,7 @@ type. It calls this a trap.
   the object goes on working.
 - **After a trap inside `edit`**, the object has the values from before that `edit`. Inside `edit_in_place`, all its
   values go back to their defaults, engine objects too. The log says which happened. The memory that the
-  `edit` was using is lost.
+  `edit` was using, a copy of the whole state, is lost until the game ends. An error in a `read` or in `changed` loses none.
 - **After a trap in a conversion you wrote**, the `from_variant` of your own `GodotType`, an exported property keeps its
   value, and so do the others.
 - **When there is no memory** for a change of a field, the object keeps its values if the change was a `push` to a

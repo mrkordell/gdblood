@@ -177,7 +177,17 @@ mkdir "$folder/whole"
 cp -r client/. "$folder/whole"
 rm -rf "$folder"/whole/{farm.gdextension,bin,.godot,addons/gdblood}
 sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
-(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
+(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm --command ./gd && gdblood/gdblood check --quick)
+if grep -q "gdblood/gdblood" "$folder/whole/BLOOD.md" || ! grep -qF '`./gd check --quick`' "$folder/whole/BLOOD.md"; then fail "BLOOD.md does not name the project's own command"; fi
+[[ "$(head -n 1 "$folder/whole/workspace.blood")" == "// @command ./gd" ]] || fail "workspace.blood does not name the project's own command"
+# No pipe into `grep -q`: it leaves at the first hit, and a command that still writes then fails.
+(cd "$folder/whole" && gdblood/gdblood docs zzqq || true) >"$folder/log"
+grep -qF '`./gd docs --find' "$folder/log" || fail "messages do not name the project's own command"
+sed -i 1d "$folder/whole/workspace.blood"
+printf '#!/bin/sh\nexec gdblood/gdblood "$@"\n' >"$folder/whole/gd"
+(cd "$folder/whole" && gdblood/gdblood upgrade --dry-run) >"$folder/log"
+grep -qF '+ // @command ./gd' "$folder/log" || fail "\`upgrade\` does not find the project's own command"
+(cd "$folder/whole" && git add -A && git diff --cached --check) || fail "git finds fault with what \`add\` writes"
 [[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
 
 echo "A project without git, in a folder with a space"
@@ -224,10 +234,12 @@ echo "Rules without a game, and later in one"
   git init -q && commit "Rules"
   [[ -z "$(git status --porcelain --ignored | grep -v '\.blood/$')" ]] || fail "a test leaves files: $(git status --porcelain --ignored)"
   grep -q "picked=2 " "$folder/log" || fail "tests that are not the author's ran"
-  "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "a new project is not up to date"
+  "$ROOT/gdblood" --in . upgrade >"$folder/log"
+  grep -q "nothing to upgrade" "$folder/log" || fail "a new project is not up to date"
   # What Blood leaves in a folder is no difference.
   mkdir gdblood_state/.blood
-  "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "took Blood's own folder for a change"
+  "$ROOT/gdblood" --in . upgrade >"$folder/log"
+  grep -q "nothing to upgrade" "$folder/log" || fail "took Blood's own folder for a change"
   rmdir gdblood_state/.blood
   echo "// older" >>gdblood_state/godot_hash.blood
   if "$ROOT/gdblood" --in . upgrade 2>/dev/null; then fail "threw away changes that are not in git"; fi
@@ -293,6 +305,95 @@ echo "$folder/newer" >gdblood/pkg/gdblood_cli/.gdblood/blood_path
 elsewhere gdblood/gdblood build 2>&1 | tee "$folder/log"
 grep -q "is Blood 99.0.0, and gdblood is made for $version" "$folder/log" || fail "did not use the newer Blood that it knows"
 rm gdblood/pkg/gdblood_cli/.gdblood/blood_path
+
+echo "What is built from committed source serves other folders too"
+git -C "$repo" clone -q . "$folder/shared_1"
+git -C "$repo" clone -q . "$folder/shared_2"
+export XDG_CACHE_HOME="$folder/shared_caches"
+export BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-$HOME/.cache/blood}"
+library=client/bin/libfarm.debug.so
+build_in() { (cd "$folder/$1" && gdblood/gdblood build --debug) 2>&1 | tee "$folder/log"; }
+is_shared() { grep -q "is built already" "$folder/log"; }
+objects="$XDG_CACHE_HOME/gdblood/objects"
+count_objects() { find "$objects" -name '*.o' -size +0 | wc -l; }
+build_in shared_1
+if is_shared; then fail "took a library from nowhere"; fi
+objects_before="$(count_objects)"
+((objects_before > 5)) || fail "kept only $objects_before objects"
+truncate -s 600M "$objects/older.o" "$objects/old.o"
+touch -d "3 days ago" "$objects/older.o"
+touch -d "2 days ago" "$objects/old.o"
+build_in shared_2
+is_shared || fail "built the same source twice"
+cmp "$folder/shared_1/$library" "$folder/shared_2/$library"
+cmp "$folder/shared_1/gdblood/pkg/gdblood_cli/.gdblood/gdblood" "$folder/shared_2/gdblood/pkg/gdblood_cli/.gdblood/gdblood"
+sed -i 's/crates \* 3/crates * 4/; s/== 6/== 8/' "$folder/shared_2/blood/farm_prices/prices.blood"
+build_in shared_2
+if is_shared; then fail "took a library of other source"; fi
+if cmp -s "$folder/shared_1/$library" "$folder/shared_2/$library"; then fail "did not build the change"; fi
+[[ "$(find "$XDG_CACHE_HOME/gdblood/libraries" -name '*.sha256' | wc -l)" == 1 ]] || fail "shared source that is in no commit"
+[[ ! -e "$objects/older.o" && -e "$objects/old.o" ]] || fail "the oldest object did not go first, or more than that one"
+rm "$objects/old.o"
+compiled=$(($(count_objects) - objects_before))
+((compiled >= 1 && compiled <= 3)) || fail "one line changed, and $compiled files were compiled"
+if grep -qa "$folder/shared_" "$folder/shared_2/$library"; then fail "a library names the folder where its objects were made"; fi
+if compgen -G "$objects/making.*"; then fail "left an unfinished object"; fi
+# Neither a broken object nor a store that cannot be there stops a build, and a broken one is replaced.
+for file in "$objects"/*.o; do echo "garbage" >"$file"; done
+sed -i 's/crates \* 4/crates * 5/; s/== 8/== 10/' "$folder/shared_2/blood/farm_prices/prices.blood"
+git -C "$repo" clone -q . "$folder/shared_3"
+cp "$folder/shared_2/blood/farm_prices/prices.blood" "$folder/shared_3/blood/farm_prices/prices.blood"
+build_in shared_3
+cmp "$folder/shared_3/$library" <(cd "$folder/shared_2" && GDBLOOD_SHARED=0 gdblood/gdblood build --debug >&2 && cat "$library") || fail "an object of the store is another than one just made"
+for file in $(find "$objects" -name '*.o' -newer "$folder/shared_3/blood/farm_prices/prices.blood"); do
+  sha256sum <"$file" | cmp - "$file.sha256" || fail "a broken object stays broken"
+done
+# What a script makes of the code may depend on more than the store knows.
+printf '#!/bin/sh\nexec clang "$@"\n' >"$folder/my-clang"
+chmod +x "$folder/my-clang"
+objects_before="$(count_objects)"
+sed -i 's/crates \* 5/crates * 7/; s/== 10/== 14/' "$folder/shared_3/blood/farm_prices/prices.blood"
+BLOOD_CC="$folder/my-clang" build_in shared_3
+[[ "$(count_objects)" == "$objects_before" ]] || fail "kept what a script compiled"
+rm -r "$objects" && touch "$objects"
+sed -i 's/crates \* 5/crates * 6/; s/== 10/== 12/' "$folder/shared_2/blood/farm_prices/prices.blood"
+build_in shared_2
+rm "$objects"
+# Not a whole one.
+for file in "$XDG_CACHE_HOME"/gdblood/{libraries,commands}/*; do [[ "$file" == *.sha256 ]] || echo "x" >"$file"; done
+git -C "$folder/shared_2" checkout -q .
+build_in shared_2
+if is_shared; then fail "took a broken library"; fi
+# This one links nothing, but another linker may make a better library, so what is there does not count.
+git -C "$repo" clone -q . "$folder/shared_4"
+mkdir "$folder/linker"
+printf '#!/bin/sh\necho "LLD 23.0.0 (compatible with GNU linkers)"\n[ "$1" = --version ]\n' >"$folder/linker/ld.lld-23"
+chmod +x "$folder/linker/ld.lld-23"
+PATH="$folder/linker:$PATH" build_in shared_4 || true
+if is_shared; then fail "took a library that another linker made"; fi
+# Where Blood found one that works, this has a library now.
+rm -f "$folder/shared_4/$library"*
+build_in shared_4
+is_shared || fail "built the same source again with the same linker, or a broken library stays broken"
+for file in "$XDG_CACHE_HOME"/gdblood/commands/*.sha256; do sha256sum <"${file%.sha256}" | cmp - "$file" || fail "a broken command stays broken"; done
+# A release library without optimization at link time is slow for whoever takes it too. Without a linker that is so already.
+# Blood also finds one that only has a version in its name, or that lies beside Clang.
+find_linker() {
+  local clang name
+  clang="$(compgen -c clang- | grep -x 'clang-[0-9]*' | sort -V | tail -n 1)"
+  for name in ld.lld-{23..16} "$("${clang:-clang}" -print-prog-name=ld.lld)"; do command -v "$name" && return; done
+}
+if linker="$(find_linker)"; then
+  printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "LLD 9.0.0 (compatible with GNU linkers)"; else exec "%s" "$@"; fi\n' "$linker" >"$folder/linker/ld.lld-23"
+  export PATH="$folder/linker:$PATH"
+fi
+for name in shared_1 shared_4; do
+  (cd "$folder/$name" && gdblood/gdblood build --release) 2>&1 | tee "$folder/log"
+  grep -q "runs slower than it could" "$folder/log" || fail "did not say in $name that a release build is slow"
+done
+is_shared || fail "built the same release library twice"
+PATH="${PATH#"$folder/linker:"}"
+unset XDG_CACHE_HOME
 
 if [[ "$GODOT" == /nowhere ]]; then
   echo "ok: a project that was there before, without Godot"

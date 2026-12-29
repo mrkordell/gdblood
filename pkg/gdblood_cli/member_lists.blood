@@ -112,6 +112,9 @@ pub struct GeneratedPlan {
     pub one_ofs: Map<str, str> = Map.new()
     /// To explain Blood's errors about Godot's constants.
     pub enums: EngineEnums = EngineEnums {}
+    /// Mistakes that say which marker was meant. The files are written as if it stood there, so that whoever looks for
+    /// further mistakes finds those that are left once it does.
+    priv mended: Set<str> = Set.new()
     /// The package of each file that has a problem.
     priv packages: Map<str, str> = Map.new()
     /// The games that a problem stops, by its text, if those are not all that have the file.
@@ -148,7 +151,18 @@ pub fn GeneratedPlan.packages_of(plan: GeneratedPlan, problem: Problem) -> Vec<s
     plan.stopped_games.get_cloned(problem.show()) ?? [plan.packages.get_cloned(problem.file) ?? ""]
 }
 
-/// Whether the files of `package` would be wrong.
+/// Whether the generated files have what the author meant, in spite of this problem.
+pub fn GeneratedPlan.is_mended(plan: GeneratedPlan, problem: Problem) -> bool { plan.mended.contains(problem.show()) }
+
+/// Whether the files of `package` can be written. It may still have mistakes that stop a build.
+pub fn GeneratedPlan.can_write(plan: GeneratedPlan, package: str) -> bool {
+    for problem in plan.problems {
+        if problem.kind != "warning" && !plan.is_mended(problem) && plan.packages_of(problem).contains(package) { return false }
+    }
+    true
+}
+
+/// Whether `package` has a mistake that stops a build.
 pub fn GeneratedPlan.has_errors_in(plan: GeneratedPlan, package: str) -> bool {
     for problem in plan.problems {
         if problem.kind != "warning" && plan.packages_of(problem).contains(package) { return true }
@@ -271,6 +285,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     for written in source.declared.traits {
         plan.traits.push(TraitPlace { path: source.files[written.file].path.clone(), line: written.line, last_line: written.last_line, name: written.name.clone() })
     }
+    source.read_as_meant(mut plan)
     let jobs = source.find_jobs(mut plan)
     let classes = source.find_classes(mut plan)
     source.check_class_names(classes, games, mut plan)
@@ -309,6 +324,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
     source.check_namespaces(mut plan)
     let mistakes = find_calls_in_edit(source.files, source.declared, source.bindings)
     for problem in find_replaced_texts(source.files, source.declared) { mistakes.push(problem.clone()) }
+    for problem in find_lists_in_functions(source.files) { mistakes.push(problem.clone()) }
     for problem in mistakes {
         for file in source.files { if file.path == problem.file { plan.packages.insert(file.path.clone(), file.package.clone()) } }
         plan.problems.push(problem.clone())
@@ -429,12 +445,20 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         }
         // The derive refuses this too, but can only name the line of `@derive`.
         for field in declared.fields {
-            if field.has_default || field.name == "node" || source.is_scene_field(declared, field) { continue }
+            for (key, line) in field.unknown_keys { plan.report(file, line, unknown_key(key)) }
+            if !field.unknown_keys.is_empty() || field.is_unclear || field.has_default || field.name == "node" || source.is_scene_field(declared, field) { continue }
             plan.report(file, field.line, "`${plain_name(field.name)}` needs a default value: Godot creates objects with no arguments")
         }
         classes.push(ClassLines { class: i })
     }
     classes
+}
+
+priv fn unknown_key(key: str) -> str {
+    // It takes the path of a node.
+    let meant: Option<str> = if key == "path" { .Some("node") } else { nearest_of(CLASS_KEYS.clone(), key) }
+    if meant is .Some(right) { return "`@gdblood.Class` does not know `$key`. Did you mean `$right`?" }
+    "`@gdblood.Class` does not know `$key`. Above a field it takes ${one_of(CLASS_KEYS)}."
 }
 
 /// Reports a class whose name Godot has already, or that another class of the same game has. Godot knows classes by
@@ -558,14 +582,95 @@ priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
     source.files.any() { file => file.package == package && file.text.contains("gdblood.") }
 }
 
-/// Reports a marker in a place where it would do nothing. A comment may start a line with `@` for a reason of its own,
-/// so only a word that is almost a marker is an error: its function would never run.
+priv const FUNCTION_MARKERS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "pointed", "places", "load_save", "command"]
+
+/// Reports markers that are written wrongly, and takes each for the one that was meant.
+priv fn Source.read_as_meant(mut source: Source, mut plan: GeneratedPlan) {
+    for i in 0..source.declared.functions.len() {
+        let function = source.declared.functions[i].clone()
+        source.declared.functions[i].markers = source.mend(function.file, function.markers, FUNCTION_MARKERS, mut plan)
+    }
+    for i in 0..source.declared.types.len() {
+        let declared = source.declared.types[i].clone()
+        source.declared.types[i].markers = source.mend(declared.file, declared.markers, if has_derive(declared, "Class") { ["tool"] } else { [] }, mut plan)
+    }
+    for i in 0..source.declared.constants.len() {
+        let constant = source.declared.constants[i].clone()
+        source.declared.constants[i].markers = source.mend(constant.file, constant.markers, if constant.name.contains(".") { ["constant"] } else { [] }, mut plan)
+    }
+}
+
+/// The markers above one declaration, as they were meant. Each wrong one has one error, and what it says to write has to
+/// be right in that place, where only the `fitting` ones can stand.
+priv fn Source.mend(source: Source, file: u64, markers: Vec<Marker>, fitting: Vec<str>, mut plan: GeneratedPlan) -> Vec<Marker> {
+    let out: Vec<Marker> = []
+    // Those that stand for nothing. They stay, so that nobody takes the declaration for one without a marker.
+    let told: Vec<Marker> = []
+    // The one that counts. `@command` can stand beside another.
+    let known = ""
+    for marker in markers { if marker.meant == "" && marker.word != "command" && fitting.contains(marker.word) { known = marker.word.clone() } }
+    for marker in markers {
+        // `@handler(with: id)` says more than a word can mend.
+        if marker.meant == "" || marker.word.contains("(with") || !source.uses_gdblood(source.files[file].package) {
+            out.push(marker.clone())
+            continue
+        }
+        // A plain comment may be about anything, so the game is built as without it.
+        if marker.is_plain && fitting.contains(marker.meant) && known == "" {
+            source.report_misplaced(file, marker, mut plan)
+            told.push(marker.clone())
+            continue
+        }
+        // `@const` is a word of other documentation too.
+        let is_warning = marker.is_plain || (marker.word.ends_with("@const") && !fitting.contains("constant"))
+        if !fitting.contains(marker.meant) {
+            plan.report(source.files[file], marker.line, "`${marker.word}` marks nothing, and ${marker_place(marker.meant)}", is_warning)
+            told.push(marker.clone())
+        } else if known != "" && marker.meant != "command" {
+            plan.report(source.files[file], marker.line, "`${marker.word}` marks nothing, and `/// @$known` is there already. Delete this line.", is_warning)
+            told.push(marker.clone())
+        } else {
+            source.report_misplaced(file, marker, mut plan)
+            if marker.meant != "command" { known = marker.meant.clone() }
+            // Of `/// @ tool` the word is the rest.
+            let rest: str = if marker.rest.starts_with("with ") { marker.rest.clone() } else { "" }
+            out.push(Marker { word: marker.meant.clone(), rest, line: marker.line })
+        }
+        plan.mended.insert(plan.problems[plan.problems.len() - 1].show())
+    }
+    for marker in told {
+        out.push(marker.clone())
+        out[out.len() - 1].is_told = true
+    }
+    out
+}
+
+/// "`@tool` belongs above .."
+priv fn marker_place(word: str) -> str {
+    match word {
+        "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
+        "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
+        _ => "`@$word` belongs above a function"
+    }
+}
+
+/// What Blood has for an annotation of GDScript that would be missed without a word.
+priv fn gdscript_form(word: str) -> Option<str> {
+    if word == "onready" { return .Some("`@gdblood.Class(node: \"Path/Of/Node\")` before a field gives it a node of the scene.") }
+    if word == "export" { return .Some("`@gdblood.Class(export)` before a field shows it in the Inspector.") }
+    if word.starts_with("export_") { return .Some("`@gdblood.Class(export, range: \"0,9\")` before a field shows it in the Inspector. Instead of `range` it can have ${one_of(CLASS_KEYS)}.") }
+    .None
+}
+
+/// Reports a marker in a place where it would do nothing. It stands alone in its line, so it is no sentence: whoever
+/// wrote it expects something of it.
 priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
+    if marker.is_told { return }
     let file = source.files[index]
     if marker.meant != "" {
         if !source.uses_gdblood(file.package) { return }
         if marker.is_plain {
-            plan.report(file, marker.line, "`${marker.word}` marks nothing: a plain comment is no marker. Did you mean `/// @${marker.meant}`?", true)
+            plan.report(file, marker.line, "`${marker.word}` marks nothing: a plain comment is no marker. If it is meant as one, write ${marker_form(marker)}.", true)
         } else {
             plan.report(file, marker.line, "`${marker.word}` marks nothing. Write ${marker_form(marker)}, on a line of its own.")
         }
@@ -573,12 +678,14 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
     }
     let text = match marker.word {
         "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
-        "handler" | "method" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "command" => "`@${marker.word}` belongs above a function"
-        "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
-        "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
+        "handler" | "method" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "command" | "tool" | "constant" => marker_place(marker.word)
         _ => {
             if !looks_like_marker(marker.word) || !source.uses_gdblood(file.package) { return }
-            plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing happens. It knows $MARKER_PLACES.", true)
+            if gdscript_form(marker.word) is .Some(form) {
+                plan.report(file, marker.line, "`@${marker.word}` is GDScript's, and does nothing in a comment. In Blood, $form")
+            } else {
+                plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing happens. It knows $MARKER_PLACES.", true)
+            }
             return
         }
     }
@@ -587,6 +694,10 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
 
 priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
     for stray in source.declared.stray_markers {
+        if stray.marker.meant != "" && source.uses_gdblood(source.files[stray.file].package) {
+            plan.report(source.files[stray.file], stray.marker.line, "`${stray.marker.word}` marks nothing, and ${marker_place(stray.marker.meant)}", stray.marker.is_plain || stray.marker.word.ends_with("@const"))
+            continue
+        }
         if stray.is_in_trait && is_marker_word(stray.marker.word) {
             plan.report(source.files[stray.file], stray.marker.line, "a method of a trait cannot have the marker `@${stray.marker.word}`. Mark a function of the class that calls it, such as `pub fn ClickCounter.press(me: ClickCounter)`.")
         } else {
@@ -1849,7 +1960,7 @@ priv fn Source.warn_unused(source: Source, classes: Vec<ClassLines>, mut plan: G
         let file = source.files[function.file]
         declared_times.insert(function.name.clone(), (declared_times.get_cloned(function.name) ?? 0) + 1)
         let is_marked = false
-        for marker in function.markers { if is_marker_word(marker.word) || is_misspelt(marker) { is_marked = true } }
+        for marker in function.markers { if is_marker_word(marker.word) || marker.is_told || is_misspelt(marker) { is_marked = true } }
         if is_marked || file.is_test() { continue }
         let c = source.class_of(function, classes) ?? continue
         if !source.receives_object(function, classes[c].class) { continue }

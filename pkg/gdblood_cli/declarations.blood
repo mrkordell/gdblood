@@ -10,6 +10,8 @@ pub struct Marker {
     pub meant: str = ""
     /// Whether it is in a plain `//` comment, which may be about anything.
     pub is_plain: bool = false
+    /// Its error is there already.
+    pub is_told: bool = false
 }
 
 pub struct Parameter {
@@ -89,6 +91,10 @@ pub struct FieldDeclaration {
     pub doc: str = ""
     /// `Panel/Bar` in `@gdblood.Class(node: "Panel/Bar")`.
     pub node_path: str = ""
+    /// Words in `@gdblood.Class(..)` that gdblood does not know, each with its line.
+    pub unknown_keys: Vec<(str, u64)> = []
+    /// Whether an attribute of it does not exist. Blood says so, and what follows from it would lead elsewhere.
+    pub is_unclear: bool = false
 }
 
 pub struct ConstantDeclaration {
@@ -173,6 +179,10 @@ priv struct Preamble {
     is_export: bool = false
     /// The words in `@gdblood.Class(export, range: "0,1")`.
     options: Vec<str> = []
+    /// Those that gdblood does not know, each with its line.
+    unknown_keys: Vec<(str, u64)> = []
+    /// Whether there is an attribute of gdblood's that does not exist, such as `@gdblood.Clas(node: "Bar")`.
+    is_unclear: bool = false
     doc: str = ""
     /// The text in `@gdblood.Class(node: "Bar")`.
     node_path: str = ""
@@ -325,6 +335,8 @@ priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     while end < text.len() && text.byte(end) != ' ' && text.byte(end) != '\t' { end += 1 }
     let word = text[1..end].clone()
     let rest = text[end..text.len()].trim()
+    // A marker that was commented out, and no slip of the finger.
+    if line.starts_with("/////") { return .None }
     let is_doc = line.starts_with("///") && !line.starts_with("////") && line.byte(std.num.min(3, line.len() - 1)) != '!'
     if is_doc && MARKER_WORDS.contains(word) { return .Some(Marker { word, rest, line: token.line }) }
     // `@ tool` has its word after the space.
@@ -373,16 +385,21 @@ pub fn meant_marker(word: str) -> str {
         letters.push_byte(if is_upper { c + 32 } else { c })
     }
     let written = letters.into_str_lossy()
+    if written == "const" { return "constant" }
     let nearest = nearest_of(MARKER_WORDS.clone(), written) ?? return ""
     // Two letters away from a short word is another word, such as `foo` for `tool`.
     let most: u64 = if nearest.len() >= 6 { 2 } else { 1 }
     if letters_apart(nearest, written) <= most { nearest } else { "" }
 }
 
+/// What `@gdblood.Class(..)` above a field takes. The attribute in `extension_class.blood` has the same.
+pub const CLASS_KEYS: Vec<str> = ["export", "node", "group", "subgroup", "range", "options", "flags", "layers", "file", "placeholder", "dir", "multiline", "no_alpha"]
+
 /// Reads an attribute after its `@` and returns the place after it.
 priv fn read_attribute(file: SourceFile, mut above: Preamble, at: u64) -> u64 {
     let (name, next) = read_path(file, at)
     if name == "export" { above.is_export = true }
+    if name.starts_with("gdblood.") && name != "gdblood.Class" { above.is_unclear = true }
     if !file.token_is(next, "(") { return next }
     let end = after_brackets(file, next)
     if name == "derive" {
@@ -396,6 +413,8 @@ priv fn read_attribute(file: SourceFile, mut above: Preamble, at: u64) -> u64 {
     if name == "gdblood.Class" {
         for item in next + 1..end {
             above.options.push(file.token_text(item))
+            let is_key = file.kind_at(item) is .Some(.Name) && (file.token_is(item - 1, "(") || file.token_is(item - 1, ","))
+            if is_key && !CLASS_KEYS.contains(file.token_text(item)) { above.unknown_keys.push((file.token_text(item), file.tokens[item].line)) }
             if file.token_is(item, "node") && file.token_is(item + 1, ":") { above.node_path = unquoted(file.token_text(item + 2)) }
         }
     }
@@ -592,6 +611,8 @@ priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, fi
                 has_default: file.token_is(type_end, "=")
                 doc: above.doc.trim()
                 node_path: above.node_path.clone()
+                unknown_keys: above.unknown_keys.clone()
+                is_unclear: above.is_unclear
             })
             above = Preamble {}
             at = if file.token_is(type_end, "=") { after_value(file, type_end + 1, end) } else { type_end }

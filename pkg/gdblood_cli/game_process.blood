@@ -22,6 +22,11 @@ priv fn game_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Com
     let godot = find_godot()?
     let project = std.path.join(built.root, built.game.project_folder)
     let arguments: Vec<str> = ["--path", project]
+    // Godot takes the last of two, so what the author wrote wins.
+    if !opens_editor(godot_arguments) && chosen_fps()? is .Some(fps) {
+        arguments.push("--max-fps")
+        arguments.push("$fps")
+    }
     for argument in godot_arguments { arguments.push(argument.clone()) }
     godot_command(built.root, godot, arguments)
 }
@@ -52,6 +57,13 @@ pub fn opens_editor(godot_arguments: Vec<str>) -> bool {
 
 /// The one that the project loads outside an exported game.
 priv fn library_path(built: BuiltGame) -> str { std.path.join(built.root, built.builds[0].paths[0]) }
+
+/// Has the library print whether it is a debug or a release build. The one that Godot finds can be another than was built.
+priv fn ask_for_kind(mut command: std.sys.Command) {
+    let environment = (command.env ?? []).filter() { variable => !variable.starts_with("GDBLOOD_SAY_BUILD=") }
+    environment.push("GDBLOOD_SAY_BUILD=1")
+    command.env = .Some(environment)
+}
 
 /// Lets the game take changed resource files while it runs; `live_answers.c` reads this.
 priv fn listen_for_changes(mut command: std.sys.Command, built: BuiltGame) {
@@ -167,6 +179,7 @@ pub fn GameState.take_tuning_hint(mut game: GameState, built: u64) -> bool {
 /// Runs the game until it ends and returns its exit status.
 pub fn run_game(built: BuiltGame, godot_arguments: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let command = game_command(built, godot_arguments)?
+    if !opens_editor(godot_arguments) { ask_for_kind(mut command) }
     let line = give_waiting_file(mut command, own_folder(built.root, ".gdblood")?)?
     defer { let _ = try std.sys.Fs.remove(line.file) }
     let waits: Vec<Wait> = []
@@ -283,7 +296,10 @@ priv fn rebuild(
         if runs_game && (is_other_build || !is_running || game.needs_restart is .Some(_)) {
             // First, because this can fail, and then the old game goes on.
             let command = game_command(built, godot_arguments)?
-            if !opens_editor(godot_arguments) { listen_for_changes(mut command, built) }
+            if !opens_editor(godot_arguments) {
+                listen_for_changes(mut command, built)
+                if !is_running { ask_for_kind(mut command) }
+            }
             line = give_waiting_file(mut command, own_folder(built.root, ".gdblood")?)?
             game = GameState {
                 resources: WatchedResources.read(project)

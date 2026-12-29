@@ -85,7 +85,7 @@ grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where 
   fail "the comments are not beside the library for the editor's help"
 grep -q gdblood_fields "$debug_library" || fail "\`play\` cannot read the fields of a debug build"
 if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported games have a way to read their fields"; fi
-[[ -x gdblood/scripts/release_clang.sh ]] || fail "\`new\` did not copy the script for release builds"
+[[ -x gdblood/scripts/lines-clang ]] || fail "\`new\` did not copy the script around Clang"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
 else
@@ -224,6 +224,9 @@ import pathlib, re, sys
 root, out = map(pathlib.Path, sys.argv[1:])
 out.mkdir()
 for page in [root / "README.md", *(root / "docs").glob("*.md")]:
+    # Its files need each other. `check_docs_test.py` builds them together, and plays the game.
+    if page.name == "SMALL_GAME.md":
+        continue
     text = page.read_text()
     for block in re.finditer(r"^```blood\n(namespace my_game\n.*?)^```$", text, re.M | re.S):
         line = text.count("\n", 0, block.start()) + 2
@@ -899,6 +902,24 @@ windows.release.x86_64 = "res://bin/space_race.dll"
 EOF
 sed -i 's/Clicked one time/Clicked another time/' "$rules"
 gdblood/gdblood build --exports 2>&1 | tee "$work/log"
+# On GitHub `ld.lld` is there, and this notices when Blood no longer optimizes at link time.
+linker="$(gdblood/scripts/lines-clang --gdblood-linker)"
+if [[ "$linker" == fits || -n "${GITHUB_ACTIONS:-}" ]]; then
+  if grep "runs slower than it could" "$work/log"; then fail "a release build without optimization at link time"; fi
+else
+  grep -q "runs slower than it could, because .*ld.lld" "$work/log" || fail "did not say that a release build lacks ld.lld"
+fi
+# Blood takes one with a version in its name before a plain one that would fit, and 23 before all others.
+mkdir "$work/linkers"
+linker_says() { printf '#!/bin/sh\necho "LLD %s (compatible with GNU linkers)"\n' "$1" >"$work/linkers/$2" && chmod +x "$work/linkers/$2"; }
+linker_says 20.1.2 ld.lld
+printf '#!/bin/sh\ncase "$1" in -dumpversion) echo 20.1.0 ;; *) echo "%s" ;; esac\n' "$work/linkers/ld.lld" >"$work/linkers/clang"
+chmod +x "$work/linkers/clang"
+about_linker() { PATH="$work/linkers:$PATH" GDBLOOD_LINES_CLANG="$work/linkers/clang" gdblood/scripts/lines-clang --gdblood-linker; }
+linker_says 16.0.6 ld.lld-23
+[[ "$(about_linker)" == "old 20 16" ]] || fail "takes a linker that is older than Clang: $(about_linker)"
+linker_says 20.1.2 ld.lld-23
+[[ "$(about_linker)" == fits ]] || fail "does not take a linker that fits: $(about_linker)"
 cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
 grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
 if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi
@@ -997,6 +1018,15 @@ pub fn street(count: i64) -> Option<Vec<House>> {
     .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
 }
 
+/// Changes nothing, so the compiler leaves out calls whose result nobody uses.
+///
+/// @command
+pub fn roots(count: i64 = 300000) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..count { sum += (i.to_f64() + sum).sqrt() }
+    sum
+}
+
 /// Those houses that are mills.
 ///
 /// @command
@@ -1018,6 +1048,31 @@ expect_status() {
 }
 expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
 town=towns/found_town.found_town.json
+gdblood/gdblood game profile walk "$town" --seconds 4 --pause 5 --json >"$work/profile.json" 2>"$work/log" || fail "\`gdblood game profile\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile\` does not see where the time goes"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert profile["pause_ms"] == 5 and profile["paused_seconds"]["middle"] > 0, profile
+assert profile["seconds"]["low"] <= profile["seconds"]["middle"] <= profile["seconds"]["high"]
+assert "walk" in [function["name"] for function in profile["functions"]], profile
+assert any(site["file"].endswith("walking.blood") for site in profile["allocations"]), profile
+EOF
+gdblood/gdblood game profile roots --seconds 2 --pause 1 --json >"$work/profile.json" 2>"$work/log" || fail "\`gdblood game profile roots\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile\` measures calls that the compiler left out"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert min(profile["seconds"]["middle"], profile["paused_seconds"]["middle"]) > 0.0001, profile
+EOF
+# The program of the commit is the one that was just built here, whose lines name another folder.
+echo '// A comment is another version.' >>space_race_rules/walking.blood
+gdblood/gdblood game profile walk "$town" --seconds 4 --pause 0 --with HEAD --json >"$work/profile.json" 2>"$work/log" || [[ $? == 2 ]] || fail "\`gdblood game profile --with HEAD\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile --with HEAD\` does not find the functions of the commit"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert all(change["old_own_seconds"] > 0 for change in profile["changes"] if change["name"] == "walk"), profile
+assert not profile["results_differ"], profile
+EOF
+git checkout -q space_race_rules/walking.blood
 expect_status 0 "arrived 40" run walk "$town" --out results
 # A 0 would pass for "at most so much memory".
 for count in 8 9; do

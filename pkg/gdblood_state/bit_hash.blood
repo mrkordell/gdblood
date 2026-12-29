@@ -1,0 +1,44 @@
+namespace gdblood_state
+
+/// One number for a long list, to compare it with another one: `hash_of_bits(points)`. It goes by the bits, so `-0.0` is not
+/// `0.0`, one NaN is another than the next, and the last digit counts. The same bits give the same number.
+///
+/// In GDScript that is `hash(points.to_byte_array())`, for every packed array of numbers, vectors or colours. `hash(points)`
+/// is another number, which takes `-0.0` for `0.0` and all NaN for one.
+pub fn hash_of_bits<T: HashedBits>(values: [T]) -> i64 {
+    // Godot has its own answer for no bytes at all.
+    if values.is_empty() { return mix_in(0, mix_in(0, HASH_START)).to_i64() }
+    let hash = HASH_START
+    for i in 0..values.len() { hash = HashedBits.add_bits(values[i], hash) }
+    finish_hash(hash ^ (values.len() * HashedBits.byte_count<T>()).to_u32()).to_i64()
+}
+
+/// What a list for `hash_of_bits` may have in it. gdblood gives it to `Vector2` and its like.
+pub trait HashedBits {
+    fn byte_count() -> u64
+    /// The hash with the bits of `value` mixed into it, in the order of the bytes in a packed array: with `mix_bits` for each four bytes.
+    fn add_bits(value: Self, hash: u32) -> u32
+}
+
+/// Mixes four bytes into a hash.
+pub fn mix_bits(bits: u32, hash: u32) -> u32 { mix_in(bits, hash) }
+
+impl HashedBits for f32 {
+    fn byte_count() -> u64 { 4 }
+    fn add_bits(value: f32, hash: u32) -> u32 { mix_in(value.to_bits(), hash) }
+}
+
+impl HashedBits for i32 {
+    fn byte_count() -> u64 { 4 }
+    fn add_bits(value: i32, hash: u32) -> u32 { mix_in(value.to_u32(), hash) }
+}
+
+impl HashedBits for f64 {
+    fn byte_count() -> u64 { 8 }
+    fn add_bits(value: f64, hash: u32) -> u32 { mix_in((value.to_bits() >> 32).to_u32(), mix_in(value.to_bits().to_u32(), hash)) }
+}
+
+impl HashedBits for i64 {
+    fn byte_count() -> u64 { 8 }
+    fn add_bits(value: i64, hash: u32) -> u32 { mix_in((value.to_u64() >> 32).to_u32(), mix_in(value.to_u64().to_u32(), hash)) }
+}

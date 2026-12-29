@@ -225,7 +225,7 @@ func run(ask: Dictionary) -> void:
 		return
 	match words[0]:
 		"status":
-			pass
+			reply.build = Engine.get_meta("gdblood_build", "")
 		"stop":
 			reply.stops = true
 			reply.text = player.let_go(player.kept.keys())

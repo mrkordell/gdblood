@@ -6,6 +6,7 @@ pub const GAME_USAGE: str = """
     Usage: gdblood game                                    the commands of this game
            gdblood game run COMMAND [FILE ..]              run one, and show its result, time and memory
            gdblood game compare COMMAND [FILE ..]          does this code give what the last commit gave?
+           gdblood game profile COMMAND [FILE ..]          how long does it take, and where?
            gdblood game clean                              delete the programs that were built and kept
 
     FILE is the JSON of the first struct, or a .jsonl with a case in each line: cases.jsonl for all, cases.jsonl:4812 for one.
@@ -28,7 +29,13 @@ pub const GAME_USAGE: str = """
       --tolerance 0.001   floats may differ by so much. Without it, every bit counts
       --jobs 2            how many run at once
 
-    The exit code is 0 for good, 1 if the rule failed or something differs, and 2 if it could not run or compare.
+    profile
+      --with WHAT         a commit or the folder of another checkout: only what got slower or faster
+      --seconds 20        how long to measure
+      --pause 16          how many milliseconds to sleep before a run, for the time that a game needs once per frame.
+                          Below 10 ms you get that time without asking; --pause 0 leaves it out
+
+    The exit code is 0 for good, 1 if the rule failed or something differs, and 2 if it could not run, compare or tell.
     """
 
 pub struct GameOptions {
@@ -50,6 +57,8 @@ pub struct GameOptions {
     pub skip: Vec<str> = []
     pub tolerance: Option<f64> = .None
     pub jobs: u64 = 2
+    pub seconds: u64 = 20
+    pub pause: Option<u64> = .None
     pub has_memory: bool = false
 }
 
@@ -93,6 +102,8 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
             "game" => { options.game = value }
             "limit" => { options.limit = number_in(value) ?? fail Stopped { reason: "--limit needs a number of seconds" } }
             "jobs" => { options.jobs = std.num.max(number_in(value) ?? fail Stopped { reason: "--jobs needs a number" }, 1) }
+            "pause" => { options.pause = .Some(std.num.min(number_in(value) ?? fail Stopped { reason: "--pause needs a number of milliseconds" }, 10000)) }
+            "seconds" => { options.seconds = std.num.max(number_in(value) ?? fail Stopped { reason: "--seconds needs a number" }, 1) }
             "show" => { options.show = value }
             "out" => { options.output = value }
             "with" => { options.with = value }
@@ -130,6 +141,7 @@ pub fn run_game_command(here: str, gdblood: str, words: Vec<str>) -> u8 needs { 
             }
             "run" => run_and_show(root, gdblood, here, options)?
             "compare" => compare_and_show(root, gdblood, here, options)?
+            "profile" => profile_and_show(root, gdblood, here, options)?
             _ => fail Stopped { reason: "`gdblood game` does not know `${options.verb}`: write `gdblood game run ${options.verb}` to run a command of that name\n$GAME_USAGE" }
         }
     } catch {
@@ -528,11 +540,11 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
         if options.output != "" { keep_result("$folder/$i", options.output, "${cases[i].name}.${command.name}")? }
         let part = if options.show == "" { result.root.clone() } else { result.find(options.show)? }
         if options.is_json {
-            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${std.json.encode<Option<u64>>(ends[i].memory)},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
+            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${std.json.encode<Option<u64>>(ends[i].memory)},\"build\":\"release\",\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
             continue
         }
         if is_brief {} else if options.show != "" && !(part.kind is .Object) && !(part.kind is .Raw) { std.sys.Stdio.write_out("${result.show_json(part)}\n")? } else { std.sys.Stdio.write_out(result.describe(part))? }
-        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory is .Some(bytes) { ", ${bytes / 1000000} MB" } else { "" }}\n")?
+        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory is .Some(bytes) { ", ${bytes / 1000000} MB" } else { "" }}, release build\n")?
         if !is_steady { std.sys.Stdio.eprintln("gdblood: NOT STEADY: the same program gave another result for $label before. Something in the rule depends on more than its arguments") }
     }
     if !options.is_json && ends.any({ end => end.status == 0 && end.memory.is_none() }) {
