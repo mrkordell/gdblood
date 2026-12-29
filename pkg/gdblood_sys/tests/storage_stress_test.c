@@ -3,10 +3,11 @@
 // trap, free and make objects of `callback_checks.Tally`, and each knows what its objects have to hold.
 //
 //     storage_stress_test <library> mixed <seed> <threads> <objects each> <steps>
+//     storage_stress_test <library> frozen <seed> <threads> <objects each> <steps>
 //     storage_stress_test <library> apart <threads> <objects> <rounds>
 //     storage_stress_test <library> reload <threads> <objects each> <second copy of the library>
 //
-// scripts/storage_stress_test.sh builds the library and runs all three.
+// scripts/storage_stress_test.sh builds the library and runs all four.
 
 #define _GNU_SOURCE  // For MAP_ANONYMOUS and RUSAGE_SELF.
 
@@ -39,10 +40,13 @@ static _Atomic uint64_t g_next_id = FIRST_ID;
 // The class and its method, of the first build and of the one that replaces it.
 static GDExtensionClassCreationInfo6 g_tally[2];
 static GDExtensionClassMethodInfo g_op[2];
+static GDExtensionClassMethodInfo g_page_op[2];
 static int g_build;
 static _Atomic long g_bad;
 static _Thread_local int t_errors;
 static _Thread_local char t_error[512];
+static int g_is_frozen_test;
+static _Atomic long g_mixed_pages;  // Jobs that found one.
 static void run_hook(void);
 
 static GDExtensionObjectPtr stress_get_instance_from_id(GDObjectInstanceID id) {
@@ -121,6 +125,9 @@ static void stress_register_method(
     if (strcmp(owner, "Tally") == 0 && strcmp(name, "op") == 0) {
         g_op[g_build] = *info;
     }
+    if (strcmp(owner, "Tally") == 0 && strcmp(name, "page_op") == 0) {
+        g_page_op[g_build] = *info;
+    }
 }
 
 // In a reload, two threads may want to do this at once.
@@ -154,6 +161,8 @@ static void stress_print_error(
     // Expected each time an object calls Godot in its own `edit`.
     if (!strstr(text, "engine call inside")) {
         t_errors++;
+        // Nothing else in a job asserts.
+        atomic_fetch_add(&g_mixed_pages, g_is_frozen_test && strstr(text, "assertion_failed") != NULL);
         snprintf(t_error, sizeof(t_error), "%s: %s", function, text);
     }
 }
@@ -173,12 +182,37 @@ static void stress_call(
     run_hook();
 }
 
+// The one call that a job's start makes: `has_method`.
+static void stress_ptrcall(
+    GDExtensionMethodBindPtr method, GDExtensionObjectPtr object, const GDExtensionConstTypePtr *args, GDExtensionTypePtr result) {
+    if (!g_is_frozen_test) {
+        mock_object_ptrcall(method, object, args, result);
+    } else if (result) {
+        *(GDExtensionBool *)result = 1;
+    }
+}
+
+// A job's handler, which has nothing to do.
+static void stress_variant_call(
+    GDExtensionVariantPtr self, GDExtensionConstStringNamePtr method, const GDExtensionConstVariantPtr *args,
+    GDExtensionInt count, GDExtensionUninitializedVariantPtr result, GDExtensionCallError *error) {
+    (void)self; (void)method; (void)args; (void)count;
+    mock_variant_new_nil(result);
+    error->error = GDEXTENSION_CALL_OK;
+}
+
 // A packed array from an Array, for the values a reload saves.
 static void stress_variant_construct(
     GDExtensionVariantType type, GDExtensionUninitializedVariantPtr result, const GDExtensionConstVariantPtr *args,
     int32_t count, GDExtensionCallError *error) {
     if (count == 0) {
         mock_variant_construct(type, result, args, count, error);
+        return;
+    }
+    if (type == GDEXTENSION_VARIANT_TYPE_CALLABLE) {
+        // Of a job's handler. `stress_variant_call` does not look at it.
+        mock_variant_new_nil(result);
+        error->error = GDEXTENSION_CALL_OK;
         return;
     }
     mock_variant_new_copy(result, args[0]);
@@ -231,6 +265,8 @@ static GDExtensionInterfaceFunctionPtr stress_get_proc_address(const char *name)
         {"variant_get", (GDExtensionInterfaceFunctionPtr)stress_variant_get},
         {"variant_construct", (GDExtensionInterfaceFunctionPtr)stress_variant_construct},
         {"object_method_bind_call", (GDExtensionInterfaceFunctionPtr)stress_call},
+        {"object_method_bind_ptrcall", (GDExtensionInterfaceFunctionPtr)stress_ptrcall},
+        {"variant_call", (GDExtensionInterfaceFunctionPtr)stress_variant_call},
     };
     for (size_t i = 0; i < sizeof(own) / sizeof(own[0]); ++i) {
         if (strcmp(own[i].name, name) == 0) {
@@ -259,16 +295,20 @@ enum {
 };
 #define NO_ANSWER (-9999)
 
-static int64_t op(object_t *object, int64_t kind, int64_t value, uint64_t other_id) {
+static int64_t call_method(const GDExtensionClassMethodInfo *methods, object_t *object, int64_t kind, int64_t value, uint64_t other_id) {
     const int64_t other = (int64_t)other_id;
     const void *args[3] = {&kind, &value, &other};
     int64_t result = NO_ANSWER;
     const uintptr_t instance = atomic_load(&object->instance);
     if (instance) {
-        const GDExtensionClassMethodInfo *method = &g_op[instance & 1];
+        const GDExtensionClassMethodInfo *method = &methods[instance & 1];
         method->ptrcall_func(method->method_userdata, (void *)(instance & ~(uintptr_t)1), args, &result);
     }
     return result;
+}
+
+static int64_t op(object_t *object, int64_t kind, int64_t value, uint64_t other_id) {
+    return call_method(g_op, object, kind, value, other_id);
 }
 
 // What an object must hold.
@@ -587,6 +627,104 @@ static void test_mixed(void) {
         voluntary_switches());
 }
 
+// What `Tally.page_op` does for each number.
+enum { FREEZE, READ_PAGE, MISREAD_PAGE, SHARE_PAGE, TAKE_PAGE, DROP_PAGES };
+
+static _Atomic int g_frozen_threads;
+
+static int64_t page_op(const model_t *model, int64_t kind, int64_t value, uint64_t other_id) {
+    return call_method(g_page_op, model->object, kind, value, other_id);
+}
+
+// `a` is the number of the object's page, or 0 if it has none.
+static void check_page(const model_t *model) {
+    if (model->a == 0) {
+        page_op(model, READ_PAGE, 0, 0);
+        expect_errors(1, "reading no page");
+    } else {
+        expect(page_op(model, READ_PAGE, 0, 0), model->a, "the page of an object");
+    }
+}
+
+// Pages are made, read, given to other objects and to jobs, and dropped, while the main thread runs frames.
+static void *run_frozen(void *worker) {
+    t_worker = worker;
+    for (long i = 0; i < g_own; ++i) {
+        start_model(&t_worker->models[i]);
+    }
+    for (long i = 0; i < g_steps; ++i) {
+        model_t *model = pick(), *other = pick();
+        switch (random_below(12)) {
+            case 0: case 1: case 2:
+                // Jobs go wrong with number 1.
+                model->a = 1 + random_below(random_below(4) ? 1000000 : 2);
+                page_op(model, FREEZE, model->a, 0);
+                break;
+            case 3:
+                page_op(model, MISREAD_PAGE, 0, 0);
+                expect_errors(1, "an error in a read");
+                t_worker->traps++;
+                break;
+            case 4: case 5: case 6:
+                if (model->a != 0) {
+                    page_op(model, SHARE_PAGE, 1 + random_below(20), 0);
+                    t_worker->hooks++;
+                }
+                break;
+            case 7: case 8:
+                model->a = other->a;
+                page_op(model, TAKE_PAGE, 0, other->id);
+                break;
+            case 9:
+                model->a = 0;
+                page_op(model, DROP_PAGES, 0, 0);
+                break;
+            case 10:
+                replace_object(model);
+                break;
+            default:
+                check_page(other);
+        }
+        expect_errors(0, "a step with pages");
+        check_page(model);
+    }
+    for (long i = 0; i < g_own; ++i) {
+        check_page(&t_worker->models[i]);
+        free_object(t_worker->models[i].object);
+    }
+    atomic_fetch_sub(&g_frozen_threads, 1);
+    return NULL;
+}
+
+static void test_frozen(void) {
+    g_is_frozen_test = 1;
+    worker_t workers[MAX_THREADS] = {0};
+    pthread_t threads[MAX_THREADS];
+    g_frozen_threads = g_threads;
+    start_threads(run_frozen, workers, threads);
+    while (atomic_load(&g_frozen_threads) > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    long traps = 0, jobs = 0;
+    for (int i = 0; i < g_threads; ++i) {
+        assert(pthread_join(threads[i], NULL) == 0);
+        traps += workers[i].traps;
+        jobs += workers[i].hooks;
+        free(workers[i].models);
+    }
+    for (int i = 0; i < 100; ++i) {
+        g_after_frame();
+        sched_yield();
+    }
+    // Those of jobs, which the main thread hears of.
+    const int errors = t_errors;
+    t_errors = 0;
+    expect(g_mixed_pages, 0, "jobs that found another page than theirs");
+    printf("frozen, seed %lu: %ld errors in reads, %ld jobs, %d errors in jobs\n", (unsigned long)g_seed, traps, jobs, errors);
+    expect(errors > 0 && errors < jobs, 1, "whether jobs went wrong");
+}
+
 static object_t **g_apart;
 
 // Each thread has every g_threads-th object, made one after the other.
@@ -747,11 +885,12 @@ int main(int count, char **arguments) {
         return 2;
     }
     const char *test = arguments[2];
-    const int is_mixed = strcmp(test, "mixed") == 0, is_reload = strcmp(test, "reload") == 0;
-    g_seed = is_mixed ? strtoull(arguments[3], NULL, 10) : 1;
-    g_threads = atoi(arguments[is_mixed ? 4 : 3]);
-    g_own = atol(arguments[is_mixed ? 5 : 4]);
-    g_steps = is_reload ? 0 : atol(arguments[is_mixed ? 6 : 5]);
+    const int is_mixed = strcmp(test, "mixed") == 0, is_reload = strcmp(test, "reload") == 0,
+        is_frozen = strcmp(test, "frozen") == 0, has_seed = is_mixed || is_frozen;
+    g_seed = has_seed ? strtoull(arguments[3], NULL, 10) : 1;
+    g_threads = atoi(arguments[has_seed ? 4 : 3]);
+    g_own = atol(arguments[has_seed ? 5 : 4]);
+    g_steps = is_reload ? 0 : atol(arguments[has_seed ? 6 : 5]);
     assert(g_threads > 0 && g_threads <= MAX_THREADS && g_own > 0);
     g_objects = mmap(NULL, sizeof(object_t) * MAX_OBJECTS, PROT_READ | PROT_WRITE,
         MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
@@ -763,6 +902,8 @@ int main(int count, char **arguments) {
     open_library(arguments[1], &init);
     if (is_mixed) {
         test_mixed();
+    } else if (is_frozen) {
+        test_frozen();
     } else if (is_reload) {
         test_reload_under_load(arguments[5], &init);
     } else {

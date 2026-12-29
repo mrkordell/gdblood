@@ -104,7 +104,8 @@ test "a field that may hold a resource is changed by a function that can keep it
     // A style is in an enum in a struct in the list, and nothing is known about `other.Thing`.
     assert text.contains("pub fn Panel.set_rows(me: Panel, move value: Vec<Row>) needs { gdblood.Godot }")
     assert text.contains("pub fn Panel.set_far(")
-    assert !text.contains("push_rows") && !text.contains("set_rows_at")
+    for line in ["push_rows", "set_rows_at"] { assert text.contains("pub fn Panel.$line(") }
+    assert text.contains("gdblood.push_kept(") && text.contains("gdblood.push_element(")
 }
 
 test "a name that is taken is refused at the field" {
@@ -205,7 +206,7 @@ test "a helper in a test file takes no setter's place" {
 }
 
 test "a missing method is explained by what the field has" {
-    assert explain("rows").contains("game/b.blood:14: error: for the field `rows` there is `me.rows_copy(..)`, `me.rows_len(..)`, `me.rows_at(..)`, `me.set_rows(..)`; and")
+    assert explain("rows").contains("game/b.blood:14: error: for the field `rows` there is `me.rows_copy(..)`, `me.rows_len(..)`, `me.rows_at(..)`, `me.set_rows(..)`, `me.push_rows(..)`, `me.set_rows_at(..)`; and")
     assert explain("hidden").contains("`hidden` is `priv`")
     assert explain("push_names_back") == "nothing"
 }

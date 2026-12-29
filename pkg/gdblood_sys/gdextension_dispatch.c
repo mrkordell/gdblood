@@ -4714,11 +4714,21 @@ void gdblood_sys_state_exchange(uint64_t cell) {
 }
 
 // The callback has the first reference, or the main thread could drop the box before a field of another thread's has it.
+// Blood has 65,535 boxes for all of them, the blocks of objects and the jobs.
+#define GDBLOOD_MANY_FROZEN 10000
 void gdblood_sys_frozen_new(uint64_t box, const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t count) {
     if (!g_frame) {
         return;
     }
     gdblood_references_add(&g_frame->held, gdblood_reference_to(box));
+    static _Atomic uint8_t has_warned;
+    gdblood_lock(&g_frozen_lock);
+    const size_t values = g_frozen_values;
+    gdblood_unlock(&g_frozen_lock);
+    if (values >= GDBLOOD_MANY_FROZEN && !atomic_exchange(&has_warned, 1)) {
+        g_rt.print_warning("fields and jobs have 10,000 different `Frozen` values, and there is room for about 65,000 in the whole game. "
+            "Does a history grow without an end? Remove its oldest entries, or freeze larger values, and fewer of them.", "Frozen", "gdblood", 0, 0);
+    }
     // Blood keeps the number in front of the value, as far away as the value's alignment asks for. Were that different in
     // another Blood, the number would not be there, and an error would cost the value's memory.
     const uint64_t distance = align > sizeof(uint64_t) ? align : sizeof(uint64_t);

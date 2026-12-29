@@ -144,7 +144,7 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   became of the values to the error, and it lets every engine call made inside `edit` be reported.
 - The type of the object and the methods for single fields are written by the `gdblood` command. All of these methods
   need `gdblood.Godot`, also those that never call it, so that a function on the state alone cannot depend on an
-  object. A field that may hold a resource is set through `edit`, so that C can take the reference. A mistake is a trap
+  object. A change of a field that may hold a resource lists the resources of the object again, so that C can take the reference. A mistake is a trap
   and not a logged error, also after the object was freed. The text of that trap travels in a box, whose handle is the
   wrong index in the trap's message.
 - A method that changes a field takes the state out, closes the box, makes the change, and puts the state back. It

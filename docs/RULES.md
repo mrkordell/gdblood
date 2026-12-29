@@ -112,6 +112,8 @@ It does not see everything. This is up to you:
 - **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
   a job that shares it, costs no memory for long. A thread of your own (`std.sys.Thread`) that goes on after the method must
   not read one: nothing knows that it still does. Give a job the value instead.
+- **A game has room for about 65,000 `Frozen` values**, together with its jobs and blocks of objects. At 10,000 the log has a warning,
+  and when there is no room, `Frozen.new` ends the call with an error. So remove the oldest entries of a history.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and

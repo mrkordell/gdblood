@@ -5,10 +5,19 @@ extends SceneTree
 const WORDS := 1000000  # Of four bytes each.
 const ROUNDS := 30
 
+class ErrorLog extends Logger:
+	var errors: PackedStringArray = []
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		errors.append(rationale if rationale else code)
+
+
 var _failures := 0
 
 
 func _initialize() -> void:
+	await _check_limit()
 	# The errors are meant to be.
 	Engine.print_error_messages = false
 	await _check_history()
@@ -27,6 +36,28 @@ func _expect(condition: bool, message: String) -> void:
 	if not condition:
 		_failures += 1
 		print("GDBLOOD_FROZEN_FAIL: " + message)
+
+
+# The log speaks up long before there is no room, and then the call ends and changes nothing.
+func _check_limit() -> void:
+	var log := ErrorLog.new()
+	OS.add_logger(log)
+	var chronicle := Chronicle.new()
+	chronicle.fill(9000)
+	await _frames()
+	_expect(log.errors.is_empty(), "9,000 values are no reason to warn: %s" % log.errors)
+	chronicle.fill(9001)
+	_expect(log.errors.size() == 1 and log.errors[0].contains("10,000 different `Frozen` values"), "a warning: %s" % log.errors)
+	log.errors.clear()
+	await _frames()
+	chronicle.fill(66000)
+	_expect(log.errors.size() == 1 and log.errors[0].contains("there is no room for another `Frozen`"), "no room: %s" % log.errors)
+	_expect(chronicle.chapters() == 9001, "the chapters from before are there: %d" % chronicle.chapters())
+	await _frames()
+	log.errors.clear()
+	chronicle.fill(20000)
+	_expect(log.errors.is_empty() and chronicle.chapters() == 20000, "there is room again: %s" % log.errors)
+	OS.remove_logger(log)
 
 
 func _check_history() -> void:
