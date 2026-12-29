@@ -9,39 +9,47 @@ priv const LETTERS: str = "ABCDEFGHIJKLMNOP"
 
 priv fn argument_letter(index: u64) -> str { LETTERS[index..index + 1].clone() }
 
-/// Emits `Members.method0` to `Members.method16`, and as many for static functions.
+/// Emits `Members.method0` to `Members.method16`, and as many for static functions. `taking1` to `taking16` and
+/// `static_taking1` to `static_taking16` give their arguments away, for functions with a `move` parameter.
 ///
-/// Blood has no function over any number of type parameters, so there is one for each count.
+/// Blood has no function over any number of type parameters, so there is one for each count. A closure type also fixes which
+/// parameters are `move`, so those that lend and those that give are two.
 pub fn emit_method_arities(api: ExtensionApi) -> str {
     let out = std.bytes.Bytes.new()
     push_header_banner(mut out, api, "method arities")
     out.push_str("namespace gdblood\n\n")
-    for argc in 0..MAX_METHOD_ARGUMENTS + 1 { emit_method_arity(mut out, argc, false) }
-    for argc in 0..MAX_METHOD_ARGUMENTS + 1 { emit_method_arity(mut out, argc, true) }
+    for gives in [false, true] {
+        let fewest: u64 = if gives { 1 } else { 0 }
+        for is_static in [false, true] {
+            for argc in fewest..MAX_METHOD_ARGUMENTS + 1 { emit_method_arity(mut out, argc, is_static, gives) }
+        }
+    }
     out.into_str_lossy()
 }
 
 priv const MEMBER_BOUNDS: str = "T: ClassHandle"
 
-priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64, is_static: bool) {
+priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64, is_static: bool, gives: bool) {
     let bounds: Vec<str> = [MEMBER_BOUNDS]
     let types: Vec<str> = if is_static { [] } else { ["T"] }
     let values: Vec<str> = if is_static { [] } else { ["running_object(m)"] }
     for i in 0..argc {
         let letter = argument_letter(i)
-        bounds.push("${letter}: GodotType")
-        types.push(letter.clone())
-        values.push("_${i}")
+        bounds.push("${letter}: GodotType${if gives { " + std.Storable" } else { "" }}")
+        types.push(if gives { "move $letter" } else { letter.clone() })
+        values.push(if gives { "move _${i}" } else { "_${i}" })
     }
     bounds.push("R: ?Discard + GodotType + std.Storable")
     let names = if argc == 0 { "" } else { "    names: [str; ${argc}],\n" }
     let kind = if is_static { "static function" } else { "method" }
+    let form = if gives { if is_static { "static_taking" } else { "taking" } } else if is_static { "static" } else { "method" }
     out.push_str(match argc {
         0 => "/// A $kind GDScript, C# and the editor can call.\n"
         1 => "/// A $kind with one argument, whose name follows its own.\n"
         _ => "/// A $kind with ${argc} arguments, whose names follow its own.\n"
     })
-    out.push_str("@inline(always)\npub fn Members.${if is_static { "static" } else { "method" }}${argc}<${std.text.join(bounds, ", ")}>(\n")
+    if gives { out.push_str("/// The function may keep and change what it gets.\n") }
+    out.push_str("@inline(always)\npub fn Members.${form}${argc}<${std.text.join(bounds, ", ")}>(\n")
     out.push_str("    mut m: Members<T>,\n    name: str,\n${names}    body: |${std.text.join(types, ", ")}| -> R,\n) needs { Godot } {\n")
     out.push_str("    if take_turn(mut m) {\n        if !begin_call<R>(${argc}) { return }\n")
     for i in 0..argc {

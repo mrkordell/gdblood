@@ -875,6 +875,12 @@ func _check_row_handlers() -> void:
 	await get_tree().process_frame
 	_expect(list.get_child_count() == 3, "the list has %d rows" % list.get_child_count())
 
+	# The method takes its list by `move` and changes it. Godot's stays as it was.
+	var rows := PackedInt64Array([1, 2, 3])
+	list.show_rows(rows, 4)
+	await get_tree().process_frame
+	_expect(list.get_child_count() == 4 and rows == PackedInt64Array([1, 2, 3]), "%d rows from %s" % [list.get_child_count(), rows])
+
 	# The same handler with another value on each button, and one of them taken off.
 	var buttons: Array[Button] = []
 	for row in 3:

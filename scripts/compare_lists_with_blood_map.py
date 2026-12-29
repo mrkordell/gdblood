@@ -83,8 +83,23 @@ def parameters_of(signature: str) -> list[tuple[str, str, str]]:
     for parameter in split_top_level(signature[start + 1 : end]):
         name, declared = parameter.split(":", 1)
         parts = [*re.split(r"\s=\s", declared, maxsplit=1), ""]
-        pairs.append((plain(name.strip()), parts[0].strip(), parts[1].strip()))
+        pairs.append((plain(name.strip().removeprefix("move ")), parts[0].strip(), parts[1].strip()))
     return pairs
+
+
+def method_call(function: str, signature: str, path: str, is_static: bool = False) -> str:
+    """The line for a function that Godot calls. One with a `move` parameter is given its arguments."""
+    arguments = parameters_of(signature)[0 if is_static else 1 :]
+    names = "[" + ", ".join(f'"{name}"' for name, *_ in arguments) + "], " if arguments else ""
+    form = "static" if is_static else "method"
+    moves = re.findall(r"[(,]\s*move (?:r#)?(\w+):", signature)
+    if moves:
+        form = "static_taking" if is_static else "taking"
+        me = [] if is_static else ["me"]
+        taken = [f"move _{i + 1}" for i in range(len(arguments))]
+        given = [f"move _{i + 1}" if name in moves else f"_{i + 1}" for i, (name, *_) in enumerate(arguments)]
+        path = f"{{ {', '.join(me + taken)} => {path}({', '.join(me + given)}) }}"
+    return f'm.{form}{len(arguments)}("{function}", {names}{path})'
 
 
 def plain(name: str) -> str:
@@ -161,8 +176,7 @@ def main() -> int:
         name = classes[owner]
         path = f"{name}.{function}"
         arguments = parameters_of(item["sig"])[0 if marker == "static" else 1 :]
-        names = ", ".join(f'"{a}"' for a, *_ in arguments)
-        method = f'm.{"static" if marker == "static" else "method"}{len(arguments)}("{plain(function)}", ' + (f"[{names}], " if names else "") + f"{path})"
+        method = method_call(plain(function), item["sig"], path, marker == "static")
         if marker == "override":
             expected[owner, "override", squeeze(path)] += 1
         elif marker == "steps":
@@ -180,9 +194,8 @@ def main() -> int:
             limits = rest.removeprefix("range ").strip()
             # Godot knows both by names of ours, so that they hide nothing of the engine's.
             expected[owner, squeeze(f'm.method0("_gdblood_get_{property_name}", {path})')] += 1
-            setter = f'm.method1("_gdblood_set_{property_name}", '
             written_setter = functions.get(f"{owner}.set_{property_name}") or functions[f"{owner}.State.set_{property_name}"]
-            setter += f'["{parameters_of(written_setter["sig"])[1][0]}"], {name}.set_{property_name})'
+            setter = method_call(f"_gdblood_set_{property_name}", written_setter["sig"], f"{name}.set_{property_name}")
             expected[owner, squeeze(setter)] += 1
             expected[owner, squeeze(f'm.property<{name}, {result}>("{property_name}", "{limits}")')] += 1
         else:
@@ -309,7 +322,7 @@ def main() -> int:
                 if numbered:
                     callable_classes.add(f"{namespace}.{name}")
                 for line in body.splitlines():
-                    override = re.fullmatch(r"    m\.(?!method\d|static\d|signal|job_handler|steps|property|constant|enum_constants|scene_places)\w+\((.+)\)(?: // \S+)?", line)
+                    override = re.fullmatch(r"    m\.(?!method\d|static\d|(?:static_)?taking\d|signal|job_handler|steps|property|constant|enum_constants|scene_places)\w+\((.+)\)(?: // \S+)?", line)
                     key = ("override", squeeze(override[1])) if override else (squeeze(line),)
                     actual[(f"{namespace}.{name}", *key)] += 1
 
