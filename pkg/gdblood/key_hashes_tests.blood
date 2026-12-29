@@ -1,0 +1,35 @@
+namespace gdblood
+
+test "cells around 0 and cells far apart all have a hash of their own" {
+    for step in [1i32, 16, 4096] {
+        let (flat, cells, wide, boxes): (Set<u64>, Set<u64>, Set<u64>, Set<u64>) = (Set.new(), Set.new(), Set.new(), Set.new())
+        for x in -16i32..16 { for y in -4i32..4 { for z in -16i32..16 {
+            let cell = Vector3i.new(x * step, y * step, z * step)
+            if y == 0 { flat.insert(std.Hash.hash(Vector2i.new(cell.x, cell.z))) }
+            cells.insert(std.Hash.hash(cell))
+            wide.insert(std.Hash.hash(Vector4i.new(y, cell.x, 0, cell.z)))
+            boxes.insert(std.Hash.hash(Rect2i { position: Vector2i.new(cell.x, cell.z), size: Vector2i.new(y, 1) }))
+        } } }
+        assert flat.len() == 1024 && cells.len() == 8192 && wide.len() == 8192 && boxes.len() == 8192
+    }
+}
+
+test "the order in a Map and a Set comes from what was done, not from the hash" {
+    let cells: Map<Vector3i, i64> = Map.new()
+    let other_hash: Map<(i32, i32, i32), i64> = Map.new()
+    let set: Set<Vector3i> = Set.new()
+    for i in 0i32..3000 {
+        let (x, y, z) = ((i * 37) % 101 - 50, i % 7 - 3, (i * 11) % 53 - 26)
+        if i % 3 == 2 {
+            cells.remove(Vector3i.new(-x, y, z))
+            other_hash.remove((-x, y, z))
+            set.remove(Vector3i.new(-x, y, z))
+        }
+        cells.insert(Vector3i.new(x, y, z), i.to_i64())
+        other_hash.insert((x, y, z), i.to_i64())
+        set.insert(Vector3i.new(x, y, z))
+    }
+    let keys = cells.keys()
+    assert keys == [Vector3i.new(x, y, z) for (x, y, z) in other_hash.keys()]
+    assert keys == set.items_view()
+}

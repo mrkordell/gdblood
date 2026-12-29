@@ -10,8 +10,11 @@ pub struct Problem {
     pub file: str = ""
     /// The first line is 1. 0 if nobody knows.
     pub line: u64 = 0
-    /// What is wrong, in a sentence, without the place. Of an error that Blood found, Blood's own text as it is.
+    /// What is wrong, in a sentence, without the place. Of an error that Blood found, Blood's own text as it is,
+    /// unless that leads astray: then it is in `blood_says`.
     pub message: str
+    /// Blood's text about the same mistake, where `message` is gdblood's. It may name another place.
+    @std.Json(omit_empty) pub blood_says: str = ""
     /// What to change, or empty. To an error of Blood's this adds only what is about gdblood.
     pub fix: str = ""
     /// `warning`, `note` for what may be right as it is, `crash`, Blood's own code such as `type_mismatch`, or another short name.
@@ -53,6 +56,7 @@ pub fn Problem.show(p: Problem) -> str {
     let text = if is_from_blood { "${p.message}$times" } else { "$place$severity: ${p.message}$times" }
     if p.source != "" { text.push("\n    ${p.source.trim()}") }
     if p.fix != "" { text.push("\n  fix: ${p.fix}") }
+    if p.blood_says != "" { text.push("\n  Blood's own words for it, which may name another place:\n    ${p.blood_says.replace("\n", "\n    ")}") }
     for caller in p.callers { text.push("\n  called from ${caller.file}:${caller.line} ${caller.function}") }
     text
 }
@@ -64,7 +68,8 @@ pub fn show_all(problems: Vec<Problem>) -> str {
     let first: Vec<u64> = []
     let places: Vec<Vec<str>> = []
     for i in 0..problems.len() {
-        let cause = "${problems[i].kind} ${problems[i].short_message()} ${problems[i].fix}"
+        // The author's own line is another one at each place.
+        let cause = "${problems[i].kind} ${problems[i].short_message()} ${problems[i].fix.split("Here: `")[0]}"
         let known: Option<u64> = .None
         for k in 0..causes.len() { if causes[k] == cause { known = .Some(k) } }
         if known is .Some(k) {

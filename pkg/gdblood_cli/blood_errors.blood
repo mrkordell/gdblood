@@ -103,7 +103,27 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
         problem.fix = own.fix.clone()
         problem.line = own.line
         problem.column = .Some(own.column)
+        if own.message != "" {
+            problem.blood_says = problem.message.clone()
+            problem.message = own.message.clone()
+            problem.source = k.source.line(r.path, own.line).trim()
+        }
     }
+    let is_unsaid = r.code == "dot_call" && text_between(r.message, "on `", "`") is .None
+    let receiver = if is_unsaid { k.receiver_type(r.path, r.line, r.column, r.message)? } else { "" }
+    // Of `int(a)` and `float(a)`, what stands in the brackets.
+    let called = r.message.split(" ")[0].clone()
+    if r.code == "unbound_name" && (called == "int" || called == "float") { receiver = k.type_at(r.path, r.line, r.column + called.len() + 1)? }
+    if problem.fix == "" { problem.fix = k.source.advise_open_type(r) }
+    // The problem shows the line already.
+    if problem.source != "" { return problem }
+    // Blood's guess is another one than that of the fix.
+    if r.code == "unbound_name" && r.message.starts_with("gdblood.") && problem.fix != "" { return problem }
+    // Then `own_words` gave a line, with the type of the whole binding.
+    if r.code == "untyped_literal" && problem.fix.contains("rite `") { return problem }
+    let own_line = k.singleton_line(r)?
+    if own_line is .None { own_line = k.source.finished_line(r, receiver) }
+    if own_line is .Some(line) { problem.fix = "${if problem.fix == "" { "" } else { "${problem.fix}. " }}Here: `$line`" }
     problem
 }
 
@@ -112,7 +132,11 @@ priv fn GameKnowledge.advise_any(mut k: GameKnowledge, r: Rejection) -> str need
     let hidden = k.source.advise_private(r)
     if hidden != "" { return hidden }
     let ours = k.advise(r)?
-    if ours == "" { k.source.advise_blood(r) } else { ours }
+    if ours != "" { return ours }
+    let habit = k.source.advise_blood(r)
+    if habit != "" { return habit }
+    // Last, since a name that is near may still not be the one that was meant.
+    k.advise_near(r)?
 }
 
 /// A method that another file marks `priv`. For a method that means its file only, and Blood says that there is none.
@@ -253,6 +277,61 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
 }
 
+/// A method of Blood's library, or of a type of the author's: `filled` for `fill`.
+priv fn GameKnowledge.advise_near(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    if r.code == "trait_impl" {
+        let owner = text_between(r.message, "for `", "`") ?? ""
+        return k.guess_function(owner, text_between(r.message, "providing `", "`") ?? "")
+    }
+    if r.code == "unbound_name" { return k.guess_function(text_between(r.message, "not bound: `", "`") ?? "", text_between(r.message, "no associated function `", "`") ?? "") }
+    if r.code != "dot_call" { return "" }
+    let name = text_between(r.message, "no method `.", "`") ?? r.message.clone()
+    if name == "" || name.contains(" ") { return "" }
+    let said = text_between(r.message, "on `", "`") ?? ""
+    if said != "" { return k.guess_method(said, name) }
+    let receiver = k.receiver_type(r.path, r.line, r.column, name)?
+    let guess = k.guess_method(receiver, name)
+    if guess == "" { "" } else { "this is a `$receiver`: $guess" }
+}
+
+/// `Vec.fill` for `Vec.filled`.
+priv fn GameKnowledge.guess_function(k: GameKnowledge, owner: str, name: str) -> str {
+    if !owner.starts_with("std.") || name == "" { return "" }
+    let near = k.library.guesses("${owner.split("<")[0]}.$name")
+    if near.is_empty() { "" } else { "did you mean ${one_of(near)}?" }
+}
+
+priv fn GameKnowledge.guess_method(k: GameKnowledge, receiver: str, name: str) -> str {
+    if receiver.contains("gdblood.") || k.source.class_of(receiver) != "" { return "" }
+    let kind = receiver.split("<")[0].clone()
+    if kind == "" { return "" }
+    let is_library = kind == "str" || kind.starts_with("std.")
+    let methods: Vec<str> = []
+    let owner = kind.clone()
+    if is_library { methods = k.library.methods(kind) } else {
+        let declared = k.source.find_type(kind) ?? return ""
+        owner = declared.name.clone()
+        for f in k.source.declared.functions {
+            if f.owner == declared.name && !f.parameters.is_empty() && is_path_of(kind, f.parameters[0].type_text.split("<")[0]) { methods.push(f.name.clone()) }
+        }
+        for f in derived_functions(declared) { if f.signature.starts_with("(got: T") || f.name == "as_object" { methods.push(f.name.clone()) } }
+    }
+    if kind == "std.Vec" && k.library.describe("std.slice.$name") is .Some(found) {
+        let change = if found.signature.contains("(mut ") { "mut " } else { "" }
+        return "a `Vec` has it as a slice only: `std.slice.$name(${change}list[..], ..)`. `gdblood docs std.slice.$name` has its form"
+    }
+    let near = closest_names(name, methods, 3, 1.1)
+    if near.is_empty() { return "" }
+    "did you mean ${one_of(near)}? `gdblood docs ${owner.replace("std.", "")}.${near[0]}` has its form"
+}
+
+/// Reads the names of Blood's library, if one of these errors is about a name that it may have.
+pub fn GameKnowledge.learn_library(mut k: GameKnowledge, texts: Vec<str>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    if !texts.any({ text => text.contains("rejected dot_call") || text.contains("no trait impl providing `") || text.contains("has no associated function") }) { return }
+    // Without them there is a suggestion less.
+    k.library = (try { StdNames.ask()? } catch { Stopped { .. } | std.sys.IoError { .. } => StdNames {} })
+}
+
 /// The word right before `mark` in a line of code, or `s`, as most call the state.
 priv fn name_before(line: str, mark: str) -> str {
     let end = (try line.find(mark)).ok() ?? return "s"
@@ -270,9 +349,8 @@ priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
     // A signal, and what every object has, such as `connect`, needs the object also of a class that has only one.
-    if k.api.is_singleton(k.workspace, owner)? && k.api.method(k.workspace, owner, name)? is .Some(_) {
-        let object = if k.api.api.functions_of(owner).any({ function => function.name == name }) { "singleton()" } else { "singleton().as_object()" }
-        return "`$name` needs the object: `gdblood.$owner.$object.$name(..)`"
+    if k.api.is_singleton(k.workspace, owner)? && k.api.object_for(k.workspace, owner, name)? is .Some(object) && object != "" {
+        return "`$name` needs the object: `gdblood.$owner$object.$name(..)`"
     }
     let near = k.api.close_methods(k.workspace, owner, name)?
     // Whoever writes `new` wants one, whatever its name is here.
@@ -535,6 +613,7 @@ pub fn split_rejections(output: str) -> Vec<str> {
 pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan, output: str, mut said: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
     let k = GameKnowledge.open(workspace, gdblood, game, plan)?
     let explained: Set<str> = Set.new()
+    let before: u64 = 0
     for text in split_rejections(output) {
         let r = Rejection.read(text) ?? continue
         if k.source.find_file(r.path) is .None { continue }
@@ -543,7 +622,17 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
             !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None)
         if is_said { continue }
         let advice = k.advise_any(r)?
-        if advice == "" && k.own_words(r)? is .Some(own) { advice = own.fix.clone() }
+        if advice == "" && k.own_words(r)? is .Some(own) {
+            if own.message != "" {
+                // Before Blood's text, which leads astray.
+                let problem = k.explain_rejection(text, "build")?
+                problem.blood_says = ""
+                let _ = try said.insert(before, problem.show())
+                before += 1
+                continue
+            }
+            advice = own.fix.clone()
+        }
         if advice != "" && explained.insert("${r.path}:${r.line}: fix: $advice") { said.push("${r.path}:${r.line}: fix: $advice") }
     }
 }
@@ -637,7 +726,7 @@ priv fn GameKnowledge.advise_prefix(k: GameKnowledge, r: Rejection, name: str) -
 }
 
 /// Whether the function around the line says `needs { gdblood.Godot }`.
-priv fn AuthorSource.may_call_engine(source: AuthorSource, path: str, line: u64) -> bool {
+pub fn AuthorSource.may_call_engine(source: AuthorSource, path: str, line: u64) -> bool {
     let index = source.find_file(path) ?? return false
     let file = source.files[index].clone()
     let at: u64 = 0
@@ -667,10 +756,16 @@ priv fn GameKnowledge.advise_name(k: GameKnowledge, r: Rejection) -> str {
     let name = without_prefix(whole).split(".")[0].clone()
     if name == "" { return "" }
     if !has_prefix { return k.advise_prefix(r, name) }
-    // Blood's own guess only knows the classes that this game uses already.
+    // Blood's own guess only knows the classes that this game uses already. But it knows `gdblood.Class`, which is none.
     let near = k.api.close_types(name)
-    if near.is_empty() { return "" }
+    if near.is_empty() || blood_is_nearer(r, name, near[0]) { return "" }
     let full: Vec<str> = []
     for found in near { full.push("gdblood.$found") }
     "did you mean ${one_of(full)}?"
+}
+
+/// Whether the one name that Blood offers for `name` is at least as near as `ours`.
+priv fn blood_is_nearer(r: Rejection, name: str, ours: str) -> bool {
+    let theirs = text_between(r.message, "did you mean gdblood.", "?") ?? return false
+    !theirs.contains(" ") && letters_apart(theirs, name) <= letters_apart(ours, name)
 }

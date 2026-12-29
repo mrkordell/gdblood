@@ -4,7 +4,7 @@ namespace gdblood_cli
 // adds lines to two of the author's: `.gitignore` and `project.godot`.
 
 pub const ADD_USAGE: str = """
-    Usage: gdblood add PROJECT [NAME] [--root FOLDER]
+    Usage: gdblood add PROJECT [NAME] [--root FOLDER] [--command WORDS]
 
     PROJECT is the folder with project.godot. Close Godot first, which would write its own project.godot over the change.
     Everything goes beside the project, into the folder of its git repository, or into the project if no repository keeps it:
@@ -19,6 +19,9 @@ pub const ADD_USAGE: str = """
     If that is neither PROJECT nor the folder you start this in, name it with --root. Whatever is in it has to be committed
     first, if it is in git. NAME is that of the folder if you leave it out. No file that exists is replaced, and if a step
     fails, what the others made is removed again.
+
+    BLOOD.md and all messages call the command `gdblood/gdblood`. If your project has one of its own that starts it, such as
+    `./gd`, name that with `--command ./gd`. `add` finds a script beside workspace.blood that ends with `gdblood/gdblood "$$@"`.
     """
 
 /// Where the author's packages go.
@@ -31,6 +34,19 @@ pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 
         std.sys.Stdio.write_out("$ADD_USAGE\n")?
         return 0
     }
+    let words = words.clone()
+    let command = USUAL_COMMAND.clone()
+    let is_named = false
+    for at in 0..words.len() {
+        if words[at] != "--command" { continue }
+        if at + 1 == words.len() { fail Stopped { reason: "say after --command what starts gdblood in your project, such as `--command ./gd`" } }
+        command = words[at + 1].trim().clone()
+        is_named = true
+        if !can_be_command(command) { fail Stopped { reason: "`$command` is no command that BLOOD.md could name" } }
+        let _: Option<str> = try words.remove(at)
+        let _: Option<str> = try words.remove(at)
+        break
+    }
     if words.is_empty() || words.len() > 2 || words.any({ word => word.starts_with("-") }) { fail Stopped { reason: "name the folder with project.godot, and perhaps the package\n$ADD_USAGE" } }
     let project = std.sys.Fs.resolve(std.path.join(here, words[0]))?
     if !exists(std.path.join(project, "project.godot")) { fail Stopped { reason: "there is no project.godot in $project. For a new game use `gdblood new`" } }
@@ -39,6 +55,7 @@ pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 
     let name = package_name(if words.len() == 2 { words[1].clone() } else { file_name(root) })?
     let project_folder = if project == root { "" } else { project[root.len() + 1..project.len()].clone() }
     if root == gdblood || gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
+    if !is_named { command = find_wrapper(root)? ?? command }
     let code = "$CODE_FOLDER/$name"
     let extension = std.path.join(project_folder, "$name.gdextension")
     // Before anything is written.
@@ -76,19 +93,24 @@ pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 
     copy_gdblood(gdblood, std.path.join(root, "gdblood"))?
     copy_starter(std.path.join(gdblood, EXISTING_STARTER), root, name)?
     let workspace = std.path.join(root, "workspace.blood")
-    write_file(workspace, read_file(workspace)?.replace("BLOOD_VERSION", wanted_blood(gdblood)?))?
+    write_file(workspace, with_command(read_file(workspace)?.replace("BLOOD_VERSION", wanted_blood(gdblood)?), command))?
     if made.contains("blood-lint.json") { write_file(lints, "{ \"allow\": [\"bool_param_flag\"], \"affine\": [\"gdblood_state.RandomNumberGenerator\"] }\n")? }
     write_file(std.path.join(root, extension), read_file(std.path.join(gdblood, "starter/godot/$STARTER_NAME.gdextension"))?.replace(STARTER_NAME, name))?
     std.sys.Fs.make_dir_all(std.path.join(root, plugin))?
     copy_tree(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER"), std.path.join(root, plugin))?
-    write_file(std.path.join(root, "BLOOD.md"), guide_for(read_file(std.path.join(gdblood, "starter/AGENTS.md"))?, name, project_folder))?
+    write_file(std.path.join(root, "BLOOD.md"), guide_for(read_file(std.path.join(gdblood, "starter/AGENTS.md"))?, name, project_folder).replace(USUAL_COMMAND, command))?
     if project == root { for path in ["gdblood/.gdignore", hidden.clone()] { write_file(std.path.join(root, path), "")? } }
     if with_plugin is .Some(text) { write_file(settings, text)? }
     // The last one: nothing after it can fail.
     write_file(ignored, with_rules)?
 
+    let commit: Vec<str> = []
+    for path in made { commit.push(path.clone()) }
+    commit.push(".gitignore")
+    commit.push(std.path.join(project_folder, "project.godot"))
+    commit.push("$extension.uid and ${std.path.join(plugin, "export_plugin.gd.uid")}, which Godot makes when it first opens the project")
     let into = if root == here { "" } else { "  cd ${for_shell(root)}\n" }
-    std.sys.Stdio.eprintln("gdblood: $root has Blood now. Next:\n${into}  gdblood/gdblood check\nThen commit it all: `gdblood/gdblood setup` makes a fresh clone or worktree ready.\nTell agents of it with a line in AGENTS.md: \"Blood code is in `blood/`. Read BLOOD.md before you change it.\"")
+    std.sys.Stdio.eprintln("gdblood: $root has Blood now. Next:\n${into}  $command check\nThen commit these. `$command setup` makes a fresh clone or worktree ready:\n  ${std.text.join(commit, "\n  ")}\nTell agents of it with a line in AGENTS.md: \"Blood code is in `blood/`. Read BLOOD.md before you change it.\"")
     0
 }
 

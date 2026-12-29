@@ -432,6 +432,67 @@ pub fn read_variant(var_ptr: std.ffi.Ptr<u8>) -> Variant needs { Godot } {
     .Nil
 }
 
+/// `read_variant`, without the entries of a `Dictionary` that nobody wants.
+priv fn read_variant_wanted(var_ptr: std.ffi.Ptr<u8>, parts: WantedParts, whole: u64) -> Variant needs { Godot } {
+    let too_deep = false
+    let value = read_nested_wanted(var_ptr, parts, whole, 0, mut too_deep)
+    if !too_deep { return move value }
+    report_too_deep()
+    .Nil
+}
+
+priv fn read_nested_wanted(
+    var_ptr: std.ffi.Ptr<u8>,
+    parts: WantedParts,
+    part: u64,
+    depth: u64,
+    mut too_deep: bool,
+) -> Variant needs { Godot } {
+    if part == 0 { return read_nested(var_ptr, depth, mut too_deep) }
+    let kind = variant_ptr_type(var_ptr) ?? .Nil
+    // A tree of records can contain itself, and then never ends.
+    if too_deep || depth >= DEEPEST_NESTING {
+        too_deep = true
+        return .Nil
+    }
+    let of = parts.parts[part - 1].items
+    match kind {
+        .Dictionary if of == 0 => {
+            let out: Vec<DictionaryEntry> = Vec.with_capacity(parts.parts[part - 1].names.len())
+            for one in parts.parts[part - 1].names {
+                let .Some(box) = gdblood_sys.GdExtensionDispatch.dictionary_named_box(var_ptr, one.name) else { continue }
+                let value = read_nested_wanted(std.ffi.Ptr.as_const(box), parts, one.part, depth + 1, mut too_deep)
+                gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+                out.push(DictionaryEntry { key: .String(one.name.clone()), value: move value })
+            }
+            .Dictionary(move out)
+        }
+        .Array if of != 0 => {
+            let len = array_len(var_ptr)
+            let out: Vec<Variant> = Vec.with_capacity(len)
+            for i in 0..len {
+                out.push(read_nested_wanted(gdblood_sys.GdExtensionDispatch.array_item(var_ptr, i.to_i64()), parts, of, depth + 1, mut too_deep))
+            }
+            .Array(move out)
+        }
+        .Dictionary => {
+            let keys = gdblood_sys.GdExtensionDispatch.dictionary_list_box(var_ptr, 0)
+            let values = gdblood_sys.GdExtensionDispatch.dictionary_list_box(var_ptr, 1)
+            let len = std.num.min(array_len(std.ffi.Ptr.as_const(keys)), array_len(std.ffi.Ptr.as_const(values)))
+            let out: Vec<DictionaryEntry> = Vec.with_capacity(len)
+            for i in 0..len {
+                let key = read_nested(gdblood_sys.GdExtensionDispatch.array_item(std.ffi.Ptr.as_const(keys), i.to_i64()), depth + 1, mut too_deep)
+                let value = read_nested_wanted(gdblood_sys.GdExtensionDispatch.array_item(std.ffi.Ptr.as_const(values), i.to_i64()), parts, of, depth + 1, mut too_deep)
+                out.push(DictionaryEntry { key: move key, value: move value })
+            }
+            gdblood_sys.GdExtensionDispatch.variant_box_free(values)
+            gdblood_sys.GdExtensionDispatch.variant_box_free(keys)
+            .Dictionary(move out)
+        }
+        _ => read_nested(var_ptr, depth, mut too_deep)
+    }
+}
+
 priv fn read_nested(
     var_ptr: std.ffi.Ptr<u8>,
     depth: u64,

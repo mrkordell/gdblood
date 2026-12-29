@@ -77,7 +77,7 @@ MISTAKES = {
     "read of a singleton's property": ([(WALKER, MOVE, "let fps: i64 = gdblood.Engine.singleton().max_fps")], "types", WALKER, "max_fps", "write `gdblood.Engine.get_max_fps()`"),
     "singleton as an object": ([(WALKER, "gdblood.Input.get_vector", "gdblood.Input.singleton().get_vector")], "types", WALKER, "singleton()", "`let input = gdblood.Input.get_vector(\"ui_left\", "),
     "misspelled class": ([(COUNTER, "gdblood.Button.new()", "gdblood.Buton.new()")],
-        "types", COUNTER, "gdblood.Buton", "`gdblood.Button`"),
+        "types", COUNTER, "gdblood.Buton", "Here: `let button = gdblood.Button.new()`"),
     "print of another language": ([(COUNTER, COUNT, COUNT + '    print("hi")\n')], "types", COUNTER, 'print("hi")', "`gdblood.print_godot("),
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
@@ -181,7 +181,6 @@ NOT_OURS = {
     "closure in an if": "pub fn any(a: Vec<i64>) -> bool { if a.filter() { x => x > 1 }.is_empty() { false } else { true } }",
     "borrowed result": 'pub fn first_part(a: str) -> view str { let b = "$a!"; b[0..1] }',
     "print in plain code": 'pub fn shout(a: i64) { print("$a") }',
-    "function of Godot's in plain code": "pub fn limit(a: i64) -> i64 { clamp(a, 0, 10) }",
     "minus one in a list": "pub fn bytes() -> u64 { let a: Vec<u8> = [-1]; a.len() }",
     "own enum with Less": "pub enum Size { Less, More }\npub fn f() -> bool { let size = .Less; size is .More }",
     "lent value kept": "pub fn keep(mut a: Vec<str>, b: str) { a.push(b) }",
@@ -227,6 +226,10 @@ FORMS = {"forms that Blood cannot read": {
     "strip_edges": ("pub fn f(a: str) -> str { a.strip_edges() }", "`text.trim()`", "pub fn f(a: str) -> str { a.trim() }"),
     "push_str": ("pub fn f(mut a: str) { a.push_str(\"b\") }", "`text.push(other)`", "pub fn f(mut a: str) { a.push(\"b\") }"),
     "to_usize": ("pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i.to_usize()] }", "`i.to_u64()`", "pub fn f(a: Vec<i64>, i: i64) -> u64 { a[i.to_u64()].cast_unsigned() }"),
+    "another ending": ("pub struct Pot { pub n: i64 }\npub fn Pot.fill(mut p: Pot) { p.n = 1 }\npub fn f(mut p: Pot) { p.filled() }", "did you mean `fill`?", "pub struct Pot { pub n: i64 }\npub fn Pot.fill(mut p: Pot) { p.n = 1 }\npub fn f(mut p: Pot) { p.fill() }"),
+    "another ending of Blood's": ("pub fn f(mut a: Vec<i64>) { a.sorted() }", "did you mean `sort`", "pub fn f(mut a: Vec<i64>) { a.sort() }"),
+    "function of a slice": ("pub fn f(mut a: Vec<i64>) { a.fill(3) }", "`std.slice.fill(mut list[..], ..)`", "pub fn f(mut a: Vec<i64>) { std.slice.fill(mut a[..], 3) }"),
+    "Vec.fill": ("pub fn f() -> Vec<i64> { Vec.fill(3, 0) }", "`std.Vec.filled`", "pub fn f() -> Vec<i64> { Vec.filled(3, 0) }"),
     "smaller of two": ("pub fn f(a: i64) -> i64 { a.min(3) }", "`std.num.min(a, b)`", "pub fn f(a: i64) -> i64 { std.num.clamp(std.num.min(a, 3), 0, std.num.max(a, 1)) }"),
     "iter": ("pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a.iter() { n += x }; n }", "`for x in xs { .. }`", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a { n += x }; n }"),
     "enumerate": ("pub fn f(a: Vec<i64>) { for (i, x) in a.enumerate() { } }", "`for i in 0..xs.len() {", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for i in 0..a.len() { n += a[i] }; n }"),
@@ -254,6 +257,55 @@ FORMS = {"forms that Blood cannot read": {
     "enum that is compared": ("@derive(Show)\npub enum Side { Left, Right }\npub fn f(a: Side) -> bool { a == .Left }", "`@derive(Show, Eq)`", "@derive(Show, Eq)\npub enum Side { Left, Right }\npub fn f(a: Side) -> bool { a == .Left }"),
     "struct that is sorted": ("pub struct Spot { pub x: i64 }\npub fn f(mut a: Vec<Spot>) { a.sort() }", "`@derive(Eq, Ord)`", "@derive(Eq, Ord)\npub struct Spot { pub x: i64 }\npub fn f(mut a: Vec<Spot>) { a.sort() }"),
     "struct that is saved": ("pub struct Spot { pub x: i64 }\npub fn f(a: Spot) -> str { std.json.encode(a) }", "`@derive(std.Json)`", "@derive(std.Json)\npub struct Spot { pub x: i64 }\npub fn f(a: Spot) -> str { std.json.encode(a) }"),
+}, "names of other languages": {
+    # The whole line is given.
+    "length of a list": ("pub fn f(a: Vec<i64>) -> u64 { a.size() }", "Here: `pub fn f(a: Vec<i64>) -> u64 { a.len() }`",
+        "pub fn f(a: Vec<i64>) -> u64 { a.len() }"),
+    "one of two lengths": ("pub struct Boat { pub speed: f64 = 0.0, pub cargo: Vec<str> = [] }\npub fn f(b: Boat, a: str) -> u64 { b.cargo.size() + a.len() }", "Here: `pub fn f(b: Boat, a: str) -> u64 { b.cargo.len() + a.len() }`",
+        "pub struct Boat { pub speed: f64 = 0.0, pub cargo: Vec<str> = [] }\npub fn f(b: Boat, a: str) -> u64 { b.cargo.len() + a.len() }"),
+    "number as a text": ("pub struct Boat { pub speed: f64 = 0.0, pub cargo: Vec<str> = [] }\npub fn f(b: Boat) -> str { b.speed.to_string() }", 'Here: `pub fn f(b: Boat) -> str { "${b.speed}" }`',
+        'pub struct Boat { pub speed: f64 = 0.0, pub cargo: Vec<str> = [] }\npub fn f(b: Boat) -> str { "${b.speed}" }'),
+    "list as a text": ('pub fn f(a: Vec<str>) -> str { a.join(", ") }', 'Here: `pub fn f(a: Vec<str>) -> str { std.text.join(a, ", ") }`',
+        'pub fn f(a: Vec<str>) -> str { std.text.join(a, ", ") }'),
+    "collect": ("pub fn f(a: Vec<i64>) -> Vec<i64> { a.map({ x => x + 1 }).collect() }", "Here: `pub fn f(a: Vec<i64>) -> Vec<i64> { a.map({ x => x + 1 }) }`",
+        "pub fn f(a: Vec<i64>) -> Vec<i64> { a.map({ x => x + 1 }) }"),
+    "set in a map": ('pub fn f(mut a: Map<str, i64>) { a.set("a", 1) }', 'Here: `pub fn f(mut a: Map<str, i64>) { a.insert("a", 1) }`',
+        'pub fn f(mut a: Map<str, i64>) { a.insert("a", 1) }'),
+    "misspelled field": ("pub struct Boat { pub speed: f64 = 0.0, pub cargo: Vec<str> = [] }\npub fn f(b: Boat) -> f64 { b.sped }", "Here: `pub fn f(b: Boat) -> f64 { b.speed }`",
+        "pub struct Boat { pub speed: f64 = 0.0, pub cargo: Vec<str> = [] }\npub fn f(b: Boat) -> f64 { b.speed }"),
+    "misspelled type": ("pub struct Ship {}\npub fn f() -> Shpi { Ship {} }", "Here: `pub fn f() -> Ship { Ship {} }`",
+        "pub struct Ship {}\npub fn f() -> Ship { Ship {} }"),
+    "clamp in a rule": ("pub fn f(a: i64) -> i64 { clamp(a, 0, 10) }", "Here: `pub fn f(a: i64) -> i64 { gdblood.clamp(a, 0, 10) }`",
+        "pub fn f(a: i64) -> i64 { gdblood.clamp(a, 0, 10) }"),
+    "len as a function": ("pub fn f(a: Vec<i64>) -> u64 { len(a) }", "Here: `pub fn f(a: Vec<i64>) -> u64 { a.len() }`",
+        "pub fn f(a: Vec<i64>) -> u64 { a.len() }"),
+    "range": ("pub fn f(a: i64) -> i64 { let n: i64 = 0; for i in range(a) { n += i }; n }", "Here: `pub fn f(a: i64) -> i64 { let n: i64 = 0; for i in 0..a { n += i }; n }`",
+        "pub fn f(a: i64) -> i64 { let n: i64 = 0; for i in 0..a { n += i }; n }"),
+    "float as a function": ("pub fn f(a: i64) -> f64 { float(a) }", "Here: `pub fn f(a: i64) -> f64 { a.to_f64() }`",
+        "pub fn f(a: i64) -> f64 { a.to_f64() }"),
+    "float of a text": ("pub fn f(a: str) -> f64 { float(a) }", "or `parse_f64`", "pub fn f(a: str) -> f64 { let n: Option<f64> = try std.num.parse_f64(a); n ?? 0.0 }"),
+    "abs in a rule": ("pub fn f(a: f64) -> f64 { abs(a) }", "Here: `pub fn f(a: f64) -> f64 { gdblood.abs(a) }`",
+        "pub fn f(a: f64) -> f64 { gdblood.abs(a) }"),
+    "sine in a rule": ("pub fn f(a: f64) -> f64 { sin(a) }", "Here: `pub fn f(a: f64) -> f64 { std.f64.sin(a) }`",
+        "pub fn f(a: f64) -> f64 { std.f64.sin(a) }"),
+    "print with Godot": ("pub fn f(a: i64) needs { gdblood.Godot } { print(a) }", 'Here: `pub fn f(a: i64) needs { gdblood.Godot } { gdblood.print_godot("$a") }`',
+        'pub fn f(a: i64) needs { gdblood.Godot } { gdblood.print_godot("$a") }'),
+    "Input by its class": ('pub fn f() -> bool needs { gdblood.Godot } { Input.is_action_pressed("a") }', 'Here: `pub fn f() -> bool needs { gdblood.Godot } { gdblood.Input.is_action_pressed("a") }`',
+        'pub fn f() -> bool needs { gdblood.Godot } { gdblood.Input.is_action_pressed("a") }'),
+    "Input itself by its class": ("pub fn f() -> gdblood.Object needs { gdblood.Godot } { Input.as_object() }", "Here: `pub fn f() -> gdblood.Object needs { gdblood.Godot } { gdblood.Input.singleton().as_object() }`",
+        "pub fn f() -> gdblood.Object needs { gdblood.Godot } { gdblood.Input.singleton().as_object() }"),
+    "connect by its class": ('pub fn f() needs { gdblood.Godot } { let _ = Input.connect("joy", gdblood.Callable.none()) }', 'Here: `pub fn f() needs { gdblood.Godot } { let _ = gdblood.Input.singleton().as_object().connect("joy", gdblood.Callable.none()) }`',
+        'pub fn f() needs { gdblood.Godot } { let _ = gdblood.Input.singleton().as_object().connect("joy", gdblood.Callable.none()) }'),
+    "text that looks like a form": ('pub fn f(a: str) -> bool { a.begins_with("@r@a") }', 'Here: `pub fn f(a: str) -> bool { a.starts_with("@r@a") }`',
+        'pub fn f(a: str) -> bool { a.starts_with("@r@a") }'),
+    "number in a comparison": ("pub fn f() -> bool { -1 < 0 }", "Here: `pub fn f() -> bool { -1i64 < 0 }`",
+        "pub fn f() -> bool { -1i64 < 0 }"),
+    "fraction in a call": ("pub fn f() -> f64 { std.num.max(1.5, 2.0) * 2.0 }\npub fn g() -> bool { std.num.max(1.5, 2.0) == 2.0 }", "Here: `pub fn g() -> bool { std.num.max(1.5f64, 2.0) == 2.0 }`",
+        "pub fn g() -> bool { std.num.max(1.5f64, 2.0) == 2.0 }"),
+    "map of nothing known": ("pub fn f() { let m = Map.new() }", "`let m: Map<str, i64> = Map.new()`", "pub fn f() { let m: Map<str, i64> = Map.new() }"),
+    "list of nothing known": ("pub fn f() { let xs = [] }", "`let xs: Vec<i64> = []`", "pub fn f() { let xs: Vec<i64> = [] }"),
+    "numbers in a pair": ("pub fn f() { let p = (1, 2.0) }", "`(1i64, 2.0f64)`", "pub fn f() { let p = (1i64, 2.0f64) }"),
+    "misspelled derive": ("@derive(gdblood.Class)\npub struct Boat.State { pub node: gdblood.Node }\n@derive(gdblood.Signl)\npub struct Boat.Sunk { pub depth: f64 }", "Here: `@derive(gdblood.Signal)`", "pub struct Sunk { pub depth: f64 }"),
 }}
 
 # What the code to write in a fix stands for. It is put there and compiled.
@@ -498,8 +550,12 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     lines = (game / file).read_text().split("\n")
     if first["line"] == 0 or part and part not in lines[first["line"] - 1]:
         return f"said to be in line {first['line']}, which does not contain `{part}`"
-    if stage == "types" and "] rejected " not in first["message"]:
+    if stage == "types" and "] rejected " not in first.get("blood_says", first["message"]):
         return "Blood's own text is gone"
+    if "blood_says" in first:
+        call = re.sub(r"^let _ = |^if | is \.Some\(it\).*|\.release\(\)$", "", first["fix"].split("`")[1])
+        if not lines[first["line"] - 1][first["column"] - 1:].startswith(call):
+            return f"said to be in column {first['column']}, where `{call}` does not begin"
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
     return ""
@@ -772,15 +828,27 @@ def try_other_languages(game: Path, name: str) -> str:
     files = write(0)
     _, answer = check(game, "--quick")
     fixes = {}
+    given = {}
     for found in answer.get("problems", []):
         fixes[found["file"]] = fixes.get(found["file"], "") + found["fix"]
+        if line := re.search("Here: `(.*?)`", found["fix"]):
+            given.setdefault(found["file"], {})[found["line"]] = line[1]
     wrong = [f"{form}: {fixes.get(file, 'no error')!r} does not contain {forms[form][1]}" for file, form in files.items() if forms[form][1] not in fixes.get(file, "")]
     write(2)
     status, answer = check(game, "--quick")
-    for file in files:
-        (game / file).unlink()
     if status != 0:
         wrong.append(f"what is advised does not compile: {json.dumps(answer, indent=2)}")
+    # Whoever copies a whole line needs that very line to compile.
+    for file, form in files.items():
+        lines = f"namespace {file[:-6].replace('/', '.')}\n\n{forms[form][0]}".splitlines()
+        for number, line in given.get(file, {}).items():
+            lines[number - 1] = line
+        (game / file).write_text("\n".join(lines) + "\n" if file in given else f"namespace {file[:-6].replace('/', '.')}\n")
+    status, answer = check(game, "--quick")
+    if status != 0:
+        wrong.append(f"a line to copy does not compile: {json.dumps(answer, indent=2)}")
+    for file in files:
+        (game / file).unlink()
     return "\n".join(wrong)
 
 
@@ -925,7 +993,7 @@ def main() -> int:
         os.environ["GODOT"] = "/bin/false"
     else:
         status, answer = check(game)
-        if status != 0 or not answer["ok"] or answer["tests_passed"] != 2 or answer["frames"] != 120:
+        if status != 0 or not answer["ok"] or answer["tests_passed"] != 2 or answer["frames"] != 120 or answer["build"] != "debug":
             print(f"the game without a mistake is not good: {json.dumps(answer, indent=2)}")
             return 1
         if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):

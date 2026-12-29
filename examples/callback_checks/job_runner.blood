@@ -383,3 +383,60 @@ pub fn JobRunner.trap_in_par_map(_me: JobRunner) -> i64 needs { gdblood.Godot, s
     let short: Vec<i64> = [1]
     std.tasks.par_map([1u64, 2, 3, 4], { i => short[i] })[0]
 }
+
+/// A thread, and how far it gives way to others: Linux's nice value. 0 and -100 if nobody tells.
+@derive(Copy)
+pub struct ThreadNice { pub thread: i64, pub nice: i64 }
+
+/// What Linux says of the thread that asks.
+pub fn nice_here() -> ThreadNice needs { std.sys.Fs } {
+    let stat = std.sys.Fs.read_text("/proc/thread-self/stat") catch {
+        std.sys.IoError { .. } => return ThreadNice { thread: 0, nice: -100 }
+        std.Malformed { .. } => return ThreadNice { thread: 0, nice: -100 }
+    }
+    let thread = stat.split(" ")[0]
+    // The name of a thread may have spaces, so this counts from the bracket after it.
+    let rest = stat.split(") ")
+    let values = rest[rest.len() - 1].split(" ")
+    ThreadNice { thread: thread.parse_i64() ?? 0, nice: values[16].parse_i64() ?? -100 }
+}
+
+/// The nice values of this thread and of those that help it.
+///
+/// @background
+pub fn nice_of_helpers(pieces: i64) -> Vec<i64> needs { std.tasks.Tasks, std.sys.Fs } {
+    let own = nice_here()
+    let numbers: Vec<i64> = [i for i in 0..pieces]
+    let found: Vec<i64> = [own.nice]
+    for other in std.tasks.par_map(numbers, { _i => nice_here() }) {
+        if other.thread != own.thread { found.push(other.nice) }
+    }
+    found
+}
+
+/// @method
+pub fn JobRunner.nice_in_method(_me: JobRunner, pieces: i64) -> Vec<i64> needs { gdblood.Godot, std.tasks.Tasks, std.sys.Fs } {
+    nice_of_helpers(pieces)
+}
+
+/// @method
+pub fn JobRunner.nice_of_own_thread(_me: JobRunner, is_urgent: bool) -> i64 needs { gdblood.Godot, std.sys.Threads, std.sys.Fs } {
+    if is_urgent { gdblood.next_thread_is_urgent() }
+    match std.sys.Thread.spawn((), { move _nothing => nice_here().nice }) {
+        .Ok(thread) => std.sys.Thread.join(move thread)
+        .Err(_) => -100
+    }
+}
+
+/// @method
+pub fn JobRunner.ask_nice(me: JobRunner, pieces: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job(NICE_OF_HELPERS, pieces, JobRunner.NICE_FOUND))
+}
+
+/// @handler
+pub fn JobRunner.nice_found(me: JobRunner, move result: gdblood.JobResult<Vec<i64>>) needs { gdblood.Godot } {
+    if move result is .Done(found) { me.edit() { e => e.heard = ["$nice" for nice in found] } }
+}
+
+/// @method
+pub fn JobRunner.stop_lowering(_me: JobRunner) needs { gdblood.Godot } { gdblood.all_threads_are_urgent() }

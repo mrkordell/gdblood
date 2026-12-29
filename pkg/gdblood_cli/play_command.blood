@@ -148,6 +148,8 @@ pub struct PlayAnswer {
     /// The buttons and keys that `hold` keeps down.
     @std.Json(omit_empty) pub held: str = ""
     @std.Json(omit_empty) pub hint: str = ""
+    /// `debug` or `release`, as the library that runs says itself. In the answers to `start` and `status`.
+    @std.Json(omit_empty) pub build: str = ""
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
     pub problems: Vec<Problem> = []
@@ -514,7 +516,7 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     if p.session.is_headless { arguments.push("--headless") }
     let command = command_in(p.root(), "$tools/play_session_linux.sh", arguments)
     command.env = .Some(godot_environment(godot, [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_SAY_BUILD", "quietly"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
     ]))
     let output = std.sys.Process.run_status(command)?
     if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "the game cannot be started: ${output.stderr.trim()}" } }
@@ -684,6 +686,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         text: c.str_or("text", "")?
         held: c.str_or("held", "")?
         hint: c.str_or("hint", "")?
+        build: c.str_or("build", "")?
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
         is_unchanged: if c.get_field("nothing")? is .None { .None } else { .Some(true) }
@@ -734,6 +737,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     }
     let out = "> ${answer.command}${if answer.frame is .Some(frame) { "   [frame $frame]" } else { "" }}\n"
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
+    if answer.build != "" { out.push("${answer.build} build\n") }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
     if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `places`, `shot` and `get`\n") }
