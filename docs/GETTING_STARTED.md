@@ -554,6 +554,10 @@ still disturb it too much, the answer is `CANNOT TELL on this machine now` and t
 Within 1% counts as the same. Without `--with`, `own` is the time in a function's own lines, `with calls` that of what it called too, and `longest`
 its longest stretch in one run. Functions and lines need Linux, clang and addr2line; elsewhere you get the time.
 
+Below 10 ms you get two times: `0.5 ms again at once` and `2.3 ms once per frame`. For the second the program sleeps 16 ms before each run.
+Meanwhile the core rests and other programs use its cache, so the rule must fetch its data from slow memory again. In your game it can take
+longer still, since there the rest of the frame, Godot's work included, pushes that data out. `--pause 100` sleeps longer, and `--pause 0` leaves this time out.
+
 A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
 
 ### Results from GDScript

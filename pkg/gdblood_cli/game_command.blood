@@ -32,6 +32,8 @@ pub const GAME_USAGE: str = """
     profile
       --with WHAT         a commit or the folder of another checkout: only what got slower or faster
       --seconds 20        how long to measure
+      --pause 16          how many milliseconds to sleep before a run, for the time that a game needs once per frame.
+                          Below 10 ms you get that time without asking; --pause 0 leaves it out
 
     The exit code is 0 for good, 1 if the rule failed or something differs, and 2 if it could not run, compare or tell.
     """
@@ -56,6 +58,7 @@ pub struct GameOptions {
     pub tolerance: Option<f64> = .None
     pub jobs: u64 = 2
     pub seconds: u64 = 20
+    pub pause: Option<u64> = .None
     pub has_memory: bool = false
 }
 
@@ -99,6 +102,7 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
             "game" => { options.game = value }
             "limit" => { options.limit = number_in(value) ?? fail Stopped { reason: "--limit needs a number of seconds" } }
             "jobs" => { options.jobs = std.num.max(number_in(value) ?? fail Stopped { reason: "--jobs needs a number" }, 1) }
+            "pause" => { options.pause = .Some(std.num.min(number_in(value) ?? fail Stopped { reason: "--pause needs a number of milliseconds" }, 10000)) }
             "seconds" => { options.seconds = std.num.max(number_in(value) ?? fail Stopped { reason: "--seconds needs a number" }, 1) }
             "show" => { options.show = value }
             "out" => { options.output = value }

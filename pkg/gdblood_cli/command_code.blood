@@ -273,7 +273,7 @@ pub fn Source.write_commands(source: Source, commands: Vec<GameCommand>, game: G
     let code = CommandCode { file: begin_file(game.packages[0], "$COMMANDS_NAMESPACE.blood", "${game.packages[0]}.$COMMANDS_NAMESPACE") }
     for line in [
         ""
-        "pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {"
+        "pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } {"
         "    let runs = gdblood.CaseRuns.from_arguments(std.os.args())"
         "    while runs.next() is .Some(words) {"
         "        let call = gdblood.GameCase.from_arguments(words)"
@@ -298,7 +298,7 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
     let function = source.declared.functions[command.function]
     let tasks: str = if function.needs.is_empty() { "" } else { ", std.tasks.Tasks" }
     code.push(command, source, "")
-    code.push(command, source, "priv fn command$index(mut call: gdblood.GameCase) needs { std.sys.Fs, std.sys.Stdio$tasks } fails { gdblood.CaseStopped } {")
+    code.push(command, source, "priv fn command$index(mut call: gdblood.GameCase) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio$tasks } fails { gdblood.CaseStopped } {")
     let passed: Vec<str> = []
     for i in 0..command.arguments.len() {
         let argument = command.arguments[i]

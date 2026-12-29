@@ -14,6 +14,8 @@ priv struct Measured {
     waited: Vec<f64> = []
     /// Whether the program says how long it waited for a core. Then the times are without that.
     knows_waiting: bool = true
+    /// One for each run after a pause.
+    paused: Vec<f64> = []
     /// Nothing for several calls, which share a process.
     memory: Option<u64> = .None
 }
@@ -24,6 +26,11 @@ priv const MOST_REPEATS: u64 = 200
 // So many looks tell a hundredth from nothing.
 priv const WANTED_LOOKS: u64 = 4000
 priv const MOST_RUNS: u64 = 400
+// A game that shows 60 frames in a second begins one after so many milliseconds.
+priv const FRAME_MS: u64 = 16
+// Below this, what a pause does to a call can be most of its time.
+priv const SHORT_NS: f64 = 10000000.0
+priv const PAUSED_REPEATS: u64 = 10
 
 pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if options.is_help {
@@ -90,6 +97,27 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
             if new.ran.len() >= LEAST_RUNS && middle_range(new.ran).is_steady() { break }
         }
     }
+    let pause = options.pause ?? FRAME_MS
+    let its_time = if old is .Some(other) { other.time().high } else { 0.0 }
+    let slowest = std.num.max(new.time().high, its_time)
+    if pause > 0 && (options.pause is .Some(_) || slowest >= SHORTEST_NS && slowest < SHORT_NS) {
+        let stop = std.sys.Clock.now() + options.seconds * 125000000
+        while new.paused.len() < MOST_RUNS && (new.paused.len() < 2 * PAUSED_REPEATS || std.sys.Clock.now() < stop) {
+            let is_known = new.measure_paused(folder, options.limit, pause)?
+            if old is .Some(before) {
+                let other = before.clone()
+                is_known = other.measure_paused(folder, options.limit, pause)? && is_known
+                old = .Some(other)
+            }
+            if !is_known {
+                std.sys.Stdio.eprintln("gdblood: not how long it takes after a pause: ${if against is .Some(other) { other.label } else { "the program" }} has an older gdblood, which cannot measure that")
+                new.paused = []
+                break
+            }
+            let range = middle_range(new.paused)
+            if new.paused.len() >= 4 * PAUSED_REPEATS && range.high - range.low <= 0.05 * range.middle { break }
+        }
+    }
     let load = machine_load()
     let sampler = build_sampler(root)?
     let looked = Profile { times: RuleTimes.new() }
@@ -107,7 +135,7 @@ pub fn profile_and_show(root: str, gdblood: str, here: str, options: GameOptions
         its_looks = .Some(theirs)
     }
     let label = "${command.name}${if set.cases.len() == 1 { if set.cases[0].file == "" { "" } else { " ${set.cases[0].file}" } } else { ", ${set.cases.len()} cases together" }}"
-    let shown = ShownProfile { label, load, new, looked, old, its_looks, against: if against is .Some(other) { other.label.clone() } else { "" }, is_changed, root: root.clone() }
+    let shown = ShownProfile { label, load, new, looked, old, its_looks, against: if against is .Some(other) { other.label.clone() } else { "" }, is_changed, pause, root: root.clone() }
     std.sys.Stdio.write_out(if options.is_json { shown.json() } else { shown.text() })?
     if shown.old is .Some(_) && shown.verdict().0 is .Unknown { 2 } else { 0 }
 }
@@ -141,6 +169,28 @@ priv fn Measured.measure(mut m: Measured, folder: str, limit: u64) needs { std.s
     let waited = if m.knows_waiting { run.waited ?? 0.0 } else { 0.0 }
     m.waited.push(waited)
     m.ran.push(std.num.max(run.ns - waited, 0.0))
+}
+
+/// Runs every call a few times with a pause before each. False if the program does not know how to.
+priv fn Measured.measure_paused(mut m: Measured, folder: str, limit: u64, pause: u64) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let place = std.path.join(folder, "measured")
+    remove_results(place)
+    std.sys.Fs.make_dir_all(place) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let calls: Vec<CaseCall> = []
+    for r in 0..PAUSED_REPEATS + 1 { for i in 0..m.calls.len() { calls.push(CaseCall { output: "$place/$r.$i", ..m.calls[i].clone() }) } }
+    let ends = run_in_one(calls, limit + pause * calls.len() / 1000, "$folder/measured.calls", ["GDBLOOD_PAUSE_MS=$pause"])?
+    for end in ends { if end.status != 0 { fail Stopped { reason: end.why.clone() } } }
+    if ends.any({ end => end.paused_ms != pause }) { return false }
+    // The first one of a process also waits for memory that the process never had.
+    for r in 1..PAUSED_REPEATS + 1 {
+        let sum: f64 = 0.0
+        for i in 0..m.calls.len() {
+            let end = ends[r * m.calls.len() + i]
+            sum += end.ns.to_f64() - (if m.knows_waiting { (end.waited ?? 0).to_f64() } else { 0.0 })
+        }
+        m.paused.push(std.num.max(sum, 0.0))
+    }
+    true
 }
 
 /// Runs every call `repeats` times in one process. With a `sampler`, that library looks where the program is.
@@ -296,6 +346,7 @@ priv struct ShownProfile {
     its_looks: Option<Profile>
     against: str
     is_changed: bool
+    pause: u64
     root: str
 }
 
@@ -307,6 +358,12 @@ priv fn ShownProfile.verdict(p: ShownProfile) -> (TimeVerdict, MiddleRange) {
     let .Some(old) = p.old else { return (TimeVerdict.Unknown, middle_range([])) }
     judge_times([p.new.ran[i] / std.num.max(old.ran[i], 1.0) for i in 0..std.num.min(p.new.ran.len(), old.ran.len())])
 }
+
+priv fn ShownProfile.paused_verdict(p: ShownProfile, old: Measured) -> (TimeVerdict, MiddleRange) {
+    judge_times([p.new.paused[i] / std.num.max(old.paused[i], 1.0) for i in 0..std.num.min(p.new.paused.len(), old.paused.len())])
+}
+
+priv fn ShownProfile.pause_name(p: ShownProfile) -> str { if p.pause == FRAME_MS { "once per frame" } else { "after ${p.pause} ms of sleep" } }
 
 /// Without the sign, which the word before it says.
 priv fn size_of_change(ratio: f64) -> str { percent_text(1.0 + (ratio - 1.0).abs())[1..].clone() }
@@ -349,11 +406,25 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
             .Unknown => "CANNOT TELL on this machine now: $between$busy. --seconds 60 tries for longer"
         })
         out.push("\n${ns_text(time.middle)}, was ${ns_text(old.time().middle)}")
+        if !p.new.paused.is_empty() {
+            let (its_verdict, change) = p.paused_verdict(old)
+            let word = match its_verdict {
+                .Slower => ": SLOWER by ${size_of_change(change.middle)}"
+                .Faster => ": faster by ${size_of_change(change.middle)}"
+                .Same => ": as fast as before within 1%"
+                .Unknown => ", which may be chance"
+            }
+            out.push(" again at once\n${ns_text(middle_range(p.new.paused).middle)}, was ${ns_text(middle_range(old.paused).middle)} ${p.pause_name()}$word")
+        }
         if p.new.memory is .Some(bytes) && old.memory is .Some(before) { out.push("; ${size_text(bytes)} of memory at most, was ${size_text(before)}") }
         if p.is_changed { out.push("\nthe results differ too: `gdblood game compare` says where") }
     } else {
-        out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
+        out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}${if p.new.paused.is_empty() { "" } else { " again at once" }}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
         if p.new.memory is .Some(bytes) { out.push("; ${size_text(bytes)} of memory at most") }
+        if !p.new.paused.is_empty() {
+            let range = middle_range(p.new.paused)
+            out.push("\n${ns_text(range.middle)} ${p.pause_name()}, between ${ns_text(range.low)} and ${ns_text(range.high)} in ${p.new.paused.len()} runs")
+        }
         if !time.is_steady() && time.high >= SHORTEST_NS { out.push("\nNOT STEADY$busy. --seconds 60 tries for longer") }
     }
     if !p.new.knows_waiting { out.push("\nThe times have the waiting for a core in them, as the two programs do not both tell it") } else {
@@ -469,6 +540,7 @@ priv fn range_json(range: MiddleRange, by: f64) -> str { "{\"middle\":${range.mi
 
 priv fn ShownProfile.json(p: ShownProfile) -> str {
     let out = "{\"ok\":true,\"case\":${std.json.encode<str>(p.label)},\"runs\":${p.new.ran.len()},\"seconds\":${range_json(p.new.time(), 0.000000001)},\"waited_seconds\":${middle_range(p.new.waited).middle * 0.000000001},\"memory_bytes\":${std.json.encode<Option<u64>>(p.new.memory)},\"load\":${std.json.encode<str>(p.load)}"
+    if p.new.paused.is_empty() { out.push(",\"pause_ms\":null,\"paused_seconds\":null") } else { out.push(",\"pause_ms\":${p.pause},\"paused_seconds\":${range_json(middle_range(p.new.paused), 0.000000001)}") }
     let scale = p.looked.scale(p.new) * 0.000000001
     let functions: Vec<str> = []
     for f in p.looked.times.functions.values_view() {
@@ -484,7 +556,7 @@ priv fn ShownProfile.json(p: ShownProfile) -> str {
         let (verdict, range) = p.verdict()
         let word = match verdict { .Slower => "slower", .Faster => "faster", .Same => "same", .Unknown => "unknown" }
         let changes: Vec<str> = ["{\"name\":${std.json.encode<str>(one.name)},\"own_seconds\":${one.new * 0.000000001},\"old_own_seconds\":${one.old * 0.000000001}}" for one in p.changes(old, theirs)]
-        out.push(",\"against\":${std.json.encode<str>(p.against)},\"verdict\":\"$word\",\"ratio\":${range_json(range, 1.0)},\"old_seconds\":${range_json(old.time(), 0.000000001)},\"results_differ\":${p.is_changed},\"changes\":[${std.text.join(changes, ",")}]")
+        out.push(",\"against\":${std.json.encode<str>(p.against)},\"verdict\":\"$word\",\"ratio\":${range_json(range, 1.0)},\"old_seconds\":${range_json(old.time(), 0.000000001)},\"old_paused_seconds\":${if p.new.paused.is_empty() { "null" } else { range_json(middle_range(old.paused), 0.000000001) }},\"results_differ\":${p.is_changed},\"changes\":[${std.text.join(changes, ",")}]")
     }
     out.push("}\n")
     out

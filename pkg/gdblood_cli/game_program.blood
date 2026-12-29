@@ -189,15 +189,17 @@ pub struct CaseEnd {
     pub memory: Option<u64> = .None
     /// How long of the time it had to wait for a core, if the program says so.
     pub waited: Option<u64> = .None
+    /// How long the program slept before the call, if it knows how to.
+    pub paused_ms: u64 = 0
     /// Whether it was stopped because of `--limit`.
     pub is_late: bool = false
 }
 
 @derive(Copy, std.Json)
-priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None }
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None, paused_ms: u64 = 0 }
 
 @derive(std.Json)
-priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None }
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None, paused_ms: u64 = 0 }
 
 /// Up to this many for each of `--jobs`, every case has a process of its own.
 pub const CASES_ALONE: u64 = 4
@@ -328,7 +330,7 @@ pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, list: str, environment: Vec<
     for call in calls {
         let text = read_file("${call.output}.done")?
         let done = std.json.decode<CaseDone>(text) catch { std.json.Bad { .. } => fail Stopped { reason: "a run left no answer" } }
-        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited })
+        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited, paused_ms: done.paused_ms })
     }
     ends
 }
@@ -341,7 +343,7 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
             if errors != "" { std.sys.Stdio.eprintln(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
             let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
-            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited }
+            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited, paused_ms: measured.paused_ms }
         }
         .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }
         .Code { code: 1 } => CaseEnd { status: 1, why: errors.trim() }
