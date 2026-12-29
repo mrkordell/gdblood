@@ -26,6 +26,30 @@ The arithmetic in `pkg/gdblood/utility_values.blood` and in the files of `pkg/gd
 `_math.blood` (vectors, rectangles, transforms, colors and the utility functions) is ported from
 Godot's `core/math` and `core/variant/variant_utility.cpp`, under the same license and copyright.
 
+The hashes in `pkg/gdblood_state/godot_hash.blood` are those of Godot's `core/templates/hashfuncs.h`, `core/string/ustring.cpp`
+and `core/variant/variant.cpp`, under the same license and copyright.
+
+## Arm Optimized Routines
+
+The power function and its tables in `pkg/gdblood_state/godot_power.blood` are ported from `math/pow.c`,
+`math/pow_log_data.c` and `math/exp_data.c` of https://github.com/ARM-software/optimized-routines, used under the
+**MIT License**:
+
+> Copyright (c) 1999-2022, Arm Limited.
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+> rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+> persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+> Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+> WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+> COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+> OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ## Blood compiler and standard library
 
 `gdblood` targets the Blood toolchain (`0.0.26`+) and links only against Blood's
