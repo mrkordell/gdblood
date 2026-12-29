@@ -347,6 +347,7 @@ func _check_state(changed: String, rest: String, season: String) -> void:
 		"recipe 12",
 		"league Lee true",
 		"table United 61 [won,lost 3,drawn 2 late] 1.75 4000000000 (Rovers 2 [] 0.0 0 ()) place 1 true 250 0.5 season " + season,
+		"lists [61, 62, 63] changed ",
 		"hook tick 1 true",
 	]), "state in build `%s`" % _build)
 	_expect_equal(_stage.get(&"speed"), 2.5, "exported value in build `%s`" % _build)
