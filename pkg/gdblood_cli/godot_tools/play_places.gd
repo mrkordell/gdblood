@@ -211,7 +211,7 @@ func is_in_front(a: Dictionary, b: Dictionary) -> bool:
 		return true
 	var one := part_below(above, a.node)
 	if above == b.node:
-		return not one.show_behind_parent
+		return not one or not one.show_behind_parent
 	var other := part_below(above, b.node)
 	if above.y_sort_enabled and one is Node2D and other is Node2D:
 		var back: Transform2D = above.get_global_transform().affine_inverse()
