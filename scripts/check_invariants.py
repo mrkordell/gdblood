@@ -15,6 +15,7 @@ Enforces structural rules shared across local development and CI:
   8. The generated bindings call methods by number, each number is one method,
      and only values that need it take the longer way through the stage.
   9. Extensions contain no C, and the lists the `gdblood` command writes are not tracked.
+ 10. While the box with a state is open, the runtime calls nothing in C that may allocate or let go of an object.
 """
 
 from __future__ import annotations
@@ -88,6 +89,23 @@ def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
             if "std.Unsafe" in text:
                 rel = blood_file.relative_to(ROOT)
                 errors.append(f"forbidden std.Unsafe usage in {rel}")
+
+
+# Those that only count, compare, or move what is there already.
+CALLS_WITH_OPEN_BOX = {"state_changed", "state_exchange", "state_keeps", "state_release"}
+
+
+def check_calls_with_open_box(errors: list[str]) -> None:
+    for blood_file in sorted((ROOT / "pkg/gdblood").glob("*.blood")):
+        is_open = False
+        for number, line in enumerate(blood_file.read_text(encoding="utf-8").splitlines(), 1):
+            if ".Some(opened) =>" in line or "let opened =" in line or "let .Some(opened) =" in line:
+                is_open = True
+            for call in re.findall(r"GdExtensionDispatch\.(\w+)\(", line) if is_open else []:
+                if call not in CALLS_WITH_OPEN_BOX:
+                    errors.append(f"{blood_file.relative_to(ROOT)}:{number}: `{call}` while a box is open")
+            if "opened.close()" in line or line == "}":
+                is_open = False
 
 
 def generated_files() -> list[pathlib.Path]:
@@ -344,6 +362,7 @@ def main() -> int:
     check_required_files(errors)
     check_vendored_header(errors)
     check_no_unsafe_in_runtime_or_examples(errors)
+    check_calls_with_open_box(errors)
     check_generated_banners(errors)
     check_extensions_are_blood_only(errors)
     dumps = load_godot_dumps(errors)

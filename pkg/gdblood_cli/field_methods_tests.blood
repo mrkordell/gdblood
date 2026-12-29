@@ -237,6 +237,46 @@ test "whoever has a `take_rows` keeps it, and the field its other methods" {
     assert problems_in(both) == "" && fields_of(both).contains("fn Panel.take_rows(me: Panel) -> i64")
 }
 
+test "only a default that the build has for just this type is one to leave in a field" {
+    let class = "namespace shop\n@derive(gdblood.Class)\npub struct Counter.State { pub node: gdblood.Node, pub table: Table = Table { rows: 1 } }\npub struct Table { pub rows: i64 }"
+    let written = "impl std.Default for Table { fn default() -> Table { Table { rows: 0 } } }"
+    let own = "pub trait Default { fn default() -> Self }"
+    let others: Vec<(str, str, bool)> = [
+        ("shop/table.blood", "namespace shop\n$written", true),
+        ("shop/table.blood", "namespace shop\n${written.replace("std.", "")}", true),
+        ("till/table.blood", "namespace till\nimpl std.Default for shop.Table { fn default() -> shop.Table { shop.Table { rows: 0 } } }", true),
+        ("shop/counter_tests.blood", "namespace shop\n$written", false),
+        ("till/table.blood", "namespace till\npub struct Table { pub rows: i64 }\n$written", false),
+        ("shop/table.blood", "namespace shop.back\npub struct Table { pub rows: i64 }\n$written", false),
+        ("shop/table.blood", "namespace shop\n$own\n${written.replace("std.", "")}", false),
+        ("shop/table.blood", "namespace shop\n${written.replace("std.", "till.")}", false),
+    ]
+    for (path, text, is_one) in others {
+        let plan = plan_files([("shop/counter.blood", "shop", class.clone()), (path.clone(), path.split("/")[0].clone(), text.clone())])
+        assert fields_of(plan).contains("fn Counter.take_table(") == is_one
+    }
+}
+
+test "advice names only what is there" {
+    let setter = "pub fn Panel.set_styles(me: Panel, styles: Vec<gdblood.StyleBox>) {}\npub struct Plain { pub rows: Vec<i64> = [] }"
+    let plan = plan_fields("pub styles: Vec<gdblood.StyleBox> = []\npub plain: Plain = Plain {}\npub count: i64 = 0\npriv rows: Vec<i64> = []", setter)
+    assert !fields_of(plan).contains("fn Panel.take_styles(")
+    let styles = plan.explain_missing_on_state("game.Panel.State", "take_styles", "s") ?? ""
+    assert styles.contains("Use it before") && !styles.contains("me.take_styles")
+    for (name, cure) in [("take_plain", "std.mem.replace(mut s.plain, ..)"), ("take_count", "std.mem.take(mut s.count)"), ("take_rows", "std.mem.take(mut s.rows)"), ("push_rows", "s.rows.push(..)")] {
+        let advice = plan.explain_missing_on_state("game.Panel.State", name, "s") ?? ""
+        assert advice.contains(cure) && !advice.contains("is a method of the object")
+    }
+    assert (plan.explain_missing_on_state("game.Panel.State", "set_count", "s") ?? "").contains("`set_count` is a method of the object")
+}
+
+test "a list called `take_rows` keeps its methods beside one called `rows_len`" {
+    for fields in ["pub take_rows: Vec<i64> = []\npub rows_len: Vec<i64> = []", "pub rows_len: Vec<i64> = []\npub take_rows: Vec<i64> = []"] {
+        let plan = plan_fields(fields)
+        assert problems_in(plan) == "" && fields_of(plan).contains("fn Panel.take_rows_len(me: Panel) -> u64")
+    }
+}
+
 test "a map whose keys run the author's code is only changed in an edit" {
     let key = "@derive(Eq)\npub struct Key { pub id: i64 }\nimpl std.Hash for Key { fn hash(k: Key) -> u64 { 0 } }"
     let text = fields_of(plan_fields("pub seats: Map<Key, i64> = Map.new()\npub names: Map<i64, str> = Map.new()", key))

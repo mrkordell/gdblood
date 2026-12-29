@@ -17,6 +17,8 @@ pub struct FieldOffer {
     pub own_rules: Vec<u64> = []
     /// Why there is no `me.take_rows()`.
     pub not_taken: str = ""
+    /// Whether `std.mem.take` works on it.
+    pub has_default: bool = false
     /// Whether the value may be the last to keep a resource.
     pub may_hold_resource: bool = false
 }
@@ -201,6 +203,7 @@ priv fn FieldMethods.write_lines(m: FieldMethods, path: str, mut file: Generated
 pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDeclaration, functions: Vec<str>, unmarked: Vec<u64>, mut plan: GeneratedPlan) -> FieldOffer {
     let plain = plain_name(field.name)
     let offer = FieldOffer { name: plain.clone(), is_private: field.is_private, may_hold_resource: source.may_hold_resource(m.class.namespace_name, field.type_text) }
+    offer.has_default = is_number(field.type_text) || field.type_text == "bool" || field.type_text == "str" || source.has_default(m.class.namespace_name, field.type_text)
     if field.is_private { return offer }
     // Which engine object it is never changes, so `me.node()` is there without a look at the state.
     if plain == "node" {
@@ -443,6 +446,11 @@ priv fn Source.why_not_taken(source: Source, class: TypeDeclaration, field: Fiel
     // `take_damage` is an everyday name, so whoever has it already keeps it.
     let is_used = functions.contains(name) || class.fields.any({ other => plain_name(other.name) == name }) || unmarked.any({ i => plain_name(source.declared.functions[i].name) == name })
     if is_used { return "the name `$name` is in use" }
+    // A list `take_rows` has a `me.take_rows_len()`, which `rows_len` would get too.
+    for other in class.fields {
+        if other.is_private || !name.starts_with("${plain_name(other.name)}_") { continue }
+        if source.reading_methods(class, other).any({ method => plain_name(method.name) == name }) { return "the field `${other.name}` has the method `$name`" }
+    }
     if source.is_small(class.namespace_name, field.type_text) {
         let instead = "`me.$plain()` returns the value, and `me.set_$plain(..)` puts another in its place"
         if !source.may_hold_resource(class.namespace_name, field.type_text) { return instead }

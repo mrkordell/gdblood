@@ -166,7 +166,7 @@ pub fn ClassOffer.explain_missing_on_state(offer: ClassOffer, missing: str, stat
         let place = "$state.$name"
         if missing == "take_$name" && field.may_hold_resource {
             // Taken in here, the resource would be gone before anybody with `me` can use it.
-            let cure = if field.not_taken == "" && !field.is_private { "Take it with `me.$missing()` before" } else { "Use it before" }
+            let cure = if field.methods.contains(missing) { "Take it with `me.$missing()` before" } else { "Use it before" }
             return .Some("`$place` may be the last to keep a resource, which is gone when this returns. $cure the state is changed here.")
         }
         let instead = if missing == name {
@@ -180,7 +180,7 @@ pub fn ClassOffer.explain_missing_on_state(offer: ClassOffer, missing: str, stat
         } else if missing == "push_$name" {
             "$place.push(..)"
         } else if missing == "take_$name" {
-            "std.mem.take(mut $place)"
+            if field.has_default { "std.mem.take(mut $place)" } else { "std.mem.replace(mut $place, ..)" }
         } else if missing == "insert_$name" {
             "$place.insert(..)"
         } else if missing == "${name}_len" {
@@ -196,7 +196,8 @@ pub fn ClassOffer.explain_missing_on_state(offer: ClassOffer, missing: str, stat
         } else {
             continue
         }
-        return .Some("`$state` is the state, which has the fields themselves: write `$instead`. `$missing` is a method of the object.")
+        let method = if field.methods.contains(missing) || offer.object_functions.contains(missing) { " `$missing` is a method of the object." } else { "" }
+        return .Some("`$state` is the state, which has the fields themselves: write `$instead`.$method")
     }
     if missing == "read" || missing == "edit" || missing == "edit_in_place" {
         return .Some("`$state` is the state already: use and change its fields here, without `$missing`")
