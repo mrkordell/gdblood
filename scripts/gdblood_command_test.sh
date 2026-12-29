@@ -214,6 +214,8 @@ printf '%s\n' "$launch" > .vscode/launch.json
 fi
 if is_part docs; then
 echo "Each whole file in the docs builds by itself"
+package="$(cat space_race/package.blood)"
+grep -q '"gdblood_state"' space_race/package.blood || sed -i 's/^    deps: \[$/&\n        Dep { name: "gdblood_state" }/' space_race/package.blood
 python3 - "$ROOT" "$work/docs" <<'EOF'
 import pathlib, re, sys
 root, out = map(pathlib.Path, sys.argv[1:])
@@ -233,6 +235,7 @@ for example in "$work"/docs/*.blood; do
   if grep -q "^space_race/.*: warning:" "$work/log"; then fail "the example in the docs has a warning: $(basename "$example" .blood)"; fi
 done
 printf '%s\n' "$good" > "$source"
+printf '%s\n' "$package" > space_race/package.blood
 
 fi
 if is_part build; then
@@ -527,6 +530,17 @@ expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
+# What a job makes ready for Godot is made on its thread too, and no scene can set such a value.
+for_godot() { printf '%s\n' "$good" '/// @background' "pub fn work(id: i64) -> gdblood.GodotValue<$1> needs { gdblood.ForGodot } { gdblood.GodotValue.new($2) }" > "$source"; }
+for_godot gdblood.Node 'gdblood.Node.from_id(id.to_u64())'
+expect_refusal "a job cannot have objects"
+for_godot 'Vec<gdblood.GodotValue<Vec<i64>>>' '[gdblood.GodotValue.new([id])]'
+expect_refusal "One is enough"
+printf '%s\n' "$good" > "$source"
+sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(export) pub made: gdblood.GodotValue<Vec<i64>> = gdblood.GodotValue.none()/' "$source"
+expect_refusal "neither a scene nor the inspector can set it"
+sed -i 's/pub made: .*/pub made: Vec<gdblood.GodotValue<Vec<i64>>> = []/' "$source"
+expect_refusal "neither a scene nor the inspector can set it"
 # Nothing counts a job as a reader of a frozen value that it was not started with. So it can have no other, in its input or
 # in the frozen value it shares, whatever that one hides in.
 printf '%s\n' "$good" > "$source"

@@ -23,3 +23,16 @@ pub fn RowList.describe_tiles(tiles: Map<gdblood.Vector3i, TileRecord>) -> Vec<s
     }
     lines
 }
+
+/// Has records of its own kind in it.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+pub struct Branch { pub name: str, pub children: Vec<Branch> = [], pub by_side: Map<str, Branch> = Map.new() }
+
+fn names_of(branch: Branch) -> str {
+    let inside = [names_of(child) for child in branch.children]
+    branch.by_side.for_each { side, child => inside.push("$side ${names_of(child)}") }
+    if inside.is_empty() { branch.name.clone() } else { "${branch.name}(${std.text.join(inside, " ")})" }
+}
+
+/// @static
+pub fn RowList.describe_branch(branch: Branch) -> str { names_of(branch) }

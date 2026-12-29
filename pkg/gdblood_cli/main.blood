@@ -33,6 +33,7 @@ priv const USAGE: str = """
     beforehand, together with the editor's, to export where Blood is not installed. Without the plugin every `build` does.
     `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`.
     `--in FOLDER` before or after any command works as if it was started in FOLDER.
+    `--root FOLDER` names the folder to write to, from where you are, if a command stops because it found another than you started it in.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     Each Godot gets a cache folder of its own; GODOT_CACHE names another, or none if it is empty.
     """
@@ -80,6 +81,8 @@ priv struct Arguments {
     name: str = ""
     gdblood: str = ""
     folder: str = "."
+    /// Where to write, if the author names it.
+    root: str = ""
     /// Where to write the library for an export, if this is for one.
     output: str = ""
     is_build_only: bool = false
@@ -112,6 +115,11 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
                     i += 2
                     continue
                 }
+                if words[i] == "--root" && i + 1 < words.len() {
+                    read.root = words[i + 1].clone()
+                    i += 2
+                    continue
+                }
                 read.passed_on.push(words[i].clone())
                 i += 1
             }
@@ -124,6 +132,9 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word == "--in" && i < words.len() {
             read.folder = words[i].clone()
+            i += 1
+        } else if word == "--root" && i < words.len() {
+            read.root = words[i].clone()
             i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
@@ -182,6 +193,8 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         return 0
     }
     let here = std.sys.Fs.resolve(arguments.folder)?
+    here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
+    if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = std.path.join(here, arguments.name) }
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
@@ -199,11 +212,12 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             if arguments.is_rules { new_rules(arguments.gdblood, arguments.name)? } else { new_game(arguments.gdblood, arguments.name)? }
             0
         }
-        "add" => run_add(arguments.gdblood, here, arguments.passed_on)?
+        "add" => run_add(arguments.gdblood, here, arguments.root, arguments.passed_on)?
         "setup" => {
             let built = build_and_say(wanted)?
-            import_if_needed(built.root, built.game.project_folder)?
-            std.sys.Stdio.eprintln("gdblood: ready. `gdblood/gdblood run` starts the game, `run -- res://some_scene.tscn` another scene")
+            let waits: Vec<Wait> = []
+            import_if_needed(built.root, built.game.project_folder, mut waits)?
+            tell("gdblood: ready. `gdblood/gdblood run` starts the game, `run -- res://some_scene.tscn` another scene")
             0
         }
         "build" => {
@@ -260,10 +274,10 @@ priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sy
         let is_stopped = !(status is .Ok(0)) && said.any({ text => has_no_answer(text) })
         if (is_outdated || is_stopped) && tries < MAX_TRIES {
             let why = if is_outdated { "the source changed during the test" } else { "another command stopped Blood" }
-            std.sys.Stdio.eprintln("gdblood: $why. The test starts over")
+            tell("gdblood: $why. The test starts over")
             continue
         }
-        for text in said { std.sys.Stdio.eprintln(text) }
+        for text in said { tell(text) }
         if is_outdated { fail give_up(status is .Ok(0), if status is .Err(Stopped { reason }) { reason } else { "" }) }
         return status?
     }
@@ -301,8 +315,8 @@ pub fn run_blood(
     for package in packages { blood_arguments.push(package.clone()) }
     for argument in passed_on { blood_arguments.push(argument.clone()) }
     let command = command_in(workspace.root, blood_program()?, blood_arguments)
-    command.stdout = .Inherit
-    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let waits: Vec<Wait> = []
+    let output = run_long(command, Watched { what: "blood $verb", folder: own_folder(workspace.root, ".gdblood")?, is_shown: true, has_limit: false }, mut waits)?
     let errors = with_real_names(output.stderr)
     explain_first(plan, errors, mut said)
     if errors != "" { said.push(errors.trim_end()) }
@@ -316,7 +330,7 @@ pub fn run_blood(
 pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let said: Vec<str> = []
     let written = try in_turn(find_workspace(here)?) { generate_only(gdblood, here, is_clean, mut said)? }
-    for text in said { std.sys.Stdio.eprintln(text) }
+    for text in said { tell(text) }
     written?
 }
 
@@ -328,6 +342,6 @@ priv fn generate_only(gdblood: str, here: str, is_clean: bool, mut said: Vec<str
     for package in workspace.packages { every.push(package.name.clone()) }
     let plan = generate_files(workspace, gdblood, every, mut unread, mut said, is_clean)?
     if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
-    std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
+    tell("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
     (move workspace, move plan)
 }
