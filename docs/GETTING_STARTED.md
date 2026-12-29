@@ -994,7 +994,10 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
   Blood object is one.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
-  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces.
+  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces, and do it after them.
+  `gdblood check` refuses such a call, also one that a function of yours makes. A plain `blood check`, `build`, `run` and `watch` do not, and
+  then it is an error when the game gets there. The fields of another object, as in `other.load()`, are no engine call. But `me` itself is
+  locked in there, and `check` refuses `me.load()` too: use `s.load`.
   `print`, `print_godot` and `str_to_var` of gdblood count too, since they can run a script; `gdblood.lerp` and its like do not.
   The other rules are in [Rules and limits](RULES.md).
 
