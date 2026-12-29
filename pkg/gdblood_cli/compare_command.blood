@@ -32,6 +32,10 @@ priv struct ComparedCase {
     marks: Vec<str> = []
     is_steady: bool = true
     found: Option<FoundDifferences> = .None
+    /// Names of `--only` and `--skip` that fit nothing in it.
+    unfitting: Vec<str> = []
+    /// The fields that its result has.
+    known: str = ""
 }
 
 // For more cases than these, only their number is shown.
@@ -79,6 +83,16 @@ pub fn compare_and_show(root: str, gdblood: str, here: str, options: GameOptions
             explain_difference(mut answer, found, calls[i], folder, against.name, options.limit)?
         }
         answers.push(answer)
+    }
+    // One case may have an empty list there. In none of them, the name is wrong.
+    let nowhere: Vec<str> = []
+    for list in [options.only.clone(), options.skip.clone()] { for name in list { if !nowhere.contains(name) && answers.all({ one => one.status == 2 || one.unfitting.contains(name) }) { nowhere.push(name.clone()) } } }
+    if !nowhere.is_empty() {
+        for i in 0..answers.len() {
+            if answers[i].status != 0 { continue }
+            answers[i].status = 2
+            answers[i].text = "there is no `${std.text.join(nowhere, "`, `")}` to compare or to skip. There is ${answers[i].known}"
+        }
     }
     let status: u8 = if answers.any({ one => one.status == 1 }) { 1 } else if answers.any({ one => one.status == 2 }) { 2 } else { 0 }
     std.sys.Stdio.write_out(if options.is_json { json_answer(against, cases, answers, status) } else { text_answer(against, answers, options) })?
@@ -196,8 +210,10 @@ priv fn compare_case(
     let found = compare_results(old, new, rules)
     if found.problem != "" { fail Stopped { reason: found.problem.clone() } }
     let unfitting = found.unfitting(rules)
-    if !unfitting.is_empty() && found.count() == 0 { fail Stopped { reason: "there is no `${std.text.join(unfitting, "`, `")}` to compare or to skip. There is ${std.text.join(new.root.names, ", ")}" } }
+    if !unfitting.is_empty() && found.same + found.inexact + found.count() == 0 { fail Stopped { reason: "there is no `${std.text.join(unfitting, "`, `")}` to compare or to skip. There is ${std.text.join(new.root.names, ", ")}" } }
     if found.same + found.inexact + found.count() == 0 { fail Stopped { reason: "nothing is left to compare. There is ${std.text.join(new.root.names, ", ")}" } }
+    answer.unfitting = unfitting.clone()
+    answer.known = std.text.join(new.root.names, ", ")
     answer.count = found.count()
     answer.fields = found.field_count()
     answer.inexact = found.inexact
@@ -284,6 +300,9 @@ priv fn text_answer(against: Against, answers: Vec<ComparedCase>, options: GameO
     let within = if options.tolerance is .Some(most) { " within ${float_text(most)}" } else { "" }
     let part = if options.only.is_empty() { "" } else { " in ${std.text.join(options.only, ", ")}" }
     out.push("same$within$part: ${case_count(same)}")
+    // Such as those where the list of `--only houses[].kind` is empty.
+    let bare: Vec<str> = [one.label.clone() for one in answers if one.status == 0 && !options.only.is_empty() && options.only.all({ name => one.unfitting.contains(name) })]
+    if !bare.is_empty() { out.push(", but ${case_count(bare.len())} with nothing there: ${bare[0]}${if bare.len() > 1 { " and others" } else { "" }}") }
     if inexact > 0 { out.push(", $inexact ${if inexact == 1 { "number is" } else { "numbers are" }} not exact") }
     if !left_out.is_empty() { out.push("; not compared: ${std.text.join(left_out, ", ")}") }
     out.push("\n")
@@ -299,7 +318,7 @@ priv fn json_answer(against: Against, cases: Vec<GameCase>, answers: Vec<Compare
         for (name, value) in [("case", cases[i].name.clone()), ("input_sha256", cases[i].sha256.clone()), ("status", state), ("text", one.text.clone()), ("path", one.path.clone()), ("place", one.place.clone()), ("old", one.old.clone()), ("new", one.new.clone())] {
             text.push("\"$name\":${std.json.encode<str>(value)},")
         }
-        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
+        all.push("{$text\"differences\":${one.count},\"fields\":${one.fields},\"not_exact\":${one.inexact},\"steady\":${one.is_steady},\"nothing_at\":${std.json.encode<Vec<str>>(one.unfitting)},\"left_out\":${std.json.encode<Vec<str>>(one.left_out)},\"marks\":${std.json.encode<Vec<str>>(one.marks)}}")
     }
     "{\"ok\":${status == 0},\"against\":${std.json.encode<str>(against.label)},\"cases\":[${std.text.join(all, ",")}]}\n"
 }

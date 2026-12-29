@@ -34,7 +34,8 @@ pub fn Columns.are_surely_same(columns: Columns, old: CaseResult, a: Node, b: No
 priv fn Columns.find_order(columns: Columns, node: Node, prefix: str, mut order: Vec<u64>) -> bool {
     for i in 0..node.names.len() {
         let path = "$prefix${node.names[i]}"
-        if node.items[i].kind is .Object {
+        // One without fields may be a map that is empty here, and has to have a column as any other field.
+        if node.items[i].kind is .Object && !node.items[i].names.is_empty() {
             if !columns.find_order(node.items[i], "$path.", mut order) { return false }
             continue
         }
@@ -50,7 +51,7 @@ priv fn RowCheck.is_row(check: RowCheck, old: CaseResult, a: Node, row: u64, fir
     if !(own.kind is .Object) || own.names.len() != first.names.len() { return false }
     for i in 0..own.names.len() {
         if own.names[i] != first.names[i] { return false }
-        if first.items[i].kind is .Object {
+        if first.items[i].kind is .Object && !first.items[i].names.is_empty() {
             if !check.is_row(old, a, row, first.items[i], own.items[i], mut leaf) { return false }
             continue
         }

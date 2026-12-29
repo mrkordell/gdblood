@@ -1032,7 +1032,24 @@ expect_status 0 "\`street\` does not take one" compare street towns.jsonl
 sed 's/{"case": 137,/{"case": 137, "marks": {"order_may_differ": true, "seen": false},/' changed.jsonl > marked.jsonl
 expect_status 1 "  marked: order may differ" compare street marked.jsonl
 expect_status 2 "has no name for it" compare street unnamed.jsonl
+expect_status 0 "same: 200 cases; not compared: result[].kind" compare street changed.jsonl --skip 'result[].kind'
+expect_status 0 "nothing there" compare street streets.jsonl --only 'result[].kind'
+sed 's/"input": {/"count": 1, "input": {/' streets.jsonl > twice.jsonl
+expect_status 2 "\`count\` is there twice" compare street twice.jsonl:3
+cp towns/found_town.found_town.bin streets.bin
+expect_status 2 "that no line mentions" compare street streets.jsonl
+expect_status 0 "same: 1 case" compare street streets.jsonl:136
+rm streets.bin
+expect_status 2 "there is no \`result[].roof\` to compare or to skip" compare street streets.jsonl --skip 'result[].roof'
+expect_status 2 "there is no case after" compare street streets.jsonl:
 cp streets.jsonl streets_2.jsonl
+expect_status 2 "streets.jsonl is not among" compare street streets_2.jsonl
+cp streets.jsonl streets_3.jsonl
+sed -i 's/{"case": /{"case": 3000/' streets_3.jsonl
+mv streets_2.jsonl away.jsonl
+expect_status 2 "streets_2.jsonl is not among" compare street streets.jsonl streets_3.jsonl
+mv away.jsonl streets_2.jsonl
+rm streets_3.jsonl
 expect_status 2 "streets_2.jsonl goes on where" compare street streets.jsonl
 expect_status 2 "are no parts of one recording" compare street streets.jsonl streets_2.jsonl
 sed -i 's/{"case": /{"case": 1000/' streets_2.jsonl

@@ -279,6 +279,10 @@ pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } 
                 seen.insert(name.clone(), file.path.clone())
             }
         }
+        for number in 1..last {
+            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
+            if !asked.contains(path) { fail Stopped { reason: "${stem}_$last.jsonl is part $last of $stem.jsonl, and $path is not among the files. If it is no part, its name should not end with `_$last`" } }
+        }
         let .Some(parts) = count else {
             if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
             continue
@@ -335,7 +339,10 @@ pub fn GameOptions.cases(options: GameOptions, command: GameCommand) -> CaseSet 
             rest.files.push(word.clone())
             continue
         }
+        // Without its number, whoever asks may think that all cases were run.
+        if wanted == "" && word.ends_with(":") { fail Stopped { reason: "there is no case after `$word`. `$path` alone means all of them" } }
         let file = CaseLines.open(path)?
+        if wanted == "" { file.check_bytes()? }
         if wanted == "" { for part in later_parts(path)? { if !options.files.contains(part) { fail Stopped { reason: "$part goes on where $path ends. Name both, or `$path:CASE` for a single case" } } } }
         let before = set.cases.len()
         for i in 0..file.names.len() {

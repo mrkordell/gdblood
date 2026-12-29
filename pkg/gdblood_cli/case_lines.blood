@@ -84,6 +84,8 @@ priv fn fits_place(pattern: str, path: str) -> bool {
     true
 }
 
+priv const LONGEST_LINE: u64 = 20000000
+
 pub fn CaseLines.open(path: str) -> CaseLines needs { std.sys.Fs } fails { Stopped } {
     let text = read_file(path)?
     let bin = "${path[0..path.len() - ".jsonl".len()]}.bin"
@@ -97,6 +99,8 @@ pub fn CaseLines.open(path: str) -> CaseLines needs { std.sys.Fs } fails { Stopp
         let at = std.json.Cursor.new(line)
         let name = (try at.field("case")).ok()
         if name is .Some(value) {
+            // Its values take 150 times as much memory.
+            if line.len() > LONGEST_LINE { fail Stopped { reason: "$path:$number: this line has ${line.len() / 1000000} MB, and ${LONGEST_LINE / 1000000} MB is the most. Split the case into several lines, or put its long lists into the .bin" } }
             let label = std.text.from_utf8_lossy(value.raw() catch { std.json.Bad { .. } => fail Stopped { reason: "$path:$number: this line is no JSON" } }).replace("\"", "")
             if !known.insert(label.clone()) { fail Stopped { reason: "$path:$number: there are two cases $label" } }
             file.names.push(label)
@@ -149,7 +153,7 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
                 let value = item.items[at]
                 match item.names[at] {
                     "names" => { for one in value.items { columns.names.push(one.text.clone()) } }
-                    "key" => { columns.key = (whole_number(value.text) ?? fail Stopped { reason: "$path:1: `key` of `$name` has to be a number of columns" }).to_u64() }
+                    "key" => { columns.key = (whole_number(value) ?? fail Stopped { reason: "$path:1: `key` of `$name` has to be a number of columns" }).to_u64() }
                     "values" => { for n in 0..value.names.len() { columns.values.insert(value.names[n].clone(), read_names(path, name, value.items[n])?) } }
                     "none" => { for n in 0..value.names.len() { columns.none.insert(value.names[n].clone(), read_none(path, name, value.items[n])?) } }
                     _ => fail Stopped { reason: "$path:1: `$name` has `${item.names[at]}`, which gdblood does not know" }
@@ -183,14 +187,35 @@ priv fn read_names(path: str, name: str, node: Node) -> Vec<str> fails { Stopped
 /// `null` says that every number of the field is one.
 priv fn read_none(path: str, name: str, node: Node) -> Option<i64> fails { Stopped } {
     if node.kind is .Null { return .None }
-    .Some(whole_number(node.text) ?? fail Stopped { reason: "$path:1: `none` of `$name` has to be a whole number or null" })
+    .Some(whole_number(node) ?? fail Stopped { reason: "$path:1: `none` of `$name` has to be a whole number or null" })
 }
 
-/// `5`, or `5.0` as GDScript may write it.
-priv fn whole_number(text: str) -> Option<i64> { try std.num.parse_i64(if text.ends_with(".0") { text[0..text.len() - 2].clone() } else { text.clone() }) }
+/// `5`, or `5.0` as GDScript may write it. The text `"5"` is no number.
+priv fn whole_number(node: Node) -> Option<i64> {
+    if !(node.kind is .Number) { return .None }
+    let text = node.text.clone()
+    try std.num.parse_i64(if text.ends_with(".0") { text[0..text.len() - 2].clone() } else { text })
+}
 
 /// The whole line.
 pub fn CaseLines.read(file: CaseLines, index: u64) -> CaseResult fails { Stopped } { CaseResult.from_shared("${file.path}:${file.names[index]}", file.lines[index], file.bytes)? }
+
+/// Whether the lines know all that is in the `.bin`. More may be from a line that got lost.
+pub fn CaseLines.check_bytes(file: CaseLines) fails { Stopped } {
+    if file.bytes.is_empty() { return }
+    let spans: Vec<(u64, u64)> = []
+    for line in file.lines {
+        let lists = std.json.Cursor.new(line).field("lists") catch { std.json.Bad { .. } => continue }
+        let text = std.text.from_utf8_lossy(lists.raw() catch { std.json.Bad { .. } => continue })
+        for about in read_text("${file.path}: `lists`", text)?.items {
+            // What is wrong with one is said when its line is read.
+            let list = (try read_raw_list(about)).ok() ?? continue
+            if list.at > file.bytes.len() || list.length > file.bytes.len() { continue }
+            spans.push((list.at, list.at + list.length * raw_size(list.text)))
+        }
+    }
+    if find_unknown_bytes(spans, file.bytes.len()) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${file.path} has $count bytes at $at that no line mentions" } }
+}
 
 pub fn CaseLines.checksum(file: CaseLines, index: u64) -> str { sha256_text(file.lines[index]) }
 
@@ -232,6 +257,7 @@ pub fn CaseLines.arguments(file: CaseLines, index: u64, command: GameCommand, pl
             if !unused.contains(name) { unused.push(name.clone()) }
             continue
         }
+        if input.names.contains(name) { fail Stopped { reason: "${line.path}: the argument `$name` is there twice, in `input` and beside it" } }
         if !is_known { fail Stopped { reason: "${line.path}: `$name` is neither a part of a case nor an argument: ${command.usage()}" } }
     }
     for name in input.names { if !command.arguments.any({ argument => argument.name == name }) { fail Stopped { reason: "${line.path}: `input.$name` is no argument of `${command.name}`: ${command.usage()}" } } }
@@ -305,14 +331,14 @@ pub fn Columns.none_of(columns: Columns, name: str) -> Option<i64> {
 /// Whether the column has names, and none for this number.
 pub fn Columns.has_no_name(columns: Columns, name: str, number: Node) -> bool {
     let names = columns.values.get_cloned(name) ?? return false
-    let whole = whole_number(number.text) ?? return true
+    let whole = whole_number(number) ?? return true
     let none = columns.none_of(name)
     none != .Some(whole) && (whole < 0 || whole.to_u64() >= names.len())
 }
 
 /// The number of a row as the struct has it: a variant, `true`, or none.
 pub fn Columns.meaning(columns: Columns, name: str, number: Node, own: Node) -> Node {
-    let whole = whole_number(number.text) ?? return number.clone()
+    let whole = whole_number(number) ?? return number.clone()
     let none = columns.none_of(name)
     // A `bool` has no third value.
     if none is .Some(known) && known == whole { return if own.kind is .Flag { Node { kind: .Flag, text: "false" } } else { Node { kind: .Null } } }
@@ -324,7 +350,8 @@ pub fn Columns.meaning(columns: Columns, name: str, number: Node, own: Node) -> 
 priv fn find_leaves(node: Node, prefix: str, mut out: Vec<(str, Node)>) {
     for i in 0..node.names.len() {
         let path = "$prefix${node.names[i]}"
-        if node.items[i].kind is .Object { find_leaves(node.items[i], "$path.", mut out) } else { out.push((path, node.items[i].clone())) }
+        // An empty map is a field too. Else nobody would hear that it has no column.
+        if node.items[i].kind is .Object && !node.items[i].names.is_empty() { find_leaves(node.items[i], "$path.", mut out) } else { out.push((path, node.items[i].clone())) }
     }
 }
 

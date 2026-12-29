@@ -55,10 +55,10 @@ pub fn CaseResult.from_shared(path: str, text: str, shared: [u8]) -> CaseResult 
         for list in mut result.root.items[at].items {
             // What is wrong with it is said by `place_lists`.
             let read = (try read_raw_list(list)).ok() ?? continue
-            let size = read.length * raw_size(read.text)
-            if read.length > shared.len || read.at > shared.len || size > shared.len - read.at { fail Stopped { reason: "the .bin of $path is missing, or too short for its lists" } }
+            // Any number can be there, also one that is too large to multiply.
+            if read.at > shared.len || read.length > (shared.len - read.at) / raw_size(read.text) { fail Stopped { reason: "the .bin of $path is missing, or too short for its lists" } }
             for i in 0..list.names.len() { if list.names[i] == "at" { list.items[i].text = "${own.len()}" } }
-            own.push_bytes(shared[read.at..read.at + size])
+            own.push_bytes(shared[read.at..read.at + read.length * raw_size(read.text)])
             while own.len() % 8 != 0 { own.push_byte(0) }
         }
     }
@@ -67,7 +67,7 @@ pub fn CaseResult.from_shared(path: str, text: str, shared: [u8]) -> CaseResult 
     result
 }
 
-priv fn read_text(path: str, text: str) -> Node fails { Stopped } {
+pub fn read_text(path: str, text: str) -> Node fails { Stopped } {
     let root = try {
         let at = std.json.Cursor.new(text)
         let only = at.next_doc()? ?? fail Stopped { reason: "it is empty" }
@@ -151,18 +151,25 @@ priv fn CaseResult.place_lists(mut result: CaseResult) fails { Stopped } {
         let steps: Vec<str> = if result.root.is_in_value(path) || about.names.any({ other => path.starts_with("$other.") }) { [path.clone()] } else { path.replace("[", ".[").split(".") }
         if !place_result_node(mut result.root, steps, 0, node) { fail Stopped { reason: "${result.path}: the list `$path` has no place, or something is there already" } }
     }
-    spans.sort_by() { a, b => a.0.cmp(b.0) }
-    spans.push((result.bytes.len(), result.bytes.len()))
+    if find_unknown_bytes(spans, result.bytes.len()) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${result.path} has $count bytes at $at that `lists` does not mention" } }
+}
+
+/// The first bytes of a `.bin` that are in none of its lists: where, and how many.
+pub fn find_unknown_bytes(spans: Vec<(u64, u64)>, length: u64) -> Option<(u64, u64)> {
+    let sorted = spans.clone()
+    sorted.sort_by() { a, b => a.0.cmp(b.0) }
+    sorted.push((length, length))
     let end: u64 = 0
-    for span in spans {
+    for span in sorted {
         // Less is the space before a list, which begins at a multiple of 8.
-        if span.0 >= end + 8 { fail Stopped { reason: "the .bin of ${result.path} has ${span.0 - end} bytes at $end that `lists` does not mention" } }
+        if span.0 >= end + 8 { return .Some((end, span.0 - end)) }
         end = std.num.max(end, span.1)
     }
+    .None
 }
 
 /// One entry of `lists`.
-priv fn read_raw_list(about: Node) -> Node fails { Stopped } {
+pub fn read_raw_list(about: Node) -> Node fails { Stopped } {
     let node = Node { kind: .Raw }
     let missing: Vec<str> = ["at", "type", "length", "sha256"]
     for i in 0..about.names.len() {
