@@ -264,6 +264,8 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
         let sign = line.token_text(at - 1)
         let is_sum = sign == "+" || sign == "-" || sign == "*" || sign == "/"
         let field_at = if is_sum { at - 2 } else { at - 1 }
+        // `bar.value() += 1.0`
+        if field_at > 4 && line.token_is(field_at, ")") && line.token_is(field_at - 1, "(") { field_at -= 2 }
         if field_at < 2 || !(line.kind_at(field_at) is .Some(.Name)) || !line.token_is(field_at - 1, ".") { continue }
         let owner_start = chain_start(line, field_at - 1)
         let owner: str = source[line.tokens[owner_start].start..line.tokens[field_at - 1].start].clone()
@@ -298,7 +300,7 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
 /// `tug.position.x += 5.0`, `tug.get_position().x = 5.0` and `tug.position += step`, for an engine object: `tug.add_position_x(5.0)`.
 /// `field_at` is where the last name before the sign is.
 priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: str, line: SourceFile, field_at: u64, sign: str, value: str) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
-    if sign == "*" || sign == "/" { return .None }
+    let is_scale = sign == "*" || sign == "/"
     // `tug.position.x = tug.position.x + way` is `+=`.
     let place: str = source[line.tokens[chain_start(line, field_at + 1)].start..line.tokens[field_at].end].clone()
     for again in ["+", "-"] {
@@ -316,12 +318,19 @@ priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: 
     }
     if property_at < 2 || !(line.kind_at(property_at) is .Some(.Name)) || !line.token_is(property_at - 1, ".") { return .None }
     let named = line.token_text(property_at)
-    let property: str = if part != "" && named.starts_with("get_") { named[4..named.len()].clone() } else { named.clone() }
+    let property: str = if named.starts_with("get_") { named[4..named.len()].clone() } else { named.clone() }
     let kind = k.receiver_type(r.path, r.line, 0, named)?
     if !kind.starts_with("gdblood.") || !k.api.bindings.has_class(without_prefix(kind)) { return .None }
-    let name = "${if sign == "" { "set" } else { "add" }}_$property${if part == "" { "" } else { "_$part" }}"
+    let name = "${if sign == "" || (is_scale && part != "") { "set" } else { "add" }}_$property${if part == "" { "" } else { "_$part" }}"
     let (_, change) = k.api.find_change(k.workspace, without_prefix(kind), name)? ?? return .None
     let owner: str = source[line.tokens[chain_start(line, property_at - 1)].start..line.tokens[property_at - 1].start].clone()
+    if is_scale {
+        // A whole vector has `scale`, and a number of an object has its two functions, which the other advice names.
+        if part != "" { return .Some("write `$owner.$name($owner.get_$property().$part.${if change.parameters[1].type_text == "f64" { "to_f64" } else { "to_i32" }}() $sign $value)`") }
+        if !change.parameters[1].type_text.starts_with("Vector") { return .None }
+        let factor = if sign == "*" { value.clone() } else if value.contains(" ") { "1.0 / ($value)" } else { "1.0 / $value" }
+        return .Some("write `$owner.set_$property($owner.get_$property().scale($factor))`")
+    }
     let whole = if value.contains(" ") { "($value)" } else { value.clone() }
     let given = if sign != "-" { value.clone() } else if change.parameters[1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
     .Some("write `$owner.$name($given)`. gdblood has this for every number, vector and color of an engine object: `add_x` for `x += ..`, `set_x_y` for `x.y = ..`")
@@ -370,12 +379,34 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
 }
 
 priv fn GameKnowledge.advise_type(mut k: GameKnowledge, r: Rejection, source: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    if r.message.starts_with("expected `i32`, found `u64`") && k.source.counts_from_plain(r) is .Some(start) {
+        return "`$start..` counts in `u64`. Begin the loop with `${start}i32..`, and it counts in `i32`"
+    }
     // "expected `gdblood.Handler<game.Hud, ()>`, found `gdblood.Handler<game.Hud, i64, ()>`"
     if text_between(r.message, "found `gdblood.Handler<", ">`") is .Some(found) && source.contains(".on_") {
         let parts = split_outside_brackets(found)
         if parts.len() >= 2 { return k.advise_handler(r, source, parts[0], parts[1])? }
     }
     ""
+}
+
+/// `0` for the `side` of `for side in 0..4` at the place of `r`.
+priv fn AuthorSource.counts_from_plain(source: AuthorSource, r: Rejection) -> Option<str> {
+    let file = source.files[source.find_file(r.path) ?? return .None]
+    let used: u64 = 0
+    while used < file.tokens.len() && (file.tokens[used].line < r.line || (file.tokens[used].line == r.line && column_of(file, file.tokens[used].start) < r.column)) { used += 1 }
+    if !(file.kind_at(used) is .Some(.Name)) { return .None }
+    let name = file.token_text(used)
+    let at = used
+    while at > 1 {
+        at -= 1
+        if file.token_is(at, "fn") && file.starts_declaration(at) { return .None }
+        if !file.token_is(at, name) || !file.token_is(at + 1, "in") || !file.token_is(at - 1, "for") { continue }
+        let start = file.token_text(at + 2)
+        let end = file.tokens[at + 2].end
+        return if is_digit(start.byte(0)) && file.text[end..file.text.len()].starts_with("..") { .Some(start) } else { .None }
+    }
+    .None
 }
 
 /// A signal connected to a handler with other arguments.

@@ -410,6 +410,7 @@ let left = blocks.contains(tile.add(gdblood.Vector3i.LEFT))         // cells.has
 for place in corner.up_to(corner.moved(4, 1, 3)) { free.insert(place) }     // a loop for each axis
 ```
 
+Tiles count in `i32`, and so does `for side in 0i32..4`. Plain `0..4` counts in `u64`, as places in a list do.
 `gdblood docs grid` shows a whole example, with the neighbours of a tile and the change of one block.
 
 ### Godot's enums and flags
