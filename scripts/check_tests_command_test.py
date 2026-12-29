@@ -132,7 +132,7 @@ test "all boundaries covered" {
     ok_data = json.loads(out_ok)
     expect(ok_data["ok"] is True and ok_data["checked"] == 5 and ok_data["noticed"] == 5, "expected all 5 noticed", ok_data)
 
-    # 5. Infinite-loop mutant caught by --timeout and counted separately in timed_out.
+    # 5. Infinite-loop mutant caught by --timeout (clearly above warm baseline) and counted separately in timed_out.
     pricing.write_text(
         """namespace rules
 
@@ -147,7 +147,7 @@ test "count down reaches zero" {
 }
 """
     )
-    code_to, out_to, err_to = run_cmd(project, "--max", "10", "--timeout", "2", "--seconds", "60", "--json")
+    code_to, out_to, err_to = run_cmd(project, "--max", "10", "--timeout", "8", "--seconds", "60", "--json")
     expect(code_to in (0, 1), f"timeout test failed with {code_to}", (out_to, err_to))
     to_data = json.loads(out_to)
     expect(to_data["timed_out"] >= 1 and to_data["noticed"] >= to_data["timed_out"],
@@ -206,6 +206,103 @@ test "fill few stops at zero" { assert fill_few(3) == 3 }
     expect(oom_data["out_of_memory"] >= 1,
            "expected unbounded allocation mutant to hit memory limit and count in out_of_memory", oom_data)
     print(f"check-tests limits: timed_out={oom_data['timed_out']} out_of_memory={oom_data['out_of_memory']}")
+
+    # 8. Slow test suite taking longer than --timeout must report "can't tell" (inconclusive) and exit 1, NEVER exit 0.
+    pricing.write_text(
+        """namespace rules
+
+pub fn bump(x: i64) -> i64 {
+    x + 1
+}
+
+test "slow test longer than timeout" {
+    provide { std.sys.Host } {
+        let start = std.sys.Clock.now()
+        while std.sys.Clock.now() - start < 1600000000u64 {}
+    }
+    assert bump(2) == 3
+}
+"""
+    )
+    code_slow, out_slow, err_slow = run_cmd(project, "--max", "2", "--timeout", "1", "--seconds", "60", "--json")
+    expect(code_slow == 1, f"expected exit 1 on slow inconclusive suite, got {code_slow}", (out_slow, err_slow))
+    slow_data = json.loads(out_slow)
+    expect(slow_data["ok"] is False and len(slow_data["inconclusive"]) >= 1 and slow_data["timed_out"] == 0,
+           "expected slow timeout to be inconclusive (can't tell), not noticed", slow_data)
+    expect(slow_data["total_candidates"] >= 2, "expected total_candidates in JSON", slow_data)
+
+    code_slow_txt, out_slow_txt, err_slow_txt = run_cmd(project, "--max", "1", "--timeout", "1", "--seconds", "60")
+    expect(code_slow_txt == 1, f"expected exit 1 for text slow suite, got {code_slow_txt}", (out_slow_txt, err_slow_txt))
+    expect("CAN'T TELL:" in out_slow_txt and "can't tell" in out_slow_txt and "possible mistakes" in out_slow_txt,
+           "expected CAN'T TELL and total candidate count in text summary", out_slow_txt)
+
+    # 9. Stack-overflow / infinite-recursion crash counts as noticed, NOT skipped_compile.
+    pricing.write_text(
+        """namespace rules
+
+pub fn recurse_down(n: i64) -> i64 {
+    if n <= 0 { 0 } else { 1 + recurse_down(n - 1) }
+}
+
+test "recurse down counts steps" {
+    assert recurse_down(0) == 0
+    assert recurse_down(4) == 4
+}
+"""
+    )
+    code_rec, out_rec, err_rec = run_cmd(project, "--max", "20", "--timeout", "5", "--seconds", "60", "--json")
+    expect(code_rec == 0, f"expected exit 0 when recursion crash is noticed, got {code_rec}", (out_rec, err_rec))
+    rec_data = json.loads(out_rec)
+    expect(rec_data["skipped_compile"] == 0 and rec_data["noticed"] == rec_data["checked"] and rec_data["checked"] >= 4,
+           "expected stack-overflow crash to be noticed, not skipped_compile", rec_data)
+
+    # 10. Root package (`folder: "."`) with binary fixture, symlinked file, and `package.lock`.
+    root_pkg = work / "root_rules_project"
+    if root_pkg.exists():
+        shutil.rmtree(root_pkg)
+    (root_pkg / "fixtures").mkdir(parents=True)
+    shutil.copytree(ROOT / "pkg/gdblood_state", root_pkg / "gdblood_state", ignore=shutil.ignore_patterns(".blood", ".gdblood"))
+    (root_pkg / "workspace.blood").write_text(
+        'Workspace {\n    toolchain: "0.0.26"\n    members: [\n        "gdblood_state"\n        "."\n    ]\n}\n'
+    )
+    (root_pkg / "package.blood").write_text(
+        'Package {\n    name: "root_rules"\n    deps: [Dep { name: "gdblood_state" }]\n}\n'
+    )
+    (root_pkg / "package.lock").write_text("// lockfile marker\nLock {}\n")
+    (root_pkg / "fixtures/blob.bin").write_bytes(b"\x00\xff\xfe\x80\x01")
+    os.symlink(root_pkg / "fixtures/blob.bin", root_pkg / "fixtures/link.bin")
+    (root_pkg / "calc.blood").write_text(
+        """namespace root_rules
+
+pub fn double_it(x: i64) -> i64 {
+    x * 2
+}
+
+test "double_it and binary fixture" {
+    provide { std.sys.Host } {
+        let raw = std.sys.Fs.read("fixtures/blob.bin")?
+        let linked = std.sys.Fs.read("fixtures/link.bin")?
+        assert raw.len() == 5 && linked.len() == 5
+    }
+    assert double_it(3) == 6
+}
+"""
+    )
+    code_root, out_root, err_root = run_cmd(root_pkg, "--max", "10", "--seconds", "60", "--json")
+    expect(code_root == 0, f"expected exit 0 on root package with binary fixture, got {code_root}", (out_root, err_root))
+    root_data = json.loads(out_root)
+    expect(root_data["ok"] is True and root_data["noticed"] >= 2, "expected root package checks to pass", root_data)
+    expect((root_pkg / ".gdblood/check-tests/package.lock").read_text() == "// lockfile marker\nLock {}\n",
+           "expected package.lock to be copied into warm copy")
+    expect((root_pkg / ".gdblood/check-tests/gdblood_state/package.blood").exists(),
+           "expected gdblood_state not to be deleted as stale when folder is '.'")
+
+    # 11. `--seconds` budget includes baseline and clamps the final check cleanly.
+    t_bud = time.monotonic()
+    code_bud, out_bud, err_bud = run_cmd(project, "--max", "50", "--seconds", "4", "--timeout", "10", "--json")
+    bud_s = time.monotonic() - t_bud
+    expect(code_bud in (0, 1), f"budget run failed with {code_bud}", (out_bud, err_bud))
+    expect(bud_s < 8.0, f"--seconds 4 overran heavily ({bud_s:.1f}s)", (out_bud, err_bud))
 
     print("ok: check-tests command tests passed")
     return 0

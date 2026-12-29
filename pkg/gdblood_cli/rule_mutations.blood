@@ -35,6 +35,57 @@ pub fn find_rule_mutations(files: Vec<SourceFile>) -> Vec<RuleMutation> {
     mutations
 }
 
+/// Location to insert a harmless binding at the start of a rule function body for warm baseline timing.
+pub struct WarmProbe {
+    pub file: str
+    pub function_name: str
+    pub insert_at: u64
+    pub weight: u64
+}
+
+/// Candidate functions for warm baseline timing, ordered from most referenced to least referenced.
+pub fn find_warm_probes(files: Vec<SourceFile>) -> Vec<WarmProbe> {
+    let declared = read_declarations(files)
+    let name_counts: Map<str, u64> = Map.new()
+    for file in files {
+        if file.fault != "" { continue }
+        for i in 0..file.tokens.len() {
+            if file.kind_at(i) is .Some(.Name) {
+                let word = file.token_text(i)
+                let count = name_counts.get_cloned(word) ?? 0
+                name_counts.insert(word, count + 1)
+            }
+        }
+    }
+    let probes: Vec<WarmProbe> = []
+    for function in declared.functions {
+        let file = files[function.file]
+        if file.is_test() || file.fault != "" { continue }
+        let .Some((body_open, _)) = find_body_tokens(file, function.line, function.last_line) else { continue }
+        let name = if function.owner == "" { function.name.clone() } else { "${function.owner}.${function.name}" }
+        let weight = name_counts.get_cloned(function.name) ?? 0
+        probes.push(WarmProbe {
+            file: file.path.clone()
+            function_name: name
+            insert_at: file.tokens[body_open].end
+            weight
+        })
+    }
+    probes.sort_by() { a, b =>
+        let by_weight = b.weight.cmp(a.weight)
+        if by_weight is .Equal {
+            let by_file = std.text.cmp(a.file, b.file)
+            if by_file is .Equal { a.insert_at.cmp(b.insert_at) } else { by_file }
+        } else { by_weight }
+    }
+    probes
+}
+
+/// Inserts a harmless unused binding with a unique `tag` so Blood recompiles and re-runs reaching tests.
+pub fn apply_warm_probe(text: str, probe: WarmProbe, tag: u64) -> str {
+    "${text[0..probe.insert_at]}\n    let _gdblood_warm_probe: u64 = $tag\n${text[probe.insert_at..text.len()]}"
+}
+
 /// Applies one mutation to the full source text of its file.
 pub fn apply_mutation(text: str, mutation: RuleMutation) -> str {
     "${text[0..mutation.start]}${mutation.after}${text[mutation.end..text.len()]}"

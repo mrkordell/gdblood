@@ -355,8 +355,10 @@ The run never opens a window, and makes a debug build. If your `.gdextension` na
 
 `gdblood/gdblood check-tests` checks whether the tests of your engine-free rules packages notice small mistakes — flipped
 signs, off-by-one limits, or slightly changed numbers. It works inside a private copy under `.gdblood/check-tests/`
-without Godot and never touches your files, listing only the mistakes no test noticed and the functions no test reached.
-With `--seconds`, `--max`, `--memory`, `--timeout`, `--seed`, or `--json`.
+without Godot and never touches your files. It measures a warm baseline first to set per-check time and memory limits,
+lists mistakes no test noticed, inconclusive (`can't tell`) checks that hit a tight limit or the `--seconds` budget,
+and functions no test reached, and exits 0 only when all three lists are empty. With `--seconds`, `--max`, `--memory`,
+`--timeout`, `--seed`, or `--json`.
 
 ## Playing without a screen
 

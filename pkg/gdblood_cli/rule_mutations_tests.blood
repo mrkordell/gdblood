@@ -81,30 +81,47 @@ test "pick_mutations samples round-robin across functions deterministically" {
     assert picked[0].line == again[0].line && picked[0].start == again[0].start
 }
 
-test "classify_mutant_outcome distinguishes compile errors, timeouts, oom, unreached and unnoticed" {
-    assert classify_mutant_outcome(LimitedTestRun { timed_out: true }) == .TimedOut
-    assert classify_mutant_outcome(LimitedTestRun { out_of_memory: true }) == .OutOfMemory
-    assert classify_mutant_outcome(LimitedTestRun { refusals: 1, failures: 0 }) == .CompileError
-    assert classify_mutant_outcome(LimitedTestRun { picked: 5, passed: 4, failures: 1 }) == .Noticed
-    assert classify_mutant_outcome(LimitedTestRun { is_ok: true, picked: 5, passed: 5, executed: 0 }) == .Unreached
-    assert classify_mutant_outcome(LimitedTestRun { is_ok: true, picked: 5, passed: 5, executed: 3 }) == .Unnoticed { tests_ran: 3 }
+test "classify_mutant_outcome distinguishes compile errors, crashes, timeouts, can't tell, oom, unreached and unnoticed" {
+    let generous = OutcomeLimits { timeout_ms: 10000, warm_ms: 500, memory_mb: 2048, peak_mb: 300, budget_clamped: false }
+    let tight_time = OutcomeLimits { timeout_ms: 2000, warm_ms: 1500, memory_mb: 2048, peak_mb: 300, budget_clamped: false }
+    let clamped = OutcomeLimits { timeout_ms: 1500, warm_ms: 100, memory_mb: 2048, peak_mb: 300, budget_clamped: true }
+    let tight_mem = OutcomeLimits { timeout_ms: 10000, warm_ms: 500, memory_mb: 512, peak_mb: 400, budget_clamped: false }
+    assert classify_mutant_outcome(LimitedTestRun { timed_out: true }, generous) == .TimedOut
+    assert classify_mutant_outcome(LimitedTestRun { timed_out: true }, tight_time) is .Inconclusive { .. }
+    assert classify_mutant_outcome(LimitedTestRun { timed_out: true }, clamped) is .Inconclusive { .. }
+    assert classify_mutant_outcome(LimitedTestRun { out_of_memory: true }, generous) == .OutOfMemory
+    assert classify_mutant_outcome(LimitedTestRun { out_of_memory: true }, tight_mem) is .Inconclusive { .. }
+    assert classify_mutant_outcome(LimitedTestRun { crashed: true }, generous) == .Noticed
+    assert classify_mutant_outcome(LimitedTestRun { refusals: 1, failures: 0 }, generous) == .CompileError
+    assert classify_mutant_outcome(LimitedTestRun { picked: 5, passed: 4, failures: 1 }, generous) == .Noticed
+    assert classify_mutant_outcome(LimitedTestRun { is_ok: true, picked: 5, passed: 5, executed: 0 }, generous) == .Unreached
+    assert classify_mutant_outcome(LimitedTestRun { is_ok: true, picked: 5, passed: 5, executed: 3 }, generous) == .Unnoticed { tests_ran: 3 }
+    assert parse_maxrss_mb("foo\nGDBLOOD_MAXRSS=262144\nbar\n") == 256
+    assert is_compile_refusal("refused request: [check] rejected type_mismatch")
+    assert !is_compile_refusal("Segmentation fault (core dumped)")
+    assert format_count(5) == "5"
+    assert format_count(2016) == "2,016"
+    assert format_count(1000000) == "1,000,000"
 }
 
-test "format_check_tests_text groups unreached functions and separates timeout and oom counts" {
+test "format_check_tests_text shows total candidates, can't tell, unreached functions and limits" {
     let summary = MutantRunSummary {
         baseline_tests: 10
-        checked: 8
+        total_candidates: 2016
+        checked: 9
         noticed: 7
         timed_out: 1
         out_of_memory: 2
         skipped_compile: 3
-        remaining: 12
+        remaining: 2004
         elapsed_ms: 4200
         unnoticed: [UnnoticedMistake { file: "rules/a.blood", line: 9, function: "calc", before: "+", after: "-", line_before: "x + 1", line_after: "x - 1", kind: "sign", tests_ran: 2 }]
+        inconclusive: [InconclusiveMistake { file: "rules/c.blood", line: 14, function: "slow", before: "<", after: "<=", line_before: "i < n", line_after: "i <= n", kind: "comparison", reason: "stopped at --seconds limit" }]
         unreached_functions: [UnreachedFunction { file: "rules/b.blood", line: 20, function: "unused_rule" }]
     }
     let text = format_check_tests_text(summary)
     assert text.contains("UNNOTICED:\n  rules/a.blood:9  (calc)  `x + 1` -> `x - 1`  (2 tests ran, all passed)")
+    assert text.contains("CAN'T TELL:\n  rules/c.blood:14  (slow)  `i < n` -> `i <= n`  (stopped at --seconds limit)")
     assert text.contains("NO TEST REACHED:\n  rules/b.blood:20  unused_rule")
-    assert text.contains("7 noticed (1 timed out, 2 out of memory), 1 unnoticed, 1 function unreached, 3 did not compile (12 more")
+    assert text.contains("checked 9 of 2,016 possible mistakes in 4s: 7 noticed (1 timed out, 2 out of memory), 1 unnoticed, 1 can't tell, 1 function unreached, 3 did not compile (2,004 more")
 }

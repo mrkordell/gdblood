@@ -5,33 +5,36 @@ namespace gdblood_cli
 // mistakes no test noticed. Never touches the author's files and never starts Godot.
 
 pub const CHECK_TESTS_USAGE: str = """
-    Usage: gdblood check-tests [PACKAGE|FILE ...] [--seconds 60] [--max 50] [--seed 1] [--memory 2048] [--timeout 10] [--json]
+    Usage: gdblood check-tests [PACKAGE|FILE ...] [--seconds 60] [--max 50] [--seed 1] [--memory MB] [--timeout N] [--json]
 
     Plants small mistakes in your engine-free rules packages (in a private copy under `.gdblood/check-tests/`, never
     touching your files) and runs only the tests that can reach each one, without Godot.
 
-      --seconds N   stop starting new checks after N seconds (default 60)
+      --seconds N   total time budget in seconds, including baseline (default 60)
       --max N       check at most N runnable mistakes; compile errors do not count (default 50)
       --seed N      order of sampling across files and functions (default 1)
-      --memory MB   memory limit per check in MiB (default 2048)
-      --timeout N   time limit per check in seconds (default 10)
+      --memory MB   memory limit per check in MiB (default: 4x baseline peak, at least 2048)
+      --timeout N   time limit per check in seconds (default: 4x warm baseline, at least 10)
       --json        machine-readable JSON output
 
-    Exit codes: 0 when every checked mistake was noticed and every checked function was reached; 1 when unnoticed
-    mistakes or unreached functions remain; 2 when baseline tests fail, source files change mid-run, or checks cannot start.
+    Exit codes: 0 when every checked mistake was noticed, none were inconclusive (`can't tell`), and every checked
+    function was reached; 1 when unnoticed mistakes, inconclusive checks, or unreached functions remain; 2 when
+    baseline tests fail, source files change mid-run, or checks cannot start.
     """
 
 priv const MUTANT_COPY_FOLDER: str = ".gdblood/check-tests"
 priv const MUTANT_LOCK_FILE: str = ".gdblood/check-tests.lock"
 priv const MUTANT_JOBS: str = "2"
+priv const MIN_DEFAULT_TIMEOUT_MS: u64 = 10000
+priv const MIN_DEFAULT_MEMORY_MB: u64 = 2048
 
 pub struct CheckTestsOptions {
     pub targets: Vec<str> = []
     pub seconds: u64 = 60
     pub max_checked: u64 = 50
     pub seed: u64 = 1
-    pub memory_mb: u64 = 2048
-    pub timeout_seconds: u64 = 10
+    pub memory_mb: Option<u64> = .None
+    pub timeout_seconds: Option<u64> = .None
     pub is_json: bool = false
 }
 
@@ -47,6 +50,18 @@ pub struct UnnoticedMistake {
     pub tests_ran: u64
 }
 
+pub struct InconclusiveMistake {
+    pub file: str
+    pub line: u64
+    pub function: str
+    pub before: str
+    pub after: str
+    pub line_before: str
+    pub line_after: str
+    pub kind: str
+    pub reason: str
+}
+
 pub struct UnreachedFunction {
     pub file: str
     pub line: u64
@@ -55,6 +70,7 @@ pub struct UnreachedFunction {
 
 pub struct MutantRunSummary {
     pub baseline_tests: u64 = 0
+    pub total_candidates: u64 = 0
     pub checked: u64 = 0
     pub noticed: u64 = 0
     pub timed_out: u64 = 0
@@ -62,18 +78,34 @@ pub struct MutantRunSummary {
     pub skipped_compile: u64 = 0
     pub remaining: u64 = 0
     pub elapsed_ms: u64 = 0
+    pub warm_baseline_ms: u64 = 0
+    pub baseline_peak_mb: u64 = 0
+    pub effective_timeout_ms: u64 = 0
+    pub effective_memory_mb: u64 = 0
     pub unnoticed: Vec<UnnoticedMistake> = []
+    pub inconclusive: Vec<InconclusiveMistake> = []
     pub unreached_functions: Vec<UnreachedFunction> = []
 }
 
-@derive(Copy, Eq)
+@derive(Eq)
 pub enum MutantOutcome {
     Noticed
     TimedOut
     OutOfMemory
+    Inconclusive { reason: str }
     CompileError
     Unreached
     Unnoticed { tests_ran: u64 }
+}
+
+/// Limits and baseline measurements used to tell whether a timeout or OOM clearly proves the mistake broke the test.
+@derive(Copy)
+pub struct OutcomeLimits {
+    pub timeout_ms: u64 = 10000
+    pub warm_ms: u64 = 0
+    pub memory_mb: u64 = 2048
+    pub peak_mb: u64 = 0
+    pub budget_clamped: bool = false
 }
 
 pub fn read_check_tests_options(words: Vec<str>) -> CheckTestsOptions fails { Stopped } {
@@ -94,10 +126,14 @@ pub fn read_check_tests_options(words: Vec<str>) -> CheckTestsOptions fails { St
             options.seed = number_in(words[i]) ?? fail Stopped { reason: "--seed needs a number" }
             i += 1
         } else if word == "--memory" && i < words.len() {
-            options.memory_mb = number_in(words[i]) ?? fail Stopped { reason: "--memory needs a number of MiB" }
+            let mb = number_in(words[i]) ?? fail Stopped { reason: "--memory needs a number of MiB" }
+            if mb < 128 { fail Stopped { reason: "--memory must be at least 128 MiB" } }
+            options.memory_mb = .Some(mb)
             i += 1
         } else if word == "--timeout" && i < words.len() {
-            options.timeout_seconds = number_in(words[i]) ?? fail Stopped { reason: "--timeout needs a number of seconds" }
+            let secs = number_in(words[i]) ?? fail Stopped { reason: "--timeout needs a number of seconds" }
+            if secs == 0 { fail Stopped { reason: "--timeout must be at least 1 second" } }
+            options.timeout_seconds = .Some(secs)
             i += 1
         } else if word.starts_with("-") {
             fail Stopped { reason: "`check-tests` does not know `$word`\n$CHECK_TESTS_USAGE" }
@@ -105,8 +141,6 @@ pub fn read_check_tests_options(words: Vec<str>) -> CheckTestsOptions fails { St
             options.targets.push(word)
         }
     }
-    if options.timeout_seconds == 0 { fail Stopped { reason: "--timeout must be at least 1 second" } }
-    if options.memory_mb < 128 { fail Stopped { reason: "--memory must be at least 128 MiB" } }
     options
 }
 
@@ -132,7 +166,7 @@ pub fn check_rule_tests(here: str, gdblood: str, words: Vec<str>) -> u8 needs {
             return 2
         }
     }
-    let ok = summary.unnoticed.is_empty() && summary.unreached_functions.is_empty()
+    let ok = summary.unnoticed.is_empty() && summary.unreached_functions.is_empty() && summary.inconclusive.is_empty()
     if is_json {
         std.sys.Stdio.write_out("${format_check_tests_json(summary, ok)}\n")?
     } else {
@@ -216,6 +250,15 @@ priv fn select_rule_files(workspace: GameWorkspace, rules: Vec<Package>, targets
     selected
 }
 
+priv fn remaining_budget_ms(started_ns: u64, seconds: u64) -> Option<u64> needs { std.sys.Clock } {
+    if seconds == 0 { return .None }
+    let budget_ns = seconds * 1000000000
+    let now = std.sys.Clock.now()
+    if now <= started_ns { return .Some(seconds * 1000) }
+    let elapsed_ns = now - started_ns
+    if elapsed_ns >= budget_ns { .Some(0) } else { .Some((budget_ns - elapsed_ns) / 1000000) }
+}
+
 priv fn run_under_lock(
     root: str,
     gdblood: str,
@@ -245,11 +288,15 @@ priv fn run_under_lock(
     let copy_root = sync_rules_copy(root, gdblood, workspace, rules_packages)?
     let blood = blood_program()?
 
-    // Warm the private copy's own `.blood/` store and verify baseline tests pass.
+    // 1. Cold baseline: warm the private copy's `.blood/` store, verify tests pass, and record peak RSS.
     let empty_cones: Map<str, str> = Map.new()
-    let baseline = run_blood_test_limited(copy_root, blood, false, options.memory_mb, std.num.max(options.timeout_seconds * 6, 120), empty_cones)?
-    if baseline.timed_out { fail Stopped { reason: "baseline tests timed out before any mistake was planted" } }
-    if baseline.out_of_memory { fail Stopped { reason: "baseline tests exceeded the ${options.memory_mb} MiB memory limit" } }
+    let base_timeout_ms: u64 = match remaining_budget_ms(started_ns, options.seconds) {
+        .Some(left) => std.num.max(left, 1000)
+        .None => 300000
+    }
+    let baseline = run_blood_test_limited(copy_root, blood, false, options.memory_mb, base_timeout_ms, empty_cones, true)?
+    if baseline.timed_out { fail Stopped { reason: "baseline tests timed out before any mistake was planted (raise --seconds)" } }
+    if baseline.out_of_memory { fail Stopped { reason: "baseline tests exceeded the memory limit" } }
     if !baseline.is_ok {
         fail Stopped { reason: "baseline tests must pass before planting mistakes:\n${baseline.detail}" }
     }
@@ -257,12 +304,58 @@ priv fn run_under_lock(
         fail Stopped { reason: "no tests found in the rules packages" }
     }
     let baseline_cones = baseline.cones.clone()
+    let baseline_peak_mb = baseline.peak_mb
     if rules_snapshot(root, workspace, rules_packages)? != snapshot_before {
         fail Stopped { reason: "source files changed during `check-tests`. Run it again once your edits are saved" }
     }
 
+    // 2. Warm baseline: measure compile + test time of a harmless change in the most-used function so timeouts
+    //    follow from what this machine and test suite actually take.
+    let warm_ms = baseline.elapsed_ms
+    let probes = find_warm_probes(sources)
+    let probe_limit = std.num.min(probes.len(), 5)
+    for p in 0..probe_limit {
+        let probe_timeout_ms: u64 = match remaining_budget_ms(started_ns, options.seconds) {
+            .Some(left) => {
+                if left < 1000 { break }
+                left
+            }
+            .None => 120000
+        }
+        let probe = probes[p]
+        let original = original_texts.get_cloned(probe.file) ?? continue
+        let copy_file = std.path.join(copy_root, probe.file)
+        let probed = apply_warm_probe(original, probe, std.sys.Clock.now())
+        write_file(copy_file, probed)?
+        let probe_result = try run_blood_test_limited(copy_root, blood, true, options.memory_mb, probe_timeout_ms, baseline_cones, true)
+        write_file(copy_file, original)?
+        let run = probe_result?
+        if run.peak_mb > baseline_peak_mb { baseline_peak_mb = run.peak_mb }
+        if run.timed_out { break }
+        if run.is_ok && std.num.max(run.executed, run.reached) > 0 {
+            warm_ms = run.elapsed_ms
+            break
+        }
+    }
+
+    let per_mutant_timeout_ms = match options.timeout_seconds {
+        .Some(secs) => secs * 1000
+        .None => std.num.max(MIN_DEFAULT_TIMEOUT_MS, warm_ms * 4)
+    }
+    let effective_memory_mb = match options.memory_mb {
+        .Some(mb) => mb
+        .None => std.num.max(MIN_DEFAULT_MEMORY_MB, baseline_peak_mb * 4)
+    }
+
     let candidates = pick_mutations(find_rule_mutations(sources), options.seed)
-    let summary = MutantRunSummary { baseline_tests: baseline.picked }
+    let summary = MutantRunSummary {
+        baseline_tests: baseline.picked
+        total_candidates: candidates.len()
+        warm_baseline_ms: warm_ms
+        baseline_peak_mb
+        effective_timeout_ms: per_mutant_timeout_ms
+        effective_memory_mb
+    }
     let skipped_functions: Set<str> = Set.new()
     let visited: u64 = 0
 
@@ -273,8 +366,16 @@ priv fn run_under_lock(
             visited = i + 1
             continue
         }
-        let elapsed_ms = (std.sys.Clock.now() - started_ns) / 1000000
-        if summary.checked >= options.max_checked || (options.seconds > 0 && elapsed_ms >= options.seconds * 1000) { break }
+        if summary.checked >= options.max_checked { break }
+        let mutant_timeout_ms = per_mutant_timeout_ms
+        let budget_clamped = false
+        if remaining_budget_ms(started_ns, options.seconds) is .Some(left) {
+            if left < 500 { break }
+            if left < per_mutant_timeout_ms {
+                mutant_timeout_ms = left
+                budget_clamped = true
+            }
+        }
         if rules_snapshot(root, workspace, rules_packages)? != snapshot_before {
             fail Stopped { reason: "source files changed during `check-tests`. Run it again once your edits are saved" }
         }
@@ -284,12 +385,19 @@ priv fn run_under_lock(
         let copy_file = std.path.join(copy_root, m.file)
         let mutated = apply_mutation(original, m)
         write_file(copy_file, mutated)?
-        let run_result = try run_blood_test_limited(copy_root, blood, true, options.memory_mb, options.timeout_seconds, baseline_cones)
+        let run_result = try run_blood_test_limited(copy_root, blood, true, .Some(effective_memory_mb), mutant_timeout_ms, baseline_cones, false)
         // Always restore the clean file in the warm copy so the next mutant and future runs start clean.
         write_file(copy_file, original)?
         let run = run_result?
 
-        match classify_mutant_outcome(run) {
+        let limits = OutcomeLimits {
+            timeout_ms: mutant_timeout_ms
+            warm_ms
+            memory_mb: effective_memory_mb
+            peak_mb: baseline_peak_mb
+            budget_clamped
+        }
+        match classify_mutant_outcome(run, limits) {
             .Noticed => {
                 summary.checked += 1
                 summary.noticed += 1
@@ -303,6 +411,21 @@ priv fn run_under_lock(
                 summary.checked += 1
                 summary.noticed += 1
                 summary.out_of_memory += 1
+            }
+            .Inconclusive { reason } => {
+                summary.checked += 1
+                summary.inconclusive.push(InconclusiveMistake {
+                    file: m.file.clone()
+                    line: m.line
+                    function: m.function_name.clone()
+                    before: m.before.clone()
+                    after: m.after.clone()
+                    line_before: m.line_before.clone()
+                    line_after: m.line_after.clone()
+                    kind: m.kind.clone()
+                    reason
+                })
+                if budget_clamped { break }
             }
             .CompileError => {
                 // Does not count toward `--max`.
@@ -344,24 +467,25 @@ priv fn run_under_lock(
 priv fn rules_snapshot(root: str, workspace: GameWorkspace, rules_packages: Vec<Package>) -> str needs { std.sys.Fs } fails { Stopped } {
     let out = ""
     let paths: Vec<str> = ["workspace.blood"]
+    if exists(std.path.join(root, "package.lock")) { paths.push("package.lock") }
     for package in rules_packages {
         paths.push(std.path.join(package.folder, "package.blood"))
         for file in workspace.blood_files_of(package, GENERATED_FOLDER)? { paths.push(file.clone()) }
     }
     paths.sort()
     for path in paths {
-        let text = read_file(std.path.join(root, path))?
-        out.push("$path\t${text.len()}\t${hash_bytes(text)}\n")
+        let bytes = read_raw_bytes(std.path.join(root, path))?
+        out.push("$path\t${bytes.len()}\t${hash_raw_bytes(bytes.view_of())}\n")
     }
     out
 }
 
 /// Fast FNV-1a 64-bit hash for change detection.
 @overflow(wrap)
-priv fn hash_bytes(text: str) -> u64 {
+priv fn hash_raw_bytes(bytes: [u8]) -> u64 {
     let h: u64 = 14695981039346656037u64
-    for i in 0..text.len() {
-        h = (h ^ text.byte(i).to_u64()) * 1099511628211u64
+    for i in 0..bytes.len {
+        h = (h ^ bytes[i].to_u64()) * 1099511628211u64
     }
     h
 }
@@ -371,23 +495,46 @@ priv fn hash_bytes(text: str) -> u64 {
 priv fn sync_rules_copy(root: str, gdblood: str, workspace: GameWorkspace, rules_packages: Vec<Package>) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     let copy_root = own_folder(root, MUTANT_COPY_FOLDER)?
     let state_src = find_state_source(root, gdblood)?
-    let state_dst = std.path.join(copy_root, STATE_PACKAGE)
-    sync_tree(state_src, state_dst, true)?
+
+    // When a rules package lives at `folder: "."`, protect workspace-level files and sibling package folders at copy_root.
+    let root_protected: Set<str> = Set.new()
+    root_protected.insert("workspace.blood")
+    root_protected.insert("package.lock")
+    root_protected.insert(STATE_PACKAGE.clone())
+    for package in workspace.packages {
+        let top = package.folder.split("/")[0].clone()
+        if top != "" && top != "." { root_protected.insert(top) }
+    }
 
     let members: Vec<str> = ["\"$STATE_PACKAGE\""]
     for package in rules_packages {
         let src = std.path.join(root, package.folder)
         let dst = std.path.join(copy_root, package.folder)
-        sync_tree(src, dst, false)?
+        let is_root = package.folder == "." || package.folder == ""
+        let skip_names: Set<str> = if is_root { root_protected.clone() } else { Set.new() }
+        sync_tree(src, dst, false, skip_names)?
         members.push("\"${package.folder}\"")
     }
+
+    let state_dst = std.path.join(copy_root, STATE_PACKAGE)
+    sync_tree(state_src, state_dst, true, Set.new())?
+
+    let lock_src = std.path.join(root, "package.lock")
+    let lock_dst = std.path.join(copy_root, "package.lock")
+    if exists(lock_src) {
+        let lock_bytes = read_raw_bytes(lock_src)?
+        write_bytes_if_changed(lock_dst, lock_bytes.view_of())?
+    } else if exists(lock_dst) {
+        remove_file(lock_dst)?
+    }
+
     let toolchain = read_toolchain_line(read_file(std.path.join(root, "workspace.blood"))?)
     let manifest = "Workspace {\n"
     if toolchain != "" { manifest.push("    $toolchain\n") }
     manifest.push("    members: [\n")
     for member in members { manifest.push("        $member\n") }
     manifest.push("    ]\n}\n")
-    write_if_changed(std.path.join(copy_root, "workspace.blood"), manifest)?
+    write_bytes_if_changed(std.path.join(copy_root, "workspace.blood"), std.bytes.of_str(manifest).view_of())?
     copy_root
 }
 
@@ -410,39 +557,59 @@ priv fn read_toolchain_line(manifest: str) -> str {
     ""
 }
 
-/// Syncs `src` into `dst` without touching unchanged files and never touching `.blood` or `.gdblood`.
-priv fn sync_tree(src: str, dst: str, skip_tests: bool) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+/// Syncs `src` into `dst` as raw bytes without touching unchanged files and never touching `.blood`, `.gdblood`, or `.git`.
+priv fn sync_tree(src: str, dst: str, skip_tests: bool, skip_names: Set<str>) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
     std.sys.Fs.make_dir_all(dst)?
     let keep: Set<str> = Set.new()
     for entry in list_folder(src)? {
-        if entry.name == ".blood" || entry.name == ".gdblood" || entry.name == GENERATED_FOLDER { continue }
+        if entry.name == ".blood" || entry.name == ".gdblood" || entry.name == ".git" || entry.name == GENERATED_FOLDER { continue }
+        if skip_names.contains(entry.name) { continue }
         if skip_tests && entry.name.ends_with("_tests.blood") { continue }
         keep.insert(entry.name.clone())
         let from = std.path.join(src, entry.name)
         let to = std.path.join(dst, entry.name)
         if entry.kind is .Dir {
-            sync_tree(from, to, skip_tests)?
+            sync_tree(from, to, skip_tests, Set.new())?
         } else if entry.kind is .File {
-            let text = read_file(from)?
-            write_if_changed(to, text)?
+            let bytes = read_raw_bytes(from)?
+            write_bytes_if_changed(to, bytes.view_of())?
+        } else if entry.kind is .Symlink {
+            let resolved = std.sys.Fs.resolve(from) catch {
+                std.sys.IoError { .. } => fail Stopped { reason: "cannot copy broken symlink `$from` into the private check-tests copy" }
+            }
+            let target_info = std.sys.Fs.stat(resolved) catch {
+                std.sys.IoError { .. } => fail Stopped { reason: "cannot read symlink target `$from` for the private check-tests copy" }
+            }
+            if !(target_info.kind is .File) {
+                fail Stopped { reason: "cannot copy directory symlink `$from` into the private check-tests copy" }
+            }
+            let bytes = read_raw_bytes(resolved)?
+            write_bytes_if_changed(to, bytes.view_of())?
+        } else {
+            fail Stopped { reason: "cannot copy special file `$from` into the private check-tests copy" }
         }
     }
     for entry in list_folder(dst)? {
-        if entry.name == ".blood" || entry.name == ".gdblood" || keep.contains(entry.name) { continue }
+        if entry.name == ".blood" || entry.name == ".gdblood" || skip_names.contains(entry.name) || keep.contains(entry.name) { continue }
         let stale = std.path.join(dst, entry.name)
         if entry.kind is .Dir { std.sys.Fs.remove_tree(stale)? } else { remove_file(stale)? }
     }
 }
 
-priv fn write_if_changed(path: str, text: str) needs { std.sys.Fs } fails { Stopped } {
-    if exists(path) && read_file(path)? == text { return }
-    write_file(path, text)?
+priv fn read_raw_bytes(path: str) -> Vec<u8> needs { std.sys.Fs } fails { Stopped } {
+    std.sys.Fs.read(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+}
+
+priv fn write_bytes_if_changed(path: str, bytes: [u8]) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    if exists(path) && read_raw_bytes(path)?.view_of() == bytes { return }
+    std.sys.Fs.write_atomic(path, bytes)?
 }
 
 pub struct LimitedTestRun {
     pub is_ok: bool = false
     pub timed_out: bool = false
     pub out_of_memory: bool = false
+    pub crashed: bool = false
     pub picked: u64 = 0
     pub executed: u64 = 0
     /// Tests whose dependency cone changed compared to the baseline run (even if Blood reused a cached verdict).
@@ -450,53 +617,84 @@ pub struct LimitedTestRun {
     pub passed: u64 = 0
     pub refusals: u64 = 0
     pub failures: u64 = 0
+    pub elapsed_ms: u64 = 0
+    pub peak_mb: u64 = 0
     pub detail: str = ""
     pub cones: Map<str, str> = Map.new()
 }
 
-/// Runs `blood test [--json] [-x]` with mild CPU priority, `BLOOD_JOBS=2`, a virtual-memory cap, and a timeout.
+/// Runs `blood test [--json] [-x]` with mild CPU priority, `BLOOD_JOBS=2`, an optional virtual-memory cap, and a timeout.
 priv fn run_blood_test_limited(
     copy_root: str,
     blood: str,
     fail_fast: bool,
-    memory_mb: u64,
-    timeout_seconds: u64,
+    memory_mb: Option<u64>,
+    timeout_ms: u64,
     baseline_cones: Map<str, str>,
-) -> LimitedTestRun needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    measure_rss: bool,
+) -> LimitedTestRun needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let args: Vec<str> = ["--db", std.path.join(copy_root, ".blood"), "test", "--json"]
     if fail_fast { args.push("-x") }
     let command = command_in(copy_root, blood, args)
     command.env = .Some(environment_with([("BLOOD_JOBS", MUTANT_JOBS.clone())]))
-    command = wrap_mild_limited(command, memory_mb)
+    command = wrap_mild_limited(command, memory_mb, measure_rss)
     command = tied_to_us(command)
-    command.timeout_ns = timeout_seconds * 1000000000
+    command.timeout_ns = std.num.max(timeout_ms, 100) * 1000000
 
+    let t0 = std.sys.Clock.now()
     let output = std.sys.Process.run_status(command) catch {
-        std.sys.IoError { kind: .TimedOut, .. } => return LimitedTestRun { timed_out: true }
+        std.sys.IoError { kind: .TimedOut, .. } => {
+            let elapsed_ms = (std.sys.Clock.now() - t0) / 1000000
+            return LimitedTestRun { timed_out: true, elapsed_ms }
+        }
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
+    let elapsed_ms = (std.sys.Clock.now() - t0) / 1000000
+    let peak_mb = if measure_rss { parse_maxrss_mb(output.stderr) } else { 0 }
     let combined = "${output.stdout}${output.stderr}"
     let is_killed = output.status is .Signal { .. }
     if is_oom_output(combined, is_killed) {
-        return LimitedTestRun { out_of_memory: true, detail: combined.trim() }
+        return LimitedTestRun { out_of_memory: true, elapsed_ms, peak_mb, detail: combined.trim() }
     }
     let trimmed = output.stdout.trim()
     let ok = output.status is .Code { code: 0 }
     if trimmed.starts_with("{") {
-        let parsed = parse_limited_json(trimmed, ok, baseline_cones) catch { std.json.Bad { .. } => return LimitedTestRun { is_ok: false, refusals: 1, detail: combined.trim() } }
+        let parsed = parse_limited_json(trimmed, ok, baseline_cones) catch {
+            std.json.Bad { .. } => {
+                if is_killed || !is_compile_refusal(combined) {
+                    return LimitedTestRun { is_ok: false, crashed: true, elapsed_ms, peak_mb, detail: combined.trim() }
+                }
+                return LimitedTestRun { is_ok: false, refusals: 1, elapsed_ms, peak_mb, detail: combined.trim() }
+            }
+        }
+        parsed.elapsed_ms = elapsed_ms
+        parsed.peak_mb = peak_mb
         return parsed
     }
-    // Non-JSON non-zero exit is a load/check/compile refusal or fatal crash.
-    LimitedTestRun { is_ok: ok, refusals: if ok { 0 } else { 1 }, detail: combined.trim() }
+    if is_killed {
+        return LimitedTestRun { is_ok: false, crashed: true, elapsed_ms, peak_mb, detail: combined.trim() }
+    }
+    if !ok && !is_compile_refusal(combined) {
+        return LimitedTestRun { is_ok: false, crashed: true, elapsed_ms, peak_mb, detail: combined.trim() }
+    }
+    LimitedTestRun { is_ok: ok, refusals: if ok { 0 } else { 1 }, elapsed_ms, peak_mb, detail: combined.trim() }
 }
 
-priv fn wrap_mild_limited(command: std.sys.Command, memory_mb: u64) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+priv fn wrap_mild_limited(command: std.sys.Command, memory_mb: Option<u64>, measure_rss: bool) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let wrapped = command.clone()
-    if std.sys.which("prlimit", .AllowScripts) is .Some(prlimit) {
-        let bytes = memory_mb * 1048576
-        let args: Vec<str> = ["--as=$bytes", "--", wrapped.program.clone()]
+    if memory_mb is .Some(mb) {
+        if std.sys.which("prlimit", .AllowScripts) is .Some(prlimit) {
+            let bytes = mb * 1048576
+            let args: Vec<str> = ["--as=$bytes", "--", wrapped.program.clone()]
+            for arg in wrapped.args { args.push(arg.clone()) }
+            wrapped.program = prlimit
+            wrapped.args = args
+        }
+    }
+    if measure_rss && exists("/usr/bin/time") {
+        let args: Vec<str> = ["-f", "GDBLOOD_MAXRSS=%M", wrapped.program.clone()]
         for arg in wrapped.args { args.push(arg.clone()) }
-        wrapped.program = prlimit
+        wrapped.program = "/usr/bin/time"
         wrapped.args = args
     }
     if std.sys.which("nice", .AllowScripts) is .Some(nice) {
@@ -506,6 +704,26 @@ priv fn wrap_mild_limited(command: std.sys.Command, memory_mb: u64) -> std.sys.C
         wrapped.args = args
     }
     wrapped
+}
+
+/// Parses `GDBLOOD_MAXRSS=<KiB>` written by `/usr/bin/time`, returning MiB (rounded up).
+pub fn parse_maxrss_mb(stderr: str) -> u64 {
+    let prefix = "GDBLOOD_MAXRSS="
+    let peak_kib: u64 = 0
+    for line in stderr.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with(prefix) {
+            let value = trimmed[prefix.len()..trimmed.len()].trim()
+            if number_in(value) is .Some(kib) && kib > peak_kib { peak_kib = kib }
+        }
+    }
+    if peak_kib == 0 { 0 } else { (peak_kib + 1023) / 1024 }
+}
+
+/// Distinguishes Blood load/parse/check refusals from runtime signal/trap crashes when output is not JSON.
+pub fn is_compile_refusal(text: str) -> bool {
+    text.contains("[load]") || text.contains("[check]") || text.contains("[parse]") || text.contains("[access]") ||
+        text.contains("refused request") || text.contains("definition(s) refused") || text.contains("rejected ")
 }
 
 priv fn is_oom_output(text: str, is_killed: bool) -> bool {
@@ -558,14 +776,43 @@ priv fn parse_limited_json(text: str, is_ok: bool, baseline_cones: Map<str, str>
     }
 }
 
-pub fn classify_mutant_outcome(run: LimitedTestRun) -> MutantOutcome {
-    if run.timed_out { return .TimedOut }
-    if run.out_of_memory { return .OutOfMemory }
+pub fn classify_mutant_outcome(run: LimitedTestRun, limits: OutcomeLimits) -> MutantOutcome {
+    if run.timed_out {
+        if limits.budget_clamped {
+            return .Inconclusive { reason: "stopped at --seconds limit" }
+        }
+        let timeout_clear = limits.timeout_ms >= std.num.max(limits.warm_ms * 4, 2000)
+        if !timeout_clear {
+            return .Inconclusive { reason: "timed out (limit ${limits.timeout_ms}ms is too close to warm baseline ${limits.warm_ms}ms)" }
+        }
+        return .TimedOut
+    }
+    if run.out_of_memory {
+        let memory_clear = limits.memory_mb >= std.num.max(limits.peak_mb * 2, 512)
+        if !memory_clear {
+            return .Inconclusive { reason: "hit memory limit (${limits.memory_mb} MiB is too close to baseline ${limits.peak_mb} MiB)" }
+        }
+        return .OutOfMemory
+    }
+    if run.crashed { return .Noticed }
     if run.refusals > 0 && run.failures == 0 { return .CompileError }
     if !run.is_ok || run.failures > 0 || run.passed < run.picked { return .Noticed }
     let tests_reached = std.num.max(run.executed, run.reached)
     if tests_reached == 0 { return .Unreached }
     .Unnoticed { tests_ran: tests_reached }
+}
+
+/// Formats a count with commas for readability (`2016` -> `"2,016"`).
+pub fn format_count(n: u64) -> str {
+    let raw = "$n"
+    if raw.len() <= 3 { return raw }
+    let out = ""
+    let len = raw.len()
+    for i in 0..len {
+        if i > 0 && (len - i) % 3 == 0 { out.push(",") }
+        out.push(raw[i..i + 1])
+    }
+    out
 }
 
 pub fn format_check_tests_text(summary: MutantRunSummary) -> str {
@@ -575,6 +822,13 @@ pub fn format_check_tests_text(summary: MutantRunSummary) -> str {
         for m in summary.unnoticed {
             let word = if m.tests_ran == 1 { "test" } else { "tests" }
             out.push("  ${m.file}:${m.line}  (${m.function})  `${m.line_before}` -> `${m.line_after}`  (${m.tests_ran} $word ran, all passed)\n")
+        }
+    }
+    if !summary.inconclusive.is_empty() {
+        if !out.is_empty() { out.push("\n") }
+        out.push("CAN'T TELL:\n")
+        for m in summary.inconclusive {
+            out.push("  ${m.file}:${m.line}  (${m.function})  `${m.line_before}` -> `${m.line_after}`  (${m.reason})\n")
         }
     }
     if !summary.unreached_functions.is_empty() {
@@ -593,13 +847,19 @@ pub fn format_check_tests_text(summary: MutantRunSummary) -> str {
         "${summary.noticed} noticed$detail"
         "${summary.unnoticed.len()} unnoticed"
     ]
+    if !summary.inconclusive.is_empty() { parts.push("${summary.inconclusive.len()} can't tell") }
     if !summary.unreached_functions.is_empty() {
         let fword = if summary.unreached_functions.len() == 1 { "function" } else { "functions" }
         parts.push("${summary.unreached_functions.len()} $fword unreached")
     }
     if summary.skipped_compile > 0 { parts.push("${summary.skipped_compile} did not compile") }
-    let more = if summary.remaining > 0 { " (${summary.remaining} more; raise --seconds or --max, or name a file)" } else { "" }
-    out.push("checked ${summary.checked} ${if summary.checked == 1 { "mistake" } else { "mistakes" }} in ${seconds}s: ${std.text.join(parts, ", ")}$more\n")
+    let more = if summary.remaining > 0 { " (${format_count(summary.remaining)} more; raise --seconds or --max, or name a file)" } else { "" }
+    let total = if summary.total_candidates > 0 {
+        "${format_count(summary.checked)} of ${format_count(summary.total_candidates)} possible mistakes"
+    } else {
+        "${format_count(summary.checked)} ${if summary.checked == 1 { "mistake" } else { "mistakes" }}"
+    }
+    out.push("checked $total in ${seconds}s: ${std.text.join(parts, ", ")}$more\n")
     out
 }
 
@@ -608,9 +868,13 @@ pub fn format_check_tests_json(summary: MutantRunSummary, ok: bool) -> str {
     for m in summary.unnoticed {
         unnoticed_json.push("{\"file\":${std.json.encode<str>(m.file)},\"line\":${m.line},\"function\":${std.json.encode<str>(m.function)},\"before\":${std.json.encode<str>(m.before)},\"after\":${std.json.encode<str>(m.after)},\"line_before\":${std.json.encode<str>(m.line_before)},\"line_after\":${std.json.encode<str>(m.line_after)},\"kind\":${std.json.encode<str>(m.kind)},\"tests_ran\":${m.tests_ran}}")
     }
+    let inconclusive_json: Vec<str> = []
+    for m in summary.inconclusive {
+        inconclusive_json.push("{\"file\":${std.json.encode<str>(m.file)},\"line\":${m.line},\"function\":${std.json.encode<str>(m.function)},\"before\":${std.json.encode<str>(m.before)},\"after\":${std.json.encode<str>(m.after)},\"line_before\":${std.json.encode<str>(m.line_before)},\"line_after\":${std.json.encode<str>(m.line_after)},\"kind\":${std.json.encode<str>(m.kind)},\"reason\":${std.json.encode<str>(m.reason)}}")
+    }
     let unreached_json: Vec<str> = []
     for f in summary.unreached_functions {
         unreached_json.push("{\"file\":${std.json.encode<str>(f.file)},\"line\":${f.line},\"function\":${std.json.encode<str>(f.function)}}")
     }
-    "{\"ok\":$ok,\"baseline_tests\":${summary.baseline_tests},\"checked\":${summary.checked},\"noticed\":${summary.noticed},\"timed_out\":${summary.timed_out},\"out_of_memory\":${summary.out_of_memory},\"skipped_compile\":${summary.skipped_compile},\"remaining\":${summary.remaining},\"elapsed_ms\":${summary.elapsed_ms},\"unnoticed\":[${std.text.join(unnoticed_json, ",")}],\"unreached_functions\":[${std.text.join(unreached_json, ",")}]}"
+    "{\"ok\":$ok,\"baseline_tests\":${summary.baseline_tests},\"total_candidates\":${summary.total_candidates},\"checked\":${summary.checked},\"noticed\":${summary.noticed},\"timed_out\":${summary.timed_out},\"out_of_memory\":${summary.out_of_memory},\"skipped_compile\":${summary.skipped_compile},\"remaining\":${summary.remaining},\"elapsed_ms\":${summary.elapsed_ms},\"warm_baseline_ms\":${summary.warm_baseline_ms},\"baseline_peak_mb\":${summary.baseline_peak_mb},\"effective_timeout_ms\":${summary.effective_timeout_ms},\"effective_memory_mb\":${summary.effective_memory_mb},\"unnoticed\":[${std.text.join(unnoticed_json, ",")}],\"inconclusive\":[${std.text.join(inconclusive_json, ",")}],\"unreached_functions\":[${std.text.join(unreached_json, ",")}]}"
 }
