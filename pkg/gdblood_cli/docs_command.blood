@@ -322,7 +322,7 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
         }
         let is_paired = name.starts_with("set_") && function.parameters.len() == object + 1 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
         if is_paired { continue }
-        methods.push("  $name${signature_of(function, if is_method(function) { 1 } else { 0 })}")
+        methods.push("  $name${called_signature(function)}")
     }
     let lines: Vec<str> = [std.text.join(line, " extends ")]
     if is_singleton { lines.push("  there is only one: gdblood.$class_name.method(..). For its signals, and as an object: gdblood.$class_name.singleton()") }
@@ -361,7 +361,7 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
         let (from, change) = found
         return .Some(DocsAnswer {
             name: name.clone()
-            signature: "$owner.$member${signature_of(change, 1)}"
+            signature: "$owner.$member${called_signature(change)}"
             from: if from == owner { "" } else { from.clone() }
             about: "gdblood's own. Every property with a number, a vector or a color has `add_NAME(..)` for `+=`, and for one part of it, such as x, `get_NAME_x()`, `set_NAME_x(..)` and `add_NAME_x(..)`."
             example: example_of_method(owner, change, [])
@@ -372,7 +372,7 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
     if !ways.is_empty() {
         let answer = docs.describe_method(name, owner, ways[0].0, ways[0].1)?
         let lines: Vec<str> = ["a property, so a function for each way:"]
-        for way in ways { lines.push("$owner.${way.1.name}${signature_of(way.1, 1)}") }
+        for way in ways { lines.push("$owner.${way.1.name}${called_signature(way.1)}") }
         let changes = docs.api.list_changes(docs.workspace, owner, member)?
         if changes != "" { lines.push(changes) }
         answer.signature = std.text.join(lines, "\n")
@@ -423,8 +423,9 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
     for way in [setter.clone(), getter.clone()] {
         if way == "" { continue }
         let found = docs.find_method(owner, way)? ?? continue
-        lines.push("$owner.$way${signature_of(found.1, 1)}")
-        if found.1.parameters.len() > 1 { kind = found.1.parameters[1].type_text.clone() }
+        lines.push("$owner.$way${called_signature(found.1)}")
+        let first: u64 = if is_method(found.1) { 1 } else { 0 }
+        if found.1.parameters.len() > first { kind = found.1.parameters[first].type_text.clone() }
         if answer is .None { answer = .Some(docs.describe_method(name, owner, found.0, found.1)?) }
     }
     let .Some(described) = answer else {
@@ -526,7 +527,7 @@ priv fn DocsReader.describe_method(mut docs: DocsReader, name: str, owner: str, 
     let entries = docs.api.find(docs.workspace, key)?
     let answer = DocsAnswer {
         name: name.clone()
-        signature: "$owner.${function.name}${signature_of(function, if is_method(function) { 1 } else { 0 })}"
+        signature: "$owner.${function.name}${called_signature(function)}"
         from: if from == owner { "" } else { from.clone() }
         about: docs.api.index.description(docs.api.bindings, key)
     }
