@@ -978,6 +978,15 @@ pub fn street(count: i64) -> Option<Vec<House>> {
     .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
 }
 
+/// Changes nothing, so the compiler leaves out calls whose result nobody uses.
+///
+/// @command
+pub fn roots(count: i64 = 300000) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..count { sum += (i.to_f64() + sum).sqrt() }
+    sum
+}
+
 /// Those houses that are mills.
 ///
 /// @command
@@ -1007,6 +1016,12 @@ assert profile["pause_ms"] == 5 and profile["paused_seconds"]["middle"] > 0, pro
 assert profile["seconds"]["low"] <= profile["seconds"]["middle"] <= profile["seconds"]["high"]
 assert "walk" in [function["name"] for function in profile["functions"]], profile
 assert any(site["file"].endswith("walking.blood") for site in profile["allocations"]), profile
+EOF
+gdblood/gdblood game profile roots --seconds 2 --pause 1 --json >"$work/profile.json" 2>"$work/log" || fail "\`gdblood game profile roots\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile\` measures calls that the compiler left out"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert min(profile["seconds"]["middle"], profile["paused_seconds"]["middle"]) > 0.0001, profile
 EOF
 # The program of the commit is the one that was just built here, whose lines name another folder.
 echo '// A comment is another version.' >>space_race_rules/walking.blood

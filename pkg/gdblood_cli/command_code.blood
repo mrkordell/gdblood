@@ -321,11 +321,9 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
     let tasks: str = if function.needs.is_empty() { "" } else { ", std.tasks.Tasks" }
     code.push(command, source, "")
     code.push(command, source, "priv fn command$index(mut call: gdblood.GameCase) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio$tasks } fails { gdblood.CaseStopped } {")
-    let passed: Vec<str> = []
     for i in 0..command.arguments.len() {
         let argument = command.arguments[i]
         let (name, type_text) = ("a$i", argument.full_type.clone())
-        passed.push(if argument.convention == "" { name.clone() } else { "${argument.convention} $name" })
         if argument.kind is .State {
             code.push(command, source, "    let $name = $type_text.blank()")
             continue
@@ -342,19 +340,19 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
         if argument.kind is .File { source.write_fills(argument.name, name, function.namespace_name, argument.type_text, "", command, mut code) }
     }
     code.push(command, source, "    call.check_changes()?")
-    // What the rule changes or uses up is made anew for each call, before its time begins.
-    let again: Vec<str> = []
+    for i in 0..command.arguments.len() { code.push(command, source, "    let held$i = gdblood.hold_input(move a$i)") }
     code.push(command, source, "    while call.goes_on() {")
+    // What the rule changes or uses up is made before its time begins.
+    let passed: Vec<str> = []
     for i in 0..command.arguments.len() {
         let convention = command.arguments[i].convention
-        if convention != "" { code.push(command, source, "        let again$i = a$i.clone()") }
-        again.push(if convention == "" { "a$i" } else { "$convention again$i" })
+        if convention != "" { code.push(command, source, "    let own$i = call.own_input(mut held$i)?") }
+        passed.push(if convention == "" { "held$i[call.place]" } else { "$convention own$i" })
     }
-    let first_run = source.checked_call(command, again)
-    for line in ["        call.start()", if command.changes_first { "        $first_run" } else { "        let _result: ${command.full_result} = $first_run" }, "        call.stop()", "    }", "    call.start()"] { code.push(command, source, line) }
+    code.push(command, source, "    call.start()")
     let run = source.checked_call(command, passed)
     code.push(command, source, if command.changes_first { "    $run" } else { "    let result: ${command.full_result} = $run" })
-    let result: str = if command.changes_first { "a0" } else { "result" }
+    let result: str = if command.changes_first { "own0" } else { "result" }
     code.push(command, source, "    call.stop()")
     code.push(command, source, "    let out = call.writer()")
     let is_object = source.plain_struct(function.namespace_name, command.result) is .Some(_)
@@ -366,7 +364,7 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
     }
     code.push(command, source, "    call.finish(mut out)?")
     if command.has_places { code.push(command, source, "    call.name_places<${command.full_result}>($result)?") }
-    code.push(command, source, "}")
+    for line in ["    }", "}"] { code.push(command, source, line) }
 }
 
 /// Adds a line, which stands for the command if Blood finds something wrong with it.

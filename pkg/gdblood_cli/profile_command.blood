@@ -156,8 +156,10 @@ priv struct ProcessRun {
     memory: Option<u64>
     /// Of the results.
     sum: str
-    /// How long each run took, without the first, which finds its data as the reading left it. If there is only one, it is here.
+    /// With a pause: how long each run took.
     each: Vec<f64>
+    /// How many runs of all calls there were.
+    runs: f64
 }
 
 /// How busy the machine is, in words.
@@ -184,7 +186,7 @@ priv fn Measured.measure(mut m: Measured, folder: str, limit: u64) needs { std.s
 
 /// Runs every call a few times with a pause before each.
 priv fn Measured.measure_paused(mut m: Measured, folder: str, limit: u64, pause: u64) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    for ns in m.run(folder, limit, "", pause)?.each { m.paused.push(ns) }
+    for ns in m.run(folder, limit, "", pause)?.each { m.paused.push(std.num.max(ns, 0.0)) }
 }
 
 /// Runs every call `repeats` times in one process, or a few times with a pause before each. With a `sampler`, that library looks where the program is.
@@ -194,25 +196,27 @@ priv fn Measured.run(m: Measured, folder: str, limit: u64, sampler: str, pause: 
     std.sys.Fs.make_dir_all(place) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     let calls: Vec<CaseCall> = [CaseCall { output: "$place/$i", ..m.calls[i].clone() } for i in 0..m.calls.len()]
     let runs = if pause > 0 { PAUSED_REPEATS + 1 } else { m.repeats }
-    let environment: Vec<str> = ["GDBLOOD_RUNS=$runs", "GDBLOOD_PAUSE_MS=$pause"]
+    let environment: Vec<str> = ["GDBLOOD_RUNS=$runs"]
+    if pause > 0 { environment.push("GDBLOOD_PAUSE_MS=$pause") }
     if sampler != "" { for one in ["LD_PRELOAD=$sampler", "GDBLOOD_SAMPLES=$folder/looks", "GDBLOOD_SAMPLED=${m.program.path}"] { environment.push(one.clone()) } }
     // `limit` is for one run, and the first process had only one. The others may be slower than that, but not without end.
-    let more = if m.ran.is_empty() && runs == 1 { 0 } else { 1 + (runs * pause * calls.len()) / 1000 + (4.0 * runs.to_f64() * m.time().high / 1000000000.0).to_u64() }
+    let more = if m.ran.is_empty() && runs == 1 { 0 } else { 3 * calls.len() + (runs * pause * calls.len()) / 1000 + (4.0 * runs.to_f64() * m.time().high / 1000000000.0).to_u64() }
     let ends = run_in_one(calls, limit, more, "$folder/measured.calls", environment)?
-    let run = ProcessRun { ns: 0.0, waited: .None, memory: ends[0].memory, sum: "", each: [] }
-    for end in ends { if end.status != 0 { fail Stopped { reason: end.why.clone() } } }
+    let run = ProcessRun { ns: 0.0, waited: .None, memory: ends[0].memory, sum: "", each: [], runs: 0.0 }
     let knows = ends.all({ end => end.waited is .Some(_) })
     let waited: f64 = 0.0
-    let first: u64 = if runs > 1 { 1 } else { 0 }
-    for r in first..runs {
-        let (took, lost): (f64, f64) = (0.0, 0.0)
-        for end in ends {
-            took += (if runs > 1 { end.each[r] } else { end.ns }).to_f64()
-            if knows { lost += (if runs > 1 { end.each_waited[r] } else { end.waited ?? 0 }).to_f64() }
+    if pause > 0 { run.each = Vec.filled(PAUSED_REPEATS, 0.0) }
+    for end in ends {
+        if end.status != 0 { fail Stopped { reason: end.why.clone() } }
+        run.runs += std.num.max(end.each.len(), 1).to_f64() / ends.len().to_f64()
+        // The first run finds its data as the reading left it, so it only counts if there is no other. A program may have stopped before `runs`.
+        let took: Vec<u64> = if end.each.is_empty() { [end.ns] } else { end.each.slice(1, end.each.len()) }
+        let lost: Vec<u64> = if !knows { Vec.filled(took.len(), 0) } else if end.each.is_empty() { [end.waited ?? 0] } else { end.each_waited.slice(1, end.each_waited.len()) }
+        for r in 0..took.len() {
+            run.ns += took[r].to_f64() / took.len().to_f64()
+            waited += lost[r].to_f64() / took.len().to_f64()
+            if pause > 0 { run.each[r] += took[r].to_f64() - (if m.knows_waiting { lost[r].to_f64() } else { 0.0 }) }
         }
-        run.ns += took / (runs - first).to_f64()
-        waited += lost / (runs - first).to_f64()
-        run.each.push(std.num.max(took - (if m.knows_waiting { lost } else { 0.0 }), 0.0))
     }
     if knows { run.waited = .Some(waited) }
     // The JSON has the checksums of the long lists.
@@ -259,8 +263,7 @@ priv fn Measured.look(m: Measured, folder: str, limit: u64, sampler: str, end: u
     let code = AuthorCode.read(m.program.built_in, m.program.places)
     let found = Profile { times: RuleTimes.new() }
     while found.runs == 0 || (found.times.looks < WANTED_LOOKS && std.sys.Clock.now() < end) {
-        let _ = m.run(folder, limit, sampler, 0)?
-        found.runs += m.repeats
+        found.runs += std.num.max(m.run(folder, limit, sampler, 0)?.runs.round().to_u64(), 1)
         for entry in list_folder(folder)? {
             if !entry.name.starts_with("looks.") { continue }
             let path = std.path.join(folder, entry.name)

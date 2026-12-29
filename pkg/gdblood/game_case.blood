@@ -58,8 +58,13 @@ pub struct GameCase {
     pub took: u64 = 0
     /// How long of that it was ready and had no core, or nothing where the system does not say.
     pub waited: Option<u64> = .None
-    /// How often to call the rule, and how long each call took and waited for a core. Only the last one's result counts.
+    /// How often to call the rule, and how long each call took and waited for a core. Only the last one's result is kept.
     pub runs: u64 = 0
+    pub is_last: bool = false
+    /// Where the inputs are in their lists: 0, which the compiler does not know. Else it could work the rule out once for all calls.
+    pub place: u64 = 0
+    /// When the first call began.
+    pub began: u64 = 0
     pub each: Vec<u64> = []
     pub each_waited: Vec<u64> = []
     pub memory: Option<u64> = .None
@@ -385,10 +390,33 @@ pub fn GameCase.check_changes(call: GameCase) fails { gdblood.CaseStopped } {
     }
 }
 
-/// Whether the rule is called once more before the call whose result counts, for `gdblood game profile`. The input was read once for all.
+/// Whether the rule is called once more. `gdblood game profile` asks for several calls with the input that was read once.
 pub fn GameCase.goes_on(mut call: GameCase) -> bool needs { std.sys.Env } {
-    if call.runs == 0 { call.runs = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_RUNS") ?? "1")).ok() ?? 1 }
-    call.each.len() + 1 < call.runs
+    if call.is_last { return false }
+    if call.runs == 0 {
+        call.runs = (try std.num.parse_u64(std.sys.Env.var("GDBLOOD_RUNS") ?? "1")).ok() ?? 1
+        call.began = std.perf.now_ns()
+    }
+    // Making the inputs and writing the results may take far longer than the rule.
+    let is_enough = call.each.len() >= 2 && std.sys.Env.var("GDBLOOD_PAUSE_MS") is .None && std.perf.now_ns() - call.began > MOST_REPEATING_NS
+    call.is_last = is_enough || call.each.len() + 1 >= call.runs
+    call.place = 0u64.black_box()
+    true
+}
+
+const MOST_REPEATING_NS: u64 = 1000000000
+
+/// An input for the calls. It is in a list so that `place` can hide which one it is.
+pub fn hold_input<T>(move value: T) -> Vec<T> {
+    let held: Vec<T> = Vec.new()
+    held.push(move value)
+    held
+}
+
+/// What the rule may change or use up: a copy of the input, and for the last call the input itself.
+pub fn GameCase.own_input<T: std.Clone>(call: GameCase, mut held: Vec<T>) -> T fails { gdblood.CaseStopped } {
+    if !call.is_last { return held[call.place].clone() }
+    held.pop() catch { std.NotFound { .. } => fail CaseStopped { why: "an input was used up twice" } }
 }
 
 /// The rule begins now. With GDBLOOD_PAUSE_MS it sleeps first, as a game does between two frames.
@@ -504,6 +532,8 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
         out.raw("{${std.text.join(out.lists, ",")}}}")
     }
     out.raw("\n")
+    // Every result is made ready, or the compiler would leave out the calls before the last one.
+    if !call.is_last { return }
     try {
         // `write` would wait for the disk each time, which takes longer than most rules.
         std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
@@ -515,7 +545,7 @@ pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, 
 /// Finds which of the listed places happens first, and what it is called. Each line of the file is a place: the path of a
 /// list and a number in it, and perhaps the same again for a list in that one, with tabs between.
 pub fn GameCase.name_places<T: gdblood_state.CasePlaces>(call: GameCase, result: T) needs { std.sys.Fs } fails { gdblood.CaseStopped } {
-    if call.places == "" { return }
+    if call.places == "" || !call.is_last { return }
     let lines = read_case_text(call.places)?.lines()
     let first: u64 = 0
     let earliest: Option<f64> = .None
