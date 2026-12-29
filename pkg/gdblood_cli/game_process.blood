@@ -291,8 +291,10 @@ priv fn rebuild(
         if runs_game && (is_other_build || !is_running || game.needs_restart is .Some(_)) {
             // First, because this can fail, and then the old game goes on.
             let command = game_command(built, godot_arguments)?
-    if !opens_editor(godot_arguments) { ask_for_kind(mut command) }
-            if !opens_editor(godot_arguments) { listen_for_changes(mut command, built) }
+            if !opens_editor(godot_arguments) {
+                listen_for_changes(mut command, built)
+                if !is_running { ask_for_kind(mut command) }
+            }
             line = give_waiting_file(mut command, own_folder(built.root, ".gdblood")?)?
             game = GameState {
                 resources: WatchedResources.read(project)
