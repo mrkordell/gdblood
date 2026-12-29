@@ -54,6 +54,10 @@ again every 30 seconds. Write each beside the file and rename it over the old on
 after 120 seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`,
 `build` and `test` do not.
 
+`GDBLOOD_MAX_FPS=10` keeps every game that these commands start at 10 frames in a second, for a machine that others work on
+too. Without it, `check` runs its first 120 frames at 60 in a second and those after at 10, `play` runs at 10, and `run` and
+`watch` have no limit. `--max-fps` goes before the variable. Set it where you start `gdblood`: a launcher in `GODOT` comes too late for it.
+
 | | |
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |

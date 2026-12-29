@@ -22,6 +22,11 @@ priv fn game_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Com
     let godot = find_godot()?
     let project = std.path.join(built.root, built.game.project_folder)
     let arguments: Vec<str> = ["--path", project]
+    // Godot takes the last of two, so what the author wrote wins.
+    if !opens_editor(godot_arguments) && chosen_fps()? is .Some(fps) {
+        arguments.push("--max-fps")
+        arguments.push("$fps")
+    }
     for argument in godot_arguments { arguments.push(argument.clone()) }
     godot_command(built.root, godot, arguments)
 }
