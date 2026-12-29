@@ -36,6 +36,16 @@ test "looks at the stack become times of the author's functions and lines" {
     assert line.ns == 160 && line.inside.get_cloned("std.Vec.push") == .Some(160)
 }
 
+test "a function that Blood put into another one counts for both" {
+    // The line is of `next_tile`, and only the symbol says that this is in `walk`.
+    let steps = read_steps("0x0000000000000010\nblood$$town.walk_3b1f6e0e581c$$1\n/game/town/walking.blood:33\n")
+    let times = RuleTimes.new()
+    times.add(read_notes(noted([(1, 100, [0x1010])])), steps, AuthorCode.read("/game", PLACES))
+    let walk = times.functions.get_cloned("town/walking.blood:10") ?? { assert false; return }
+    let next = times.functions.get_cloned("town/walking.blood:30") ?? { assert false; return }
+    assert (walk.own, walk.whole) == (0, 100) && (next.own, next.whole) == (100, 100)
+}
+
 test "a file of looks that was cut off gives those before" {
     let bytes = noted([(1, 100, [0x1010]), (1, 50, [0x1020, 0x1031])])
     assert read_notes(bytes[0..bytes.len() - 3].to_vec()).len() == 1

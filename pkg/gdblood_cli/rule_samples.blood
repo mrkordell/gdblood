@@ -74,11 +74,13 @@ pub struct AuthorCode {
     root: str
     /// By file, in the order of their lines.
     starts: Map<str, Vec<(u64, str)>>
+    /// By the name that a symbol has: `town_rules.Walk.person_at`
+    named: Map<str, AuthorPlace>
 }
 
 /// `places` is what `GeneratedPlan.places` has: lines like `function Player.hurt my_game/player.blood:12`.
 pub fn AuthorCode.read(root: str, places: str) -> AuthorCode {
-    let code = AuthorCode { root: "$root/", starts: Map.new() }
+    let code = AuthorCode { root: "$root/", starts: Map.new(), named: Map.new() }
     for line in places.lines() {
         let words = line.split(" ")
         if words.len() != 3 || words[0] != "function" { continue }
@@ -87,6 +89,8 @@ pub fn AuthorCode.read(root: str, places: str) -> AuthorCode {
         let known = code.starts.remove(where[0]) ?? []
         known.push((number_in(where[1]) ?? 0, words[1].clone()))
         code.starts.insert(where[0].clone(), known)
+        let package = where[0].split("/")[0].clone()
+        code.named.insert("$package.${words[1]}", AuthorPlace { function: words[1].clone(), file: where[0].clone(), line: 0, start: number_in(where[1]) ?? 0 })
     }
     let files: Vec<str> = [file.clone() for file in code.starts.keys_view()]
     for file in files {
@@ -119,10 +123,9 @@ pub fn AuthorCode.find(code: AuthorCode, step: CodeStep) -> Option<AuthorPlace> 
     .Some(AuthorPlace { function: known[at].1.clone(), file, line: step.line, start: known[at].0 })
 }
 
-/// `std.Vec.push` in `blood$std.Vec.push_3b1f6e0e581c$9854`, or nothing if it is not of Blood's library.
-priv fn library_name(symbol: str) -> str {
-    let name = if symbol.starts_with("blood$") { symbol.split("$")[1].clone() } else { symbol.clone() }
-    if !name.starts_with("std.") { return "" }
+/// `std.Vec.push` in `blood$std.Vec.push_3b1f6e0e581c$9854`.
+priv fn plain_symbol(symbol: str) -> str {
+    let name = if symbol.starts_with("blood$$") { symbol.split("$$")[1].clone() } else { symbol.clone() }
     if (try name.rfind("_")) is .Ok(last) {
         let tail = std.bytes.of_str(name[last + 1..name.len()])
         if tail.len() >= 4 && tail.all({ c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') }) && tail.any({ c => c >= '0' && c <= '9' }) { return name[0..last].clone() }
@@ -162,6 +165,11 @@ pub struct RuleTimes {
 
 pub fn RuleTimes.new() -> RuleTimes { RuleTimes { functions: Map.new() } }
 
+priv fn add_place(mut inside: Map<str, AuthorPlace>, place: AuthorPlace) {
+    let key = "${place.file}:${place.start}"
+    if !inside.contains(key) { inside.insert(key, place.clone()) }
+}
+
 /// Adds the notes of one run.
 pub fn RuleTimes.add(mut times: RuleTimes, notes: Vec<StackNote>, steps: Map<u64, Vec<CodeStep>>, code: AuthorCode) {
     // For each thread, how long it has been in each function that it is in.
@@ -175,11 +183,14 @@ pub fn RuleTimes.add(mut times: RuleTimes, notes: Vec<StackNote>, steps: Map<u64
             let here = steps.get_view(place) ?? continue
             for step in here {
                 let .Some(found) = code.find(step) else {
-                    if own is .None { library = library_name(step.symbol) }
+                    let name = plain_symbol(step.symbol)
+                    if own is .None { library = if name.starts_with("std.") { name.clone() } else { "" } }
+                    if code.named.get_cloned(name) is .Some(around) { add_place(mut inside, around) }
                     continue
                 }
-                let key = "${found.file}:${found.start}"
-                if !inside.contains(key) { inside.insert(key, found.clone()) }
+                add_place(mut inside, found)
+                // The line is of a small function that Blood put into this one.
+                if code.named.get_cloned(plain_symbol(step.symbol)) is .Some(around) { add_place(mut inside, around) }
                 if own is .None { own = .Some(found) }
             }
         }

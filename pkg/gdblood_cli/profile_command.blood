@@ -173,7 +173,8 @@ priv struct Profile {
     times: RuleTimes
     /// Runs of all calls that were looked at.
     runs: u64 = 0
-    allocations: Vec<Allocation> = []
+    /// Nothing if Blood could not say it.
+    allocations: Option<Vec<Allocation>> = .None
 }
 
 /// What one line allocated in one run.
@@ -240,16 +241,22 @@ priv fn learn_steps(program: str, notes: Vec<StackNote>, folder: str, mut steps:
     for (place, found) in read_steps(answer.stdout).entries() { steps.insert(place, found.clone()) }
 }
 
-/// What Blood's own profiler says about one run of each call. Nothing if it cannot.
-priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Vec<Allocation> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+/// What Blood's own profiler says about one run of each call. Nothing if it cannot, which is not the same as no allocation.
+priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Option<Vec<Allocation>> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let code = AuthorCode.read("", m.program.places)
     let found: Map<str, Allocation> = Map.new()
     for call in m.calls {
-        let command = command_in(folder, blood_program()?, ["profile", "--bin", call.program.clone(), "--alloc", "--json", "--runs", "1", "--warmup", "0", "--no-checksum", "--"])
+        // Not in `folder`: the files of the cases are named from here.
+        let command = std.sys.command(blood_program()?)
+        command.args = ["profile", "--bin", call.program.clone(), "--alloc", "--json", "--runs", "1", "--warmup", "0", "--no-checksum", "--"]
         for word in call.words { command.args.push(word.clone()) }
         for word in ["--out", "$folder/allocated"] { command.args.push(word.clone()) }
         let answer = run_step(command, "blood profile")?
-        let answered = std.json.decode<BloodProfile>(answer.stdout) catch { std.json.Bad { .. } => return [] }
+        let answered = std.json.decode<BloodProfile>(answer.stdout) catch { std.json.Bad { .. } => BloodProfile { ok: false } }
+        if !answered.ok {
+            std.sys.Stdio.eprintln("gdblood: not what was allocated: `blood profile --alloc` could not run this")
+            return .None
+        }
         for site in answered.alloc.runtime_sites {
             let where = site.loc.split(":")
             let known = code.find(CodeStep { symbol: "", file: "/${where[0]}", line: if where.len() == 2 { number_in(where[1]) ?? 0 } else { 0 } })
@@ -268,11 +275,11 @@ priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Vec<A
     }
     let all: Vec<Allocation> = [one.clone() for one in found.values_view()]
     all.sort_by({ a, b => b.bytes.cmp(a.bytes) })
-    all
+    .Some(all)
 }
 
 @derive(std.Json)
-priv struct BloodProfile { alloc: BloodAllocations }
+priv struct BloodProfile { ok: bool = false, alloc: BloodAllocations = BloodAllocations {} }
 
 @derive(std.Json)
 priv struct BloodAllocations { runtime_sites: Vec<BloodSite> = [] }
@@ -399,12 +406,13 @@ priv fn ShownProfile.show_functions(p: ShownProfile, mut out: str) needs { std.s
             }
         }
     }
+    let allocations = p.looked.allocations.clone() ?? return
     let all: u64 = 0
-    for one in p.looked.allocations { all += one.bytes }
+    for one in allocations { all += one.bytes }
     if all == 0 { return }
     out.push("\nallocated in a run: ${size_text(all)}\n")
-    for i in 0..std.num.min(p.looked.allocations.len(), MOST_HOT_LINES + 2) {
-        let one = p.looked.allocations[i].clone()
+    for i in 0..std.num.min(allocations.len(), MOST_HOT_LINES + 2) {
+        let one = allocations[i].clone()
         if one.bytes * 50 < all { break }
         out.push("${pad(size_text(one.bytes), 10)}  in ${one.count} ${if one.count == 1 { "piece" } else { "pieces" }}  ${if one.line == 0 { "somewhere in ${one.file}" } else { "${one.file}:${one.line}  ${p.source(one.file, one.line)}" }}\n")
     }
@@ -447,8 +455,9 @@ priv fn ShownProfile.show_changes(p: ShownProfile, old: Measured, theirs: Profil
         out.push("${pad("${if more < 0.0 { "-" } else { "+" }}${ns_text(more.abs())}", 11)}  ${one.name}  ${one.place}: ${ns_text(one.new)}, was ${ns_text(one.old)}\n")
     }
     let (new_bytes, old_bytes) = (0u64, 0u64)
-    for one in p.looked.allocations { new_bytes += one.bytes }
-    for one in theirs.allocations { old_bytes += one.bytes }
+    let (its, before) = (p.looked.allocations.clone() ?? return, theirs.allocations.clone() ?? return)
+    for one in its { new_bytes += one.bytes }
+    for one in before { old_bytes += one.bytes }
     if new_bytes != old_bytes { out.push("allocated in a run: ${size_text(new_bytes)}, was ${size_text(old_bytes)}\n") }
 }
 
@@ -467,8 +476,10 @@ priv fn ShownProfile.json(p: ShownProfile) -> str {
         functions.push("{\"name\":${std.json.encode<str>(f.name)},\"file\":${std.json.encode<str>(f.file)},\"line\":${f.start},\"own_seconds\":${f.own.to_f64() * scale},\"seconds\":${f.whole.to_f64() * scale},\"longest_seconds\":${if p.longest(f) is .Some(ns) { "${ns * 0.000000001}" } else { "null" }},\"looks\":${f.looks},\"lines\":[${std.text.join(lines, ",")}]}")
     }
     out.push(",\"looks\":${p.looked.times.looks},\"threads\":${p.looked.times.threads},\"functions\":[${std.text.join(functions, ",")}]")
-    let allocations: Vec<str> = ["{\"file\":${std.json.encode<str>(one.file)},\"line\":${one.line},\"bytes\":${one.bytes},\"count\":${one.count}}" for one in p.looked.allocations]
-    out.push(",\"allocations\":[${std.text.join(allocations, ",")}]")
+    if p.looked.allocations is .Some(list) {
+        let allocations: Vec<str> = ["{\"file\":${std.json.encode<str>(one.file)},\"line\":${one.line},\"bytes\":${one.bytes},\"count\":${one.count}}" for one in list]
+        out.push(",\"allocations\":[${std.text.join(allocations, ",")}]")
+    } else { out.push(",\"allocations\":null") }
     if p.old is .Some(old) && p.its_looks is .Some(theirs) {
         let (verdict, range) = p.verdict()
         let word = match verdict { .Slower => "slower", .Faster => "faster", .Same => "same", .Unknown => "unknown" }
