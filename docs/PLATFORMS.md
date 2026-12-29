@@ -210,9 +210,10 @@ On Windows and macOS `gdblood` leaves this off, because nobody has tried it ther
 Linux only: `gdblood play` starts Xvfb and a process of its own, and talks over a Unix socket. The first two are in
 `godot_tools/play_session_linux.sh`. `gdblood docs` needs nothing of the kind.
 
-`gdblood check` uses two things of Linux: `setpriv` (`tied_to_us` in `check_command.blood`) ends Godot when `check` is
-killed, and `godot_tools/hang_watch.gd` reads `/proc` to see that a game hangs, then ends it with a signal, so that
-Godot says where it was.
+`setpriv` (`tied_to_us` in `waiting.blood`) ends what a command has started when somebody ends the command. Elsewhere
+`kill` and `kill -9` leave the game of `gdblood run` running. `gdblood check` uses one more thing of Linux:
+`godot_tools/hang_watch.gd` reads `/proc` to see that a game hangs, then ends it with a signal, so that Godot says where it
+was.
 
 ## A running game
 

@@ -38,16 +38,22 @@ priv const WAITING: str = "GDBLOOD_WAITING"
 /// Runs a Godot that ends by itself, in the workspace `root`. The limit counts from when Godot starts.
 pub fn run_godot(root: str, command: std.sys.Command, what: str, mut waits: Vec<Wait>) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let folder = own_folder(root, ".gdblood")?
+    let watched = command.clone()
+    let line = give_waiting_file(mut watched, folder)?
+    defer { let _ = try std.sys.Fs.remove(line.file) }
+    run_long(watched, Watched { what: what.clone(), folder, line: line.clone() }, mut waits)?
+}
+
+/// Names a file in `folder` to a launcher that `command` may start, for the time that it waits.
+pub fn give_waiting_file(mut command: std.sys.Command, folder: str) -> LauncherLine needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
     let waiting = std.path.join(folder, "godot-${std.os.current_pid()}.waiting")
-    defer { let _ = try std.sys.Fs.remove(waiting) }
     remove_file(waiting)?
-    let tied = tied_to_us(command)
     let variables: Vec<str> = []
     // This command may itself be run by something that waits, and a shell takes the last of two.
     for entry in command.env ?? environment_with([]) { if !entry.starts_with("$WAITING=") { variables.push(entry.clone()) } }
     variables.push("$WAITING=$waiting")
-    tied.env = .Some(variables)
-    run_long(tied, Watched { what: what.clone(), folder, line: LauncherLine { file: waiting.clone() } }, mut waits)?
+    command.env = .Some(variables)
+    LauncherLine { file: waiting }
 }
 
 /// The environment for a Godot. Two builds of the same minor version crash on what the other one cached
