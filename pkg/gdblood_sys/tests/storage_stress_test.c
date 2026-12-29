@@ -957,6 +957,11 @@ static void test_reload_under_load(const char *second_library, GDExtensionInitia
                     (long)count, (long)model->count, (long)(model->count + model->a));
             }
             expect(op(model->object, GET_TAG, 0, 0), model->tag, "the tag after the reload");
+            expect(op(model->object, READ, 0, 0), 0, "an object that was called during the reload");
+            // Else a call ended with an error after it added, and maybe before it put anything into the list, which is emptied at 41.
+            if (count == model->count) {
+                expect(op(model->object, GET_LENGTH, 0, 0), count % 41, "the length of the list of an object that was called");
+            }
             calls += model->count;
             refused += model->a;
             free_object(model->object);
