@@ -65,6 +65,7 @@ pub struct Barrel.State {
     pub node: gdblood.Node2D
     pub strength: i64 = 2
 }
+pub fn Barrel.State._process(mut s: Barrel.State, delta: f64) { if delta > 1.0 { s.strength += 1 } }
 fn show_damage(node: gdblood.Node2D, whole: f32) needs { gdblood.Godot } { node.set_modulate(gdblood.Color.rgb(1.0, whole, whole)) }
 """
 

@@ -277,6 +277,7 @@ Godot calls its own methods, such as `_ready`, `_process`, `_draw`, `_gui_input`
 pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
 ```
 
+One that needs nothing of Godot can be a rule, which a test can call: `pub fn Main.State._process(mut s: Main.State, delta: f64) { s.time += delta }`.
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
 is not one of Godot's is an error, so that `_raedy` does not go unnoticed.
 

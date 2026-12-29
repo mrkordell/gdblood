@@ -19,7 +19,6 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 ```blood
 namespace my_game
 
-/// Ships come in, and a click sends one off.
 @derive(gdblood.Class)
 pub struct Harbour.State {
     pub node: gdblood.Node2D
@@ -71,9 +70,9 @@ test "a ship is sent" {
 }
 ```
 
-- **A rule, `mut s: Harbour.State`,** changes the fields. Tests can call it: it has no engine. Write most of the game so.
-  Many go into a package without Godot: `docs rules-in-a-package`. Slow work: `docs heavy-work-on-other-threads`.
-  To time or compare a rule: `docs game-commands`.
+- **A rule, `mut s: Harbour.State`,** changes fields. Tests can call it: it has no engine. Write most of the game so,
+  also `Harbour.State._process(mut s, delta: f64)`. A package of them: `docs rules-in-a-package`.
+  Slow work: `docs heavy-work-on-other-threads`. To time or compare one: `docs game-commands`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
 - **`changed`** shows them. It runs after `_ready` and when a field changed. Never call it.
   Show what a player types with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` per container.
