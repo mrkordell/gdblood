@@ -151,27 +151,28 @@ pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_droppe
 
 /// Called by derived code, as `drop_frozen` is. An error in a `read` leaves its reference behind, and Blood 0.0.26 has no way to
 /// give it back later. So this puts the number right where Blood keeps it, if that is where the C layer looks for it.
+/// `is_right` says whether the box was of this type and its number is right now.
 @cold
-pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_found: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
     for handle in [box, box | HIGHEST_BIT] {
-        if is_found { return }
+        if is_right { return }
         let .Claimed(ticket) = std.hot.try_box_ticket<Shared<FrozenValue<T>>>(handle, std.hot.box_key<Shared<FrozenValue<T>>>()) else { continue }
         let (lease, shared) = std.hot.box_open<Shared<FrozenValue<T>>>(move ticket)
-        is_found = true
-        mend_shared<T>(shared, counter)
+        is_right = mend_shared<T>(shared, counter)
         std.hot.box_restore<Shared<FrozenValue<T>>>(move lease, move shared)
     }
 }
 
-priv fn mend_shared<T: std.Portable + std.Shareable>(shared: Shared<FrozenValue<T>>, counter: |[u64], u64, u64| -> u64) {
+priv fn mend_shared<T: std.Portable + std.Shareable>(shared: Shared<FrozenValue<T>>, counter: |[u64], u64, u64| -> u64) -> bool {
     let count = Shared.strong_count(shared)
-    if count < 2 { return }
+    if count < 2 { return true }
     let align = std.mem.align_of<FrozenValue<T>>()
     // Another Blood may keep it elsewhere. Then the value stays until the game quits.
     let is_there = Shared.with(shared) { frozen => counter(frozen.mark[0..1], align, 0) == count }
     let another = shared.share()
-    Shared.with(shared) { frozen =>
-        if is_there && counter(frozen.mark[0..1], align, 0) == count + 1 { let _ = counter(frozen.mark[0..1], align, 2) }
+    let is_right = Shared.with(shared) { frozen =>
+        is_there && counter(frozen.mark[0..1], align, 0) == count + 1 && counter(frozen.mark[0..1], align, 2) == count + 1
     }
     Shared.release(move another)
+    is_right
 }

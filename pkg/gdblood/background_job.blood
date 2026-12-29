@@ -233,13 +233,13 @@ pub fn JobCall.job_sharing<
 ) needs { gdblood_sys.Jobs } {
     // This may be the only place that knows the type of a value that no field ever had.
     if call.request is .DropFrozen || call.request is .MendFrozen {
-        let is_found = call.answer != 0
+        let is_done = call.answer != 0
         if call.request is .DropFrozen {
-            drop_frozen<F>(mut is_found, call.box)
+            drop_frozen<F>(mut is_done, call.box)
         } else {
-            mend_frozen<F>(mut is_found, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
+            mend_frozen<F>(mut is_done, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
         }
-        call.answer = if is_found { 1 } else { 0 }
+        call.answer = if is_done { 1 } else { 0 }
         return
     }
     if job.id != call.id { return }

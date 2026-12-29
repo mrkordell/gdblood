@@ -4703,8 +4703,9 @@ void gdblood_sys_frozen_new(uint64_t box) {
 
 // Blood counts who has a value right in front of it, as far away as its alignment asks for. frozen_value.blood tries out
 // whether it does before it has anything written there. The box is open meanwhile, so nobody new gets the value. But a callback
-// or a job that began just before may have it, and then nothing is written.
-static uint64_t g_mended_box;  // Of the main thread.
+// or a job that began just before may have it, and then nothing is written. Only the main thread asks: nobody else could tell
+// whether that one is reading the value.
+static uint64_t g_mended_box;  // 0 if no field has the value any more, so that nobody new gets it.
 uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value) {
     const uint64_t distance = align > sizeof(uint64_t) ? align : sizeof(uint64_t);
     _Atomic uint64_t *counter = (_Atomic uint64_t *)((uintptr_t)mark - (uintptr_t)distance);
@@ -4714,14 +4715,22 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
     if (value == 0) {
         return atomic_load(counter);
     }
-    if (atomic_load(&g_callbacks_elsewhere) > 0) {
+    if (!g_is_main_thread) {
         return 0;
     }
-    gdblood_lock(&g_frozen_lock);
-    const gdblood_frozen_t *frozen = g_frozen_slots ? *gdblood_frozen_link(g_mended_box) : NULL;
-    const uint8_t has_job = frozen && frozen->jobs > 0;
-    gdblood_unlock(&g_frozen_lock);
-    return has_job ? 0 : atomic_exchange(counter, value);
+    if (g_mended_box != 0) {
+        if (atomic_load(&g_callbacks_elsewhere) > 0) {
+            return 0;
+        }
+        gdblood_lock(&g_frozen_lock);
+        const gdblood_frozen_t *frozen = g_frozen_slots ? *gdblood_frozen_link(g_mended_box) : NULL;
+        const uint8_t has_job = frozen && frozen->jobs > 0;
+        gdblood_unlock(&g_frozen_lock);
+        if (has_job) {
+            return 0;
+        }
+    }
+    return atomic_exchange(counter, value);
 }
 
 void gdblood_sys_state_release_dropped(void) {
@@ -7243,16 +7252,17 @@ static uint8_t gdblood_ask_about_frozen(int32_t event, int32_t request, uint64_t
 }
 
 // Gives back the references that errors left behind, or the value would never go. Blood 0.0.26 ends an error with a jump,
-// past the code that would do this, and nothing else can. For when no callback runs and no job has the value.
-static void gdblood_mend_frozen(uint64_t box) {
-    g_mended_box = box;
-    gdblood_ask_about_frozen(GDBLOOD_EVENT_MEND_FROZEN, GDBLOOD_JOB_MEND_FROZEN, box);
+// past the code that would do this, and nothing else can. For the main thread, when no callback runs and no job has the value.
+// Returns whether the number is right now.
+static uint8_t gdblood_mend_frozen(uint64_t box, uint8_t is_in_field) {
+    g_mended_box = is_in_field ? box : 0;
+    return gdblood_ask_about_frozen(GDBLOOD_EVENT_MEND_FROZEN, GDBLOOD_JOB_MEND_FROZEN, box);
 }
 
 // A reload moves the values of an object out of their boxes, which nobody else may have. Those who only look at the fields
 // do it too.
 static void gdblood_mend_before_saving(const gdblood_references_t *kept) {
-    if (atomic_load(&g_callbacks_elsewhere) > 0 || (g_frame && (g_frame->prev || g_frame->event != GDBLOOD_EVENT_UNLOAD))) {
+    if (!g_is_main_thread || atomic_load(&g_callbacks_elsewhere) > 0 || (g_frame && (g_frame->prev || g_frame->event != GDBLOOD_EVENT_UNLOAD))) {
         return;
     }
     const uint64_t errors = atomic_load(&g_errors);
@@ -7261,12 +7271,10 @@ static void gdblood_mend_before_saving(const gdblood_references_t *kept) {
         gdblood_lock(&g_frozen_lock);
         gdblood_frozen_t *frozen = gdblood_is_frozen(box) && g_frozen_slots ? *gdblood_frozen_link(box) : NULL;
         const uint8_t needs_it = frozen && frozen->jobs == 0 && frozen->errors != errors;
-        if (needs_it) {
-            frozen->errors = errors;
-        }
         gdblood_unlock(&g_frozen_lock);
-        if (needs_it) {
-            gdblood_mend_frozen(box);
+        // The field keeps it, so it is still there.
+        if (needs_it && gdblood_mend_frozen(box, 1)) {
+            frozen->errors = errors;
         }
     }
 }
@@ -7303,7 +7311,7 @@ static void gdblood_drop_frozen(void) {
         gdblood_frozen_t *frozen = gone;
         gone = frozen->next;
         if (frozen->errors != atomic_load(&g_errors)) {
-            gdblood_mend_frozen(frozen->box);
+            gdblood_mend_frozen(frozen->box, 0);
         }
         if (!gdblood_ask_about_frozen(GDBLOOD_EVENT_DROP_FROZEN, GDBLOOD_JOB_DROP_FROZEN, frozen->box)) {
             g_rt.print_warning("a `Frozen` value was never in a field of a class, nor given to a job, so its memory is lost. "

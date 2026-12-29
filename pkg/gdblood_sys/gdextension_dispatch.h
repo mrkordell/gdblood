@@ -439,7 +439,7 @@ enum {
     GDBLOOD_EVENT_FIND_LOST = 11,
     GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
     GDBLOOD_EVENT_DROP_FROZEN = 16,  // Drop the value in the box `member` if a field of the class can have it; answers 1.
-    GDBLOOD_EVENT_MEND_FROZEN = 19,  // Give back what errors left of the value in the box `member`, likewise.
+    GDBLOOD_EVENT_MEND_FROZEN = 19,  // Give back what errors left of the value in the box `member`. Answers 1 if that is done.
     // This build may replace another one: try the saved state, and call state_refuse for each object that no field can
     // take back. Answer 1.
     GDBLOOD_EVENT_TRY = 18,
