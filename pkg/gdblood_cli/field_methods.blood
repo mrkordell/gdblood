@@ -107,12 +107,13 @@ pub fn Source.write_fields(source: Source, classes: Vec<ClassLines>, mut plan: G
     }
 }
 
-/// The functions of a class's state that have no marker, as places in `declared.functions`.
+/// The functions of a class's state that have no marker, as places in `declared.functions`. A helper in a test file is none: a build
+/// leaves that file out.
 priv fn Source.unmarked_rules(source: Source, classes: Vec<ClassLines>, class: u64) -> Vec<u64> {
     let found: Vec<u64> = []
     for i in 0..source.declared.functions.len() {
         let function = source.declared.functions[i]
-        if class_of_state(function.owner) is .None || source.class_of(function, classes) != .Some(class) { continue }
+        if class_of_state(function.owner) is .None || source.files[function.file].is_test() || source.class_of(function, classes) != .Some(class) { continue }
         // The setter of a property is a rule too, though the marker is above the getter.
         if !classes[class].rules.contains(i) { found.push(i) }
     }

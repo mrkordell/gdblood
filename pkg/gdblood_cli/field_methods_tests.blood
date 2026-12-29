@@ -194,6 +194,16 @@ priv fn explain(name: str) -> str {
     explain_missing_method(plan_source(PANEL), "no method `.$name` on `game.Panel` (game.f) at game/b.blood:14:5") ?? "nothing"
 }
 
+test "a helper in a test file takes no setter's place" {
+    let class = "namespace shop\n@derive(gdblood.Class)\npub struct Counter.State { pub node: gdblood.Node, pub count: i64 = 0 }"
+    let helper = "namespace shop\npub fn Counter.State.set_count(mut s: Counter.State, count: i64) {}"
+    for name in ["shop/counter_tests.blood", "shop/counter_rules.blood"] {
+        let plan = plan_files([("shop/counter.blood", "shop", class.clone()), (name.clone(), "shop", helper.clone())])
+        let is_replaced = plan.files.any({ file => file.text.contains("Counter.State.set_count(mut godot_state") })
+        assert is_replaced == !name.ends_with("_tests.blood") && plan.problems.is_empty() == !is_replaced
+    }
+}
+
 test "a missing method is explained by what the field has" {
     assert explain("rows").contains("game/b.blood:14: error: for the field `rows` there is `me.rows_copy(..)`, `me.rows_len(..)`, `me.rows_at(..)`, `me.set_rows(..)`; and")
     assert explain("hidden").contains("`hidden` is `priv`")
