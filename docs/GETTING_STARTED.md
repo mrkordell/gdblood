@@ -139,6 +139,11 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
+When an error ends a test, Blood names only its type: `returned error std.sys.IoError (tag 1)`. For now, write `dbg(path.clone())` where
+the file is read, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed test then prints the line and the path above that, and
+the last path is the one. For an error of your own write `fail dbg(..)`, with `@derive(Show)` above its type. A path without `/` in
+front starts in the folder of the game's `workspace.blood`, wherever you type `gdblood/gdblood test`. With `blood test` it starts where you are.
+
 ### Angles in rules
 
 `gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They

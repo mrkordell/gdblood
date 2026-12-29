@@ -1,0 +1,17 @@
+namespace gdblood_cli
+
+/// What to do about an error that ended a test, of which Blood says only the type. Reads "blood failure: test shop.a returned
+/// error std.sys.IoError (tag 1), propagated by '?' or 'fail'". `root` is the folder that the tests run in, and `above` is the line before.
+pub fn explain_lost_error(text: str, root: str, above: str = "") -> Option<str> {
+    let start = (try text.find("blood failure: test ")).ok() ?? return .None
+    // The test printed a line of `dbg`.
+    if text[0..start].contains(".blood:") || above.contains(".blood:") { return .None }
+    let name = text_between(text, " returned error ", " (tag ") ?? return .None
+    if name == "std.sys.IoError" {
+        return .Some("Blood does not say which file it was, nor where it was read. Write `dbg(path.clone())` there for now, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed test then prints the line and the path, and the last path is the one. A path without `/` in front starts in $root")
+    }
+    if name.starts_with("std.") || name == "unknown" {
+        return .Some("Blood does not say where this error came from. Write `dbg(..)` for now around a value that you know, in what the test calls. The failed test then prints the line and the value, and the last one is close to the error")
+    }
+    .Some("Blood does not say where this error came from, nor what is in it. Write `fail dbg(..)` for now where your code has `fail`, and `@derive(Show)` above `$name`. The failed test then prints the line and the value")
+}
