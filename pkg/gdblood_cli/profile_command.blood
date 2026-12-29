@@ -406,6 +406,8 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
             .Unknown => "CANNOT TELL on this machine now: $between$busy. --seconds 60 tries for longer"
         })
         out.push("\n${ns_text(time.middle)}, was ${ns_text(old.time().middle)}")
+        if !p.new.paused.is_empty() { out.push(" again at once") }
+        if p.new.memory is .Some(bytes) && old.memory is .Some(before) { out.push("; ${size_text(bytes)} of memory at most, was ${size_text(before)}") }
         if !p.new.paused.is_empty() {
             let (its_verdict, change) = p.paused_verdict(old)
             let word = match its_verdict {
@@ -414,9 +416,8 @@ priv fn ShownProfile.text(p: ShownProfile) -> str needs { std.sys.Fs } {
                 .Same => ": as fast as before within 1%"
                 .Unknown => ", which may be chance"
             }
-            out.push(" again at once\n${ns_text(middle_range(p.new.paused).middle)}, was ${ns_text(middle_range(old.paused).middle)} ${p.pause_name()}$word")
+            out.push("\n${ns_text(middle_range(p.new.paused).middle)}, was ${ns_text(middle_range(old.paused).middle)} ${p.pause_name()}$word")
         }
-        if p.new.memory is .Some(bytes) && old.memory is .Some(before) { out.push("; ${size_text(bytes)} of memory at most, was ${size_text(before)}") }
         if p.is_changed { out.push("\nthe results differ too: `gdblood game compare` says where") }
     } else {
         out.push(if time.high < SHORTEST_NS { "less than a microsecond, too short to say more" } else { "${ns_text(time.middle)}${if p.new.paused.is_empty() { "" } else { " again at once" }}, between ${ns_text(time.low)} and ${ns_text(time.high)} in $runs runs" })
