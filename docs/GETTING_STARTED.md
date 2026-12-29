@@ -955,7 +955,7 @@ pub struct Walker.State {
 }
 
 pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
-    let input = gdblood.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    let input = gdblood.Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
     let step = input.scale((me.speed() * delta).to_f32())
     let position = me.node().get_position().add(step)
     me.node().set_position(position)
@@ -965,6 +965,8 @@ pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
 
 After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
 
+- **There is only one `Input`, so its methods need no object.** So it is with `OS`, `Engine`, `ResourceLoader` and every other class that
+  Godot has one object of. For a signal of theirs, or to pass one on, take the object: `gdblood.Input.singleton()`.
 - **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
   and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
   `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.
@@ -1040,7 +1042,10 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
   Blood object is one.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
-  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces.
+  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces, and do it after them.
+  `gdblood check` refuses such a call, also one that a function of yours makes. A plain `blood check`, `build`, `run` and `watch` do not, and
+  then it is an error when the game gets there. The fields of another object, as in `other.load()`, are no engine call. But `me` itself is
+  locked in there, and `check` refuses `me.load()` too: use `s.load`.
   `print`, `print_godot` and `str_to_var` of gdblood count too, since they can run a script; `gdblood.lerp` and its like do not.
   The other rules are in [Rules and limits](RULES.md).
 
@@ -1374,6 +1379,38 @@ asked to stop and its handler is never called.
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:
   `provide { std.tasks.Tasks.Deterministic, gdblood.Progress.Quiet } { play_season(season) }`.
+
+### Large results for GDScript
+
+A result that Blood uses is best as it is: with `move result` in the handler, and kept in a field or a [`Frozen`](#large-data-that-jobs-only-read),
+nothing large is copied. Keep it there if you can, and give scripts the few numbers they show. A large one that a script has to read is made into Godot's `Array` or packed array when a method
+returns it, on the main thread. The job can do that too:
+
+```blood
+/// @background
+pub fn find_paths(count: i64) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.ForGodot } {
+    gdblood.GodotValue.new([[gdblood.Vector2i { x: 0, y: 0 }] for i in 0..count])
+}
+
+/// @handler
+pub fn League.paths_found(me: League, result: gdblood.JobResult<gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>>>) needs { gdblood.Godot } {
+    if result is .Done(paths) { me.set_paths(paths) }
+}
+
+/// @method
+pub fn League.take_paths(me: League) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    me.set_paths(gdblood.GodotValue.none())
+    paths
+}
+```
+
+`paths` is a field: `pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()`. `take_paths` takes microseconds,
+whatever the size, and so does a signal with such a value. Blood cannot look into it, so a job whose result both need returns a struct with
+both. In a test of the job, provide `gdblood.ForGodot.Quiet`.
+
+The field and every script that got the value have the same list, so a script that calls `clear()` on it empties the field too. A live reload
+does not keep a `GodotValue`, and says so.
 
 ### Large data that jobs only read
 

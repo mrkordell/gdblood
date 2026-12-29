@@ -30,13 +30,37 @@ priv const MAX_STEPS: u64 = 8
 pub fn GameKnowledge.receiver_type(mut k: GameKnowledge, path: str, line: u64, column: u64, name: str) -> str needs { std.sys.Fs } fails { Stopped } {
     let index = k.source.find_file(path) ?? return ""
     let file = k.source.files[index].clone()
+    let at = called_at(file, line, column, name) ?? return ""
+    k.type_between(file, chain_start(file, at - 1), at - 1, 0)?
+}
+
+/// The token of the method `name` that is called at this place or after it.
+priv fn called_at(file: SourceFile, line: u64, column: u64, name: str) -> Option<u64> {
     for at in 1..file.tokens.len() {
         let token = file.tokens[at]
         if token.line < line || !file.token_is(at, name) || !file.token_is(at - 1, ".") { continue }
         if token.line == line && column_of(file, token.start) < column { continue }
-        return k.type_between(file, chain_start(file, at - 1), at - 1, 0)?
+        return .Some(at)
     }
-    ""
+    .None
+}
+
+/// How to write the call of `name`, which is made on the one object of `class` there is.
+pub fn AuthorSource.direct_call(source: AuthorSource, r: Rejection, class: str, name: str) -> str {
+    let new = "gdblood.$class.$name"
+    let written = "$new(..)"
+    if source.find_file(r.path) is .Some(index) {
+        let file = source.files[index].clone()
+        if called_at(file, r.line, r.column, name) is .Some(at) {
+            // The whole line, if the call is on one.
+            let first = file.tokens[chain_start(file, at - 1)]
+            let start = first.start + 1 - column_of(file, first.start)
+            let end = file.tokens[at].end
+            while end < file.text.len() && file.text.byte(end) != '\n' { end += 1 }
+            if first.line == file.tokens[at].line { written = "${file.text[start..first.start]}$new${file.text[file.tokens[at].end..end]}".trim() }
+        }
+    }
+    "there is only one `$class`, so its methods need no object: `$written`. `gdblood upgrade` changes every such call"
 }
 
 /// The type of the names and calls that begin at `line` and `column`, or nothing.
@@ -152,6 +176,8 @@ priv fn GameKnowledge.variable_type(mut k: GameKnowledge, file: SourceFile, from
             if is_taken_out && file.token_is(at - 4, "let") && file.token_is(at + 2, "=") {
                 return inside_option(k.type_between(file, at + 3, chain_end(file, at + 3), step + 1)?)
             }
+            // Given another meaning by a `for`, a pattern or a closure: `for item in all`, `.Found(item) =>`, `{ item => .. }`.
+            if is_taken_out || file.token_is(at - 1, "for") || file.token_is(at + 1, "=>") { return "" }
         }
         // A function knows no variables of the one before it.
         if file.token_is(at, "fn") && file.starts_declaration(at) { break }

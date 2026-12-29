@@ -34,6 +34,18 @@ pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } f
     std.sys.Stdio.eprintln("gdblood: made $folder. Next:\n  cd $target\n  gdblood/gdblood watch\nAn AI agent reads $target/AGENTS.md first: one page.")
 }
 
+/// How the file begins that keeps the 1,900 files of the copy out of the listings and searches of ripgrep, and of what is
+/// built on it. Git, Blood and gdblood do not read that file.
+priv const OUT_OF_LISTINGS: str = "# Written by gdblood."
+
+/// The author's own `.ignore` in the copy of gdblood `last` stays in the copy `next`.
+pub fn keep_own_ignore(last: str, next: str) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let own = std.path.join(last, ".ignore")
+    if !exists(own) { return }
+    let text = read_file(own)?
+    if !text.starts_with(OUT_OF_LISTINGS) { write_file(std.path.join(next, ".ignore"), text)? }
+}
+
 /// Makes the copy of gdblood that a game keeps, in the new folder `copy`.
 pub fn copy_gdblood(gdblood: str, copy: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     std.sys.Fs.make_dir_all(std.path.join(copy, "scripts"))?
@@ -48,6 +60,12 @@ pub fn copy_gdblood(gdblood: str, copy: str) needs { std.sys.Fs } fails { std.sy
     for part in ["gdblood", "workspace.blood", "pkg", "starter", "starter_existing", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/commit_source.sh", "scripts/rule_samples.c", "scripts/author_lines_table.sh", "scripts/release_clang.sh", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
         copy_tree(std.path.join(gdblood, part), std.path.join(copy, part))?
     }
+    std.sys.Fs.write_atomic(std.path.join(copy, ".ignore"), std.bytes.of_str("""
+        $OUT_OF_LISTINGS Why `rg` finds nothing in pkg/: this file keeps its 1,900 files out of listings and searches.
+        # For a class of Godot, ask `gdblood docs Button` or `gdblood docs --find WORD`. To search here even so: `rg --no-ignore WORD pkg/`
+        # To list them, empty this file. `gdblood upgrade` leaves a file without the first line as it is.
+        pkg/
+        """.concat("\n")).view_of())?
 }
 
 /// `My Game-2` is `my_game_2`.
