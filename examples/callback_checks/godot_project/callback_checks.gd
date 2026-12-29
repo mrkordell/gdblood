@@ -99,6 +99,29 @@ func _expect_errors(fragments: Array[String], during: String) -> void:
 	_expect(matches, "%s: expected errors %s, got %s" % [during, fragments, errors])
 
 
+func _check_structs_by_name() -> void:
+	var old := RowList.way_report()
+	var new := RowList.new_way_report()
+	for report: Dictionary in [old, new]:
+		_expect(report.load == PackedInt32Array([1]) and report.wait == PackedInt32Array([2]), "the fields by name of %s" % [report])
+	_expect(old.size() == 25 and new.size() == 26 and _first_of(old) == PackedInt32Array([3]), "all fields by name")
+	_expect_errors([], "reading fields by name")
+	_first_of(new)
+	_expect_errors(["'first'"], "a field that has another name now")
+	_expect(RowList.read_way_report(old) == PackedInt32Array([1, 2, 3]), "a struct by name as an argument")
+	_expect(RowList.read_new_way_reports([new, new]) == 2, "a list of structs by name")
+	_expect_errors([], "structs by name as arguments")
+	RowList.read_new_way_reports([new, old])
+	_expect_errors(["[1].start: `NewWayReport` needs it, and it is missing, and `NewWayReport` has no `first`", "expected Array[Dictionary], got one with something else in it", "argument 1 does not fit the method's type"], "a struct written for the old names")
+	old["laod"] = 1
+	RowList.read_way_report(old)
+	_expect_errors(["`WayReport` has no `laod`", "argument 1 does not fit the method's type"], "a misspelled field")
+
+
+func _first_of(report: Dictionary) -> Variant:
+	return report.first
+
+
 func _expect_seen(dial: Dial, wanted: Array[String], during: String) -> void:
 	var seen: PackedStringArray = dial.take_seen()
 	for event in wanted:
@@ -952,6 +975,8 @@ func _check_row_handlers() -> void:
 	for wrong in [[6, 1], [6, "1", 0.0], [6, 1 << 40, 0.0]]:
 		untyped.callv("cell_row", [wrong])
 		_expect(_log.take().size() == 1, "%s was taken for a cell" % [wrong])
+
+	_check_structs_by_name()
 
 	# The connection owns one reference to a resource, for as long as it lasts.
 	var style := StyleBoxEmpty.new()

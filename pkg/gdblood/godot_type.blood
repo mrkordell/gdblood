@@ -28,13 +28,24 @@ pub bundle System = {
 ///
 /// `@derive(gdblood.GodotType)` does it for two kinds of type of your own:
 ///
-/// - A small struct, which Godot sees as an array of the fields. A field cannot be an engine object, whose
-///   class nobody would check.
+/// - A struct, which Godot sees as an `Array` of the fields, or with `@gdblood.GodotType(by_name)` on the next line as a
+///   `Dictionary` with their names. A field cannot be an engine object, whose class nobody would check.
 /// - An enum whose variants hold nothing. Godot sees the variant's number, counted from 0, and the inspector
 ///   shows a list of the names. Scenes save the number, so add new variants at the end.
 @deriver(
     gdblood.derive_godot_type,
+    attrs: gdblood.GodotTypeAttrs,
     uses: [
+        gdblood.dictionary_type,
+        gdblood.append_named,
+        gdblood.dictionary_of,
+        gdblood.read_named,
+        gdblood.read_named_alone,
+        gdblood.read_named_or,
+        gdblood.read_named_or_alone,
+        gdblood.named_misfit,
+        gdblood.named_strangers,
+        gdblood.found_named,
         gdblood.array_type,
         gdblood.append_value,
         gdblood.array_of,
@@ -69,6 +80,14 @@ pub trait GodotType {
     /// The value as it comes from Godot, whose objects can be of any class. A type of your own that holds
     /// objects needs this function too, and hands `find` on: `GodotType.from_godot<gdblood.Texture2D>(value, find)`.
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
+    /// Whether a struct that Godot sees by its names may come without this field.
+    fn may_be_missing() -> bool { false }
+    /// Whether it is a `float`, for which GDScript also writes a whole number.
+    fn is_float() -> bool { GodotType.variant_type<Self>() is .Some(.Float) }
+    /// Where in `value` the first thing is that `from_godot` refused, and what is wrong with it: `[3].turn: ..`.
+    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+        ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_kind()}"
+    }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
 
@@ -146,7 +165,8 @@ pub fn TypeShape.describe(shape: TypeShape) -> str {
         .Object => "Object"
         .Array => "Array"
         .Dictionary => "Dictionary"
-        _ => "Variant"
+        .Nil => "Variant"
+        other => std.text.show(other)
     }
     if shape.parts.is_empty() { return kind }
     let parts: Vec<str> = []
@@ -485,6 +505,14 @@ impl<T: GodotType> GodotType for Vec<T> {
         }
         .Some(move items)
     }
+    fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
+        if GodotType.packed_type<T>() is .None && value is .Array(values) {
+            for i in 0..values.len() {
+                if GodotType.from_godot<T>(values[i].clone(), find) is .None { return "[$i]${GodotType.misfit<T>(values[i].clone(), find)}" }
+            }
+        }
+        ": expected ${GodotType.shape<Vec<T>>().describe()}, got ${value.describe_kind()}"
+    }
 }
 
 /// A value or null. For an object Godot knows the class all the same. Any other type may be anything to
@@ -515,6 +543,9 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
             .None => .None
         }
     }
+    fn may_be_missing() -> bool { true }
+    fn is_float() -> bool { GodotType.is_float<T>() }
+    fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
     fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
 }
 
@@ -572,8 +603,21 @@ priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
         if known == 0 { wrong = .Some(WrongObject { object, wanted: class_name.clone() }) }
         known
     }
-    if read is .None { refuse_value(index, GodotType.shape<A>(), wrong) }
+    if read is .None {
+        // Its own error would name only the type of the whole.
+        if wrong is .None && read_frame_variant(index, wanted) is .Some(again) { report_place<A>(move again) }
+        refuse_value(index, GodotType.shape<A>(), wrong)
+    }
     read
+}
+
+/// Logs where in an argument something does not fit. If it is the argument itself, Godot says what it expected.
+@cold
+priv fn report_place<A: GodotType>(move value: Variant) needs { Godot } {
+    let text = GodotType.misfit<A>(move value) { object, class_name, kind => find_object(object, class_name, kind) }
+    if text.starts_with(": expected") { return }
+    let start: u64 = if text.starts_with(": ") { 2 } else { 0 }
+    print_error(text[start..text.len()].clone(), "gdblood", "gdblood", 0)
 }
 
 /// The first object in a value that is of another class than the one wanted there.
