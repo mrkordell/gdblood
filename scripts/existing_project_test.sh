@@ -177,7 +177,9 @@ mkdir "$folder/whole"
 cp -r client/. "$folder/whole"
 rm -rf "$folder"/whole/{farm.gdextension,bin,.godot,addons/gdblood}
 sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
-(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
+(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm --command ./gd && gdblood/gdblood check --quick)
+if grep -q "gdblood/gdblood" "$folder/whole/BLOOD.md" || ! grep -qF '`./gd check --quick`' "$folder/whole/BLOOD.md"; then fail "BLOOD.md does not name the project's own command"; fi
+(cd "$folder/whole" && git add -A && git diff --cached --check) || fail "git finds fault with what \`add\` writes"
 [[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
 
 echo "A project without git, in a folder with a space"
@@ -253,6 +255,8 @@ git checkout -q blood && rm -r blood/yields
 
 echo "A newer gdblood takes the place of the copy"
 echo "// older" >>gdblood/pkg/gdblood_state/package.blood
+grep -qx "pkg/" gdblood/.ignore || fail "the copy of gdblood fills every listing"
+echo "# my own" >gdblood/.ignore
 sed -i 's/toolchain: ".*"/toolchain: "0.0.1"/' workspace.blood
 if "$ROOT/gdblood" --in "$repo" upgrade >"$folder/log" 2>&1; then fail "threw away changes that are not in git"; fi
 commit "An older gdblood"
@@ -264,6 +268,7 @@ rm blood/farm/broken.blood
 [[ -z "$(git status --porcelain)" ]] || fail "an \`upgrade\` that failed changed something: $(git status --porcelain)"
 "$ROOT/gdblood" --in "$repo" upgrade
 [[ -z "$(git status --porcelain gdblood | grep -v '^ M gdblood/pkg/gdblood_state/package.blood$')" ]] || fail "the copy is not this gdblood: $(git status --porcelain)"
+[[ "$(cat gdblood/.ignore)" == "# my own" ]] || fail "\`upgrade\` replaced the author's .ignore"
 cmp gdblood/pkg/gdblood_state/package.blood "$ROOT/pkg/gdblood_state/package.blood"
 grep -q "toolchain: \"$("${BLOOD:-blood}" --version | cut -d ' ' -f 2)\"" workspace.blood || fail "the workspace names an older Blood"
 commit "Upgraded"

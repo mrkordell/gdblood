@@ -10,6 +10,8 @@ cd my-game
 gdblood/gdblood watch       # a button that counts its clicks
 ```
 
+[A small game, whole](SMALL_GAME.md) is one page with all files of one: rules, tests, a menu, a saved file and the scene.
+
 `watch` builds the game and starts it. When you save a file it builds again and restarts the game. **To tune a number
 while the game runs, [put it in a resource](#tuning-numbers-while-the-game-runs)**: the running game takes the values of
 a changed `.tres` file. If the build fails, you see the error and the running game stays. Ctrl-C ends both.
@@ -31,7 +33,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
-| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
+| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
@@ -91,7 +93,8 @@ first, then `changed`, and the rest last:**
 pub struct Shop.State {
     pub node: gdblood.Control
     pub stock: Stock = Stock {}
-    @gdblood.Class(node: "Panel/Coins") pub coins: gdblood.Label
+    /// The node `Coins` of the scene.
+    pub coins: gdblood.Label
 }
 
 /// @handler with item
@@ -246,7 +249,10 @@ into them for assets. Without a name, the package is named after that folder.
 
 `--root` names the folder of your git repository. You can leave it out if you start `add` in that folder, or if it is the Godot project
 itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
-project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
+project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them. Where such a
+copy has no `.git` of its own, nothing tells how far it goes. Then everything goes into the Godot project, unless `--root` names the copy.
+
+If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md then calls it so.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 
@@ -286,6 +292,7 @@ Godot calls its own methods, such as `_ready`, `_process`, `_draw`, `_gui_input`
 pub fn Main._ready(me: Main) needs { gdblood.Godot } { .. }
 ```
 
+One that needs nothing of Godot can be a rule, which a test can call: `pub fn Main.State._process(mut s: Main.State, delta: f64) { s.time += delta }`.
 The arguments are Godot's too, and the build says how to write them. A `pub fn` of the class whose name begins with `_` and
 is not one of Godot's is an error, so that `_raedy` does not go unnoticed.
 
@@ -675,12 +682,12 @@ pub struct Walker.State {
     pub node: gdblood.Node2D
     /// Pixels per second. `export` shows it in the Inspector.
     @gdblood.Class(export) pub speed: f64 = 200.0
-    /// The node at this path below the walker, as `@onready var label: Label = $Label` in GDScript.
-    @gdblood.Class(node: "Label") pub label: gdblood.Label
+    /// The node `Label` below the walker, as `@onready var label: Label = $Label` in GDScript.
+    pub label: gdblood.Label
 }
 
 pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
-    let input = gdblood.Input.singleton().get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    let input = gdblood.Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
     let step = input.scale((me.speed() * delta).to_f32())
     let position = me.node().get_position().add(step)
     me.node().set_position(position)
@@ -690,12 +697,19 @@ pub fn Walker._process(me: Walker, delta: f64) needs { gdblood.Godot } {
 
 After a build, restart the Godot editor. Add a `Walker` to a scene, and a `Label` named `Label` as its child.
 
-- **`node: "Panel/Bar"` takes the same paths as `get_node` in GDScript**, also `%Bar` for a unique name and `..` for the
-  parent. The field is filled just before `_ready`, and needs no default.
+- **There is only one `Input`, so its methods need no object.** So it is with `OS`, `Engine`, `ResourceLoader` and every other class that
+  Godot has one object of. For a signal of theirs, or to pass one on, take the object: `gdblood.Input.singleton()`.
+- **A field for a node, without a default, is the node of that name** below the object, wherever it is: `add_button` is `AddButton`,
+  and `collision_shape_2d` is `CollisionShape2D`. It is filled just before `_ready`. `gdblood check --quick` compares it with your
+  `.tscn` files: if a node was renamed, has another class, or two have the name, that is an error, which names what is there.
+- **Only nodes of the same scene count.** What is inside an instance of another scene belongs to that one, and what a script or your code
+  adds belongs to none. For these, and if two nodes have the name, give the path: `@gdblood.Class(node: "Panel/Bar") pub bar: gdblood.ProgressBar`.
+  It takes the same paths as `get_node` in GDScript, also `%Bar` for a unique name and `..` for the parent.
+- **For a node that your code makes,** give the field the default `gdblood.Label.none()`, and set it when you have the node.
 - **The type says what has to be there:** an engine class, or `Gauge` for a class of yours. If the node is missing or
   of another class, the log names the line of the field and what is there instead. An `Option` may stay `.None` when there
   is no node.
-- **`gdblood build` and `gdblood test` warn about a path that your `.tscn` files do not have.** They only read the files,
+- **`gdblood build` and `gdblood check` warn about a path that your `.tscn` files do not have.** They only read the files,
   so a node that code adds or renames can be there all the same. The running game is what counts, and its log names the
   line.
 - **For a node that you don't keep,** write `me.node().get_node_as<gdblood.Label>("Panel/Name")`. If there is no such `Label`,

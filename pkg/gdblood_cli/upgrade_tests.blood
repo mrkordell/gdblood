@@ -42,3 +42,33 @@ test "only the name that moved is changed" {
     let file = SourceFile.read("game/a.blood", "game", text)
     assert replace_tokens(file, old_variant_types(file), "gdblood") == text.replace("-> gdblood_sys", "-> gdblood").replace("; gdblood_sys", "; gdblood")
 }
+
+test "a singleton's methods lose the object, and what needs it stays" {
+    let input = "pub fn Input.singleton() -> Input needs { Godot } {\npub fn Input.get_axis(a: str, b: str) -> f64\npub fn Input.on_joy_connection_changed(obj: Input, target: T)\npub fn Input.as_object(obj: Input) -> Object\n"
+    let classes = SingletonClasses {}
+    classes.files.insert("Input", input)
+    for (before, after) in [
+        ("fn f() { gdblood.Input.singleton().get_axis(\"a\", \"b\") }", "fn f() { gdblood.Input.get_axis(\"a\", \"b\") }"),
+        ("fn f() {\n    gdblood.Input.singleton()\n        .get_axis(\"a\", \"b\")\n}\n", "fn f() {\n    gdblood.Input.get_axis(\"a\", \"b\")\n}\n"),
+        ("fn f() {\n    let input = gdblood.Input.singleton()\n    // Both.\n    if input.get_axis(\"a\", \"b\") > 0 { me.input.get_axis(input.get_axis()) }\n}\nfn g() { input.get_axis() }\n", "fn f() {\n    // Both.\n    if gdblood.Input.get_axis(\"a\", \"b\") > 0 { me.input.get_axis(gdblood.Input.get_axis()) }\n}\nfn g() { input.get_axis() }\n"),
+        ("fn f() { let input = gdblood.Input.singleton(); input.get_axis(\"a\", \"b\") }", "fn f() { gdblood.Input.get_axis(\"a\", \"b\") }"),
+        ("fn f() { let i = gdblood.Input.singleton(); say(\"$${i.get_axis()}\") }", "fn f() { say(\"$${gdblood.Input.get_axis()}\") }"),
+        // The object is still needed.
+        ("fn f() {\n    let input = gdblood.Input.singleton()\n    input.on_joy_connection_changed(me, F)\n    input.get_axis()\n}\n", "fn f() {\n    let input = gdblood.Input.singleton()\n    input.on_joy_connection_changed(me, F)\n    gdblood.Input.get_axis()\n}\n"),
+        ("fn f() {\n    let i = gdblood.Input.singleton()\n    i.get_axis()\n    let i = other()\n    i.get_axis()\n}\n", "fn f() {\n    let i = gdblood.Input.singleton()\n    gdblood.Input.get_axis()\n    let i = other()\n    i.get_axis()\n}\n"),
+        ("fn f() { gdblood.Input.singleton().as_object(); keep(gdblood.Input.singleton()); \"gdblood.Input.singleton().get_axis()\" }", ""),
+        ("fn f() { gdblood.Engine.singleton().get_axis() }", ""),
+    ] {
+        assert classes.rewrite(SourceFile.read("game/a.blood", "game", before)) == if after == "" { before } else { after }
+    }
+}
+
+test "a change shows its lines and no others" {
+    for (before, after, shown) in [
+        ("a\nb\nc\nd\n", "a\nc\nd\n", "  2 - b\n"),
+        ("a\nb\nc\n", "a\nb\nx\nc\n", "  3 + x\n"),
+        ("a\nb\nc\n", "a\nB\nc\n", "  2 - b\n  2 + B\n"),
+        ("a\nb\nc\nd", "a\nC\nd", "  2 - b\n  2 + C\n  3 - c\n"),
+        ("a", "a\nb", "  2 + b\n"),
+    ] { assert show_changes(ChangedFile { path: "f", before: before.clone(), after: after.clone() }) == "f\n$shown" }
+}

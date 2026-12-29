@@ -99,6 +99,11 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
         problem.fix = own.fix.clone()
         problem.line = own.line
         problem.column = .Some(own.column)
+        if own.message != "" {
+            problem.blood_says = problem.message.clone()
+            problem.message = own.message.clone()
+            problem.source = k.source.line(r.path, own.line).trim()
+        }
     }
     problem
 }
@@ -223,6 +228,10 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     let said = text_between(r.message, "on `", "`") ?? ""
     let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
+    let singleton = without_prefix(receiver)
+    if receiver == "gdblood.$singleton" && k.api.is_singleton(k.workspace, singleton)? && k.api.method(k.workspace, singleton, name)? is .Some(_) {
+        return k.source.direct_call(r, singleton, name)
+    }
     let advice = k.advise_missing_method(receiver, name)?
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
 }
@@ -487,6 +496,7 @@ pub fn split_rejections(output: str) -> Vec<str> {
 pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan, output: str, mut said: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
     let k = GameKnowledge.open(workspace, gdblood, game, plan)?
     let explained: Set<str> = Set.new()
+    let before: u64 = 0
     for text in split_rejections(output) {
         let r = Rejection.read(text) ?? continue
         if k.source.find_file(r.path) is .None { continue }
@@ -495,7 +505,17 @@ pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: G
             !(plan.enums.advise_line(r.first_line, k.source.line(r.path, r.line)) is .None)
         if is_said { continue }
         let advice = k.advise_any(r)?
-        if advice == "" && k.own_words(r)? is .Some(own) { advice = own.fix.clone() }
+        if advice == "" && k.own_words(r)? is .Some(own) {
+            if own.message != "" {
+                // Before Blood's text, which leads astray.
+                let problem = k.explain_rejection(text, "build")?
+                problem.blood_says = ""
+                let _ = try said.insert(before, problem.show())
+                before += 1
+                continue
+            }
+            advice = own.fix.clone()
+        }
         if advice != "" && explained.insert("${r.path}:${r.line}: fix: $advice") { said.push("${r.path}:${r.line}: fix: $advice") }
     }
 }

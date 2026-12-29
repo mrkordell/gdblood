@@ -183,7 +183,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
 ## Overrides
 
 - **Nothing runs in the editor**, unless the struct is marked `/// @tool`, as in GDScript. The editor still shows
-  and saves the exported fields. In a `@tool` class, `gdblood.Engine.singleton().is_editor_hint()` tells the two
+  and saves the exported fields. In a `@tool` class, `gdblood.Engine.is_editor_hint()` tells the two
   apart, and an object of a class without the marker cannot be created or called there.
 - **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An object that
   frees itself inside `edit` misses the last one, with an error.

@@ -219,6 +219,9 @@ import pathlib, re, sys
 root, out = map(pathlib.Path, sys.argv[1:])
 out.mkdir()
 for page in [root / "README.md", *(root / "docs").glob("*.md")]:
+    # Its files need each other. `check_docs_test.py` builds them together, and plays the game.
+    if page.name == "SMALL_GAME.md":
+        continue
     text = page.read_text()
     for block in re.finditer(r"^```blood\n(namespace my_game\n.*?)^```$", text, re.M | re.S):
         line = text.count("\n", 0, block.start()) + 2
@@ -1186,7 +1189,10 @@ changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
 # In a group of its own, since a rename has children.
 setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
 renaming=$!
-wait_until "the rename did not begin to write" eval '[[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]'
+# Without a pause: a fast computer writes all 400 within a tenth of a second.
+until [[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]; do
+  kill -0 "$renaming" 2>/dev/null || fail "the rename ended before it was seen to write"
+done
 kill -9 -- "-$renaming"
 wait "$renaming" || true
 [[ "$(changed_scenes)" -lt 400 ]] || fail "the rename was done before it could be killed"

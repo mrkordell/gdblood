@@ -69,6 +69,7 @@ MISTAKES = {
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
         "types", WALKER, "label: Label", "`gdblood.Label`"),
+    "singleton as an object": ([(WALKER, "gdblood.Input.get_vector", "gdblood.Input.singleton().get_vector")], "types", WALKER, "singleton()", "`let input = gdblood.Input.get_vector(\"ui_left\", "),
     "misspelled class": ([(COUNTER, "gdblood.Button.new()", "gdblood.Buton.new()")],
         "types", COUNTER, "gdblood.Buton", "`gdblood.Button`"),
     "print of another language": ([(COUNTER, COUNT, COUNT + '    print("hi")\n')], "types", COUNTER, 'print("hi")', "`gdblood.print_godot("),
@@ -377,8 +378,12 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     lines = (game / file).read_text().split("\n")
     if first["line"] == 0 or part and part not in lines[first["line"] - 1]:
         return f"said to be in line {first['line']}, which does not contain `{part}`"
-    if stage == "types" and "] rejected " not in first["message"]:
+    if stage == "types" and "] rejected " not in first.get("blood_says", first["message"]):
         return "Blood's own text is gone"
+    if "blood_says" in first:
+        call = re.sub(r"^let _ = |^if | is \.Some\(it\).*|\.release\(\)$", "", first["fix"].split("`")[1])
+        if not lines[first["line"] - 1][first["column"] - 1:].startswith(call):
+            return f"said to be in column {first['column']}, where `{call}` does not begin"
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
     return ""
@@ -495,6 +500,30 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
         if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
             return f"`{command}` says something else than `check`\n{said.stdout}\n{said.stderr}"
     return ""
+
+
+def try_named_nodes(game: Path, _name: str) -> str:
+    """The name of a field says which node it is. `check --quick` compares it with the scenes."""
+    replace(game, WALKER, "pub label: gdblood.Label = gdblood.Label.none()", "pub label: gdblood.Label")
+    wrong = []
+
+    def expect(what: str, *said: str) -> None:
+        status, answer = check(game, "--quick")
+        found = " ".join(one["file"] + " " + one["message"] + " " + one["fix"] for one in answer.get("problems", []))
+        if status != (1 if said else 0) or any(word not in found for word in said) or said and answer["not_checked"] != ["build", "run"]:
+            wrong.append(f"{what}: {json.dumps(answer, indent=2)}")
+
+    node = '[node name="Label" type="Label" parent="Walker"]\n'
+    expect("a node that is there")
+    replace(game, SCENE, node, node.replace('"Label" type', '"Place" type'))
+    expect("a renamed node", WALKER, "there is none, only `Place`")
+    replace(game, SCENE, node.replace('"Label" type', '"Place" type'), node.replace('type="Label"', 'type="Button"'))
+    expect("another class", WALKER, "is a Button")
+    replace(game, SCENE, node.replace('type="Label"', 'type="Button"'), node + "\n" + node.replace("Walker", "Walker/Label"))
+    expect("two nodes", "`Label`, `Label/Label`", '`@gdblood.Class(node: "Label")`')
+    replace(game, WALKER, "pub label: gdblood.Label", '@gdblood.Class(node: "Label") pub label: gdblood.Label')
+    expect("the fix for two nodes")
+    return "\n".join(wrong)
 
 
 def try_unmarked_setter(game: Path, _name: str) -> str:
@@ -686,7 +715,7 @@ def try_deleted_class(game: Path, _name: str) -> str:
 
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
+    "calls in edit": try_calls_in_edit, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
@@ -695,7 +724,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check", "nodes by name"}
 
 
 def make_game(work: Path) -> Path:

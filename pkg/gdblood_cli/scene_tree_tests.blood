@@ -35,7 +35,7 @@ priv const GAUGE: str = """
     """
 
 /// What the scenes say of a field of `class_name` that wants a `wanted` at `node_path`.
-priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false, is_call: bool = false) -> str {
+priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false, is_call: bool = false, name: str = "it") -> str {
     let scenes = SceneProject { files: [read_scene(main), read_scene(GAUGE)] }
     scenes.files[0].path = "main.tscn"
     scenes.files[0].resource = "res://main.tscn"
@@ -48,7 +48,7 @@ priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, s
         ("ProgressBar", "Range"), ("Screen", "Node"), ("Gauge", "Node2D")
     ] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
     classes.fields.push(SceneFieldUse {
-        package: "shop", path: "shop/screen.blood", line: 8, class_name: class_name.clone(), name: "it", node_path: node_path.clone()
+        package: "shop", path: "shop/screen.blood", line: 8, class_name: class_name.clone(), name: name.clone(), node_path: node_path.clone()
         wanted: wanted.clone(), is_optional, is_call
     })
     let shown: Vec<str> = []
@@ -161,4 +161,56 @@ test "a path may be a raw string" {
     for call in find_node_calls(file, "Hero") { paths.push(call.path.clone()) }
     assert paths == ["Panel/Bar", "Cost$$name", "Cost$$"]
     assert faults("Screen", "Panel/B\\u{61}r", "ProgressBar") == ""
+}
+
+/// What the scenes say of a field without a path.
+priv fn named(class_name: str, field: str, wanted: str, main: str = MAIN, is_optional: bool = false) -> str { faults(class_name, "", wanted, main, .Never, is_optional, false, field) }
+
+test "the name of a field finds its node, wherever it is" {
+    for (field, wanted) in [("bar", "ProgressBar"), ("bar", "Range"), ("panel", "Panel"), ("left", "Gauge"), ("BAR", "ProgressBar")] { assert named("Screen", field, wanted) == "" }
+    assert named("Gauge", "needle", "Sprite2D") == ""
+    assert named("Screen", "collision_shape_2d", "Label", "$MAIN\n[node name=\"CollisionShape2D\" type=\"Label\" parent=\"Screen/Panel\"]\n") == ""
+}
+
+test "a node that was renamed, or that has another class, is an error with what is there" {
+    let text = named("Screen", "baar", "ProgressBar")
+    assert text.starts_with("shop/screen.blood:8: error: `baar` needs a ProgressBar of that name below the `Screen` in main.tscn:9") && text.contains("only `Panel`, `Bar`, `Left`")
+    assert named("Screen", "bar", "Label").contains("`Panel/Bar` in main.tscn:9 is a ProgressBar")
+    assert named("Screen", "radio", "Label", MAIN, true) == ""
+    assert named("Screen", "bar", "Label", MAIN, true).contains("is a ProgressBar")
+}
+
+test "of two nodes with the name, both paths are named" {
+    let two = "$MAIN\n[node name=\"Bar\" type=\"ProgressBar\" parent=\"Screen\"]\n"
+    for is_optional in [false, true] {
+        let text = named("Screen", "bar", "ProgressBar", two, is_optional)
+        assert text.contains("2 nodes have that name: `Panel/Bar`, `Bar`") && text.contains("@gdblood.Class(node: \"Panel/Bar\")")
+    }
+}
+
+test "what is inside an instance belongs to that scene, and what is added to it does not" {
+    let text = named("Screen", "needle", "Sprite2D")
+    assert text.contains("there is none") && text.contains("@gdblood.Class(node: \"Left/Needle\")")
+    let added = "$MAIN\n[node name=\"Extra\" type=\"Label\" parent=\"Screen/Left\"]\n"
+    assert named("Screen", "extra", "Label", added) == "" && named("Gauge", "extra", "Label", added) == ""
+    let twice = "$MAIN\n[node name=\"Needle\" type=\"Sprite2D\" parent=\"Screen/Left/Needle\"]\n"
+    assert named("Gauge", "needle", "Sprite2D", twice).contains("2 nodes have that name")
+}
+
+test "a field that many scenes lack a node for is told once" {
+    let scenes = SceneProject { files: [] }
+    for i in 0..6 {
+        let scene = read_scene("[gd_scene format=3]\n\n[node name=\"N\" type=\"Screen\"]\n")
+        scene.path = "$i.tscn"
+        scene.resource = "res://$i.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Screen", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    for name in ["score", "title"] {
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/screen.blood", line: 8, class_name: "Screen", name: name.clone(), node_path: "", wanted: "Label" })
+    }
+    let found = scenes.check(classes)
+    assert found.len() == 2 && found[1].message.contains("`title`")
+    for problem in found { assert problem.message.contains("in 0.tscn:3") && problem.message.ends_with("So it is in 1.tscn, 2.tscn, 3.tscn and 2 more") }
 }

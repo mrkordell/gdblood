@@ -1,0 +1,108 @@
+namespace gdblood_cli
+
+// `gdblood.Input.singleton().get_axis(..)`, from when a method needed the object. There is only one, so it is
+// `gdblood.Input.get_axis(..)`. What `Object` has, and the signals, still go through `singleton()`.
+
+/// The classes that code may have such calls of, each with its generated file.
+pub struct SingletonClasses { files: Map<str, str> = Map.new() }
+
+/// Reads those that the tokens of `sources` name.
+pub fn SingletonClasses.read(gdblood: str, sources: Vec<SourceFile>) -> SingletonClasses needs { std.sys.Fs } fails { Stopped } {
+    let found = SingletonClasses {}
+    let generated = std.path.join(gdblood, "pkg/gdblood/generated")
+    let classes = EngineClasses.read(read_file(std.path.join(generated, "class_names.tsv"))?)
+    for file in sources {
+        for at in 0..file.tokens.len() {
+            let class = file.singleton_at(at) ?? continue
+            let name = classes.file_of(class)
+            if name == "" || found.files.contains(class) { continue }
+            found.files.insert(class, read_file(std.path.join(generated, "classes/$name"))?)
+        }
+    }
+    found
+}
+
+/// Whether `gdblood.$class.$name(..)` is how to call it: not for what needs the object, such as `on_settings_changed`.
+priv fn SingletonClasses.is_direct(classes: SingletonClasses, class: str, name: str) -> bool {
+    let text = classes.files.get_cloned(class) ?? return false
+    text.contains("pub fn $class.singleton()") && !text.contains("pub fn $class.$name(obj:") && name != "singleton"
+}
+
+/// The class, if `gdblood.Input.singleton()` begins at the token `at`.
+priv fn SourceFile.singleton_at(file: SourceFile, at: u64) -> Option<str> {
+    let is_one = file.token_is(at, "gdblood") && file.token_is(at + 1, ".") && file.token_is(at + 3, ".") && file.token_is(at + 4, "singleton") && file.token_is(at + 5, "(") && file.token_is(at + 6, ")")
+    if is_one && !(at > 0 && file.token_is(at - 1, ".")) { .Some(file.token_text(at + 2)) } else { .None }
+}
+
+/// The method that is called on what ends before the token `at`.
+priv fn SourceFile.call_at(file: SourceFile, at: u64) -> Option<str> {
+    if file.token_is(at, ".") && file.token_is(at + 2, "(") { .Some(file.token_text(at + 1)) } else { .None }
+}
+
+/// The file with every such call in the new form, and without a `let input = ..` that nothing uses after that.
+pub fn SingletonClasses.rewrite(classes: SingletonClasses, file: SourceFile) -> str {
+    // What to put in place of a part of the text, from the first to the last.
+    let edits: Vec<(u64, u64, str)> = []
+    for at in 0..file.tokens.len() {
+        let class = file.singleton_at(at) ?? continue
+        if file.call_at(at + 7) is .Some(name) {
+            if classes.is_direct(class, name) { edits.push((file.tokens[at + 2].end, file.tokens[at + 7].start, "")) }
+            continue
+        }
+        if at < 3 || !file.token_is(at - 1, "=") || !file.token_is(at - 3, "let") { continue }
+        // `let engine = gdblood.Engine.singleton().as_object()` was left above, and this may go on in another way.
+        let is_end = at + 7 >= file.tokens.len() || file.token_is(at + 7, "}") || file.token_is(at + 7, ";") || file.tokens[at + 7].line > file.tokens[at + 6].line
+        if is_end { classes.rewrite_variable(file, at, class, mut edits) }
+    }
+    edits.sort_by() { a, b => a.0.cmp(b.0) }
+    let text = ""
+    let from: u64 = 0
+    for (start, end, by) in edits {
+        text.push(file.text[from..start])
+        text.push(by)
+        from = end
+    }
+    text.push(file.text[from..file.text.len()])
+    text
+}
+
+/// The calls on the variable that is set to the singleton at the token `at`, until its block ends or the name is another's.
+priv fn SingletonClasses.rewrite_variable(classes: SingletonClasses, file: SourceFile, at: u64, class: str, mut edits: Vec<(u64, u64, str)>) {
+    let variable = file.token_text(at - 2)
+    let is_used = false
+    let depth: u64 = 0
+    for i in at + 7..file.tokens.len() {
+        if file.token_is(i, "{") { depth += 1 }
+        if file.token_is(i, "}") {
+            if depth == 0 { break }
+            depth -= 1
+        }
+        // Texts that name it, as in "$input", are in one token.
+        if file.tokens[i].kind is .Text && file.token_text(i).contains("$$$variable") { is_used = true }
+        if !file.token_is(i, variable) || file.token_is(i - 1, ".") || file.token_is(i + 1, ":") { continue }
+        let is_another = file.token_is(i - 1, "let") || file.token_is(i - 1, "for") || file.token_is(i + 1, "=>") || file.token_is(i + 1, "=")
+        if is_another {
+            // What comes after it cannot be told apart without reading Blood as Blood does.
+            is_used = true
+            break
+        }
+        if file.call_at(i + 1) is .Some(name) {
+            if classes.is_direct(class, name) {
+                edits.push((file.tokens[i].start, file.tokens[i].end, "gdblood.$class"))
+                continue
+            }
+        }
+        is_used = true
+    }
+    if is_used { return }
+    // The whole line, if it has nothing else.
+    let start = file.tokens[at - 3].start
+    let end = file.tokens[at + 6].end
+    if at + 7 < file.tokens.len() && file.token_is(at + 7, ";") { end = file.tokens[at + 7].end }
+    let line = start
+    while line > 0 && (file.text.byte(line - 1) == ' ' || file.text.byte(line - 1) == '\t') { line -= 1 }
+    let next = end
+    while next < file.text.len() && (file.text.byte(next) == ' ' || file.text.byte(next) == '\t' || file.text.byte(next) == '\r') { next += 1 }
+    let is_whole = (line == 0 || file.text.byte(line - 1) == '\n') && next < file.text.len() && file.text.byte(next) == '\n'
+    edits.push(if is_whole { (line, next + 1, "") } else { (start, if end < next { next } else { end }, "") })
+}

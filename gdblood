@@ -74,14 +74,19 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
   same="$(cd "$source" && { "$BLOOD" --version; uname -sm; env | grep '^BLOOD_\(CC\|CPU\|LTO\)' || true; sha256sum ./*.blood; } | sha256sum | cut -d ' ' -f 1)"
   kept=""
   if [[ "$caches" == /* && "${GDBLOOD_SHARED:-1}" != 0 ]]; then kept="$caches/gdblood/commands/$same"; fi
+  # Mostly under a second. With a new Blood or a new gdblood it is much longer, and then nobody should have to guess why.
+  (sleep 1 >/dev/null 2>&1 && echo "gdblood: building its own command, which takes a while the first time on a computer" >&2) >/dev/null &
+  says=$!
   # Two commands may start at once, so the finished program appears in one step.
   if [[ -n "$kept" && -f "$kept" && "$(cat "$kept.sha256" 2>/dev/null || true)" == "$(sha256sum <"$kept")" ]] && cp "$kept" "$program.$$"; then
     chmod +x "$program.$$"
   elif ! built="$(cd "$source" && env -u BLOOD_DB "$BLOOD" build gdblood_cli.main -o "$program.$$" 2>&1)"; then
+    kill "$says" 2>/dev/null || true
     echo "$built" >&2
     echo "gdblood: its own command could not be built with $("$BLOOD" --version)." >&2
     exit 1
   fi
+  kill "$says" 2>/dev/null || true
   if [[ -n "$kept" && ! -f "$kept.sha256" ]]; then
     {
       mkdir -p "$caches/gdblood/commands" && cp "$program.$$" "$kept.$$" && sha256sum <"$kept.$$" >"$kept.sha256.$$" &&

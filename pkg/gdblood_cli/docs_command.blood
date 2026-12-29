@@ -13,6 +13,7 @@ pub const DOCS_USAGE: str = """
       docs Player.take_hit   a class, function or field of your own game, with its place
       docs std.json.decode   Blood's standard library; also Vec.retain, or all of std.text
       docs await             how to do here what GDScript or C# does with it
+      docs small-game        a whole small game on one page, to start from
       docs building-a-list   a section of the guides; docs guides lists all
       docs --find timer      every name with that in it
       docs --examples Button every example about a class, as one file of Blood
@@ -296,9 +297,10 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
     if parent != "" && !shows_all { for name in docs.api.method_names(docs.workspace, parent)? { inherited.insert(name.clone()) } }
     let own: Vec<FunctionDeclaration> = []
     let names: Set<str> = Set.new()
-    let is_singleton = false
+    let is_singleton = docs.api.is_singleton(docs.workspace, class_name)?
+    // A method has the object as its first parameter, and one of a singleton does not.
+    let object: u64 = if is_singleton { 0 } else { 1 }
     for function in docs.api.api.functions_of(class_name) {
-        if function.name == "singleton" { is_singleton = true }
         if function.name != "new" && (is_per_class(function.name) || inherited.contains(function.name)) { continue }
         own.push(function.clone())
         names.insert(function.name.clone())
@@ -315,16 +317,16 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
         }
         // `get_text` and `set_text` are one property to the reader.
         let property = if name.starts_with("get_") { name[4..name.len()].clone() } else if name.starts_with("is_") { name[3..name.len()].clone() } else { "" }
-        if property != "" && function.parameters.len() == 1 && names.contains("set_$property") {
+        if property != "" && function.parameters.len() == object && names.contains("set_$property") {
             pairs.push("$name/set_$property: ${function.result}")
             continue
         }
-        let is_paired = name.starts_with("set_") && function.parameters.len() == 2 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
+        let is_paired = name.starts_with("set_") && function.parameters.len() == object + 1 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
         if is_paired { continue }
         methods.push("  $name${signature_of(function, if is_method(function) { 1 } else { 0 })}")
     }
     let lines: Vec<str> = [std.text.join(line, " extends ")]
-    if is_singleton { lines.push("  a singleton: gdblood.$class_name.singleton()") }
+    if is_singleton { lines.push("  there is only one: gdblood.$class_name.method(..). For its signals, and as an object: gdblood.$class_name.singleton()") }
     if !pairs.is_empty() { lines.push("  pairs: ${std.text.join(pairs, "; ")}") }
     for shown in methods { lines.push(shown.clone()) }
     for shown in signals { lines.push(shown.clone()) }

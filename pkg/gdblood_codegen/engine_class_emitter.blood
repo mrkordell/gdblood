@@ -417,19 +417,20 @@ priv fn method_signature(
     move signature
 }
 
-/// `pub fn Class.method<..>(obj: Class, ..) -> T needs { .. } {`
+/// `pub fn Class.method<..>(obj: Class, ..) -> T needs { .. } {`, or without `obj` for one that needs no object.
 priv fn push_method_head(
     mut out: std.bytes.Bytes,
     class_name: str,
     m: ClassMethodSpec,
     signature: MethodSignature,
+    has_object: bool,
 ) {
     out.push_str("pub fn ${class_name}.${method_identifier(m.name)}")
     if !signature.type_params.is_empty() {
         out.push_str("<${std.text.join(signature.type_params, ", ")}>")
     }
     out.push_str("(")
-    if !m.is_static {
+    if has_object {
         out.push_str("obj: ${class_name}")
         if !signature.params.is_empty() { out.push_str(", ") }
     }
@@ -446,8 +447,11 @@ priv fn emit_method(
     mut coverage: BindingCoverage,
 ) {
     let signature = method_signature(api, allowlist, class_name, m, mut coverage)
-    push_method_head(mut out, class_name, m, signature)
+    // There is only one `Input`, so `Input.get_axis(..)` finds it itself, as in GDScript.
+    let is_of_singleton = !m.is_static && singleton_number(api, class_name) is .Some(_)
+    push_method_head(mut out, class_name, m, signature, !m.is_static && !is_of_singleton)
     out.push_str("\n")
+    if is_of_singleton { out.push_str("    let obj = ${class_name}.singleton()\n") }
     for arg in m.arguments {
         if takes_subclasses(allowlist, arg) {
             let ident = sanitize_param_name(arg.name)
@@ -494,6 +498,7 @@ priv fn emit_class_handle(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist
     out.push_str("pub fn ${name}.from_gd(handle: Gd<${name}>) -> ${name} { ${name} { id: handle.id } }\n")
 
     if singleton_number(api, name) is .Some(number) {
+        out.push_str("/// The object itself, for its signals and to pass it on. Its methods need none: `${name}.method(..)`.\n")
         out.push_str("pub fn ${name}.singleton() -> ${name}${needs}")
         out.push_str("    ${name}.from_id(GodotCalls.singleton(${number}, \"${name}\"))\n}\n")
     } else if spec.is_instantiable && spec.is_refcounted {
