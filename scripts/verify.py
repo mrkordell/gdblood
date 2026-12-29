@@ -301,7 +301,7 @@ PARTS = [
         callbacks("rows that keep their nodes", "shop_rows_test.gd", godot="each"),
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
         callbacks("a job in place of another", "job_restart_test.gd", godot="each"),
-        callbacks("threads give way to the game", "thread_priority_test.gd"),
+        callbacks("threads give way to the game", "thread_priority_test.gd -- normal"),
         callbacks("packed surfaces are Godot's to the byte", "packed_surface_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
