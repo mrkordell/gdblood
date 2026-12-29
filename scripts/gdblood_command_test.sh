@@ -533,6 +533,17 @@ expect_refusal "space_race/main.blood:$(grep -n "pub on:" "$source" | cut -d: -f
 printf '%s\n' "$good" 'pub struct Hidden { pub nodes: Vec<Option<gdblood.Node2D>> }' '/// @background' 'pub fn work(hidden: Hidden) {}' > "$source"
 expect_refusal "a job cannot have objects"
 expect_refusal "space_race/main.blood:$(wc -l < "$source"): error: Blood's message above is about \`work\`"
+# What a job makes ready for Godot is made on its thread too, and no scene can set such a value.
+for_godot() { printf '%s\n' "$good" '/// @background' "pub fn work(id: i64) -> gdblood.GodotValue<$1> needs { gdblood.ForGodot } { gdblood.GodotValue.new($2) }" > "$source"; }
+for_godot gdblood.Node 'gdblood.Node.from_id(id.to_u64())'
+expect_refusal "a job cannot have objects"
+for_godot 'Vec<gdblood.GodotValue<Vec<i64>>>' '[gdblood.GodotValue.new([id])]'
+expect_refusal "One is enough"
+printf '%s\n' "$good" > "$source"
+sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(export) pub made: gdblood.GodotValue<Vec<i64>> = gdblood.GodotValue.none()/' "$source"
+expect_refusal "neither a scene nor the inspector can set it"
+sed -i 's/pub made: .*/pub made: Vec<gdblood.GodotValue<Vec<i64>>> = []/' "$source"
+expect_refusal "neither a scene nor the inspector can set it"
 # Nothing counts a job as a reader of a frozen value that it was not started with. So it can have no other, in its input or
 # in the frozen value it shares, whatever that one hides in.
 printf '%s\n' "$good" > "$source"
@@ -972,8 +983,10 @@ pub fn shelf(which: i64 = 0) -> Shelf {
 @derive(std.Json)
 pub enum Kind { Farm, Mill }
 
+@derive(std.Json)
 pub struct Cell { pub x: i64, pub y: i64 }
 
+@derive(std.Json)
 pub struct House { pub cell: Cell, pub kind: Kind }
 
 /// The houses of one street, if it has any.
@@ -982,6 +995,15 @@ pub struct House { pub cell: Cell, pub kind: Kind }
 pub fn street(count: i64) -> Option<Vec<House>> {
     if count == 0 { return .None }
     .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
+}
+
+/// Those houses that are mills.
+///
+/// @command
+pub fn mills(houses: Vec<House>) -> i64 {
+    let count: i64 = 0
+    for house in houses { if house.kind is .Mill { count += 1 } }
+    count
 }
 EOF
 git init -q
@@ -1007,8 +1029,11 @@ found = [run["memory_bytes"] for run in json.load(open(sys.argv[1]))["runs"]]
 assert len(found) == int(sys.argv[2]) and all(bytes is None if len(found) > 8 else bytes > 0 for bytes in found), found
 EOF
 done
-expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}"
-rm towns/copy*
+expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}" --out copies
+gdblood/gdblood game run walk "${towns_named[@]}" --memory --json >"$work/runs.json" 2>"$work/log" || fail "9 cases with --memory did not run"
+grep -q '"memory_bytes":[1-9]' "$work/runs.json" && ! grep -q '"memory_bytes":null' "$work/runs.json" || fail "\`--memory\` did not measure 9 cases"
+expect_status 0 "memory: at most " compare walk "${towns_named[@]}" --with copies --memory
+rm -r towns/copy* copies
 expect_status 2 "nothing changed since" compare walk "$town"
 expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
 expect_status 2 "no field has that name" run walk "$town" --set hight=3
@@ -1109,8 +1134,23 @@ expect_status 0 "same: 1 case" compare street streets.jsonl:136
 rm streets.bin
 expect_status 2 "there is no \`result[].roof\` to compare or to skip" compare street streets.jsonl --skip 'result[].roof'
 expect_status 2 "there is no case after" compare street streets.jsonl:
+python3 - <<'EOF'
+import json
+columns = {"names": ["cell.x", "cell.y", "kind"], "key": 2}
+def write(name, columns):
+    lines = [{"columns": {"house": columns}, "rows": {"input.houses": "house"}, "values": {"kind": ["Farm", "Mill"]}}]
+    lines += [{"case": n, "input": {"houses": [[x, 0, x % 2] for x in range(n)]}, "want": n // 2} for n in range(5)]
+    open(name, "w").write("".join(json.dumps(line) + "\n" for line in lines))
+write("mills.jsonl", columns)
+write("other.jsonl", {"names": ["cell.x", "cell.y", "sort"], "key": 2})
+EOF
+expect_status 0 "same: 5 cases" compare mills mills.jsonl
+expect_status 2 'the column `sort` is no field' compare mills other.jsonl
 cp streets.jsonl streets_2.jsonl
 expect_status 2 "streets.jsonl is not among" compare street streets_2.jsonl
+cp streets_2.jsonl streets_02.jsonl
+expect_status 2 "streets_02.jsonl is part 2 of streets.jsonl" compare street streets_02.jsonl
+rm streets_02.jsonl
 cp streets.jsonl streets_3.jsonl
 sed -i 's/{"case": /{"case": 3000/' streets_3.jsonl
 mv streets_2.jsonl away.jsonl

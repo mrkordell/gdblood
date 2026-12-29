@@ -359,9 +359,20 @@ priv fn holds_unsigned(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty)
     }
 }
 
+/// Whether a `GodotValue` is in the type itself, or in its list, map or `Option`.
+priv fn holds_godot_value(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    let .Named { def, args } = gdblood_state.type_node(b, ty) else { return false }
+    let info = std.meta.def_info(s, def)
+    if info.path == "gdblood.GodotValue" || info.generic_path == "gdblood.GodotValue" { return true }
+    info.path.starts_with("std.") && args.any({ arg => holds_godot_value(s, b, arg) })
+}
+
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
 priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
     if holds_unsigned(s, b, f.ty) { fail refuse(f.name, NO_UNSIGNED_EXPORT) }
+    if holds_godot_value(s, b, f.ty) {
+        fail refuse(f.name, "only a background job makes a `GodotValue`, so neither a scene nor the inspector can set it. Keep the field without `export`, and return the value from a `@method`")
+    }
     let .Named { def, args } = gdblood_state.type_node(b, f.ty) else { return }
     if std.meta.def_info(s, def).path != "std.Option" { return }
     if gdblood_state.engine_class(s, b, args[0]) is .Some(_) { return }
@@ -437,8 +448,10 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let array_type = std.meta.declared_use(s, "gdblood.array_type")?
     let array_of = std.meta.declared_use(s, "gdblood.array_of")?
     let found = std.meta.declared_use(s, "gdblood.found_value")?
+    let end = std.meta.declared_use(s, "gdblood.end_array")?
     let b = std.meta.builder(s)
     let values = quote { [] }
+    let gives: Vec<std.meta.Expr> = []
     let reads: Vec<std.meta.FieldInit> = []
     let finds: Vec<std.meta.FieldInit> = []
     let explain = std.meta.declared_use(s, "gdblood.placed_misfit")?
@@ -448,6 +461,9 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         let field = std.meta.field_expr(mut b, source, f.name)
         let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(field)])
         values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(converted)])
+        let given = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+        let give = std.meta.read_arg(std.meta.param(mut b, 1))
+        gives.push(std.meta.trait_call_typed(mut b, s.trait_def, "give_to_godot", [f.ty], [move_arg(given), give]))
         let received = std.meta.param(mut b, 0)
         let count = std.meta.uint_lit(mut b, fields.len())
         let position = std.meta.uint_lit(mut b, reads.len())
@@ -465,6 +481,10 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         let checked = std.meta.trait_call_typed(mut b, s.trait_def, "from_godot", [f.ty], [move_arg(quote { $part? }), find])
         finds.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $checked? } })
     }
+    let give = std.meta.read_arg(std.meta.param(mut b, 1))
+    let whole = std.meta.uint_lit(mut b, fields.len())
+    gives.push(std.meta.fn_call(mut b, end, [give, std.meta.read_arg(whole)]))
+    let give_to_godot = std.meta.block_stmts(mut b, gives)
     let variant_type = std.meta.fn_call(mut b, array_type, [])
     let to_variant = std.meta.fn_call(mut b, array_of, [move_arg(values)])
     let record = std.meta.quote_record(mut b, s.target, reads)
@@ -479,6 +499,7 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     std.meta.emit(b, [
         member("variant_type", variant_type)
         member("to_variant", to_variant)
+        member("give_to_godot", give_to_godot)
         member("from_variant", from_variant)
         member("from_godot", from_godot)
         member("misfit", said)

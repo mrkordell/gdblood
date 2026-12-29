@@ -91,6 +91,13 @@ func _expect(condition: bool, message: String) -> void:
 		print("GDBLOOD_CALLBACKS_FAIL: ", message)
 
 
+class Mortal extends RefCounted:
+	var order: Array
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			order.append("gone")
+
+
 func _expect_errors(fragments: Array[String], during: String) -> void:
 	var errors := _log.take()
 	var matches := errors.size() == fragments.size()
@@ -376,8 +383,22 @@ func _check_callables() -> void:
 	_expect(77 in seen, "a deferred call comes")
 
 	_expect_errors([], "kept lambdas")
-	keeper.call_too_late()
-	_expect_errors(["the Callable is a lambda that no field keeps any more"], "a lambda that is called after its field let go")
+	seen.clear()
+	keeper.call_let_go()
+	_expect(seen == [1], "a lambda can be called until the method returns that let go of it: %s" % [seen])
+	_expect(not keeper.is_kept_valid(), "and no longer than that")
+	_expect_errors([], "a lambda that is called after its field let go")
+	var order := []
+	var item := Mortal.new()
+	item.order = order
+	keeper.keep_item(item)
+	item = null
+	keeper.let_go_of_item(func() -> void: order.append("next"))
+	_expect(order == ["gone", "next"], "a script's own object goes when the field lets go of it: %s" % [order])
+	keeper.keep(func(value: int) -> void: seen.append(value))
+	keeper.call_after(func() -> void: keeper.keep(Callable()))
+	_expect(seen == [1], "a lambda that an inner method let go of is gone for the outer one: %s" % [seen])
+	_expect_errors(["the Callable is a lambda or a `GodotValue` that no field keeps any more"], "a lambda that is called after an inner method let go")
 
 	# The object it was made in goes first.
 	var maker := LambdaMaker.new()
@@ -501,6 +522,53 @@ func _check_jobs() -> void:
 	runner.write_and_read(path)
 	_expect(await _hear(runner, 1) == PackedStringArray(["written by a job"]), "a job reads and writes files")
 	DirAccess.remove_absolute(path)
+
+	# Lists that the job made ready for Godot.
+	var names: Array = []
+	runner.named.connect(func(some: PackedStringArray) -> void: names.append(some))
+	runner.find_paths(3000)
+	_expect(await _hear(runner, 1) == PackedStringArray(["9000 steps"]), "a job makes values for Godot")
+	_expect(names == [PackedStringArray(["one", "two"])], "a signal takes %s from a job" % [names])
+	var paths: Array[Array] = runner.see_paths()
+	_expect(paths.size() == 3000 and paths[2999] == [Vector3i(2999, 0, 0), Vector3i(2999, 1, 0), Vector3i(2999, 2, 0)], "the paths end with %s" % [paths.back()])
+	_expect(is_same(paths, runner.see_paths()), "the paths are not copied")
+	var last: Array[Vector3i] = paths[2999]
+	_expect(last.size() == 3, "a list in a list has its type")
+	runner.find_paths(1)
+	await _hear(runner, 1)
+	_expect(runner.see_paths().size() == 1 and paths.size() == 3000, "new paths leave the old ones alone")
+	_expect(runner.take_paths() == [[Vector3i(0, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 2, 0)]], "a method takes the paths out of their field")
+	_expect(runner.see_paths().is_empty(), "no paths are left")
+	_expect_errors([], "values for Godot from a job")
+	runner.find_paths(2)
+	await _hear(runner, 1)
+	_expect(runner.give_paths_after(func() -> void: runner.take_paths()).is_empty(), "the paths went to somebody else")
+	_expect_errors(["a result is a lambda or a `GodotValue` that no field keeps any more"], "a value that is lost on the way")
+	var other := JobRunner.new()
+	other.find_paths(2)
+	await _hear(other, 1)
+	_expect(runner.give_paths_of(other, other.free).size() == 2, "a value outlives its object until the method returns")
+	_expect_errors([], "a value whose object is freed on the way")
+	runner.find_paths(2)
+	await _hear(runner, 1)
+	var chunks: Array[Array] = runner.paths_and_none()
+	_expect(chunks.size() == 2 and chunks[0].size() == 2 and chunks[1] == [], "a list with a value and with none: %s" % [chunks])
+	names.clear()
+	runner.name_nobody()
+	_expect(names == [PackedStringArray()], "a signal with no value for its list gives %s" % [names])
+	_expect_errors([], "no value for Godot")
+	runner.hide_object(runner.get_instance_id())
+	await _hear(runner, 1)
+	_expect_errors(["the job `callback_checks.hide_object` put an object into a `GodotValue`"], "an object in a value for Godot")
+	runner.make_deep(20)
+	await _hear(runner, 1)
+	_expect_errors([], "a value that is not too deep")
+	runner.make_deep(5000)
+	_expect(await _hear(runner, 1) == PackedStringArray(["deep"]), "a job makes a value that is too deep")
+	_expect_errors(["the job `callback_checks.make_deep` made a `GodotValue` that is nested over 100 deep"], "a value for Godot that is too deep")
+	runner.find_paths(13)
+	_expect(await _hear(runner, 1) == PackedStringArray(["no paths"]), "a trap before the values for Godot")
+	_expect(_log.take().size() == 1, "that trap is reported once")
 
 	# A trap in the job, and one in a thread the job started. The game and the object go on.
 	_expect_errors([], "jobs before the traps")
@@ -1154,6 +1222,12 @@ func _check_kept_resources() -> void:
 	keeper.reverse_icons()
 	keeper.reverse_icons()
 	_expect(style.get_reference_count() == kept and keeper.icons_width() == 192, "references change with an unrelated edit")
+	var icon: WeakRef = weakref(keeper.first_icon())
+	_expect(keeper.take_icons_width() == 192 and keeper.icons_width() == 0, "taken icons were gone, or stayed")
+	_expect(icon.get_ref() == null and style.get_reference_count() == kept, "taken icons outlived the method")
+	keeper.keep_spare(7.0)
+	_expect(keeper.take_spare_margin() == 7.0 and keeper.take_spare_margin() == -1.0, "a taken style was gone, or stayed")
+	keeper.keep_everywhere(style)
 	keeper.forget_everything()
 	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(second), "forgotten resources are still kept")
 
