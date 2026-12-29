@@ -1014,6 +1014,111 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
 
+### A large state with undo
+
+Keep the whole state of the game in one plain struct, and never change it: every change makes the next one. Then undo is a
+list of `Frozen` handles of eight bytes each, a job can read the state while the game goes on, and saving disturbs nobody:
+
+```blood
+@derive(std.Json)
+pub struct City { pub day: i64 = 1, pub houses: Vec<str> = [] }
+
+priv const LONGEST_HISTORY: u64 = 100
+
+@derive(gdblood.Class)
+pub struct CityDesk.State {
+    pub node: gdblood.Node
+    pub now: gdblood.Frozen<City> = gdblood.Frozen.none()
+    pub past: Vec<gdblood.Frozen<City>> = []
+    pub future: Vec<gdblood.Frozen<City>> = []
+    pub run: gdblood.Run = gdblood.Run.none()
+}
+
+pub fn CityDesk._ready(me: CityDesk) needs { gdblood.Godot } { me.set_now(gdblood.Frozen.new(City {})) }
+
+/// Every change ends here.
+priv fn CityDesk.go_on(me: CityDesk, move next: City) needs { gdblood.Godot } {
+    let next = gdblood.Frozen.new(move next)
+    me.edit() { mut s =>
+        s.past.push(s.now)
+        if s.past.len() > LONGEST_HISTORY { let _ = s.past.try_remove(0) }
+        s.future.clear()
+        s.now = next
+        s.run = gdblood.Run.none()  // A job that began with the state before is of no use now.
+    }
+}
+
+/// A quick change.
+///
+/// @method
+pub fn CityDesk.build_house(me: CityDesk, name: str) needs { gdblood.Godot } {
+    let next = me.now().read() { city => city.clone() }
+    next.houses.push(name.clone())
+    me.go_on(move next)
+}
+
+/// A slow one, in a job.
+///
+/// @background
+pub fn pass_days(city: City, move days: i64) -> City {
+    let next = city.clone()
+    next.day += days
+    next
+}
+
+/// @method
+pub fn CityDesk.wait_days(me: CityDesk, days: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job_sharing(PASS_DAYS, me.now(), days, CityDesk.DAYS_PASSED))
+}
+
+/// @handler
+pub fn CityDesk.days_passed(me: CityDesk, move result: gdblood.JobResult<City>) needs { gdblood.Godot } {
+    if move result is .Done(city) { me.go_on(move city) }
+}
+
+/// @method
+pub fn CityDesk.undo(me: CityDesk) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        if s.past.is_empty() { return }
+        s.future.push(s.now)
+        s.now = s.past.try_remove(s.past.len() - 1) ?? s.now
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @method
+pub fn CityDesk.redo(me: CityDesk) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        if s.future.is_empty() { return }
+        s.past.push(s.now)
+        s.now = s.future.try_remove(s.future.len() - 1) ?? s.now
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @background
+pub fn city_text(city: City, move _unused: i64) -> str { std.json.encode(city) }
+
+/// @method
+pub fn CityDesk.keep(me: CityDesk) needs { gdblood.Godot } {
+    // Not in the field: what happens next must not stop it.
+    let _ = me.start_job_sharing(CITY_TEXT, me.now(), 0, CityDesk.TEXT_MADE)
+}
+
+/// @handler
+pub fn CityDesk.text_made(me: CityDesk, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+    if move result is .Done(text) { let _ = gdblood.write_text("user://city.json", text) }
+}
+```
+
+- **The rules know nothing of `Frozen`.** `pass_days` takes a plain `City` and returns another, so a test needs no engine:
+  `assert pass_days(City {}, 2).day == 3`. Only the class has handles.
+- **A change copies the state once**, which takes milliseconds for a large one. Make such a change in a job, as `pass_days` does.
+  The one in the field `run` ends when anything else changes the state, so its answer never overwrites a newer change.
+- **Every entry of the history is a whole state.** What a hundred of them take is a hundred times the memory of one, so choose the
+  length of the history by that. An entry that no list has any more is freed for you.
+- **An error in a read or in a job changes nothing**: `now` is what it was.
+
 ### Threads in a method
 
 A method can also use several threads and wait for them, if it is quick:

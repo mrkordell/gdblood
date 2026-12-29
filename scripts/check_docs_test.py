@@ -108,6 +108,10 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
     pages = re.findall(r"```blood\n(.*?)```", page, re.S)
     examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}"}
+    city = re.search(r"`(assert pass_days\([^`]*)`", start)
+    if not city:
+        return "the guide does not say how to test a change of a large state"
+    examples["city"] = f'namespace {package.name}\n{block("pub struct CityDesk.State")}\ntest "days pass" {{ {city[1]} }}\n'
     examples |= {f"page{index}": text for index, text in enumerate(pages)}
     before = json.loads(run("check", "--json", "--quick").stdout)
     try:
