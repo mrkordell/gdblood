@@ -1164,7 +1164,7 @@ pub fn Hills.hills_made(
   surface is empty, which is no error. The mesh leaves it out, and those after it move up. An empty list makes an empty mesh.
 - **`mesh.set_surfaces([surface], [material])` replaces all surfaces of a mesh** that is shown already, so its nodes stay as they are. No frame
   shows an empty or a half mesh, and Godot frees the old surfaces at once. If the list is wrong, the callback ends with an error
-  and the old mesh stays whole. A box from `set_custom_aabb` stays too, so set it again if it no longer fits. A mesh with blend shapes is an error.
+  and the old mesh stays whole. A box from `set_custom_aabb` stays too, and so does a `shadow_mesh`: set them again if they no longer fit. A mesh with blend shapes is an error.
 - **A wrong part is an error that names it**: ``"`uv` has 3 items for 4 positions"``, and the same for an index
   without a vertex, and a number that is infinite or not a number.
 - **Nothing is copied on the way out of the job**, and once on the way into Godot. To use a surface for two meshes, `clone()` it.

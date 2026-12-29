@@ -27,8 +27,22 @@ priv fn describe_surfaces(move surfaces: Vec<gdblood_state.PackedSurface>, mater
 }
 
 /// The bytes are copied here, once, into arrays of Godot.
+///
+/// `_set_surfaces` is private to Godot, so a later one may lack it, or refuse the format. Either way the mesh stays as it was.
 priv fn replace_surfaces(mesh: Object, move described: Vec<Variant>) needs { Godot } {
+    // Whoever asked this mesh for its blend shapes has said so already.
+    if !mesh.is_alive() { return }
+    let count = described.len().to_i64()
+    if !(mesh.call("has_method", [.String("_set_surfaces")]).until_return().to<bool>() ?? false) {
+        gdblood_sys.GdExtensionDispatch.frame_report("this Godot has no `ArrayMesh._set_surfaces`, which gdblood needs for packed surfaces. The mesh stays as it was. Use `add_surface_from_arrays`, or a newer gdblood")
+        return
+    }
     mesh.call("_set_surfaces", [.Array(move described)]).release()
+    let taken = mesh.call("get_surface_count").until_return().to<i64>() ?? 0
+    if taken != count {
+        gdblood_sys.GdExtensionDispatch.frame_report("Godot refused packed surfaces: the mesh has $taken and should have $count. Its own error is above. Use `add_surface_from_arrays`, or a gdblood for this Godot")
+        return
+    }
     // Godot does not say it here. A `MeshInstance3D` would go on with the old number of surfaces for its own materials.
     mesh.call("emit_changed").release()
 }
