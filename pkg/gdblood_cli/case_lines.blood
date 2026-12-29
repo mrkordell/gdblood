@@ -25,6 +25,8 @@ pub struct RowNames {
     priv unrecorded: Vec<str> = []
     /// How many files have the cases, if the first line says so.
     pub parts: Option<u64> = .None
+    /// Which recording it is of, if the first line says so: any text.
+    pub recording: str = ""
     /// How many cases are in this file, if the first line says so.
     priv cases: Option<u64> = .None
     /// Whether the result is no struct, so that `want` itself is what the program calls `result`.
@@ -114,6 +116,11 @@ priv fn read_row_names(path: str, line: str) -> RowNames fails { Stopped } {
             let count = if head.items[i].kind is .Number { number_in(head.items[i].text) ?? 0 } else { 0 }
             if count == 0 { fail Stopped { reason: "$path:1: `${head.names[i]}` has to be a number from 1 up" } }
             if head.names[i] == "parts" { result.parts = .Some(count) } else { result.cases = .Some(count) }
+            continue
+        }
+        if head.names[i] == "recording" {
+            if !(head.items[i].kind is .Text) || head.items[i].text == "" { fail Stopped { reason: "$path:1: `recording` has to be a text" } }
+            result.recording = head.items[i].text.clone()
             continue
         }
         if head.names[i] == "maps" || head.names[i] == "unrecorded" {
@@ -211,15 +218,21 @@ pub fn CaseLines.marks(file: CaseLines, index: u64) -> Vec<str> fails { Stopped 
     found
 }
 
-/// Writes the arguments of a case into files that start with `place`, for a program to read.
-pub fn CaseLines.arguments(file: CaseLines, index: u64, command: GameCommand, place: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stopped } {
+/// Writes the arguments of a case into files that start with `place`, for a program to read. `unused` gets the names of shared files
+/// that the command does not take.
+pub fn CaseLines.arguments(file: CaseLines, index: u64, command: GameCommand, place: str, mut unused: Vec<str>) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stopped } {
     let line = file.read(index)?
     file.rows.check_inputs(file.path, command)?
     let found: Vec<(str, str)> = []
     let input = if (try line.root.names.index_of("input")) is .Ok(at) { line.root.items[at].clone() } else { Node { kind: .Object } }
     if !(input.kind is .Object) { fail Stopped { reason: "${line.path}: `input` has to have the arguments by their names" } }
-    for name in line.root.names {
+    for i in 0..line.root.names.len() {
+        let name = line.root.names[i]
         let is_known = ["case", "seed", "note", "marks", "input", "want"].any({ known => known == name }) || command.arguments.any({ argument => argument.name == name })
+        if !is_known && line.root.items[i].kind is .Text {
+            if !unused.contains(name) { unused.push(name.clone()) }
+            continue
+        }
         if !is_known { fail Stopped { reason: "${line.path}: `$name` is neither a part of a case nor an argument: ${command.usage()}" } }
     }
     for name in input.names { if !command.arguments.any({ argument => argument.name == name }) { fail Stopped { reason: "${line.path}: `input.$name` is no argument of `${command.name}`: ${command.usage()}" } } }

@@ -1036,6 +1036,8 @@ EOF
 expect_status 0 "same: 200 cases" compare street streets.jsonl
 expect_status 1 'changed.jsonl:137: result[1].kind (cell.x 1, cell.y 2): "Farm" -> "Mill"' compare street changed.jsonl
 expect_status 0 "same: 1 case" compare street changed.jsonl:136
+sed 's/{"case": /{"town": "towns\/none", "case": /' streets.jsonl > towns.jsonl
+expect_status 0 "\`street\` does not take one" compare street towns.jsonl
 sed 's/{"case": 137,/{"case": 137, "marks": {"order_may_differ": true, "seen": false},/' changed.jsonl > marked.jsonl
 expect_status 1 "  marked: order may differ" compare street marked.jsonl
 expect_status 2 "has no name for it" compare street unnamed.jsonl
@@ -1053,8 +1055,12 @@ expect_status 0 "same: 5 cases" compare mills mills.jsonl
 expect_status 2 'the column `sort` is no field' compare mills other.jsonl
 cp streets.jsonl streets_2.jsonl
 expect_status 2 "streets_2.jsonl goes on where" compare street streets.jsonl
+expect_status 2 "are no parts of one recording" compare street streets.jsonl streets_2.jsonl
+sed -i 's/{"case": /{"case": 1000/' streets_2.jsonl
 expect_status 0 "how many \`parts\`" compare street streets.jsonl streets_2.jsonl
-sed -i '1s/"maps"/"parts": 3, "maps"/' streets_2.jsonl
+sed -i '1s/"maps"/"parts": 3, "recording": "May", "maps"/' streets_2.jsonl
+expect_status 2 "are parts of two recordings" compare street streets.jsonl streets_2.jsonl
+sed -i '1s/"recording": "May", //' streets_2.jsonl
 expect_status 2 "streets_3.jsonl is not among" compare street streets.jsonl streets_2.jsonl
 sed '1s/"maps"/"cases": 200, "maps"/; 50d' streets.jsonl > short.jsonl
 expect_status 2 "has 199 cases, and its first line says 200" compare street short.jsonl
