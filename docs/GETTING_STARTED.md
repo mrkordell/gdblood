@@ -1004,6 +1004,9 @@ pub fn League.take_paths(me: League) -> gdblood.GodotValue<Vec<Vec<gdblood.Vecto
 whatever the size, and so does a signal with such a value. Blood cannot look into it, so a job whose result both need returns a struct with
 both. In a test of the job, provide `gdblood.ForGodot.Quiet`.
 
+The field and every script that got the value have the same list, so a script that calls `clear()` on it empties the field too. A live reload
+does not keep a `GodotValue`, and says so.
+
 ### Large data that jobs only read
 
 `me.season_copy()` copies the season for every job. If nobody changes the data any more, freeze it. The object and any

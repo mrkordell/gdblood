@@ -6,6 +6,7 @@ pub struct CallableKeeper.State {
     pub node: gdblood.Node
     pub kept: gdblood.Callable = gdblood.Callable.none()
     pub waiting: Vec<gdblood.Callable> = []
+    pub item: gdblood.RefCounted = gdblood.RefCounted.none()
 }
 
 /// Sent with nothing of its own, to four bound values.
@@ -36,6 +37,17 @@ pub fn CallableKeeper.call_after(me: CallableKeeper, between: gdblood.Callable) 
     let late = me.kept_copy()
     between.call([]).release()
     late.call([.Int(2)]).release()
+}
+
+/// @method
+pub fn CallableKeeper.keep_item(me: CallableKeeper, item: gdblood.RefCounted) needs { gdblood.Godot } { me.set_item(item) }
+
+/// Lets go of what may be the last reference, and goes on.
+///
+/// @method
+pub fn CallableKeeper.let_go_of_item(me: CallableKeeper, next: gdblood.Callable) needs { gdblood.Godot } {
+    me.set_item(gdblood.RefCounted.none())
+    next.call([]).release()
 }
 
 /// @method
