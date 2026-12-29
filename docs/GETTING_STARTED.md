@@ -469,7 +469,7 @@ gdblood/gdblood play "hold 700,450" "hover 900,450" look "key Escape" release
 ```
 
 Pressing is a real press, and in some games it already does something. Only your game knows whether Escape cancels, so
-`look` afterwards. `hold W` and `hold shift` keep keys down. A command that fails, and `stop`, let go of all and say where.
+`look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release` and `stop` let go, not a command that failed.
 
 What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
 

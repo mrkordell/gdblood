@@ -490,13 +490,14 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     p.session.folder = p.saved_folder()?
     let _ = p.stop()?
     let tools = std.path.join(p.gdblood, GODOT_TOOLS)
-    // Frames of one length, as many as there are steps of the physics, and none while nobody asks.
+    // Frames of one length, as many as there are steps of the physics, and none while nobody asks. On Wayland, Godot with
+    // vsync waits a whole second now and then for a window that draws nothing.
     let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
     let ticks = text_between(settings, "common/physics_ticks_per_second=", "\n") ?? "60"
     let size = if p.session.size == "" { own_size(settings, p.session.is_headless) } else { p.session.size.clone() }
     let arguments: Vec<str> = [
         "start", p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot.clone(),
-        "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
+        "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--disable-vsync", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
     if p.session.is_headless { arguments.push("--headless") }
     let command = command_in(p.root(), "$tools/play_session_linux.sh", arguments)
@@ -715,7 +716,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     for line in answer.changed { out.push("  changed: $line\n") }
     if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `places`, `shot` and `get`\n") }
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
-    if answer.held != "" { out.push("  ${answer.held}\n") }
+    if answer.held != "" { out.push("  still held: ${answer.held}\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }
     if first > 0 { out.push("  printed: .. $first lines before these, for `play log`\n") }

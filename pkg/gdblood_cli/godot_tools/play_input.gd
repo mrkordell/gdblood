@@ -140,7 +140,7 @@ func hold(what: String) -> void:
 	if MODIFIERS.has(low) or (what and key_called(what) & KEY_CODE_MASK):
 		var name: String = low if MODIFIERS.has(low) else OS.get_keycode_string(key_called(what))
 		if kept.has(name):
-			refuse("%s is held already" % name)
+			play.reply.error = "%s is held already" % name
 			return
 		play.proofs.has_no_mouse = true
 		await with_changes(keep_key.bind(name, key_called(what)))
@@ -194,7 +194,7 @@ func release(what: String) -> void:
 		var low := what.to_lower()
 		names = [low if MODIFIERS.has(low) or MOUSE_BUTTONS.has(low) else OS.get_keycode_string(key_called(what))]
 	if not names or not kept.has(names[0]):
-		refuse("%s is not held. %s" % [what if what else "anything", held_line()] if what else "nothing is held")
+		play.reply.error = "%s is not held" % what if what and kept else "nothing is held"
 		return
 	await with_changes(let_go_and_wait.bind(names))
 
@@ -226,13 +226,7 @@ func let_go(names: Array) -> String:
 
 
 func held_line() -> String:
-	return ", ".join(kept.keys().map(func(name): return "%s at %d,%d" % [name, mouse.x, mouse.y] if kept[name].has("button") else name)) + (" is held" if kept.size() == 1 else " are held") if kept else ""
-
-
-# An error for a command that did nothing, so that what is held stays so.
-func refuse(why: String) -> void:
-	play.reply.error = why
-	play.reply.refuses = true
+	return ", ".join(kept.keys().map(func(name): return "%s at %d,%d" % [name, mouse.x, mouse.y] if kept[name].has("button") else name))
 
 
 # Whether a command would press what is held already.
@@ -250,7 +244,7 @@ func is_taken(verb: String, rest: String) -> bool:
 			name = OS.get_keycode_string(key_called(rest) & KEY_CODE_MASK)
 	if not kept.has(name):
 		return false
-	refuse("%s, so `%s` cannot press it. `release` first" % [held_line(), verb])
+	play.reply.error = "%s is held already, so `%s` cannot press it. `release` first" % [name, verb]
 	return true
 
 

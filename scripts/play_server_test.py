@@ -368,8 +368,8 @@ def check_hold() -> None:
     says("a button stays down", "hold", "700,30 right", text="holds right at 700,30")
     ask("hover", "720,40")
     answer = ask("get", "[Input.is_mouse_button_pressed(2), Input.is_mouse_button_pressed(1)]")
-    expect("over the next commands", [answer["value"], answer["held"]], [[True, False], "right at 720,40 is held"])
-    refuses("is held, so `click` cannot press it", "click", "700,30 right")
+    expect("over the next commands", [answer["value"], answer["held"]], [[True, False], "right at 720,40"])
+    refuses("right is held already, so `click` cannot press it", "click", "700,30 right")
     expect("a refusal lets nothing go", value("Input.is_mouse_button_pressed(2)"), True)
     says("a key with it", "hold", "W", text="holds W")
     ask("hold", "shift")
@@ -379,8 +379,9 @@ def check_hold() -> None:
     says("all", "release", text="released right at 720,40 and shift")
     refuses("nothing is held", "release")
     ask("hold", "700,30")
-    refuses("released left at 700,30", "look", "No such thing")
-    expect("a failed command lets go", value("Input.is_mouse_button_pressed(1)"), False)
+    expect("a failed command lets nothing go", ask("click", "No such thing").get("held"), "left at 700,30")
+    expect("so it is still down", value("Input.is_mouse_button_pressed(1)"), True)
+    ask("release")
 
 
 def check_crates() -> None:

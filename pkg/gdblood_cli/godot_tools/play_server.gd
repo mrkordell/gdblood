@@ -123,7 +123,6 @@ func _process(_delta: float) -> bool:
 		passed.emit()
 		if is_busy and not passed.get_connections():
 			reply.error = "`play` itself has a mistake, and gave up on this command. `gdblood play log` has the error"
-			player.let_go(player.kept.keys())
 			player.release_all()
 			is_busy = false
 	if not is_busy:
@@ -197,7 +196,6 @@ func serve() -> bool:
 		answer()
 		watch.is_resting = true
 		since = Time.get_ticks_msec()
-	player.let_go(player.kept.keys())
 	return false
 
 
@@ -207,8 +205,7 @@ func start_command(ask: Dictionary) -> void:
 	await run(ask)
 	proofs.tell()
 	player.release_all()
-	if reply.get("error") and not reply.get("refuses", false) and player.kept:
-		reply.error += ". `play` lets go when a command fails: %s" % player.let_go(player.kept.keys())
+	# Also after a command that failed: a button that goes up may build something, and only a player decides that.
 	if player.kept:
 		reply.held = player.held_line()
 	is_busy = false

@@ -152,17 +152,28 @@ def is_gone(session: Path) -> bool:
     return False
 
 
-def games() -> list[str]:
-    """The games that `play` runs here."""
-    found = []
-    for process in Path("/proc").glob("[0-9]*/cmdline"):
+def games() -> dict[str, list[str]]:
+    """The games that `play` runs here: the socket of each session, with its processes. A launcher in GODOT is one or more
+    processes beside the game, and they all have that socket in their environment."""
+    found: dict[str, list[str]] = {}
+    for folder in Path("/proc").glob("[0-9]*"):
         try:
-            words = process.read_bytes().split(b"\0")
+            words = (folder / "cmdline").read_bytes().split(b"\0")
+            settings = (folder / "environ").read_bytes().split(b"\0")
         except OSError:
             continue
-        if str(GAME / "godot").encode() in words and any(word.endswith(b"play_server.gd") for word in words) and b"run" not in words:
-            found.append(process.parent.name)
+        socket = next((one.partition(b"=")[2].decode() for one in settings if one.startswith(b"GDBLOOD_PLAY_SOCKET=")), "")
+        if socket and str(GAME / "godot").encode() in words:
+            found.setdefault(socket, []).append(f"{folder.name} {Path(words[0].decode()).name}")
     return found
+
+
+def games_left(count: int) -> dict[str, list[str]]:
+    """The games once there are so many, or after a minute. A launcher may still tidy up after a game that has ended."""
+    until = time.monotonic() + 60
+    while len(games()) != count and time.monotonic() < until:
+        time.sleep(0.5)
+    return games()
 
 
 PLAIN = {
@@ -269,12 +280,13 @@ def main() -> int:
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
         for one in both:
             one.wait(timeout=600)
-        running = games()
+        running = games_left(1)
         expect(len(running) == 1, "two at once leave another number of games than one", running)
         expect(play("status")[0] == 0, "the game of two at once does not answer", "")
         _, answers, said = play("stop")
         expect("closed the game" in answers[0]["text"], "`stop` does not say what it closed", (answers, said))
-        expect(not games(), "`stop` leaves a game", games())
+        left = games_left(0)
+        expect(not left, "`stop` leaves a game", left)
 
         # Without a window a player can still reach every button.
         status, answers, said = play("start", "--headless", "tree", "press Click me", "get Counter.clicks")
