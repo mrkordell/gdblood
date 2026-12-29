@@ -312,6 +312,12 @@ PARTS = [
             printf '#!/bin/sh\\nsleep 1000\\n' >"$work/stuck/addr2line"
             chmod +x "$work/stuck/addr2line"
             PATH="$work/stuck:$PATH" {CALLBACKS} --script author_lines_test.gd -- stuck""", GAME, 60, godot="one"),
+        # As with `addr2line` 2.42, which finds no line for the first address it is asked about in some of the files.
+        Check("lines of errors, unknown at first", f"""mkdir -p "$work/first"
+            printf '#!/bin/sh\\n%s "$@" | awk -f "%s"\\n' "$(command -v addr2line)" "$work/first/unknown.awk" >"$work/first/addr2line"
+            echo '/^0x/ {{ is_known = $0 == last; last = $0; print; next }} !is_known && /:/ {{ print "blood:?"; next }} {{ print }}' >"$work/first/unknown.awk"
+            chmod +x "$work/first/addr2line"
+            PATH="$work/first:$PATH" {CALLBACKS} --script author_lines_test.gd -- debug""", GAME, 300, godot="one"),
         Check("scene callback_checks, debug", f"{CALLBACKS} --quit-after 100000", GAME, 120, godot="each"),
         Check("Blood values in gdb", """if ! command -v "${GDB:-gdb}" >/dev/null; then echo "Skipped: gdb is not installed (or set GDB=/path/to/gdb)"; exit; fi
             (cd examples && ../gdblood build callback_checks --for-debugger)
