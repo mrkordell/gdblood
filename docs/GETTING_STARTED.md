@@ -242,6 +242,9 @@ list:
 | `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+| `hash(points.to_byte_array())` | `gdblood_state.hash_of_bits(points)`, for a list of `f32`, `f64`, `i32`, `i64`, `Vector2`, `Vector3`, `Vector4` or `Color` |
+
+The last one compares two long lists by one number, and by their bits: `-0.0` is not `0.0`. GDScript's `hash(points)` takes those for the same.
 
 ### Random numbers in rules
 
@@ -932,7 +935,8 @@ Blood takes the last line of a function for what it returns. So a call that answ
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
-is not equal to itself.
+is not equal to itself. Rather than a struct of your own with numbers in it, take one of these or a tuple as the key, such as
+`(tile, floor)`: with negative numbers, `@derive(Hash)` of Blood 0.0.26 can make a large `Map` half as fast.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
