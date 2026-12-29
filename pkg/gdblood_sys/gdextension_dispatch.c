@@ -442,7 +442,7 @@ typedef struct gdblood_instance {
     // Where it is: the number of a gdblood_block_t, and in the lower 16 bits the place in its box.
     uint64_t cell;
     uint64_t object_id;
-    // The resources the struct holds. Blood 0.0.25 has no destructors, so the references live here,
+    // The resources the struct holds. Blood 0.0.26 has no destructors, so the references live here,
     // where a trap cannot lose them.
     gdblood_references_t kept;
     _Atomic uint8_t gone;  // Another build took the object over.

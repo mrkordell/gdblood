@@ -51,7 +51,7 @@ AREAS = [
     ("starter/*", "cli"), ("scripts/check_command/*", "scripts/check_command_test.py"), ("scripts/play_server/*", "scripts/play_server_test.py"),
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
-    ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("examples/*", "examples"),
+    ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
     ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
     ("scripts/steam_linux_clang.sh", "cli"),
 ]
@@ -209,7 +209,7 @@ PARTS = [
     Part("blood", "Blood: check, lint and tests", [
         Check("gdblood: check", '"$BLOOD" check'),
         # Named files, because the generated ones repeat Godot's own signatures.
-        Check("gdblood: lint", '"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood'),
+        Check("gdblood: lint", '"$BLOOD" lint pkg/gdblood/*.blood pkg/gdblood_state/*.blood pkg/gdblood_sys/*.blood pkg/gdblood_codegen/*.blood'),
         Check("gdblood: tests", '"$BLOOD" test'),
     ]),
     Part("blood-command", "Blood: the command", [

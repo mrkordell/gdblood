@@ -4,7 +4,7 @@ set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 source="$here/pkg/gdblood_cli"
 program="$source/.gdblood/gdblood"
-# It names one store of Blood for everything. In another folder's store, Blood checks that folder's code and says `ok`.
+# It names one store of Blood for everything, and Blood refuses to use another folder's.
 unset BLOOD_DB
 
 # A Godot that was started from a desktop icon has another PATH, so the last Blood that was found is remembered.
@@ -14,6 +14,20 @@ if [[ -z "$blood" && -z "${BLOOD:-}" && -f "$remembered" ]]; then blood="$(comma
 if [[ -n "$blood" ]]; then
   BLOOD="$(realpath -s "$blood")"
   export BLOOD
+fi
+
+# With an older one the author would get errors in gdblood's code, which say nothing of the reason.
+wanted="$(sed -n 's/^BLOOD_VERSION="blood \(.*\)"$/\1/p' "$here/scripts/library_source.sh")"
+cure="Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD."
+if [[ -n "$blood" ]]; then
+  found="$("$BLOOD" --version | sed -n 's/^blood \([0-9.]*\).*/\1/p')" || true
+  if [[ -n "$found" && "$found" != "$wanted" ]]; then
+    if [[ "$(printf '%s\n' "$found" "$wanted" | sort -V | head -n 1)" == "$found" ]]; then
+      echo "gdblood: $BLOOD is Blood $found, and gdblood needs $wanted. $cure" >&2
+      exit 1
+    fi
+    echo "gdblood: $BLOOD is Blood $found, and gdblood is made for $wanted. If Blood finds errors in gdblood's own code, that is why. $cure" >&2
+  fi
   if [[ ! -f "$remembered" || "$(<"$remembered")" != "$BLOOD" ]]; then
     mkdir -p "$source/.gdblood"
     echo "$BLOOD" >"$remembered"
@@ -22,7 +36,7 @@ fi
 
 if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood' -newer "$program" -print -quit)" ]]; then
   if [[ -z "$blood" ]]; then
-    echo "gdblood: cannot run \`${BLOOD:-blood}\`. Install Blood 0.0.25 (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD." >&2
+    echo "gdblood: cannot run \`${BLOOD:-blood}\`. $cure" >&2
     exit 1
   fi
   if ! mkdir -p "$source/.gdblood" 2>/dev/null || [[ ! -w "$source/.gdblood" ]]; then
@@ -32,7 +46,7 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
   # Two commands may start at once, so the finished program appears in one step.
   if ! built="$(cd "$source" && env -u BLOOD_DB "$BLOOD" build gdblood_cli.main -o "$program.$$" 2>&1)"; then
     echo "$built" >&2
-    echo "gdblood: its own command could not be built. It needs Blood 0.0.25; this is $("$BLOOD" --version)." >&2
+    echo "gdblood: its own command could not be built with $("$BLOOD" --version)." >&2
     exit 1
   fi
   mv "$program.$$" "$program"

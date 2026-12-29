@@ -76,6 +76,7 @@ pub struct ReloadStage.State {
     pub run: gdblood.Run = gdblood.Run.none()
     pub league: gdblood.Frozen<Map<str, Player>> = gdblood.Frozen.none()
     pub no_league: gdblood.Frozen<Map<str, Player>> = gdblood.Frozen.none()
+    pub table: live_reload_rules.Table = live_reload_rules.new_table()
     pub at: gdblood.Vector2 = gdblood.Vector2.new(0.0, 0.0)
     pub small: u8 = 0
     pub retyped: i64 = 0
@@ -213,6 +214,7 @@ pub fn ReloadStage.fill(me: ReloadStage) needs { gdblood.Godot } {
         s.hook = gdblood.Callable { object: me.as_object(), method: "tick", bound: [.Int(5)] }
         s.pair = (4, "four")
         s.grid = [1, 2, 3]
+        s.table = live_reload_rules.filled_table()
         s.at = gdblood.Vector2.new(3.0, 4.0)
         s.small = 200
         s.retyped = 42
@@ -290,6 +292,7 @@ pub fn ReloadStage.describe(me: ReloadStage) -> Vec<str> needs { gdblood.Godot }
     lines.push("friend ${friend.nickname()}")
     lines.push("recipe ${recipe.servings()}")
     lines.push("league ${me.league().read() { all => if all.get_view("best") is .Some(player) { player.name.clone() } else { "none" } }} ${me.no_league().is_none()}")
+    lines.push("table ${me.read() { s => s.table.describe() }}")
     lines.push("hook ${hook.method} ${hook.bound.len()} ${hook.object.id == me.as_object().id}")
     lines
 }

@@ -1,12 +1,12 @@
 # Agent and Contributor Guide
 
 `gdblood` is a highly experimental proof-of-concept binding connecting the Blood
-language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
+language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 
 ## Repository map
 
 - `workspace.blood` — Blood workspace listing `pkg/gdblood_sys`,
-  `pkg/gdblood_codegen` and `pkg/gdblood`, with every class of Godot.
+  `pkg/gdblood_codegen`, `pkg/gdblood_state` and `pkg/gdblood`, with every class of Godot.
 - `examples/workspace.blood` — The examples, a workspace of their own like any game's. `../gdblood generate` writes the
   gdblood it lists. A class there has an inherited method only once its name occurs in the code, so generate before you
   believe a plain `blood check` that says `no method`.
@@ -19,6 +19,8 @@ language (`0.0.25`+) to Godot `4.7`+ via GDExtension.
   the `Variant` enum, utility functions, methods of value types, `GodotType` conversions, `Class` / `Signal` derives and `Members` in
   `extension_class.blood`, the state of objects in `object_state.blood`, `ClassRegistration` helpers, logging) and generated files
   under `pkg/gdblood/generated/`.
+- `pkg/gdblood_state/` — How types are saved for a live reload, without a word of Godot: what the rules of a game list instead of
+  `gdblood`. Has the code generator that both kinds of saved types use.
 - `gdblood` and `pkg/gdblood_cli/` — The command authors use to build, run and watch a game. It writes
   `gdblood_generated/`, the lists of members and the methods for fields, and the trimmed gdblood in `.gdblood/engine`, which are never committed. A
   workspace of its own: run `blood check` and `blood test` in its folder.

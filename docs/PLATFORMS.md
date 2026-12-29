@@ -1,6 +1,6 @@
 # Platforms
 
-What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.25`; Windows and macOS were last
+What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.26`; Windows and macOS were last
 tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
 or macOS.
 

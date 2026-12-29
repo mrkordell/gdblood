@@ -37,7 +37,7 @@ pub trait Class {
     fn create(object: Object) -> Self
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
-    fn property_type(index: u64) -> Option<gdblood_sys.VariantType>
+    fn property_type(index: u64) -> Option<VariantType>
     fn property_shape(index: u64) -> TypeShape
     fn get_property(state: Self, index: u64) -> Variant
     /// False if the value does not fit. `find` answers what only the engine knows about an object.
@@ -468,7 +468,7 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
     let index = number / 2
     let variant_type = Class.property_type<T>(index)
     if number % 2 == 0 {
-        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, gdblood_sys.VariantType.Nil.to_raw_tag()) == 0 { return }
+        if gdblood_sys.GdExtensionDispatch.frame_begin_call(1, VariantType.Nil.to_raw_tag()) == 0 { return }
         let .Some(value) = read_frame_variant(0, variant_type) else { return }
         let me = running_place(block, object, cell)
         let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
@@ -601,23 +601,23 @@ priv fn Members.describe<T>(m: Members<T>, name: str) needs { Godot } {
 
 /// Starts registering a method returning `R`; false on every later pass.
 @inline(always)
-priv fn starts_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+priv fn starts_method<T, R: ?Discard + GodotType + std.Storable>(m: Members<T>, name: str) -> bool needs { Godot } {
     if m.pass is .Call { return false }
     m.begin_listed_method<T, R>(name, false)
 }
 
 /// `starts_method` for a function that Godot calls without an object.
 @inline(always)
-priv fn starts_static<T, R: ?Discard + GodotType>(m: Members<T>, name: str) -> bool needs { Godot } {
+priv fn starts_static<T, R: ?Discard + GodotType + std.Storable>(m: Members<T>, name: str) -> bool needs { Godot } {
     if m.pass is .Call { return false }
     m.begin_listed_method<T, R>(name, true)
 }
 
-priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, name: str, is_static: bool) -> bool needs { Godot } {
+priv fn Members.begin_listed_method<T, R: ?Discard + GodotType + std.Storable>(m: Members<T>, name: str, is_static: bool) -> bool needs { Godot } {
     m.describe(name)
     if !(m.pass is .Register) { return false }
     let result = GodotType.variant_type<R>()
-    let returned: Option<gdblood_sys.VariantType> = match result {
+    let returned: Option<VariantType> = match result {
         .Some(.Nil) => .None
         .None => .Some(.Nil)
         _ => result
@@ -639,7 +639,7 @@ priv fn Members.begin_listed_method<T, R: ?Discard + GodotType>(m: Members<T>, n
 priv const STATIC_MEMBER: i64 = 0x4000_0000_0000_0000
 
 /// Checks the argument count. Until a result is written, the call returns a zero of type `R`.
-priv fn begin_call<R: ?Discard + GodotType>(argument_count: i64) -> bool needs { Godot } {
+priv fn begin_call<R: ?Discard + GodotType + std.Storable>(argument_count: i64) -> bool needs { Godot } {
     let result = variant_tag(GodotType.variant_type<R>())
     gdblood_sys.GdExtensionDispatch.frame_begin_call(argument_count, result) != 0
 }
@@ -651,7 +651,7 @@ priv fn add_argument<A: GodotType>(name: str) needs { Godot } { add_shaped_arg(n
 /// The method behind `handler`, for a signal declared with `@derive(gdblood.Signal)`. It receives
 /// the signal's struct.
 @inline(always)
-pub fn Members.signal_handler<T: ClassHandle, S: Signal, R: ?Discard + GodotType>(
+pub fn Members.signal_handler<T: ClassHandle, S: Signal, R: ?Discard + GodotType + std.Storable>(
     mut m: Members<T>,
     handler: Handler<T, S>,
     body: |T, S| -> R,
@@ -672,7 +672,7 @@ pub fn Members.signal_handler_with<
     T: ClassHandle,
     S: Signal,
     X: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, X>, body: |T, S, X| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(1) else { return }
@@ -693,7 +693,7 @@ pub fn Members.signal_handler_with2<
     S: Signal,
     X: GodotType,
     Y: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, (X, Y)>, body: |T, S, X, Y| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(2) else { return }
@@ -718,7 +718,7 @@ pub fn Members.signal_handler_with3<
     X: GodotType,
     Y: GodotType,
     Z: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z)>, body: |T, S, X, Y, Z| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(3) else { return }
@@ -746,7 +746,7 @@ pub fn Members.signal_handler_with4<
     Y: GodotType,
     Z: GodotType,
     W: GodotType,
-    R: ?Discard + GodotType,
+    R: ?Discard + GodotType + std.Storable,
 >(mut m: Members<T>, handler: Handler<T, S, (X, Y, Z, W)>, body: |T, S, X, Y, Z, W| -> R) needs { Godot } {
     if take_turn(mut m) {
         let .Some(signal) = read_signal<S, R>(4) else { return }
@@ -780,7 +780,7 @@ priv fn signal_argument_count<S: Signal>() -> i64 {
 }
 
 /// Begins the call of a method that returns `R` and takes the signal's arguments and `extra` more.
-priv fn read_signal<S: Signal, R: ?Discard + GodotType>(extra: i64) -> Option<S> needs { Godot } {
+priv fn read_signal<S: Signal, R: ?Discard + GodotType + std.Storable>(extra: i64) -> Option<S> needs { Godot } {
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<S>(mut arguments)
     if !begin_call<R>(arguments.len().to_i64() + extra) { return .None }

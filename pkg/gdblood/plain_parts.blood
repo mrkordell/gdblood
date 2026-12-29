@@ -1,0 +1,73 @@
+/// Takes the structs and enums of a package without the engine into a state. See `plain_state.blood` in gdblood_state.
+namespace gdblood
+
+/// Called by derived code.
+@cold
+pub fn save_plain_part<T: gdblood_state.StatePart>(part: T, depth: u64) -> Variant { to_variant_value(gdblood_state.StatePart.save<T>(part, depth)) }
+
+/// Called by derived code.
+@cold
+pub fn load_plain_part<T: gdblood_state.StatePart>(value: Variant, mut outer: SavedFields, mut objects: SavedObjects) -> T fails { gdblood_state.NotKept } {
+    // No such type has a place for an object, so one in here is lost.
+    if !ids_in(value).is_empty() { outer.dropped.push(DroppedValue { field: outer.type_name.clone(), value: value.clone() }) }
+    let fields = gdblood_state.SavedFields.new()
+    let limits = gdblood_state.SavedLimits { is_cut: objects.is_cut }
+    let part = gdblood_state.StatePart.load<T>(to_plain_value(value), mut fields, mut limits)
+    for note in fields.notes { outer.notes.push(note.clone()) }
+    part ?? fail gdblood_state.NotKept {}
+}
+
+priv fn to_variant_value(move value: gdblood_state.SavedValue) -> Variant {
+    match move value {
+        .NotKept => save_nothing()
+        .Other => .Nil
+        .Bool(x) => .Bool(x)
+        .Int(x) => .Int(x)
+        .Float(x) => .Float(x)
+        .Text(x) => .String(move x)
+        .List(items) => .Array([to_variant_value(move item) for item in move items])
+        .Fields(entries) => {
+            let fields: Vec<DictionaryEntry> = Vec.with_capacity(entries.len())
+            for entry in move entries {
+                let key: Variant = if entry.name == "" { .Nil } else { .String(entry.name.clone()) }
+                fields.push(DictionaryEntry { key, value: to_variant_value(entry.value.clone()) })
+            }
+            .Dictionary(move fields)
+        }
+        .Bytes(x) => .PackedByteArray(move x)
+        .SmallInts(x) => .PackedInt32Array(move x)
+        .Ints(x) => .PackedInt64Array(move x)
+        .SmallFloats(x) => .PackedFloat32Array(move x)
+        .Floats(x) => .PackedFloat64Array(move x)
+        .Texts(x) => .PackedStringArray(move x)
+    }
+}
+
+priv fn to_plain_value(value: Variant) -> gdblood_state.SavedValue {
+    match value {
+        .Bool(x) => .Bool(x)
+        .Int(x) => .Int(x)
+        .Float(x) => .Float(x)
+        .String(x) => .Text(x.clone())
+        .Array(items) => .List([to_plain_value(item) for item in items])
+        .Dictionary(entries) => {
+            let fields: Vec<gdblood_state.SavedEntry> = Vec.with_capacity(entries.len())
+            for entry in entries {
+                let name = match entry.key {
+                    .Nil => ""
+                    .String(key) => key.clone()
+                    _ => continue
+                }
+                fields.push(gdblood_state.SavedEntry { name, value: to_plain_value(entry.value) })
+            }
+            .Fields(move fields)
+        }
+        .PackedByteArray(x) => .Bytes(x.clone())
+        .PackedInt32Array(x) => .SmallInts(x.clone())
+        .PackedInt64Array(x) => .Ints(x.clone())
+        .PackedFloat32Array(x) => .SmallFloats(x.clone())
+        .PackedFloat64Array(x) => .Floats(x.clone())
+        .PackedStringArray(x) => .Texts(x.clone())
+        _ => .Other
+    }
+}

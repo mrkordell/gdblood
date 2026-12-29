@@ -53,6 +53,10 @@ is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
 if is_part build; then
+printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n' >"$work/old_blood"
+chmod +x "$work/old_blood"
+if BLOOD="$work/old_blood" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with an old Blood"; fi
+grep -q "old_blood is Blood 0.0.9, and gdblood needs [0-9.]*[.] Install Blood" "$work/log" || fail "did not say that Blood is old"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 [[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
@@ -266,7 +270,7 @@ rm -r package.lock "$work/dice"
 echo "A workspace that lists the copy of gdblood itself is refused, and says what to list"
 members="$(cat workspace.blood)"
 sed -i 's|".gdblood/engine/|"gdblood/pkg/|' workspace.blood
-expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood"'
+expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood_state" and "gdblood/pkg/gdblood"'
 expect_refusal '".gdblood/engine/gdblood_sys"'
 printf '%s\n' "$members" > workspace.blood
 
@@ -545,6 +549,27 @@ printf '// Written by gdblood. A note about it.\n' > "$written_rules/notes.txt"
 printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
 sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
 expect_rules space_race_rules.Row_state.blood
+rules_manifest="$(cat space_race_rules/package.blood)"
+printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
+gdblood/gdblood build >"$work/log" 2>&1 || fail "rules that cannot save their types stop a build"
+grep -q "^space_race_rules/clicks.blood:[0-9]*: warning: .*start fresh after a live reload" "$work/log" || fail "did not say that a type of the rules starts fresh"
+[[ ! -e "$written_rules/space_race_rules.Row_state.blood" ]] || fail "wrote code into rules that cannot have it"
+mkdir helper
+printf 'Package {\n    name: "helper"\n    deps: [Dep { name: "gdblood", allow_ffi: true }]\n}\n' > helper/package.blood
+printf 'namespace helper\n\npub bundle Engine = { gdblood.Godot }\n' > helper/engine.blood
+printf 'Package {\n    name: "space_race_rules"\n    deps: [Dep { name: "helper", allow_ffi: true }]\n}\n' > space_race_rules/package.blood
+sed -i 's/"space_race_rules"/&\n        "helper"/' workspace.blood
+expect_refusal "space_race_rules/package.blood does not list gdblood, so space_race_rules has to do without Godot, but its \`deps\` lead there: space_race_rules -> helper -> gdblood"
+sed -i '/"helper"/d' workspace.blood
+rm -r helper
+printf '%s\n' "$rules_manifest" > space_race_rules/package.blood
+cp "$rules" "$work/rules"
+printf '\npub fn add_row(parent: gdblood.Node) needs { gdblood.Godot } { parent.add_child(gdblood.Node.new()) }\n' >> "$rules"
+# A build only looks at what the game uses, and a test at everything.
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "the rules can call Godot"; fi
+grep -qF "[check] rejected undeclared_dep: \`gdblood.Node\`" "$work/log" || fail "Blood gave another reason to refuse Godot in the rules"
+grep -qF "fix: this package does without Godot" "$work/log" || fail "did not say how rules get by without Godot"
+mv "$work/rules" "$rules"
 sed -i 's/struct Row /struct Line /' "$rules"
 sed -i 's/space_race_rules\.Row/space_race_rules.Line/' "$source"
 expect_rules space_race_rules.Line_state.blood
@@ -561,6 +586,36 @@ printf '%s\n' "$good" > "$source"
 expect_rules
 [[ ! -e space_race/gdblood_generated/space_race.Line_state.blood ]] || fail "a deleted struct still has code"
 rm -r "$written_rules"
+
+echo "A game of an older gdblood is upgraded by one command, and by no other"
+mkdir "$work/new"
+cp workspace.blood space_race_rules/package.blood "$work/new/"
+sed -i '/gdblood_state/d; s|^    members|    // Mine.\n&|' workspace.blood
+printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
+printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
+sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
+printf '\n// gdblood_sys.VariantType\npub fn is_nothing(kind: gdblood_sys.VariantType) -> bool { kind == .Nil }\n' >> "$source"
+upgraded=(workspace.blood space_race_rules/package.blood "$source")
+old="$(cat "${upgraded[@]}")"
+expect_refusal "\`gdblood upgrade\` does it"
+gdblood/gdblood upgrade --dry-run >"$work/log"
+grep -q '^  [0-9]* + ".gdblood/engine/gdblood_state"$' "$work/log" || fail "did not show the line for workspace.blood"
+[[ "$(cat "${upgraded[@]}")" == "$old" ]] || fail "\`upgrade --dry-run\` or a build changed a file"
+gdblood/gdblood upgrade | tee "$work/log"
+diff <(cat "${upgraded[@]}") - <<<"$(sed -e 's|^\( *\)".gdblood/engine/gdblood_sys"$|&\n\1".gdblood/engine/gdblood_state"|' \
+  -e 's/^Package { name: "space_race_rules"/&, deps: [Dep { name: "gdblood_state" }]/' -e 's/kind: gdblood_sys/kind: gdblood/' <<<"$old")" || fail "\`upgrade\` changed something else"
+gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` found something"
+gdblood/gdblood test >"$work/log" 2>&1 || fail "the game is not right after \`upgrade\`"
+if grep "warning" "$work/log"; then fail "\`upgrade\` left something undone"; fi
+printf 'Package {\n    name: "space_race_rules"\n    // My deps are nowhere.\n}\n' > space_race_rules/package.blood
+if gdblood/gdblood upgrade >"$work/log" 2>&1; then fail "\`upgrade\` says that it could read an odd manifest"; fi
+grep -q "space_race_rules/package.blood is not written in a way that \`upgrade\` can change" "$work/log" || fail "did not say what to do by hand"
+cp "$work/new/workspace.blood" .
+mv "$work/new/package.blood" space_race_rules/
+printf '%s\n' "$good" > "$source"
+printf '%s\n' "$good_rules" > "$rules"
+gdblood/gdblood build
+rm -rf "$written_rules"
 
 echo "An edit inside a function leaves the generated files alone"
 lists="$(stat -c '%Y %i' space_race/gdblood_generated/*)"
@@ -616,8 +671,9 @@ gdblood/scripts/library_source.sh note "$library" release "$(source_hash)" "$(sh
 expect_answer 4 "may be old"
 cp "$work/$(basename "$library").made-from" "$library.made-from"
 expect_answer 0 ""
-(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.26\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
-(unset BLOOD; expect_answer 0 "")
+(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.27\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
+# Only with our Blood: a trial with the newest one made another library than that one would.
+if grep -qF "BLOOD_VERSION=\"$("${BLOOD:-blood}" --version | cut -d ' ' -f 1-2)\"" gdblood/scripts/library_source.sh; then (unset BLOOD; expect_answer 0 ""); fi
 printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
 gdblood/gdblood build --exports
 expect_answer 0 ""

@@ -1,6 +1,6 @@
 # Getting started
 
-You need Linux, Blood 0.0.25, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
+You need Linux, Blood 0.0.26, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
 besides Blood.
 
 ```sh
@@ -32,6 +32,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
+| `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood/gdblood source godot.log` | Say which source [a player's log](#a-log-from-a-player) belongs to |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
@@ -42,10 +43,10 @@ a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` 
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
 | `AGENTS.md` | What an AI agent has to know before it writes Blood here: whole examples, and the mistakes it would make |
-| `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes |
+| `my_game_rules/` | What needs no Godot: how a click is worded, and later prices, damage, turns. A package of its own, because its tests then run without checking Godot's classes, and because it cannot call Godot by accident. `gdblood_state` in its `deps` only saves its types when the editor reloads your code |
 | `my_game/gdblood_generated/` | Written by every build: the lists Godot needs, and `me.clicks()` for each field. Do not edit or commit it |
 | `godot/` | The Godot project. `my_game.gdextension` names the library |
-| `workspace.blood` | Lists your packages, and gdblood's two in `.gdblood/engine`, which every build writes. Do not edit or commit those |
+| `workspace.blood` | Lists your packages, and gdblood's three in `.gdblood/engine`, which every build writes. Do not edit or commit those |
 | `gdblood/` | A copy of gdblood |
 
 To follow gdblood with git instead of keeping a copy, delete the folder and run
@@ -54,6 +55,16 @@ from any folder, and [several games can share a gdblood, or an engine of your ow
 
 Of Godot's 954 classes, a build only compiles those your code names, and finds them itself. When you use another one, the
 next build has it.
+
+## Moving to a newer gdblood
+
+Install the Blood it needs, replace the folder `gdblood/`, or move the submodule, and run `gdblood/gdblood upgrade`. It adds the lines
+that `workspace.blood` and the `package.blood` of your rules lack, and changes names in your code that have moved. It shows
+each line first, and `--dry-run` only shows them. Your own lines and comments stay as they are, and a second run changes
+nothing. Other commands never edit these files, but say when an upgrade is due.
+
+A manifest that is written in an unusual way stays as it is, and `upgrade` says what to add. The rest is for you too:
+generic code that hands on what a call returned may need `+ std.Storable` on its type. `gdblood/gdblood check` says where.
 
 ## Adding Blood to a game you already have
 

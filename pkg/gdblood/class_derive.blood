@@ -37,13 +37,13 @@ priv fn base_class(
 ) -> std.meta.Def fails { std.meta.Refused } {
     let expected = "the first field of a Godot class is `node: gdblood.<BaseClass>`, the engine class it extends"
     if fields.len() == 0 || fields[0].name != "node" { fail refuse("", expected) }
-    let .Some(def) = engine_class(s, b, fields[0].ty) else { fail refuse("node", expected) }
+    let .Some(def) = gdblood_state.engine_class(s, b, fields[0].ty) else { fail refuse("node", expected) }
     def
 }
 
 /// Whether only gdblood's own code makes a value of this type from Godot's.
 priv fn is_converted_here(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
-    match type_node(b, ty) {
+    match gdblood_state.type_node(b, ty) {
         .Bool | .Scalar { .. } | .Str => true
         .Named { def, args } => {
             let path = std.meta.def_info(s, def).path
@@ -112,7 +112,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
             }
         }
         if f.name != "node" {
-            check_resources(s, mut b, f.name, f.ty, StateWalk {}, mut checked)?
+            check_resources(s, mut b, f.name, f.ty, gdblood_state.StateWalk {}, mut checked)?
             if holds_objects(s, mut b, f.ty, 0, mut looked_into)? { holds = true }
         }
         if f.name != "node" && path == "" && f.default is .Required {
@@ -289,7 +289,7 @@ priv fn takes_hint(s: std.meta.Schema, ty: std.meta.Ty, word: str) -> bool {
 }
 
 priv fn is_option(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
-    type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "std.Option"
+    gdblood_state.type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "std.Option"
 }
 
 /// Refuses a type that no node of a scene has. The `gdblood` command knows which classes are nodes.
@@ -298,18 +298,18 @@ priv fn check_scene_field(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.F
     if std.meta.attr_bool(f.attrs, "export")? { fail refuse(f.name, "a field takes its node from the scene with `node`, or from the inspector with `export`, not both") }
     if path.contains(":") { fail refuse(f.name, "`$path` leads to a property, and this field holds a node") }
     let ty = f.ty
-    if type_node(b, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
-    if engine_class(s, b, ty) is .Some(_) { return }
-    if is_blood_object(s, b, ty) { return }
+    if gdblood_state.type_node(b, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
+    if gdblood_state.engine_class(s, b, ty) is .Some(_) { return }
+    if gdblood_state.is_blood_object(s, b, ty) { return }
     fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a class of yours such as `HealthBar`, or an `Option` of one")
 }
 
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
 priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
-    let .Named { def, args } = type_node(b, f.ty) else { return }
+    let .Named { def, args } = gdblood_state.type_node(b, f.ty) else { return }
     if std.meta.def_info(s, def).path != "std.Option" { return }
-    if engine_class(s, b, args[0]) is .Some(_) { return }
-    if is_blood_object(s, b, args[0]) { return }
+    if gdblood_state.engine_class(s, b, args[0]) is .Some(_) { return }
+    if gdblood_state.is_blood_object(s, b, args[0]) { return }
     fail refuse(f.name, "Godot's inspector has no empty number, text or value, only an empty object. Export the value and a `bool`, or a default that stands for none")
 }
 
@@ -374,7 +374,7 @@ priv fn plan_blood_object(s: std.meta.Schema) -> std.meta.DerivePlan fails { std
 priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
     let fields = struct_fields(s, "a value for Godot")?
-    if holds_only_place(s, fields) { return plan_blood_object(s)? }
+    if gdblood_state.holds_only_place(s, fields) { return plan_blood_object(s)? }
     let append = std.meta.declared_use(s, "gdblood.append_value")?
     let read = std.meta.declared_use(s, "gdblood.value_in_array")?
     let array_type = std.meta.declared_use(s, "gdblood.array_type")?
