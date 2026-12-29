@@ -1,0 +1,72 @@
+namespace gdblood_cli
+
+// Godot's import, which a fresh clone lacks and which the editor does again when files change. Without the editor nobody
+// does it, and scripts then fail over fonts and classes that are there.
+
+/// Holds what was missing after an import, so that a file Godot cannot import is not tried at each start.
+priv const LEFT_FILE: str = ".gdblood/left-by-import"
+
+/// Lets Godot import the project if something that its scripts and scenes need is not there.
+pub fn import_if_needed(root: str, project: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    if missing_imports(root, project)?.is_empty() { return }
+    let lock = std.path.join(own_folder(root, ".gdblood")?, "import.lock")
+    try { std.sys.Fs.with_lock(lock, .Exclusive) {
+        // Another command may have done it meanwhile.
+        let missing = missing_imports(root, project)?
+        let left = std.path.join(root, LEFT_FILE)
+        let is_known = exists(left) && read_file(left)? == "$OWN_MARK\n${std.text.join(missing, "\n")}"
+        if missing.is_empty() || is_known { return }
+        std.sys.Stdio.eprintln("gdblood: Godot imports the project first, because ${missing[0]} is missing${if missing.len() > 1 { ", and ${missing.len() - 1} more" } else { "" }}")
+        let output = run_step(quiet_godot(root, find_godot()?, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import")?
+        let still = missing_imports(root, project)?
+        if still.is_empty() { return }
+        // A Godot that could not start has not tried them.
+        if output.status is .Code { code: 0 } { write_file(left, "$OWN_MARK\n${std.text.join(still, "\n")}")? }
+        std.sys.Stdio.eprintln("gdblood: warning: after the import ${still[0]} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}. Godot said last:\n${last_lines("${output.stdout}\n${output.stderr}", 8)}")
+    }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// What an import would make: files in `.godot/imported`, and the names of the classes that scripts declare.
+priv fn missing_imports(root: str, project: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let at = std.path.join(root, project)
+    let missing: Vec<str> = []
+    for file in project_files(root, project, [".import"])? {
+        for made in made_by_import(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) {
+            if !exists(std.path.join(at, made)) { missing.push(made.clone()) }
+        }
+    }
+    let cache = std.path.join(at, ".godot/global_script_class_cache.cfg")
+    let known = if exists(cache) { read_file(cache)? } else { "" }
+    for file in project_files(root, project, [".gd"])? {
+        let name = declared_class(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) ?? continue
+        if !known.contains("&\"$name\"") { missing.push("the class $name of $file") }
+    }
+    missing
+}
+
+/// The files that a `.import` file names, from the project's folder.
+pub fn made_by_import(text: str) -> Vec<str> {
+    let made: Vec<str> = []
+    for line in text.lines() {
+        if !line.starts_with("dest_files=") { continue }
+        for part in line.split("\"") { if part.starts_with("res://") { made.push(part["res://".len()..part.len()].clone()) } }
+    }
+    made
+}
+
+/// `Shop` for a script with `class_name Shop`.
+pub fn declared_class(text: str) -> Option<str> {
+    for line in text.lines() {
+        if !line.starts_with("class_name ") { continue }
+        let rest: str = line["class_name ".len()..line.len()].trim()
+        let end: u64 = 0
+        while end < rest.len() && (is_name_start(rest.byte(end)) || is_digit(rest.byte(end))) { end += 1 }
+        return .Some(rest[0..end].clone())
+    }
+    .None
+}
+
+priv fn last_lines(text: str, count: u64) -> str {
+    let lines = text.trim().lines()
+    std.text.join(lines.slice(if lines.len() > count { lines.len() - count } else { 0 }, lines.len()), "\n")
+}

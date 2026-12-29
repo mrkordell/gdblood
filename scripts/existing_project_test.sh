@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Gives Blood to a Godot project that is there already, with folders, scripts and plugins of its own, as `gdblood add` does.
+# Then the same from a fresh clone and in a second worktree.
+#
+#   scripts/existing_project_test.sh FOLDER [GODOT]    without GODOT only what needs none
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+folder="$(cd "$1" && pwd)"
+if [[ -n "${2:-}" ]]; then
+  GODOT="$(realpath "$(command -v "$2")")"
+else
+  GODOT=/nowhere
+fi
+export GODOT
+repo="$folder/farm"
+fail() {
+  echo "scripts/existing_project_test.sh:${BASH_LINENO[0]}: $1" >&2
+  [[ ! -f "$folder/log" ]] || cat "$folder/log" >&2
+  exit 1
+}
+commit() { git add . && git -c user.name=test -c user.email=test@example.com commit -qm "$1"; }
+
+mkdir -p "$repo/client/fields" "$repo/client/addons/other" "$repo/tests" "$repo/old/client"
+cd "$repo"
+git init -q
+printf 'config_version=5\n\n[application]\n\nconfig/name="Farm"\nrun/main_scene="res://title.tscn"\nconfig/features=PackedStringArray("4.7")\n\n[editor_plugins]\n\nenabled=PackedStringArray("res://addons/other/plugin.cfg")\n' >client/project.godot
+printf '[plugin]\nname="other"\ndescription=""\nauthor=""\nversion="1"\nscript="plugin.gd"\n' >client/addons/other/plugin.cfg
+printf '@tool\nextends EditorPlugin\n' >client/addons/other/plugin.gd
+printf '[gd_scene format=3]\n\n[node name="Title" type="Node"]\n' >client/title.tscn
+printf 'class_name Crop\nextends RefCounted\n\nvar seeds := 3\n' >client/fields/crop.gd
+printf 'extends Node\n\nfunc _ready() -> void:\n\tprint("FIELD ", FarmHello.greet("Ann"), " ", Crop.new().seeds)\n' >client/fields/field.gd
+printf '[gd_scene load_steps=2 format=3]\n\n[ext_resource type="Script" path="res://fields/field.gd" id="1"]\n\n[node name="Field" type="Node"]\nscript = ExtResource("1")\n' >client/fields/field.tscn
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>\n' >client/fields/corn.svg
+# As a script of an existing game tests it, outside the project.
+printf 'extends SceneTree\n\nfunc _init() -> void:\n\tassert(load("res://fields/corn.svg") != null)\n\tprint("TEST ", FarmHello.greet(""), " ", Crop.new().seeds)\n\tquit()\n' >tests/crop_test.gd
+printf 'old/\n*.tmp' >.gitignore
+printf 'Our own rules.\n' >AGENTS.md
+commit "A game without Blood"
+
+if "$ROOT/gdblood" add tests >"$folder/log" 2>&1; then fail "added Blood to a folder without project.godot"; fi
+"$ROOT/gdblood" add client
+[[ "$(git status --porcelain | grep -v '^??')" == " M .gitignore"$'\n'" M client/project.godot" ]] || fail "changed other files of the author's: $(git status --porcelain)"
+grep -qxF 'enabled=PackedStringArray("res://addons/gdblood/plugin.cfg", "res://addons/other/plugin.cfg")' client/project.godot || fail "did not turn the plugin on"
+if "$ROOT/gdblood" add client >"$folder/log" 2>&1; then fail "added Blood twice"; fi
+grep -q "has Blood already" "$folder/log" || fail "did not say that there is Blood already"
+# A second package of rules needs a line in one file.
+mkdir blood/farm_prices
+printf 'Package { name: "farm_prices" }\n' >blood/farm_prices/package.blood
+printf 'namespace farm_prices\n\npub fn price(crates: i64) -> i64 { crates * 3 }\n\ntest "two crates" { assert price(2) == 6 }\n' >blood/farm_prices/prices.blood
+sed -i 's/^        Dep { name: "farm_rules" }/&\n        Dep { name: "farm_prices" }/' blood/farm/package.blood
+printf '\n/// @static\npub fn FarmHello.price(crates: i64) -> i64 { farm_prices.price(crates) }\n' >>blood/farm/first_class.blood
+# A clone of the same game that somebody keeps in it is no second game.
+git clone -q . old/clone
+mkdir -p old/clone/client && cp -r client/farm.gdextension old/clone/client/ && cp workspace.blood old/clone/
+gdblood/gdblood check --quick | tee "$folder/log"
+grep -q "2 tests" "$folder/log" || fail "did not run the tests of both packages"
+gdblood/gdblood build
+[[ -f client/bin/libfarm.debug.so ]] || fail "the library is not in the project"
+commit "Blood"
+[[ -z "$(git status --porcelain)" ]] || fail "a build leaves files that git sees: $(git status --porcelain)"
+
+echo "A project that is the whole repository"
+mkdir "$folder/whole"
+cp -r client/. "$folder/whole"
+rm -rf "$folder"/whole/{farm.gdextension,bin,.godot,addons/gdblood}
+sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
+(cd "$folder/whole" && git init -q && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
+[[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
+
+echo "A newer gdblood takes the place of the copy"
+echo "// older" >>gdblood/pkg/gdblood_state/package.blood
+sed -i 's/toolchain: ".*"/toolchain: "0.0.1"/' workspace.blood
+if "$ROOT/gdblood" --in "$repo" upgrade >"$folder/log" 2>&1; then fail "threw away changes that are not in git"; fi
+commit "An older gdblood"
+"$ROOT/gdblood" --in "$repo" upgrade
+[[ -z "$(git status --porcelain gdblood | grep -v '^ M gdblood/pkg/gdblood_state/package.blood$')" ]] || fail "the copy is not this gdblood: $(git status --porcelain)"
+cmp gdblood/pkg/gdblood_state/package.blood "$ROOT/pkg/gdblood_state/package.blood"
+grep -q "toolchain: \"$("${BLOOD:-blood}" --version | cut -d ' ' -f 2)\"" workspace.blood || fail "the workspace names an older Blood"
+commit "Upgraded"
+
+echo "A clone finds the right Blood where an older one is on the PATH"
+git clone -q . "$folder/clone"
+cd "$folder/clone"
+right="$(realpath -s "$(command -v "${BLOOD:-blood}")")"
+mkdir -p "$folder/path" "$folder/home" "$folder/caches/gdblood"
+version="$("$right" --version | cut -d ' ' -f 2)"
+printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n[ "$1" = --version ] || exit 1\n' >"$folder/path/blood"
+chmod +x "$folder/path/blood"
+elsewhere() { env -u BLOOD PATH="$folder/path:/usr/bin:/bin" HOME="$folder/home" XDG_CACHE_HOME="$folder/caches" BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-$HOME/.cache/blood}" "$@"; }
+rm -f gdblood/pkg/gdblood_cli/.gdblood/blood_path
+if BLOOD_TOOLCHAIN_AUTO=0 elsewhere gdblood/gdblood generate >"$folder/log" 2>&1; then fail "worked with an old Blood"; fi
+grep -q "needs $version" "$folder/log" || fail "did not say which Blood it needs"
+echo "$right" >"$folder/caches/gdblood/blood-$version"
+elsewhere gdblood/gdblood build
+
+if [[ "$GODOT" == /nowhere ]]; then
+  echo "ok: a project that was there before, without Godot"
+  exit
+fi
+
+echo "A clone is ready after one command, also when the first is \`run\`"
+gdblood/gdblood run -- --headless --quit-after 5 res://fields/field.tscn 2>&1 | tee "$folder/log"
+grep -q "Godot imports the project first" "$folder/log" || fail "did not import"
+grep -q "FIELD Hello, Ann 3" "$folder/log" || fail "the scene did not run"
+if grep -q ERROR "$folder/log"; then fail "there are errors"; fi
+gdblood/gdblood run -- --headless --script ../tests/crop_test.gd 2>&1 | tee "$folder/log"
+grep -q "TEST Hello from Blood 3" "$folder/log" || fail "a test in GDScript did not run"
+if grep -q "imports the project" "$folder/log"; then fail "imported again"; fi
+# A class that a script has now, as after a change of the branch.
+printf 'class_name Barn\nextends RefCounted\n' >client/fields/barn.gd
+sed -i 's/Crop.new().seeds)/Crop.new().seeds, Barn.new() != null)/' tests/crop_test.gd
+gdblood/gdblood run -- --headless --script ../tests/crop_test.gd 2>&1 | tee "$folder/log"
+grep -q "TEST Hello from Blood 3true" "$folder/log" || fail "a new class of a script is not known"
+gdblood/gdblood check --scene res://fields/field.tscn --max-fps 60 | tee "$folder/log"
+grep -q "client/fields/field.tscn ran" "$folder/log" || fail "\`check\` ran another scene"
+gdblood/gdblood play start --headless --max-fps 60 --scene res://fields/field.tscn "get Field" | tee "$folder/log"
+gdblood/gdblood play stop
+
+echo "A second worktree, and an export from it"
+git worktree add -q "$folder/worktree"
+cd "$folder/worktree"
+gdblood/gdblood setup
+printf '[preset.0]\nname="Linux"\nplatform="Linux"\nexport_filter="all_resources"\ninclude_filter=""\nexclude_filter=""\n[preset.0.options]\nbinary_format/architecture="%s"\ncustom_template/release="%s"\n' \
+  "$(uname -m | sed s/aarch64/arm64/)" "$(realpath "$(type -P true)")" >client/export_presets.cfg
+mkdir "$folder/exported"
+"$GODOT" --headless --path client --export-release Linux "$folder/exported/farm" 2>&1 | tee "$folder/log"
+[[ -f "$folder/exported/libfarm.so" ]] || fail "the exported game has no library"
+if grep -q ERROR "$folder/log"; then fail "there are errors"; fi
+
+echo "An export of a project that is the whole repository"
+cd "$folder/whole"
+gdblood/gdblood setup
+cp "$folder/worktree/client/export_presets.cfg" .
+mkdir "$folder/exported_whole"
+"$GODOT" --headless --path . --export-release Linux "$folder/exported_whole/farm" 2>&1 | tee "$folder/log"
+[[ -f "$folder/exported_whole/libfarm.so" ]] || fail "the exported game has no library"
+echo "ok: a project that was there before"

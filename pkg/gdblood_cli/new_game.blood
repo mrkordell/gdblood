@@ -1,7 +1,8 @@
 namespace gdblood_cli
 
-priv const STARTER_NAME: str = "my_game"
+pub const STARTER_NAME: str = "my_game"
 priv const STARTER_TITLE: str = "My Game"
+priv const STARTER_CLASS: str = "MyGame"
 
 /// The words that Blood 0.0.26 refuses as the name of a package. Others, such as `in` and `use`, it accepts.
 priv const KEYWORDS_OF_BLOOD: Vec<str> = [
@@ -24,23 +25,28 @@ pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } f
     if folder == gdblood || folder.starts_with("$gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-game." } }
     try {
         copy_starter(std.path.join(gdblood, "starter"), folder, name)?
-        std.sys.Fs.make_dir_all(std.path.join(folder, "gdblood/scripts"))?
-        std.sys.Fs.make_dir_all(std.path.join(folder, "gdblood/docs"))?
-        // The guides link to these two.
-        for example in [("inspector", "backpack.blood"), ("callback_checks", "shared_behaviour.blood")] {
-            let to = std.path.join(folder, "gdblood/examples/${example.0}")
-            std.sys.Fs.make_dir_all(to)?
-            copy_tree(std.path.join(gdblood, "examples/${example.0}/${example.1}"), std.path.join(to, example.1))?
-        }
-        for guide in GUIDES { copy_tree(std.path.join(gdblood, "docs/$guide.md"), std.path.join(folder, "gdblood/docs/$guide.md"))? }
-        for part in ["gdblood", "workspace.blood", "pkg", "starter", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/author_lines_table.sh", "scripts/release_clang.sh", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
-            copy_tree(std.path.join(gdblood, part), std.path.join(folder, "gdblood/$part"))?
-        }
+        copy_gdblood(gdblood, std.path.join(folder, "gdblood"))?
     } catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
         _ => ?
     }
     std.sys.Stdio.eprintln("gdblood: made $folder. Next:\n  cd $target\n  gdblood/gdblood watch\nAn AI agent reads $target/AGENTS.md first: one page.")
+}
+
+/// Makes the copy of gdblood that a game keeps, in the new folder `copy`.
+pub fn copy_gdblood(gdblood: str, copy: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(std.path.join(copy, "scripts"))?
+    std.sys.Fs.make_dir_all(std.path.join(copy, "docs"))?
+    // The guides link to these two.
+    for example in [("inspector", "backpack.blood"), ("callback_checks", "shared_behaviour.blood")] {
+        let to = std.path.join(copy, "examples/${example.0}")
+        std.sys.Fs.make_dir_all(to)?
+        copy_tree(std.path.join(gdblood, "examples/${example.0}/${example.1}"), std.path.join(to, example.1))?
+    }
+    for guide in GUIDES { copy_tree(std.path.join(gdblood, "docs/$guide.md"), std.path.join(copy, "docs/$guide.md"))? }
+    for part in ["gdblood", "workspace.blood", "pkg", "starter", "starter_existing", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/author_lines_table.sh", "scripts/release_clang.sh", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
+        copy_tree(std.path.join(gdblood, part), std.path.join(copy, part))?
+    }
 }
 
 /// `My Game-2` is `my_game_2`.
@@ -82,7 +88,7 @@ priv fn title_of(name: str) -> str {
 }
 
 /// Copies the starter with its name replaced, in the files and in their names.
-priv fn copy_starter(from: str, to: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
+pub fn copy_starter(from: str, to: str, name: str) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
     std.sys.Fs.make_dir_all(to)?
     for entry in std.sys.Fs.list(from)? {
         if entry.name == ".blood" || entry.name == ".godot" || entry.name == "bin" || entry.name == GENERATED_FOLDER { continue }
@@ -91,13 +97,13 @@ priv fn copy_starter(from: str, to: str, name: str) needs { std.sys.Fs } fails {
         if entry.kind is .Dir {
             copy_starter(source, copy, name)?
         } else {
-            let text = read_file(source)?.replace(STARTER_NAME, name).replace(STARTER_TITLE, title_of(name))
+            let text = read_file(source)?.replace(STARTER_NAME, name).replace(STARTER_TITLE, title_of(name)).replace(STARTER_CLASS, title_of(name).replace(" ", ""))
             std.sys.Fs.write_atomic(copy, std.bytes.of_str(text).view_of())?
         }
     }
 }
 
-priv fn copy_tree(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn copy_tree(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     if !(std.sys.Fs.stat(from)?.kind is .Dir) {
         let _ = std.sys.Fs.copy_file(from, to)?
         return

@@ -1,0 +1,134 @@
+namespace gdblood_cli
+
+// `gdblood add`: gives Blood to a Godot project that is there already, wherever its folders are. It makes new files, and
+// adds lines to two of the author's: `.gitignore` and `project.godot`.
+
+pub const ADD_USAGE: str = """
+    Usage: gdblood add PROJECT [NAME]
+
+    PROJECT is the folder with project.godot. Close Godot first, which would write its own project.godot over the change.
+    Everything goes beside the project, into the folder of its git repository, or into the project if that is the same:
+
+      gdblood/                 a copy of this gdblood. Commit it, so that a clone has what it needs
+      workspace.blood          lists the packages: every folder in `blood`
+      blood/NAME/              the classes that Godot sees. All packages together become one library
+      blood/NAME_rules/        a first package without Godot, with a test. Add as many of them as you like
+      BLOOD.md                 how to work with it, on one page
+      PROJECT/NAME.gdextension, and in PROJECT/addons/gdblood the plugin that builds the library of an exported game
+
+    NAME is that of the folder if you leave it out. No file that exists is replaced.
+    """
+
+/// Where the author's packages go.
+priv const CODE_FOLDER: str = "blood"
+priv const EXISTING_STARTER: str = "starter_existing"
+priv const PLUGIN_PATH: str = "res://$PLUGIN_FOLDER/plugin.cfg"
+
+pub fn run_add(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if words.contains("--help") || words.contains("-h") {
+        std.sys.Stdio.write_out("$ADD_USAGE\n")?
+        return 0
+    }
+    if words.is_empty() || words.len() > 2 || words.any({ word => word.starts_with("-") }) { fail Stopped { reason: "name the folder with project.godot, and perhaps the package\n$ADD_USAGE" } }
+    let project = std.sys.Fs.resolve(std.path.join(here, words[0]))?
+    if !exists(std.path.join(project, "project.godot")) { fail Stopped { reason: "there is no project.godot in $project. For a new game use `gdblood new`" } }
+    let root = repository_of(project)
+    let name = package_name(if words.len() == 2 { words[1].clone() } else { file_name(root) })?
+    let project_folder = if project == root { "" } else { project[root.len() + 1..project.len()].clone() }
+    if root == gdblood || gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
+    let code = "$CODE_FOLDER/$name"
+    let extension = std.path.join(project_folder, "$name.gdextension")
+    // Before anything is written.
+    if (try find_workspace(project)) is .Ok(other) { fail Stopped { reason: "$other has a workspace.blood, so this project has Blood already. `gdblood upgrade` gives it a newer gdblood" } }
+    for path in ["gdblood", "BLOOD.md", code.clone(), "${code}_rules", extension.clone()] {
+        if exists(std.path.join(root, path)) { fail Stopped { reason: "${std.path.join(root, path)} exists already, and `add` replaces nothing" } }
+    }
+    let settings = std.path.join(project, "project.godot")
+    let with_plugin = enable_plugin(read_file(settings)?)
+
+    copy_gdblood(gdblood, std.path.join(root, "gdblood"))?
+    copy_starter(std.path.join(gdblood, EXISTING_STARTER), root, name)?
+    let workspace = std.path.join(root, "workspace.blood")
+    write_file(workspace, read_file(workspace)?.replace("BLOOD_VERSION", wanted_blood(gdblood)?))?
+    let lints = std.path.join(root, "blood-lint.json")
+    if !exists(lints) { write_file(lints, "{ \"allow\": [\"bool_param_flag\"] }\n")? }
+    write_file(std.path.join(root, extension), read_file(std.path.join(gdblood, "starter/godot/$STARTER_NAME.gdextension"))?.replace(STARTER_NAME, name))?
+    std.sys.Fs.make_dir_all(std.path.join(project, PLUGIN_FOLDER))?
+    copy_tree(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER"), std.path.join(project, PLUGIN_FOLDER))?
+    write_file(std.path.join(root, "BLOOD.md"), guide_for(read_file(std.path.join(gdblood, "starter/AGENTS.md"))?, name, project_folder))?
+    if project == root { for folder in ["gdblood", CODE_FOLDER] { write_file(std.path.join(root, "$folder/.gdignore"), "")? } }
+    if with_plugin is .Some(text) { write_file(settings, text)? }
+    let ignored = std.path.join(root, ".gitignore")
+    write_file(ignored, with_ignored(if exists(ignored) { read_file(ignored)? } else { "" }, name, project_folder))?
+
+    let into = if root == here { "" } else { "  cd $root\n" }
+    std.sys.Stdio.eprintln("gdblood: $root has Blood now. Next:\n${into}  gdblood/gdblood check\nThen commit it all: `gdblood/gdblood setup` makes a fresh clone or worktree ready.\nTell agents of it with a line in AGENTS.md: \"Blood code is in `blood/`. Read BLOOD.md before you change it.\"")
+    0
+}
+
+/// The folder of the git repository around a project, or the project itself if there is none.
+priv fn repository_of(project: str) -> str needs { std.sys.Fs } {
+    let folder = project.clone()
+    loop {
+        // A file in a worktree.
+        if exists(std.path.join(folder, ".git")) { return folder }
+        folder = std.path.parent(folder) catch { NotFound { .. } => return project.clone() }
+    }
+}
+
+/// `project.godot` with the plugin turned on, or nothing if it is on already.
+pub fn enable_plugin(text: str) -> Option<str> {
+    if text.contains(PLUGIN_PATH) { return .None }
+    let end = if text.contains("\r\n") { "\r\n" } else { "\n" }
+    let lines = text.split("\n")
+    let is_inside = false
+    let header: Option<u64> = .None
+    for i in 0..lines.len() {
+        let line = lines[i].trim()
+        if line.starts_with("[") {
+            is_inside = line == "[editor_plugins]"
+            if is_inside { header = .Some(i) }
+        }
+        let start = "enabled=PackedStringArray("
+        if !is_inside || !line.starts_with(start) { continue }
+        let rest = line[start.len()..line.len()].clone()
+        lines[i] = "$start\"$PLUGIN_PATH\"${if rest.starts_with(")") { "" } else { ", " }}$rest${if lines[i].ends_with("\r") { "\r" } else { "" }}"
+        return .Some(std.text.join(lines, "\n"))
+    }
+    let enabled = "enabled=PackedStringArray(\"$PLUGIN_PATH\")"
+    if header is .Some(at) {
+        lines[at] = "[editor_plugins]$end$end$enabled${if lines[at].ends_with("\r") { "\r" } else { "" }}"
+        return .Some(std.text.join(lines, "\n"))
+    }
+    .Some("${text.trim_end()}$end$end[editor_plugins]$end$end$enabled$end")
+}
+
+/// The author's `.gitignore` with what gdblood and Godot write.
+pub fn with_ignored(text: str, name: str, project: str) -> str {
+    let known: Vec<str> = text.lines().map { line => line.trim().clone() }
+    let out = text.clone()
+    if out != "" && !out.ends_with("\n") { out.push("\n") }
+    for line in [".gdblood/", "gdblood_generated/", "/${std.path.join(project, "bin/lib$name.*")}", ".godot/"] {
+        // Whoever has a rule for `.godot` has decided about it.
+        let is_there = known.any() { rule => rule == line || (line == ".godot/" && rule.contains(".godot")) }
+        if !is_there { out.push("$line\n") }
+    }
+    out
+}
+
+/// The starter's page for a game whose folders are others.
+priv fn guide_for(page: str, name: str, project: str) -> str {
+    let code = "$CODE_FOLDER/$name"
+    let place = if project == "" { "this folder" } else { "`$project/`" }
+    let rest = if (try page.find("| | |\n")) is .Ok(at) { page[at..page.len()].clone() } else { page.clone() }
+    """
+    # Blood in this project
+
+    This page is enough to begin: copy its forms, and look names up, don't guess. Read no guide first.
+    The Godot project is $place. The classes that it sees are in `$code/`, and use packages of rules such as `${code}_rules/`,
+    which cannot call Godot. Every folder in `blood/` with a `package.blood` is a package; those that `$code/package.blood` lists in
+    its `deps` become one library with it.
+
+    **In a fresh clone or worktree, first `gdblood/gdblood setup`.** `gdblood/gdblood run -- res://main.tscn` starts the game with a scene.
+    """.concat("\n\n").concat(rest.replace(STARTER_NAME, name))
+}
