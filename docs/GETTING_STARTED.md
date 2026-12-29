@@ -32,6 +32,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
+| `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood/gdblood source godot.log` | Say which source [a player's log](#a-log-from-a-player) belongs to |
 | `... run -- --headless` | What follows `--` goes to Godot |
 
@@ -101,6 +102,18 @@ A test makes a state without Godot: `let s = Shop.State.blank()` has every field
 
 `my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`
 runs. When several classes need the same rule, [make it a trait](#sharing-behaviour-between-classes).
+
+## Moving to a newer gdblood
+
+Install the Blood it needs, replace the folder `gdblood/`, or move the submodule, and run `gdblood/gdblood upgrade`. It adds the lines
+that `workspace.blood` and the `package.blood` of your rules lack, and changes names in your code that have moved. It shows
+each line first, and `--dry-run` only shows them. Your own lines and comments stay as they are, and a second run changes
+nothing. Other commands never edit these files, but say when an upgrade is due.
+
+A manifest that is written in an unusual way stays as it is, and `upgrade` says what to add. The rest is for you too:
+generic code that hands on what a call returned may need `+ std.Storable` on its type, and a function of yours that is called
+`changed` needs another name, unless it is meant to [show the state](RULES.md#rules-and-changed). `gdblood/gdblood check` says
+where.
 
 ## Adding Blood to a game you already have
 

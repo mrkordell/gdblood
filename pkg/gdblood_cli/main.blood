@@ -17,6 +17,7 @@ priv const USAGE: str = """
       source LOG                      say which source the game that wrote LOG was built from: what is there now,
                                       or which commit. Takes the build that the log names, too
       rename OLD NEW [--dry-run]      rename a class or a field in the code, the scenes, the resources and the scripts
+      upgrade [--dry-run]             add the lines to workspace.blood and the like that a game of an older gdblood lacks
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
@@ -112,7 +113,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" || command == "rename" }
+priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" || command == "rename" || command == "upgrade" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -156,6 +157,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         "play" => play_game(here, arguments.gdblood, arguments.passed_on)?
         "docs" => show_docs(here, arguments.gdblood, arguments.passed_on)?
         "rename" => run_rename(arguments.gdblood, here, arguments.passed_on)?
+        "upgrade" => run_upgrade(arguments.gdblood, here, arguments.passed_on)?
         "generate" => {
             if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }
             let _ = generate_and_say(arguments.gdblood, here, arguments.is_clean)?

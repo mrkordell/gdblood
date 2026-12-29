@@ -69,13 +69,23 @@ pub fn find_workspace(start: str) -> str needs { std.sys.Fs } fails { Stopped } 
 }
 
 pub fn GameWorkspace.open(root: str) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
-    let workspace = GameWorkspace { root: root.clone() }
-    let manifest = SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?)
+    let members = members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?))
+    check_engine_members(members)?
+    GameWorkspace.with_members(root, members)?
+}
+
+/// The `members` of a `workspace.blood`.
+pub fn members_in(manifest: SourceFile) -> Vec<str> {
     let members: Vec<str> = []
     for i in 0..manifest.tokens.len() {
         if manifest.token_is(i, "members") && manifest.token_is(i + 1, ":") { members = texts_in_brackets(manifest, i + 2) }
     }
-    check_engine_members(members)?
+    members
+}
+
+/// The workspace with these members, whatever its file says.
+pub fn GameWorkspace.with_members(root: str, members: Vec<str>) -> GameWorkspace needs { std.sys.Fs } fails { Stopped } {
+    let workspace = GameWorkspace { root: root.clone() }
     for member in members {
         // It may not be there yet.
         if member.starts_with("$ENGINE_FOLDER/") { continue }
@@ -137,7 +147,13 @@ pub fn list_folder(path: str) -> Vec<std.sys.DirEntry> needs { std.sys.Fs } fail
 
 priv fn read_package(root: str, folder: str) -> Package needs { std.sys.Fs } fails { Stopped } {
     let path = std.path.join(folder, "package.blood")
-    let manifest = SourceFile.read(path, "", read_file(std.path.join(root, path))?)
+    let package = package_in(SourceFile.read(path, "", read_file(std.path.join(root, path))?), folder)
+    if package.name == "" { fail Stopped { reason: "$path has no name" } }
+    package
+}
+
+/// What a `package.blood` says. The name is empty if it has none.
+pub fn package_in(manifest: SourceFile, folder: str) -> Package {
     let package = Package { name: "", folder: folder.clone() }
     let i: u64 = 0
     while i < manifest.tokens.len() {
@@ -157,7 +173,6 @@ priv fn read_package(root: str, folder: str) -> Package needs { std.sys.Fs } fai
         }
         i += 1
     }
-    if package.name == "" { fail Stopped { reason: "$path has no name" } }
     package
 }
 

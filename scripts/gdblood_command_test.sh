@@ -618,6 +618,36 @@ expect_rules
 [[ ! -e space_race/gdblood_generated/space_race.Line_state.blood ]] || fail "a deleted struct still has code"
 rm -r "$written_rules"
 
+echo "A game of an older gdblood is upgraded by one command, and by no other"
+mkdir "$work/new"
+cp workspace.blood space_race_rules/package.blood "$work/new/"
+sed -i '/gdblood_state/d; s|^    members|    // Mine.\n&|' workspace.blood
+printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
+printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
+sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
+printf '\n// gdblood_sys.VariantType\npub fn is_nothing(kind: gdblood_sys.VariantType) -> bool { kind == .Nil }\n' >> "$source"
+upgraded=(workspace.blood space_race_rules/package.blood "$source")
+old="$(cat "${upgraded[@]}")"
+expect_refusal "\`gdblood upgrade\` does it"
+gdblood/gdblood upgrade --dry-run >"$work/log"
+grep -q '^  [0-9]* + ".gdblood/engine/gdblood_state"$' "$work/log" || fail "did not show the line for workspace.blood"
+[[ "$(cat "${upgraded[@]}")" == "$old" ]] || fail "\`upgrade --dry-run\` or a build changed a file"
+gdblood/gdblood upgrade | tee "$work/log"
+diff <(cat "${upgraded[@]}") - <<<"$(sed -e 's|^\( *\)".gdblood/engine/gdblood_sys"$|&\n\1".gdblood/engine/gdblood_state"|' \
+  -e 's/^Package { name: "space_race_rules"/&, deps: [Dep { name: "gdblood_state" }]/' -e 's/kind: gdblood_sys/kind: gdblood/' <<<"$old")" || fail "\`upgrade\` changed something else"
+gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` found something"
+gdblood/gdblood test >"$work/log" 2>&1 || fail "the game is not right after \`upgrade\`"
+if grep "warning" "$work/log"; then fail "\`upgrade\` left something undone"; fi
+printf 'Package {\n    name: "space_race_rules"\n    // My deps are nowhere.\n}\n' > space_race_rules/package.blood
+if gdblood/gdblood upgrade >"$work/log" 2>&1; then fail "\`upgrade\` says that it could read an odd manifest"; fi
+grep -q "space_race_rules/package.blood is not written in a way that \`upgrade\` can change" "$work/log" || fail "did not say what to do by hand"
+cp "$work/new/workspace.blood" .
+mv "$work/new/package.blood" space_race_rules/
+printf '%s\n' "$good" > "$source"
+printf '%s\n' "$good_rules" > "$rules"
+gdblood/gdblood build
+rm -rf "$written_rules"
+
 echo "An edit inside a function leaves the generated files alone"
 lists="$(stat -c '%Y %i' space_race/gdblood_generated/*)"
 sed -i 's/Clicked once/Clicked one time/' "$rules"
