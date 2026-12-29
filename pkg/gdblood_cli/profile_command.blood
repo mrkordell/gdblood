@@ -244,14 +244,14 @@ priv struct Allocation {
 }
 
 /// Builds the library that looks where a program is, once for each version of it. Nothing where that cannot be.
-priv fn build_sampler(root: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn build_sampler(root: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     if !exists("/proc/self/task") || std.sys.which("addr2line", .AllowScripts) is .None { return .None }
     let clang = std.sys.which("clang", .AllowScripts) ?? return .None
     let source = std.path.join(gdblood_folder()?, "scripts/rule_samples.c")
     let path = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "looks-${build_name(sha256_text(read_file(source)?))}.so")
     if exists(path) { return .Some(path) }
     let fresh = "$path.${std.sys.Process.pid()}"
-    let built = run_step(command_in(root, clang, ["-std=c11", "-O2", "-fPIC", "-shared", "-ftls-model=initial-exec", source, "-o", fresh.clone(), "-lpthread"]), "clang")?
+    let built = run_step(own_folder(root, ".gdblood")?, command_in(root, clang, ["-std=c11", "-O2", "-fPIC", "-shared", "-ftls-model=initial-exec", source, "-o", fresh.clone(), "-lpthread"]), "clang")?
     if !(built.status is .Code { code: 0 }) { return .None }
     std.sys.Fs.rename(fresh, path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
     .Some(path)
@@ -278,7 +278,7 @@ priv fn Measured.look(m: Measured, folder: str, limit: u64, sampler: str, end: u
 }
 
 /// Asks about the places that are not known yet.
-priv fn learn_steps(program: str, notes: Vec<StackNote>, folder: str, mut steps: Map<u64, Vec<CodeStep>>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn learn_steps(program: str, notes: Vec<StackNote>, folder: str, mut steps: Map<u64, Vec<CodeStep>>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let asked: Vec<str> = []
     for note in notes {
         for place in note.places {
@@ -293,7 +293,7 @@ priv fn learn_steps(program: str, notes: Vec<StackNote>, folder: str, mut steps:
     // More than a command line takes.
     let list = "$folder/places"
     write_file(list, "${std.text.join(asked, "\n")}\n")?
-    let answer = run_step(command_in(folder, "addr2line", ["-a", "-i", "-f", "-e", program.clone(), "@$list"]), "addr2line")?
+    let answer = run_step(folder, command_in(folder, "addr2line", ["-a", "-i", "-f", "-e", program.clone(), "@$list"]), "addr2line")?
     if !(answer.status is .Code { code: 0 }) { fail Stopped { reason: "addr2line cannot read the program: ${answer.stderr.trim()}" } }
     for (place, found) in read_steps(answer.stdout).entries() { steps.insert(place, found.clone()) }
 }
@@ -312,7 +312,7 @@ priv fn Measured.list_allocations(m: Measured, folder: str, limit: u64) -> Optio
         let environment: Vec<str> = ["${entry.0}=${entry.1}" for entry in std.sys.Env.vars()]
         environment.push("GDBLOOD_RUNS=$runs")
         command.env = .Some(environment)
-        let answer = run_step(command, "blood profile")?
+        let answer = run_step(folder, command, "blood profile")?
         let answered = std.json.decode<BloodProfile>(answer.stdout) catch { std.json.Bad { .. } => BloodProfile { ok: false } }
         if !answered.ok {
             std.sys.Stdio.eprintln("gdblood: not what was allocated: `blood profile --alloc` could not run this")
