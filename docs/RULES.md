@@ -209,7 +209,7 @@ type. It calls this a trap.
   the object goes on working.
 - **After a trap inside `edit`**, the object has the values from before that `edit`. Inside `edit_in_place`, all its
   values go back to their defaults, engine objects too. The log says which happened. The memory that the
-  `edit` was using is lost.
+  `edit` was using, a copy of the whole state, is lost until the game ends. An error in a `read` or in `changed` loses none.
 - **After a trap in a conversion you wrote**, the `from_variant` of your own `GodotType`, an exported property keeps its
   value, and so do the others.
 - **When there is no memory** for a change of a field, the object keeps its values if the change was a `push` to a

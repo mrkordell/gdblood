@@ -4878,6 +4878,19 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
     return atomic_exchange(counter, value);
 }
 
+// Its box is open, so nobody new gets the state. Another thread's callback that began before may have it, and then nothing is written.
+uint64_t gdblood_sys_state_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value) {
+    if (value != 0 && atomic_load(&g_callbacks_elsewhere) > 0) {
+        return 0;
+    }
+    g_mended_box = 0;
+    return gdblood_sys_frozen_counter(mark, mark_len, align, value);
+}
+
+uint8_t gdblood_sys_is_same_place(const uint64_t *a, size_t a_len, const uint64_t *b, size_t b_len) {
+    return a_len > 0 && b_len > 0 && a == b;
+}
+
 // Whether `gdblood_keep_value` made it, which gave it the metadata. An author's object dies when the field lets go of it, and
 // a class that extends `RefCounted` in GDScript has that class name too.
 static uint8_t gdblood_is_keeper(const gdblood_reference_t *reference) {
@@ -5321,6 +5334,33 @@ static void gdblood_note_called(int64_t class_id, int64_t member) {
 }
 #endif
 
+// An error in a `read` leaves a reference to the state behind. Without this, the next change would copy the state, and the old one
+// would never go. Any object may be the one, but only while no callback runs is each reference to a state known.
+static _Atomic uint8_t g_states_need_mending;
+GDBLOOD_COLD void gdblood_mend_states(void) {
+    if (!g_is_main_thread || g_frame || atomic_load(&g_callbacks_elsewhere) > 0 || atomic_load(&g_build_phase) != GDBLOOD_BUILD_RUNS) {
+        return;
+    }
+    atomic_store(&g_states_need_mending, 0);
+    for (uint32_t i = 0; i < GDBLOOD_MAX_BLOCKS; ++i) {
+        gdblood_lock(&g_blocks_lock);
+        const uint8_t is_last = i >= g_block_count;
+        const gdblood_block_t *block = is_last ? NULL : g_blocks[i];
+        const uint64_t handle = block ? block->handle : 0;
+        const int64_t class_id = block ? block->class_id : 0;
+        gdblood_unlock(&g_blocks_lock);
+        if (is_last) {
+            break;
+        }
+        if (handle) {
+            gdblood_ask_box(GDBLOOD_EVENT_MEND_STATES, class_id, handle);
+        }
+    }
+    if (atomic_load(&g_callbacks_elsewhere) > 0) {
+        atomic_store(&g_states_need_mending, 1);
+    }
+}
+
 // Runs for every callback, so what is rare is in functions of its own.
 static int64_t gdblood_run_frame(
     gdblood_frame_t *frame, int32_t event, int64_t class_id, int64_t member) {
@@ -5379,6 +5419,9 @@ static int64_t gdblood_run_frame(
             // Its log has them. An error of the callback further out is another one.
             g_frame->traps_before = gdblood_trap_count();
         }
+        atomic_store(&g_states_need_mending, 1);
+        // Not only after the frame: what runs next may change the object.
+        gdblood_mend_states();
     }
     g_held_base = outer_base;
     if (frame->result_type != GDEXTENSION_VARIANT_TYPE_NIL) {
@@ -7651,6 +7694,9 @@ static void gdblood_after_frame(void) {
     // A modal dialog runs frames inside a callback.
     if (atomic_load_explicit(&g_frozen_may_go, memory_order_relaxed) && !g_frame) {
         gdblood_drop_frozen();
+    }
+    if (atomic_load_explicit(&g_states_need_mending, memory_order_relaxed)) {
+        gdblood_mend_states();
     }
     if (atomic_load_explicit(&g_jobs_and_threads, memory_order_relaxed) > 0) {
         gdblood_look_at_jobs();

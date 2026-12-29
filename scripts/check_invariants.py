@@ -92,7 +92,7 @@ def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
 
 
 # Those that only count, compare, mark, or move what is there already.
-CALLS_WITH_OPEN_BOX = {"job_fields", "state_changed", "state_exchange", "state_keeps", "state_release"}
+CALLS_WITH_OPEN_BOX = {"is_same_place", "job_fields", "state_changed", "state_counter", "state_exchange", "state_keeps", "state_release"}
 
 
 def check_calls_with_open_box(errors: list[str]) -> None:

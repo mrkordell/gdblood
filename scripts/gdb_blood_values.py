@@ -148,7 +148,23 @@ def state_of(place, state_type):
     (shared,) = words(int(cell["state"].address), 1)
     if shared == 0 or int(cell["owner"]) != int(place["object"]["id"]):
         return None
-    return gdb.Value(shared + max(8, state_type.alignof)).cast(state_type.pointer()).dereference()
+    # The state is in a `CountedValue`, after its `mark`. In front of that is the number of references, with as much room.
+    return gdb.Value(shared + 2 * room_of_mark(state_type)).cast(state_type.pointer()).dereference()
+
+
+def room_of_mark(state_type):
+    """How far into its `CountedValue` this struct is: 8 bytes, or its alignment if that is more. gdb does not hear of an
+    `@align(64)`, but the `CountedValue` shows it. Each class has one of the same name, and gdb finds only one in each
+    part of the library, so it may miss this one. An alignment above 8 is unknown then."""
+    for symbol in gdb.lookup_static_symbols("CountedValue_State", gdb.SYMBOL_STRUCT_DOMAIN):
+        value = next(field for field in symbol.type.strip_typedefs().fields() if field.name == "value")
+        if layout_of(value.type.strip_typedefs()) == layout_of(state_type):
+            return value.bitpos // 8
+    return 8
+
+
+def layout_of(kind):
+    return kind.sizeof, [(field.name, field.bitpos, str(field.type)) for field in kind.fields()]
 
 
 def printer_for(value):

@@ -30,7 +30,7 @@ pub fn share_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
-) -> Shared<T> needs { Godot } {
+) -> Shared<CountedValue<T>> needs { Godot } {
     share_opened<T>(open_to_read<T>(me, key, field))
 }
 
@@ -45,7 +45,7 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
 ) -> R needs { Godot } {
     let (state, guard) = begin_change<T>(me, key, field)
     let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
-    let old: Option<Shared<T>> = .Some(move changed)
+    let old: Option<Shared<CountedValue<T>>> = .Some(move changed)
     match open_cell<T>(me, key) {
         .Some(opened) => {
             old = opened.swap_state(move old)
@@ -95,7 +95,7 @@ priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
-) -> (Shared<T>, Shared<std.sync.Mutex<bool>>) needs { Godot } {
+) -> (Shared<CountedValue<T>>, Shared<std.sync.Mutex<bool>>) needs { Godot } {
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else {
@@ -180,21 +180,21 @@ pub fn push_if_room<E: std.Storable>(mut list: Vec<E>, move given: NewElement<E>
 
 /// Runs `change` on the state while `guard` tells other threads that somebody does.
 priv fn change_guarded<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
-    move state: Shared<T>,
+    move state: Shared<CountedValue<T>>,
     guard: Shared<std.sync.Mutex<bool>>,
     move value: V,
     change: |mut T, move V| -> R,
-) -> (Shared<T>, R) {
+) -> (Shared<CountedValue<T>>, R) {
     // A closure can neither move what is outside it nor return what it made from that, so all of it goes through
     // these.
-    let current: Option<Shared<T>> = .Some(move state)
+    let current: Option<Shared<CountedValue<T>>> = .Some(move state)
     let given: Option<V> = .Some(move value)
     let outcome: Option<R> = .None
     Shared.with_mutex(guard) { mut _held =>
         if std.mem.replace(mut current, .None) is .Some(shared) {
             let own = own_state<T>(move shared)
             if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut own, move taken)) }
-            release_state<T>(std.mem.replace(mut current, .Some(Shared.new(move own))))
+            release_state<T>(std.mem.replace(mut current, .Some(count_value<T>(move own))))
         }
     }
     let .Some(changed) = move current else { assert false }

@@ -159,6 +159,12 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
   instance binding, which is how `Counter.new` and `Counter.downcast` find the cell of an object they were given.
   Records are used again and never freed, because another thread may still be reading one.
 - On free, Blood drops its reference to the struct. A closure that still runs drops its own when it ends.
+- **The copy of an `edit` that trapped is never given back.** It lies in the stack that the trap left. The author's code may have moved
+  a field out of it, into a `Frozen` or another object, so to drop it could free that a second time. Blood does the same with a `Mutex` that
+  a trap poisoned.
+- **The reference of a `read` that trapped is given back.** The state it counted is still whole in its cell. Left alone, the next change
+  would copy the state, and the old one would stay for ever. After the outermost callback that trapped, or after the frame if others still
+  run, C asks each block of objects for this. Only then is each reference to a state known: one of the cell, and one for `was`.
 - A trap in `edit_in_place`, which makes no copy, puts the class's defaults in the box.
 - An engine handle is Godot's instance id, not a pointer. C looks the object up on every call, so a
   freed one is reported instead of touched, and an id is never reused for another object.

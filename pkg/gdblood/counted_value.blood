@@ -1,0 +1,37 @@
+/// A value in a `Shared` of `std.sync` whose number of references can be put right after an error.
+///
+/// Blood 0.0.26 ends an error with a jump past the code that would release a reference, and nothing can release it later. The
+/// value then stays in memory, and the next change of it makes a copy. But the C layer knows when nobody is running who could
+/// have a reference, and Blood keeps their number right in front of the value.
+namespace gdblood
+
+@derive(Copy)
+@repr(C)
+pub struct CountedValue<T> {
+    /// Tells the C layer where in memory the value is.
+    priv mark: [u64; 1] = [0]
+    pub value: T
+}
+
+pub fn count_value<T: std.Portable + std.Shareable>(move value: T) -> Shared<CountedValue<T>> { Shared.new(CountedValue<T> { value: move value }) }
+
+@inline(always)
+pub fn look_at<T: std.Portable + std.Shareable, R>(shared: Shared<CountedValue<T>>, body: |T| -> R) -> R {
+    Shared.with(shared) { counted => body(counted.value) }
+}
+
+/// Makes `wanted` the number of references, if there are more. `counter` is the C layer's `frozen_counter` or `state_counter`. Returns
+/// whether the number is right now.
+priv fn mend_count<T: std.Portable + std.Shareable>(shared: Shared<CountedValue<T>>, wanted: u64, counter: |[u64], u64, u64| -> u64) -> bool {
+    let count = Shared.strong_count(shared)
+    if count <= wanted { return true }
+    let align = std.mem.align_of<CountedValue<T>>()
+    // Another Blood may keep it elsewhere. Then the value stays until the game quits.
+    let is_there = Shared.with(shared) { counted => counter(counted.mark[0..1], align, 0) == count }
+    let another = shared.share()
+    let is_right = Shared.with(shared) { counted =>
+        is_there && counter(counted.mark[0..1], align, 0) == count + 1 && counter(counted.mark[0..1], align, wanted + 1) == count + 1
+    }
+    Shared.release(move another)
+    is_right
+}

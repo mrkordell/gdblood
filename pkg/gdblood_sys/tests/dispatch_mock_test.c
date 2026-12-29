@@ -1305,6 +1305,7 @@ static void *free_from_thread(void *instance) {
     return NULL;
 }
 
+static int g_state_mends = 0;
 int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64_t instance, uint64_t object, uint64_t cell) {
     assert(event == GDBLOOD_EVENT_DESCRIBE || event == GDBLOOD_EVENT_EXPLAIN || object == gdblood_sys_frame_object());
     g_trapped = 0;
@@ -1352,6 +1353,10 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             return class_id == 1 ? mock_drop_frozen((uint64_t)member, 600) : 0;
         case GDBLOOD_EVENT_MEND_FROZEN:
             return class_id == 1 ? mock_mend_frozen((uint64_t)member, 600) : 0;
+        case GDBLOOD_EVENT_MEND_STATES:
+            assert(class_id == 1 && instance == 77);
+            g_state_mends++;
+            return 0;
         case GDBLOOD_EVENT_CREATE:
             assert(class_id == 1 && gdblood_sys_frame_object() == g_next_object);
             assert(instance == 0 || instance == 77);
@@ -1877,6 +1882,46 @@ static void test_errors_with_frozen_values(void *class_tag) {
     assert(gdblood_sys_frozen_counter(&memory[2], 1, 8, 0) == 6 && gdblood_sys_frozen_counter(&memory[2], 1, 1, 0) == 6);
     assert(gdblood_sys_frozen_counter(&memory[2], 1, 16, 2) == 5 && memory[0] == 2 && memory[1] == 6);
     assert(gdblood_sys_frozen_counter(NULL, 0, 8, 2) == 0);
+}
+
+static void trap_in_call(void) { g_trapped = 1; }
+static void *call_and_trap(void *instance) {
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, instance, NULL, NULL);
+    return NULL;
+}
+static void trap_in_inner_call(void) {
+    const int before = g_state_mends;
+    g_in_call = trap_in_call;
+    call_and_trap(g_last_instance);
+    // The callback further out may be reading the state.
+    assert(g_state_mends == before);
+    g_trapped = 0;
+}
+
+// References that errors leave are given back when no callback runs: right after the outermost one, or after the frame.
+static void test_errors_with_states(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    g_state_mends = 0;
+    g_after_frame();
+    assert(g_state_mends == 0);
+    g_in_call = trap_in_call;
+    call_and_trap(g_last_instance);
+    assert(g_state_mends == 1);
+    g_after_frame();
+    assert(g_state_mends == 1);
+    g_in_call = trap_in_inner_call;
+    call_and_trap(g_last_instance);
+    assert(g_state_mends == 1);
+    g_after_frame();
+    assert(g_state_mends == 2);
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_after_frame();
+
+    uint64_t memory[2] = {3, 0};
+    assert(gdblood_sys_state_counter(&memory[1], 1, 8, 0) == 3);
+    assert(gdblood_sys_state_counter(&memory[1], 1, 8, 2) == 3 && memory[0] == 2);
+    assert(gdblood_sys_is_same_place(memory, 1, memory, 1) && !gdblood_sys_is_same_place(memory, 1, memory + 1, 1));
+    assert(!gdblood_sys_is_same_place(NULL, 0, NULL, 0));
 }
 
 // A frozen value goes when no state has it, and never while a callback runs that may still name it.
@@ -3489,8 +3534,9 @@ static void test_blood_classes(void) {
     test_showing(class_tag);
     test_frozen_values(class_tag);
     test_errors_with_frozen_values(class_tag);
+    test_errors_with_states(class_tag);
     test_errors_in_closures(class_tag);
-    assert(g_free_events == 6 && gdblood_sys_live_instances() == 0);
+    assert(g_free_events == 7 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();
