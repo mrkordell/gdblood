@@ -24,7 +24,10 @@ pub fn check_engine_members(members: Vec<str>) fails { Stopped } {
     let lines = ""
     for path in expected { lines.push("        \"$path\"\n") }
     let instead = if other.is_empty() { "" } else { " instead of \"${std.text.join(other, "\" and \"")}\"" }
-    fail Stopped { reason: "workspace.blood has to list these `members`$instead:\n\n$lines" }
+    // Only this one is new in a game that an older gdblood was right for.
+    let is_old = other.is_empty() && expected.all({ path => members.contains(path) || path.ends_with("/$STATE_PACKAGE") })
+    let command = if is_old { ". `gdblood upgrade` does it" } else { "" }
+    fail Stopped { reason: "workspace.blood has to list these `members`$instead$command:\n\n$lines" }
 }
 
 /// Brings gdblood's packages in the workspace up to date with `gdblood`, the folder this command belongs to, and with
