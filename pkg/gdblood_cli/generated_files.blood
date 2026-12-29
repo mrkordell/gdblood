@@ -121,7 +121,7 @@ pub fn read_bindings(gdblood: str) -> Bindings needs { std.sys.Fs } fails { Stop
 /// in a state.
 priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { std.sys.Fs } fails { std.sys.IoError, Stopped } {
     for package in workspace.packages {
-        if plan.has_errors_in(package.name) { continue }
+        if !plan.can_write(package.name) { continue }
         let folder = std.path.join(workspace.root, std.path.join(package.folder, GENERATED_FOLDER))
         let current: Set<str> = Set.new()
         if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood replaces what is in that folder. Remove the link" } }
