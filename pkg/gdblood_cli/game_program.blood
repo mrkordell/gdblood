@@ -232,19 +232,6 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
     }
 }
 
-/// ` in rules.walk or what it calls`, from the first line like `#2 rules_rules.walk (0x5f)` that is the author's. A small function
-/// can be part of its caller there.
-priv fn caller_text(errors: str) -> str {
-    for line in errors.lines() {
-        let words = line.trim().split(" ")
-        if !words[0].starts_with("#") || words.len() < 3 || words[1].contains("gdblood") || words[1].contains("priv._own") { continue }
-        if words[1].contains(".game_commands.") { break }
-        let name = words[1]
-        for i in 0..name.len() { if name[i..i + 1] == "_" && name[i + 1..name.len()].starts_with(name[0..i]) { return " in ${name[i + 1..name.len()]} or what it calls" } }
-    }
-    ""
-}
-
 /// `rules/walking.blood:12: index 99 out of bounds for len 13 (rules.walk)`, from what Blood prints when a mistake stops the program.
 priv fn trap_text(errors: str) -> str {
     for line in errors.lines() {
@@ -252,8 +239,7 @@ priv fn trap_text(errors: str) -> str {
         let at = (try line.find(" at ")).ok() ?? break
         let place = line[at + " at ".len()..line.len()].clone()
         let function = (text_between(line, " in ", " at ") ?? "").split(":")
-        // The number is in a box, for Godot's log. Here only the names of the callers are left.
-        if place.contains("gdblood_state/trap_reason.blood:") { return "`must_fit_..` got a number that does not fit${caller_text(errors)}. With `fit_..` the message has the number" }
+        if find_unfit_stop(errors) is .Some(stop) { return stop.text() }
         // Some mistakes, such as a division by zero, have no more to say than their kind.
         let kind = if place.contains(": ") { "" } else { ": ${text_between(line, "blood trap: ", " in ") ?? "a mistake"}" }
         return "$place$kind (${function[function.len() - 1]})"

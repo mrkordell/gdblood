@@ -147,12 +147,14 @@ Blood's `to_u32()` and its like cut off silently what does not fit: -1 becomes 4
 - `gdblood_state.fit_u32(x)?` fails with `DoesNotFit`. For numbers from outside, such as a save.
 - `gdblood_state.must_fit_u32(x)` stops the call. For numbers that only a mistake in the code can make wrong, such as a key made of several.
 
-Both name the number: `-2 does not fit, only whole numbers from 0 to 4294967295 do`. A fraction or a `nan` does not fit either. Asking costs next
+They take any number, also a float; only `fit_u64` wants one with a sign and no float. Both name the number: `-2 does not fit, only whole numbers from 0 to 4294967295 do`. A fraction or a `nan` does not fit either. Asking costs next
 to nothing where a key is then looked up: 0.60 ns instead of 0.55. A loop that only makes keys goes from 0.07 to 0.40 ns for each.
 
-`gdblood check` warns of `x.to_u32() << 5`, a key made of several numbers, unless `@overflow(wrap)` above the function says that the
-cut is wanted, as in a hash. It is silent about every other conversion, since nearly all are right. So a bare `.to_u64()` of a number
-below 0 slips through, and only `must_fit_u64` finds it.
+`gdblood check` warns of a key made of several numbers, where two different things can get the same one: `x.to_u32() << 5`, and
+`(x.to_u64() << 32) | z.to_u64()` with an `i32`, whose sign sets all upper bits. `z.to_u32().to_u64()` is right there. `@overflow(wrap)` above
+the function says that this is wanted, as in a hash; `+` and `*` in it do not stop either then. It only warns if it
+knows the type, from a parameter, a field or a `let`, and if no `assert` or `if` before asks about the number. So it misses keys of what a function returned, keys made with `*`, `let a = x.to_u32()` with
+`a << 5` later, and a bare `.to_u64()` of a number below 0, which only `must_fit_u64` finds. There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
 
 ### Angles in rules
 

@@ -14,12 +14,37 @@ fn wide(x: u32) -> u64 { x.to_u64() << 32 }
 @overflow(wrap)
 fn mixed(x: i64, then: fn(i64) -> i64) -> u32 { then(x).to_u32() << 5 }
 fn after(x: i64) -> u32 { x.to_u32() << 5 }
+struct Color { r: u8, g: u8, wide: i64 }
+struct Place { col: i32 }
+fn packed(c: Color) -> u32 { (c.r.to_u32() << 16) | (c.g.to_u32() << 8) }
+fn field(c: Color) -> u32 { c.wide.to_u32() << 16 }
+fn masked(x: i64) -> u32 { (x & 31).to_u32() << 5 }
+fn pair(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
+fn other(x: i32, z: i64) -> i64 { z.to_i64() | (x.to_i64() << 32) }
+fn clean(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | z.to_u32().to_u64() }
+fn flags(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | (z.to_u64() & 65535) }
+fn either(x: i32, z: u32) -> bool { x.to_u64() == 1 || z.to_u64() << 2 == 8 }
+fn one(z: i32) -> u64 { z.to_u64() << 32 }
+fn unknown(x: Bits) -> u32 { (other(x).to_u32() << 5) | (x.all.to_u32() << 9) }
+fn named(c: Color) -> u32 {
+    let wide = c.wide
+    let red = c.r
+    (red.to_u32() << 16) |
+        (wide.to_u32() << 8)
+}
+fn asked(x: i32, y: i32) -> u32 {
+    assert x >= 0 && x < 100
+    if y < 0 { return 0 }
+    (x.to_u32() << 6) |
+        (y.to_u32() << 3)
+}
+fn unsigned(x: u32, z: u32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
 "
     let files: Vec<SourceFile> = [SourceFile.read("farm/keys.blood", "farm", text), SourceFile.read("farm/keys_tests.blood", "farm", text)]
     let found: Vec<str> = []
     for problem in plan_generated(move files, Bindings.parse(""), []).problems {
         assert !problem.is_error()
-        found.push("${problem.line} ${text_between(problem.message, "gdblood_state.", "`") ?? ""}")
+        found.push("${problem.line} ${text_between(problem.message, "gdblood_state.", "`") ?? text_between(problem.message, "key. `", "`") ?? ""}")
     }
-    assert found == ["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)"]
+    assert std.text.join(found, "; ") == std.text.join(["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)", "17 must_fit_u32(c.wide)", "19 z.to_u32().to_u64()", "20 must_fit_u32(z).to_i64()", "30 must_fit_u32(wide)"], "; ")
 }

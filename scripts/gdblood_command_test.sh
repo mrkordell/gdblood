@@ -1027,6 +1027,17 @@ expect_status 0 "160" run key --row 5
 expect_status 1 "-2 does not fit, only whole numbers from 0 to 4294967295 do" run key --row -2
 expect_status 1 "got a number that does not fit" run sure_key --row -2
 cat "$work/log"
+cat > space_race_rules/key_tests.blood <<'EOF'
+namespace space_race_rules
+
+test "a key below 0" {
+    assert sure_key(5) == 160
+    assert sure_key(-2) == 0
+}
+EOF
+gdblood/gdblood test >"$work/log" 2>&1 && fail "a test with a number that does not fit passed"
+grep -Eq 'space_race_rules/keys.blood:[0-9]+: -2 does not fit, only whole numbers from 0 to 4294967295 do .`must_fit_u32` in space_race_rules.sure_key' "$work/log" || fail "\`gdblood test\` does not say which number does not fit"
+rm space_race_rules/key_tests.blood
 rm space_race_rules/keys.blood
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none

@@ -1,0 +1,109 @@
+namespace gdblood_cli
+
+// `gdblood_state.must_fit_u32` stops with a sentence for Godot's log. Without Godot, Blood prints places in gdblood and the number
+// of a box. A test has the sentence before that; in a release build only the names of the callers are left.
+
+/// A `must_fit_..` that stopped.
+pub struct UnfitStop {
+    /// `u32`, or `..` if that is not known.
+    pub kind: str
+    /// The author's function, such as `rules.key`, or nothing. A small function can be part of its caller there.
+    pub function: str
+    /// `-2 does not fit, only whole numbers from 0 to 255 do`, or nothing in a release build.
+    pub said: str = ""
+}
+
+/// Reads "gdblood_state/checked_numbers.blood:100: -2 does not fit, ..", "blood trap: bounds_check in .. at .gdblood/engine/gdblood_state/trap_reason.blood:13: index 36838 out of bounds for len 0", and
+/// lines like "#2 rules_rules.key (0x5f)" after it.
+pub fn find_unfit_stop(text: str) -> Option<UnfitStop> {
+    let is_after = false
+    let kind = ""
+    let said = ""
+    for line in text.lines() {
+        if line.contains("blood trap: ") {
+            if is_after { break }
+            is_after = line.contains("gdblood_state/trap_reason.blood:")
+            continue
+        }
+        if !is_after { said = said_unfit(line) ?? "" }
+        let words = line.trim().split(" ")
+        if !is_after || !words[0].starts_with("#") || words.len() < 3 { continue }
+        let name = words[1]
+        if name.contains("gdblood_state.stop_unfit") && kind == "" { kind = ".." }
+        if text_after(name, "gdblood_state.must_fit_") is .Some(rest) { kind = rest.split("_")[0].clone() }
+        if name.contains("gdblood") || name.contains("priv._own") { continue }
+        if kind == "" { return .None }
+        if name.contains(".game_commands.") { break }
+        for i in 0..name.len() {
+            if name[i..i + 1] == "_" && name[i + 1..name.len()].starts_with(name[0..i]) { return .Some(UnfitStop { kind, function: name[i + 1..name.len()].clone(), said }) }
+        }
+    }
+    if kind == "" { .None } else { .Some(UnfitStop { kind, function: "", said }) }
+}
+
+priv fn said_unfit(line: str) -> Option<str> {
+    let rest = text_after(line, "gdblood_state/checked_numbers.blood:") ?? return .None
+    let said = text_after(rest, ": ") ?? return .None
+    if said.contains(" does not fit, ") { .Some(said) } else { .None }
+}
+
+priv fn text_after(text: str, start: str) -> Option<str> {
+    let at = (try text.find(start)).ok() ?? return .None
+    .Some(text[at + start.len()..text.len()].clone())
+}
+
+pub fn UnfitStop.text(stop: UnfitStop) -> str {
+    let place = if stop.function == "" { "" } else { " in ${stop.function} or what it calls" }
+    if stop.said != "" { return "${stop.said} (`must_fit_${stop.kind}`$place)" }
+    "`must_fit_${stop.kind}` got a number that does not fit$place. With `fit_${stop.kind}` the message has the number"
+}
+
+/// Where it was: the line of `must_fit_` if the function has only one, else that of the function.
+pub fn GeneratedPlan.place_of_stop(plan: GeneratedPlan, root: str, stop: UnfitStop) -> Option<(str, u64)> needs { std.sys.Fs } {
+    if stop.function == "" { return .None }
+    for places in plan.places {
+        for line in places.lines() {
+            let words = line.split(" ")
+            if words.len() != 3 || words[0] != "function" || !stop.function.ends_with(".${words[1]}") { continue }
+            let where = words[2].split(":")
+            let folders = where[0].split("/")
+            if where.len() != 2 || !folders.any({ folder => stop.function.starts_with("$folder.") }) { continue }
+            let first = number_in(where[1]) ?? continue
+            let text = read_file(std.path.join(root, where[0])) catch { Stopped { .. } => return .Some((where[0].clone(), first)) }
+            return .Some((where[0].clone(), line_of_unfit(SourceFile.read(where[0], "", text), first)))
+        }
+    }
+    .None
+}
+
+priv fn line_of_unfit(file: SourceFile, first: u64) -> u64 {
+    let found: Vec<u64> = []
+    for at in 0..file.tokens.len() {
+        let line = file.tokens[at].line
+        if line > first && (file.token_is(at, "fn") || file.token_is(at, "test")) && file.starts_declaration(at) { break }
+        if line >= first && file.token_starts_with(at, "must_fit_") { found.push(line) }
+    }
+    if found.len() == 1 { found[0] } else { first }
+}
+
+/// What Blood prints about tests, with the sentence where it only has the number of a box.
+pub fn GeneratedPlan.explain_unfit(plan: GeneratedPlan, root: str, errors: str) -> str needs { std.sys.Fs } {
+    if !errors.contains("gdblood_state/trap_reason.blood:") { return errors.clone() }
+    let out: Vec<str> = []
+    let lines = errors.lines()
+    let i: u64 = 0
+    while i < lines.len() {
+        // The sentence is on the line before the trap, both of them about the same.
+        let first = i
+        if said_unfit(lines[i]) is .Some(_) && i + 1 < lines.len() && lines[i + 1].starts_with("blood trap: ") { i += 1 }
+        i += 1
+        let stop: Option<UnfitStop> = if lines[i - 1].contains("blood trap: ") { find_unfit_stop(std.text.join(lines.slice(first, lines.len()), "\n")) } else { .None }
+        let .Some(found) = stop else {
+            for at in first..i { out.push(lines[at].clone()) }
+            continue
+        }
+        let place = if plan.place_of_stop(root, found) is .Some((path, line)) { "$path:$line: " } else { "" }
+        out.push("${if lines[first].starts_with("  fail ") { "${lines[first].split(": ")[0]}: " } else { "" }}$place${found.text()}")
+    }
+    "${std.text.join(out, "\n")}\n"
+}

@@ -303,7 +303,7 @@ pub fn run_blood(
     let command = command_in(workspace.root, blood_program()?, blood_arguments)
     command.stdout = .Inherit
     let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    let errors = with_real_names(output.stderr)
+    let errors = plan.explain_unfit(workspace.root, with_real_names(output.stderr))
     explain_first(plan, errors, mut said)
     if errors != "" { said.push(errors.trim_end()) }
     if output.status is .Code { code: 0 } { return 0 }
