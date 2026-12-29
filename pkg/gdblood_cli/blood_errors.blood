@@ -113,8 +113,10 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     if k.plan.advise_one_of(r.message) is .Some(text) { return text }
     match r.code {
         "dot_call" => k.advise_method(r)?
+        "trait_impl" if r.message.contains("`gdblood_state.GodotHash` for `(") || r.message.contains("`gdblood_state.GodotHash` for `[") || r.message.contains("`gdblood_state.HashedTogether`") =>
+            "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`"
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash`") =>
-            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, or a tuple of two to four `i32`. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
+            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, a tuple of two to four `i32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
