@@ -19,11 +19,16 @@ state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
 - **It is for what the player sees.** An object that is freed before the frame is drawn is not shown any more, and neither is what
   changes while the game quits. So do not save in `changed`. Save in the function that decides to, or when the player leaves.
 - **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,
-  and an `Eq` of your own is not asked. Whatever it cannot compare counts as changed, such as a `Variant` or a `Callable`, and so does every
-  `edit_in_place`.
+  and an `Eq` of your own is not asked. A few things it cannot compare, and they count as changed after every `edit`: a type of `std` other than
+  `Vec`, `Map`, `Set` and `Option`, and a type with `priv` fields in a package without the `Dep` that the build then asks for. Every
+  `edit_in_place` counts too.
 - **A signal from `changed` says "this looks different now"**, once for several changes. `changed` also runs at the start and after a
   change to any other field. So take `was`, below, and write `if was is .Some(old) && old.coins != s.coins { me.emit(..) }`. If each time counts,
   as with a hit or a sale, send the signal from a function with `me`.
+- **Text that a player types is shown with `show_text`**, in a `LineEdit`, `TextEdit` or `CodeEdit`: `s.line.show_text(s.name)`. Each letter
+  runs your rule and then `changed`, and Godot's `set_text` puts the caret at the start, so that "abc" would come out as "cba". `show_text`
+  leaves an equal text alone. If your rule made another text of it, the caret stays in its column, or at the end. If your rule keeps the
+  state as it was, nothing differs and `changed` does not run, so the control still has what was typed. Use its own `max_length` to refuse a letter.
 - **It first runs after `_ready`**, so `_ready` only has to connect signals.
 - **After that it also runs while the node is out of the tree**, as after `remove_child`. Ask `is_inside_tree()` before you use what
   only a node in the tree has, such as `get_tree()`, a tween or the focus.

@@ -6119,6 +6119,9 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
 // at a moment that only Godot knows, such as while a node enters the tree, and several changes before that are shown
 // once. An object that does not change is never looked at.
 //
+// The call goes to the end of the queue once more when its turn comes, because Godot's controls tell from there too what the
+// player did: a `LineEdit` its text.
+//
 // Godot empties the queue several times a frame, the last time just before it draws. So the first change after each
 // of these asks for another go. What `changed` changes is shown in the same go, new objects included, but an
 // object only GDBLOOD_MOST_ROUNDS times. The rest waits for the next frame, or Godot would never get to draw.
@@ -6148,6 +6151,7 @@ static gdblood_changes_t g_changes_elsewhere;
 static atomic_flag g_changes_lock = ATOMIC_FLAG_INIT;
 static _Atomic uint8_t g_has_changes_elsewhere;
 static uint8_t g_is_showing;
+static uint64_t g_show_number;  // Another one for each run of a `changed`.
 static uint64_t g_round = 1;
 static uint64_t g_frame_number = 2;
 
@@ -6172,21 +6176,32 @@ static uint8_t gdblood_class_exists(const uint8_t *class_name, size_t class_len)
 #ifdef GDBLOOD_MOCK_TEST
 static void gdblood_add_waker(void) {}
 static void gdblood_remove_waker(void) {}
-static void gdblood_ask_to_wake(void) {}
+static void gdblood_ask_to_wake(int argument) { (void)argument; }
 #else
 // An object of gdblood's own that hears a notification. Godot finds it by its id, so a call that is still in the queue when
 // the library closes does nothing. A callable of the library would not outlive that.
 #define GDBLOOD_WAKE 0x676462
+#define GDBLOOD_SHOW 0x676463
 static char g_waker_class[GDBLOOD_MAX_NAME_BYTES];
 static void *g_waker;
-static gdblood_variant_t g_wake_arguments[2];
+static gdblood_variant_t g_wake_arguments[3];
 static gdblood_string_name_t g_call_deferred;
 static void gdblood_on_wake(void);
+static void gdblood_ask_to_wake(int argument);
 
 static void gdblood_waker_hears(GDExtensionClassInstancePtr instance, int32_t what, GDExtensionBool reversed) {
     (void)instance, (void)reversed;
     // A thread that Godot gave a queue of its own may get here. Then gdblood_begin_frame asks again.
-    if (what == GDBLOOD_WAKE && g_is_main_thread) {
+    if (!g_is_main_thread) {
+        return;
+    }
+    // A `LineEdit` tells what was typed from this queue too. `changed` goes behind what is in there now, or it would show a
+    // state without the last letter, and so take it away.
+    if (what == GDBLOOD_WAKE) {
+        gdblood_lock(&g_wake_lock);
+        gdblood_ask_to_wake(2);
+        gdblood_unlock(&g_wake_lock);
+    } else if (what == GDBLOOD_SHOW) {
         gdblood_on_wake();
     }
 }
@@ -6215,6 +6230,7 @@ static void gdblood_add_waker(void) {
         gdblood_sys_object_set_instance(waker, (const uint8_t *)g_waker_class, strlen(g_waker_class), &g_waker);
         gdblood_sys_string_set_variant(&g_wake_arguments[0], (const uint8_t *)"notification", 12);
         gdblood_sys_variant_from_i64(&g_wake_arguments[1], GDBLOOD_WAKE);
+        gdblood_sys_variant_from_i64(&g_wake_arguments[2], GDBLOOD_SHOW);
         g_rt.string_name_new_utf8(&g_call_deferred, "call_deferred", 13);
     }
     gdblood_destroy_string_name_safe(&parent);
@@ -6232,21 +6248,22 @@ static void gdblood_remove_waker(void) {
     if (waker) {
         g_rt.object_destroy(waker);
         gdblood_destroy_string_name_safe(&g_call_deferred);
+        gdblood_destroy_variant_safe(&g_wake_arguments[2]);
         gdblood_destroy_variant_safe(&g_wake_arguments[1]);
         gdblood_destroy_variant_safe(&g_wake_arguments[0]);
         gdblood_sys_unregister_class((const uint8_t *)g_waker_class, strlen(g_waker_class));
     }
 }
 
-// With the lock held.
-static void gdblood_ask_to_wake(void) {
+// With the lock held. `argument` is the place of what the waker hears.
+static void gdblood_ask_to_wake(int argument) {
     if (!g_waker) {
         return;
     }
     gdblood_variant_t self;
     gdblood_variant_t ignored = {{0}};
     gdblood_variant_from_object(&self, g_waker);
-    const void *arguments[2] = {&g_wake_arguments[0], &g_wake_arguments[1]};
+    const void *arguments[2] = {&g_wake_arguments[0], &g_wake_arguments[argument]};
     GDExtensionCallError error;
     memset(&error, 0, sizeof(error));
     g_rt.variant_call(&self, &g_call_deferred, arguments, 2, &ignored, &error);
@@ -6259,7 +6276,7 @@ static void gdblood_ask_to_wake(void) {
 static void gdblood_wake(void) {
     if (!atomic_exchange(&g_is_woken[g_is_main_thread], 1)) {
         gdblood_lock(&g_wake_lock);
-        gdblood_ask_to_wake();
+        gdblood_ask_to_wake(1);
         gdblood_unlock(&g_wake_lock);
     }
 }
@@ -6418,6 +6435,7 @@ static void gdblood_show(gdblood_instance_t *instance, uint8_t is_asked) {
         return;
     }
     ++instance->frame_shows;
+    ++g_show_number;
     instance->shown_round = g_round;
     instance->shown = atomic_load(&instance->changes);
     gdblood_frame_t frame = {0};
@@ -6445,6 +6463,76 @@ static void gdblood_take_changes_elsewhere(void) {
         }
     }
     free(taken.items);
+}
+
+// Which container each `gdblood.show_rows` filled since the list was begun, for the message below.
+typedef struct {
+    uint64_t container_id;
+    uint64_t object_id;
+    int64_t class_id;
+    uint64_t show_number;
+    gdblood_stack_t *stack;  // NULL in a build without lines.
+} gdblood_filled_t;
+
+static gdblood_filled_t *g_filled;
+static size_t g_filled_count;
+static size_t g_filled_capacity;
+
+static void gdblood_forget_filled(void) {
+    for (size_t i = 0; i < g_filled_count; ++i) {
+        free(g_filled[i].stack);
+    }
+    free(g_filled);
+    g_filled = NULL;
+    g_filled_count = g_filled_capacity = 0;
+}
+
+void gdblood_sys_rows_filled(uint64_t container_id, uint8_t removed) {
+    const gdblood_frame_t *frame = g_frame;
+    if (!g_is_main_thread || !g_is_showing || !frame || frame->event != GDBLOOD_EVENT_CALL ||
+        frame->member != g_classes[frame->class_id].changed_member) {
+        return;
+    }
+    size_t at = 0;
+    while (at < g_filled_count && g_filled[at].container_id != container_id) {
+        ++at;
+    }
+    if (at == g_filled_count) {
+        if (at == g_filled_capacity) {
+            const size_t capacity = at ? at * 2 : 16;
+            gdblood_filled_t *grown = (gdblood_filled_t *)realloc(g_filled, capacity * sizeof(*grown));
+            if (!grown) {
+                return;
+            }
+            g_filled = grown;
+            g_filled_capacity = capacity;
+        }
+        memset(&g_filled[g_filled_count++], 0, sizeof(*g_filled));
+        g_filled[at].container_id = container_id;
+    } else if (removed && (g_filled[at].show_number == g_show_number || g_filled[at].object_id != frame->object_id)) {
+        char place[1024 + 16] = "";
+        gdblood_author_line_t line;
+        if (g_filled[at].stack && gdblood_author_lines(g_filled[at].stack, &line, 1) > 0) {
+            snprintf(place, sizeof(place), " at %.1000s:%d", line.file, line.line);
+        }
+        char text[GDBLOOD_MAX_NAME_BYTES + 1400];
+        snprintf(text, sizeof(text),
+            "this `show_rows` took away the rows that another one%s, in `%s.changed`, had just put into the same container. "
+            "Give each list a container of its own.", place, g_classes[g_filled[at].class_id].name);
+        gdblood_report_in_caller(text);
+    }
+    gdblood_filled_t *filled = &g_filled[at];
+    filled->object_id = frame->object_id;
+    filled->class_id = frame->class_id;
+    filled->show_number = g_show_number;
+    if (gdblood_has_author_lines()) {
+        if (!filled->stack) {
+            filled->stack = (gdblood_stack_t *)malloc(sizeof(*filled->stack));
+        }
+        if (filled->stack) {
+            gdblood_stack_take(filled->stack);
+        }
+    }
 }
 
 // Goes through the list on the main thread. `is_asked` is for `gdblood.show_changes`.
@@ -6496,6 +6584,7 @@ static void gdblood_show_changes(uint8_t is_asked) {
         }
     }
     g_changes.count = 0;
+    gdblood_forget_filled();
     g_is_showing = 0;
 }
 

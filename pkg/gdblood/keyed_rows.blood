@@ -15,11 +15,12 @@ priv const ROW_KEY: str = "gdblood_row_key"
 /// - `key` tells the items apart: an id or a unique name, not the place in the list.
 /// - `make` makes a row that does not exist yet, and connects its signals. It only gets the key, because it does
 ///   not run again when the item changes. A scene's `instantiate` or a class's `new` does as well as `Button.new`.
-/// - `fill` runs for every row every time, so it may also use the rest of the state. It sets what can change.
+/// - `fill` runs for every row every time, so it may also use the rest of the state. It sets what can change. A row in which the
+///   player types needs `row.show_text(..)`, since `set_text` moves the caret.
 ///
 /// A row whose key is still there stays the same node, so it keeps the focus, the scroll position and running
 /// tweens. A row whose key is gone is freed at the end of the frame. One that somebody else freed is made again.
-/// Two items with one key both get a row, and an error says so.
+/// Two items with one key both get a row, and an error says so. So it does if two `show_rows` fill one container.
 ///
 /// The rows are the first children of `container`. Its other children always come after them, such as a button "Add". What belongs
 /// above the rows needs a place outside, such as a `VBoxContainer` with a heading and the container of the rows.
@@ -54,7 +55,8 @@ pub struct RowPlaces {
 
 /// Finds the rows that can stay, and removes the others.
 pub fn RowPlaces.find<K: GodotType + Eq + Hash + std.Show + std.Clone + std.Storable, R: GodotType>(parent: Node, keys: Vec<K>) -> RowPlaces needs { Godot } {
-    let unused = rows_by_key<K>(parent)
+    let has_removed = false
+    let unused = rows_by_key<K>(parent, mut has_removed)
     let kept: Vec<Node> = []
     let seen: Set<K> = Set.new()
     for key in keys {
@@ -63,11 +65,17 @@ pub fn RowPlaces.find<K: GodotType + Eq + Hash + std.Show + std.Clone + std.Stor
     }
     for rows in unused.values_view() {
         for row in rows {
-            parent.remove_child(row)
-            row.queue_free()
+            remove_row(parent, row)
+            has_removed = true
         }
     }
+    gdblood_sys.GdExtensionDispatch.rows_filled(parent.id, if has_removed { 1 } else { 0 })
     RowPlaces { parent, kept }
+}
+
+priv fn remove_row(parent: Node, row: Node) needs { Godot } {
+    parent.remove_child(row)
+    row.queue_free()
 }
 
 /// Takes what an author made as the row number `index`.
@@ -95,8 +103,9 @@ pub fn RowPlaces.next_row<R: GodotType>(mut rows: RowPlaces, index: u64) -> Opti
     Variant.Object(node.as_object()).to<R>()
 }
 
-/// The rows of `parent` by their keys, without those that are about to go.
-priv fn rows_by_key<K: GodotType + Eq + Hash + std.Clone + std.Storable>(parent: Node) -> Map<K, Vec<Node>> needs { Godot } {
+/// The rows of `parent` by their keys, without those that are about to go. One whose key is no `K` goes now: it is from another
+/// `show_rows`, or from before a live reload in which the author chose another key.
+priv fn rows_by_key<K: GodotType + Eq + Hash + std.Clone + std.Storable>(parent: Node, mut has_removed: bool) -> Map<K, Vec<Node>> needs { Godot } {
     let found: Map<K, Vec<Node>> = Map.new()
     for child in parent.get_children() {
         let object = child.as_object()
@@ -108,6 +117,9 @@ priv fn rows_by_key<K: GodotType + Eq + Hash + std.Clone + std.Storable>(parent:
             let rows = found.lookup(name) ?? []
             rows.push(child)
             found.insert(name.clone(), rows)
+        } else {
+            remove_row(parent, child)
+            has_removed = true
         }
     }
     found

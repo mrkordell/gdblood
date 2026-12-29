@@ -86,6 +86,46 @@ test "nothing is said of a call inside `edit` that may be right" {
     assert calls_found("me.edit() { mut s => s.label.set_text(\"a\") }", "pub fn gdblood.Label.set_text(x: gdblood.Label) {}") == 0
 }
 
+priv const FORM: str = """
+    namespace shop
+
+    @derive(gdblood.Class)
+    pub struct Form.State {
+        pub node: gdblood.Node
+        pub line: gdblood.LineEdit
+        pub note: gdblood.TextEdit
+        pub label: gdblood.Label
+        pub names: Vec<str> = []
+    }
+
+    pub fn Form.changed(me: Form, s: Form.State, was: Option<view Form.State>) needs { gdblood.Godot } {
+        LINE
+    }
+
+    pub fn Form.clear(me: Form) needs { gdblood.Godot } { me.line().set_text("") }
+    """
+
+/// What gets the warning about the caret, one after the other.
+priv fn replaced_in(line: str, more: str = "") -> str {
+    let source = AuthorSource.from_files([SourceFile.read("shop/form.blood", "shop", "${FORM.replace("LINE", line)}\n$more")])
+    let names: Vec<str> = []
+    for problem in find_replaced_texts(source.files, source.declared) {
+        assert problem.kind == "warning" && problem.line == 13
+        names.push(problem.message.split("`")[1].clone())
+    }
+    std.text.join(names, " ")
+}
+
+test "a text that is set again while the player types gets a warning" {
+    assert replaced_in("s.line.set_text(s.names[0])") == "s.line.set_text(..)"
+    assert replaced_in("if a { me.note().set_text(\"\") } else { s.line.set_text(\"\") }") == "me.note().set_text(..) s.line.set_text(..)"
+    let rows = "gdblood.show_rows(s.node, s.names, { name => name.clone() }, { id => MAKE }, { row, name => row.set_text(name) })"
+    for make in ["gdblood.LineEdit.new()", "let line = gdblood.CodeEdit.new(); line.on_text_changed(me, Form.TYPED); line"] { assert replaced_in(rows.replace("MAKE", make)) == "row.set_text(..)" }
+    for make in ["gdblood.Button.new()", "let line = gdblood.LineEdit.new(); let box = gdblood.HBoxContainer.new(); box.add_child(line); box", "Row.new()"] { assert replaced_in(rows.replace("MAKE", make)) == "" }
+    for line in ["s.label.set_text(\"\")", "s.line.show_text(\"\")", "if s.line.get_text() != a { s.line.set_text(a) }", "if !s.line.has_focus() { s.line.set_text(a) }", "x.s.line.set_text(a)"] { assert replaced_in(line) == "" }
+    assert replaced_in("s.line.set_text(a)", "pub trait Wordy { fn set_text(x: Self, text: str) }") == ""
+}
+
 test "a report of failed tests gives the place of each" {
     let text = "{\"picked\":2,\"passed\":1,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
     let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }

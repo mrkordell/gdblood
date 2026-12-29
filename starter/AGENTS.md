@@ -214,6 +214,7 @@ test "trips survive saving, and bad files are refused" {
 | `me.passed += 1` | `me.add_passed(1)`, `me.set_passed(5)`, or several at once: `me.edit() { mut s => s.passed += 1 }` |
 | `me.boats()` on a list | `me.boats_len()`, `me.boats_at(i)`, `me.push_boats(x)`, `me.set_boats(xs)`, `me.boats_copy()`, or `me.read() { s => .. }` |
 | to update a label after a change | nothing: set it in `changed`, from `s`. What must happen at once or be saved goes in the function that decides |
+| to show text that the player types | `line.show_text(s.name)` in `changed`, for a `LineEdit`, `TextEdit` or `CodeEdit`. `set_text` moves the caret to the start |
 | an engine call in `edit` or a rule | never. Return what you need from it, and call after it, like `gone` above. Or set it in `changed` |
 | the fields in a rule or a test | `Harbour.State` has them, and `Harbour` is the object: `me.edit() { mut s => s.sail(1.0) }`. In a test `Harbour.State.blank()` makes one |
 | `$Label`, `as Label` | `let .Some(found) = me.node().get_node("Label") else { return }`, then `gdblood.Label.downcast(found.as_object())`, an `Option` too |

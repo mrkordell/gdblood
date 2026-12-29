@@ -39,7 +39,27 @@ priv fn emit_inherited_members(mut out: std.bytes.Bytes, api: ExtensionApi, allo
             for name in signature.names { out.push_str(", ${name}") }
             out.push_str(") }\n")
         }
+        if ancestor == "TextEdit" { out.push_str("pub fn ${spec.name}.show_text(obj: ${spec.name}, text: str) needs { Godot } { TextEdit.show_text(TextEdit.from_id(obj.id), text) }\n") }
     }
+}
+
+/// Emits `show_text` for the two classes in which a player types. Godot has no such method: its `set_text` puts the caret at the
+/// start, so a `changed` that shows what was just typed would turn "abc" into "cba".
+priv fn emit_show_text(mut out: std.bytes.Bytes, spec: ClassSpec) {
+    let is_line = spec.name == "LineEdit"
+    if !is_line && spec.name != "TextEdit" { return }
+    out.push_str("/// Shows `text`, for a `changed`: it leaves an equal text alone. While the player types, the caret stays in its\n")
+    out.push_str("/// column, or at the end if it was there. `set_text` always puts it at the start.\n")
+    out.push_str("pub fn ${spec.name}.show_text(obj: ${spec.name}, text: str) needs { Godot } {\n")
+    out.push_str("    let before = obj.get_text()\n    if before == text { return }\n    if !obj.has_focus() { obj.set_text(text); return }\n")
+    if !is_line { out.push_str("    let line = obj.get_caret_line()\n") }
+    out.push_str("    let column = obj.get_caret_column()\n")
+    let ending = if is_line { "std.text.char_count(before).to_i64()" } else { "std.text.char_count(obj.get_line(line)).to_i64()" }
+    out.push_str("    let is_at_end = ${if is_line { "" } else { "line == obj.get_line_count() - 1 && " }}column == $ending\n")
+    out.push_str("    obj.set_text(text)\n")
+    // Godot takes the last there is for a number that is too large.
+    if !is_line { out.push_str("    obj.set_caret_line(if is_at_end { obj.get_line_count() - 1 } else { line })\n") }
+    out.push_str("    obj.set_caret_column(if is_at_end { 1000000000 } else { column })\n}\n")
 }
 
 /// Emits `get_node_as` for `Node` and every class that extends it. Godot has no such method: what its languages do with
