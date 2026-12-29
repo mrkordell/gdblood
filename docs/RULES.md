@@ -117,10 +117,10 @@ It does not see everything. This is up to you:
 - **A game has room for about 65,000 `Frozen` values**, together with its jobs and blocks of objects. At 10,000 the log has a warning,
   and when there is no room, `Frozen.new` ends the call with an error. So remove the oldest entries of a history.
 - **Jobs give way to the game.** On Linux every thread that Blood starts in a game has a lower priority (nice 10): jobs, those of
-  `par_map`, and any you start with `std.sys.Thread.spawn`. Otherwise as many busy threads as the computer has cores make frames late. For
-  a thread that must never come late itself, as for sound or a connection, call `gdblood.next_thread_is_urgent()` right before you
-  start it. If the work matters more than smooth frames in the whole game, call `gdblood.all_threads_are_urgent()` before the first
-  job or `par_map`: a thread that runs already stays as it is.
+  `par_map`, any you start with `std.sys.Thread.spawn`, and those that a C library in your extension starts. Otherwise as many
+  busy threads as the computer has cores make frames late. For a thread that must never come late itself, as for sound or a
+  connection, call `gdblood.next_thread_is_urgent()` right before you start it. If the work matters more than smooth frames in the
+  whole game, call `gdblood.all_threads_are_urgent()` before the first job or `par_map`: a thread that runs already stays as it is.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. On Linux the log says where it was. If such errors come at the
