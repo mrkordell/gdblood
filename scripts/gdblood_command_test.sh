@@ -673,7 +673,8 @@ expect_answer 4 "may be old"
 cp "$work/$(basename "$library").made-from" "$library.made-from"
 expect_answer 0 ""
 (BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.27\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
-(unset BLOOD; expect_answer 0 "")
+# Only with our Blood: a trial with the newest one made another library than that one would.
+if grep -qF "BLOOD_VERSION=\"$("${BLOOD:-blood}" --version | cut -d ' ' -f 1-2)\"" gdblood/scripts/library_source.sh; then (unset BLOOD; expect_answer 0 ""); fi
 printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
 gdblood/gdblood build --exports
 expect_answer 0 ""
