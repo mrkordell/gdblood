@@ -143,6 +143,26 @@ pub fn EngineClasses.others(classes: EngineClasses, needed: Map<str, str>) -> Ve
     names
 }
 
+/// Warns about each method of the author's with the name of a method that its engine class has. `generated` has the files of all classes.
+///
+/// Who calls it gets one or the other, as docs/RULES.md says. Methods without a marker are nobody's but the author's.
+pub fn GeneratedPlan.warn_hidden_methods(mut plan: GeneratedPlan, generated: str) needs { std.sys.Fs } fails { Stopped } {
+    let classes = EngineClasses.read(read_file(std.path.join(generated, "class_names.tsv"))?)
+    let texts: Map<str, str> = Map.new()
+    for member in plan.members.clone() {
+        for class in member.bases {
+            let file = classes.file_of(class)
+            if file == "" { continue }
+            if !texts.contains(class) { texts.insert(class.clone(), read_file(std.path.join(generated, "classes/$file"))?) }
+            // Each method is called by Godot's name for it.
+            if !(texts.get_cloned(class) ?? "").contains("\"$class.${member.name}\"") { continue }
+            let file_of_member = SourceFile.read(member.path, member.package, "")
+            plan.report(file_of_member, member.line, "every `${member.bases[0]}` has a method `${member.name}` already. With `${member.function}`, GDScript calls one or the other, and Godot 4.8 refuses yours. Give it another name.", true)
+            break
+        }
+    }
+}
+
 /// Adds every name in Blood code, in comments too: a line that starts with `//` may be in a text, with code in `$${..}`. One that a capital letter follows
 /// after a dot is added with it: `Control` and `FocusMode` of `Control.FocusMode.ALL` as `Control.FocusMode` and
 /// `FocusMode.ALL`.

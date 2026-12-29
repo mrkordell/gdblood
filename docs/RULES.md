@@ -3,12 +3,75 @@
 What to watch for when you write a class in Blood, and what happens when something goes wrong.
 [Getting started](GETTING_STARTED.md) comes first; this page has the details behind it.
 
+## Rules and `changed`
+
+A rule is a function of the state, `Shop.State.bought(mut s: Shop.State, ..)`. `Shop.changed(me: Shop, s: Shop.State)` shows the
+state. [What goes where](GETTING_STARTED.md#what-goes-where) has an example.
+
+- **A rule has no engine**, and no `needs`. Other objects need the engine too, so `s.other.set_score(9)` is refused as well. Do both
+  in `changed`, or in a function with `me`. Blood's own error advises `needs`; the line gdblood prints above it says what to do. A
+  rule that only reads, `total(s: Shop.State) -> i64`, is fine as a `@method`.
+- **A mistake in a rule changes nothing**: the object keeps the state from before it.
+- **`changed` runs before the next frame is drawn, once for all changes until then.** It does not matter who made them and how: a rule,
+  `me.set_coins(5)`, `me.edit() { .. }`, GDScript, another object, the result of a job, another thread. You never call it.
+  What another thread changes may be seen a frame later, while it goes on changing the same object.
+  While a call of yours waits for a dialog that draws frames of its own, such as the editor's when it imports files, nothing is shown.
+- **It is for what the player sees.** An object that is freed before the frame is drawn is not shown any more, and neither is what
+  changes while the game quits. So do not save in `changed`. Save in the function that decides to, or when the player leaves.
+- **It does not run when nothing differs.** gdblood compares the values, texts and lists by what is in them. You do nothing for that,
+  and an `Eq` of your own is not asked. Whatever it cannot compare counts as changed, such as a `Variant` or a `Callable`, and so does every
+  `edit_in_place`.
+- **A signal from `changed` says "this looks different now"**, once for several changes. `changed` also runs at the start and after a
+  change to any other field. So take `was`, below, and write `if was is .Some(old) && old.coins != s.coins { me.emit(..) }`. If each time counts,
+  as with a hit or a sale, send the signal from a function with `me`.
+- **It first runs after `_ready`**, so `_ready` only has to connect signals.
+- **After that it also runs while the node is out of the tree**, as after `remove_child`. Ask `is_inside_tree()` before you use what
+  only a node in the tree has, such as `get_tree()`, a tween or the focus.
+- **Only the object's own fields count.** If a field holds a `Resource` or another object, a change inside that one is not a change
+  of yours. Connect its signal, such as `changed` of a `Resource`, to a `@handler` that shows it.
+- **Right after a change the screen is still the old one**, in Blood as in GDScript. If you need the new value, read the state and not
+  the label. To do something with what `changed` will make,
+  such as giving a new row the keyboard, say so in the state:
+  ```blood
+  /// @handler
+  pub fn NameList.State.add_line(mut s: NameList.State) {
+      s.focused = .Some(s.names.len())
+      s.names.push("")
+  }
+  // in `changed`, where the line is made:
+  if s.focused == .Some(i) { line.grab_focus() }
+  ```
+- **In `_process` it runs after each frame's change.** A counter that grows in every frame is a change. Compare with `was`, below, if
+  showing costs much.
+- **`changed` should only show.** If it changes the object itself, or sets something whose signal does, it runs again. After eight
+  times in a frame it goes on in the next one. If that happens in three frames running, gdblood logs an error, which names the
+  function that keeps changing the object. Two objects whose `changed` change each other get it too. A long chain, in which each changes
+  the next, is fine, and shown in one frame. Only one of many hundreds that change in no order at all may take two.
+- **A test that looks at the screen** waits for a frame after the change. In GDScript that is `await get_tree().process_frame`. A test
+  that starts in `_initialize` waits for one before it begins, too. A test in Blood that runs in the game can call `gdblood.show_changes()`, which
+  runs every `changed` that is due. `gdblood test` tests rules without Godot, and shows nothing.
+- **After a mistake in `changed`** the change stays, and `changed` runs again after the next one.
+- **Showing only what differs.** With a third parameter `changed` also gets the state it last showed to its end:
+  ```blood
+  pub fn Table.changed(me: Table, s: Table.State, was: Option<view Table.State>) needs { gdblood.Godot } {
+      if was is .Some(old) && old.rows == s.rows { return }
+      ..
+  }
+  ```
+  **`.None` means "draw everything"**, not "the first time". There is none at first, after a `changed` that stopped with a mistake, and
+  after a reload, when the nodes are there already. So do not make nodes just because it is `.None`: that belongs in the scene, in
+  `_ready`, or in `show_rows`, which finds the rows it made before.
+- **`was` costs no extra copy** after a rule or an `edit`, which work on a copy anyway. `me.push_rows(..)` and `edit_in_place` make
+  one for the first change after each `changed`. If the state itself is too large to copy for each rule, change it with
+  `edit_in_place` in a function with `me`, leave out `was`, and note in a field which rows changed.
+- **A resource in `was` may be gone**, if the state no longer has it. Compare it, but do not call it.
+
 ## Changing your object
 
 `me` is your object. `me.edit() { mut s => .. }` changes several of its fields in one step: inside the braces, `s`
 is the struct with all fields. `me.read() { s => .. }` only looks at them. For one field, `me.set_clicks(5)` is enough.
 
-- **Keep engine calls out of `edit`.** Copy what you need out of it, then call the engine:
+- **Keep engine calls out of `edit`**, or write a rule, where the compiler does. Copy what you need out of it, then call the engine:
   ```blood
   let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
   button.set_text("$clicks")
@@ -62,15 +125,16 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   `hide` on a `Button` then answers some callers, and the engine's own answers others. `gdblood` refuses a property
   such as `name` on a `Node`, as GDScript does. An exported `index` or `path` is fine, and `get_index` stays the
   engine's: scripts read and set `counter.index`, and no `set_index` is added. Only names you give to Godot
-  matter: a function without a marker, such as `Roster.hide`, is free.
+  matter: a function without a marker, such as `Roster.hide`, is free. `gdblood` warns about a method named like one of
+  the engine's, but not about a signal.
 - **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
   that returns the text or the colour.
 
 ## Traits
 
-- **Write a trait for the states**: `impl Hittable for Barrel.State`. A method of a trait cannot call the engine or use
-  the fields of an object, because Blood does not let it declare `needs`. A function of the class does that, such as
-  `Barrel.hit`, and can have a marker. A method in an `impl` cannot.
+- **A trait's method is a rule that classes share**: `impl Hittable for Barrel.State`. It cannot call the engine or use
+  the fields of an object, because Blood does not let it declare `needs`. A method in an `impl` cannot have a marker. Call it in a
+  rule that has one, such as `Barrel.State.hit`, or in an `edit`.
 - **Give the trait's method another name than your functions have**: `weaken` in the trait, `hit` in the class. If
   `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
   without a word. In that function itself the call would never end. gdblood refuses such a pair.

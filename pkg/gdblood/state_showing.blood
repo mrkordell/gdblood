@@ -1,0 +1,152 @@
+/// The function `changed` of a class, which shows its state after something changed it.
+///
+/// The C layer runs it before the next frame is drawn, as "Showing what changed" there says. It learns of each change from
+/// `note_change`. What calls that is made only for the classes with a `changed`, so that the others cost no more to build.
+namespace gdblood
+
+/// Says that the state of the object is another one now. Written after each change by the `gdblood` command.
+pub fn note_change<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
+    let .Some(opened) = open_cell<T>(me, key) else { return }
+    gdblood_sys.GdExtensionDispatch.state_changed(opened.name())
+    opened.close()
+}
+
+/// `end_edit` for an `edit_in_place`, which leaves nothing to compare with.
+pub fn end_shown_edit_in_place<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: T, found: bool) needs { Godot } {
+    end_edit<T>(me, move state, found)
+    if found { note_change<T>(me, Class.box_key<T>()) }
+}
+
+/// `end_edit` for an `edit`, which worked on a copy. It is no change if the copy is the same as what the object still has.
+pub fn end_shown_edit<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: T, found: bool) needs { Godot } {
+    let differs = found && !is_kept_state<T>(me, state)
+    end_edit<T>(me, move state, found)
+    if differs { note_change<T>(me, Class.box_key<T>()) }
+}
+
+priv fn is_kept_state<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, state: T) -> bool {
+    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return true }
+    // Comparing takes too long for an open box.
+    let kept = opened.share_state()
+    opened.close()
+    let is_same = if kept is .Some(before) { Shared.with(before) { s => ComparedState.same<T>(s, state, ALL_FIELDS) } } else { false }
+    release_state<T>(move kept)
+    is_same
+}
+
+/// Notes a change if the field with the number `index` is not `old` any more. A value of any type can only be compared as part of
+/// a state (state_comparing.blood), so `put` gives a blank one the old value.
+pub fn note_difference<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable, V: std.Storable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    index: u64,
+    move old: V,
+    put: |mut T, move V| -> (),
+) needs { Godot } {
+    let now = share_to_read<T>(me, key, Class.class_name<T>())
+    let before = Class.create<T>(Object.none())
+    put(mut before, move old)
+    let is_same = Shared.with(now) { s => ComparedState.same<T>(before, s, index) }
+    Shared.release(move now)
+    if !is_same { note_change<T>(me, key) }
+}
+
+/// Runs `call`, which gets or sets a property, and notes a change if that made a difference.
+priv fn note_property<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, member: i64, call: || -> ()) needs { Godot } {
+    let number = (- member - 1).to_u64()
+    if number % 2 == 1 { call(); return }
+    let index = number / 2
+    if !Class.has_own_conversion<T>(index) {
+        let before = read_state<T, Variant>(me) { s => Class.get_property<T>(s, index) }
+        call()
+        if !same_variant(before, read_state<T, Variant>(me) { s => Class.get_property<T>(s, index) }) { note_change<T>(me, Class.box_key<T>()) }
+        return
+    }
+    // Fields have other numbers than properties.
+    let before = share_shown<T>(me)
+    call()
+    let now = share_shown<T>(me)
+    let is_same = Shared.with(before) { a => Shared.with(now) { b => ComparedState.same<T>(a, b, ALL_FIELDS) } }
+    Shared.release(move now)
+    release_state<T>(.Some(move before))
+    if !is_same { note_change<T>(me, Class.box_key<T>()) }
+}
+
+/// Runs `changed` now for every object that has changed, and not only before the next frame is drawn. For a test that looks at
+/// the screen right after a call. A game does not need it, and `changed` itself cannot call it.
+pub fn show_changes() needs { Godot } {
+    if gdblood_sys.GdExtensionDispatch.show_changes() == 0 {
+        print_error("`gdblood.show_changes()` does nothing inside a `changed` or on another thread. Everything is shown before the next frame is drawn", "show_changes", "gdblood", 0)
+    }
+}
+
+/// Lists `changed(me, s)` of a class.
+@inline(always)
+pub fn Members.changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<H>,
+    body: |H, T| -> (),
+) needs { Godot } {
+    if take_turn(mut m) {
+        let me: H = running_object(m)
+        let state = share_shown<T>(ClassHandle.place_of<H>(me))
+        Shared.with(state) { s => body(me, s) }
+        Shared.release(move state)
+    }
+    if !(m.pass is .Call) { listen_changes<H>(m) }
+}
+
+/// Lists `changed(me, s, was)`, which also gets the state it showed last. To keep that costs no copy after an
+/// `edit`, which makes one anyway. Otherwise the first change after each `changed` copies the state.
+@inline(always)
+pub fn Members.changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut m: Members<H>,
+    body: |H, T, Option<view T>| -> (),
+) needs { Godot } {
+    if take_turn(mut m) {
+        let me: H = running_object(m)
+        let place = ClassHandle.place_of<H>(me)
+        let state = share_shown<T>(place)
+        let last = share_last<T>(place)
+        let is_first = last is .None
+        // One call of `body`, since Blood puts it in here only where there is one.
+        let shown = move last ?? Shared.share(state)
+        Shared.with(state) { s => Shared.with(shown) { was => body(me, s, if is_first { .None } else { .Some(was) }) } }
+        Shared.release(move shown)
+        keep_shown<T>(place, move state)
+    }
+    if !(m.pass is .Call) { listen_changes<H>(m) }
+}
+
+/// Godot does not know of `changed`, so it is no method.
+priv fn listen_changes<H: ClassHandle>(m: Members<H>) needs { Godot } {
+    if m.pass is .Describe && m.turn == m.member { explain("changed") }
+    if m.pass is .Register {
+        let is_node = class_inherits(ClassHandle.base_name<H>(), "Node")
+        gdblood_sys.GdExtensionDispatch.listen_changes(m.class_id, m.turn, if is_node { 1 } else { 0 })
+    }
+}
+
+priv fn share_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Shared<T> needs { Godot } {
+    share_to_read<T>(me, Class.box_key<T>(), Class.class_name<T>())
+}
+
+/// The state that `changed` showed last.
+priv fn share_last<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Option<Shared<T>> {
+    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return .None }
+    let last: Option<Shared<T>> = if opened.block.cells[opened.index].last is .Some(shown) { .Some(Shared.share(shown)) } else { .None }
+    opened.close()
+    last
+}
+
+/// Remembers what `changed` has shown, for its next `was`.
+priv fn keep_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: Shared<T>) {
+    let last: Option<Shared<T>> = .Some(move state)
+    match open_cell<T>(me, Class.box_key<T>()) {
+        .Some(opened) => {
+            last = std.mem.replace(mut opened.block.cells[opened.index].last, move last)
+            opened.close()
+        }
+        .None => {}
+    }
+    release_state<T>(move last)
+}

@@ -237,7 +237,7 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
     if len(numbered) != len(re.findall(r"GodotCalls\.(?:find|begin|call)", generated)):
         errors.append("check_forward_compatibility no longer recognizes every generated call of a method")
-    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_CLASS_GET_API_TYPE", "CLASSDB_IS_PARENT_CLASS", "PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "FILE_ACCESS_FILE_EXISTS"}:
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_CLASS_GET_API_TYPE", "CLASSDB_IS_PARENT_CLASS", "PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "NODE_IS_NODE_READY", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "FILE_ACCESS_FILE_EXISTS"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
@@ -251,6 +251,7 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     binds.add(("Object", "is_class", int(c_hashes["OBJECT_IS_CLASS"])))
     binds.add(("Engine", "is_editor_hint", int(c_hashes["ENGINE_IS_EDITOR_HINT"])))
     binds.add(("RefCounted", "unreference", int(c_hashes["REFCOUNTED_UNREFERENCE"])))
+    binds.add(("Node", "is_node_ready", int(c_hashes["NODE_IS_NODE_READY"])))
     binds.add(("FileAccess", "file_exists", int(c_hashes["FILE_ACCESS_FILE_EXISTS"])))
 
     for version, (api, interface) in dumps.items():

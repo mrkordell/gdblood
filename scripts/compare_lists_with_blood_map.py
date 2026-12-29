@@ -142,6 +142,8 @@ def main() -> int:
         words = [line.strip()[1:].split(None, 1) for line in (item.get("doc") or "").splitlines() if line.strip().startswith("@")]
         words = [word for word in words if word and word[0] in MARKERS]
         owner, _, function = full_name.rpartition(".")
+        # Around a rule, a function of the state, gdblood writes one of the object with the same name.
+        owner = owner.removesuffix(".State")
         # Godot's own methods have no marker. Any other name with `_` has one, or is `priv`.
         is_override = not words and owner in classes and function.startswith("_") and re.match(r"pub fn", item["sig"])
         if not words and not is_override:
@@ -179,7 +181,8 @@ def main() -> int:
             # Godot knows both by names of ours, so that they hide nothing of the engine's.
             expected[owner, squeeze(f'm.method0("_gdblood_get_{property_name}", {path})')] += 1
             setter = f'm.method1("_gdblood_set_{property_name}", '
-            setter += f'["{parameters_of(functions[f"{owner}.set_{property_name}"]["sig"])[1][0]}"], {name}.set_{property_name})'
+            written_setter = functions.get(f"{owner}.set_{property_name}") or functions[f"{owner}.State.set_{property_name}"]
+            setter += f'["{parameters_of(written_setter["sig"])[1][0]}"], {name}.set_{property_name})'
             expected[owner, squeeze(setter)] += 1
             expected[owner, squeeze(f'm.property<{name}, {result}>("{property_name}", "{limits}")')] += 1
         else:
@@ -199,6 +202,11 @@ def main() -> int:
                 expected[owner, squeeze(f"m.{form}({constant}, {path})")] += 1
             else:
                 expected[owner, squeeze(method)] += 1
+    for full_name, item in functions.items():
+        owner, _, function = full_name.rpartition(".")
+        types = [declared for _, declared, _ in parameters_of(item["sig"])]
+        if owner in classes and function == "changed" and len(types) > 1 and types[1].endswith(".State"):
+            expected[owner, "override", squeeze(f"{classes[owner]}.changed")] += 1
     for signal in signals:
         owner = signal.rpartition(".")[0]
         expected[owner, squeeze(f"m.signals.add<{classes[owner]}.{signal.rpartition('.')[2]}>()")] += 1
@@ -270,7 +278,7 @@ def main() -> int:
             in_library = re.findall(r"^    (?:    )?ext\.(?:tool_)?class<.+>\((.+)\.godot_members\)(?:; .+)?$", text, re.M)
             entered.update(in_library)
             for name, rest in re.findall(r"\((.+)\.godot_members\); (.+)$", text, re.M):
-                entered_parts.update((name, part) for part in re.findall(r"ext\.(\w+)<", rest))
+                entered_parts.update((name, part) for part in re.findall(r"ext\.(?:shown_)?(\w+)<", rest))
             misnumbered += [f"{n} times in the library: {name}" for name, n in collections.Counter(in_library).items() if n > 1]
             for number, name in re.findall(r"^                (\d+) => (.+)\.godot_call\(member, instance, object, cell\)$", text, re.M):
                 called.append(name)

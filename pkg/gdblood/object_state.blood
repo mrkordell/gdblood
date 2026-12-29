@@ -32,6 +32,9 @@ pub linear struct StateCell<T> {
     /// The id of the object that has the cell, or 0. Godot uses no id twice, so the handle of an object
     /// that was freed does not fit the one that has the cell now.
     priv owner: u64 = 0
+    /// The last state that a `changed` showed to its end, kept only for one that asks for it. Not one in which
+    /// it trapped: the author's code takes this for what is on the screen.
+    priv last: Option<Shared<T>>
 }
 
 /// Marks an `editor` that is in a field method. The C layer ends an `edit` that a trap cut off, but it does
@@ -253,7 +256,7 @@ priv fn open_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     what: str,
-) -> Option<OpenedState<T>> {
+) -> Option<OpenedState<T>> needs { Godot } {
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else { return .None }
@@ -286,7 +289,7 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
     move opened: OpenedCell<T>,
     mut wait: ThreadWait,
     what: str,
-) {
+) needs { Godot } {
     let is_left = opened.is_left_by_trap()
     let is_own = opened.editor() & (CHANGES_FIELD - 1) == std.perf.thread_id()
     opened.close()
@@ -301,7 +304,7 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
 
 /// Makes a cell usable that a trap left. The values from before are kept if they are still there, and are the
 /// class's defaults otherwise.
-priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) {
+priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
     let state: Option<Shared<T>> = .Some(Shared.new(Class.create<T>(me.object)))
     let guard: Option<Shared<std.sync.Mutex<bool>>> = .Some(Shared.new_mutex(false))
     match open_cell<T>(me, key) {
@@ -312,6 +315,7 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
                 if !opened.has_state() {
                     state = opened.swap_state(move state)
                     opened.block.cells[opened.index].lost_by = opened.editor() & (CHANGES_FIELD - 1)
+                    gdblood_sys.GdExtensionDispatch.state_changed(opened.name())
                 }
                 opened.set_editor(0)
             }
@@ -467,6 +471,7 @@ priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(
         state: .Some(Shared.new(Class.create<T>(me.object)))
         guard: .Some(Shared.new_mutex(false))
         owner: me.object.id
+        last: .None
     }
     if me.block == 0 {
         let cells = blank_cells<T>(gdblood_sys.GdExtensionDispatch.frame_block_size().to_u64())
@@ -490,7 +495,7 @@ priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(
     me.block.to_i64()
 }
 
-priv fn blank_cell<T>() -> StateCell<T> { StateCell { state: .None, guard: .None } }
+priv fn blank_cell<T>() -> StateCell<T> { StateCell { state: .None, guard: .None, last: .None } }
 
 priv fn blank_cells<T: std.Portable + std.Shareable>(count: u64) -> Vec<StateCell<T>> {
     let cells: Vec<StateCell<T>> = Vec.new_linear()
@@ -499,8 +504,9 @@ priv fn blank_cells<T: std.Portable + std.Shareable>(count: u64) -> Vec<StateCel
 }
 
 priv fn release_cell<T: std.Portable + std.Shareable>(move cell: StateCell<T>) {
-    let StateCell { state, guard, .. } = move cell
+    let StateCell { state, guard, last, .. } = move cell
     release_state<T>(move state)
+    release_state<T>(move last)
     release_guard(move guard)
 }
 
@@ -545,7 +551,7 @@ priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me
             continue
         }
         let cell = if is_read {
-            StateCell { state: opened.share_state(), guard: .None }
+            StateCell { state: opened.share_state(), guard: .None, last: .None }
         } else {
             std.mem.replace(mut opened.block.cells[opened.index], blank_cell<T>())
         }

@@ -1,0 +1,122 @@
+/// Shows a list as nodes, and keeps the node of each item from one time to the next.
+namespace gdblood
+
+// On each row, so that nothing about them has to be in the state.
+priv const ROW_KEY: str = "gdblood_row_key"
+
+/// Gives `container` one row for each of `items`, in their order. Call it in `changed`:
+///
+/// ```blood
+/// gdblood.show_rows(s.rows, s.items, { item => item.name.clone() },
+///     { name => let row = gdblood.Button.new(); row.on_pressed(me, Shop.BUY.with(name.clone())); row },
+///     { row, item => row.set_text("${item.name}: ${item.price}"); row.set_disabled(item.price > s.coins) })
+/// ```
+///
+/// - `key` tells the items apart: an id or a unique name, not the place in the list.
+/// - `make` makes a row that does not exist yet, and connects its signals. It only gets the key, because it does
+///   not run again when the item changes. A scene's `instantiate` or a class's `new` does as well as `Button.new`.
+/// - `fill` runs for every row every time, so it may also use the rest of the state. It sets what can change.
+///
+/// A row whose key is still there stays the same node, so it keeps the focus, the scroll position and running
+/// tweens. A row whose key is gone is freed at the end of the frame. One that somebody else freed is made again.
+/// Two items with one key both get a row, and an error says so.
+///
+/// The rows are the first children of `container`. Its other children always come after them, such as a button "Add". What belongs
+/// above the rows needs a place outside, such as a `VBoxContainer` with a heading and the container of the rows.
+///
+/// For thousands of rows use an `ItemList` or a `Tree`, which draw their rows without a node for each.
+// Inlined, so that Blood sees which closures run here. Whatever needs none of them is in the functions below.
+@inline(always)
+pub fn show_rows<P: IsNode, T, K: GodotType + Eq + Hash + std.Show + std.Clone + std.Storable, R: GodotType + std.Storable>(
+    container: P,
+    items: Vec<T>,
+    key: |T| -> K,
+    make: |K| -> R,
+    fill: |R, T| -> (),
+) needs { Godot } {
+    let keys: Vec<K> = []
+    for item in items { keys.push(key(item)) }
+    let rows = RowPlaces.find<K, R>(IsNode.to_node(container), keys)
+    for i in 0..items.len() {
+        if rows.kept[i].is_null() { rows.add<K>(i, keys[i], GodotType.to_variant<R>(make(keys[i]))) }
+        if rows.next_row<R>(i) is .Some(row) { fill(row, items[i]) }
+    }
+}
+
+/// The rows of a container while it is being filled.
+pub struct RowPlaces {
+    priv parent: Node
+    /// The row of each item, or none if it has to be made.
+    pub kept: Vec<Node> = []
+    /// Where the next row goes among the children.
+    priv place: i64 = 0
+}
+
+/// Finds the rows that can stay, and removes the others.
+pub fn RowPlaces.find<K: GodotType + Eq + Hash + std.Show + std.Clone + std.Storable, R: GodotType>(parent: Node, keys: Vec<K>) -> RowPlaces needs { Godot } {
+    let unused = rows_by_key<K>(parent)
+    let kept: Vec<Node> = []
+    let seen: Set<K> = Set.new()
+    for key in keys {
+        if !seen.insert(key.clone()) { print_error("two rows have the key `$key`, so what one of them does may reach the other. Use a key that is different for each item.", "show_rows", "gdblood", 0) }
+        kept.push(take_row<K, R>(mut unused, key))
+    }
+    for rows in unused.values_view() {
+        for row in rows {
+            parent.remove_child(row)
+            row.queue_free()
+        }
+    }
+    RowPlaces { parent, kept }
+}
+
+/// Takes what an author made as the row number `index`.
+pub fn RowPlaces.add<K: GodotType + std.Show + std.Clone + std.Storable>(mut rows: RowPlaces, index: u64, key: K, made: Variant) needs { Godot } {
+    let place = if made is .Object(found) { found } else { Object.none() }
+    if place.is_null() {
+        print_error("the row for `$key` could not be made", "show_rows", "gdblood", 0)
+        return
+    }
+    let node = Node.from_id(place.id)
+    let name = key.clone()
+    node.as_object().set_meta(ROW_KEY, GodotType.to_variant<K>(move name))
+    rows.parent.add_child(node)
+    rows.kept[index] = node
+}
+
+/// Puts the row number `index` in its place, and returns it to be filled.
+pub fn RowPlaces.next_row<R: GodotType>(mut rows: RowPlaces, index: u64) -> Option<R> needs { Godot } {
+    let node = rows.kept[index]
+    if node.is_null() { return .None }
+    // One that could not be made leaves no gap.
+    let place = rows.place
+    rows.place += 1
+    if node.get_index() != place { rows.parent.move_child(node, place) }
+    Variant.Object(node.as_object()).to<R>()
+}
+
+/// The rows of `parent` by their keys, without those that are about to go.
+priv fn rows_by_key<K: GodotType + Eq + Hash + std.Clone + std.Storable>(parent: Node) -> Map<K, Vec<Node>> needs { Godot } {
+    let found: Map<K, Vec<Node>> = Map.new()
+    for child in parent.get_children() {
+        let object = child.as_object()
+        if !object.has_meta(ROW_KEY) || object.is_queued_for_deletion() { continue }
+        let held = object.get_meta(ROW_KEY)
+        let key = held.value.to<K>()
+        held.release()
+        if key is .Some(name) {
+            let rows = found.lookup(name) ?? []
+            rows.push(child)
+            found.insert(name.clone(), rows)
+        }
+    }
+    found
+}
+
+/// The first unused row with this key, or none if there is none of the kind that `make` makes.
+priv fn take_row<K: GodotType + Eq + Hash + std.Clone + std.Storable, R: GodotType>(mut unused: Map<K, Vec<Node>>, key: K) -> Node needs { Godot } {
+    let rows = unused.lookup(key) ?? []
+    if rows.is_empty() || Variant.Object(rows[0].as_object()).to<R>() is .None { return Node.none() }
+    unused.insert(key.clone(), rows[1..].to_vec())
+    rows[0]
+}

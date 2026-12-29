@@ -24,7 +24,7 @@ gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
 grep -qF 'WARNING: res://Twin.cs has a global class `Main`, and so has the Blood code.' "$folder/log"
 rm "$scripts"
 # A mistake is reported with its line.
-sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
+sed -i 's/^    me.button().on_pressed(.*$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
 line="$(grep -n '// mistake$' space_race/main.blood | cut -d: -f1 | head -n 1)"
 gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
   tee "$folder/log"

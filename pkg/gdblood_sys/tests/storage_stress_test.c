@@ -80,8 +80,12 @@ static void stress_destroy(GDExtensionObjectPtr object) { atomic_store(&((object
 
 static void stress_set_instance(
     GDExtensionObjectPtr object, GDExtensionConstStringNamePtr class_name, GDExtensionClassInstancePtr instance) {
-    (void)class_name;
-    atomic_store(&((object_t *)object)->instance, (uintptr_t)instance | (uintptr_t)g_build);
+    // The library has an object of its own as well, whose struct is not for the functions of `Tally`.
+    const char *name = NULL;
+    memcpy(&name, class_name, sizeof(name));
+    if (strcmp(name, "Tally") == 0) {
+        atomic_store(&((object_t *)object)->instance, (uintptr_t)instance | (uintptr_t)g_build);
+    }
 }
 
 static void stress_set_binding(

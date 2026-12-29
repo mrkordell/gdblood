@@ -1,0 +1,80 @@
+/// Tells whether a state is the same as before, so that `changed` need not run after a write that changed
+/// nothing.
+///
+/// As in `state_parts.blood`, there is one function for each type in a state, and only for the states of classes that
+/// have a `changed`. `state_comparing.blood` in gdblood_state writes them, and says what counts as the same.
+namespace gdblood
+
+/// The state of a class with a `changed`. Written by the `gdblood` command.
+pub trait ComparedState {
+    /// Whether nothing differs in the field with this number, or in any with `ALL_FIELDS`. False if that is not known.
+    fn same(a: Self, b: Self, field: u64) -> bool
+}
+
+/// A struct or an enum in such a state. Written by the `gdblood` command.
+pub trait ComparedPart {
+    fn same(a: Self, b: Self) -> bool
+}
+
+/// Writes `same(a, b, field)` for the type of the first field: whether it has the same value in both, or everything has
+/// with `ALL_FIELDS`. The struct is the one that `StateCode` is for.
+@deriver(
+    gdblood.derive_state_comparison,
+    attrs: gdblood.StateComparisonAttrs,
+    uses: [
+        gdblood.ComparedPart,
+        gdblood_state.ComparedPart,
+        gdblood.same_variant,
+        gdblood.same_f64,
+        gdblood.same_f32,
+        gdblood.same_frozen,
+        std.Vec.len,
+        std.Map.len,
+        std.Map.keys_view,
+        std.Map.values_view,
+        std.Set.len,
+        std.Set.items_view,
+    ],
+    outputs: ["fn {T}.same"],
+)
+pub trait StateComparison {}
+
+@derive(Copy)
+pub struct StateComparisonAttrs {
+    /// Whether this type, not the first, has a `gdblood_state.ComparedPart`, because its package does without the engine.
+    pub plain: bool = false
+}
+
+pub const ALL_FIELDS: u64 = gdblood_state.ALL_FIELDS
+
+@derive(StateComparison)
+priv struct Variant.Comparison { whole: Variant }
+
+/// Called by derived code. A `Variant` can hold itself, which the code written for a field cannot follow.
+pub fn same_variant(a: Variant, b: Variant) -> bool { Variant.Comparison.same(a, b, ALL_FIELDS) }
+
+/// Called by derived code and by the methods for fields, whose package does not list gdblood_state.
+pub fn same_f64(a: f64, b: f64) -> bool { gdblood_state.same_f64(a, b) }
+
+/// Called by derived code and by the methods for fields.
+pub fn same_f32(a: f32, b: f32) -> bool { gdblood_state.same_f32(a, b) }
+
+/// Called by derived code. The value in one never changes.
+pub fn same_frozen<T>(a: Frozen<T>, b: Frozen<T>) -> bool { a.box == b.box }
+
+@budget(max_steps: 4000000)
+pub fn derive_state_comparison(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_state_comparison(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn plan_state_comparison(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = struct_fields(s, "a type that stands for a state")?
+    let b = std.meta.builder(s)
+    let walk = gdblood_state.StateWalk {}
+    for f in fields[1..fields.len()] {
+        let .Named { def: part, .. } = gdblood_state.type_node(b, f.ty) else { continue }
+        if std.meta.attr_bool(f.attrs, "plain")? { walk.plain_parts.push(part.id) } else { walk.parts.push(part.id) }
+    }
+    let same = gdblood_state.same_function(s, mut b, fields[0].ty, walk)?
+    std.meta.items(b, [same])
+}

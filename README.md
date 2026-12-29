@@ -40,22 +40,21 @@ namespace my_game
 pub struct Main.State {
     pub node: gdblood.CenterContainer
     pub clicks: i64 = 0
-    pub button: gdblood.Button = gdblood.Button.none()
+    @gdblood.Class(node: "Button") pub button: gdblood.Button
+}
+
+/// A rule: it changes the state `s`, and has no Godot.
+///
+/// @handler
+pub fn Main.State.clicked(mut s: Main.State) { s.clicks += 1 }
+
+/// Shows the state. gdblood runs this after `_ready`, and then before the next frame is drawn whenever the state changed.
+pub fn Main.changed(_me: Main, s: Main.State) needs { gdblood.Godot } {
+    s.button.set_text(my_game_rules.click_text(s.clicks))
 }
 
 pub fn Main._ready(me: Main) needs { gdblood.Godot } {
-    me.node().set_anchors_and_offsets_preset(.FULL_RECT)
-    let button = gdblood.Button.new()
-    button.set_text("Click me")
-    button.on_pressed(me, Main.CLICKED)
-    me.set_button(button)
-    me.node().add_child(button)
-}
-
-/// @handler
-pub fn Main.clicked(me: Main) needs { gdblood.Godot } {
-    me.set_clicks(me.clicks() + 1)
-    me.button().set_text(my_game_rules.click_text(me.clicks()))
+    me.button().on_pressed(me, Main.CLICKED)
 }
 ```
 
@@ -65,20 +64,26 @@ The rules of the game are a package of their own, so that their tests run in a m
 namespace my_game_rules
 
 pub fn click_text(clicks: i64) -> str {
-    if clicks == 1 { "Clicked once" } else { "Clicked $clicks times" }
+    match clicks {
+        0 => "Click me"
+        1 => "Clicked once"
+        _ => "Clicked $clicks times"
+    }
 }
 
 test "one click is not `1 times`" {
+    assert click_text(0) == "Click me"
     assert click_text(1) == "Clicked once"
     assert click_text(2) == "Clicked 2 times"
 }
 ```
 
 - `@derive(gdblood.Class)` makes the struct a Godot class. `node` says which class it extends.
-- `me` is the object, like `self` in GDScript. Each field gets methods, such as `me.clicks()` and `me.set_clicks(5)`.
-- Godot calls `_ready`, `_process` and its other methods by their names. `/// @handler` marks one that a signal can call, and gives you
-  the constant `Main.CLICKED` to connect it with.
-- `needs { gdblood.Godot }` says that a function uses the engine.
+- `/// @handler` marks a function that a signal can call, and gives you the constant `Main.CLICKED` to connect it with.
+  Godot calls `_ready`, `_process` and its other methods by their names.
+- A function of the state, `Main.State.clicked`, is a rule. The compiler keeps the engine out of it, so a test can call it.
+- `changed` shows the state. It runs before the next frame is drawn if the state has changed, so nothing on the screen is left out of date.
+- `me` is the object, like `self` in GDScript, and `needs { gdblood.Godot }` says that a function uses the engine.
 
 ## Try it
 
@@ -99,7 +104,7 @@ gdblood/gdblood watch
 the last line runs the game's own copy.
 
 The first build is the slowest. Then a window opens with the button in it. Change `"Click me"` in
-`my_game/main.blood` and save: `watch` builds again and restarts the game. For numbers you want to
+`my_game_rules/clicks.blood` and save: `watch` builds again and restarts the game. For numbers you want to
 [tune while the game runs](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs), use a resource. If your
 change does not compile, you see the error and the old game stays open. Ctrl-C ends both.
 

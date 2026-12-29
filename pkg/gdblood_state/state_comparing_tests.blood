@@ -1,0 +1,40 @@
+namespace gdblood_state
+
+priv enum Position { Bench, Field { at: (i64, f64) } }
+
+priv struct Squad {
+    priv name: str = ""
+    priv places: Map<str, Vec<Position>> = Map.new()
+    /// Contains itself, which only a type with a `ComparedPart` can.
+    priv reserves: Vec<Squad> = []
+}
+
+@derive(StateComparison)
+priv struct Position.Comparison { whole: Position }
+impl ComparedPart for Position { fn same(a: Position, b: Position) -> bool { Position.Comparison.same(a, b, ALL_FIELDS) } }
+
+@derive(StateComparison)
+priv struct Squad.Comparison { whole: Squad, part0: Position, part1: Squad }
+impl ComparedPart for Squad { fn same(a: Squad, b: Squad) -> bool { Squad.Comparison.same(a, b, ALL_FIELDS) } }
+
+priv fn full_squad() -> Squad {
+    let squad = Squad { name: "North", reserves: [Squad { name: "Youth" }] }
+    squad.places.insert("Ann", [.Bench, .Field { at: (3, 0.5) }])
+    squad
+}
+
+/// Whether a copy counts as the same, and as different after `change`.
+priv fn is_noticed(change: |mut Squad| -> ()) -> bool {
+    let after = full_squad()
+    if !ComparedPart.same<Squad>(full_squad(), after) { return false }
+    change(mut after)
+    !ComparedPart.same<Squad>(full_squad(), after)
+}
+
+test "a change of the rules' own types is noticed, also in what is `priv`" {
+    assert !is_noticed() { mut _s => {} }
+    assert is_noticed() { mut s => s.name = "South" }
+    assert is_noticed() { mut s => s.places.insert("Ann", [.Bench, .Field { at: (3, 0.0 / 0.0) }]) }
+    assert is_noticed() { mut s => s.places.insert("Ann", [.Bench, .Bench]) }
+    assert is_noticed() { mut s => s.reserves[0].reserves.push(Squad {}) }
+}

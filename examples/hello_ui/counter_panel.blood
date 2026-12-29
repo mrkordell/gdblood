@@ -5,7 +5,7 @@ pub const COUNT_LIMIT: i64 = 10
 
 priv const COLOR_ACCENT: gdblood.Color = gdblood.Color { r: 0.98, g: 0.72, b: 0.22, a: 1.0 }
 
-/// Emitted whenever the count is set, even to the value it already had.
+/// Emitted once the panel shows another count.
 @derive(gdblood.Signal)
 pub struct CounterPanel.CountChanged {
     pub count: i64
@@ -22,31 +22,33 @@ pub struct CounterPanel.State {
 }
 
 /// @method
-pub fn CounterPanel.get_count(me: CounterPanel) -> i64 needs { gdblood.Godot } {
-    me.count()
-}
+pub fn CounterPanel.State.get_count(s: CounterPanel.State) -> i64 { s.count }
+
+/// @method
+pub fn CounterPanel.State.set_count(mut s: CounterPanel.State, count: i64) { s.count = clamp_count(count) }
+
+/// @handler
+pub fn CounterPanel.State.add_one(mut s: CounterPanel.State) { s.set_count(s.count + 1) }
+
+/// @handler
+pub fn CounterPanel.State.count_picked(mut s: CounterPanel.State, picked: CounterMeter.CountPicked) { s.set_count(picked.count) }
 
 pub fn clamp_count(count: i64) -> i64 {
     std.num.clamp(count, 0, COUNT_LIMIT)
 }
 
+/// Shows the count on the label, glides the meter to it, and tells whoever listens.
+///
+/// This also runs at the start, where `was` is empty, and after a change to any other field. The signal is only about the count.
+pub fn CounterPanel.changed(me: CounterPanel, s: CounterPanel.State, was: Option<view CounterPanel.State>) needs { gdblood.Godot } {
+    s.count_label.set_text("${s.count} of $COUNT_LIMIT")
+    glide_fill(s.meter.node(), s.count.to_f64())
+    if was is .Some(old) && old.count != s.count { me.emit(CounterPanel.CountChanged { count: s.count }) }
+}
+
 pub fn CounterPanel._ready(me: CounterPanel) needs { gdblood.Godot } {
     me.add_button().on_pressed(me, CounterPanel.ADD_ONE)
     me.meter().on(me, CounterPanel.COUNT_PICKED)
-    me.set_count(0)
-}
-
-/// @handler
-pub fn CounterPanel.add_one(me: CounterPanel) needs { gdblood.Godot } {
-    me.set_count(me.count() + 1)
-}
-
-/// @handler
-pub fn CounterPanel.count_picked(
-    me: CounterPanel,
-    picked: CounterMeter.CountPicked,
-) needs { gdblood.Godot } {
-    me.set_count(picked.count)
 }
 
 /// Animates the meter's `fill` property with a `Tween`.
@@ -59,23 +61,16 @@ priv fn glide_fill(meter: gdblood.Control, fill: f64) needs { gdblood.Godot } {
     }
 }
 
-/// Stores the count, updates the label and glides the meter to its new fill.
-///
-/// @method
-pub fn CounterPanel.set_count(me: CounterPanel, requested: i64) needs { gdblood.Godot } {
-    let count = clamp_count(requested)
-    me.edit() { mut s => s.count = count }
-    let label = me.count_label()
-    // Both are missing until the panel is ready.
-    if !label.is_null() {
-        label.set_text("${count} of ${COUNT_LIMIT}")
-        glide_fill(me.meter().node(), count.to_f64())
-    }
-    me.emit(CounterPanel.CountChanged { count })
-}
-
 test "clamp_count keeps the counter inside the meter" {
     assert clamp_count(-3) == 0
     assert clamp_count(4) == 4
     assert clamp_count(COUNT_LIMIT + 1) == COUNT_LIMIT
+}
+
+test "the count stops at the limit" {
+    let panel = CounterPanel.State.blank()
+    panel.set_count(COUNT_LIMIT - 1)
+    panel.add_one()
+    panel.add_one()
+    assert panel.get_count() == COUNT_LIMIT
 }

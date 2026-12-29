@@ -30,6 +30,8 @@ COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
 FIND_LABEL = '    if me.node().get_node("Label")'
 
+RULE = "pub fn ClickCounter.State.count(mut s: ClickCounter.State) {{ {} }}\n\n/// @handler\n"
+
 # Name: what to change, the step that finds it, the file and a part of the line it is about, and what the answer has to
 # contain. An empty part means that no line is known.
 MISTAKES = {
@@ -56,6 +58,9 @@ MISTAKES = {
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
+    "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
+    "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
+    "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
     "let mut": ([(WALKER, "let step", "let mut step")], "types", WALKER, "let mut", "`let`"),
     "assigned field": ([(COUNTER, COUNT, "    me.clicks += 1\n")], "types", COUNTER, "me.clicks +=", "`me.add_clicks(1)`"),
     "misspelled field": ([(COUNTER, COUNT, "    me.set_click(1)\n")], "types", COUNTER, "me.set_click(", "`set_clicks`"),
@@ -329,6 +334,17 @@ def try_killed(game: Path, _name: str) -> str:
     return "Godot goes on" if leaves_godot(game) else ""
 
 
+def try_uncalled_rule(game: Path, _name: str) -> str:
+    """A rule is called by the name that the object has for it."""
+    replace(game, COUNTER, "    me.set_button(button)\n", "    me.set_button(button)\n    me.node().on_ready(me, ClickCounter.ENTERED)\n")
+    append(game, COUNTER, "".join(f"/// @handler\npub fn ClickCounter.State.{name}(mut s: ClickCounter.State) {{ s.clicks += 1 }}\n" for name in ("entered", "left_out")))
+    _, answer = check(game)
+    left = " ".join(answer.get("not_checked", []))
+    if "ClickCounter.left_out" not in left or "ClickCounter.entered" in left:
+        return json.dumps(answer, indent=2)
+    return ""
+
+
 def try_deleted_class(game: Path, _name: str) -> str:
     """What was generated for a class that is gone must not be the error: the scene is."""
     (game / WALKER).unlink()
@@ -341,7 +357,7 @@ def try_deleted_class(game: Path, _name: str) -> str:
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
     "calls in edit": try_calls_in_edit, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field,
-    "killed check": try_killed, "deleted class": try_deleted_class,
+    "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
 }
 
 

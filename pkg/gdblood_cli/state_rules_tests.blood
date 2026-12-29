@@ -1,0 +1,134 @@
+namespace gdblood_cli
+
+priv const CHANGED: str = "pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot } {}"
+
+test "a rule is listed with a function around it that has the object" {
+    let plan = plan_with("""
+        /// @handler with row
+        pub fn Counter.State.picked(mut s: Counter.State, text: str, row: i64) {}
+        /// @method
+        pub fn Counter.State.total(s: Counter.State, scale: i64 = 2) -> i64 { s.count * scale }
+        pub fn Counter.State._toggled(mut state: Counter.State, toggled_on: bool) {}
+        /// @property
+        pub fn Counter.State.get_fill(s: Counter.State) -> i64 { s.count }
+        pub fn Counter.State.set_fill(mut s: Counter.State, value: i64) { s.count = value }
+        /// @property
+        pub fn Counter.get_width(me: Counter) -> i64 needs { gdblood.Godot } { me.count() }
+        pub fn Counter.State.set_width(mut s: Counter.State, value: i64) { s.count = value }
+        $CHANGED
+        """)
+    assert problems_of(plan) == ""
+    let object = "godot_me: Counter"
+    let expected: Vec<str> = [
+        "pub fn Counter.picked($object, text: str, row: i64) needs { gdblood.Godot } {\n    godot_me.edit() { mut godot_state => Counter.State.picked(mut godot_state, text, row) }\n}"
+        "pub fn Counter.total($object, scale: i64 = 2) -> i64 needs { gdblood.Godot } {\n    godot_me.read() { godot_state => Counter.State.total(godot_state, scale) }\n}"
+        "    m.method2(\"picked\", [\"text\", \"row\"], Counter.picked)"
+        "    m.method1(\"total\", [\"scale\"], Counter.total)"
+        "    m.base_button_toggled(Counter._toggled)"
+        "    m.method0(\"_gdblood_get_fill\", Counter.get_fill)"
+        "    m.method1(\"_gdblood_set_fill\", [\"value\"], Counter.set_fill)"
+        "    m.property<Counter, i64>(\"fill\", \"\")"
+        "    m.method1(\"_gdblood_set_width\", [\"value\"], Counter.set_width)"
+        "    m.changed(Counter.changed)"
+        "pub const Counter.PICKED: gdblood.Handler<Counter, str, i64>"
+    ]
+    for line in expected { assert plan.files[0].text.contains("\n$line") }
+}
+
+test "a rule that asks for Godot is told where that belongs" {
+    let refused = plan_with("/// @handler\npub fn Counter.State.clicked(mut s: Counter.State) needs { gdblood.Godot } {}\n$CHANGED")
+    assert only_says(refused, "shop/counter.blood:12: error: `Counter.State.clicked` is a rule, and a rule has no Godot")
+    assert only_says(refused, "Do the rest in `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`")
+    let setter = plan_with("/// @property\npub fn Counter.get_fill(me: Counter) -> i64 { 0 }\npub fn Counter.State.set_fill(mut s: Counter.State, value: i64) needs { gdblood.Godot } {}\n$CHANGED")
+    assert only_says(setter, "`Counter.State.set_fill` is a rule")
+
+    // Blood finds the rest, and advises `needs`.
+    let plan = plan_with("pub fn Counter.State.add(mut s: Counter.State) {}\npub fn Counter.show(me: Counter) {}\nfn f() { Counter.show }")
+    let error = "[check] rejected service_wiring: call needs gdblood_sys.GdExtensionDispatch (shop.Counter.State.add) at shop/counter.blood:12:40 (expr 3)"
+    assert (plan.explain_engine_in_rule(error) ?? "").starts_with("shop/counter.blood:12: error: `Counter.State.add` only has the state `s`, and so neither Godot nor other objects")
+    assert plan.explain_engine_in_rule(error.replace("State.add", "show")) is .None
+    assert plan.explain_engine_in_rule(error.replace("service_wiring", "dot_call")) is .None
+}
+
+test "a rule has to change the state or return something" {
+    assert only_says(plan_with("/// @handler\npub fn Counter.State.clicked(s: Counter.State) {}\n$CHANGED"), "Write `mut s: Counter.State` to change the state")
+    assert only_says(plan_with("/// @handler\npub fn Counter.State.clicked(mut s: Counter.State, mut text: str) {}\n$CHANGED"), "`text` cannot be `mut`")
+}
+
+test "a rule and a function of the object cannot have one name" {
+    let rule = "/// @method\npub fn Counter.State.add(mut s: Counter.State) {}"
+    assert only_says(plan_with("$rule\npub fn Counter.add(me: Counter) {}\nfn f() { Counter.add }"), "the rule `Counter.State.add` makes a function with the name `Counter.add`")
+    assert only_says(plan_with(rule.replace("add", "edit")), "gdblood writes a function of its own with the name `Counter.edit`")
+    assert problems_of(plan_with("$rule\n/// @method\npub fn Counter.add(me: Counter) {}")).contains("two members that Godot would call `add`")
+}
+
+test "`changed` has one form, and needs no marker" {
+    let me = "me: Counter"
+    let from = plan_with("pub fn Counter.changed($me, s: Counter.State, was: Option<view Counter.State>) needs { gdblood.Godot } {}")
+    assert problems_of(from) == "" && from.files[0].text.contains("\n    m.changed_from(Counter.changed)")
+    let wrong: Vec<str> = [
+        "pub fn Counter.changed($me) {}"
+        "pub fn Counter.changed(s: Counter.State, $me) {}"
+        "pub fn Counter.changed($me, mut s: Counter.State) {}"
+        "priv fn Counter.changed($me, s: Counter.State) {}"
+        "pub fn Counter.changed($me, s: Counter.State) -> i64 { 0 }"
+        "pub fn Counter.changed($me, s: Counter.State, was: Counter.State) {}"
+    ]
+    for text in wrong { assert only_says(plan_with(text), "it has to be `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`") }
+    assert only_says(plan_with("/// @handler\n$CHANGED"), "Remove its marker")
+    assert only_says(plan_with("pub fn Counter.changed($me, s: Counter.State) {}"), "it has to be `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`")
+    for text in ["pub fn Counter.State.changed(mut s: Counter.State) {}", "/// @method\npub fn Counter.State.changed(mut s: Counter.State) {}"] {
+        assert only_says(plan_with("$text\n"), "gdblood never runs `Counter.State.changed`. What shows the state is a function of the object, `pub fn Counter.changed(me: Counter, s: Counter.State) needs { gdblood.Godot }`")
+    }
+    // A handler for a signal of that name, and a class that has nothing to show.
+    let other = plan_with("/// @handler\npub fn Counter.changed($me) {}\n/// @method\npub fn Counter.State.add(mut s: Counter.State) {}")
+    assert problems_of(other) == "" && !other.files[0].text.contains("m.changed(")
+    assert only_says(plan_with("/// @handler\npub fn Counter.State.clicked(mut s: Counter.State) {}"), "warning: nothing shows what the rule `Counter.State.clicked` changes")
+}
+
+test "a rule takes the place of the setter that gdblood would write" {
+    let rule = "/// @method\npub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}"
+    let plan = plan_fields("pub fill: f64 = 0.0", rule)
+    assert problems_in(plan) == "" && !fields_of(plan).contains("fn Panel.set_fill")
+}
+
+test "only a class with a `changed` compares its state" {
+    let fields = "pub fill: f64 = 0.0\npub rows: Vec<Row> = []\npub other: Vec<Row> = []"
+    let row = "pub struct Row { pub name: str }"
+    let plain = plan_fields(fields, row)
+    assert !fields_of(plain).contains("fn same(") && !fields_of(plain).contains("note_change") && !fields_of(plain).contains("shown_edit") && !fields_of(plain).contains("note_difference")
+    let shown = plan_fields(fields, "$row\npub fn Panel.changed(me: Panel, s: Panel.State) needs { gdblood.Godot } {}")
+    assert problems_in(shown) == ""
+    let text = fields_of(shown)
+    assert text.contains("if differs { gdblood.note_change(me.place, Panel.GODOT_STATE) }") && text.contains("gdblood.note_difference(me.place, Panel.GODOT_STATE, 2, move old) { mut s, move old => s.rows = move old }")
+    assert text.contains("impl gdblood.ComparedState for game.Panel.State") && text.contains("@derive(gdblood.StateCode, gdblood.StateComparison)")
+    let compared: Vec<bool> = []
+    for plan in [plain, shown] { for file in plan.files { if file.file_name == "game.Row_state.blood" { compared.push(file.text.contains("impl gdblood.ComparedPart for game.Row")) } } }
+    assert compared == [false, true]
+}
+
+priv fn explain_on_state(plan: GeneratedPlan, name: str) -> str {
+    explain_missing_method(plan, "no method `.$name` on `shop.Counter.State` (shop.Counter.State.add) at shop/counter.blood:13:5") ?? ""
+}
+
+priv fn missing_me_at(line: u64) -> str { "[load] rejected unbound_name: me (shop/counter.blood) at shop/counter.blood:$line:5" }
+
+test "an object's method in a rule is told how a rule does it" {
+    let plan = plan_with("pub fn Counter.State.add(mut state: Counter.State) {\n}\npub fn Counter.show(me: Counter) {}\nfn f() { Counter.show }")
+    assert explain_on_state(plan, "set_count").starts_with("shop/counter.blood:13: error: `state` is the state, which has the fields themselves: write `state.count = ..`.")
+    assert explain_on_state(plan, "add_count").contains("write `state.count += ..`") && explain_on_state(plan, "count").contains("write `state.count`.")
+    for name in ["emit", "show"] { assert explain_on_state(plan, name).contains("`$name` is a method of the object. Do that in `pub fn Counter.changed(") }
+    assert explain_on_state(plan, "edit").contains("use and change its fields here") && explain_on_state(plan, "other") == ""
+
+    let rule = plan.state_functions[0].clone()
+    assert rule.last_line == rule.line + 1
+    assert (plan.explain_object_in_rule(missing_me_at(rule.last_line)) ?? "").starts_with("shop/counter.blood:${rule.last_line}: error: `Counter.State.add` is a rule and has no `me`. Read and change the fields of `state`")
+    assert plan.explain_object_in_rule(missing_me_at(rule.last_line + 1)) is .None
+}
+
+test "a rule that lacks a marker or has the wrong owner is told so" {
+    let plan = plan_with("pub fn Counter.State.add(mut s: Counter.State) {}")
+    let error = "no method `.add` on `shop.Counter` (shop.f) at shop/counter.blood:14:5"
+    assert (explain_missing_method(plan, error) ?? "").contains("the rule `Counter.State.add` has no marker, so an object has no `add`. Mark it `/// @method`")
+    assert only_says(plan_with("/// @method\npub fn Counter.buy(mut s: Counter.State) {}"), "`Counter.buy` receives the state, so it is a rule: name it `Counter.State.buy`")
+}

@@ -1,0 +1,97 @@
+/// The same shop twice: one keeps the rows of its list, the other makes them all again.
+namespace callback_checks
+
+pub struct Ware { pub name: str, pub price: i64, pub owned: i64 = 0 }
+
+pub fn Ware.line(ware: Ware) -> str { "Buy ${ware.name} for ${ware.price} (have ${ware.owned})" }
+
+pub fn buy_ware(mut coins: i64, mut wares: Vec<Ware>, name: str) {
+    for i in 0..wares.len() {
+        if wares[i].name != name || wares[i].price > coins { continue }
+        coins -= wares[i].price
+        wares[i].owned += 1
+    }
+}
+
+@derive(gdblood.Class)
+pub struct KeptShop.State {
+    pub node: gdblood.VBoxContainer
+    pub coins: i64 = 10
+    pub wares: Vec<Ware> = [Ware { name: "Rope", price: 3 }, Ware { name: "Lamp", price: 5 }, Ware { name: "Oar", price: 8 }]
+}
+
+/// @handler with name
+pub fn KeptShop.State.buy(mut s: KeptShop.State, name: str) { buy_ware(mut s.coins, mut s.wares, name) }
+
+pub fn KeptShop.changed(me: KeptShop, s: KeptShop.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.wares, { ware => ware.name.clone() },
+        { name => let row = gdblood.Button.new(); row.on_pressed(me, KeptShop.BUY.with(name.clone())); row },
+        { row, ware => row.set_text(ware.line()); row.set_disabled(ware.price > s.coins) })
+}
+
+@derive(gdblood.Class)
+pub struct RebuiltShop.State {
+    pub node: gdblood.VBoxContainer
+    pub coins: i64 = 10
+    pub wares: Vec<Ware> = [Ware { name: "Rope", price: 3 }, Ware { name: "Lamp", price: 5 }, Ware { name: "Oar", price: 8 }]
+}
+
+/// @handler with name
+pub fn RebuiltShop.State.buy(mut s: RebuiltShop.State, name: str) { buy_ware(mut s.coins, mut s.wares, name) }
+
+pub fn RebuiltShop.changed(me: RebuiltShop, s: RebuiltShop.State) needs { gdblood.Godot } {
+    for old in s.node.get_children() {
+        s.node.remove_child(old)
+        old.queue_free()
+    }
+    for ware in s.wares {
+        let button = gdblood.Button.new()
+        button.on_pressed(me, RebuiltShop.BUY.with(ware.name.clone()))
+        button.set_text(ware.line())
+        button.set_disabled(ware.price > s.coins)
+        s.node.add_child(button)
+    }
+}
+
+pub struct Team { pub id: str, pub players: Vec<str> = [] }
+
+/// A row that is an object of its own.
+@derive(Copy, gdblood.Class)
+pub struct TeamRow.State {
+    pub node: gdblood.HBoxContainer
+}
+
+/// Teams with their players: rows in rows, above a footer that is no row.
+@derive(gdblood.Class)
+pub struct TeamList.State {
+    pub node: gdblood.VBoxContainer
+    pub teams: Vec<Team> = []
+}
+
+/// One team for each word, such as "red:Ann,Bo".
+///
+/// @method
+pub fn TeamList.State.set_all(mut s: TeamList.State, text: str) {
+    s.teams = []
+    for word in text.split(" ") {
+        let parts = word.split(":")
+        if parts.len() < 2 { continue }
+        let players: Vec<str> = []
+        for name in parts[1].split(",") { players.push(name.clone()) }
+        s.teams.push(Team { id: parts[0].clone(), players })
+    }
+}
+
+pub fn TeamList.changed(_me: TeamList, s: TeamList.State) needs { gdblood.Godot } {
+    gdblood.show_rows(s.node, s.teams,
+        { team => team.id.clone() },
+        { id => if id == "nobody" { TeamRow.none() } else { TeamRow.new() } },
+        { row, team =>
+            gdblood.show_rows(row.node(), team.players,
+                { name => name.clone() },
+                { _name => gdblood.LineEdit.new() },
+                { line, name => if line.get_text() != name { line.set_text(name) } },
+            )
+        },
+    )
+}
