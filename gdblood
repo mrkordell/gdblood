@@ -7,20 +7,41 @@ program="$source/.gdblood/gdblood"
 # It names one store of Blood for everything, and Blood refuses to use another folder's.
 unset BLOOD_DB
 
-# A Godot that was started from a desktop icon has another PATH, so the last Blood that was found is remembered.
+# With an older Blood the author would get errors in gdblood's code, which say nothing of the reason.
+wanted="$(sed -n 's/^BLOOD_VERSION="blood \(.*\)"$/\1/p' "$here/scripts/library_source.sh")"
+cure="Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD."
+# What a project says about versions is for a plain `blood`. This script chooses one itself, and Blood may not change it.
+installs="${BLOOD_TOOLCHAIN_AUTO:-1}"
+if [[ "${BLOOD_OFFLINE:-0}" != 0 ]]; then installs=0; fi
+export BLOOD_TOOLCHAIN=local
+version_of() { "$1" --version 2>/dev/null | sed -n 's/^blood \([0-9.]*\).*/\1/p' || true; }
+
+# The path of the right one is remembered: in this copy, for a Godot that was started from a desktop icon and has another
+# PATH, and for all copies on this computer, so that a fresh clone finds a Blood that is on nobody's PATH.
 remembered="$source/.gdblood/blood_path"
+caches="${XDG_CACHE_HOME:-${HOME:-}/.cache}"
+shared="$caches/gdblood/blood-$wanted"
+installed="${HOME:-}/.blood/toolchains/v$wanted/blood"
 blood="$(command -v "${BLOOD:-blood}" || true)"
-if [[ -z "$blood" && -z "${BLOOD:-}" && -f "$remembered" ]]; then blood="$(command -v "$(<"$remembered")" || true)"; fi
+found="${blood:+$(version_of "$blood")}"
+if [[ -z "${BLOOD:-}" && "$found" != "$wanted" ]]; then
+  for candidate in "$(cat "$remembered" 2>/dev/null || true)" "$(cat "$shared" 2>/dev/null || true)" "$installed"; do
+    if [[ -x "$candidate" && "$(version_of "$candidate")" == "$wanted" ]]; then blood="$candidate" found="$wanted" && break; fi
+  done
+  # As good as a newer one on the PATH, and Godot from a desktop icon may have none there. The lines below say what it is.
+  if [[ -z "$blood" && -x "$(cat "$remembered" 2>/dev/null || true)" ]]; then
+    blood="$(<"$remembered")"
+    found="$(version_of "$blood")"
+  fi
+  # Blood installs it beside its other versions, and `blood` stays what it was. A newer one may do as well.
+  if [[ -n "$found" && "$found" != "$wanted" && "$(printf '%s\n' "$found" "$wanted" | sort -V | head -n 1)" == "$found" && "$installs" != 0 ]]; then
+    echo "gdblood: getting Blood $wanted, because \`blood\` is $found, which stays as it is" >&2
+    if "$blood" toolchain install "$wanted" >&2 && [[ -x "$installed" ]]; then blood="$installed" found="$wanted"; fi
+  fi
+fi
 if [[ -n "$blood" ]]; then
   BLOOD="$(realpath -s "$blood")"
   export BLOOD
-fi
-
-# With an older one the author would get errors in gdblood's code, which say nothing of the reason.
-wanted="$(sed -n 's/^BLOOD_VERSION="blood \(.*\)"$/\1/p' "$here/scripts/library_source.sh")"
-cure="Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put it on your PATH, or name it in the variable BLOOD."
-if [[ -n "$blood" ]]; then
-  found="$("$BLOOD" --version | sed -n 's/^blood \([0-9.]*\).*/\1/p')" || true
   if [[ -n "$found" && "$found" != "$wanted" ]]; then
     if [[ "$(printf '%s\n' "$found" "$wanted" | sort -V | head -n 1)" == "$found" ]]; then
       echo "gdblood: $BLOOD is Blood $found, and gdblood needs $wanted. $cure" >&2
@@ -32,7 +53,13 @@ if [[ -n "$blood" ]]; then
     mkdir -p "$source/.gdblood"
     echo "$BLOOD" >"$remembered"
   fi
+  if [[ "$found" == "$wanted" && "$caches" == /* && "$(cat "$shared" 2>/dev/null || true)" != "$BLOOD" ]]; then
+    { mkdir -p "$caches/gdblood" && echo "$BLOOD" >"$shared.$$" && mv "$shared.$$" "$shared"; } 2>/dev/null || true
+  fi
 fi
+
+# More of them do not make a build faster, but each needs memory, and several people or agents may build at once.
+export BLOOD_JOBS="${BLOOD_JOBS:-4}"
 
 if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood' -newer "$program" -print -quit)" ]]; then
   if [[ -z "$blood" ]]; then
