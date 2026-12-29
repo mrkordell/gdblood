@@ -78,7 +78,7 @@ static int g_sn_count = 0;
 
 // Stands in for Array (items) and PackedByteArray (bytes).
 typedef struct {
-    void **items;
+    gdblood_variant_t *items;  // As far apart as Godot's, because gdblood moves them as bytes.
     int64_t count;
     uint8_t *bytes;
     int64_t byte_count;
@@ -238,7 +238,7 @@ static mock_list_t *mock_list_new(void) {
     return list;
 }
 static void mock_list_append(mock_list_t *list, const void *variant) {
-    list->items = (void **)realloc(list->items, (size_t)(list->count + 1) * sizeof(void *));
+    list->items = (gdblood_variant_t *)realloc(list->items, (size_t)(list->count + 1) * sizeof(gdblood_variant_t));
     assert(list->items != NULL);
     mock_variant_new_copy(&list->items[list->count++], variant);
 }
@@ -524,7 +524,7 @@ static void mock_variant_call(
             mock_list_t *list = self->data.list;
             mock_variant_destroy(&list->items[at]);
             mock_variant_destroy(&list->items[at + 1]);
-            memmove(&list->items[at], &list->items[at + 2], (size_t)(list->count - at - 2) * sizeof(void *));
+            memmove(&list->items[at], &list->items[at + 2], (size_t)(list->count - at - 2) * sizeof(list->items[0]));
             list->count -= 2;
         }
         mock_variant_new_nil(r_return);
@@ -606,7 +606,54 @@ static void *mock_list_in_variant(GDExtensionVariantPtr p_self) {
     memcpy(&self, p_self, sizeof(self));
     return self->data.list;
 }
+// An Array is a pointer to its list, in a variant as well.
+static void *mock_array_in_variant(GDExtensionVariantPtr p_self) {
+    mock_variant_t *mv = NULL; memcpy(&mv, p_self, sizeof(mv));
+    return &mv->data.list;
+}
+static uint8_t *mock_array_index(GDExtensionTypePtr p_self, GDExtensionInt index) {
+    mock_list_t *list = NULL; memcpy(&list, p_self, sizeof(list));
+    assert(index >= 0 && index < list->count);
+    return (uint8_t *)&list->items[index];
+}
+static const uint8_t *mock_array_index_const(GDExtensionConstTypePtr p_self, GDExtensionInt index) {
+    return mock_array_index((GDExtensionTypePtr)(uintptr_t)p_self, index);
+}
+static void mock_array_size(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    (void)args; (void)count;
+    mock_list_t *list = NULL; memcpy(&list, base, sizeof(list));
+    memcpy(ret, &list->count, sizeof(list->count));
+}
+// New items are zeros, as a null is in Godot, and need not be destroyed before others take their place.
+static void mock_array_resize(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    mock_list_t *list = NULL; memcpy(&list, base, sizeof(list));
+    assert(count == 1 && list->count == 0);
+    memcpy(&list->count, args[0], sizeof(list->count));
+    list->items = (gdblood_variant_t *)calloc((size_t)list->count, sizeof(gdblood_variant_t));
+    assert(list->items != NULL);
+    memset(ret, 0, sizeof(int64_t));
+}
+static void mock_dictionary_list(GDExtensionTypePtr base, GDExtensionTypePtr ret, int64_t first) {
+    mock_list_t *entries = NULL; memcpy(&entries, base, sizeof(entries));
+    mock_list_t *list = NULL; memcpy(&list, ret, sizeof(list));
+    for (int64_t i = first; i < entries->count; i += 2) {
+        mock_list_append(list, &entries->items[i]);
+    }
+}
+static void mock_dictionary_keys(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    (void)args; (void)count;
+    mock_dictionary_list(base, ret, 0);
+}
+static void mock_dictionary_values(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    (void)args; (void)count;
+    mock_dictionary_list(base, ret, 1);
+}
 static GDExtensionVariantGetInternalPtrFunc mock_get_internal_getter(GDExtensionVariantType t) {
+    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY) { return mock_array_in_variant; }
     return t == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY ? mock_list_in_variant : NULL;
 }
 static uint8_t *mock_packed_byte_index(GDExtensionTypePtr p_self, GDExtensionInt index) {
@@ -620,7 +667,7 @@ static void mock_ref_set_object(GDExtensionRefPtr p_ref, GDExtensionObjectPtr p_
 }
 
 static GDExtensionPtrDestructor mock_get_destructor(GDExtensionVariantType t) {
-    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY) { return mock_destroy_list; }
+    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY || t == GDEXTENSION_VARIANT_TYPE_DICTIONARY) { return mock_destroy_list; }
     if (t == GDEXTENSION_VARIANT_TYPE_STRING) { return mock_destroy_string; }
     if (t == GDEXTENSION_VARIANT_TYPE_STRING_NAME) { return mock_destroy_string_name; }
     return NULL;
@@ -654,6 +701,7 @@ static GDExtensionTypeFromVariantConstructorFunc mock_get_to_type(GDExtensionVar
         case GDEXTENSION_VARIANT_TYPE_COLOR: return mock_to_color;
         case GDEXTENSION_VARIANT_TYPE_OBJECT: return mock_to_object;
         case GDEXTENSION_VARIANT_TYPE_ARRAY: return mock_to_array;
+        case GDEXTENSION_VARIANT_TYPE_DICTIONARY: return mock_to_array;
         default: return NULL;
     }
 }
@@ -896,6 +944,10 @@ static GDExtensionPtrBuiltInMethod mock_get_builtin_method(
     const char *name = NULL;
     memcpy(&name, p_name, sizeof(name));
     g_value_method_lookups++;
+    if (type == GDEXTENSION_VARIANT_TYPE_ARRAY && strcmp(name, "size") == 0) return mock_array_size;
+    if (type == GDEXTENSION_VARIANT_TYPE_ARRAY && strcmp(name, "resize") == 0) return mock_array_resize;
+    if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && strcmp(name, "keys") == 0) return mock_dictionary_keys;
+    if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && strcmp(name, "values") == 0) return mock_dictionary_values;
     if (type != GDEXTENSION_VARIANT_TYPE_VECTOR2 || hash != 5) return NULL;
     if (strcmp(name, "scaled_sum") == 0) return mock_vector2_scaled_sum;
     if (strcmp(name, "from_angle") == 0) return mock_vector2_from_angle;
@@ -971,6 +1023,8 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "variant_set") == 0) return MOCK_FN(mock_variant_set);
     if (strcmp(p_name, "variant_get_indexed") == 0) return MOCK_FN(mock_variant_get_indexed);
     if (strcmp(p_name, "variant_get_ptr_internal_getter") == 0) return MOCK_FN(mock_get_internal_getter);
+    if (strcmp(p_name, "array_operator_index") == 0) return MOCK_FN(mock_array_index);
+    if (strcmp(p_name, "array_operator_index_const") == 0) return MOCK_FN(mock_array_index_const);
     if (strcmp(p_name, "packed_byte_array_operator_index") == 0) return MOCK_FN(mock_packed_byte_index);
     if (strcmp(p_name, "packed_byte_array_operator_index_const") == 0) return MOCK_FN(mock_packed_byte_index_const);
     if (strcmp(p_name, "ref_set_object") == 0) return MOCK_FN(mock_ref_set_object);

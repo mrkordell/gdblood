@@ -1214,6 +1214,10 @@ uint8_t gdblood_sys_init(
         g_rt.variant_get_ptr_internal_getter(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY);
 
     gdblood_load_packed_arrays();
+    // The items of an Array and of a Dictionary are read with these and nothing else.
+    if (!g_rt.packed[GDEXTENSION_VARIANT_TYPE_ARRAY].element_bytes || !g_rt.dictionary_list[0] || !g_rt.dictionary_list[1]) {
+        return 0;
+    }
 
     if (g_rt.variant_get_ptr_utility_function) {
         gdblood_string_name_t print_sn = {{0}};
