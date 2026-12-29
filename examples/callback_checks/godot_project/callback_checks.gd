@@ -982,7 +982,19 @@ func _expect_heard(list: RowList, wanted: Array[String], during: String) -> void
 
 
 # A handler that is given a value when it is connected gets that value with every signal.
+## A list that an author's own conversion makes: with its type, and empty where that gives no value.
+func _check_own_lists() -> void:
+	var bits := RowList.new()
+	var seats: Array[bool] = bits.seats(2)
+	_expect(seats == [true, true], "a list from an author's own conversion")
+	var untyped: Variant = bits
+	_expect(untyped.seats(0) == [] and untyped.seats(1).is_typed(), "no list, and one, from an author's own conversion")
+	_expect_errors([], "lists from an author's own conversion")
+	bits.free()
+
+
 func _check_row_handlers() -> void:
+	_check_own_lists()
 	var list := RowList.new()
 	add_child(list)
 
