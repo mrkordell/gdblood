@@ -98,6 +98,27 @@ test "a hang told from the watching thread is told nowhere" {
     let log = "gdblood: no frame ended within 12 seconds, 10 of them computing\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
     assert hang_is_nowhere(log)
     assert !hang_is_nowhere(log.replace("watch (/a/godot_tools/hang_watch.gd", "_ready (res://hud.gd"))
+    let without_binutils = "ERROR: early\n   GDScript backtrace (most recent call first):\n       [0] _ready (res://hud.gd:2)\n${log.replace("\n", "\n   ")}"
+    assert hang_is_nowhere(without_binutils)
+}
+
+test "only what Godot's crash handler does after our signal is no error of the game" {
+    let fatal = "FATAL: Index p_index = 1 is out of bounds (size() = 0)."
+    let start = "gdblood: no frame ended within 7 seconds, 3 of them computing\n"
+    let signal = "handle_crash: Program crashed with signal 8\nLoad address: 400000\n"
+    let e = EngineError { kind: "error", message: fatal.clone(), file: "./core/templates/cowdata.h", line: 208, function: "get" }
+    let log = "$start${signal}ERROR: $fatal\n"
+    assert is_fault_of_crash_handler(log, e)
+    // The game's own: before the signal, without one of ours, and with another text or place.
+    for other in ["ERROR: $fatal\n$start${signal}", "$start${"ERROR: $fatal\n"}$signal", "ERROR: $fatal\n$log", "${signal}ERROR: $fatal\n", log.replace("signal 8", "signal 4")] {
+        assert !is_fault_of_crash_handler(other, e)
+    }
+    let second = e.clone()
+    second.message = "FATAL: Index p_index = 3 is out of bounds (size() = 2)."
+    assert !is_fault_of_crash_handler(log.replace(fatal, second.message), second)
+    second = e.clone()
+    second.file = "./scene/main/node.cpp"
+    assert !is_fault_of_crash_handler(log, second)
 }
 
 priv fn shown_core(file: SourceFile, name: str) -> str {

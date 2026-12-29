@@ -399,8 +399,13 @@ test "Blood objects, static functions and many arguments go to Godot" {
     assert plan.files[0].text.contains("m.method9(\"nine\", ")
 }
 
-test "a marker that does not exist is an error wherever it stands" {
-    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: error: gdblood has no marker `@onready`")
+test "a word that is no marker is a warning wherever it stands" {
+    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: warning: gdblood has no marker `@onready`, so nothing happens")
+    for line in ["/// @anna", "/// @foo", "/// @stop"] {
+        let plan = plan_with("$line\n/// @method\npub fn Counter.show(me: Counter) {}")
+        assert only_says(plan, "warning: gdblood has no marker") && !plan.has_errors()
+        assert plan.files[0].text.contains("\"show\"")
+    }
     assert only_says(plan_with("/// @signal\npub struct Counter.Went { pub by: i64 }"), "no marker `@signal`")
     assert only_says(plan_with("/// @export\npub fn helper() {}"), "no marker `@export`")
     assert problems_of(plan_with("/// @derive(gdblood.Class) goes above a struct.\npub fn helper() {}")) == ""
@@ -532,17 +537,28 @@ test "only a class with exported fields or nodes of the scene has the code for t
     }
 }
 
-test "a line that looks like a marker but marks nothing is an error" {
+test "a line that is almost a marker is an error, and a plain comment a warning" {
     let tool = "@derive(gdblood.Class)\npub struct Knob.State { pub node: gdblood.Node }"
-    for line in ["// @tool", "//@tool", "//// @tool", "/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
+    for line in ["// @tool", "//@tool", "//// @tool"] {
+        let plan = plan_with("$line\n$tool")
+        assert only_says(plan, "shop/counter.blood:11: warning: `$line` marks nothing") && !plan.has_errors()
+        assert problems_of(plan).contains("Did you mean `/// @tool`?")
+    }
+    for line in ["/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
         assert only_says(plan_with("$line\n$tool"), "shop/counter.blood:11: error:")
         assert problems_of(plan_with("$line\n$tool")).contains("`/// @tool`")
     }
     let method = "pub fn Counter.show(me: Counter) {}\nfn f() { me.show() }"
-    for line in ["// @method", "/// @Method", "/// @method.", "/// @metod"] {
-        assert only_says(plan_with("$line\n$method"), "a line of its own: `/// @method`")
+    for line in ["/// @Method", "/// @method.", "/// @metod", "/// @mehtod", "/// @metodd"] {
+        assert only_says(plan_with("$line\n$method"), "Write `/// @method`, on a line of its own")
     }
-    assert only_says(plan_with("// @handler with row\n$method"), "`// @handler` marks nothing")
+    assert only_says(plan_with("// @handler with row\n$method"), "warning: `// @handler` marks nothing")
+    for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @hander with row"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
+    let used = "pub fn Counter.shown(me: Counter) {}\nfn g() { Counter.SHOWN }"
+    assert only_says(plan_with("/// @hander\n$used"), "Write `/// @handler`")
+    assert problems_of(plan_with("// @handler\n$used")).contains("needs a function marked `/// @handler`")
+    for line in ["/// @step", "/// @setps", "/// @backgroud"] { assert only_says(plan_with("$line\n$method"), "error: `$line` marks nothing") }
+    assert only_says(plan_with("/// @steps of it\n$method"), "nothing can follow `@steps`")
     assert only_says(plan_with("/// @Constant\npub const Counter.MOST: i64 = 9"), "`/// @constant`")
     for line in ["/// Turns. @tool", "/// Unlike GDScript, this needs no @tool", "/// @tool, like GDScript", "// @methods below", "/// @param size", "/// @see", "/// @deprecated", "/// @experimental", "// a @tool class", "/// Like `@tool`.", "// @todo", "// /// @tool", "/// @derive(gdblood.Class)"] {
         assert problems_of(plan_with("$line\n$tool")) == ""

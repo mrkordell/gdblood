@@ -53,6 +53,11 @@ is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
 if is_part build; then
+for name in loop Test gdblood 2048 _ con; do
+  if "$ROOT/gdblood" new "$work/names/$name" 2>"$work/log"; then fail "\`new\` made a game called $name"; fi
+  grep -q "^gdblood: .*named after" "$work/log" || fail "\`new\` did not say why no game can be called $name: $(cat "$work/log")"
+done
+[[ ! -e "$work/names" ]] || fail "\`new\` wrote something for a name it refused"
 printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n' >"$work/old_blood"
 chmod +x "$work/old_blood"
 if BLOOD="$work/old_blood" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with an old Blood"; fi
