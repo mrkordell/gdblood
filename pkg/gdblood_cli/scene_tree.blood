@@ -45,7 +45,8 @@ pub struct SceneProject {
     pub scripts: Map<str, NodeMaking> = Map.new()
 }
 
-/// A field of a class with `@gdblood.Class(node: "Panel/Bar")`, or a call `me.node().get_node_as<Bar>("Panel/Bar")`.
+/// A field of a class with `@gdblood.Class(node: "Panel/Bar")`, or one for a node that has neither this nor a default, or a
+/// call `me.node().get_node_as<Bar>("Panel/Bar")`.
 pub struct SceneFieldUse {
     pub package: str
     /// The author's file and the line of the field.
@@ -53,6 +54,7 @@ pub struct SceneFieldUse {
     pub line: u64
     pub class_name: str
     pub name: str
+    /// Empty if the field's name says which node it is.
     pub node_path: str
     /// `ProgressBar`, or the author's class, such as `Hero`.
     pub wanted: str
@@ -493,21 +495,144 @@ priv fn GameClasses.is_a(classes: GameClasses, class_name: str, wanted: str) -> 
 /// for sure, since any code may add, rename or replace a node.
 pub fn SceneProject.check(project: SceneProject, classes: GameClasses) -> Vec<Problem> {
     let problems: Vec<Problem> = []
+    let uses = project.read_uses()
     for field in classes.fields {
+        // One field is one mistake, in however many scenes: each kind is told once, with where else it is.
+        let told: Map<str, u64> = Map.new()
+        let elsewhere: Map<u64, Vec<str>> = Map.new()
         for scene in 0..project.files.len() {
             for node in project.files[scene].nodes {
                 if node.type_name != field.class_name { continue }
-                let text = project.fault_at(scene, node.path, field, classes, 0) ?? continue
+                if field.node_path == "" {
+                    let problem = project.fault_of_name(scene, node, field, classes, uses) ?? continue
+                    if told.get_cloned(problem.kind) is .Some(at) {
+                        let others = elsewhere.get_cloned(at) ?? []
+                        others.push(project.files[scene].path.clone())
+                        elsewhere.insert(at, others)
+                    } else {
+                        told.insert(problem.kind.clone(), problems.len())
+                        problems.push(problem)
+                    }
+                    break
+                }
+                let text = project.fault_at(scene, node.path, field, classes, uses, 0) ?? continue
                 problems.push(Problem { file: field.path.clone(), line: field.line, message: text, kind: "warning", stage: "scenes" })
                 break
             }
+        }
+        for at in elsewhere.keys() {
+            let others = elsewhere.get_cloned(at) ?? []
+            let rest = if others.len() > 3 { " and ${others.len() - 3} more" } else { "" }
+            problems[at].message.push(". So it is in ${std.text.join(others.slice(0, std.num.min(others.len(), 3)), ", ")}$rest")
         }
     }
     problems
 }
 
+/// `collision_shape_2d` and `CollisionShape2D` are one name.
+priv fn letters_of(name: str) -> str { name.replace("_", "").lower() }
+
+/// Those of `paths` below `start`, from there.
+priv fn paths_below(paths: Vec<str>, start: str) -> Vec<str> {
+    if start == "" { paths.clone() } else { [path[start.len() + 1..path.len()].clone() for path in paths if path.starts_with("$start/")] }
+}
+
+/// The nodes below `start` that this scene itself has. Those inside an instance are that scene's own.
+priv fn SceneFile.nodes_below(file: SceneFile, start: str) -> Vec<str> {
+    let found: Vec<str> = []
+    for node in file.nodes {
+        let is_below = node.path != start && (start == "" || node.path.starts_with("$start/"))
+        if is_below && (node.type_name != "" || node.instance != "") { found.push(if start == "" { node.path.clone() } else { node.path[start.len() + 1..node.path.len()].clone() }) }
+    }
+    found
+}
+
+/// The nodes named `wanted` that a field of the node `holder` in scene `inner` may mean, as they are in scene `outer`, which has
+/// that scene at `place`: its own, those of `inner`, and those of every scene between them.
+priv fn SceneProject.named_between(project: SceneProject, outer: u64, place: str, inner: u64, holder: str, wanted: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let scene = outer
+    let below = place.clone()
+    for _step in 0..DEEPEST_SCENE * 2 {
+        let file = project.files[scene]
+        let here = file.nodes_below(join_path(below, holder)).filter() { path => letters_of(last_name(path)) == wanted }
+        // Godot gives a second node at the same place another name.
+        for path in found { if !here.contains(path) { here.push(path.clone()) } }
+        found = here
+        if scene == inner && below == "" { break }
+        let above = below.clone()
+        let instance = (file.node_at(above) ?? SceneNode { path: "", line: 0 }).instance
+        while above != "" && instance == "" {
+            above = parent_path(above)
+            instance = (file.node_at(above) ?? SceneNode { path: "", line: 0 }).instance
+        }
+        scene = project.scene_named(instance) ?? break
+        if above != "" { below = if above.len() == below.len() { "" } else { below[above.len() + 1..below.len()].clone() } }
+    }
+    found
+}
+
+/// What is wrong with a field that finds the nodes `same`, from the one at `start` of this scene. Nothing if there are none.
+priv fn SceneProject.fault_of_found(project: SceneProject, scene: u64, start: str, place: str, same: Vec<str>, field: SceneFieldUse, classes: GameClasses) -> Option<Problem> {
+    if same.is_empty() { return .None }
+    let problem = Problem { file: field.path.clone(), line: field.line, message: "", stage: "scenes" }
+    if same.len() > 1 {
+        let paths: Vec<str> = [("`$path`") for path in same]
+        problem.message = "`${field.name}` needs one ${field.wanted} below the `${field.class_name}` in $place, and ${same.len()} nodes have that name: ${std.text.join(paths, ", ")}"
+        problem.fix = "say which: `@gdblood.Class(node: \"${same[0]}\")` before the field"
+        problem.kind = "node_twice"
+        return .Some(problem)
+    }
+    let .Found(found) = project.look_up(scene, join_path(start, same[0]), 0) else { return .None }
+    if classes.is_a(found, field.wanted) != .Some(false) { return .None }
+    problem.message = "`${field.name}` needs a ${field.wanted}, and `${same[0]}` in $place is a $found"
+    problem.kind = "node_type"
+    .Some(problem)
+}
+
+/// What is wrong with a field whose name says which node it is. gdblood looks for it among the nodes that the scenes name,
+/// so nothing that code does while the game runs makes this right.
+priv fn SceneProject.fault_of_name(project: SceneProject, scene: u64, holder: SceneNode, field: SceneFieldUse, classes: GameClasses, uses: SceneUses) -> Option<Problem> {
+    let wanted = letters_of(field.name)
+    let below = project.files[scene].nodes_below(holder.path)
+    let same = below.filter() { path => letters_of(last_name(path)) == wanted }
+    let place = "${project.files[scene].path}:${holder.line}"
+    if project.fault_of_found(scene, holder.path, place, same, field, classes) is .Some(problem) { return .Some(problem) }
+    let is_there = !same.is_empty()
+    for change in uses.changed[scene] {
+        // What another scene adds inside an instance belongs to that scene, and so does the instance itself, but not what is in it.
+        // A scene that inherits this one is the same scene in the game.
+        if change.depth > (if holder.path == "" { 1 } else { 0 }) { continue }
+        // One that adds none has what the scene before it has.
+        if !paths_below(change.added, holder.path).any({ path => letters_of(last_name(path)) == wanted }) { continue }
+        is_there = true
+        let all = project.named_between(change.scene, change.path, scene, holder.path, wanted)
+        let start = join_path(change.path, holder.path)
+        if project.fault_of_found(change.scene, start, project.files[change.scene].path, all, field, classes) is .Some(problem) { return .Some(problem) }
+    }
+    if field.is_optional || is_there { return .None }
+    let problem = Problem { file: field.path.clone(), line: field.line, message: "", stage: "scenes" }
+    let names: Vec<str> = []
+    for path in below { if !names.contains(last_name(path)) { names.push(last_name(path)) } }
+    let shown: Vec<str> = [("`$name`") for name in names.slice(0, std.num.min(names.len(), 8))]
+    if names.len() > shown.len() { shown.push("..") }
+    let there = if names.is_empty() { "it has no nodes" } else { "only ${std.text.join(shown, ", ")}" }
+    problem.message = "`${field.name}` needs a ${field.wanted} of that name below the `${field.class_name}` in $place, and there is none, $there"
+    problem.kind = "node_missing"
+    for path in below {
+        let inner = project.scene_named((project.files[scene].node_at(join_path(holder.path, path)) ?? continue).instance) ?? continue
+        for inside in project.files[inner].nodes_below("") {
+            if letters_of(last_name(inside)) != wanted { continue }
+            problem.fix = "it is in another scene, of which `$path` is an instance: `@gdblood.Class(node: \"$path/$inside\")` before the field"
+            return .Some(problem)
+        }
+    }
+    problem.fix = "rename the field or the node. If code makes the node, give the field the default `.none()` and set it there"
+    .Some(problem)
+}
+
 /// What is wrong with a field of the node at `start`, as far as the scenes tell.
-priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, field: SceneFieldUse, classes: GameClasses, depth: u64) -> Option<str> {
+priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, field: SceneFieldUse, classes: GameClasses, uses: SceneUses, depth: u64) -> Option<str> {
     if depth > DEEPEST_SCENE { return .None }
     let file = project.files[scene]
     let line = if file.node_at(start) is .Some(node) { node.line } else { 1 }
@@ -519,15 +644,15 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
             .Some("`${field.name}` needs a ${field.wanted} at `${field.node_path}`, but at build time, in ${file.path}:$line, that is a $found")
         }
         .AboveRoot => {
-            for (outer, place) in project.instances_of(scene) {
-                if project.fault_at(outer, join_path(place, start), field, classes, depth + 1) is .Some(text) { return .Some(text) }
+            for user in uses.instances_of(project, scene) {
+                if project.fault_at(user.scene, join_path(user.path, start), field, classes, uses, depth + 1) is .Some(text) { return .Some(text) }
             }
             .None
         }
         .Missing(reached, name) => {
             if field.is_optional || project.may_add_nodes(scene, start, classes, field.is_call, 0) { return .None }
             // A scene that has an instance of this one may add to it.
-            for (outer, place) in project.instances_of(scene) {
+            for (outer, place) in uses.users_of(project, scene) {
                 let from = join_path(place, start)
                 if !(project.follow(outer, from, field.node_path) is .Missing(_, _)) || project.may_add_nodes(outer, from, classes, field.is_call, 0) { return .None }
             }
@@ -543,12 +668,115 @@ priv fn SceneProject.fault_at(project: SceneProject, scene: u64, start: str, fie
     }
 }
 
-/// Every scene with an instance of scene `scene`, and the instance's path in it.
-priv fn SceneProject.instances_of(project: SceneProject, scene: u64) -> Vec<(u64, str)> {
-    let found: Vec<(u64, str)> = []
-    let resource = project.files[scene].resource.clone()
+/// Where the scenes have each other in them. It is read once: a level may have a thousand coins of one scene, and each field asks.
+priv struct SceneUses {
+    /// For each scene's `res://` path, the nodes that are instances of it.
+    instances: Map<str, Vec<InstanceNode>> = Map.new()
+    /// For each scene, what others add to it, also through scenes between them.
+    changed: Vec<Vec<SceneChange>> = []
+}
+
+/// The nodes that `scene` adds below its node at `path`, which is another scene's root.
+priv struct SceneChange {
+    scene: u64
+    path: str
+    /// How many instances are around it. A scene that inherits another is no instance in it.
+    depth: u64
+    /// Their paths, from there.
+    added: Vec<str>
+}
+
+priv struct InstanceNode { scene: u64, path: str, script: str }
+
+priv fn SceneProject.read_uses(project: SceneProject) -> SceneUses {
+    let uses = SceneUses {}
+    let numbers: Map<str, u64> = Map.new()
+    // For each scene, what the nodes are instances of, by their paths.
+    let instances: Vec<Map<str, str>> = []
     for i in 0..project.files.len() {
-        for node in project.files[i].nodes { if node.instance == resource { found.push((i, node.path.clone())) } }
+        if !numbers.contains(project.files[i].resource) { numbers.insert(project.files[i].resource.clone(), i) }
+        uses.changed.push([])
+        let here: Map<str, str> = Map.new()
+        let by_scene: Map<str, Vec<InstanceNode>> = Map.new()
+        for node in project.files[i].nodes {
+            if node.instance == "" { continue }
+            here.insert(node.path.clone(), node.instance.clone())
+            let same = by_scene.remove(node.instance) ?? []
+            same.push(InstanceNode { scene: i, path: node.path.clone(), script: node.script.clone() })
+            by_scene.insert(node.instance.clone(), same)
+        }
+        instances.push(here)
+        for resource in by_scene.keys() {
+            let all = uses.instances.remove(resource) ?? []
+            for node in by_scene.get_cloned(resource) ?? [] { all.push(node.clone()) }
+            uses.instances.insert(resource.clone(), all)
+        }
+    }
+    for outer in 0..project.files.len() {
+        let added: Map<str, Vec<str>> = Map.new()
+        // In the order of the file.
+        let places: Vec<str> = []
+        for node in project.files[outer].nodes {
+            if node.path == "" || (node.type_name == "" && node.instance == "") { continue }
+            let above = node.path.clone()
+            while above != "" {
+                above = parent_path(above)
+                let below = added.remove(above) ?? { places.push(above.clone()); [] }
+                below.push(if above == "" { node.path.clone() } else { node.path[above.len() + 1..node.path.len()].clone() })
+                added.insert(above.clone(), below)
+            }
+        }
+        for place in places {
+            for (inner, depth) in scenes_at(instances, numbers, outer, place) {
+                uses.changed[inner].push(SceneChange { scene: outer, path: place.clone(), depth, added: added.get_cloned(place) ?? [] })
+            }
+        }
+    }
+    uses
+}
+
+/// The scenes whose root is the node at `path` of scene `outer`, each with how many instances are around what is in it.
+priv fn scenes_at(instances: Vec<Map<str, str>>, numbers: Map<str, u64>, outer: u64, path: str) -> Vec<(u64, u64)> {
+    let found: Vec<(u64, u64)> = []
+    let scene = outer
+    let below = path.clone()
+    let depth: u64 = 0
+    // Two scenes that have each other in them open in no Godot, and this would have no end.
+    for _step in 0..DEEPEST_SCENE * 2 {
+        let holder = below.clone()
+        while holder != "" && !instances[scene].contains(holder) { holder = parent_path(holder) }
+        scene = numbers.lookup(instances[scene].lookup(holder) ?? return found) ?? return found
+        if holder != "" {
+            depth += 1
+            below = if holder.len() == below.len() { "" } else { below[holder.len() + 1..below.len()].clone() }
+        }
+        if below == "" { found.push((scene, depth)) }
+    }
+    found
+}
+
+/// Every node that is an instance of scene `scene`.
+priv fn SceneUses.instances_of(uses: SceneUses, project: SceneProject, scene: u64) -> Vec<InstanceNode> {
+    uses.instances.get_cloned(project.files[scene].resource) ?? []
+}
+
+/// The scenes that have this one in them, also through others, and where. Of many instances below one node that are as the scene has
+/// them, there is only the first: what is true of it is true of all.
+priv fn SceneUses.users_of(uses: SceneUses, project: SceneProject, scene: u64) -> Vec<(u64, str)> {
+    let found: Vec<(u64, str)> = [(change.scene, change.path.clone()) for change in uses.changed[scene]]
+    let seen: Set<(u64, str, str, bool)> = Set.new()
+    let left: Vec<(u64, str)> = [(scene, "")]
+    let at: u64 = 0
+    while at < left.len() {
+        let (inner, path) = left[at].clone()
+        at += 1
+        for user in uses.instances_of(project, inner) {
+            let whole = join_path(user.path, path)
+            // Scenes that have each other in them would make ever longer paths.
+            if whole.split("/").len() > DEEPEST_SCENE * 4 || !seen.insert((user.scene, parent_path(whole), user.script.clone(), whole == "")) { continue }
+            found.push((user.scene, whole.clone()))
+            left.push((user.scene, whole))
+        }
     }
     found
 }

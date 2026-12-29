@@ -1,0 +1,104 @@
+// PCG32: Copyright (c) 2014-2017 Melissa O'Neill and PCG Project contributors.
+// What is made of its numbers is from Godot Engine's `core/math/random_pcg.h` and `core/math/random_pcg.cpp`.
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md in Godot).
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md).
+/// Random numbers without Godot: from the same seed, the same ones as Godot's class RandomNumberGenerator.
+///
+/// The generator is PCG32 by M.E. O'Neill (pcg-random.org), and what is made of its numbers is as in
+/// `core/math/random_pcg.h` in Godot Engine (see THIRD_PARTY_LICENSES.md).
+namespace gdblood_state
+
+/// Godot's `RandomNumberGenerator` for rules, `@background` functions and tests. It is a plain value, so keep it in the
+/// state and pass it as `mut`. A copy of it goes on with the same numbers.
+///
+/// ```blood
+/// let rng = gdblood_state.RandomNumberGenerator.with_seed(5)
+/// let roll = rng.randi_range(1, 6)
+/// ```
+///
+/// It is not `Copy`, because a copy made by accident would give the same numbers over and over.
+///
+/// It is never seeded by itself, because a rule has no chance of its own to ask. Take the seed from outside, for example
+/// from `gdblood.randi()`.
+@derive(Eq)
+pub struct RandomNumberGenerator {
+    /// Not for use: `set_seed` and `set_state` are. They are `pub` because a live reload saves no private field of another
+    /// package, and the numbers would begin again.
+    pub seed_bits: u64
+    pub state_bits: u64
+}
+
+pub fn RandomNumberGenerator.with_seed(seed: i64) -> RandomNumberGenerator {
+    let rng = RandomNumberGenerator { seed_bits: 0, state_bits: 0 }
+    rng.set_seed(seed)
+    rng
+}
+
+/// GDScript's `rng.seed = seed`: the numbers begin again.
+@overflow(wrap)
+pub fn RandomNumberGenerator.set_seed(mut rng: RandomNumberGenerator, seed: i64) {
+    rng.seed_bits = seed.to_u64()
+    rng.state_bits = STREAM + rng.seed_bits
+    let _ = rng.next()
+}
+
+/// GDScript's `rng.seed`: what the numbers began with.
+pub fn RandomNumberGenerator.get_seed(rng: RandomNumberGenerator) -> i64 { rng.seed_bits.to_i64() }
+
+/// GDScript's `rng.state`. With `set_state`, the numbers go on from here, for example after a saved game is loaded.
+pub fn RandomNumberGenerator.get_state(rng: RandomNumberGenerator) -> i64 { rng.state_bits.to_i64() }
+
+/// GDScript's `rng.state = state`.
+pub fn RandomNumberGenerator.set_state(mut rng: RandomNumberGenerator, state: i64) { rng.state_bits = state.to_u64() }
+
+/// From 0 to 4294967295.
+pub fn RandomNumberGenerator.randi(mut rng: RandomNumberGenerator) -> i64 { rng.next().to_i64() }
+
+/// From 0.0 to 1.0, both included. As in Godot, it has only the digits of an `f32`.
+pub fn RandomNumberGenerator.randf(mut rng: RandomNumberGenerator) -> f64 { rng.next_f32().to_f64() }
+
+/// From `from` to `to`, both included. As in Godot, both count as an `i32`.
+@overflow(wrap)
+pub fn RandomNumberGenerator.randi_range(mut rng: RandomNumberGenerator, from: i64, to: i64) -> i64 {
+    let a = from.to_i32().to_i64()
+    let b = to.to_i32().to_i64()
+    if a == b { return a }
+    let lowest = if a < b { a } else { b }
+    let count = (if a < b { b - a } else { a - b }) + 1
+    if count == 0x100000000 { return lowest + rng.next().to_i64() }
+    // The first few numbers would come up more often than the others.
+    let too_small = 0x100000000 % count
+    let number = rng.next().to_i64()
+    while number < too_small { number = rng.next().to_i64() }
+    lowest + number % count
+}
+
+/// From `from` to `to`, both included. As in Godot, it works in `f32`, other than GDScript's `randf_range` without `rng`.
+pub fn RandomNumberGenerator.randf_range(mut rng: RandomNumberGenerator, from: f64, to: f64) -> f64 {
+    let first = from.to_f32()
+    (rng.next_f32() * (to.to_f32() - first) + first).to_f64()
+}
+
+/// Which of the many series of PCG32 Godot uses, and the factor from one state to the next.
+priv const STREAM: u64 = 2885390081777926815
+priv const FACTOR: u64 = 6364136223846793005
+
+@overflow(wrap)
+priv fn RandomNumberGenerator.next(mut rng: RandomNumberGenerator) -> u32 {
+    let old = rng.state_bits
+    rng.state_bits = old * FACTOR + STREAM
+    let mixed = (((old >> 18) ^ old) >> 27).to_u32()
+    let turn = (old >> 59).to_u32()
+    (mixed >> turn) | (mixed << ((32 - turn) & 31))
+}
+
+@overflow(wrap)
+priv fn RandomNumberGenerator.next_f32(mut rng: RandomNumberGenerator) -> f32 {
+    let first = rng.next()
+    if first == 0 { return 0.0 }
+    // One number halves the result for each 0 it begins with, and another gives the digits.
+    let zeros: u32 = 0
+    while (first >> (31 - zeros)) == 0 { zeros += 1 }
+    (rng.next() | 0x80000001).to_f32() * std.f32.from_bits((127 - 32 - zeros) << 23)
+}
