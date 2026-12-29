@@ -68,7 +68,11 @@ priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str
         said.push(problem.show())
     }
     if plan.scene_classes.fields.is_empty() { return plan }
-    for fault in workspace.check_scenes(plan.scene_classes, needed)? { said.push(fault.show()) }
+    for fault in workspace.check_scenes(plan.scene_classes, needed)? {
+        let problem = fault.clone()
+        if problem.is_error() { problem.kind = "warning" }
+        said.push(problem.show())
+    }
     plan
 }
 

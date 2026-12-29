@@ -35,7 +35,7 @@ priv const GAUGE: str = """
     """
 
 /// What the scenes say of a field of `class_name` that wants a `wanted` at `node_path`.
-priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false, is_call: bool = false) -> str {
+priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, script: NodeMaking = .Never, is_optional: bool = false, is_call: bool = false, name: str = "it") -> str {
     let scenes = SceneProject { files: [read_scene(main), read_scene(GAUGE)] }
     scenes.files[0].path = "main.tscn"
     scenes.files[0].resource = "res://main.tscn"
@@ -48,7 +48,7 @@ priv fn faults(class_name: str, node_path: str, wanted: str, main: str = MAIN, s
         ("ProgressBar", "Range"), ("Screen", "Node"), ("Gauge", "Node2D")
     ] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
     classes.fields.push(SceneFieldUse {
-        package: "shop", path: "shop/screen.blood", line: 8, class_name: class_name.clone(), name: "it", node_path: node_path.clone()
+        package: "shop", path: "shop/screen.blood", line: 8, class_name: class_name.clone(), name: name.clone(), node_path: node_path.clone()
         wanted: wanted.clone(), is_optional, is_call
     })
     let shown: Vec<str> = []
@@ -161,4 +161,182 @@ test "a path may be a raw string" {
     for call in find_node_calls(file, "Hero") { paths.push(call.path.clone()) }
     assert paths == ["Panel/Bar", "Cost$$name", "Cost$$"]
     assert faults("Screen", "Panel/B\\u{61}r", "ProgressBar") == ""
+}
+
+/// What the scenes say of a field without a path.
+priv fn named(class_name: str, field: str, wanted: str, main: str = MAIN, is_optional: bool = false) -> str { faults(class_name, "", wanted, main, .Never, is_optional, false, field) }
+
+test "the name of a field finds its node, wherever it is" {
+    for (field, wanted) in [("bar", "ProgressBar"), ("bar", "Range"), ("panel", "Panel"), ("left", "Gauge"), ("BAR", "ProgressBar")] { assert named("Screen", field, wanted) == "" }
+    assert named("Gauge", "needle", "Sprite2D") == ""
+    assert named("Screen", "collision_shape_2d", "Label", "$MAIN\n[node name=\"CollisionShape2D\" type=\"Label\" parent=\"Screen/Panel\"]\n") == ""
+}
+
+test "a node that was renamed, or that has another class, is an error with what is there" {
+    let text = named("Screen", "baar", "ProgressBar")
+    assert text.starts_with("shop/screen.blood:8: error: `baar` needs a ProgressBar of that name below the `Screen` in main.tscn:9") && text.contains("only `Panel`, `Bar`, `Left`")
+    assert named("Screen", "bar", "Label").contains("`Panel/Bar` in main.tscn:9 is a ProgressBar")
+    assert named("Screen", "radio", "Label", MAIN, true) == ""
+    assert named("Screen", "bar", "Label", MAIN, true).contains("is a ProgressBar")
+}
+
+test "of two nodes with the name, both paths are named" {
+    let two = "$MAIN\n[node name=\"Bar\" type=\"ProgressBar\" parent=\"Screen\"]\n"
+    for is_optional in [false, true] {
+        let text = named("Screen", "bar", "ProgressBar", two, is_optional)
+        assert text.contains("2 nodes have that name: `Panel/Bar`, `Bar`") && text.contains("@gdblood.Class(node: \"Panel/Bar\")")
+    }
+}
+
+test "what is inside an instance belongs to that scene, and what is added to it does not" {
+    let text = named("Screen", "needle", "Sprite2D")
+    assert text.contains("there is none") && text.contains("@gdblood.Class(node: \"Left/Needle\")")
+    let added = "$MAIN\n[node name=\"Extra\" type=\"Label\" parent=\"Screen/Left\"]\n"
+    assert named("Screen", "extra", "Label", added) == "" && named("Gauge", "extra", "Label", added) == ""
+    let twice = "$MAIN\n[node name=\"Needle\" type=\"Sprite2D\" parent=\"Screen/Left/Needle\"]\n"
+    assert named("Gauge", "needle", "Sprite2D", twice).contains("2 nodes have that name")
+}
+
+test "a field that many scenes lack a node for is told once" {
+    let scenes = SceneProject { files: [] }
+    for i in 0..6 {
+        let scene = read_scene("[gd_scene format=3]\n\n[node name=\"N\" type=\"Screen\"]\n")
+        scene.path = "$i.tscn"
+        scene.resource = "res://$i.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Screen", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    for name in ["score", "title"] {
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/screen.blood", line: 8, class_name: "Screen", name: name.clone(), node_path: "", wanted: "Label" })
+    }
+    let found = scenes.check(classes)
+    assert found.len() == 2 && found[1].message.contains("`title`")
+    for problem in found { assert problem.message.contains("in 0.tscn:3") && problem.message.ends_with("So it is in 1.tscn, 2.tscn, 3.tscn and 2 more") }
+}
+
+test "a node counts that a scene adds which inherits this one, however far" {
+    let instance = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://INNER.tscn\" id=\"1\"]\n\n"
+    let lamp = "\n[node name=\"Lamp\" type=\"Label\" parent=\"WHERE\"]\n"
+    let base = "[gd_scene format=3]\n\n[node name=\"Row\" type=\"Row\"]\n"
+    let heir = "$instance[node name=\"Row\" instance=ExtResource(\"1\")]\n"
+    let around = "$instance[node name=\"Outer\" type=\"Node\"]\n\n[node name=\"In\" parent=\".\" instance=ExtResource(\"1\")]\n"
+    // Each scene has the one before it in it, and the last adds the node at the path.
+    for (between, place, is_right) in [([heir.clone(), heir.clone()], ".", true), ([around.clone(), heir.clone()], "In", true), ([heir.clone(), around.clone()], "In", true), ([around.clone(), around.clone()], "In/In", false)] {
+        let texts: Vec<str> = [base.clone()]
+        for text in between { texts.push(text.replace("INNER", "${texts.len() - 1}")) }
+        texts[2].push(lamp.replace("WHERE", place))
+        let scenes = SceneProject { files: [] }
+        for i in 0..texts.len() {
+            let scene = read_scene(texts[i])
+            scene.path = "$i.tscn"
+            scene.resource = "res://$i.tscn"
+            scenes.files.push(scene)
+        }
+        let classes = GameClasses {}
+        for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Row", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/row.blood", line: 8, class_name: "Row", name: "lamp", node_path: "", wanted: "Label" })
+        assert scenes.check(classes).is_empty() == is_right
+        // The same for a path, which reaches a node of any scene.
+        classes.fields[0].node_path = "Lamp"
+        assert scenes.check(classes).is_empty()
+        // Scenes that have each other in them, twice each.
+        for i in 0..texts.len() {
+            let text = around.replace("INNER", "${(i + 1) % texts.len()}")
+            text.push("\n[node name=\"Row\" type=\"Row\" parent=\".\"]\n\n[node name=\"Again\" parent=\".\" instance=ExtResource(\"1\")]\n")
+            let scene = read_scene(text)
+            scene.path = "$i.tscn"
+            scene.resource = "res://$i.tscn"
+            scenes.files[i] = scene
+        }
+        classes.fields[0].node_path = ""
+        assert scenes.check(classes).len() == 1
+    }
+}
+
+test "of many instances the one that a scene changes counts" {
+    let scenes = SceneProject { files: [] }
+    let head = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://INNER.tscn\" id=\"1\"]\n\n[node name=\"Top\" type=\"Node\"]\n"
+    let level = head.replace("INNER", "0")
+    for i in 0..5 { level.push("\n[node name=\"Coin$i\" parent=\".\" instance=ExtResource(\"1\")]\n") }
+    let world = "${head.replace("INNER", "1")}\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n"
+    for text in ["[gd_scene format=3]\n\n[node name=\"Coin\" type=\"Coin\"]\n", level.clone(), world.clone()] {
+        let scene = read_scene(text)
+        scene.path = "${scenes.files.len()}.tscn"
+        scene.resource = "res://${scenes.files.len()}.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Coin", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    for node_path in ["", "Lamp"] {
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/coin.blood", line: 8, class_name: "Coin", name: "lamp", node_path: node_path.clone(), wanted: "Label" })
+    }
+    assert scenes.check(classes).len() == 2
+    let lamp = "\n[node name=\"Lamp\" type=\"Label\" parent=\"WHERE\"]\n"
+    // A node inside an instance of another scene has no name for a field, but a path reaches it.
+    let before = scenes.files.clone()
+    for (file, text, left) in [(1u64, "$level${lamp.replace("WHERE", "Coin3")}", 0u64), (2, "$world${lamp.replace("WHERE", "Level/Coin3")}", 1), (2, "$world${lamp.replace("WHERE", "Level")}", 2)] {
+        let changed = read_scene(text)
+        changed.path = "$file.tscn"
+        changed.resource = "res://$file.tscn"
+        scenes.files[file] = changed
+        assert scenes.check(classes).len() == left
+        scenes.files = before.clone()
+    }
+}
+
+/// What the scenes say of `lamp: Label` in the class `Row`, or of an `Option`. Each text may name the scene before it as INNER.
+priv fn lamp_faults(texts: Vec<str>, is_optional: bool = false) -> str {
+    let scenes = SceneProject { files: [] }
+    for i in 0..texts.len() {
+        let scene = read_scene("[gd_scene format=3]\n\n${if i == 0 { "" } else { "[ext_resource type=\"PackedScene\" path=\"res://${i - 1}.tscn\" id=\"1\"]\n\n" }}${texts[i]}")
+        scene.path = "$i.tscn"
+        scene.resource = "res://$i.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Button", "Node"), ("Row", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    classes.fields.push(SceneFieldUse { package: "shop", path: "shop/row.blood", line: 8, class_name: "Row", name: "lamp", node_path: "", wanted: "Label", is_optional })
+    std.text.join([problem.message.clone() for problem in scenes.check(classes)], "\n")
+}
+
+priv fn node_text(name: str, kind: str, parent: str = ".") -> str { "\n[node name=\"$name\" type=\"$kind\" parent=\"$parent\"]\n" }
+
+priv const ROW: str = "[node name=\"Row\" type=\"Row\"]\n"
+priv const HEIR: str = "[node name=\"Row\" instance=ExtResource(\"1\")]\n"
+priv const AROUND: str = "[node name=\"Outer\" type=\"Node\"]\n\n[node name=\"In\" parent=\".\" instance=ExtResource(\"1\")]\n"
+
+test "a node that another scene adds has to have the right class" {
+    for is_optional in [false, true] {
+        for (outer, place) in [(HEIR, "."), (AROUND, "In")] {
+            assert lamp_faults([ROW, "$outer${node_text("Lamp", "Label", place)}"], is_optional) == ""
+            assert lamp_faults([ROW, "$outer${node_text("Lamp", "Button", place)}"], is_optional) == "`lamp` needs a Label, and `Lamp` in 1.tscn is a Button"
+            // Two scenes on.
+            assert lamp_faults([ROW, HEIR, "$outer${node_text("Lamp", "Button", place)}"], is_optional) == "`lamp` needs a Label, and `Lamp` in 2.tscn is a Button"
+        }
+    }
+    // The row is not the root of its scene.
+    let level = "[node name=\"Level\" type=\"Node\"]\n${node_text("Row", "Row")}"
+    assert lamp_faults([level.clone(), "$HEIR${node_text("Lamp", "Button", "Row")}"]).contains("`Lamp` in 1.tscn is a Button")
+    assert lamp_faults([level.clone(), "$HEIR${node_text("Lamp", "Button")}"]).contains("there is none")
+    // A class that is not known here.
+    assert lamp_faults([ROW, "$HEIR${node_text("Lamp", "Foreign")}"]) == ""
+}
+
+test "two nodes of one name count that two scenes add, one after the other" {
+    let box = node_text("Box", "Node")
+    let lamp = node_text("Lamp", "Label")
+    let boxed = node_text("Lamp", "Label", "Box")
+    let twice = "and 2 nodes have that name: `Lamp`, `Box/Lamp`"
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", "$HEIR$boxed"]).contains("in 2.tscn, $twice")
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", HEIR, "$HEIR$boxed"]).contains("in 3.tscn, $twice")
+    assert lamp_faults(["$ROW$box$lamp", HEIR, "$HEIR$boxed"]).contains("in 2.tscn, $twice")
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", "$AROUND${node_text("Lamp", "Label", "In/Box")}"]).contains("in 2.tscn, $twice")
+    // Each of two has one, but no scene has both.
+    let other = AROUND.replace("[node name=\"In", "[node name=\"Two\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"In")
+    assert lamp_faults(["$ROW$box", "$other${node_text("Lamp", "Label", "In")}${node_text("Lamp", "Label", "Two/Box")}"]) == ""
+    // Godot renames the second node at one place.
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", "$HEIR$lamp"]) == ""
+    // What is around an instance around the row is not the row's.
+    assert lamp_faults(["$ROW$box", "$AROUND${node_text("Lamp", "Label", "In")}", "$AROUND${node_text("Lamp", "Label", "In/In/Box")}"]) == ""
 }
