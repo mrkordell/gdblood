@@ -26,10 +26,10 @@ pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) ->
         let said: Vec<str> = []
         let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
         if hash_source(root)? != source && tries < MAX_TRIES {
-            std.sys.Stdio.eprintln("gdblood: the source changed during the build, which starts over")
+            tell("gdblood: the source changed during the build, which starts over")
             continue
         }
-        if tried is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
+        if tried is .Err(_) { for text in said { tell(text) } }
         return tried?
     }
     fail Stopped { reason: "the source keeps changing" }
@@ -54,13 +54,13 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
         return GameProgram { path, source: source.clone(), commands }
     }
     if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands } }
-    std.sys.Stdio.eprintln("gdblood: building the commands of ${game.package}")
+    tell("gdblood: building the commands of ${game.package}")
     let begin = std.sys.Clock.now()
     // Another command may build the same.
     let output = "$path.${std.sys.Process.pid()}.new"
     let entry = "${game.package}.$COMMANDS_NAMESPACE.main"
     let command = command_in(root, blood, ["--slot", BUILD_SLOT, "build", entry, "-o", output.clone(), "--release", "--symbols"])
-    let built = run_step(command, "blood build")?
+    let built = run_step(own_folder(root, ".gdblood")?, command, "blood build")?
     if !(built.status is .Code { code: 0 }) {
         let errors = with_real_names("${built.stdout}${built.stderr}".trim())
         explain_first(plan, errors, mut said)
@@ -100,7 +100,7 @@ pub fn clean_programs(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { Sto
         let _ = own_folder(root, COMMANDS_FOLDER)?
         std.sys.Fs.remove_tree(folder) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     }
-    std.sys.Stdio.eprintln("gdblood: deleted the programs that it had kept in $COMMANDS_FOLDER")
+    tell("gdblood: deleted the programs that it had kept in $COMMANDS_FOLDER")
 }
 
 /// A commit, as compared with.
@@ -180,11 +180,76 @@ pub struct CaseEnd {
     /// What went wrong.
     pub why: str = ""
     pub ns: u64 = 0
-    pub memory: u64 = 0
+    /// Nothing where it was not measured, as when many cases share a process.
+    pub memory: Option<u64> = .None
+    /// Whether it was stopped because of `--limit`.
+    pub is_late: bool = false
 }
 
 @derive(Copy, std.Json)
-priv struct CaseMeasure { ns: u64, memory: u64 }
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None }
+
+@derive(std.Json)
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None }
+
+/// Up to this many for each of `--jobs`, every case has a process of its own.
+pub const CASES_ALONE: u64 = 4
+
+/// Runs the calls in as few processes as it can, `width` of them at once. Where one stops, by a mistake in the rule or
+/// because it takes too long, the others go on in a new one.
+pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool, has_memory: bool, folder: str) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    if has_memory || calls.len() <= width * CASES_ALONE { return run_cases(calls, width, limit, is_quiet)? }
+    let ends: Vec<CaseEnd> = Vec.filled(calls.len(), CaseEnd { status: 2, why: "it was not run" })
+    let waiting: Vec<u64> = [i for i in 0..calls.len()]
+    let alone: Vec<u64> = []
+    let round: u64 = 0
+    while !waiting.is_empty() {
+        round += 1
+        let batches: Vec<Vec<u64>> = []
+        let most = (waiting.len() + width - 1) / width
+        for i in waiting {
+            let last = batches.len()
+            if last == 0 || batches[last - 1].len() == most || calls[batches[last - 1][0]].program != calls[i].program { batches.push([i]) } else { batches[last - 1].push(i) }
+        }
+        let starts: Vec<CaseCall> = []
+        for n in 0..batches.len() {
+            let lines: Vec<str> = []
+            for i in batches[n] {
+                let words = calls[i].words.clone()
+                words.push("--out")
+                words.push(calls[i].output.clone())
+                lines.push(std.json.encode<Vec<str>>(words))
+            }
+            let path = "$folder/batch$round.$n"
+            write_file(path, "${std.text.join(lines, "\n")}\n")?
+            starts.push(CaseCall { program: calls[batches[n][0]].program.clone(), words: ["--batch", path], output: "" })
+        }
+        let stopped = run_cases(starts, width, limit, is_quiet)?
+        waiting = []
+        for n in 0..batches.len() {
+            let is_over = false
+            for i in batches[n] {
+                if is_over {
+                    waiting.push(i)
+                    continue
+                }
+                let path = "${calls[i].output}.done"
+                let done: Option<CaseDone> = if exists(path) { (try std.json.decode<CaseDone>(read_file(path)?)).ok() } else { .None }
+                if done is .Some(end) {
+                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory }
+                    continue
+                }
+                is_over = true
+                // The time was for the whole batch, so it gets all of it once more.
+                if stopped[n].is_late || stopped[n].status == 0 { alone.push(i) } else { ends[i] = stopped[n].clone() }
+            }
+        }
+    }
+    let late: Vec<CaseCall> = [calls[i].clone() for i in alone]
+    let last = run_cases(late, width, limit, is_quiet)?
+    for n in 0..alone.len() { ends[alone[n]] = last[n].clone() }
+    ends
+}
 
 /// Runs the calls, `width` of them at once. What a rule prints with `dbg` goes to the author.
 pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
@@ -192,8 +257,10 @@ pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -
     let nice: Option<str> = if is_quiet { std.sys.which("nice", .AllowScripts) } else { .None }
     for call in calls {
         let words = call.words.clone()
-        words.push("--out")
-        words.push(call.output.clone())
+        if call.output != "" {
+            words.push("--out")
+            words.push(call.output.clone())
+        }
         let command = std.sys.command(call.program)
         command.args = words.clone()
         if nice is .Some(program) {
@@ -216,13 +283,13 @@ pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -
 }
 
 priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEnd needs { std.sys.Stdio } {
-    if output.timed_out { return CaseEnd { status: 2, why: "it took over $limit s and was stopped. --limit gives it longer" } }
+    if output.timed_out { return CaseEnd { status: 2, is_late: true, why: "it took over $limit s and was stopped. --limit gives it longer" } }
     if output.spawn is .Some(_) { return CaseEnd { status: 2, why: "its program could not be started" } }
     match output.status {
         .Code { code: 0 } => {
-            if errors != "" { std.sys.Stdio.eprintln(errors.trim_end()) }
+            if errors != "" { tell(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
-            let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0, memory: 0 } }
+            let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
             CaseEnd { status: 0, ns: measured.ns, memory: measured.memory }
         }
         .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }
@@ -239,6 +306,7 @@ priv fn trap_text(errors: str) -> str {
         let at = (try line.find(" at ")).ok() ?? break
         let place = line[at + " at ".len()..line.len()].clone()
         let function = (text_between(line, " in ", " at ") ?? "").split(":")
+        if find_unfit_stop(errors) is .Some(stop) { return stop.text() }
         // Some mistakes, such as a division by zero, have no more to say than their kind.
         let kind = if place.contains(": ") { "" } else { ": ${text_between(line, "blood trap: ", " in ") ?? "a mistake"}" }
         return "$place$kind (${function[function.len() - 1]})"

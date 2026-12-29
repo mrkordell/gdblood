@@ -81,6 +81,12 @@ pub fn ApiLookup.method(mut lookup: ApiLookup, workspace: GameWorkspace, owner: 
     .None
 }
 
+/// Whether `gdblood.$owner.$name(..)` is how to call it in a class that has only one object. What `Object` has is not in the class.
+pub fn ApiLookup.needs_no_object(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
+    for function in lookup.api.functions_of(owner) { if function.name == name { return !is_method(function) } }
+    lookup.find_change(workspace, owner, name)? is .Some(_)
+}
+
 /// The names of all functions of an engine class, inherited ones too, except gdblood's own on every class.
 pub fn ApiLookup.method_names(mut lookup: ApiLookup, workspace: GameWorkspace, owner: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
     let names: Vec<str> = []

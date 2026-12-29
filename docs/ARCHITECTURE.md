@@ -181,6 +181,20 @@ function. That is why `read` and `Frozen.read` still have it: only `Shared.with`
 closure. `read` cannot take the state out as `edit_in_place` does, because the engine may be called inside it, and what
 that runs may read the same object.
 
+`check` is another matter: it compiles nothing, so it can afford an `edit` that is a function of its own. It keeps a second copy of the
+game's Blood files in `.gdblood/edit_check`, in which `edit` is not inlined and asks for `std.tasks.Tasks`. Blood takes a closure for such
+a function for work on another thread, and refuses the engine in it, through any number of helpers. The check refuses what the running
+game would report, and no more. So whatever reaches no object of Godot's, such as `Frozen.new` and `other.load()`, asks for no engine in
+the copy, and what a function of the author's names in its `needs` does not count: Blood finds out which of them reach the engine. For a
+bundle of the author's with the engine in it, the copy has a second one without. What the check cannot see is that `other` is `me`, a
+closure that a function hands on to `edit`, `me.edit { .. }` without its brackets, and a service of the author's whose layer reaches the
+engine. The game reports those. It takes as long
+as another check the first time, 10 seconds with 260 classes, and then less than half a second for a changed line. After a refusal it runs
+again for each step of the longest chain of helpers, with only those changed that the refused call can lead to.
+
+`build`, `run` and `watch` leave it out. They would keep and check a second copy of the game too, those 10 seconds in each fresh checkout
+and half a second for each line that `watch` sees, for a mistake that the running game names with its line.
+
 ### Nodes of the scene
 
 A field with `node: "Panel/Bar"` is filled when Godot sends `NOTIFICATION_POST_ENTER_TREE`, if the node is not ready yet.
@@ -254,6 +268,9 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
 - **Every end is the same.** The job's thread writes the result or the error, then the state `HAS_ENDED`, both under
   the lock that the main thread reads them with. If the object is gone, the result is dropped by the job's own
   function, which knows its type.
+- **A job's place is its field.** After each change of a state with fields of the type `Run`, `gdblood_sys_job_fields` gets
+  what they have. A job that was in one and is in none now is cancelled and marked `is_let_go`. `gdblood_answer_job`
+  looks at that last, on the main thread, so it does not matter how far the job had come.
 - **Unloading** cancels all jobs, waits up to five seconds, and lets the objects that are left hear of it. A job that
   goes on is named in the log, and keeps its thread and its record. The library stays mapped, and nothing of Godot's is
   in reach.
@@ -441,6 +458,9 @@ would name no line of the author's. The stack has it.
 - **An error found in C or in Godot** still has its stack. **A trap** has unwound by the time C hears of it, so that
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
+- **A trap in a `par_map` closure** ends on Blood's thread. The one that waits for it traps again, with a message that has no place
+  in Blood 0.0.26. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
+  looks for the first among those since its call or job began. Nothing says which of them it was, so different places are all named.
 - **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
   release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
   the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and

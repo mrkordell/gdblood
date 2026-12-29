@@ -1,18 +1,49 @@
+// `linear_to_db` and `db_to_linear` are from Godot Engine's `core/math/math_funcs.h`.
+// Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md in Godot).
+// Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+// SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md).
 namespace gdblood_state
 
-/// GDScript's `sin`, `cos` and `atan2`, without the engine: `gdblood_state.Libm.sin(angle)`.
+/// GDScript's `sin`, `pow`, `log` and their like, without the engine: `gdblood_state.Libm.sin(angle)`.
 ///
 /// Godot leaves them to the C library of the system (libm), and so does this. So on Linux they have GDScript's last bit,
-/// which `std.f64.sin` often misses. Two computers with different C libraries can differ, as GDScript does on them.
+/// which `std.f64.sin` often misses. Two computers with different C libraries can differ, as GDScript does on them, and so can
+/// two on Linux if only one has a processor with FMA (made since about 2013).
 ///
 /// They are for rules that replace GDScript or are compared with it. New rules take `std.f64.sin`, `std.f64.cos` and
 /// `std.f64.atan2`, which are written in Blood and do not depend on the system's library.
 ///
 /// Blood lets a function call C only if it says so: write `needs { gdblood_state.Libm }`. `gdblood.Godot` includes it, and
 /// every `@background` function can have it. A test writes `provide { gdblood_state.Libm } { .. }`.
+///
+/// The `package.blood` of such a test lists `Dep { name: "gdblood_state", allow_ffi: true }`, and `allow_ffi: true` also
+/// stands in each `Dep` on one way to that package from the game. `gdblood upgrade` writes them. If the package has an `ffi`
+/// and this line lacks `allow_ffi`, `blood check` says ok, and `blood test` ends with `undefined reference to
+/// gdblood_state_sin`.
 pub shareable extern service Libm {
     fn sin(angle: f64) -> f64 = "gdblood_state_sin"
     fn cos(angle: f64) -> f64 = "gdblood_state_cos"
+    fn tan(angle: f64) -> f64 = "gdblood_state_tan"
+    fn sinh(x: f64) -> f64 = "gdblood_state_sinh"
+    fn cosh(x: f64) -> f64 = "gdblood_state_cosh"
+    fn tanh(x: f64) -> f64 = "gdblood_state_tanh"
+    fn asin(x: f64) -> f64 = "gdblood_state_asin"
+    fn acos(x: f64) -> f64 = "gdblood_state_acos"
+    fn atan(x: f64) -> f64 = "gdblood_state_atan"
+    fn asinh(x: f64) -> f64 = "gdblood_state_asinh"
+    fn acosh(x: f64) -> f64 = "gdblood_state_acosh"
+    fn atanh(x: f64) -> f64 = "gdblood_state_atanh"
+    fn exp(x: f64) -> f64 = "gdblood_state_exp"
+    /// The natural logarithm, as in GDScript.
+    fn log(x: f64) -> f64 = "gdblood_state_log"
     /// The angle of the point `(x, y)`, with `y` first.
     fn atan2(y: f64, x: f64) -> f64 = "gdblood_state_atan2"
+    /// `gdblood_state.pow` needs no `needs`, and gives the same on every computer.
+    fn pow(x: f64, y: f64) -> f64 = "gdblood_state_pow"
 }
+
+/// GDScript's `linear_to_db`: the decibels of a volume.
+pub fn linear_to_db(linear: f64) -> f64 needs { Libm } { Libm.log(linear) * 8.6858896380650365530225783783321 }
+
+/// GDScript's `db_to_linear`: the volume of so many decibels.
+pub fn db_to_linear(db: f64) -> f64 needs { Libm } { Libm.exp(db * 0.11512925464970228420089957273422) }

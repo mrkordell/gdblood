@@ -30,7 +30,145 @@ pub struct Slate.State {
 pub fn Slate._gui_input(me: Slate, event: gdblood.InputEvent) needs { gdblood.Godot } {
     if event.is_pressed() { me.set_touches(me.touches() + 1) }
 }
+
+/// @pointed
+pub fn Slate.pointed(me: Slate, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } {
+    if at.x < 25.0 { return gdblood.Pointed { text: "left half", kind: "half" } }
+    gdblood.Pointed { text: "right half", kind: "half", key: "1" }
+}
+
+/// @places
+pub fn Slate.places(me: Slate) -> Vec<gdblood.Place> needs { gdblood.Godot } {
+    [gdblood.Place { text: "right half", kind: "half", key: "1", at: gdblood.Vector3.new(40.0, 20.0, 0.0) }]
+}
+
+/// @load_save
+pub fn Slate.load_save(me: Slate, path: str) -> Result<str, str> needs { gdblood.Godot } {
+    let text = gdblood.FileAccess.get_file_as_string(path)
+    if !text.starts_with("touches ") { return .Err("this is no save") }
+    me.set_touches(text["touches ".len()..text.len()].trim().len().to_i64())
+    .Ok("made by an old version")
+}
+
+/// @method
+pub fn Slate.State.is_worn(state: Slate.State, after: i64) -> bool { state.touches > after }
+
+/// @method
+pub fn Slate.wipe(me: Slate) -> bool needs { gdblood.Godot } {
+    me.set_touches(0)
+    true
+}
 """
+# Its clock changes all the time, which must not look like the work of an input.
+SLATE_SCENE = """[gd_scene format=3]
+
+[sub_resource type="GDScript" id="1"]
+script/source = "extends Label
+func _process(_delta):
+	text = str(Engine.get_process_frames())
+"
+
+[sub_resource type="GDScript" id="2"]
+script/source = "extends Label
+func _process(_delta):
+	text = 'Time ' + str(Engine.get_process_frames() / 60)
+"
+
+[sub_resource type="GDScript" id="3"]
+script/source = "extends ColorRect
+func _gui_input(_event):
+	pass
+"
+
+[sub_resource type="GDScript" id="4"]
+script/source = "extends Label
+func _ready():
+	$'../Spot'.mouse_entered.connect(func(): text = 'over it')
+func _unhandled_key_input(event):
+	if event.is_pressed() and event.keycode == KEY_L:
+		get_tree().create_timer(0.3).timeout.connect(func(): text = 'late')
+	if event.is_pressed() and event.keycode == KEY_T:
+		for i in 5:
+			await get_tree().create_timer(0.1).timeout
+			text = str(i)
+"
+
+[node name="Main" type="Node"]
+
+[node name="Hint" type="Label" parent="."]
+offset_top = 240.0
+offset_right = 100.0
+offset_bottom = 270.0
+script = SubResource("4")
+
+[node name="Spot" type="ColorRect" parent="."]
+offset_right = 199.0
+offset_bottom = 190.0
+
+[node name="Deaf" type="ColorRect" parent="."]
+offset_left = 300.0
+offset_top = 100.0
+offset_right = 350.0
+offset_bottom = 140.0
+script = SubResource("3")
+
+[node name="Field" type="LineEdit" parent="."]
+offset_left = 400.0
+offset_top = 100.0
+offset_right = 500.0
+offset_bottom = 140.0
+
+[node name="Clock" type="Label" parent="."]
+offset_left = 200.0
+offset_right = 300.0
+offset_bottom = 30.0
+script = SubResource("1")
+
+[node name="Seconds" type="Label" parent="."]
+offset_top = 200.0
+offset_right = 100.0
+offset_bottom = 230.0
+text = "Time 0"
+script = SubResource("2")
+
+[node name="Slate" type="Slate" parent="."]
+offset_right = 50.0
+offset_bottom = 40.0
+"""
+RUN_START = "start res://slate.tscn"
+RIGHT = """click "right half"\n"""
+# Lines of a session, and what is said of it. One that starts with "ok" passes.
+SESSIONS = [
+    (f"""{RUN_START} --save old.save  # three touches
+keep before = $Slate.touches
+{RIGHT}expect $Slate.touches == before + 1
+expect $Slate.is_worn(3)
+key F9 quiet
+expect still $Slate.touches == 4
+wait $Clock.text.to_int() > 20 "the clock has run"
+""", "ok 3 checks, 1 of them `still`, 2 inputs, 1 of them quiet"),
+    (f"{RUN_START}\nkey F9\nexpect $Slate.touches == 0\n", ":2 `key F9` did nothing"),
+    # Another clock moves only once a second, for the first time during this key.
+    (f"{RUN_START}\nkey F9 --frames 70\nexpect still $Slate.touches == 0\n", ":2 it moves by itself too"),
+    (f"{RUN_START}\nclick 400,300 anywhere\nstep 20\nexpect still $Slate.touches == 0\n", ":2 `click 400,300` did nothing"),
+    (f"{RUN_START}\n{RIGHT}expect $Slate.touches >= 0\n", ":3 was true before"),
+    (f"{RUN_START}\n{RIGHT}expect still $Slate.touches == 1\n", ":3 leave out `still`"),
+    (f"{RUN_START}\n{RIGHT}expect $Slate.touches == 2\n", ":3 $Slate.touches is 1"),
+    (f"{RUN_START}\n{RIGHT}expect $Slate.wipe()\n", ":3 pub fn Slate.State.wipe(state: Slate.State) -> bool {"),
+    (f"{RUN_START}\n{RIGHT}expect $Slade.touches == 1\n", ":3 there is no node Slade"),
+    (f"{RUN_START}\nexpect $Slate.touches == 0\n", ":2 no input came before it"),
+    (f"{RUN_START}\nwait $Slate.touches == 9 \"nine touches\" --frames 20\n{RIGHT}expect $Slate.touches == 1\n", ":2 not yet: nine touches"),
+    (f"{RUN_START}\nkey T\nstep 40\nexpect $Hint.text == \"4\"\n", "ok 1 check, 1 input, all did something"),
+    (f"{RUN_START}\n{RIGHT}keep look = $Slate.wipe()\nexpect $Slate.touches == 0\n", ":3 `wipe` may change the game"),
+    # A Control that ignores the click gets it all the same.
+    (f"{RUN_START}\nclick Deaf\nexpect still $Slate.touches == 0\n", ":2 `click Deaf` did nothing"),
+    (f"{RUN_START}\nhover Spot\nexpect $Hint.text == \"over it\"\nkey L\nstep 30\nexpect $Hint.text == \"late\"\n", "ok 2 checks, 2 inputs, all did something"),
+    (f"{RUN_START}\nclick Field quiet\ntype abc\nexpect $Field.visible\n", ":4 was true before"),
+    (f"{RUN_START}\n{RIGHT}keep touches = $Slate.touches\nexpect $Slate.touches >= 0\n", ":4 was true before"),
+    (f"{RUN_START}\n{RIGHT}get $Slate.wipe()\nexpect $Slate.touches == 0\n", ":3 `wipe` may change the game"),
+    (f"{RUN_START}\nclick \"20,20\"\nexpect $Slate.touches == 1\n", ":2 End the line with `anywhere`"),
+    (f"{RUN_START} --save none.save\n{RIGHT}expect $Slate.touches == 1\n", ":1 this is no save"),
+]
 
 
 def play(*words: str, game: Path = GAME) -> tuple[int, list[dict], str]:
@@ -65,17 +203,28 @@ def is_gone(session: Path) -> bool:
     return False
 
 
-def games() -> list[str]:
-    """The games that `play` runs here."""
-    found = []
-    for process in Path("/proc").glob("[0-9]*/cmdline"):
+def games() -> dict[str, list[str]]:
+    """The games that `play` runs here: the socket of each session, with its processes. A launcher in GODOT is one or more
+    processes beside the game, and they all have that socket in their environment."""
+    found: dict[str, list[str]] = {}
+    for folder in Path("/proc").glob("[0-9]*"):
         try:
-            words = process.read_bytes().split(b"\0")
+            words = (folder / "cmdline").read_bytes().split(b"\0")
+            settings = (folder / "environ").read_bytes().split(b"\0")
         except OSError:
             continue
-        if str(GAME / "godot").encode() in words and any(word.endswith(b"play_server.gd") for word in words) and b"run" not in words:
-            found.append(process.parent.name)
+        socket = next((one.partition(b"=")[2].decode() for one in settings if one.startswith(b"GDBLOOD_PLAY_SOCKET=")), "")
+        if socket and str(GAME / "godot").encode() in words:
+            found.setdefault(socket, []).append(f"{folder.name} {Path(words[0].decode()).name}")
     return found
+
+
+def games_left(count: int) -> dict[str, list[str]]:
+    """The games once there are so many, or after a minute. A launcher may still tidy up after a game that has ended."""
+    until = time.monotonic() + 60
+    while len(games()) != count and time.monotonic() < until:
+        time.sleep(0.5)
+    return games()
 
 
 PLAIN = {
@@ -120,20 +269,64 @@ def check_plain() -> None:
         shutil.rmtree(project)
 
 
+def check_sessions() -> None:
+    """A session in a file passes only if it shows something, and says at which line it does not."""
+    place = GAME.parent / "sessions"
+    place.mkdir()
+    (GAME / "godot/slate.tscn").write_text(SLATE_SCENE)
+    (place / "old.save").write_text("touches xxx")
+    (place / "none.save").write_text("something else")
+    files = []
+    for i, (text, _) in enumerate(SESSIONS):
+        files.append(place / f"{i}.play")
+        files[-1].write_text(text)
+    passing = sum(wanted.startswith("ok") for _, wanted in SESSIONS)
+    status, answers, said = play("run", "--max-fps", os.environ.get("MAX_FPS", "10"), *map(str, files))
+    expect(status == 1 and len(answers) == len(files) and f"{len(files) - passing} of {len(files)} sessions failed" in said, "`run` does not play every session", (answers, said))
+    for (text, wanted), answer in zip(SESSIONS, answers):
+        at, words = wanted.split(" ", 1)
+        is_right = answer["is_passed"] if at == "ok" else not answer["is_passed"] and f":{answer['line']}" == at
+        expect(is_right and words in answer["text"], f"`run` does not say `{wanted}` of\n{text}", answer)
+    notes = answers[0]["notes"]
+    expect("made by an old version" in notes[0] and "8: the clock has run" in notes[1], "`run` hides what the game says of a save, or a `wait`", notes)
+    (place / "old.play").write_text(f"{RUN_START}\n{RIGHT}")
+    status, _, said = play("run", str(place / "old.play"))
+    expect(status != 0 and "has no `expect`" in said, "`run` plays a session that checks nothing", said)
+    shutil.rmtree(place)
+    (GAME / "godot/slate.tscn").unlink()
+
+
 def try_launcher() -> None:
     """GODOT is a script that waits for its turn, and says so."""
     launcher, godot = GAME.parent / "launcher", os.environ.get("GODOT", "godot")
-    launcher.write_text(f'#!/usr/bin/env bash\nsleep 2\ntouch "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n')
+    launcher.write_text(f"""#!/usr/bin/env bash\nsleep 2\nprintf 'number 4\\033[2J in line\\n' >"$GDBLOOD_WAITING.new"\nmv "$GDBLOOD_WAITING.new" "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n""")
     launcher.chmod(0o755)
     # What waits for gdblood itself has a file of its own, and that must not be taken for the launcher's.
     other = GAME.parent / "other_waiting"
     os.environ |= {"GODOT": str(launcher), "GDBLOOD_WAITING": str(other)}
     try:
-        status, _, said = play("start", "--headless", "step 1")
-        expect(status == 0 and "waits for its turn" in said and "seconds in line" in said, "does not wait for a launcher", said)
+        status, answers, said = play("start", "--headless", "step 1")
+        expect(status == 0 and "waits for its turn: number 4[2J in line." in said and "seconds in line" in said, "does not wait for a launcher", said)
+        expect(answers[0]["waits"][0]["seconds"] >= 3, "does not say in JSON how long it waited", answers)
         play("stop")
         run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
         expect(run.returncode == 0 and "seconds in line" in run.stderr, "`check` does not wait for a launcher", run.stdout + run.stderr)
+        # GODOT itself may be a launcher with other words, which come last.
+        expect("number 4[2J in line" in run.stderr and json.loads(run.stdout)["waits"][0].get("said"), "`check` does not say in JSON whom it waited for", run.stdout)
+        # One that ends in the line has started nothing, and the answer has the wait all the same.
+        works = launcher.read_text()
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\necho "the line is closed" >&2\nexit 1\n""")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect("Godot did not start: the launcher in GODOT gave up with code 1" in run.stderr and "It last said: number 4" in run.stderr, "`check` takes a launcher that gave up for a start", run.stderr)
+        expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check --json` takes a launcher that gave up for a Godot that ended", run.stdout)
+        expect(json.loads(run.stdout)["waits"][0]["said"] == "number 4 in line" and "the line is closed" in run.stdout, "`check` hides why the launcher ended", run.stdout)
+        status, answers, said = play("start", "--headless", "step 1")
+        expect(status != 0 and answers[0]["error"] and answers[0]["waits"][0]["said"] == "number 4 in line", "a `play start` that failed does not say in JSON whom it waited for", [answers, said])
+        # It may put its file away well before it ends.
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nsleep 1.5\nexit 75\n""")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check` does not know that code 75 means a launcher that gave up", run.stdout + run.stderr)
+        launcher.write_text(works)
         # Two at once do not take each other's files.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
         said = [one.communicate(timeout=1500) for one in both]
@@ -156,16 +349,18 @@ def main() -> int:
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
         for one in both:
             one.wait(timeout=600)
-        running = games()
+        running = games_left(1)
         expect(len(running) == 1, "two at once leave another number of games than one", running)
         expect(play("status")[0] == 0, "the game of two at once does not answer", "")
-        play("stop")
-        expect(not games(), "`stop` leaves a game", games())
+        _, answers, said = play("stop")
+        expect("closed the game" in answers[0]["text"], "`stop` does not say what it closed", (answers, said))
+        left = games_left(0)
+        expect(not left, "`stop` leaves a game", left)
 
         # Without a window a player can still reach every button.
         status, answers, said = play("start", "--headless", "tree", "press Click me", "get Counter.clicks")
         expect(status == 0 and answers[3]["value"] == 1, "does not play without a window", (answers, said))
-        expect(node_in(answers[1], "Counter")["size"] == {"x": 1152.0, "y": 648.0}, "lays out nothing without a window", answers[1])
+        expect(node_in(answers[1], "Counter")["size"] == {"x": 1280.0, "y": 720.0}, "lays out nothing without a window", answers[1])
 
         counter = node_in(answers[1], "Counter")["children"][0]
         place = counter["position"]["x"] + counter["size"]["x"] / 2, counter["position"]["y"] + counter["size"]["y"] / 2
@@ -188,8 +383,8 @@ def main() -> int:
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
         slate_node = "$Counter.get_child(-1)"
         status, answers, said = play("get $Counter.add_child(ClassDB.instantiate('Slate'))", f"get {slate_node}.set('accessibility_name', 'Tablet')",
-                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", f"get {slate_node}.gdblood_fields", f"get {slate_node}.free()")
-        expect(status == 0 and answers[5]["value"]["touches"] == 1, "does not press a control in Blood that draws itself", (answers, said))
+                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", "press right half", "press left half", f"get {slate_node}.gdblood_fields", f"get {slate_node}.free()")
+        expect(status == 0 and answers[7]["value"]["touches"] == 3, "does not press a control in Blood that draws itself", (answers, said))
         frame = play("status")[1][0]["frame"]
         # Whoever copies the game's folder gets a game of their own.
         copy = GAME.parent / "ball copied"
@@ -211,6 +406,9 @@ def main() -> int:
             (GAME / "seen.png").unlink()
 
         check_plain()
+        frame = play("status")[1][0]["frame"]
+        check_sessions()
+        expect(play("status")[1][0]["frame"] == frame, "`run` disturbs the game that somebody plays", "")
 
         WALKER.write_text(good.replace(STEP, STEP + "    let none: Vec<str> = []\n    gdblood.print_godot(none[0])\n"))
         expect("files changed" in play("status")[2], "does not notice a changed file", "")

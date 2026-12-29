@@ -60,10 +60,25 @@ priv fn calls_found(line: str, more: str = "") -> u64 {
     found.len()
 }
 
+test "a `priv` field makes no call of its name one of the object's own" {
+    let code = EDITS.replace("LINE", "me.edit() { mut s => if me.is_alive() { s.total = 1 } }").replace("Till.State {", "Till.State { priv is_alive: bool, ")
+    assert code.contains("priv is_alive")
+    let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", "$code\n")])
+    assert find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n")).is_empty()
+}
+
 test "a call into the engine inside `edit` gets a warning" {
     for inside in ["s.label.set_text(\"a\")", "me.set_place(s.place)", "s.total = me.total()", "me.node().hide()", "me.emit(Till.Sold {})", "s.total += 1; me.node().add_child(s.label)"] {
         assert calls_found("me.edit() { mut s => $inside }") == 1
         assert calls_found("start(me, 1)\n    me.edit_in_place() { mut s => $inside }") == 1
+    }
+}
+
+test "a call of the object that the `edit` locked is told apart, since `check` refuses it" {
+    for (inside, is_owner) in [("s.total = me.total()", true), ("me.set_place(s.place)", true), ("me.add_total(2)", true), ("me.edit() { mut o => o.total += 1 }", true), ("me.node().hide()", false), ("me.emit(Till.Sold {})", false), ("s.label.hide()", false)] {
+        let source = AuthorSource.from_files([SourceFile.read("shop/till.blood", "shop", "${EDITS.replace("LINE", "me.edit() { mut s => $inside }")}\n")])
+        let found = find_calls_in_edit(source.files, source.declared, Bindings.parse("class\tNode\tObject\nclass\tLabel\tNode\n"))
+        assert found[0].message.contains(OWNER_IS_LOCKED) == is_owner && found[0].fix.contains("not `me`") == is_owner
     }
 }
 
@@ -144,7 +159,7 @@ test "a skipped test has not failed, and its reason is told once" {
 }
 
 test "a hang told from the watching thread is told nowhere" {
-    let log = "gdblood: no frame ended within 12 seconds, 10 of them computing\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
+    let log = "gdblood: no frame ended within 12 seconds, 10 of them computing, 0 waiting\nGDScript backtrace (most recent call first):\n    [0] watch (/a/godot_tools/hang_watch.gd:39)\n"
     assert hang_is_nowhere(log)
     assert !hang_is_nowhere(log.replace("watch (/a/godot_tools/hang_watch.gd", "_ready (res://hud.gd"))
     let without_binutils = "ERROR: early\n   GDScript backtrace (most recent call first):\n       [0] _ready (res://hud.gd:2)\n${log.replace("\n", "\n   ")}"
@@ -153,7 +168,7 @@ test "a hang told from the watching thread is told nowhere" {
 
 test "only what Godot's crash handler does after our signal is no error of the game" {
     let fatal = "FATAL: Index p_index = 1 is out of bounds (size() = 0)."
-    let start = "gdblood: no frame ended within 7 seconds, 3 of them computing\n"
+    let start = "gdblood: no frame ended within 7 seconds, 3 of them computing, 0 waiting\n"
     let signal = "handle_crash: Program crashed with signal 8\nLoad address: 400000\n"
     let e = EngineError { kind: "error", message: fatal.clone(), file: "./core/templates/cowdata.h", line: 208, function: "get" }
     let log = "$start${signal}ERROR: $fatal\n"

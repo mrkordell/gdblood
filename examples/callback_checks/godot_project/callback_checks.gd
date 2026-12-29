@@ -91,12 +91,54 @@ func _expect(condition: bool, message: String) -> void:
 		print("GDBLOOD_CALLBACKS_FAIL: ", message)
 
 
+class Mortal extends RefCounted:
+	var order: Array
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_PREDELETE:
+			order.append("gone")
+
+
 func _expect_errors(fragments: Array[String], during: String) -> void:
 	var errors := _log.take()
 	var matches := errors.size() == fragments.size()
 	for i in fragments.size():
 		matches = matches and errors[i].contains(fragments[i])
 	_expect(matches, "%s: expected errors %s, got %s" % [during, fragments, errors])
+
+
+func _check_structs_by_name() -> void:
+	var old := RowList.way_report()
+	var new := RowList.new_way_report()
+	for report: Dictionary in [old, new]:
+		_expect(report.load == PackedInt32Array([1]) and report.wait == PackedInt32Array([2]), "the fields by name of %s" % [report])
+	_expect(old.size() == 25 and new.size() == 26 and _first_of(old) == PackedInt32Array([3]), "all fields by name")
+	_expect_errors([], "reading fields by name")
+	_first_of(new)
+	_expect_errors(["'first'"], "a field that has another name now")
+	_expect(RowList.read_way_report(old) == PackedInt32Array([1, 2, 3]), "a struct by name as an argument")
+	_expect(RowList.read_new_way_reports([new, new]) == 2, "a list of structs by name")
+	_expect_errors([], "structs by name as arguments")
+	# The lists as a script writes them, which Godot does not convert inside a Dictionary.
+	var plain := RowList.way_report()
+	var typed: Array[int] = [8, 9]
+	plain.merge({ "load": [7, 7], "wait": typed, "first": [6], "pace": [1, 2.5], "flags": [255], "spots": [Vector3.ONE], "kind": [] }, true)
+	_expect(RowList.read_way_report(plain) == PackedInt32Array([7, 8, 6]), "ordinary lists in a struct by name")
+	_expect_errors([], "ordinary lists in a struct by name")
+	plain["load"] = [7, 5000000000]
+	RowList.read_way_report(plain)
+	_expect_errors([".load[1]: expected an int from -2147483648 to 2147483647, got int 5000000000", "argument 1 does not fit the method's type"], "a number that does not fit in a list")
+	_expect(RowList.next_row(6) == 7, "a number that fits")
+	RowList.next_row(5000000000)
+	_expect_errors(["expected an int from -2147483648 to 2147483647, got int 5000000000", "argument 1 does not fit the method's type"], "a number that does not fit")
+	RowList.read_new_way_reports([new, old])
+	_expect_errors(["[1].start: `NewWayReport` needs it, and it is missing, and `NewWayReport` has no `first`", "expected Array[Dictionary], got one with something else in it", "argument 1 does not fit the method's type"], "a struct written for the old names")
+	old["laod"] = 1
+	RowList.read_way_report(old)
+	_expect_errors(["`WayReport` has no `laod`", "argument 1 does not fit the method's type"], "a misspelled field")
+
+
+func _first_of(report: Dictionary) -> Variant:
+	return report.first
 
 
 func _expect_seen(dial: Dial, wanted: Array[String], during: String) -> void:
@@ -341,8 +383,22 @@ func _check_callables() -> void:
 	_expect(77 in seen, "a deferred call comes")
 
 	_expect_errors([], "kept lambdas")
-	keeper.call_too_late()
-	_expect_errors(["the Callable is a lambda that no field keeps any more"], "a lambda that is called after its field let go")
+	seen.clear()
+	keeper.call_let_go()
+	_expect(seen == [1], "a lambda can be called until the method returns that let go of it: %s" % [seen])
+	_expect(not keeper.is_kept_valid(), "and no longer than that")
+	_expect_errors([], "a lambda that is called after its field let go")
+	var order := []
+	var item := Mortal.new()
+	item.order = order
+	keeper.keep_item(item)
+	item = null
+	keeper.let_go_of_item(func() -> void: order.append("next"))
+	_expect(order == ["gone", "next"], "a script's own object goes when the field lets go of it: %s" % [order])
+	keeper.keep(func(value: int) -> void: seen.append(value))
+	keeper.call_after(func() -> void: keeper.keep(Callable()))
+	_expect(seen == [1], "a lambda that an inner method let go of is gone for the outer one: %s" % [seen])
+	_expect_errors(["the Callable is a lambda or a `GodotValue` that no field keeps any more"], "a lambda that is called after an inner method let go")
 
 	# The object it was made in goes first.
 	var maker := LambdaMaker.new()
@@ -467,14 +523,79 @@ func _check_jobs() -> void:
 	_expect(await _hear(runner, 1) == PackedStringArray(["written by a job"]), "a job reads and writes files")
 	DirAccess.remove_absolute(path)
 
+	# Lists that the job made ready for Godot.
+	var names: Array = []
+	runner.named.connect(func(some: PackedStringArray) -> void: names.append(some))
+	runner.find_paths(3000)
+	_expect(await _hear(runner, 1) == PackedStringArray(["9000 steps"]), "a job makes values for Godot")
+	_expect(names == [PackedStringArray(["one", "two"])], "a signal takes %s from a job" % [names])
+	var paths: Array[Array] = runner.see_paths()
+	_expect(paths.size() == 3000 and paths[2999] == [Vector3i(2999, 0, 0), Vector3i(2999, 1, 0), Vector3i(2999, 2, 0)], "the paths end with %s" % [paths.back()])
+	_expect(is_same(paths, runner.see_paths()), "the paths are not copied")
+	var last: Array[Vector3i] = paths[2999]
+	_expect(last.size() == 3, "a list in a list has its type")
+	runner.find_paths(1)
+	await _hear(runner, 1)
+	_expect(runner.see_paths().size() == 1 and paths.size() == 3000, "new paths leave the old ones alone")
+	_expect(runner.take_paths() == [[Vector3i(0, 0, 0), Vector3i(0, 1, 0), Vector3i(0, 2, 0)]], "a method takes the paths out of their field")
+	_expect(runner.see_paths().is_empty(), "no paths are left")
+	_expect_errors([], "values for Godot from a job")
+	runner.find_paths(2)
+	await _hear(runner, 1)
+	_expect(runner.give_paths_after(func() -> void: runner.take_paths()).is_empty(), "the paths went to somebody else")
+	_expect_errors(["a result is a lambda or a `GodotValue` that no field keeps any more"], "a value that is lost on the way")
+	var other := JobRunner.new()
+	other.find_paths(2)
+	await _hear(other, 1)
+	_expect(runner.give_paths_of(other, other.free).size() == 2, "a value outlives its object until the method returns")
+	_expect_errors([], "a value whose object is freed on the way")
+	runner.find_paths(2)
+	await _hear(runner, 1)
+	var chunks: Array[Array] = runner.paths_and_none()
+	_expect(chunks.size() == 2 and chunks[0].size() == 2 and chunks[1] == [], "a list with a value and with none: %s" % [chunks])
+	names.clear()
+	runner.name_nobody()
+	_expect(names == [PackedStringArray()], "a signal with no value for its list gives %s" % [names])
+	_expect_errors([], "no value for Godot")
+	runner.hide_object(runner.get_instance_id())
+	await _hear(runner, 1)
+	_expect_errors(["the job `callback_checks.hide_object` put an object into a `GodotValue`"], "an object in a value for Godot")
+	runner.make_deep(20)
+	await _hear(runner, 1)
+	_expect_errors([], "a value that is not too deep")
+	runner.make_deep(5000)
+	_expect(await _hear(runner, 1) == PackedStringArray(["deep"]), "a job makes a value that is too deep")
+	_expect_errors(["the job `callback_checks.make_deep` made a `GodotValue` that is nested over 100 deep"], "a value for Godot that is too deep")
+	runner.find_paths(13)
+	_expect(await _hear(runner, 1) == PackedStringArray(["no paths"]), "a trap before the values for Godot")
+	_expect(_log.take().size() == 1, "that trap is reported once")
+
 	# A trap in the job, and one in a thread the job started. The game and the object go on.
 	_expect_errors([], "jobs before the traps")
 	runner.trap(3)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap")
 	_expect_errors(["index 3"], "a trap in a job")
+	runner.trap(-2)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a number that does not fit")
+	_expect_errors(["-2 does not fit, only whole numbers from 0 to 4294967295 do"], "a number that does not fit in a job")
 	runner.trap(9)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
-	_expect(_log.take().size() == 1, "a trap in par_map in a job is reported once")
+	_expect_errors(["job_runner.blood:"], "a trap in par_map in a job is reported once, with its place")
+	# Either error may be the other's, and then both places are named.
+	for i in 20:
+		runner.trap_together()
+		var ended := await _hear(runner, 2)
+		ended.sort()
+		_expect(ended == PackedStringArray(["first failed", "second failed"]), "two traps at once: %s" % ended)
+		var errors := _log.take()
+		_expect(errors.size() == 2, "two errors: %s" % errors)
+		for error in errors:
+			_expect(error.contains("job_runner.blood:"), "an error in par_map names a place: " + error)
+			_expect(error.contains("index") and not error.contains("not here"), "and what is wrong: " + error)
+	runner.start_without_room()
+	_expect(runner.take_heard().is_empty(), "no handler is called inside start_job")
+	_expect(await _hear(runner, 1) == PackedStringArray(["no room failed"]), "the handler hears that there was no room")
+	_expect_errors(["there is no room for its input"], "a job without room")
 	runner.trap(0)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap: 1"]), "the next job works")
 
@@ -494,7 +615,7 @@ func _check_jobs() -> void:
 	runner = JobRunner.new()
 	runner.number_done(123456, "made up")
 	_expect(runner.take_heard().is_empty(), "a made-up result reaches no handler")
-	_expect(_log.take().size() == 1, "a made-up result is an error")
+	_expect_errors(["expected what a job of this handler's type gave, got int 123456", "argument 1 does not fit the method's type"], "a made-up result")
 	runner.free()
 
 	# In a method, on several threads, with the caller waiting.
@@ -502,7 +623,7 @@ func _check_jobs() -> void:
 	add_child(runner)
 	_expect(runner.squares(1000) == 332833500, "par_map in a method")
 	runner.trap_in_par_map()
-	_expect(_log.take().size() == 1, "a trap in par_map in a method is reported once")
+	_expect_errors(["job_runner.blood:"], "a trap in par_map in a method is reported once, with its place")
 	_expect(runner.squares(10) == 285, "par_map after a trap")
 
 	# Left running, for the extension to stop as the game quits.
@@ -949,9 +1070,12 @@ func _check_row_handlers() -> void:
 	_expect(list.make_cell(3) == [3, 1, 0.25] and list.cell_row([6, 1, 0.0]) == 6, "a struct as an array")
 	_expect_errors([], "handlers with values")
 	var untyped: Variant = list
-	for wrong in [[6, 1], [6, "1", 0.0], [6, 1 << 40, 0.0]]:
-		untyped.callv("cell_row", [wrong])
-		_expect(_log.take().size() == 1, "%s was taken for a cell" % [wrong])
+	var numbers := "expected an int from -2147483648 to 2147483647"
+	for wrong: Array in [[[6, 1], "`Cell` has 3 fields, and the Array has 2 items"], [[6, "1", 0.0], '[1]: %s, got String "1"' % numbers], [[6, 1 << 40, 0.0], "[1]: %s, got int 1099511627776" % numbers]]:
+		untyped.callv("cell_row", [wrong[0]])
+		_expect_errors([wrong[1], "Cannot convert argument 1"], "%s for a cell" % [wrong[0]])
+
+	_check_structs_by_name()
 
 	# The connection owns one reference to a resource, for as long as it lasts.
 	var style := StyleBoxEmpty.new()
@@ -1098,6 +1222,12 @@ func _check_kept_resources() -> void:
 	keeper.reverse_icons()
 	keeper.reverse_icons()
 	_expect(style.get_reference_count() == kept and keeper.icons_width() == 192, "references change with an unrelated edit")
+	var icon: WeakRef = weakref(keeper.first_icon())
+	_expect(keeper.take_icons_width() == 192 and keeper.icons_width() == 0, "taken icons were gone, or stayed")
+	_expect(icon.get_ref() == null and style.get_reference_count() == kept, "taken icons outlived the method")
+	keeper.keep_spare(7.0)
+	_expect(keeper.take_spare_margin() == 7.0 and keeper.take_spare_margin() == -1.0, "a taken style was gone, or stayed")
+	keeper.keep_everywhere(style)
 	keeper.forget_everything()
 	_expect(style.get_reference_count() == 1 and not is_instance_id_valid(second), "forgotten resources are still kept")
 
@@ -1277,6 +1407,8 @@ func _check_fields() -> void:
 	_expect(inventory.callv("count_too_far", []) == 0, "a number that Godot does not have")
 	_expect_errors(["18446744073709551615 is too large for Godot, whose numbers end at 9223372036854775807"], "a result too large for Godot")
 	_expect(inventory.bump() == count + 2 and inventory.row_at(2) == 2, "the object after a result too large for Godot: %d" % inventory.bump())
+	_expect(inventory.key_of(7) == 7 and inventory.key_of(-2) == 0, "a key that does not fit")
+	_expect_errors(["-2 does not fit, only whole numbers from 0 to 4294967295 do"], "a key that does not fit")
 	inventory.change_row_at(3, 5)
 	_expect_errors(["index 3 is outside `Inventory.rows`, which has 3"], "writing outside a list")
 	_expect(inventory.get_rows() == PackedInt64Array([0, 1, 2]), "the rows are %s" % [inventory.get_rows()])
@@ -1385,7 +1517,7 @@ func _check_busy_objects() -> void:
 	counter.edit_often(500)
 	counter.edit_often(500)
 	var warnings := _log.take_warnings()
-	_expect(warnings.size() == 1 and warnings[0].contains("`edit` copied the state of `SharedCounter`"),
+	_expect(warnings.size() == 1 and warnings[0].contains("copied the state of `SharedCounter`"),
 		"copying a long list 1000 times said %s" % [warnings])
 	counter.free()
 	_expect_errors([], "long lists")

@@ -62,11 +62,18 @@ priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable
     Class.scene_fields<T>(mut fields)
     let owner = Node { id: me.object.id }
     let nodes: Vec<FoundNode> = []
-    let named = if fields.any({ field => field.path == "" && !skipped.contains(field.name) }) { nodes_of_scene(owner) } else { [] }
+    let named = if fields.any({ field => field.path == "" && !skipped.contains(field.name) }) { NamedNodes.read(nodes_of_scene(owner)) } else { NamedNodes {} }
+    // Read once some field needs them.
+    let loose: Option<NamedNodes> = .None
     for i in 0..fields.len() {
         if skipped.contains(fields[i].name) { continue }
         if fields[i].path == "" {
-            let same = find_named(owner, named, fields[i].name)
+            let same = named.called(fields[i].name)
+            if same.is_empty() {
+                let others = loose ?? NamedNodes.read(nodes_of_no_scene(owner))
+                same = others.called(fields[i].name)
+                loose = .Some(others)
+            }
             nodes.push(FoundNode { index: i, object: if same.len() == 1 { same[0].as_object() } else { Object.none() }, count: same.len() })
             continue
         }
@@ -124,15 +131,22 @@ priv fn nodes_of_no_scene(owner: Node) -> Vec<Node> needs { Godot } {
     found
 }
 
-/// The nodes that a field of this name means: of the scene, which are `named`, or else of none.
-priv fn find_named(owner: Node, named: Vec<Node>, field: str) -> Vec<Node> needs { Godot } {
-    let same = same_named(named, field)
-    if same.is_empty() { same_named(nodes_of_no_scene(owner), field) } else { same }
+/// Nodes, and what counts of their names.
+priv struct NamedNodes {
+    nodes: Vec<Node> = []
+    letters: Vec<str> = []
 }
 
-priv fn same_named(nodes: Vec<Node>, field: str) -> Vec<Node> needs { Godot } {
+priv fn NamedNodes.read(nodes: Vec<Node>) -> NamedNodes needs { Godot } {
+    let letters: Vec<str> = []
+    for node in nodes { letters.push(letters_of(node.get_name())) }
+    NamedNodes { nodes: nodes.clone(), letters }
+}
+
+/// Those that a field of this name means.
+priv fn NamedNodes.called(named: NamedNodes, field: str) -> Vec<Node> {
     let wanted = letters_of(field)
-    nodes.filter() { node => letters_of(node.get_name()) == wanted }
+    [named.nodes[i] for i in 0..named.nodes.len() if named.letters[i] == wanted]
 }
 
 /// `collision_shape_2d` and `CollisionShape2D` are one name.
@@ -141,7 +155,9 @@ priv fn letters_of(name: str) -> str { name.replace("_", "").lower() }
 /// Says why the name of a field without a path leads to no node.
 priv fn describe_named(owner: Node, field: SceneField, wanted: str, found: Object) -> str needs { Godot } {
     let all = nodes_of_scene(owner)
-    let same = find_named(owner, all, field.name)
+    let loose = nodes_of_no_scene(owner)
+    let same = NamedNodes.read(all).called(field.name)
+    if same.is_empty() { same = NamedNodes.read(loose).called(field.name) }
     let place = owner.get_path()
     if same.len() > 1 {
         let paths: Vec<str> = []
@@ -150,7 +166,7 @@ priv fn describe_named(owner: Node, field: SceneField, wanted: str, found: Objec
     }
     if same.len() == 1 { return "`${field.name}` needs a $wanted, but ${describe_found(owner, owner.get_path_to(same[0]), wanted, found)} of that name below $place" }
     let names: Vec<str> = []
-    for node in nodes_of_no_scene(owner) { all.push(node) }
+    for node in loose { all.push(node) }
     for node in all {
         let name = "`${node.get_name()}`"
         if names.contains(name) { continue }

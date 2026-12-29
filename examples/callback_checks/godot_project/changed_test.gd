@@ -11,7 +11,7 @@ class ErrorLog extends Logger:
 	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
 			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
 		# On a slow machine gdblood advises against edits in a loop. That is no error.
-		if rationale.begins_with("`edit` copied the state of ") or code.begins_with("`edit` copied the state of "):
+		if (rationale if rationale else code).contains(" copied the state of "):
 			return
 		_lock.lock()
 		_messages.append(rationale if rationale else code)
@@ -84,6 +84,10 @@ func _check_all() -> void:
 	await _expect_shown(board, "100;", "after `edit_in_place`")
 	board.rename_first("Cy")
 	await _expect_shown(board, "100;", "after a list with another name in it")
+	board.write_again("take")
+	await _expect_shown(board, "100;", "after a list was taken")
+	board.write_again("take")
+	await _expect_shown(board, "", "after taking an empty list")
 	board.bonus += 1
 	await _expect_shown(board, "100;", "after an exported property")
 	board.weather = 1

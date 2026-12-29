@@ -334,13 +334,16 @@ compiled=$(($(count_objects) - objects_before))
 ((compiled >= 1 && compiled <= 3)) || fail "one line changed, and $compiled files were compiled"
 if grep -qa "$folder/shared_" "$folder/shared_2/$library"; then fail "a library names the folder where its objects were made"; fi
 if compgen -G "$objects/making.*"; then fail "left an unfinished object"; fi
-# Neither an empty object nor a store that cannot be there stops a build.
-find "$objects" -name '*.o' -exec truncate -s 0 {} +
+# Neither a broken object nor a store that cannot be there stops a build, and a broken one is replaced.
+for file in "$objects"/*.o; do echo "garbage" >"$file"; done
 sed -i 's/crates \* 4/crates * 5/; s/== 8/== 10/' "$folder/shared_2/blood/farm_prices/prices.blood"
 git -C "$repo" clone -q . "$folder/shared_3"
 cp "$folder/shared_2/blood/farm_prices/prices.blood" "$folder/shared_3/blood/farm_prices/prices.blood"
 build_in shared_3
 cmp "$folder/shared_3/$library" <(cd "$folder/shared_2" && GDBLOOD_SHARED=0 gdblood/gdblood build --debug >&2 && cat "$library") || fail "an object of the store is another than one just made"
+for file in $(find "$objects" -name '*.o' -newer "$folder/shared_3/blood/farm_prices/prices.blood"); do
+  sha256sum <"$file" | cmp - "$file.sha256" || fail "a broken object stays broken"
+done
 # What a script makes of the code may depend on more than the store knows.
 printf '#!/bin/sh\nexec clang "$@"\n' >"$folder/my-clang"
 chmod +x "$folder/my-clang"
