@@ -146,6 +146,30 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
+### Numbers that do not fit
+
+Blood's `to_u32()` and its like cut off silently what does not fit: -1 becomes 4294967295, and `to_u64()` makes 18446744073709551615 of it.
+`gdblood_state` has two for each of `u8`, `u16`, `u32`, `i16`, `i32` and `u64`:
+
+- `gdblood_state.fit_u32(x)?` fails with `DoesNotFit`. For numbers from outside, such as a save.
+- `gdblood_state.must_fit_u32(x)` stops the call. For numbers that only a mistake in the code can make wrong, such as a key made of several.
+
+They take any number, also a float; only `fit_u64` wants one with a sign and no float. Both name the number: `-2 does not fit, only whole numbers from 0 to 4294967295 do`. A fraction or a `nan` does not fit either. Asking costs next
+to nothing where a key is then looked up: 0.60 ns instead of 0.55. A loop that only makes keys goes from 0.07 to 0.40 ns for each.
+
+`gdblood check` warns of a key made of several numbers, where two different things can get the same one: `x.to_u32() << 5`, and
+`(x.to_u64() << 32) | z.to_u64()` with an `i32`, whose sign sets all upper bits. `z.to_u32().to_u64()` is right there. `@overflow(wrap)`
+above the function says that this is wanted, as in a hash; `+` and `*` in it do not stop either then.
+
+It only warns if it knows the type, from a parameter, a field, a `let` or `for c in cells`, and if no `assert` or `if` before asks about
+the number. So it misses:
+
+- keys of what a function returned, of an item such as `cells[i].x`, and those made with `*` or `+`
+- `let a = x.to_u32()` with `a << 5` later
+- a bare `.to_u64()` of a number below 0, which only `must_fit_u64` finds
+
+There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
+
 ### Angles in rules
 
 `gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
@@ -186,7 +210,8 @@ pub fn make_waves(count: u64) -> Vec<f64> needs { std.tasks.Tasks, gdblood.Progr
 Nobody has to provide it: the job gets `Libm` from gdblood.
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
-libraries, so two players who must see the same cannot rely on them.
+libraries, and on Linux between a processor made since about 2013 and an older one. So two players who must see the same cannot
+rely on them, and a recording that is compared to the last bit holds for the kind of computer it was made on.
 
 ### Hashes in rules
 
@@ -200,6 +225,26 @@ list:
 | `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+
+### Random numbers in rules
+
+`gdblood_state.RandomNumberGenerator` is Godot's class without Godot: from the same seed, the same numbers. It is a plain value,
+so it can be in the state, and a test can choose the seed:
+
+```blood
+pub fn roll_twice(mut rng: gdblood_state.RandomNumberGenerator) -> i64 { rng.randi_range(1, 6) + rng.randi_range(1, 6) }
+
+test "the same seed gives the same rolls" {
+    let rng = gdblood_state.RandomNumberGenerator.with_seed(5)
+    let first = roll_twice(mut rng)
+    rng.set_seed(5)
+    assert roll_twice(mut rng) == first
+}
+```
+
+It has `randi`, `randf`, `randi_range` and `randf_range`, and `get_state` and `set_state` for a saved game. It never seeds itself:
+take a seed from outside, such as `gdblood.randi()`. GDScript's `randf_range` without a generator gives other numbers than
+`rng.randf_range`, in Godot too.
 
 ### Rules without a game
 
@@ -283,8 +328,9 @@ first line of `workspace.blood`, where you can change it: `// @command ./gd`.
 
 ### Rewriting a script in Blood
 
-Compare the results with those of the script for the same input, to the last bit and not within a tolerance. These two are
-easy to miss:
+Compare the results with those of the script for the same input, to the last bit and not within a tolerance. If you recorded the
+script's, compare on the kind of computer the recording was made on: elsewhere `sin`, `pow` and their like
+[can differ](#angles-in-rules) with nothing wrong. These two are easy to miss:
 
 **A number in a vector is an `f32`.** A plain `float` of GDScript has 64 bits, but a number out of a `Vector2`, `Vector3`,
 `Color` or `PackedFloat32Array` has only 32, also when a script reads it back. So keep the pair as it is, and not the number alone:
@@ -357,6 +403,8 @@ For any other function, a line above it says what Godot does with it. It may be 
 | `/// @static` | The same for a function without an object: `Main.with_clicks(3)` in GDScript |
 | `/// @steps` | It waits between its steps. See [Waiting](#waiting) |
 | `/// @background` | It runs on another thread. See [Heavy work](#heavy-work-on-other-threads) |
+| `/// @pointed`, `/// @places` | It tells `gdblood play` what is where. See [Playing](#playing-without-a-screen) |
+| `/// @load_save` | `gdblood play` can start from a save |
 | `/// @property` | Above `get_fill`, with a `set_fill` beside it: the property `fill`, which scripts use by that name. `/// @property range 0,10,0.1` adds a slider |
 
 An argument may be `move`: `pub fn League.set_names(me: League, move names: Vec<str>)`. The list is then yours, to keep in
@@ -551,6 +599,54 @@ mouse button and keys: `"drag 700,400 900,400 right shift"`.
 
 `get` shows every field of a Blood object, exported or not. Only a debug build can do that, and only in a game that
 `play` started: what you export has no way to read its fields. With `--json`, `get` and `tree` give it as JSON values. Errors are shown with the command they happened in.
+A tile of the ground or a part that a Control draws has no node to name. Mark the rule that your own mouse goes by, and
+`play` points at such a thing by its words: `click "tile 3,1"`, `drag "tile 3,1" "tile 5,1"`, `look` lists them.
+
+```blood
+/// @pointed
+pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } {
+    let cell = me.cell_at(at) ?? return gdblood.Pointed {}
+    gdblood.Pointed { text: "tile ${cell.x},${cell.y}", kind: "tile", key: "${cell.x},${cell.y}" }
+}
+```
+
+In a 3D world it takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
+returns a dictionary with the same three. The names begin with `_play_` because a game may well
+have a `_places` of its own. For small things add `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`.
+`look` shows what such a list names and nothing else of that node, so name all of it there.
+
+What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
+
+```
+start res://main.tscn --seed 1 --save old.save
+keep before = $Shop.stock
+press "Buy"
+expect $Shop.stock == before - 1
+expect still $Shop.is_open
+```
+
+`gdblood/gdblood play run shop.play` plays it, windowless unless it takes a picture. It is made so that it cannot pass
+while it shows nothing: an input that did nothing fails, and so does an `expect` that was already true before the last
+input. An `expect` may call a rule of the state, `pub fn Shop.State.is_full(state: Shop.State) -> bool` with `/// @method`,
+but nothing that takes the object or a `mut`, because that could change the game. For the same reason `keep` and `wait` only
+look, and `get` calls such a method only before the first input.
+
+For `--save`, mark how your game loads one. It gets the path of a copy, and returns a remark or the reason why not:
+
+```blood
+/// @load_save
+pub fn Shop.load_save(me: Shop, path: str) -> Result<str, str> needs { gdblood.Godot } {
+    let saved = read_save(path) ?? return .Err("it is of a newer version")
+    me.open(saved)
+    .Ok("")
+}
+```
+
+Let it be the whole way that your own Load button takes, with the screen and the tool in hand reset. Otherwise a check
+starts where no player ever is. In GDScript and C# it is `_play_load_save`, which returns the remark, or a dictionary
+with `remark` and `problem`. A game that you export has none of the three markers' methods in it; what you name `_play_..` yourself, in
+GDScript or C#, stays.
+
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.
 `gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
@@ -605,6 +701,9 @@ impl gdblood_state.CasePlaces for Walk {
 A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
 
 ### Results from GDScript
+
+Recorded results hold for the kind of computer they were made on: elsewhere `sin` and its like
+[can differ in the last bit](#angles-in-rules) with nothing wrong.
 
 To compare with what GDScript computes, write the same fields as JSON. Long lists of numbers can go into a `.bin` of the same name
 instead, one after the other, each starting at a multiple of 8 bytes:
