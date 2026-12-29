@@ -85,7 +85,7 @@ grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where 
   fail "the comments are not beside the library for the editor's help"
 grep -q gdblood_fields "$debug_library" || fail "\`play\` cannot read the fields of a debug build"
 if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported games have a way to read their fields"; fi
-[[ -x gdblood/scripts/release_clang.sh ]] || fail "\`new\` did not copy the script for release builds"
+[[ -x gdblood/scripts/lines-clang ]] || fail "\`new\` did not copy the script around Clang"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
 else

@@ -220,6 +220,9 @@ There is no `fit_i64`: `1e30.to_i64()` cuts silently, too.
 
 ### Angles in rules
 
+New rules take `std.f64.sin`, `std.f64.cos` and `std.f64.atan2`. They are written in Blood, need nothing, and do not depend on
+the system's library. Their last bit can differ from GDScript's. For rules that replace GDScript, or are compared with it:
+
 `gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
 `@background` functions. They call the C library, as Godot does, and Blood wants a function to say so:
 
@@ -428,6 +431,12 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
   one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
   command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
+- **What is shared:** a library of source that is committed, once it is built, is copied for every other clone and worktree on this
+  computer with the same source and Blood. So is gdblood's own command. After your first change Blood goes through the whole game once in
+  a new folder, but a debug build compiles only what differs from what another folder has compiled. Keep a worktree and change its
+  branch, and Blood goes only through what differs. What `build --for-debugger` makes is not shared, because a debugger looks for
+  the source in the folder where it was built. The libraries and the compiled files take up to 1 GB each; the oldest go first.
+  `GDBLOOD_SHARED=0` turns this off, and `~/.cache/gdblood` can be deleted at any time.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
@@ -2147,6 +2156,10 @@ nothing.
 In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint in a `.blood` file and press F5. The
 `.vscode/` folder that `gdblood new` makes has all the settings. `godot`, or the path in `GODOT`, has to be Godot itself: gdb
 cannot start a script around it.
+
+F5 makes a build of its own, `gdblood/gdblood build --for-debugger`. It is not optimized, so every variable is there at
+every line. In a normal debug build the debugger stops at your lines too, but shows many variables as `<optimized out>` or
+not at all. If one is missing, make the build with `--for-debugger`. The next `run`, `check` or `build` makes a normal one again.
 
 Text and lists are shown as such, and `me` with the fields of the object. The value of an enum, `Option` included, is
 missing, because Blood does not describe it to debuggers. For gdb on its own, start with

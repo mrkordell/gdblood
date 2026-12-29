@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+# Clang stand-in that keeps the author's lines in optimized code. `gdblood build` names it in BLOOD_CC, since Blood has no
+# setting for this.
+#
+# Clang makes one call of two equal ones, such as `label.set_text(..)` in two branches of a `match`. An error in it then
+# has no line, or could only name both. The attribute `nomerge` keeps every call by itself. It costs about 1 % to 4 % of the code.
+#
+# In a debug build, which is the one with `-O1`, a function also stays on the stack when the last thing it does is a call. Else
+# `me.rows_at(index)` at the end of a function would leave no trace of its line. A release build is faster without.
+#
+# Its name ends like this because Blood takes only such a compiler for Clang.
+#
+# GDBLOOD_LINES_CLANG is what BLOOD_CC was before. Without it, this takes the Clang that Blood would: the newest `clang-N` on
+# the PATH, or else `clang`. The command also sets, for debug builds, GDBLOOD_ROOT to the workspace's folder, GDBLOOD_OBJECTS
+# to that of the store below, and GDBLOOD_CLANG_VERSION to what `--version` says.
+set -euo pipefail
+
+clang="${GDBLOOD_LINES_CLANG:-}"
+if [[ -z "$clang" ]]; then
+  newest="$({ compgen -c clang- || true; } | sed -n 's/^clang-\([0-9]\+\)$/\1/p' | sort -n | tail -n 1)"
+  clang="clang${newest:+-$newest}"
+fi
+
+# Blood 0.0.26 gives the function through which it calls a closure no lines of its own. Clang then puts the closure into it
+# and drops the lines of that too, among them those of a rule. Any place at all prevents that, even one in no file.
+with_lines_for_closures() {
+  awk '
+    !unit && /^![0-9]+ = distinct !DISubprogram\(/ && match($0, /unit: ![0-9]+/) {
+      unit = substr($0, RSTART + 6, RLENGTH - 6)
+      if (match($0, /type: ![0-9]+/)) type = substr($0, RSTART + 6, RLENGTH - 6)
+    }
+    { lines[NR] = $0 }
+    END {
+      file = 4000000000
+      next_id = file + 1
+      for (i = 1; i <= NR; ++i) {
+        line = lines[i]
+        if (unit && type && line ~ /^define .*@qfnthunk_[0-9a-f]+\(/ && line !~ /!dbg/ && line ~ / \{$/) {
+          function_id = next_id++
+          place = next_id++
+          sub(/ \{$/, " !dbg !" sprintf("%.0f", function_id) " {", line)
+          added = added sprintf("!%.0f = distinct !DISubprogram(name: \"closure\", scope: !%.0f, file: !%.0f, type: %s, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: %s)\n", function_id, file, file, type, unit)
+          added = added sprintf("!%.0f = !DILocation(line: 0, scope: !%.0f)\n", place, function_id)
+          inside = 1
+        } else if (inside && line == "}") {
+          inside = 0
+        } else if (inside && line ~ /^  (%[^ ]+ = )?(tail |musttail |notail )?call / && line !~ /!dbg/) {
+          line = line ", !dbg !" sprintf("%.0f", place)
+        }
+        print line
+      }
+      if (added) printf "!%.0f = !DIFile(filename: \"closure\", directory: \"\")\n%s", file, added
+    }' "$1"
+}
+
+# Without the folder of the workspace, which Blood writes into every file for a debugger.
+with_own_paths() {
+  awk '
+    BEGIN { folder = "directory: \"" ENVIRON["GDBLOOD_ROOT"] "\"" }
+    ENVIRON["GDBLOOD_ROOT"] != "" && /^![0-9]+ = !DIFile\(/ && (at = index($0, folder)) {
+      $0 = substr($0, 1, at - 1) "directory: \".\"" substr($0, at + length(folder))
+    }
+    { print }'
+}
+
+# What a debug build compiles, out of the file that Blood wrote.
+code_of_debug_build() {
+  if ((has_closures)); then with_lines_for_closures "$code"; else cat "$code"; fi |
+    sed '/^attributes #[0-9]* = {.*"frame-pointer"/s/{/{ "disable-tail-calls"="true"/' | with_own_paths
+}
+
+# Whether nothing but the code and the options can change what Clang makes of it. An option that is not known here could
+# name a file.
+is_all_known() {
+  local option
+  if [[ -z "${GDBLOOD_CLANG_VERSION:-}" || "$GDBLOOD_CLANG_VERSION" == *"onfiguration file"* || -n "${CCC_OVERRIDE_OPTIONS:-}" ]]; then return 1; fi
+  for option in "$@"; do
+    case "$option" in
+      -march=native | -mcpu=native) return 1 ;;
+      -c | -O1 | -g | -gline-tables-only | -fPIC | -faddrsig | -ffunction-sections | -fdata-sections) ;;
+      -march=* | -mcpu=* | --target=* | -ffp-contract=* | -Wno-override-module | -Werror=frame-larger-than) ;;
+      -ffile-compilation-dir=. | -fdebug-compilation-dir=.) ;;
+      *) return 1 ;;
+    esac
+  done
+}
+
+# Takes the object from the store in GDBLOOD_OBJECTS, or makes it and leaves it there. False if that is not possible, for
+# whatever reason: then it has to be compiled as if there were no store.
+#
+# Blood 0.0.26 has such a store, but names the workspace's folder in the code of each file, so that no other folder finds
+# anything there. This one can go when a Blood no longer does.
+take_or_make() {
+  local to="" key kept program option=0
+  local -a others=()
+  if [[ -z "${GDBLOOD_OBJECTS:-}" ]]; then return 1; fi
+  while ((option < ${#options[@]})); do
+    if [[ "${options[option]}" == -o ]]; then to="${options[option + 1]:-}"; option=$((option + 2)); else others+=("${options[option]}"); option=$((option + 1)); fi
+  done
+  if [[ -z "$to" ]] || ! is_all_known "${others[@]}"; then return 1; fi
+  program="$(readlink -f "$(type -P "$clang")")" || return 1
+  # A script may take more from its surroundings than the key below knows.
+  if [[ "$(head -c 2 "$program" 2>/dev/null | tr -d '\0')" == '#!' ]]; then return 1; fi
+  making="$(mktemp -d "$GDBLOOD_OBJECTS/making.XXXXXX" 2>/dev/null)" || return 1
+  trap 'rm -rf "$making"' EXIT
+  code_of_debug_build >"$making/code.ll" 2>/dev/null || return 1
+  key="$({ printf '%s\0' "$program" "$GDBLOOD_CLANG_VERSION" "${others[@]}" && cat "$0" "$making/code.ll"; } | sha256sum)" || return 1
+  kept="$GDBLOOD_OBJECTS/${key%% *}.o"
+  # The hash of what arrived: Blood would put a broken object into a store of its own, where deleting this one does not help.
+  if [[ -f "$kept.sha256" ]] && cp "$kept" "$to" 2>/dev/null && [[ "$(sha256sum <"$to")" == "$(<"$kept.sha256")" ]]; then
+    touch -c "$kept" 2>/dev/null || true  # The one that nobody takes any more goes first.
+    return 0
+  fi
+  "$clang" -mllvm -force-attribute=nomerge "${options[@]}" -x ir - <"$making/code.ll" 2>"$making/said" || return 1
+  if [[ -s "$making/said" ]]; then
+    cat "$making/said" >&2
+    return 0
+  fi
+  # Without its hash an object does not count, so that comes last.
+  {
+    cp "$to" "$making/object" && sha256sum <"$making/object" >"$making/hash" &&
+      mv "$making/object" "$kept" && mv "$making/hash" "$kept.sha256"
+  } 2>/dev/null || true
+}
+
+# Only for Blood's code. C has lines of its own, which no error names.
+code="${!#}"
+if [[ "$code" == *.ll && " $* " == *" -c "* ]]; then
+  has_closures=0
+  if grep -q '^define .*@qfnthunk_' "$code"; then has_closures=1; fi
+  options=("${@:1:$#-1}")
+  if [[ "${options[-1]}" == -- ]]; then unset 'options[-1]'; fi
+  if [[ " $* " == *" -O1 "* ]]; then
+    if take_or_make; then exit; fi
+    code_of_debug_build | "$clang" -mllvm -force-attribute=nomerge "${options[@]}" -x ir -
+  elif ((has_closures)); then
+    with_lines_for_closures "$code" | "$clang" -mllvm -force-attribute=nomerge "${options[@]}" -x ir -
+  else
+    exec "$clang" -mllvm -force-attribute=nomerge "$@"
+  fi
+  exit
+fi
+exec "$clang" "$@"

@@ -430,20 +430,28 @@ Blood names the line of a trap, and cannot ask for the line of a caller, so an e
 would name no line of the author's. The stack has it.
 
 - `author_lines_linux.c` takes stacks and turns them into lines. It is the one place for that, whoever has a stack to
-  explain. A debug build asks `addr2line`, once for each address. C sees a release build by `__OPTIMIZE__`, since Blood
-  passes on no other sign of it.
+  explain. A debug build asks `addr2line`, once for each address.
+- **A debug build is optimized a little**, with `blood build --dev --opt 1`. A function inside another then has no step of its own on
+  the stack, but the symbols know it, and an error names it too. `build --for-debugger` leaves the option out. Blood compiles
+  the C code without optimization in both, so C sees a release build by `__OPTIMIZE__`; Blood passes on no other sign of it.
 - **A release build has a table** of the author's lines at every call, because a player has no `addr2line`, and symbols are five
   times as large as the library. `scripts/author_lines_table.sh` makes it from a build with symbols, which it then takes away.
   It is behind the end of the file, where the system's loader does not look, so it needs no program to put it there and
   the hash of the source is there even without binutils.
-- **The function of a line** comes from the command, which knows where each starts. Blood puts small functions into others before the
+- **The function of a line** comes from the command, which knows where each starts and also puts that behind a debug build. Blood puts small functions into others before the
   compiler sees them, so the symbols often name the one around it.
 - **Clang joins equal calls** of a function, and the one that is left has no line. `set_text` in two branches of a `match` is enough,
-  and Blood may have put one of them there from another function. So a build with a table goes through
-  `scripts/release_clang.sh`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
+  and Blood may have put one of them there from another function. So a build goes through
+  `scripts/lines-clang`, which gives every function the attribute `nomerge`. This made a small library 1.5 % larger and one
   full of equal calls 5.5 %. If a call is joined all the same, the error names only the class.
 - **Blood 0.0.26 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
   and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
+- **A function whose last step is a call** gives up its place on the stack to the called one. A debug build forbids that, by the same
+  script. A release build does not, so the function is missing in the backtrace.
+- **A second folder with the same code** would compile all of it again, because Blood 0.0.26 writes the workspace's path into the debug
+  information of every file, and so into the key of its own store. The script takes the path out for a debug build and keeps the
+  objects under a hash of the code, the options, Clang's version and path, and itself. A build for a debugger keeps the path,
+  and a release build with link-time optimization is another case. When Blood no longer names the path, this store can go.
 - **The table names the source**, not the commit: the commit of a build is not known before it is made, and an export may
   come from changes that are in none. `library_source.sh find` compares the hash with that of each commit. So a release
   library is a new one after every change of the source, even of a comment.

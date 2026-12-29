@@ -12,8 +12,9 @@
 #                                                         a log that names it. 1 if it is nowhere
 #   library_source.sh loaded LIBRARY PROCESS              0 if the process runs the library that is there now
 #   library_source.sh forget WORKSPACE LIBRARY HASH       delete a release library that is outdated
+#   library_source.sh tools                               the programs of this computer that decide what a build makes
 #
-# KIND is `debug` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
+# KIND is `debug`, `debugger` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 source "$here/scripts/own_files.sh"
@@ -37,8 +38,24 @@ hash_source() {
   done < <(list_members <"$root/workspace.blood")
   {
     (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
-    (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/release_clang.sh)
+    (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/lines-clang)
   } | sha256sum | cut -d ' ' -f 1
+}
+
+# Another Clang or linker makes another library of the same source. Blood 0.0.26 takes the newest `clang-N` or else `clang`,
+# and the first of `ld.lld-23` to `ld.lld-16`, or else the one that Clang names. Without the last three there is no table of lines.
+print_tools() {
+  local clang="${BLOOD_CC:-}" linker="" version program
+  if [[ -z "$clang" ]]; then
+    version="$({ compgen -c clang- || true; } | sed -n 's/^clang-\([0-9]\+\)$/\1/p' | sort -n | tail -n 1)"
+    clang="clang${version:+-$version}"
+  fi
+  for version in {23..16}; do linker="${linker:-$(type -P "ld.lld-$version" || true)}"; done
+  linker="${linker:-$(type -P "$("$clang" -print-prog-name=ld.lld 2>/dev/null)" || true)}"
+  for program in "$(type -P "$clang" || true)" "$linker"; do
+    if [[ -n "$program" ]]; then echo "$(readlink -f "$program") $("$program" --version 2>/dev/null)"; else echo none; fi
+  done
+  for program in objdump addr2line strip; do type -P "$program" >/dev/null || echo "no $program"; done
 }
 
 hash_files() {
@@ -167,6 +184,7 @@ find_build() {
 
 case "${1:-}" in
   hash) hash_source "$2" ;;
+  tools) print_tools ;;
   own) is_own_library "$2" ;;
   claim)
     is_own_library "$2" || exit 1

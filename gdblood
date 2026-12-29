@@ -70,17 +70,34 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
     echo "gdblood: cannot write its own command to $source/.gdblood: permission denied" >&2
     exit 1
   fi
+  # The same source with the same Blood makes the same program in every copy of gdblood.
+  same="$(cd "$source" && { "$BLOOD" --version; uname -sm; env | grep '^BLOOD_\(CC\|CPU\|LTO\)' || true; sha256sum ./*.blood; } | sha256sum | cut -d ' ' -f 1)"
+  kept="" is_taken=""
+  if [[ "$caches" == /* && "${GDBLOOD_SHARED:-1}" != 0 ]]; then kept="$caches/gdblood/commands/$same"; fi
   # Mostly under a second. With a new Blood or a new gdblood it is much longer, and then nobody should have to guess why.
   (sleep 1 >/dev/null 2>&1 && echo "gdblood: building its own command, which takes a while the first time on a computer" >&2) >/dev/null &
   says=$!
   # Two commands may start at once, so the finished program appears in one step.
-  if ! built="$(cd "$source" && env -u BLOOD_DB "$BLOOD" build gdblood_cli.main -o "$program.$$" 2>&1)"; then
+  if [[ -n "$kept" && -f "$kept" && "$(cat "$kept.sha256" 2>/dev/null || true)" == "$(sha256sum <"$kept")" ]] && cp "$kept" "$program.$$"; then
+    chmod +x "$program.$$"
+    is_taken=1
+  elif ! built="$(cd "$source" && env -u BLOOD_DB "$BLOOD" build gdblood_cli.main -o "$program.$$" 2>&1)"; then
     kill "$says" 2>/dev/null || true
     echo "$built" >&2
     echo "gdblood: its own command could not be built with $("$BLOOD" --version)." >&2
     exit 1
   fi
   kill "$says" 2>/dev/null || true
+  # Also in place of one that is broken.
+  if [[ -n "$kept" && -z "$is_taken" ]]; then
+    {
+      mkdir -p "$caches/gdblood/commands" && cp "$program.$$" "$kept.$$" && sha256sum <"$kept.$$" >"$kept.sha256.$$" &&
+        mv "$kept.$$" "$kept" && mv "$kept.sha256.$$" "$kept.sha256"
+      # The newest ten.
+      # shellcheck disable=SC2012 # The names are hashes.
+      ls -t "$caches/gdblood/commands"/*.sha256 | tail -n +11 | while IFS= read -r old; do rm -f "$old" "${old%.sha256}"; done
+    } 2>/dev/null || true
+  fi
   mv "$program.$$" "$program"
 fi
 GDBLOOD_FOLDER="$here" exec "$program" --gdblood "$here" "$@"
