@@ -73,8 +73,8 @@ pub trait GodotType {
     /// Hands the value to `give` in steps, so that no list has to be made of it first: the parts of an array one after the
     /// other, and then how many there were and the type of all of them, or `.Nil`. With a value the number is -1.
     fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
-    /// Whether the `Array` made of this one only takes items of the declared type, and does not have that type yet.
-    fn wants_item_type(x: Self) -> bool { false }
+    /// Whether `give_to_godot` always gives the parts of an array. What does not, reaches Godot as `to_variant` makes it.
+    fn gives_parts() -> bool { false }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
 
@@ -479,7 +479,7 @@ impl<T: GodotType> GodotType for Vec<T> {
         for item in move x { GodotType.give_to_godot<T>(move item, give) }
         give(.Nil, count.to_i64(), GodotType.variant_type<T>() ?? .Nil)
     }
-    fn wants_item_type(x: Vec<T>) -> bool { true }
+    fn gives_parts() -> bool { GodotType.packed_type<T>() is .None }
     fn from_variant(move value: Variant) -> Option<Vec<T>> {
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
         let .Array(values) = move value else { return .None }
@@ -638,12 +638,16 @@ priv fn refuse_argument(index: i64, wanted: Option<VariantType>) needs { Godot }
 priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
     let declared = GodotType.variant_type<R>()
     if declared is .Some(.Array) {
-        let wants_type = GodotType.wants_item_type<R>(result)
+        if !GodotType.gives_parts<R>() {
+            push_list(GodotType.to_variant(move result), GodotType.shape<R>())
+            gdblood_sys.GdExtensionDispatch.frame_return_value(VariantType.Array.to_raw_tag())
+            return
+        }
         // Lists inside it stay plain: to give each its type would cost as much again.
         GodotType.give_to_godot<R>(move result) { value, count, _item_type =>
             if count < 0 { push_value_variant(value) } else { gdblood_sys.Values.value_push_array(count) }
         }
-        if wants_type { restrict_array(GodotType.shape<R>()) }
+        restrict_array(GodotType.shape<R>())
         gdblood_sys.GdExtensionDispatch.frame_return_value(VariantType.Array.to_raw_tag())
         return
     }
