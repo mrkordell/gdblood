@@ -747,6 +747,32 @@ impl gdblood_state.CasePlaces for Walk {
 }
 ```
 
+`profile` says how long a command takes, in which of your functions and lines, and what it allocates:
+
+```sh
+gdblood/gdblood game profile walk towns/north.json               # where does the time go?
+gdblood/gdblood game profile walk towns/north.json --with HEAD   # what did my change make slower or faster?
+```
+
+```
+walk towns/north.json, against 7131dca, the last commit (The town)
+SLOWER by 27.8%, between +17.2% and +33.0% in 27 runs of each
+93 ms, was 75 ms; 80 MB of memory at most, was 80 MB
+
+own time that changed
+   +9.05 ms  next_tile  town_rules/walking.blood:174: 19 ms, was 10 ms
+```
+
+The time is without waiting for a core, and with `--with` both versions run in turns, so other programs disturb it less. If they
+still disturb it too much, the answer is `CANNOT TELL on this machine now` and the exit code 2: try again later or with `--seconds 60`.
+Within 1% counts as the same. Without `--with`, `own` is the time in a function's own lines, `with calls` that of what it called too, and `longest`
+its longest stretch in one run. Functions and lines need Linux, clang and addr2line; elsewhere you get the time.
+
+Below 10 ms you get two times: `0.5 ms again at once` and `2.3 ms once per frame`. The input is read once for all runs, and before each
+run of the second kind the program sleeps 16 ms. Meanwhile the core rests and other programs use its cache, so the rule must fetch its data
+from slow memory again. In your game it can take longer still, since there the rest of the frame, Godot's work included, pushes that data
+out. `--pause 100` sleeps longer, and `--pause 0` leaves this time out.
+
 A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
 
 ### Results from GDScript

@@ -65,7 +65,7 @@ AREAS = [
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
     ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
-    ("scripts/steam_linux_clang.sh", "cli"),
+    ("scripts/steam_linux_clang.sh", "cli"), ("scripts/rule_samples.c", "cli"),
 ]
 CODE = ("c", "runtime", "bindings", "codegen", "cli", "examples")
 # Generated files that differ from what the generator writes fail in `bindings`, so the generator alone changes no game.
