@@ -548,7 +548,8 @@ expect_refusal "neither a scene nor the inspector can set it"
 sed -i 's/pub made: .*/pub made: Vec<gdblood.GodotValue<Vec<i64>>> = []/' "$source"
 expect_refusal "neither a scene nor the inspector can set it"
 # Nothing counts a job as a reader of a frozen value that it was not started with. So it can have no other, in its input or
-# in the frozen value it shares, whatever that one hides in.
+# in the frozen value it shares, whatever that one hides in. The command finds one that is a field of the input's struct and
+# writes how to lend it; Blood finds those further inside.
 printf '%s\n' "$good" > "$source"
 cat >> "$rules" <<'BLOOD'
 
@@ -560,9 +561,18 @@ pub struct Scores { pub list: Vec<i64> }
 pub enum Prize { None, Won(i64, gdblood.Frozen<Scores>) }
 pub struct Hidden<T> { priv scores: Map<str, Option<gdblood.Frozen<T>>> }
 pub struct Compared { pub scores: gdblood.Frozen<Scores> }
-impl std.Eq for Compared { fn eq(_a: Compared, _b: Compared) -> bool { true } }
+impl std.Eq for Prize { fn eq(_a: Prize, _b: Prize) -> bool { true } }
 /// @background
 pub fn frozen_plain(_x: Compared) {}
+/// @background
+pub fn frozen_in_struct(_x: Compared, move _times: i64) {}
+BLOOD
+expect_refusal "nothing would keep the value for it"
+for place in plain in_struct; do
+  grep -qF "pub fn frozen_$place(scores: Scores, " "$work/log" || fail "a job may read a frozen value that nobody counts: $place"
+done
+sed -i '/^\/\/\/ @background$/{N;/frozen_plain\|frozen_in_struct/d}' "$source"
+cat >> "$source" <<'BLOOD'
 /// @background
 pub fn frozen_in_enum(_x: Prize) {}
 /// @background
@@ -574,10 +584,10 @@ pub fn frozen_in_wrap(_x: space_race_rules.Wrap<gdblood.Frozen<Scores>>) {}
 /// @background
 pub fn frozen_in_generic(_x: Hidden<Scores>) {}
 /// @background
-pub fn frozen_in_frozen(_x: Compared, move _times: i64) {}
+pub fn frozen_in_frozen(_x: Prize, move _times: i64) {}
 BLOOD
 expect_refusal "which the job would not keep alive"
-for place in plain in_enum in_option in_tuple in_wrap in_generic in_frozen; do
+for place in in_enum in_option in_tuple in_wrap in_generic in_frozen; do
   grep -qF "Blood's message above is about \`frozen_$place\`" "$work/log" || fail "a job may read a frozen value that nobody counts: $place"
 done
 printf '%s\n' "$good_rules" > "$rules"

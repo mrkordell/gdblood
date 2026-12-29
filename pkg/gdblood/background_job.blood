@@ -141,14 +141,9 @@ pub fn start_job_sharing<T: ClassHandle, L: Lent + std.Copy + std.Storable + std
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
     let boxes: Vec<u64> = []
     Lent.push_boxes(lent, mut boxes)
-    let given = SharedInput<L, A> { lent, input: .Some(move input) }
-    start(object, job.id, job.name, std.hot.try_box_new_shared<SharedInput<L, A>>(move given).ok(), boxes, handler.name, handler.bound)
-}
-
-/// The C layer keeps the boxes of `lent` until the job ends.
-priv struct SharedInput<L, A> {
-    lent: L
-    input: Option<A>
+    // The C layer keeps the boxes of `lent` until the job ends.
+    let given: (L, Option<A>) = (lent, .Some(move input))
+    start(object, job.id, job.name, std.hot.try_box_new_shared<(L, Option<A>)>(move given).ok(), boxes, handler.name, handler.bound)
 }
 
 /// What a job can be lent: a `Frozen`, or a tuple of two or three.
@@ -295,9 +290,9 @@ pub fn JobCall.job_sharing<L: Lent + std.Copy + std.Storable + std.Portable, A: 
         let _ = std.hot.try_box_drop<R>(call.box)
         return
     }
-    let .Some(given) = std.hot.try_box_into_inner<SharedInput<L, A>>(call.box) else { return }
+    let .Some(given) = std.hot.try_box_into_inner<(L, Option<A>)>(call.box) else { return }
     if call.request is .Run {
-        let SharedInput { lent, input } = move given
+        let (lent, input) = move given
         call.answer_with<R>(body(lent, mut input))
     }
 }
