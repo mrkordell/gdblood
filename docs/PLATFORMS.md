@@ -17,11 +17,29 @@ loaded the library there.
 ## Debug and release builds
 
 `gdblood build`, `run` and `watch` make a debug build, which is also what the editor loads. In it every error names your
-line, and a debugger can stop at one. An exported game gets a release build, which the [export](#exporting) makes. The
-starter names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`.
+line and all the functions that led there. An exported game gets a release build, which the [export](#exporting) makes. The
+starter names a file for each in its `.gdextension` file, after `linux.debug` and `linux.release`. For a debugger there is
+`gdblood build --for-debugger`, a build without any optimization; [Stopping at a line](GETTING_STARTED.md#stopping-at-a-line)
+says more.
 
-A debug build is five times as large, and its code runs slower: use `--release` with any of the three commands to see how
-fast the game is. After a change both take the same work to build.
+All three find the same mistakes: an overflow, an index that is not there or an object that is gone ends the call in each of
+them. They also compute the same, to the last bit of a float. What differs is the time, here on one computer, in microseconds:
+
+| | For a debugger | Debug | Release |
+|---|---|---|---|
+| GDScript calls a method that adds two numbers | 0.67 | 0.44 | 0.31 |
+| 100,000 steps of arithmetic | 347 | 225 | 231 |
+| Small functions called for each of 500 rows | 80 | 27 | 18 |
+| One `edit` that changes 500 rows | 10 | 6.0 | 4.6 |
+| 10,000 numbers handed to GDScript | 37 | 9.5 | 8.7 |
+
+So most code takes at most 1.6 times as long in a debug build as in the exported game, and a loop over a large packed array up to
+three times. Before you change a design because something is slow, measure it with `--release`, which any of the three
+commands takes.
+
+After a change of one line, a debug build takes hardly longer than one for a debugger. The first build in a folder compiles
+everything, which can take minutes for a large game, and is about twice as much work as for a debugger. `gdblood check --quick`
+and `gdblood test` need no library and do not wait for it. A debug build is three to four times as large as a release build.
 
 Lines need Linux with glibc. A debug build looks them up with `addr2line` (binutils) or `llvm-symbolizer`; the first error
 at each place starts that program, which stops the game for a moment.

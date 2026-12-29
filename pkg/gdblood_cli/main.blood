@@ -27,8 +27,8 @@ priv const USAGE: str = """
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
 
-    `build`, `run` and `watch` make the library of the editor a debug build: errors name your line, and a debugger can
-    stop at it. `--release` makes it as fast as in an exported game.
+    `build`, `run` and `watch` make the library of the editor a debug build: errors name your line. `--release` makes it as fast
+    as in an exported game. `build --for-debugger` makes a slower one in which a debugger sees every variable.
     When you export from Godot, the plugin in `addons/gdblood` makes the library for that. `build --exports` makes it
     beforehand, together with the editor's, to export where Blood is not installed. Without the plugin every `build` does.
     `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`.
@@ -147,6 +147,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             read.is_clean = true
         } else if word == "--debug" || word == "--release" {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
+        } else if word == "--for-debugger" {
+            read.wanted = .Some(.Debugger)
         } else if word == "--exports" {
             read.wanted = .Some(.Every)
         } else if word == "--help" || word == "-h" {
@@ -165,6 +167,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if !read.passed_on.is_empty() && !takes_more && !reads_own_options(read.command) { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
     let builds = read.command == "build" || read.command == "run" || read.command == "watch"
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
+    if read.wanted is .Some(.Debugger) && read.command != "build" { fail Stopped { reason: "only `build` takes --for-debugger" } }
     if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
     if read.is_rules && read.command != "new" { fail Stopped { reason: "only `new` takes --rules" } }
@@ -198,7 +201,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
-        let kind: BuildKind = if arguments.wanted is .Some(.Debug) { .Debug } else { .Release }
+        let kind: BuildKind = match arguments.wanted { .Some(.Debug) => .Debug, .Some(.Debugger) => .Debugger, _ => .Release }
         builds = .Place { kind, path: std.path.join(std.sys.Fs.resolve(".")?, arguments.output) }
     } else if builds_for_author {
         let exports_build = update_export_plugin(arguments.gdblood, here, arguments.name)?

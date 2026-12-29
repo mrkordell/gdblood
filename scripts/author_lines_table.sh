@@ -20,7 +20,7 @@
 #   place NAME FILE LINE      the author's code that a call can be in
 #   near NAME FILE LINE       the same, where only the class is known, or the function if that is in none, and LINE is where it
 #                             starts. The compiler made one of several equal calls, in this function or in what it put into
-#                             it. release_clang.sh prevents that, as far as it can. Numbered with the others
+#                             it. lines-clang prevents that, as far as it can. Numbered with the others
 #   call OFFSET PLACE...      where a call returns to, and its places. There are several where the
 #                             compiler put one function into another; the innermost is first
 #   gdblood-table SIZE        of the whole table, so that it can be found from the end

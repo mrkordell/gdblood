@@ -141,6 +141,9 @@ that it cannot read, such as a node, is named and never counts as the same.
 
 ### Angles in rules
 
+New rules take `std.f64.sin`, `std.f64.cos` and `std.f64.atan2`. They are written in Blood, need nothing, and do not depend on
+the system's library. Their last bit can differ from GDScript's. For rules that replace GDScript, or are compared with it:
+
 `gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
 call the C library, as Godot does, and Blood wants a function to say so:
 
@@ -1351,6 +1354,10 @@ nothing.
 In VS Code with Microsoft's C/C++ extension and gdb installed, set a breakpoint in a `.blood` file and press F5. The
 `.vscode/` folder that `gdblood new` makes has all the settings. `godot`, or the path in `GODOT`, has to be Godot itself: gdb
 cannot start a script around it.
+
+F5 makes a build of its own, `gdblood/gdblood build --for-debugger`. It is not optimized, so every variable is there at
+every line. In a normal debug build the debugger stops at your lines too, but shows many variables as `<optimized out>` or
+not at all. If one is missing, make the build with `--for-debugger`. The next `run`, `check` or `build` makes a normal one again.
 
 Text and lists are shown as such, and `me` with the fields of the object. The value of an enum, `Option` included, is
 missing, because Blood does not describe it to debuggers. For gdb on its own, start with
