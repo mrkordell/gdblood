@@ -13,6 +13,11 @@ pub struct GameProgram {
     /// The hash of the source it was built from.
     pub source: str
     pub commands: Vec<GameCommand>
+    /// The workspace that it was built from, and where the author's functions are in it.
+    pub root: str
+    pub places: str
+    /// The folder of the same source that it was built in, which the lines in the program name.
+    pub built_in: str
     /// How long it took, if it was not there yet.
     pub built_ms: Option<u64> = .None
 }
@@ -43,6 +48,8 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     let plan = generate_files(workspace, gdblood, packages, mut unread, mut said)?
     let commands: Vec<GameCommand> = []
     for command in plan.commands { if packages.contains(command.package) { commands.push(command.clone()) } }
+    let places = ""
+    for i in 0..plan.places.len() { if workspace.games[i].package == game.package { places = plan.places[i].clone() } }
     let blood = blood_program()?
     // Another compiler makes another program from the same source.
     let compiler = (try std.sys.Fs.stat(blood)).ok()
@@ -50,10 +57,11 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     let path = std.path.join(kept, "${game.package}-${build_name(sha256_text(made_by))}")
     if exists(path) && unread == "" {
         // The newest are kept, by when they were last wanted.
-        let _ = (try std.sys.Fs.write("$path.used", [])).is_ok()
-        return GameProgram { path, source: source.clone(), commands }
+        let built_in = (try std.sys.Fs.read_text("$path.used")).ok() ?? ""
+        let _ = (try std.sys.Fs.write("$path.used", std.bytes.of_str(built_in))).is_ok()
+        return GameProgram { path, source: source.clone(), commands, root: root.clone(), places, built_in: if built_in == "" { root.clone() } else { built_in } }
     }
-    if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands } }
+    if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands, root: root.clone(), places, built_in: "" } }
     tell("gdblood: building the commands of ${game.package}")
     let begin = std.sys.Clock.now()
     // Another command may build the same.
@@ -71,10 +79,10 @@ priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, 
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     try {
         std.sys.Fs.rename(output, path)?
-        std.sys.Fs.write("$path.used", [])?
+        std.sys.Fs.write("$path.used", std.bytes.of_str(root))?
     } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
     forget_programs(kept, KEPT_PROGRAMS)?
-    GameProgram { path, source: source.clone(), commands, built_ms: .Some((std.sys.Clock.now() - begin) / 1000000) }
+    GameProgram { path, source: source.clone(), commands, root: root.clone(), places, built_in: root.clone(), built_ms: .Some((std.sys.Clock.now() - begin) / 1000000) }
 }
 
 /// Deletes all but the `most` programs that were used last. What does not look like one stays.
@@ -182,15 +190,20 @@ pub struct CaseEnd {
     pub ns: u64 = 0
     /// Nothing where it was not measured, as when many cases share a process.
     pub memory: Option<u64> = .None
+    /// How long of the time it had to wait for a core, if the program says so.
+    pub waited: Option<u64> = .None
+    /// With GDBLOOD_RUNS above 1: how long each call took, and waited for a core.
+    pub each: Vec<u64> = []
+    pub each_waited: Vec<u64> = []
     /// Whether it was stopped because of `--limit`.
     pub is_late: bool = false
 }
 
-@derive(Copy, std.Json)
-priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None }
+@derive(std.Json)
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [] }
 
 @derive(std.Json)
-priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None }
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None, waited: Option<u64> = .None, each: Vec<u64> = [], each_waited: Vec<u64> = [] }
 
 /// Up to this many for each of `--jobs`, every case has a process of its own.
 pub const CASES_ALONE: u64 = 4
@@ -236,7 +249,7 @@ pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: boo
                 let path = "${calls[i].output}.done"
                 let done: Option<CaseDone> = if exists(path) { (try std.json.decode<CaseDone>(read_file(path)?)).ok() } else { .None }
                 if done is .Some(end) {
-                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory }
+                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory, waited: end.waited }
                     continue
                 }
                 is_over = true
@@ -282,6 +295,51 @@ pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -
     ends
 }
 
+/// Runs the calls one after the other in one process, of low priority, with `environment` besides this one. It may take `limit` seconds
+/// for each call, and `more` for all.
+pub fn run_in_one(calls: Vec<CaseCall>, limit: u64, more: u64, list: str, environment: Vec<str>) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let words = calls[0].words.clone()
+    words.push("--out")
+    words.push(calls[0].output.clone())
+    if calls.len() > 1 {
+        let lines: Vec<str> = []
+        for call in calls {
+            let its = call.words.clone()
+            its.push("--out")
+            its.push(call.output.clone())
+            lines.push(std.json.encode<Vec<str>>(its))
+        }
+        write_file(list, "${std.text.join(lines, "\n")}\n")?
+        words = ["--batch", list.clone()]
+    }
+    let command = std.sys.command(calls[0].program)
+    command.args = words.clone()
+    if std.sys.which("nice", .AllowScripts) is .Some(nice) {
+        command = std.sys.command(nice)
+        command.args = ["-n", "10", calls[0].program.clone()]
+        for word in words { command.args.push(word.clone()) }
+    }
+    command = tied_to_us(command)
+    command.timeout_ns = (limit * calls.len() + more) * 1000000000
+    if !environment.is_empty() {
+        let all: Vec<str> = ["${entry.0}=${entry.1}" for entry in std.sys.Env.vars()]
+        for entry in environment { all.push(entry.clone()) }
+        command.env = .Some(all)
+    }
+    let outputs = std.sys.run_capture_batch([command], 1) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let errors = std.bytes.Bytes.new()
+    errors.push_bytes(outputs[0].stderr.view_of())
+    let end = read_end(outputs[0], errors.into_str_lossy(), limit)
+    if calls.len() == 1 || end.status != 0 { return [end] }
+    let ends: Vec<CaseEnd> = []
+    for call in calls {
+        let text = read_file("${call.output}.done")?
+        let done = std.json.decode<CaseDone>(text) catch { std.json.Bad { .. } => fail Stopped { reason: "a run left no answer" } }
+        ends.push(CaseEnd { status: done.status, why: done.why.clone(), ns: done.ns, waited: done.waited, each: done.each.clone(), each_waited: done.each_waited.clone() })
+    }
+    ends
+}
+
 priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEnd needs { std.sys.Stdio } {
     if output.timed_out { return CaseEnd { status: 2, is_late: true, why: "it took over $limit s and was stopped. --limit gives it longer" } }
     if output.spawn is .Some(_) { return CaseEnd { status: 2, why: "its program could not be started" } }
@@ -290,7 +348,7 @@ priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEn
             if errors != "" { tell(errors.trim_end()) }
             let said = std.text.from_utf8_lossy(output.stdout.view_of())
             let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
-            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory }
+            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory, waited: measured.waited, each: measured.each.clone(), each_waited: measured.each_waited.clone() }
         }
         .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }
         .Code { code: 1 } => CaseEnd { status: 1, why: errors.trim() }

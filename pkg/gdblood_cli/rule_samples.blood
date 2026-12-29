@@ -1,0 +1,230 @@
+namespace gdblood_cli
+
+// What `scripts/rule_samples.c` noted about where a program was, told in the author's functions and lines.
+
+/// A stack, the innermost place first, as places in the program's file, and how long the thread ran since its note before.
+pub struct StackNote {
+    pub thread: u64
+    pub ns: u64
+    pub places: Vec<u64>
+}
+
+/// The notes of one run. A file that ends in the middle of one gives those before.
+pub fn read_notes(bytes: Vec<u8>) -> Vec<StackNote> {
+    let notes: Vec<StackNote> = []
+    let count = bytes.len() / 8
+    if count == 0 { return notes }
+    let start = std.bytes.load_u64_le(bytes, 0)
+    let at: u64 = 1
+    while at + 2 <= count {
+        let head = std.bytes.load_u64_le(bytes, at * 8)
+        let deep = head >> 32
+        if deep == 0 || at + 2 + deep > count { break }
+        let note = StackNote { thread: head & 0xffff_ffff, ns: std.bytes.load_u64_le(bytes, (at + 1) * 8), places: Vec.with_capacity(deep) }
+        for i in 0..deep {
+            let address = std.bytes.load_u64_le(bytes, (at + 2 + i) * 8)
+            // All but the first are where a call returns to, which can be the line after it.
+            let place = if i == 0 { address } else { address.saturating_sub(1) }
+            // What is in a library has no lines, and 0 stands for it.
+            note.places.push(if place >= start && place - start < 0x1_0000_0000 { place - start } else { 0 })
+        }
+        notes.push(note)
+        at += 2 + deep
+    }
+    notes
+}
+
+/// One function at a place in the program: the compiler puts functions into others, so a place can have several.
+pub struct CodeStep {
+    pub symbol: str
+    /// As the compiler was given it: whole, or `std/map.blood`.
+    pub file: str
+    pub line: u64
+}
+
+/// Reads the answers of `addr2line -a -i -f`: the place, and then two lines for each function it is in, the innermost first.
+pub fn read_steps(text: str) -> Map<u64, Vec<CodeStep>> {
+    let found: Map<u64, Vec<CodeStep>> = Map.new()
+    let lines = text.lines()
+    let place: u64 = 0
+    let steps: Vec<CodeStep> = []
+    let i: u64 = 0
+    while i < lines.len() {
+        if lines[i].starts_with("0x") {
+            if place != 0 { found.insert(place, steps.clone()) }
+            place = (try std.num.parse_u64_radix(lines[i][2..lines[i].len()], 16)).ok() ?? 0
+            steps = []
+            i += 1
+            continue
+        }
+        if i + 1 >= lines.len() { break }
+        let where = lines[i + 1].split(" (discriminator")[0].clone()
+        let parts = where.split(":")
+        let number = parts[parts.len() - 1].clone()
+        steps.push(CodeStep { symbol: lines[i].clone(), file: where[0..where.len() - std.num.min(number.len() + 1, where.len())].clone(), line: number_in(number) ?? 0 })
+        i += 2
+    }
+    if place != 0 { found.insert(place, steps.clone()) }
+    found
+}
+
+/// Where the author's functions start.
+pub struct AuthorCode {
+    /// The workspace's folder, which the files of its code begin with.
+    root: str
+    /// By file, in the order of their lines.
+    starts: Map<str, Vec<(u64, str)>>
+    /// By the name that a symbol has: `town_rules.Walk.person_at`
+    named: Map<str, AuthorPlace>
+}
+
+/// `places` is what `GeneratedPlan.places` has: lines like `function Player.hurt my_game/player.blood:12`.
+pub fn AuthorCode.read(root: str, places: str) -> AuthorCode {
+    let code = AuthorCode { root: "$root/", starts: Map.new(), named: Map.new() }
+    for line in places.lines() {
+        let words = line.split(" ")
+        if words.len() != 3 || words[0] != "function" { continue }
+        let where = words[2].split(":")
+        if where.len() != 2 { continue }
+        let known = code.starts.remove(where[0]) ?? []
+        known.push((number_in(where[1]) ?? 0, words[1].clone()))
+        code.starts.insert(where[0].clone(), known)
+        let package = where[0].split("/")[0].clone()
+        code.named.insert("$package.${words[1]}", AuthorPlace { function: words[1].clone(), file: where[0].clone(), line: 0, start: number_in(where[1]) ?? 0 })
+    }
+    let files: Vec<str> = [file.clone() for file in code.starts.keys_view()]
+    for file in files {
+        let known = code.starts.remove(file) ?? continue
+        known.sort_by({ a, b => a.0.cmp(b.0) })
+        code.starts.insert(file.clone(), known)
+    }
+    code
+}
+
+/// A line of the author's, and the function it is in.
+@derive(Eq)
+pub struct AuthorPlace {
+    pub function: str
+    pub file: str
+    pub line: u64
+    /// Where the function starts.
+    pub start: u64
+}
+
+/// Nothing for code of gdblood, of Blood's library, or that a command wrote. Blood puts small functions into others before the compiler
+/// sees them, so the name of a symbol can be of the function around it. The line is right.
+pub fn AuthorCode.find(code: AuthorCode, step: CodeStep) -> Option<AuthorPlace> {
+    if step.line == 0 || !step.file.starts_with(code.root) { return .None }
+    let file: str = step.file[code.root.len()..step.file.len()].clone()
+    let known = code.starts.get_view(file) ?? return .None
+    let best: Option<u64> = .None
+    for i in 0..known.len() { if known[i].0 <= step.line { best = .Some(i) } }
+    let at = best ?? return .None
+    .Some(AuthorPlace { function: known[at].1.clone(), file, line: step.line, start: known[at].0 })
+}
+
+/// `std.Vec.push` in `blood$std.Vec.push_3b1f6e0e581c$9854`.
+priv fn plain_symbol(symbol: str) -> str {
+    let name = if symbol.starts_with("blood$$") { symbol.split("$$")[1].clone() } else { symbol.clone() }
+    if (try name.rfind("_")) is .Ok(last) {
+        let tail = std.bytes.of_str(name[last + 1..name.len()])
+        if tail.len() >= 4 && tail.all({ c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') }) && tail.any({ c => c >= '0' && c <= '9' }) { return name[0..last].clone() }
+    }
+    name
+}
+
+pub struct LineTime {
+    pub line: u64
+    pub ns: u64 = 0
+    /// The functions of Blood's library that it was in, with their times.
+    pub inside: Map<str, u64>
+}
+
+pub struct FunctionTime {
+    pub name: str
+    pub file: str
+    pub start: u64
+    /// In its own lines, with what they called of Blood's library.
+    pub own: u64 = 0
+    /// With the author's functions that it called.
+    pub whole: u64 = 0
+    /// The longest that a thread was in it at a stretch, for each run in which it was seen.
+    pub longest: Vec<f64> = []
+    pub looks: u64 = 0
+    pub lines: Map<u64, LineTime>
+}
+
+pub struct RuleTimes {
+    /// In the author's code, and in the rest: reading the input and writing the result.
+    pub ns: u64 = 0
+    pub other_ns: u64 = 0
+    pub looks: u64 = 0
+    pub threads: u64 = 0
+    pub functions: Map<str, FunctionTime>
+}
+
+pub fn RuleTimes.new() -> RuleTimes { RuleTimes { functions: Map.new() } }
+
+priv fn add_place(mut inside: Map<str, AuthorPlace>, place: AuthorPlace) {
+    let key = "${place.file}:${place.start}"
+    if !inside.contains(key) { inside.insert(key, place.clone()) }
+}
+
+/// Adds the notes of one run.
+pub fn RuleTimes.add(mut times: RuleTimes, notes: Vec<StackNote>, steps: Map<u64, Vec<CodeStep>>, code: AuthorCode) {
+    // For each thread, how long it has been in each function that it is in.
+    let stretches: Map<u64, Map<str, u64>> = Map.new()
+    let longest: Map<str, u64> = Map.new()
+    for note in notes {
+        let own: Option<AuthorPlace> = .None
+        let library = ""
+        let inside: Map<str, AuthorPlace> = Map.new()
+        for place in note.places {
+            let here = steps.get_view(place) ?? continue
+            for step in here {
+                let .Some(found) = code.find(step) else {
+                    let name = plain_symbol(step.symbol)
+                    if own is .None { library = if name.starts_with("std.") { name.clone() } else { "" } }
+                    if code.named.get_cloned(name) is .Some(around) { add_place(mut inside, around) }
+                    continue
+                }
+                add_place(mut inside, found)
+                // The line is of a small function that Blood put into this one.
+                if code.named.get_cloned(plain_symbol(step.symbol)) is .Some(around) { add_place(mut inside, around) }
+                if own is .None { own = .Some(found) }
+            }
+        }
+        let was = stretches.remove(note.thread) ?? Map.new<str, u64>()
+        let now: Map<str, u64> = Map.new()
+        let .Some(at) = own else {
+            times.other_ns += note.ns
+            stretches.insert(note.thread, now)
+            continue
+        }
+        times.ns += note.ns
+        times.looks += 1
+        for (key, place) in inside.entries() {
+            let time = times.functions.remove(key) ?? FunctionTime { name: place.function.clone(), file: place.file.clone(), start: place.start, lines: Map.new() }
+            let stretch = (was.get_cloned(key) ?? 0) + note.ns
+            now.insert(key.clone(), stretch)
+            time.whole += note.ns
+            longest.insert(key.clone(), std.num.max(longest.get_cloned(key) ?? 0, stretch))
+            if at.file == place.file && at.start == place.start {
+                time.own += note.ns
+                time.looks += 1
+                let line = time.lines.remove(at.line) ?? LineTime { line: at.line, inside: Map.new() }
+                line.ns += note.ns
+                if library != "" { line.inside.insert(library.clone(), (line.inside.get_cloned(library) ?? 0) + note.ns) }
+                time.lines.insert(at.line, line)
+            }
+            times.functions.insert(key.clone(), time)
+        }
+        stretches.insert(note.thread, now)
+    }
+    for (key, ns) in longest.entries() {
+        let time = times.functions.remove(key) ?? continue
+        time.longest.push(ns.to_f64())
+        times.functions.insert(key.clone(), time)
+    }
+    times.threads = std.num.max(times.threads, stretches.len())
+}

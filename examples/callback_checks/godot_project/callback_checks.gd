@@ -137,6 +137,28 @@ func _check_structs_by_name() -> void:
 	_expect_errors(["`WayReport` has no `laod`", "argument 1 does not fit the method's type"], "a misspelled field")
 
 
+func _check_records() -> void:
+	var gate := {"kind": "gate", "turn": 2, "step": 0, "owner": self, "rows": [{"depth": 1.5, "seats": 9}, {&"depth": 2}]}
+	gate["whole"] = gate  # Never read, or it would be nested too deeply.
+	var tiles := {Vector3i(1, 0, 0): gate, Vector3i(2, 0, 0): {&"kind": "floor", "turn": null, "height": 3}}
+	_expect(RowList.describe_tiles(tiles) == PackedStringArray(["1 gate 2 0 0.5 2 3.5", "2 floor -1 5 3.0 0 0.0"]), "records by cell: %s" % [RowList.describe_tiles(tiles)])
+	_expect(RowList.describe_tiles({}).is_empty(), "no records")
+	# Records in records of their own kind, and one in itself: where nobody looks, and where the struct does.
+	var trunk := {"name": "trunk", "children": [{"name": "a", "age": 3}, {"name": "b", "children": [{"name": "c"}]}], "by_side": {"left": {"name": "d"}}}
+	trunk["whole"] = trunk
+	_expect(RowList.describe_branch(trunk) == "trunk(a b(c) left d)", "a record with its own kind in it: %s" % RowList.describe_branch(trunk))
+	_expect_errors([], "a record with its own kind in it")
+	trunk["children"].append_array([trunk, trunk])
+	RowList.describe_branch(trunk)
+	_expect("nested over 100 deep" in "\n".join(_log.take()), "a record that is inside itself")
+	trunk.clear()
+	_expect_errors([], "records by cell")
+	gate.erase("whole")
+	gate.rows[1] = {"deep": 1.0}
+	RowList.describe_tiles(tiles)
+	_expect_errors(["[(1, 0, 0)].rows[1].depth: `TileRow` needs it, and it is missing", "expected Dictionary[Vector3i, Dictionary], got one with something else in it", "argument 1 does not fit the method's type"], "a record in a record without its field")
+
+
 func _first_of(report: Dictionary) -> Variant:
 	return report.first
 
@@ -982,7 +1004,19 @@ func _expect_heard(list: RowList, wanted: Array[String], during: String) -> void
 
 
 # A handler that is given a value when it is connected gets that value with every signal.
+## A list that an author's own conversion makes: with its type, and empty where that gives no value.
+func _check_own_lists() -> void:
+	var bits := RowList.new()
+	var seats: Array[bool] = bits.seats(2)
+	_expect(seats == [true, true], "a list from an author's own conversion")
+	var untyped: Variant = bits
+	_expect(untyped.seats(0) == [] and untyped.seats(1).is_typed(), "no list, and one, from an author's own conversion")
+	_expect_errors([], "lists from an author's own conversion")
+	bits.free()
+
+
 func _check_row_handlers() -> void:
+	_check_own_lists()
 	var list := RowList.new()
 	add_child(list)
 
@@ -1076,6 +1110,7 @@ func _check_row_handlers() -> void:
 		_expect_errors([wrong[1], "Cannot convert argument 1"], "%s for a cell" % [wrong[0]])
 
 	_check_structs_by_name()
+	_check_records()
 
 	# The connection owns one reference to a resource, for as long as it lasts.
 	var style := StyleBoxEmpty.new()

@@ -454,7 +454,7 @@ pub enum Main.Mode { Up, CountDown }
 pub fn Main.State.add(mut s: Main.State, by: i64 = 1, mode: Main.Mode = .Up) { .. }
 ```
 
-Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build. In a sentence
+Each marker is a `///` line of its own. One that is nearly right, such as `/// @Tool`, stops the build, and `// @tool` in a plain comment is a warning. In a sentence
 or a fenced example it is only text.
 
 GDScript finds `Main.MOST` and `Main.Mode.COUNT_DOWN`, and may call `counter.add()`.
@@ -533,6 +533,23 @@ error on the line that says it. `loot.get("gems")` is not: it gives null, so wri
 In the other direction a name that `Loot` does not have is an error, and so is a missing field, unless it is an `Option` or has a
 default. The error says where, and what is there: `[3].gems[0]: expected an int from -2147483648 to 2147483647, got String "ruby"` for the
 fourth of a list.
+
+Records that a script already has in a `Dictionary`, with a cell as the key, need no script that takes them apart:
+
+```blood
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name, ignore_others)
+pub struct Tile { pub kind: str, pub turn: Option<i64>, pub step: i64 = 0 }
+
+/// @static
+pub fn Barrel.count_gates(tiles: Map<gdblood.Vector3i, Tile>) -> i64 {
+    let count: i64 = 0
+    tiles.for_each { _cell, tile => if tile.kind == "gate" { count += 1 } }
+    count
+}
+```
+
+`ignore_others` leaves out what a record has more than the struct. An error names the cell and the field, as in
+`[(4, 0, 2)].kind: ..`.
 
 Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. By name takes 3 to 5 times as long and twice the memory. That
 matters for thousands of structs in one frame, and not for the few that most calls hand over:
@@ -638,10 +655,29 @@ pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { 
 }
 ```
 
-In a 3D world it takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
-returns a dictionary with the same three. The names begin with `_play_` because a game may well
-have a `_places` of its own. For small things add `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`.
+`play places` draws a map of the window in letters, 12 x 8 points, with a line for each sort of thing: what is there and where to
+click. Without the marker it names nodes. `places hover` also moves the mouse over the points, waits at each until the
+game has answered, reads what it says there with the tool in hand, and puts the mouse back. A game that already tells
+its player what a click would do needs nothing more. If yours knows that sentence without the mouse, give it as `does`.
+
+In a 3D world the rule takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
+returns a dictionary with the same four. The names begin with `_play_` because a game may well
+have a `_places` of its own. For small things, and for those on another floor or page, add
+`/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`: `at` is where the mouse would meet it. That it is behind
+something or outside the window, `play` finds out itself. `first` may say what a player does to see it, such as `press "2"`.
 `look` shows what such a list names and nothing else of that node, so name all of it there.
+
+To look at a drag before it does anything, hold the button over several commands. In games where Escape cancels a drag:
+
+```sh
+gdblood/gdblood play "hold 700,450" "hover 900,450" look "key Escape" release
+```
+
+Pressing is a real press, and in some games it already does something. Only your game knows whether Escape cancels, so
+`look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release`
+and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`.
+
+`play` turns vsync off, and the game reads it like that. A settings screen shows it as off, and may save that.
 
 What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
 
@@ -672,8 +708,8 @@ pub fn Shop.load_save(me: Shop, path: str) -> Result<str, str> needs { gdblood.G
 
 Let it be the whole way that your own Load button takes, with the screen and the tool in hand reset. Otherwise a check
 starts where no player ever is. In GDScript and C# it is `_play_load_save`, which returns the remark, or a dictionary
-with `remark` and `problem`. A game that you export has none of the three markers' methods in it; what you name `_play_..` yourself, in
-GDScript or C#, stays.
+with `remark` and `problem`. Godot cannot call the three markers' methods in a game that you export. Their names and texts
+may still be in the file, so write no secret there. What you name `_play_..` yourself, in GDScript or C#, stays.
 
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.
@@ -726,6 +762,32 @@ impl gdblood_state.CasePlaces for Walk {
     fn moment(walk: Walk, path: str, index: u64) -> Option<f64> { if path == "times" { .Some(walk.times[index]) } else { .None } }
 }
 ```
+
+`profile` says how long a command takes, in which of your functions and lines, and what it allocates:
+
+```sh
+gdblood/gdblood game profile walk towns/north.json               # where does the time go?
+gdblood/gdblood game profile walk towns/north.json --with HEAD   # what did my change make slower or faster?
+```
+
+```
+walk towns/north.json, against 7131dca, the last commit (The town)
+SLOWER by 27.8%, between +17.2% and +33.0% in 27 runs of each
+93 ms, was 75 ms; 80 MB of memory at most, was 80 MB
+
+own time that changed
+   +9.05 ms  next_tile  town_rules/walking.blood:174: 19 ms, was 10 ms
+```
+
+The time is without waiting for a core, and with `--with` both versions run in turns, so other programs disturb it less. If they
+still disturb it too much, the answer is `CANNOT TELL on this machine now` and the exit code 2: try again later or with `--seconds 60`.
+Within 1% counts as the same. Without `--with`, `own` is the time in a function's own lines, `with calls` that of what it called too, and `longest`
+its longest stretch in one run. Functions and lines need Linux, clang and addr2line; elsewhere you get the time.
+
+Below 10 ms you get two times: `0.5 ms again at once` and `2.3 ms once per frame`. The input is read once for all runs, and before each
+run of the second kind the program sleeps 16 ms. Meanwhile the core rests and other programs use its cache, so the rule must fetch its data
+from slow memory again. In your game it can take longer still, since there the rest of the frame, Godot's work included, pushes that data
+out. `--pause 100` sleeps longer, and `--pause 0` leaves this time out.
 
 A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
 
@@ -1431,6 +1493,145 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 
 To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
+
+### A large state with undo
+
+**Keep what changed, and not a whole state for each step.** A hundred steps with a state of 3 MB are 300 MB. What a step
+changed is mostly a few bytes, and with both sides of it, before and after, it goes both ways. The state itself is there once,
+in a `Frozen`: every change makes the next one, a job reads it while the game goes on, and saving disturbs nobody.
+
+```blood
+@derive(std.Json)
+pub struct City { pub day: i64 = 1, pub houses: Vec<str> = [] }
+
+pub enum Change { Day { from: i64, to: i64 }, Built { name: str } }
+
+pub fn City.apply(mut city: City, change: Change) {
+    match change {
+        .Day { to, .. } => city.day = to
+        .Built { name } => city.houses.push(name.clone())
+    }
+}
+
+pub fn City.take_back(mut city: City, change: Change) {
+    match change {
+        .Day { from, .. } => city.day = from
+        .Built { .. } => { let _ = city.houses.try_remove(city.houses.len() - 1) }
+    }
+}
+
+/// A change, and the state after it.
+pub struct Step { pub change: Change, pub city: City }
+
+pub fn City.step(city: City, move change: Change) -> Step {
+    let next = city.clone()
+    next.apply(change)
+    Step { change: move change, city: move next }
+}
+
+priv const LONGEST_HISTORY: u64 = 1000
+
+@derive(gdblood.Class)
+pub struct CityDesk.State {
+    pub node: gdblood.Node
+    pub now: gdblood.Frozen<City> = gdblood.Frozen.none()
+    pub past: Vec<Change> = []
+    pub future: Vec<Change> = []
+    pub run: gdblood.Run = gdblood.Run.none()
+}
+
+pub fn CityDesk._ready(me: CityDesk) needs { gdblood.Godot } { me.set_now(gdblood.Frozen.new(City {})) }
+
+/// Every new change ends here.
+priv fn CityDesk.go_on(me: CityDesk, move step: Step) needs { gdblood.Godot } {
+    let Step { change, city } = move step
+    let next = gdblood.Frozen.new(move city)
+    me.edit() { mut s =>
+        s.past.push(change.clone())
+        if s.past.len() > LONGEST_HISTORY { let _ = s.past.try_remove(0) }
+        s.future.clear()
+        s.now = next
+        s.run = gdblood.Run.none()  // A job that began with the state before is of no use now.
+    }
+}
+
+/// A quick change.
+///
+/// @method
+pub fn CityDesk.build_house(me: CityDesk, name: str) needs { gdblood.Godot } {
+    me.go_on(me.now().read() { city => city.step(.Built { name: name.clone() }) })
+}
+
+/// A slow one, in a job.
+///
+/// @background
+pub fn pass_days(city: City, move days: i64) -> Step { city.step(.Day { from: city.day, to: city.day + days }) }
+
+/// @method
+pub fn CityDesk.wait_days(me: CityDesk, days: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job_sharing(PASS_DAYS, me.now(), days, CityDesk.DAYS_PASSED))
+}
+
+/// @handler
+pub fn CityDesk.days_passed(me: CityDesk, move result: gdblood.JobResult<Step>) needs { gdblood.Godot } {
+    if move result is .Done(step) { me.go_on(move step) }
+}
+
+/// @method
+pub fn CityDesk.undo(me: CityDesk) needs { gdblood.Godot } {
+    if me.past_len() == 0 { return }
+    let change = me.past_at(me.past_len() - 1)
+    let city = me.now().read() { city => city.clone() }
+    city.take_back(change)
+    let next = gdblood.Frozen.new(move city)
+    me.edit() { mut s =>
+        s.past.truncate(s.past.len() - 1)
+        s.future.push(change.clone())
+        s.now = next
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @method
+pub fn CityDesk.redo(me: CityDesk) needs { gdblood.Godot } {
+    if me.future_len() == 0 { return }
+    let change = me.future_at(me.future_len() - 1)
+    let city = me.now().read() { city => city.clone() }
+    city.apply(change)
+    let next = gdblood.Frozen.new(move city)
+    me.edit() { mut s =>
+        s.future.truncate(s.future.len() - 1)
+        s.past.push(change.clone())
+        s.now = next
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @background
+pub fn city_text(city: City, move _unused: i64) -> str { std.json.encode(city) }
+
+/// @method
+pub fn CityDesk.keep(me: CityDesk) needs { gdblood.Godot } {
+    // Not in the field: what happens next must not stop it.
+    let _ = me.start_job_sharing(CITY_TEXT, me.now(), 0, CityDesk.TEXT_MADE)
+}
+
+/// @handler
+pub fn CityDesk.text_made(me: CityDesk, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+    if move result is .Done(text) { let _ = gdblood.write_text("user://city.json", text) }
+}
+```
+
+- **Whole states are fine while they are small**: up to about 100 KB, where a hundred steps are 10 MB. Then `past` and `future`
+  are lists of the type `Vec<gdblood.Frozen<City>>`, an undo only swaps handles, and nobody has to write `take_back`.
+- **The rules know nothing of `Frozen`.** `pass_days` takes a plain `City`, so a test needs no engine:
+  `assert pass_days(City {}, 2).city.day == 3`. Only the class has handles.
+- **Test that each change can be taken back**: after `apply` and `take_back` the city is what it was.
+- **A change copies the state once**, which takes milliseconds for a large one. Make such a change in a job, as `pass_days` does.
+  The job in the field `run` ends when anything else changes the state, so its answer never overwrites a newer change.
+- **A list keeps the room it grew into**, up to twice what is in it. Clone one that you fill once and keep for long: the clone
+  has only the room it needs.
+- **An error in a read or in a job changes nothing**: `now` is what it was.
 
 ### A mesh from a job
 

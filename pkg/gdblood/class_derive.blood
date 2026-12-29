@@ -442,7 +442,9 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
     let fields = struct_fields(s, "a value for Godot")?
     if gdblood_state.holds_only_place(s, fields) { return plan_blood_object(s)? }
-    if std.meta.attr_bool(std.meta.def_attrs(s, s.target), "by_name")? { return plan_named(s, fields)? }
+    let attributes = std.meta.def_attrs(s, s.target)
+    if std.meta.attr_bool(attributes, "by_name")? { return plan_named(s, fields)? }
+    if std.meta.attr_bool(attributes, "ignore_others")? { fail refuse(std.meta.def_info(s, s.target).name, "`ignore_others` is about the names of a Dictionary, so it needs `by_name` too") }
     let append = std.meta.declared_use(s, "gdblood.append_value")?
     let read = std.meta.declared_use(s, "gdblood.value_in_array")?
     let array_type = std.meta.declared_use(s, "gdblood.array_type")?
@@ -500,6 +502,7 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         member("variant_type", variant_type)
         member("to_variant", to_variant)
         member("give_to_godot", give_to_godot)
+        member("gives_parts", std.meta.bool_lit(mut b, true))
         member("from_variant", from_variant)
         member("from_godot", from_godot)
         member("misfit", said)
@@ -530,9 +533,28 @@ priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
     }
     let whole = std.meta.read_arg(std.meta.param(mut b, 0))
     let others = std.meta.read_arg(std.meta.str_lit(mut b, all_names))
-    said = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.named_strangers")?, [move_arg(said), whole, others])
+    let takes_others = std.meta.attr_bool(std.meta.def_attrs(s, s.target), "ignore_others")?
+    let ignores = std.meta.read_arg(std.meta.bool_lit(mut b, takes_others))
+    said = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.named_strangers")?, [move_arg(said), whole, others, ignores])
     let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_type")?, [])
     let to_variant = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_of")?, [move_arg(entries)])
+    let wanted = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.wanted_all")?, [])
+    // `Crate<i64>` and `Crate<str>` want different parts under one name, and a deriver sees only `Crate`. So those read everything.
+    if takes_others && std.meta.def_info(s, s.target).type_args.is_empty() {
+        let add = std.meta.declared_use(s, "gdblood.add_wanted")?
+        let this = std.meta.local(mut b, "this")
+        let steps: Vec<std.meta.Expr> = []
+        for f in fields {
+            let name = std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+            let parts = std.meta.inout_arg(std.meta.param(mut b, 0))
+            steps.push(generic_call(mut b, add, f.ty, [parts, std.meta.read_arg(this), name]))
+        }
+        let end = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.end_wanted")?, [std.meta.read_arg(this)])
+        let type_name = std.meta.read_arg(std.meta.str_lit(mut b, std.meta.def_info(s, s.target).path))
+        let begin = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.begin_wanted")?, [std.meta.inout_arg(std.meta.param(mut b, 0)), type_name])
+        let this_ty = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood.WantedStruct")?, args: [] })
+        wanted = std.meta.let_expr(mut b, "this", this_ty, begin, std.meta.block_tail(mut b, steps, end))
+    }
     let from_variant = read_fields_by_name(s, mut b, fields, false)?
     let from_godot = read_fields_by_name(s, mut b, fields, true)?
     std.meta.emit(b, [
@@ -541,6 +563,7 @@ priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
         member("from_variant", from_variant)
         member("from_godot", from_godot)
         member("misfit", said)
+        member("wanted", wanted)
     ])
 }
 
@@ -580,7 +603,8 @@ priv fn read_fields_by_name(s: std.meta.Schema, mut b: std.meta.Builder, fields:
     }
     let start = std.meta.quote_record(mut b, s.target, given)
     let rest = std.meta.read_arg(std.meta.param(mut b, 0))
-    let whole = generic_call(mut b, found, target_ty, [rest, move_arg(made)])
+    let ignores = std.meta.read_arg(std.meta.bool_lit(mut b, std.meta.attr_bool(std.meta.def_attrs(s, s.target), "ignore_others")?))
+    let whole = generic_call(mut b, found, target_ty, [rest, move_arg(made), ignores])
     std.meta.let_expr(mut b, "made", target_ty, start, std.meta.block_tail(mut b, steps, whole))
 }
 

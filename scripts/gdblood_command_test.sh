@@ -1000,6 +1000,15 @@ pub fn street(count: i64) -> Option<Vec<House>> {
     .Some([House { cell: Cell { x: i, y: count }, kind: if i % 2 == 0 { .Farm } else { .Mill } } for i in 0..count])
 }
 
+/// Changes nothing, so the compiler leaves out calls whose result nobody uses.
+///
+/// @command
+pub fn roots(count: i64 = 300000) -> f64 {
+    let sum: f64 = 0.0
+    for i in 0..count { sum += (i.to_f64() + sum).sqrt() }
+    sum
+}
+
 /// Those houses that are mills.
 ///
 /// @command
@@ -1021,6 +1030,31 @@ expect_status() {
 }
 expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
 town=towns/found_town.found_town.json
+gdblood/gdblood game profile walk "$town" --seconds 4 --pause 5 --json >"$work/profile.json" 2>"$work/log" || fail "\`gdblood game profile\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile\` does not see where the time goes"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert profile["pause_ms"] == 5 and profile["paused_seconds"]["middle"] > 0, profile
+assert profile["seconds"]["low"] <= profile["seconds"]["middle"] <= profile["seconds"]["high"]
+assert "walk" in [function["name"] for function in profile["functions"]], profile
+assert any(site["file"].endswith("walking.blood") for site in profile["allocations"]), profile
+EOF
+gdblood/gdblood game profile roots --seconds 2 --pause 1 --json >"$work/profile.json" 2>"$work/log" || fail "\`gdblood game profile roots\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile\` measures calls that the compiler left out"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert min(profile["seconds"]["middle"], profile["paused_seconds"]["middle"]) > 0.0001, profile
+EOF
+# The program of the commit is the one that was just built here, whose lines name another folder.
+echo '// A comment is another version.' >>space_race_rules/walking.blood
+gdblood/gdblood game profile walk "$town" --seconds 4 --pause 0 --with HEAD --json >"$work/profile.json" 2>"$work/log" || [[ $? == 2 ]] || fail "\`gdblood game profile --with HEAD\` failed"
+python3 - "$work/profile.json" <<'EOF' || fail "\`gdblood game profile --with HEAD\` does not find the functions of the commit"
+import json, sys
+profile = json.load(open(sys.argv[1]))
+assert all(change["old_own_seconds"] > 0 for change in profile["changes"] if change["name"] == "walk"), profile
+assert not profile["results_differ"], profile
+EOF
+git checkout -q space_race_rules/walking.blood
 expect_status 0 "arrived 40" run walk "$town" --out results
 # A 0 would pass for "at most so much memory".
 for count in 8 9; do

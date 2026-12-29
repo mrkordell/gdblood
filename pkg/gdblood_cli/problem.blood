@@ -60,3 +60,71 @@ pub fn Problem.show(p: Problem) -> str {
     for caller in p.callers { text.push("\n  called from ${caller.file}:${caller.line} ${caller.function}") }
     text
 }
+
+/// Many problems for a person: the first in full, since the others often follow from it, and each of the others in a
+/// line. What has the same cause is one of them, with all its places.
+pub fn show_all(problems: Vec<Problem>) -> str {
+    let causes: Vec<str> = []
+    let first: Vec<u64> = []
+    let places: Vec<Vec<str>> = []
+    for i in 0..problems.len() {
+        let cause = "${problems[i].kind} ${problems[i].short_message()} ${problems[i].fix}"
+        let known: Option<u64> = .None
+        for k in 0..causes.len() { if causes[k] == cause { known = .Some(k) } }
+        if known is .Some(k) {
+            let place = problems[i].short_place()
+            if place != problems[first[k]].short_place() && !places[k].contains(place) { places[k].push(place) }
+            continue
+        }
+        causes.push(cause)
+        first.push(i)
+        places.push([])
+    }
+    let out = ""
+    for k in 0..std.num.min(causes.len(), MAX_SHOWN) {
+        let problem = problems[first[k]]
+        let also = if places[k].is_empty() { "" } else { std.text.join(places[k].slice(0, std.num.min(places[k].len(), MAX_PLACES)), ", ") }
+        if places[k].len() > MAX_PLACES { also.push(" and ${places[k].len() - MAX_PLACES} more places") }
+        if k == 0 {
+            out.push("${problem.show()}\n")
+            if also != "" { out.push("  the same at $also\n") }
+            if causes.len() > 1 { out.push("and in short, with the whole text in --json:\n") }
+            continue
+        }
+        let place = problem.short_place()
+        out.push("${if place == "" { "" } else { "$place: " }}${cut(problem.short_message(), 240)}")
+        if problem.fix != "" { out.push(". Fix: ${cut(in_one_line(problem.fix), 300)}") }
+        if also != "" { out.push(". The same at $also") }
+        out.push("\n")
+    }
+    if causes.len() > MAX_SHOWN { out.push("and ${causes.len() - MAX_SHOWN} more; --json has all\n") }
+    out
+}
+
+priv const MAX_SHOWN: u64 = 40
+priv const MAX_PLACES: u64 = 8
+
+priv fn Problem.short_place(p: Problem) -> str { if p.line == 0 { p.file.clone() } else { "${p.file}:${p.line}" } }
+
+/// In one line and without the place, which for an error of Blood's is in its text.
+///
+///     [check] rejected dot_call: no method `.join` on `std.Vec<str>` (mm.names) at mm/main.blood:44:37 (expr 0)
+priv fn Problem.short_message(p: Problem) -> str {
+    let line: str = p.message.split("\n")[0].trim()
+    if !line.starts_with("[") || !line.contains("] rejected ") { return in_one_line(p.message) }
+    let start = (try line.find("] rejected ")).ok() ?? 0
+    let said = line["] rejected ".len() + start..line.len()].clone()
+    let end = (try said.rfind(" at ${p.file}:")).ok() ?? return said
+    let before = said[0..end].clone()
+    // The function it is in, or the file.
+    let owner = (try before.rfind(" (")).ok() ?? return before
+    if before.ends_with(")") { before[0..owner].clone() } else { before }
+}
+
+priv fn in_one_line(text: str) -> str {
+    let parts: Vec<str> = []
+    for line in text.lines() { if line.trim() != "" { parts.push(line.trim()) } }
+    std.text.join(parts, " ")
+}
+
+priv fn cut(text: str, most: u64) -> str { if text.len() <= most { text.clone() } else { "${text[0..text.floor_char_boundary(most)]}.." } }

@@ -33,8 +33,7 @@ priv fn push_value_packed_string_array(items: Vec<str>) needs { ValueStack } {
     for item in items {
         push_value_str(item)
     }
-    gdblood_sys.Values.value_push_array(items.len().to_i64())
-    gdblood_sys.Values.value_convert_array(TAG_PACKED_STRING_ARRAY)
+    gdblood_sys.Values.value_push_strings(items.len().to_i64())
 }
 
 priv fn push_value_packed_vector2_array(items: Vec<Vector2>) needs { ValueStack } {
@@ -100,7 +99,10 @@ pub fn read_variant_packed_float64_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<f64> n
 
 /// Reads a `PackedStringArray` from a GDExtension `Variant*` pointer.
 pub fn read_variant_packed_string_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<str> needs { Godot } {
-    read_variant_elements(var_ptr) { element => read_variant_str(element) }
+    let count = packed_count(var_ptr, TAG_PACKED_STRING_ARRAY)
+    let out: Vec<str> = Vec.with_capacity(count)
+    for i in 0..count { out.push(take_last_utf8(gdblood_sys.GdExtensionDispatch.packed_string_utf8(var_ptr, i.to_i64()))) }
+    out
 }
 
 /// Reads a `PackedVector2Array` from a GDExtension `Variant*` pointer.
