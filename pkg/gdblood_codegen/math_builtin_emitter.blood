@@ -125,6 +125,14 @@ priv fn push_math_transfer_functions(
     out.push_str("    fn variant_type() -> Option<VariantType> { .Some(.${variant_type}) }\n")
     out.push_str("    fn to_variant(move x: ${godot_type}) -> Variant { .${godot_type}(x) }\n")
     out.push_str("    fn from_variant(move value: Variant) -> Option<${godot_type}> {\n")
-    out.push_str("        if value is .${godot_type}(v) { .Some(v) } else { .None }\n    }\n}\n")
+    out.push_str("        if value is .${godot_type}(v) { .Some(v) } else { .None }\n    }\n")
+    if godot_type == "Vector2" || godot_type == "Vector3" || godot_type == "Vector4" || godot_type == "Color" {
+        let list = "Packed${godot_type}Array"
+        out.push_str("    fn packed_type() -> Option<VariantType> { .Some(.$list) }\n")
+        out.push_str("    fn pack(move items: Vec<${godot_type}>) -> Variant { .$list(move items) }\n")
+        out.push_str("    fn unpack(move value: Variant) -> Option<Vec<${godot_type}>> {\n")
+        out.push_str("        match move value {\n            .$list(items) => .Some(move items)\n            _ => .None\n        }\n    }\n")
+    }
+    out.push_str("}\n")
     out.push_str("\n")
 }
