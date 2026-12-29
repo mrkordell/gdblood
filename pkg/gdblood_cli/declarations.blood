@@ -684,7 +684,8 @@ priv fn after_value(file: SourceFile, first: u64, end: u64) -> u64 {
 }
 
 pub fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
-    at > 0 && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
+    // A text comes behind the code in its `${..}`, and begins before that.
+    at > 0 && file.tokens[at - 1].end <= file.tokens[at].start && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
 }
 
 /// Reads a struct, an enum or a `type` up to its body, and returns the place of the body.

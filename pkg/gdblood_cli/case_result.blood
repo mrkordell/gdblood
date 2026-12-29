@@ -151,18 +151,21 @@ priv fn CaseResult.place_lists(mut result: CaseResult) fails { Stopped } {
         let steps: Vec<str> = if result.root.is_in_value(path) || about.names.any({ other => path.starts_with("$other.") }) { [path.clone()] } else { path.replace("[", ".[").split(".") }
         if !place_result_node(mut result.root, steps, 0, node) { fail Stopped { reason: "${result.path}: the list `$path` has no place, or something is there already" } }
     }
-    if find_unknown_bytes(spans, result.bytes.len()) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${result.path} has $count bytes at $at that `lists` does not mention" } }
+    if find_unknown_bytes(spans, result.bytes) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${result.path} has $count bytes at $at that `lists` does not mention" } }
 }
 
 /// The first bytes of a `.bin` that are in none of its lists: where, and how many.
-pub fn find_unknown_bytes(spans: Vec<(u64, u64)>, length: u64) -> Option<(u64, u64)> {
+pub fn find_unknown_bytes(spans: Vec<(u64, u64)>, bytes: Vec<u8>) -> Option<(u64, u64)> {
     let sorted = spans.clone()
     sorted.sort_by() { a, b => a.0.cmp(b.0) }
-    sorted.push((length, length))
+    sorted.push((bytes.len(), bytes.len()))
     let end: u64 = 0
     for span in sorted {
-        // Less is the space before a list, which begins at a multiple of 8.
-        if span.0 >= end + 8 { return .Some((end, span.0 - end)) }
+        if span.0 > end {
+            // A list begins at a multiple of 8, and some writers fill up to the next one after the last, too.
+            let is_filling = span.0 % 8 == 0 && span.0 < end + 8 && bytes[end..span.0].all({ byte => byte == 0 })
+            if !is_filling { return .Some((end, span.0 - end)) }
+        }
         end = std.num.max(end, span.1)
     }
     .None
