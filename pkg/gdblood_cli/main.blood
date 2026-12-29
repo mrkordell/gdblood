@@ -33,6 +33,7 @@ priv const USAGE: str = """
     beforehand, together with the editor's, to export where Blood is not installed. Without the plugin every `build` does.
     `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`.
     `--in FOLDER` before or after any command works as if it was started in FOLDER.
+    `--root FOLDER` names the folder to write to, from where you are, if a command stops because it found another than you started it in.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     Each Godot gets a cache folder of its own; GODOT_CACHE names another, or none if it is empty.
     """
@@ -80,6 +81,8 @@ priv struct Arguments {
     name: str = ""
     gdblood: str = ""
     folder: str = "."
+    /// Where to write, if the author names it.
+    root: str = ""
     /// Where to write the library for an export, if this is for one.
     output: str = ""
     is_build_only: bool = false
@@ -112,6 +115,11 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
                     i += 2
                     continue
                 }
+                if words[i] == "--root" && i + 1 < words.len() {
+                    read.root = words[i + 1].clone()
+                    i += 2
+                    continue
+                }
                 read.passed_on.push(words[i].clone())
                 i += 1
             }
@@ -124,6 +132,9 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word == "--in" && i < words.len() {
             read.folder = words[i].clone()
+            i += 1
+        } else if word == "--root" && i < words.len() {
+            read.root = words[i].clone()
             i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
@@ -182,6 +193,8 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         return 0
     }
     let here = std.sys.Fs.resolve(arguments.folder)?
+    here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
+    if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = std.path.join(here, arguments.name) }
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
@@ -199,7 +212,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             if arguments.is_rules { new_rules(arguments.gdblood, arguments.name)? } else { new_game(arguments.gdblood, arguments.name)? }
             0
         }
-        "add" => run_add(arguments.gdblood, here, arguments.passed_on)?
+        "add" => run_add(arguments.gdblood, here, arguments.root, arguments.passed_on)?
         "setup" => {
             let built = build_and_say(wanted)?
             import_if_needed(built.root, built.game.project_folder)?
