@@ -493,7 +493,12 @@ priv const MOST_REMEMBERED: u64 = 200
 /// arguments of a line, and is another one each time.
 priv fn note_result(root: str, program: GameProgram, words: Vec<str>, folder: str, one: GameCase, result: CaseResult) -> bool needs { std.sys.Fs } fails { Stopped } {
     let sums = one.sha256.clone()
-    for i in 0..words.len() { if words[i] == "--file" { sums.push(" ${file_sum(words[i + 2])?}") } }
+    // The command, and then always an option, a name and a value, which may look like an option.
+    let at: u64 = 1
+    while at + 2 < words.len() {
+        if words[at] == "--file" { sums.push(" ${file_sum(words[at + 2])?}") }
+        at += 3
+    }
     let asked = sha256_text("${program.source} $sums ${std.json.encode<Vec<str>>(words).replace(folder, "")}")
     let given = sha256_text("${read_file(result.path)?}")
     let path = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "seen")

@@ -133,8 +133,9 @@ priv fn Source.read_command(source: Source, index: u64, function: FunctionDeclar
             plan.report(file, function.line, "the result of the command `$name`: $LISTS_REFUSAL")
             return .None
         }
-        if declared.is_state { for field in declared.fields { if has_engine_part(field.type_text) { command.unwritten.push(plain_name(field.name)) } } }
     }
+    let seen: Set<u64> = Set.new()
+    source.find_unwritten(function.namespace_name, command.result, "", mut seen, mut command.unwritten)
     command.has_places = source.has_trait(function.namespace_name, command.result, CASE_PLACES)
     .Some(command)
 }
@@ -531,8 +532,12 @@ priv fn Source.write_value(source: Source, namespace_name: str, type_text: str, 
     } else if source.number_list(space, text) is .Some(number) {
         code.push(about, source, "${indent}out.list<$number>(\"\", gdblood.IN_A_LIST, $value)")
     } else if type_arguments(text, "Option") is .Some(inner) {
+        // `null` in an `Option` of an `Option` could be either of them, so what the outer one has is in a list.
+        let is_double = type_arguments(source.without_alias(space, inner[0]).1, "Option") is .Some(_)
         code.push(about, source, "${indent}if $value is .Some(v$depth) {")
+        if is_double { code.push(about, source, "$indent    out.open(\"[\")") }
         source.write_value(space, inner[0], "v$depth", "gdblood.IN_A_LIST", depth + 1, about, mut code, mut plan)
+        if is_double { code.push(about, source, "$indent    out.close(\"]\")") }
         code.push(about, source, "$indent} else { out.raw(\"null\") }")
     } else if listed is .Some(item) {
         code.push(about, source, "${indent}out.open(\"[\")")
@@ -585,7 +590,7 @@ priv fn Source.write_value(source: Source, namespace_name: str, type_text: str, 
         if index == code.structs.len() { code.structs.push(name) }
         code.push(about, source, "${indent}write$index(mut out, $path, $value)")
     } else {
-        source.write_encoded(space, text, value, indent, about, mut code, mut plan)
+        source.refuse_value(space, text, about, mut plan)
     }
 }
 
@@ -595,32 +600,25 @@ priv fn Source.is_open_enum(source: Source, namespace_name: str, type_text: str)
     !declared.is_struct && !declared.is_alias && !declared.is_special && !declared.is_private
 }
 
-/// Whether a float is in the type, or in one that it names.
-priv fn Source.has_float(source: Source, namespace_name: str, type_text: str, mut seen: Set<u64>) -> bool {
+/// Every value is written by the lines above. A type that they cannot look into has only its `std.Json`, which writes `null` for a
+/// `nan` and for an `inf`, and may leave out more.
+priv fn Source.refuse_value(source: Source, namespace_name: str, text: str, about: GameCommand, mut plan: GeneratedPlan) {
+    let cure = if source.find_type(namespace_name, text) is .Some(_) { "Make the type and all of its fields `pub`, and give it no type to fill in, as `Pair<A>` has" } else { "It takes numbers, `bool`, `str`, structs and enums, and an `Option`, a `Vec`, a `Set`, a `Map` or a tuple of these" }
+    for file in source.files {
+        if file.path == about.file { plan.report(file, about.line, "gdblood cannot write the `$text` of `${about.name}` as the result of a command. $cure") }
+    }
+}
+
+/// Notes the fields that `write_struct_writer` leaves out, wherever a state is in the result.
+priv fn Source.find_unwritten(source: Source, namespace_name: str, type_text: str, path: str, mut seen: Set<u64>, mut out: Vec<str>) {
     for name in names_in_type(type_text) {
-        if without_std(name) == "f64" || without_std(name) == "f32" { return true }
         let found = source.find_type(namespace_name, name) ?? continue
         if !seen.insert(found) { continue }
         let declared = source.declared.types[found]
-        if declared.fields.any({ field => source.has_float(declared.namespace_name, field.type_text, mut seen) }) || declared.mentions.any({ mention => source.has_float(declared.namespace_name, mention, mut seen) }) { return true }
-    }
-    false
-}
-
-/// Writes a type that gdblood cannot look into, with its `std.Json`.
-priv fn Source.write_encoded(source: Source, namespace_name: str, text: str, value: str, indent: str, about: GameCommand, mut code: CommandCode, mut plan: GeneratedPlan) {
-    let refusal = "If the type is yours, add `std.Json` to its `@derive`"
-    if source.find_type(namespace_name, text) is .Some(found) {
-        let known = source.declared.types[found]
-        let seen: Set<u64> = Set.new()
-        if source.has_float(namespace_name, text, mut seen) {
-            refusal = "It has floats, and its `std.Json` writes `nan` and `inf` as `null`. Make the type and its fields `pub`"
-        } else if known.derives.contains("std.Json") || known.derives.contains("Json") {
-            code.push(about, source, "${indent}out.raw(std.json.encode<${source.full_names(namespace_name, text)}>($value))")
-            return
+        for field in declared.fields {
+            let way = if path == "" { plain_name(field.name) } else { "$path.${plain_name(field.name)}" }
+            if declared.is_state && has_engine_part(field.type_text) { out.push(way) } else { source.find_unwritten(declared.namespace_name, field.type_text, way, mut seen, mut out) }
         }
-    }
-    for file in source.files {
-        if file.path == about.file { plan.report(file, about.line, "gdblood cannot write the `$text` of `${about.name}` as the result of a command. $refusal") }
+        for mention in declared.mentions { source.find_unwritten(declared.namespace_name, mention, path, mut seen, mut out) }
     }
 }

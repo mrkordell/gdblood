@@ -4642,8 +4642,14 @@ uint8_t gdblood_sys_state_keeps(uint64_t cell, const uint64_t *object_ids, size_
 }
 
 void gdblood_sys_state_prepare(const uint64_t *object_ids, size_t count) {
+    const size_t before = g_kept_before, after = g_kept_after;
+    // Nothing is left of another change, or `exchange` would write past the end. Letting go can free an object, whose last
+    // words may change others.
+    gdblood_references_release(&g_exchanged);
+    g_kept_before = before;
+    g_kept_after = after;
     gdblood_references_reserve(&g_exchanged, count);
-    for (size_t i = g_kept_before; i < count - g_kept_after; ++i) {
+    for (size_t i = before; i < count - after; ++i) {
         gdblood_references_add(&g_exchanged, gdblood_reference_to(object_ids[i]));
     }
 }
@@ -4927,6 +4933,8 @@ GDBLOOD_COLD void gdblood_end_after_trap(gdblood_frame_t *frame, size_t outer_ba
     while (g_held_count > g_held_base) {
         message = gdblood_recover_edit(g_held[--g_held_count], message);
     }
+    // A method for a single field may have taken references for its change. The next change would take them for its own.
+    gdblood_sys_state_release_dropped();
     // What the trap left of a call that never happened. Only now, because letting go of a value can
     // free an object of a Blood class. The values below are for a call further out. A stage may be
     // too, and the next call clears it anyway, so only the outermost frame does it here.

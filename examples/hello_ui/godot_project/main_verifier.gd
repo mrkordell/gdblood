@@ -261,7 +261,13 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 	for x in edges:
 		for y in edges:
 			_expect_same(checks, "gdblood_state.pow", pow(x, y), [x, y])
+			_expect_same(checks, "Libm.atan2", atan2(x, y), [x, y])
 	for i in 5000:
+		var angle := edges[i] if i < edges.size() else _random_float()
+		var other := _random_float()
+		_expect_same(checks, "Libm.sin", sin(angle), [angle])
+		_expect_same(checks, "Libm.cos", cos(angle), [angle])
+		_expect_same(checks, "Libm.atan2", atan2(angle, other), [angle, other])
 		# Any number at all, and a power of it that fits.
 		var bits := PackedInt64Array([(randi() << 31 | randi()) & 0x7fffffffffffffff]).to_byte_array()
 		var x := bits.decode_double(0)
