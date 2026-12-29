@@ -686,9 +686,13 @@ func world_parts() -> Array:
 func is_clear(part: GeometryInstance3D) -> bool:
 	if part.transparency >= 1:
 		return true
-	var material: Material = part.material_override
-	if not material and part is MeshInstance3D and part.mesh.get_surface_count():
-		material = part.get_active_material(0)
+	if part.material_override:
+		return shows_nothing(part.material_override)
+	# A house may have its glass first.
+	return part is MeshInstance3D and part.mesh.get_surface_count() > 0 and range(part.mesh.get_surface_count()).all(func(i): return shows_nothing(part.get_active_material(i)))
+
+
+func shows_nothing(material: Material) -> bool:
 	return material is BaseMaterial3D and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and material.albedo_color.a <= 0
 
 

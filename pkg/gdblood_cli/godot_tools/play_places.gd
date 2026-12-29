@@ -176,7 +176,7 @@ func own_click(node: Node, spot: Vector2) -> String:
 	return ""
 
 
-# Of a 2D world, what `play` can tell the shape of: {"node", "back", "order"}, the one that is drawn last at the end.
+# Of a 2D world, what `play` can tell the shape of: {"node", "back", "layer", "depth"}.
 func flat_parts() -> Array:
 	var found := []
 	for node in play.root.find_children("*", "Node2D", true, false):
@@ -194,23 +194,58 @@ func flat_parts() -> Array:
 				counts = above.z_as_relative
 			above = above.get_parent()
 		if alpha > 0:
-			found.append({"node": node, "back": node.get_global_transform_with_canvas().affine_inverse(), "order": [layer.layer if layer else 0, depth, found.size()]})
-	found.sort_custom(func(a, b): return a.order < b.order)
+			found.append({"node": node, "back": node.get_global_transform_with_canvas().affine_inverse(), "layer": layer.layer if layer else 0, "depth": depth})
 	return found
 
 
+# Whether Godot draws `a` after `b`, which comes before it in the tree.
+func is_in_front(a: Dictionary, b: Dictionary) -> bool:
+	if a.layer != b.layer:
+		return a.layer > b.layer
+	if a.depth != b.depth:
+		return a.depth > b.depth
+	var above: Node = b.node
+	while above and above != a.node and not above.is_ancestor_of(a.node):
+		above = above.get_parent()
+	if not above is CanvasItem:
+		return true
+	var one := part_below(above, a.node)
+	if above == b.node:
+		return not one.show_behind_parent
+	var other := part_below(above, b.node)
+	if above.y_sort_enabled and one is Node2D and other is Node2D:
+		var back: Transform2D = above.get_global_transform().affine_inverse()
+		return (back * one.global_position).y >= (back * other.global_position).y
+	return true
+
+
+# What is drawn as one child of `above`, on the way down to `node`. With y_sort_enabled a child's own children count alone.
+func part_below(above: Node, node: Node) -> CanvasItem:
+	var way: Array[Node] = [node]
+	while way[-1].get_parent() != above:
+		way.append(way[-1].get_parent())
+	var at := way.size() - 1
+	while at > 0 and above.y_sort_enabled and way[at] is CanvasItem and way[at].y_sort_enabled:
+		at -= 1
+	return way[at] as CanvasItem
+
+
 func drawn_2d_at(spot: Vector2, parts: Array) -> Node:
-	for i in range(parts.size() - 1, -1, -1):
-		var node: Node2D = parts[i].node
-		var inside: Vector2 = parts[i].back * spot
+	var first := {}
+	for part in parts:
+		var node: Node2D = part.node
+		var inside: Vector2 = part.back * spot
+		var is_there := false
 		if node is TileMapLayer:
-			if node.get_cell_source_id(node.local_to_map(inside)) >= 0:
-				return node
+			is_there = node.get_cell_source_id(node.local_to_map(inside)) >= 0
 		elif node is Polygon2D:
-			if Geometry2D.is_point_in_polygon(inside - node.offset, node.polygon):
-				return node
-		elif node.get_rect().has_point(inside):
-			return node
+			is_there = Geometry2D.is_point_in_polygon(inside - node.offset, node.polygon)
+		else:
+			is_there = node.get_rect().has_point(inside)
+		if is_there and (not first or is_in_front(part, first)):
+			first = part
+	if first:
+		return first.node
 	var query := PhysicsPointQueryParameters2D.new()
 	query.position = play.root.canvas_transform.affine_inverse() * spot
 	query.collide_with_areas = true
