@@ -1,0 +1,103 @@
+/// A result that a background job has made ready for Godot, for a value so large that the way there would cost a frame.
+///
+/// ```blood
+/// /// @background
+/// pub fn find_paths(plan: Plan) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.ForGodot } {
+///     gdblood.GodotValue.new(paths_of(plan))
+/// }
+/// ```
+///
+/// A job makes a `Vec` on its own thread, but Godot's `Array` of it is made on the main thread, when a method returns it or a
+/// signal takes it. For 250,000 cells in 6,000 lists that is 12 ms. `GodotValue.new` does it in the job, and then
+/// the value reaches GDScript in microseconds, whatever its size.
+///
+/// Blood cannot read it again. A job that is to give both returns a struct with both.
+namespace gdblood
+
+/// Lets a job make a value ready for Godot. Nothing of the scene can be reached with it.
+pub service ForGodot {
+    /// The next step of `GodotType.give_to_godot`.
+    fn push(value: Variant, count: i64, item_type: VariantType)
+    /// Keeps what the steps made. 0 for null, which `none()` is too.
+    fn keep() -> u64
+}
+
+/// For the job that the exported function runs.
+pub layer ForGodot.OfJob(job: u64): ForGodot needs { ValueStack } {
+    fn push(value: Variant, count: i64, item_type: VariantType) {
+        // A job that did not stop when the extension was unloaded.
+        if gdblood_sys.Values.job_enter_godot(job) == 0 { return }
+        if count < 0 {
+            push_value_variant(value)
+        } else {
+            gdblood_sys.Values.value_push_array(count)
+            // So that GDScript can keep it in an `Array[Vector3i]`, also when it is inside another.
+            if !(item_type is .Nil) { gdblood_sys.Values.value_restrict_array(item_type.to_raw_tag(), "") }
+        }
+        gdblood_sys.Values.job_leave_godot(job)
+    }
+    fn keep() -> u64 { gdblood_sys.Values.job_keep_value(job) }
+}
+
+/// For a test of a job, without an engine: every value is `GodotValue.none()`.
+pub layer ForGodot.Quiet: ForGodot {
+    fn push(value: Variant, count: i64, item_type: VariantType) {}
+    fn keep() -> u64 { 0 }
+}
+
+/// A `T` in Godot's hands. It lives as long as a field has it, and until the method returns that takes it out of the field.
+/// Without a field, it lasts until the handler of its job returns.
+@derive(Copy)
+pub struct GodotValue<T> {
+    /// The `RefCounted` that keeps the value.
+    priv keeper: Object = Object.none()
+}
+
+/// No value, for a field that has none yet. It reaches Godot as an empty list, text or `Dictionary`, and anything else as null.
+pub fn GodotValue.none<T>() -> GodotValue<T> { GodotValue {} }
+
+pub fn GodotValue.is_none<T>(value: GodotValue<T>) -> bool { value.keeper.is_null() }
+
+/// Makes `value` ready, on the thread of the job.
+pub fn GodotValue.new<T: GodotType>(move value: T) -> GodotValue<T> needs { ForGodot } {
+    GodotType.give_to_godot<T>(move value) { part, count, item_type => ForGodot.push(part, count, item_type) }
+    GodotValue { keeper: Object { id: ForGodot.keep() } }
+}
+
+impl<T: GodotType> GodotType for GodotValue<T> {
+    fn variant_type() -> Option<VariantType> { GodotType.variant_type<T>() }
+    fn object_class() -> str { GodotType.object_class<T>() }
+    fn shape() -> TypeShape { GodotType.shape<T>() }
+    /// What pushes a kept `Callable` pushes whatever its keeper has.
+    fn to_variant(move x: GodotValue<T>) -> Variant {
+        if x.keeper.is_null() { empty_value(GodotType.variant_type<T>()) } else { .Callable(Callable { object: Object.none(), method: "", keeper: x.keeper }) }
+    }
+    /// Only a job makes one.
+    fn from_variant(move value: Variant) -> Option<GodotValue<T>> { .None }
+}
+
+/// GDScript refuses null where it wants a list.
+priv fn empty_value(declared: Option<VariantType>) -> Variant {
+    match declared ?? .Nil {
+        .Array => .Array([])
+        .Dictionary => .Dictionary([])
+        .String => .String("")
+        .PackedByteArray => .PackedByteArray([])
+        .PackedInt32Array => .PackedInt32Array([])
+        .PackedInt64Array => .PackedInt64Array([])
+        .PackedFloat32Array => .PackedFloat32Array([])
+        .PackedFloat64Array => .PackedFloat64Array([])
+        .PackedStringArray => .PackedStringArray([])
+        .PackedVector2Array => .PackedVector2Array([])
+        .PackedVector3Array => .PackedVector3Array([])
+        .PackedColorArray => .PackedColorArray([])
+        .PackedVector4Array => .PackedVector4Array([])
+        _ => .Nil
+    }
+}
+
+/// Called by derived code.
+pub fn push_godot_value<T>(mut out: Vec<u64>, value: GodotValue<T>) { push_resource(mut out, value.keeper.id) }
+
+/// Called by derived code.
+pub fn same_godot_value<T>(a: GodotValue<T>, b: GodotValue<T>) -> bool { a.keeper.id == b.keeper.id }
