@@ -81,6 +81,8 @@ pub struct ReloadStage.State {
     pub table: live_reload_rules.Table = live_reload_rules.new_table()
     pub at: gdblood.Vector2 = gdblood.Vector2.new(0.0, 0.0)
     pub small: u8 = 0
+    pub laps: Vec<i64> = []
+    pub lists: Lists = Lists {}
     pub retyped: str = "default"
 }
 
@@ -218,6 +220,8 @@ pub fn ReloadStage.fill(me: ReloadStage) needs { gdblood.Godot } {
         s.grid = [1, 2, 3]
         s.at = gdblood.Vector2.new(3.0, 4.0)
         s.small = 200
+        s.laps = [61, 62, 63]
+        s.lists = filled_lists()
         s.retyped = "text"
     }
 }
@@ -244,6 +248,13 @@ pub fn step_for_ever(move wanted: str) -> str needs { std.tasks.Tasks, gdblood.P
 /// @method
 pub fn ReloadStage.begin_job(me: ReloadStage) needs { gdblood.Godot } {
     me.set_run(me.start_job(STEP_FOR_EVER, "text", ReloadStage.JOB_DONE))
+}
+
+/// A job that no field has, so that others can run beside it.
+///
+/// @method
+pub fn ReloadStage.begin_job_apart(me: ReloadStage) needs { gdblood.Godot } {
+    let _ = me.start_job(STEP_FOR_EVER, "text", ReloadStage.JOB_DONE)
 }
 
 /// @handler
@@ -303,6 +314,7 @@ pub fn ReloadStage.describe(me: ReloadStage) -> Vec<str> needs { gdblood.Godot }
     lines.push("recipe ${recipe.servings()}")
     lines.push("league ${me.league().read() { all => if all.get_view("best") is .Some(player) { player.name.clone() } else { "none" } }} ${me.no_league().is_none()}")
     lines.push("table ${me.read() { s => s.table.describe() }}")
+    lines.push("lists ${me.laps_copy()} changed ${me.read() { s => std.text.join(changed_lists(s.lists), ", ") }}")
     lines.push("hook ${hook.method} ${hook.bound.len()} ${hook.object.id == me.as_object().id}")
     lines
 }

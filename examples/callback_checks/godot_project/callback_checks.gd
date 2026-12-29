@@ -99,6 +99,41 @@ func _expect_errors(fragments: Array[String], during: String) -> void:
 	_expect(matches, "%s: expected errors %s, got %s" % [during, fragments, errors])
 
 
+func _check_structs_by_name() -> void:
+	var old := RowList.way_report()
+	var new := RowList.new_way_report()
+	for report: Dictionary in [old, new]:
+		_expect(report.load == PackedInt32Array([1]) and report.wait == PackedInt32Array([2]), "the fields by name of %s" % [report])
+	_expect(old.size() == 25 and new.size() == 26 and _first_of(old) == PackedInt32Array([3]), "all fields by name")
+	_expect_errors([], "reading fields by name")
+	_first_of(new)
+	_expect_errors(["'first'"], "a field that has another name now")
+	_expect(RowList.read_way_report(old) == PackedInt32Array([1, 2, 3]), "a struct by name as an argument")
+	_expect(RowList.read_new_way_reports([new, new]) == 2, "a list of structs by name")
+	_expect_errors([], "structs by name as arguments")
+	# The lists as a script writes them, which Godot does not convert inside a Dictionary.
+	var plain := RowList.way_report()
+	var typed: Array[int] = [8, 9]
+	plain.merge({ "load": [7, 7], "wait": typed, "first": [6], "pace": [1, 2.5], "flags": [255], "spots": [Vector3.ONE], "kind": [] }, true)
+	_expect(RowList.read_way_report(plain) == PackedInt32Array([7, 8, 6]), "ordinary lists in a struct by name")
+	_expect_errors([], "ordinary lists in a struct by name")
+	plain["load"] = [7, 5000000000]
+	RowList.read_way_report(plain)
+	_expect_errors([".load[1]: expected an int from -2147483648 to 2147483647, got int 5000000000", "argument 1 does not fit the method's type"], "a number that does not fit in a list")
+	_expect(RowList.next_row(6) == 7, "a number that fits")
+	RowList.next_row(5000000000)
+	_expect_errors(["expected an int from -2147483648 to 2147483647, got int 5000000000", "argument 1 does not fit the method's type"], "a number that does not fit")
+	RowList.read_new_way_reports([new, old])
+	_expect_errors(["[1].start: `NewWayReport` needs it, and it is missing, and `NewWayReport` has no `first`", "expected Array[Dictionary], got one with something else in it", "argument 1 does not fit the method's type"], "a struct written for the old names")
+	old["laod"] = 1
+	RowList.read_way_report(old)
+	_expect_errors(["`WayReport` has no `laod`", "argument 1 does not fit the method's type"], "a misspelled field")
+
+
+func _first_of(report: Dictionary) -> Variant:
+	return report.first
+
+
 func _expect_seen(dial: Dial, wanted: Array[String], during: String) -> void:
 	var seen: PackedStringArray = dial.take_seen()
 	for event in wanted:
@@ -474,7 +509,22 @@ func _check_jobs() -> void:
 	_expect_errors(["index 3"], "a trap in a job")
 	runner.trap(9)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
-	_expect(_log.take().size() == 1, "a trap in par_map in a job is reported once")
+	_expect_errors(["job_runner.blood:"], "a trap in par_map in a job is reported once, with its place")
+	# Either error may be the other's, and then both places are named.
+	for i in 20:
+		runner.trap_together()
+		var ended := await _hear(runner, 2)
+		ended.sort()
+		_expect(ended == PackedStringArray(["first failed", "second failed"]), "two traps at once: %s" % ended)
+		var errors := _log.take()
+		_expect(errors.size() == 2, "two errors: %s" % errors)
+		for error in errors:
+			_expect(error.contains("job_runner.blood:"), "an error in par_map names a place: " + error)
+			_expect(error.contains("index") and not error.contains("not here"), "and what is wrong: " + error)
+	runner.start_without_room()
+	_expect(runner.take_heard().is_empty(), "no handler is called inside start_job")
+	_expect(await _hear(runner, 1) == PackedStringArray(["no room failed"]), "the handler hears that there was no room")
+	_expect_errors(["there is no room for its input"], "a job without room")
 	runner.trap(0)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap: 1"]), "the next job works")
 
@@ -494,7 +544,7 @@ func _check_jobs() -> void:
 	runner = JobRunner.new()
 	runner.number_done(123456, "made up")
 	_expect(runner.take_heard().is_empty(), "a made-up result reaches no handler")
-	_expect(_log.take().size() == 1, "a made-up result is an error")
+	_expect_errors(["expected what a job of this handler's type gave, got int 123456", "argument 1 does not fit the method's type"], "a made-up result")
 	runner.free()
 
 	# In a method, on several threads, with the caller waiting.
@@ -502,7 +552,7 @@ func _check_jobs() -> void:
 	add_child(runner)
 	_expect(runner.squares(1000) == 332833500, "par_map in a method")
 	runner.trap_in_par_map()
-	_expect(_log.take().size() == 1, "a trap in par_map in a method is reported once")
+	_expect_errors(["job_runner.blood:"], "a trap in par_map in a method is reported once, with its place")
 	_expect(runner.squares(10) == 285, "par_map after a trap")
 
 	# Left running, for the extension to stop as the game quits.
@@ -949,9 +999,12 @@ func _check_row_handlers() -> void:
 	_expect(list.make_cell(3) == [3, 1, 0.25] and list.cell_row([6, 1, 0.0]) == 6, "a struct as an array")
 	_expect_errors([], "handlers with values")
 	var untyped: Variant = list
-	for wrong in [[6, 1], [6, "1", 0.0], [6, 1 << 40, 0.0]]:
-		untyped.callv("cell_row", [wrong])
-		_expect(_log.take().size() == 1, "%s was taken for a cell" % [wrong])
+	var numbers := "expected an int from -2147483648 to 2147483647"
+	for wrong: Array in [[[6, 1], "`Cell` has 3 fields, and the Array has 2 items"], [[6, "1", 0.0], '[1]: %s, got String "1"' % numbers], [[6, 1 << 40, 0.0], "[1]: %s, got int 1099511627776" % numbers]]:
+		untyped.callv("cell_row", [wrong[0]])
+		_expect_errors([wrong[1], "Cannot convert argument 1"], "%s for a cell" % [wrong[0]])
+
+	_check_structs_by_name()
 
 	# The connection owns one reference to a resource, for as long as it lasts.
 	var style := StyleBoxEmpty.new()
@@ -1385,7 +1438,7 @@ func _check_busy_objects() -> void:
 	counter.edit_often(500)
 	counter.edit_often(500)
 	var warnings := _log.take_warnings()
-	_expect(warnings.size() == 1 and warnings[0].contains("`edit` copied the state of `SharedCounter`"),
+	_expect(warnings.size() == 1 and warnings[0].contains("copied the state of `SharedCounter`"),
 		"copying a long list 1000 times said %s" % [warnings])
 	counter.free()
 	_expect_errors([], "long lists")
