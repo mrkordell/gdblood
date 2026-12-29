@@ -13,7 +13,7 @@
 #   library_source.sh loaded LIBRARY PROCESS              0 if the process runs the library that is there now
 #   library_source.sh forget WORKSPACE LIBRARY HASH       delete a release library that is outdated
 #
-# KIND is `debug` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
+# KIND is `debug`, `debugger` or `release`, or `any` for the one of the editor. BLOOD and BLOOD_CC mean what they mean to a build.
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 source "$here/scripts/own_files.sh"
@@ -37,7 +37,7 @@ hash_source() {
   done < <(list_members <"$root/workspace.blood")
   {
     (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
-    (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/release_clang.sh)
+    (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/lines-clang)
   } | sha256sum | cut -d ' ' -f 1
 }
 

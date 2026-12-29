@@ -2,16 +2,19 @@ namespace gdblood_cli
 
 /// How Blood compiles a library.
 ///
-/// In a debug build every error names the author's line and a debugger can stop at one. A release build is
-/// the fast one that players get.
+/// In a debug build every error names the author's line and all the functions on the way there. It is optimized a little. One
+/// for a debugger is not, and does the same more slowly: every variable is there at every line. A release build is the
+/// fastest, which players get.
 @derive(Copy)
-pub enum BuildKind { Debug, Release }
+pub enum BuildKind { Debug, Debugger, Release }
 
 /// Which libraries a command writes.
 pub enum WantedBuilds {
     /// The editor's as a debug build, and nothing for exports.
     Debug
-    /// The same, but a release build if exported games load the editor's library too.
+    /// The editor's for a debugger, and nothing for exports.
+    Debugger
+    /// Like `Debug`, but a release build if exported games load the editor's library too.
     Editor
     /// All as release builds.
     Release
@@ -33,6 +36,7 @@ pub fn ChosenLibraries.plan(libraries: ChosenLibraries, wanted: WantedBuilds) ->
     let exports = libraries.for_exports.clone()
     match wanted {
         .Debug => [PlannedBuild { kind: .Debug, paths: editor }]
+        .Debugger => [PlannedBuild { kind: .Debugger, paths: editor }]
         .Editor if libraries.shared is .None => [PlannedBuild { kind: .Debug, paths: editor }]
         .Editor => [PlannedBuild { kind: .Release, paths: editor }]
         .Every if !exports.is_empty() && libraries.shared is .None => [
@@ -228,18 +232,26 @@ priv fn compile_library(
     library: str,
     source: str,
     mut said: Vec<str>,
-) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = workspace.root
-    let is_debug = build_kind is .Debug
+    let is_debug = !(build_kind is .Release)
     try {
         std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
         let arguments: Vec<str> = ["--slot", BUILD_SLOT, "build", game.package.clone(), "--emit", "cdylib", "-o", library.clone()]
         if is_debug { arguments.push("--dev") }
-        let has_lines = !is_debug && can_read_lines()?
-        if is_debug || has_lines { arguments.push("--symbols") }
+        // C stays without optimization, by which it knows that this is a debug build.
+        if build_kind is .Debug { arguments.push("--opt=1") }
+        let has_lines = is_debug || can_read_lines()?
+        if has_lines { arguments.push("--symbols") }
+        // Another version of Blood starts over too.
+        let version = std.sys.Process.run_status(command_in(root, blood, ["--version"]))?.stdout
+        let built_with = "$library.built-with"
+        if !std.sys.Fs.exists(library)? || (try std.sys.Fs.read_text(built_with)).ok() != .Some(version.clone()) {
+            std.sys.Stdio.eprintln("gdblood: the first build in a folder goes through the whole game and can take minutes. After that, only through what changed")
+        }
         // Two builds may run at once, such as one of `watch` and one before an export.
         let command = command_in(root, blood, arguments)
-        if has_lines { command.env = .Some(release_environment()?) }
+        if has_lines { command.env = .Some(clang_environment()?) }
         let output = std.sys.Process.run_status(command)?
         for _try in 0..MAX_TRIES {
             if !has_no_answer(output.stderr) { break }
@@ -253,21 +265,35 @@ priv fn compile_library(
             explain_build(workspace, wanted.gdblood, game, plan, errors, mut said)?
             fail Stopped { reason: "${game.package} cannot be built until that is fixed" }
         }
+        std.sys.Fs.write_atomic(built_with, std.bytes.of_str(version).view_of())?
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    if is_debug { return library.clone() }
-    add_lines_table(workspace, plan, game, library, source)?
+    let functions = ""
+    for i in 0..plan.places.len() { if workspace.games[i].package == game.package { functions = plan.places[i].clone() } }
+    if is_debug { add_functions(library, functions)? } else { add_lines_table(workspace, game, library, source, functions)? }
 }
 
-/// The variables for a build whose errors name lines: `release_clang.sh` keeps apart the calls that Clang would join.
+/// Puts where each of the author's functions starts behind a debug build. The symbols of optimized code often name another.
+priv fn add_functions(library: str, functions: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let finished = "$library.finished"
+    let size = "${functions.len() + "gdblood-table 0000000000\n".len()}"
+    try {
+        let bytes = std.sys.Fs.read(library)?
+        bytes.push_str("${functions}gdblood-table ${"0".repeat(10 - size.len())}$size\n")
+        std.sys.Fs.write_atomic(finished, bytes.view_of())?
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    finished
+}
+
+/// The variables for a build whose errors name lines: `lines-clang` keeps apart the calls that Clang would join.
 /// Without a Clang to run they stay as they are, and Blood says how to install one.
-priv fn release_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
+priv fn clang_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let environment: Vec<str> = []
     for (name, value) in std.sys.Env.vars() {
-        if name != "BLOOD_CC" && name != "GDBLOOD_RELEASE_CLANG" { environment.push("$name=$value") }
+        if name != "BLOOD_CC" && name != "GDBLOOD_LINES_CLANG" { environment.push("$name=$value") }
     }
-    environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/release_clang.sh")}")
-    if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_RELEASE_CLANG=$chosen") }
-    let asked = gdblood_script("release_clang.sh", ["--version"])?
+    environment.push("BLOOD_CC=${std.path.join(gdblood_folder()?, "scripts/lines-clang")}")
+    if std.sys.Env.var("BLOOD_CC") is .Some(chosen) { environment.push("GDBLOOD_LINES_CLANG=$chosen") }
+    let asked = gdblood_script("lines-clang", ["--version"])?
     asked.env = .Some(environment.clone())
     if std.sys.Process.run_status(asked)?.status is .Code { code: 0 } { return environment }
     let unchanged: Vec<str> = []
@@ -276,11 +302,9 @@ priv fn release_environment() -> Vec<str> needs { std.sys.Env, std.sys.Process }
 }
 
 /// Makes the library that players get. It has no symbols, but a table with the author's lines and a note of its source.
-priv fn add_lines_table(workspace: GameWorkspace, plan: GeneratedPlan, game: Game, library: str, source: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn add_lines_table(workspace: GameWorkspace, game: Game, library: str, source: str, places: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let finished = "$library.finished"
     let functions = "$library.functions"
-    let places = ""
-    for i in 0..plan.places.len() { if workspace.games[i].package == game.package { places = plan.places[i].clone() } }
     let command = gdblood_script("author_lines_table.sh", ["add", library.clone(), finished.clone(), workspace.root.clone(), build_name(source), game.package.clone(), functions.clone()])?
     let output = try {
         std.sys.Fs.write_atomic(functions, std.bytes.of_str(places).view_of())?
@@ -386,7 +410,7 @@ priv fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Process } fai
     output.stdout.trim().clone()
 }
 
-priv fn PlannedBuild.kind_name(build: PlannedBuild) -> str { if build.kind is .Debug { "debug" } else { "release" } }
+priv fn PlannedBuild.kind_name(build: PlannedBuild) -> str { match build.kind { .Debug => "debug", .Debugger => "debugger", .Release => "release" } }
 
 priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str) -> bool needs { std.sys.Env, std.sys.Process } fails { Stopped } {
     for path in build.paths {
@@ -409,7 +433,7 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     let milliseconds = (std.sys.Clock.now() - begin) / 1000000
     let written: Vec<str> = []
     for build in built.builds {
-        let suffix = if build.kind is .Debug { " (debug)" } else { "" }
+        let suffix = match build.kind { .Debug => " (debug)", .Debugger => " (for a debugger)", .Release => "" }
         for path in build.paths { written.push("$path$suffix") }
     }
     let libraries = std.text.join(written, " and ")
@@ -417,7 +441,7 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     std.sys.Stdio.eprintln("gdblood: $what in $milliseconds ms")
     let has_debug = false
     let has_release = false
-    for build in built.builds { if build.kind is .Debug { has_debug = true } else { has_release = true } }
+    for build in built.builds { if build.kind is .Release { has_release = true } else { has_debug = true } }
     if has_release && !can_read_lines()? {
         std.sys.Stdio.eprintln("gdblood: errors in exported games will not name your lines, because `objdump`, `addr2line` or `strip` is missing. Install binutils, delete the library and build again.")
     }
