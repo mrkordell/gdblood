@@ -196,3 +196,21 @@ test "what is inside an instance belongs to that scene, and what is added to it 
     let twice = "$MAIN\n[node name=\"Needle\" type=\"Sprite2D\" parent=\"Screen/Left/Needle\"]\n"
     assert named("Gauge", "needle", "Sprite2D", twice).contains("2 nodes have that name")
 }
+
+test "a field that many scenes lack a node for is told once" {
+    let scenes = SceneProject { files: [] }
+    for i in 0..6 {
+        let scene = read_scene("[gd_scene format=3]\n\n[node name=\"N\" type=\"Screen\"]\n")
+        scene.path = "$i.tscn"
+        scene.resource = "res://$i.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Screen", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    for name in ["score", "title"] {
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/screen.blood", line: 8, class_name: "Screen", name: name.clone(), node_path: "", wanted: "Label" })
+    }
+    let found = scenes.check(classes)
+    assert found.len() == 2 && found[1].message.contains("`title`")
+    for problem in found { assert problem.message.contains("in 0.tscn:3") && problem.message.ends_with("So it is in 1.tscn, 2.tscn, 3.tscn and 2 more") }
+}
