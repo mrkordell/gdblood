@@ -21,6 +21,10 @@ pub const PLAY_USAGE: str = """
 
     See
       "look [NODE]"                 what is on the screen, a line for each thing to read or press, with its words and place
+      "places"                      a map in letters of what lies where, 12 x 8 points: things that the game names, nodes,
+                                    panels, what is out of sight, and what turned the camera. "places 24x16" has more
+                                    points, "places 400,300 800,600" a part of the window. "places hover" moves the mouse
+                                    over them, and says what the game answers there with the tool in hand
       "shot name.png"               a picture. What is in the 2D or 3D world has no words, so read its place, x,y, off this
       "tree [NODE]"                 every node with class, text and place, down to what is hidden
       "get NODE"                    its properties, its own fields, and its signal connections
@@ -77,7 +81,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log", "keep", "expect"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log", "keep", "expect"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -700,7 +704,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
-    if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `shot` and `get`\n") }
+    if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `places`, `shot` and `get`\n") }
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }

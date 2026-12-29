@@ -447,13 +447,20 @@ A tile of the ground or a part that a Control draws has no node to name. Mark th
 /// @pointed
 pub fn Board.pointed(me: Board, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } {
     let cell = me.cell_at(at) ?? return gdblood.Pointed {}
-    gdblood.Pointed { text: "tile ${cell.x},${cell.y}", kind: "tile", key: "${cell.x},${cell.y}" }
+    gdblood.Pointed { text: "tile ${cell.x},${cell.y}", kind: "tile", key: "${cell.x},${cell.y}", does: me.tool_line(cell) }
 }
 ```
 
+`does` is what a click does there with the tool in hand, or why it does nothing: the line that you show the player anyway.
+`play places` draws a map of the window in letters, 12 x 8 points, with a line for each sort of thing: what is there, where to
+click, and `does`. Without the marker it names nodes, and `places hover` moves the mouse over the points to read
+what the game says.
+
 In a 3D world it takes a ray, `from: gdblood.Vector3, along: gdblood.Vector3`. In GDScript and C# it is a method `_play_pointed` that
-returns a dictionary with the same three. The names begin with `_play_` because a game may well
-have a `_places` of its own. For small things add `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`.
+returns a dictionary with the same four. The names begin with `_play_` because a game may well
+have a `_places` of its own. For small things, and for those on another floor or page, add
+`/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`: `at` is where the mouse would meet it, and `first` what a
+player does to see it, such as `press "2"`.
 
 What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
 

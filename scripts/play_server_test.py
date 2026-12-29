@@ -324,7 +324,7 @@ def check_things() -> None:
     expect("it was that part", value("$Stage.done[-1]"), "Evening")
     says("the same with press", "press", "Morning", text="clicked (")
     expect("it was the other part", value("$Stage.done[-1]"), "Morning")
-    refuses('Night is behind "Evening"', "click", "Night")
+    refuses('Night is behind "Evening". First: press Later', "click", "Night")
     ask("set", "Stage.mouse_filter = 2")
     ask("set", "Nothing.visible = false")
     for wanted, meant in (("tile -5,3", "tile -5,3"), ("key=-4,4", "tile -4,4"), ("nothing", "")):
@@ -335,8 +335,23 @@ def check_things() -> None:
     says("from tile to tile", "drag", '"tile -6,3" "tile -4,3"', text="dragged from (")
     says("so far from a tile", "drag", '"tile -6,3" +40,-10 right', text="right-dragged from (")
     seen = ask("look")["value"]
-    expect("the kinds", [line.split(",")[0] for line in seen if line.startswith(("tile: ", "time: "))], ["tile: 6", "time: 2"])
+    expect("the kinds", [line.split(",")[0] for line in seen if line.startswith(("tile: ", "time: "))], ["tile: 6", "time: 3 and 2 of them in sight"])
     expect("all of a kind", len(ask("look", "tile")["value"]), 6)
+    expect("one that is not in sight", ask("look", "time")["value"][2], '"Night" key=Night is behind "Evening". First: press Later')
+    seen = ask("places", "24x16")
+    tiles = [point for point in seen["value"] if point.get("what") == "tile"]
+    expect("tiles on the map", {point["name"] for point in tiles} <= {f"tile {x},{y}" for x in (-6, -5, -4) for y in (3, 4)} and len(tiles) > 3, True)
+    expect("what a click does", ". A click: takes the tile" in seen["text"], True)
+    expect("a mesh and a button", ["Rock" in seen["text"], "a button" in seen["text"]], [True, True])
+    expect("what is not in sight", ["Beyond is outside the window, right" in seen["text"] or '"Night" is behind' in seen["text"], "First: press Later" in seen["text"]], [True, True])
+    says("a tile by a place of the map", "click", f"{tiles[0]['at']['x']:.0f},{tiles[0]['at']['y']:.0f}", text="clicked (")
+    expect("it is the one that the map named", value("$Stage.done[-1]"), tiles[0]["name"])
+    ask("set", "Ground.tells = true")
+    heard = ask("places", "24x16 hover")
+    expect("what the game says under the mouse", 'The game says "Free: tile ' in heard["text"] and 'the game says "Point at a tile"' in heard["text"], True)
+    ask("set", "Ground.tells = false")
+    ask("set", "Sign.text = ''")
+    refuses("write it as: places", "places", "many")
     ask("set", "Stage.mouse_filter = 0")
 
 

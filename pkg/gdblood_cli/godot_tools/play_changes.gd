@@ -19,6 +19,8 @@ enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
 var play: SceneTree              # play_server.gd
 var alone := {}                  # How often each thing changed while there was no input.
 var last := {}
+var command := ""               # The one that runs.
+var camera_by := {}              # The last command that moved the camera, and the last that turned it.
 var dated := {}                  # How everything stood when `since` was brought up to date.
 var since := {}                  # The frame in which a text was seen to change or appear, by the id of its node.
 var restless := {}               # The last two frames in which it changed while there was no input.
@@ -209,6 +211,8 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 func tell(before: Dictionary, after: Dictionary) -> void:
 	date(after)
 	var found := between(before, after)
+	if found.has("camera") and command.get_slice(" ", 0) in ["drag", "wheel", "key", "action"]:
+		camera_by[found.camera.line.get_slice(" ", 2)] = command
 	var keys := {true: [], false: []}
 	for key in found:
 		keys[times_alone(key) >= 2].append(key)

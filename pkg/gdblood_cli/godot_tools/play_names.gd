@@ -160,7 +160,7 @@ func on_screen(top: Node = null) -> PackedStringArray:
 		lines.append_array(play.player.things.lines())
 	var world := play.root.find_children("*", "Node3D", true, false).filter(func(node): return node.is_visible_in_tree()).size()
 	if world and not top:
-		lines.append("and %d visible nodes in the 3D world, for `shot` and `tree`" % world)
+		lines.append("and %d visible nodes in the 3D world, for `places`, `shot` and `tree`" % world)
 	return lines
 
 

@@ -26,15 +26,19 @@ func askers() -> Array[Node]:
 	return found
 
 
-# {"text", "kind", "key"}, or nothing. A struct in Blood comes as a list of its fields.
+# {"text", "kind", "key", "does", "at", "first"}, or nothing. A struct in Blood comes as a list of its fields.
 func read(answer: Variant) -> Dictionary:
 	var thing := {}
 	if answer is Array and answer.size() >= 3:
-		thing = {"text": str(answer[0]), "kind": str(answer[1]), "key": str(answer[2]) if str(answer[2]) else str(answer[0]), "at": answer[3] if answer.size() > 3 else null}
+		# `Pointed` goes on with `does`, and `Place` with `at` and `first`.
+		var is_pointed: bool = answer.size() == 4 and answer[3] is String
+		thing = {"text": str(answer[0]), "kind": str(answer[1]), "key": str(answer[2]) if str(answer[2]) else str(answer[0]), "does": answer[3] if is_pointed else "",
+			"at": answer[3] if answer.size() > 3 and not is_pointed else null, "first": str(answer[4]) if answer.size() > 4 else ""}
 	elif answer is Dictionary and answer.get("text"):
-		thing = {"text": str(answer.text), "kind": str(answer.get("kind", "")), "key": str(answer.get("key")) if answer.get("key") else str(answer.text), "at": answer.get("at")}
+		thing = {"text": str(answer.text), "kind": str(answer.get("kind", "")), "key": str(answer.get("key")) if answer.get("key") else str(answer.text), "at": answer.get("at"),
+			"does": str(answer.get("does", "")), "first": str(answer.get("first", ""))}
 	elif answer is String or answer is StringName:
-		thing = {"text": str(answer), "kind": "", "key": str(answer), "at": null}
+		thing = {"text": str(answer), "kind": "", "key": str(answer), "at": null, "does": "", "first": ""}
 	if not thing or not thing.text:
 		return {}
 	# As it is typed: in one line, with one space between two words.
@@ -82,6 +86,13 @@ func at(place: Vector2, hit: Control) -> Dictionary:
 # to move it there thousands of times would be a player who waves it about, so the place that is chosen is tried again.
 func panels(but: Node) -> Array[Rect2]:
 	var found: Array[Rect2] = []
+	found.assign(covers(but).map(func(cover): return cover.area))
+	return found
+
+
+# The same with the Control of each part, the one in front last: {"node", "area"}.
+func covers(but: Node) -> Array:
+	var found := []
 	for node in play.root.find_children("*", "Control", true, false):
 		if node == but or node.mouse_filter == Control.MOUSE_FILTER_IGNORE or not node.is_visible_in_tree() or node.get_viewport() != play.root:
 			continue
@@ -94,8 +105,21 @@ func panels(but: Node) -> Array[Rect2]:
 				area = area.intersection(above.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, above.size))
 			above = above.get_parent()
 		if area.has_area():
-			found.append(area)
-	return found
+			found.append({"node": node, "area": area})
+	var layers := {}
+	for cover in found:
+		var layer: CanvasLayer = cover.node.get_canvas_layer_node()
+		layers[cover.node] = layer.layer if layer else 0
+	# Those of one layer stay in the order of the tree.
+	var sorted := []
+	var used := {}
+	for layer in layers.values():
+		used[layer] = true
+	var order: Array = used.keys()
+	order.sort()
+	for layer in order:
+		sorted.append_array(found.filter(func(cover): return layers[cover.node] == layer))
+	return sorted
 
 
 # Whether a Control is drawn after another, as far as the order of the tree says.
@@ -152,7 +176,7 @@ func listed(node: Node) -> Dictionary:
 		thing.spots = PackedVector2Array()
 		var spot: Variant = seen_at(node, thing.at)
 		if spot == null or not window.has_point(spot):
-			thing.why = "outside the window"
+			thing.why = "outside the window" if spot != null else "behind the camera"
 		elif covers.any(func(cover): return cover.has_point(spot)):
 			thing.why = "behind a panel"
 		else:
@@ -166,16 +190,14 @@ func listed(node: Node) -> Dictionary:
 	return found
 
 
-# All things in sight, for `look`.
-func in_sight() -> Array:
+# All things that the game names now. One that a player cannot see has no `spots`, and says `why`.
+func everything() -> Array:
 	is_cut = false
 	var found := []
 	var until := Time.get_ticks_usec() + LONGEST_US
 	for node in askers():
 		var things := listed(node) if node.has_method("_play_places") else grid(node, COARSE, until)
-		for thing in things.values():
-			if thing.get("text") and thing.spots:
-				found.append(thing)
+		found.append_array(things.values().filter(func(thing): return thing.get("text")))
 	return found
 
 
@@ -216,7 +238,7 @@ func search_for(wanted: String) -> Dictionary:
 			var things := listed(node) if step == 0 else grid(node, step, until)
 			var here := called(wanted, things.values())
 			for thing in here.filter(func(one): return not one.spots):
-				why = thing.why
+				why = thing.why + (". First: %s" % thing.first if thing.first else "")
 			for thing in here.filter(func(one): return one.spots):
 				thing.node = node
 				found.append(thing)
@@ -306,7 +328,7 @@ func nothing() -> Dictionary:
 # For `look`: the names by kind, or all of one kind.
 func lines(kind: Variant = null) -> PackedStringArray:
 	var by_kind := {}
-	for thing in in_sight():
+	for thing in everything():
 		by_kind.get_or_add(thing.kind, []).append(thing)
 	var said: PackedStringArray = []
 	if is_cut:
@@ -314,22 +336,25 @@ func lines(kind: Variant = null) -> PackedStringArray:
 	for one in by_kind:
 		var things: Array = by_kind[one]
 		if kind == null:
-			said.append("%s: %d, such as %s" % [one if one else "in the game's world", things.size(), line_of(things[0])])
+			var seen := things.filter(func(thing): return thing.spots)
+			said.append("%s: %d%s, such as %s" % [one if one else "in the game's world", things.size(), " and %d of them in sight" % seen.size() if seen.size() < things.size() else "", line_of(seen[0] if seen else things[0])])
 		elif one == kind:
 			for thing in things.slice(0, SHOWN):
 				said.append(line_of(thing))
 			if things.size() > SHOWN:
-				said.append(".. %d in all" % things.size())
+				said.append(".. %d in all, and `places` says what is where" % things.size())
 	return said
 
 
 func line_of(thing: Dictionary) -> String:
+	if not thing.spots:
+		return "%s key=%s is %s%s" % [JSON.stringify(thing.text), thing.key, thing.why, ". First: %s" % thing.first if thing.first else ""]
 	return "%s key=%s at %d,%d" % [JSON.stringify(thing.text), thing.key, thing.spots[0].x, thing.spots[0].y]
 
 
 # What to say when nothing has a name.
 func kinds() -> String:
 	var found := {}
-	for thing in in_sight():
+	for thing in everything():
 		found[thing.kind if thing.kind else thing.text] = true
 	return ", ".join(found.keys().slice(0, 12))

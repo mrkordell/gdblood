@@ -26,6 +26,7 @@ var drawn := 0                   # The frame that was drawn last.
 var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
 var proofs: RefCounted
+var places: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
 var prints: PackedStringArray = []
@@ -72,6 +73,8 @@ func _initialize() -> void:
 	proofs = load(get_script().resource_path.get_base_dir().path_join("play_proofs.gd")).new()
 	proofs.play = self
 	player.things.play = self
+	places = load(get_script().resource_path.get_base_dir().path_join("play_places.gd")).new()
+	places.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -205,6 +208,7 @@ func run(ask: Dictionary) -> void:
 	var words: PackedStringArray = ask.words
 	var rest := " ".join(words.slice(1))
 	var count := int(ask.get("frames", 0))
+	player.changes.command = " ".join(words)
 	match words[0]:
 		"status":
 			pass
@@ -258,6 +262,8 @@ func run(ask: Dictionary) -> void:
 				var lines: PackedStringArray = of_kind if of_kind else player.names.on_screen(part)
 				reply.text = "\n".join(lines)
 				reply.value = Array(lines)
+		"places":
+			await places.tell(rest)
 		"click":
 			await player.click(rest, count)
 		"drag":

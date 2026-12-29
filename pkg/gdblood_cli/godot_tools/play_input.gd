@@ -475,7 +475,7 @@ func mesh_of(part: GeometryInstance3D) -> Mesh:
 
 # What the 3D world draws first under a place in the window, by its triangles, or null. A game's physics knows less: many
 # have no bodies for it. A shader that moves what it draws is not seen.
-func drawn_at(at: Vector2) -> Node:
+func drawn_at(at: Vector2, parts := world_parts()) -> Node:
 	var camera: Camera3D = play.root.get_camera_3d()
 	if not camera:
 		return null
@@ -483,30 +483,46 @@ func drawn_at(at: Vector2) -> Node:
 	var along := camera.project_ray_normal(at)
 	var nearest := INF
 	var first: Node = null
-	for part in play.root.find_children("*", "GeometryInstance3D", true, false):
-		var mesh := mesh_of(part)
-		if not mesh or not part.is_visible_in_tree() or not (part.global_transform * part.get_aabb()).intersects_ray(from, along):
+	for part in parts:
+		if not part.box.intersects_ray(from, along):
 			continue
-		var triangles := mesh.generate_triangle_mesh()
+		if not part.has("triangles"):
+			part.triangles = mesh_of(part.node).generate_triangle_mesh()
+			part.places = places_of(part.node)
+		var triangles: TriangleMesh = part.triangles
 		if not triangles:
 			continue
-		var places: Array[Transform3D] = [part.global_transform]
-		if part is MultiMeshInstance3D:
-			places.clear()
-			var box := mesh.get_aabb()
-			for i in part.multimesh.instance_count if part.multimesh.visible_instance_count < 0 else part.multimesh.visible_instance_count:
-				var place: Transform3D = part.global_transform * part.multimesh.get_instance_transform(i)
-				if (place * box).intersects_ray(from, along):
-					places.append(place)
-		for place in places:
+		for place: Transform3D in part.places:
+			if part.places.size() > 1 and not (place * mesh_of(part.node).get_aabb()).intersects_ray(from, along):
+				continue
 			if is_zero_approx(place.basis.determinant()):
 				continue
 			var back := place.affine_inverse()
 			var hit := triangles.intersect_ray(back * from, (back.basis * along).normalized())
 			if hit and from.distance_to(place * hit.position) < nearest:
 				nearest = from.distance_to(place * hit.position)
-				first = part
+				first = part.node
 	return first
+
+
+# All that the 3D world draws: {"node", "box"}, for several questions about the same moment.
+func world_parts() -> Array:
+	var found := []
+	for part in play.root.find_children("*", "GeometryInstance3D", true, false):
+		if mesh_of(part) and part.is_visible_in_tree():
+			found.append({"node": part, "box": part.global_transform * part.get_aabb()})
+	return found
+
+
+# A MultiMeshInstance3D draws its mesh in many places.
+func places_of(part: GeometryInstance3D) -> Array[Transform3D]:
+	if not part is MultiMeshInstance3D:
+		return [part.global_transform]
+	var places: Array[Transform3D] = []
+	var many: MultiMesh = part.multimesh
+	for i in many.instance_count if many.visible_instance_count < 0 else many.visible_instance_count:
+		places.append(part.global_transform * many.get_instance_transform(i))
+	return places
 
 
 # The body or area of the game's physics that lies first under a place in the window, or null.

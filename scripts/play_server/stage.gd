@@ -279,14 +279,18 @@ func add_things() -> void:
 	var tiles := GDScript.new()
 	tiles.source_code = """extends Node3D
 var asked := 0
-var lists := false
+var tells := false
 func _play_pointed(from: Vector3, along: Vector3) -> Dictionary:
 	asked += 1
 	var at := (from - along * (from.z / along.z)).floor()
 	if at.x < -6 or at.x > -4 or at.y < 3 or at.y > 4:
 		return {}
-	return {"text": "tile %d,%d" % [at.x, at.y], "kind": "tile", "key": "%d,%d" % [at.x, at.y]}
+	return {"text": "tile %d,%d" % [at.x, at.y], "kind": "tile", "key": "%d,%d" % [at.x, at.y], "does": "takes the tile" if at.x < -4 else ""}
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and tells:
+		var here := get_viewport().get_camera_3d()
+		var name: String = _play_pointed(here.project_ray_origin(event.position), here.project_ray_normal(event.position)).get("text", "")
+		get_parent().get_node("Sign").text = "Free: " + name if name else "Point at a tile"
 	if event is InputEventMouseButton and event.pressed:
 		var camera := get_viewport().get_camera_3d()
 		get_parent().done.append(_play_pointed(camera.project_ray_origin(event.position), camera.project_ray_normal(event.position)).get("text", ""))
@@ -301,7 +305,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _play_pointed(at: Vector2) -> Dictionary:
 	return {"text": "Morning" if at.x < 60 else "Evening", "kind": "time"}
 func _play_places() -> Array:
-	return [{"text": "Morning", "kind": "time", "at": Vector2(30, 10)}, {"text": "Evening", "kind": "time", "at": Vector2(90, 10)}, {"text": "Night", "kind": "time", "at": Vector2(90, 10)}]
+	return [{"text": "Morning", "kind": "time", "at": Vector2(30, 10)}, {"text": "Evening", "kind": "time", "at": Vector2(90, 10)}, {"text": "Night", "kind": "time", "at": Vector2(90, 10), "first": "press Later"}]
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		get_parent().done.append(_play_pointed(event.position).text)

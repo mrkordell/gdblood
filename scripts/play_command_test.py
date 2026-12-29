@@ -34,12 +34,12 @@ pub fn Slate._gui_input(me: Slate, event: gdblood.InputEvent) needs { gdblood.Go
 /// @pointed
 pub fn Slate.pointed(me: Slate, at: gdblood.Vector2) -> gdblood.Pointed needs { gdblood.Godot } {
     if at.x < 25.0 { return gdblood.Pointed { text: "left half", kind: "half" } }
-    gdblood.Pointed { text: "right half", kind: "half", key: "1" }
+    gdblood.Pointed { text: "right half", kind: "half", key: "1", does: "marks the slate" }
 }
 
 /// @places
 pub fn Slate.places(me: Slate) -> Vec<gdblood.Place> needs { gdblood.Godot } {
-    [gdblood.Place { text: "right half", kind: "half", key: "1", at: gdblood.Vector3.new(40.0, 20.0, 0.0) }]
+    [gdblood.Place { text: "right half", kind: "half", key: "1", at: gdblood.Vector3.new(40.0, 20.0, 0.0) }, gdblood.Place { text: "back", kind: "half", key: "2", at: gdblood.Vector3.new(400.0, 20.0, 0.0), first: "press Turn" }]
 }
 
 /// @load_save
@@ -302,8 +302,9 @@ def main() -> int:
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
         slate_node = "$Counter.get_child(-1)"
         status, answers, said = play("get $Counter.add_child(ClassDB.instantiate('Slate'))", f"get {slate_node}.set('accessibility_name', 'Tablet')",
-                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", "press right half", "press left half", f"get {slate_node}.gdblood_fields", f"get {slate_node}.free()")
+                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", "press right half", "press left half", f"get {slate_node}.gdblood_fields", "places 600,340 680,380", f"get {slate_node}.free()")
         expect(status == 0 and answers[7]["value"]["touches"] == 3, "does not press a control in Blood that draws itself", (answers, said))
+        expect(any(point.get("does") == "marks the slate" for point in answers[8]["value"]), "`places` does not say what a click does", (answers, said))
         frame = play("status")[1][0]["frame"]
         # Whoever copies the game's folder gets a game of their own.
         copy = GAME.parent / "ball copied"
