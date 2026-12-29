@@ -396,16 +396,18 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: T,
 ) needs { Godot } {
-    put_state<T>(me, key, Shared.new(move state), true)
+    put_state<T>(me, key, Shared.new(move state), true, false)
 }
 
 /// Puts `state` in the cell of an object that this thread is changing. The object keeps the resources in it, and lets
-/// go of a job that is in no field any more.
+/// go of a job that is in no field any more. With `holds_dropped`, resources it no longer has live until the running
+/// method returns.
 priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: Shared<T>,
     ends_edit: bool,
+    holds_dropped: bool,
 ) needs { Godot } {
     let is_prepared = Class.holds_resources<T>() && prepare_resources<T>(me, key, state)
     let runs: Vec<u64> = []
@@ -419,6 +421,7 @@ priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
             if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, runs.view_of()) }
             if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
             opened.close()
+            if is_prepared && holds_dropped { gdblood_sys.GdExtensionDispatch.state_hold_dropped() }
         }
         .None => {}
     }

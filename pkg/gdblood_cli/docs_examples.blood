@@ -45,9 +45,13 @@ priv fn sample(type_text: str) -> str {
 }
 
 /// Whether the first parameter is the object that the method belongs to.
-priv fn is_method(function: FunctionDeclaration) -> bool {
+/// Whether it is called on an object, which is then its first parameter. The one of a singleton is not.
+pub fn is_method(function: FunctionDeclaration) -> bool {
     !function.parameters.is_empty() && function.parameters[0].name == "obj" && function.name != "downcast"
 }
+
+/// What stands behind its name in a call: all parameters but the object.
+pub fn called_signature(function: FunctionDeclaration) -> str { signature_of(function, if is_method(function) { 1 } else { 0 }) }
 
 /// How to call `function` of the engine class `owner`. `values` has the choices for some of the parameters. Empty for a
 /// function that takes something of the author's own, such as a signal.

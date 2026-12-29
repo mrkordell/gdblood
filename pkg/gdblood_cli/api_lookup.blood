@@ -85,6 +85,13 @@ pub fn ApiLookup.learn_descriptions(mut lookup: ApiLookup, gdblood: str) needs {
     lookup.index = EditorIndex.parse(std.text.from_utf8_lossy(text))
 }
 
+/// Whether there is only one object of the engine class, whose methods then need none.
+pub fn ApiLookup.is_singleton(mut lookup: ApiLookup, workspace: GameWorkspace, class_name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
+    if !lookup.learn_class(workspace, class_name)? { return false }
+    for function in lookup.api.functions_of(class_name) { if function.name == "singleton" { return true } }
+    false
+}
+
 /// Reads the functions of an engine class or of an enum of one, once.
 pub fn ApiLookup.learn_class(mut lookup: ApiLookup, workspace: GameWorkspace, name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
     if lookup.api.types.contains(name) { return true }
