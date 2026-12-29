@@ -45,6 +45,8 @@ priv struct CheckOptions {
 priv struct CheckState {
     done: Vec<str> = []
     test_count: u64 = 0
+    /// Why tests of the game were skipped, each reason once.
+    skipped: Vec<SkipReason> = []
     /// Handlers and functions for input, which may only run when a player does something. Once the game has run, those
     /// that Godot did not call.
     player_functions: Vec<str> = []
@@ -164,7 +166,7 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
 }
 
 // Of a long list, the first ones are causes and the rest are consequences.
@@ -185,7 +187,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     let what: Vec<str> = []
     for step in state.done {
         what.push(match step {
-            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}"
+            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}${if state.skipped.is_empty() { "" } else { " (${count_skipped(state.skipped)} skipped)" }}"
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames"
             _ => step.clone()
@@ -206,7 +208,11 @@ priv fn some_of(names: Vec<str>) -> str {
 /// What a good result does not cover, so that nobody takes it for more than it is.
 priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     let left: Vec<str> = []
-    if state.test_count == 0 { left.push("the rules of the game: it has no tests") }
+    if !state.skipped.is_empty() {
+        left.push(show_skipped(state.skipped, state.test_count))
+    } else if state.test_count == 0 {
+        left.push("the rules of the game: it has no tests")
+    }
     if !state.done.contains("run") {
         left.push(if state.done.contains("build") { "running: there is no main scene, or it ran for 0 frames" } else { "building and running: --quick stops before that" })
         return left
@@ -453,9 +459,10 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
     let (text, _) = blood_answer(k.workspace.root, words)?
     let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
     if report.picked == 0 { fail Stopped { reason: "${k.game.package} has $written tests and Blood ran none of them" } }
-    if report.passed < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
+    if report.passed + report.skipped.len() < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
     // Without names Blood also runs the few tests that gdblood itself has.
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.skipped = skip_reasons(report.skipped, packages)
     let found: Vec<Problem> = []
     for refusal in report.refusals { found.push(k.explain_rejection(refusal, "tests")?) }
     if !found.is_empty() { return found }
@@ -509,6 +516,46 @@ priv fn AuthorSource.find_test(source: AuthorSource, name: str) -> Option<(str, 
 
 pub struct FailedTest { pub name: str, pub detail: str }
 
+/// One that ended with `std.test.skip`, or has `@skip`.
+pub struct SkippedTest { pub name: str, pub why: str }
+
+@derive(std.Json)
+pub struct SkipReason { pub reason: str, pub count: u64 }
+
+/// Why the tests of `packages` were skipped, equal reasons as one.
+pub fn skip_reasons(skipped: Vec<SkippedTest>, packages: Vec<str>) -> Vec<SkipReason> {
+    let reasons: Vec<SkipReason> = []
+    for one in skipped {
+        if !packages.any({ package => one.name.starts_with("$package.") }) { continue }
+        let is_known = false
+        for i in 0..reasons.len() {
+            if reasons[i].reason != one.why { continue }
+            reasons[i].count += 1
+            is_known = true
+        }
+        if !is_known { reasons.push(SkipReason { reason: one.why.clone(), count: 1 }) }
+    }
+    reasons
+}
+
+pub fn count_skipped(reasons: Vec<SkipReason>) -> u64 {
+    let count: u64 = 0
+    for reason in reasons { count += reason.count }
+    count
+}
+
+/// So that nobody takes those that passed for all of them.
+pub fn show_skipped(reasons: Vec<SkipReason>, passed: u64) -> str {
+    let count = count_skipped(reasons)
+    let why: Vec<str> = []
+    for reason in reasons {
+        let said = if reason.reason == "" { "no reason given" } else { reason.reason.clone() }
+        why.push(if reason.count == 1 { said } else { "$said (${reason.count} times)" })
+    }
+    let what = if passed == 0 { "the rules of the game: every test was skipped, $count in all" } else { "$count of ${count + passed} tests, which were skipped" }
+    "$what: ${std.text.join(why, "; ")}"
+}
+
 /// The first `file.blood:line` in what Blood says.
 pub fn FailedTest.place(failure: FailedTest) -> (str, u64) {
     let end = (try failure.detail.find(".blood:")).ok() ?? return ("", 0)
@@ -525,6 +572,7 @@ pub struct TestReport {
     pub passed: u64
     pub refusals: Vec<str> = []
     pub failures: Vec<FailedTest> = []
+    pub skipped: Vec<SkippedTest> = []
     /// The names of those that passed.
     pub right: Vec<str> = []
 }
@@ -541,11 +589,22 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
             report.right.push(choice.str_or("name", "")?)
             continue
         }
+        if stop == "Skipped" {
+            report.skipped.push(SkippedTest { name: choice.str_or("name", "")?, why: observation.str_or("detail", "")?.trim().clone() })
+            continue
+        }
         report.failures.push(FailedTest { name: choice.str_or("name", "")?, detail: observation.str_or("detail", "")? })
     }
     let refusals = root.field("refusals")?
     while refusals.next_elem()? is .Some(refusal) {
         report.refusals.push(refusal.str_or("why", "")?)
+    }
+    // Blood does not count those with `@skip` as picked.
+    let .Some(found) = root.opt_field("exclusions")? else { return report }
+    let exclusions = found
+    while exclusions.next_elem()? is .Some(one) {
+        report.picked += 1
+        report.skipped.push(SkippedTest { name: one.str_or("name", "")?, why: one.str_or("why", "")?.trim().clone() })
     }
     report
 }
