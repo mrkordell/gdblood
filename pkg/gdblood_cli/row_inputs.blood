@@ -95,7 +95,7 @@ pub fn RowNames.check_inputs(rows: RowNames, path: str, command: GameCommand) fa
     }
 }
 
-/// `node` with the structs that its rows stand for.
+/// `node` with the structs that its rows stand for, and with what `values` and `none` say about its numbers.
 pub fn CaseResult.with_structs(line: CaseResult, node: Node, path: str, command: GameCommand, rows: RowNames) -> Node fails { Stopped } {
     if (node.kind is .List || node.kind is .Raw) && rows.find(path) is .Some(columns) {
         let input = command.row_input(path) ?? fail Stopped { reason: "${line.path}: `$path` is no list of structs" }
@@ -105,6 +105,10 @@ pub fn CaseResult.with_structs(line: CaseResult, node: Node, path: str, command:
             list.items.push(columns.to_struct(line.item(node, i), input) catch { Stopped { reason } => fail Stopped { reason: "${line.path}: `$path[$i]`: $reason" } })
         }
         return list
+    }
+    if node.kind is .Number && rows.find_field(path) is .Some(field) {
+        if field.has_no_name("value", node) { fail Stopped { reason: "${line.path}: `$path` has ${node.text}, and `values` has no name for it" } }
+        return field.meaning("value", node, Node { kind: .Null })
     }
     let out = node.clone()
     for i in 0..out.items.len() {

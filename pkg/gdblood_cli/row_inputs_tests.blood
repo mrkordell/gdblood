@@ -17,6 +17,16 @@ priv fn row_of(numbers: str, names: Vec<str>) -> str {
     } catch { Stopped { .. } => "refused" }
 }
 
+test "a single number in the arguments stands for its name" {
+    let rows = read_row_names("towns.jsonl", "{\"values\":{\"input.days[].sky\":[\"Sun\",\"Rain\"]},\"none\":{\"input.days[].sky\":-1}}")?
+    let command = GameCommand { name: "wait", package: "", path: "", file: "", line: 1, doc: "", function: 0 }
+    for (sky, wanted) in [("1", "\"Rain\""), ("-1", "null"), ("2", "refused"), ("\"Sun\"", "\"Sun\"")] {
+        let line = CaseResult.from_text("line", "{\"days\":[{\"sky\":$sky,\"at\":1}]}", [])?
+        let text = try { line.show_json(line.with_structs(line.root.items[0], "input.days", command, rows)?) } catch { Stopped { .. } => "refused" }
+        assert text == if wanted == "refused" { wanted } else { "[{\"sky\":$wanted,\"at\":1}]" }
+    }
+}
+
 test "a row becomes the struct, and nothing gets a default" {
     let names: Vec<str> = ["empty", "cell.x", "cell.y", "kind"]
     for (numbers, wanted) in [
