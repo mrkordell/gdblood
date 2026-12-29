@@ -19,6 +19,8 @@ pub struct ScriptResult {
     @std.Json(omit_empty) pub line: Option<u64> = .None
     /// What the game said on the way: about the save, and what a `wait` waited for.
     @std.Json(omit_empty) pub notes: Vec<str> = []
+    /// Whom the start of the game waited for.
+    @std.Json(omit_empty) pub waits: Vec<Wait> = []
     /// What the last input did.
     @std.Json(omit_empty) pub input: str = ""
     @std.Json(omit_empty) pub did: Vec<str> = []
@@ -130,7 +132,7 @@ priv const TURN_TIMEOUT_MS: u64 = 600000
 
 priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let result = ScriptResult { file: script.path.clone() }
-    let first = p.start()?
+    let first = p.start(mut result.waits)?
     if first.text != "" && p.session.save != "" { result.notes.push(first.text.clone()) }
     let why = first.error.clone()
     if why == "" && has_fault(first.problems) { why = "the game has an error while it starts" }
