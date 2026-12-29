@@ -99,6 +99,14 @@ pub fn same_function(
     state_function("$name.same", [parameter("a", whole, .Read), parameter("b", whole, .Read), parameter("field", count, .Read)], answer, body)
 }
 
+/// The code that says whether two whole values are the same, for a function with these two parameters.
+pub fn same_body(s: std.meta.Schema, mut b: std.meta.Builder, whole: std.meta.Ty, walk: StateWalk) -> std.meta.Expr fails { std.meta.Refused } {
+    let (left, right) = (std.meta.param(mut b, 0), std.meta.param(mut b, 1))
+    let step = compare_field(s, mut b, left, right, whole, walk)?
+    let yes = std.meta.bool_lit(mut b, true)
+    std.meta.block_tail(mut b, [step], yes)
+}
+
 /// `if field == index || field == ALL_FIELDS { step }`
 priv fn if_wanted(mut b: std.meta.Builder, index: u64, step: std.meta.Expr) -> std.meta.Expr {
     let wanted = std.meta.param(mut b, 2)
@@ -134,6 +142,8 @@ priv enum Comparing {
 }
 
 priv fn comparing(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> Comparing {
+    // For `Difference`, what it cannot read is never the same.
+    if within.names_maps && saved_form(s, mut b, ty, within) is .Unknown { return .Unknown }
     if is_blood_object(s, b, ty) { return .Operator }
     let (def, args) = match type_node(b, ty) {
         .Bool | .Str => { return .Operator }
