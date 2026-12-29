@@ -40,7 +40,7 @@ priv fn method_forms() -> Vec<MethodForm> {
 }
 
 /// The author's line with the right name in it, or nothing where more than a name is wrong. `receiver` is the type of what
-/// a missing method is called on, for when Blood does not say it.
+/// a missing method is called on, or what `int` and `float` get, for when Blood does not say it.
 pub fn AuthorSource.finished_line(source: AuthorSource, r: Rejection, receiver: str) -> Option<str> {
     let line = source.line(r.path, r.line)
     if r.column == 0 || r.column > line.len() { return .None }
@@ -48,7 +48,7 @@ pub fn AuthorSource.finished_line(source: AuthorSource, r: Rejection, receiver: 
         "dot_call" => with_other_method(line, r, receiver)
         "unknown_field" => with_other_field(line, r)
         "untyped_literal" => with_typed_number(line, r.column - 1)
-        "unbound_name" => source.with_other_name(line, r)
+        "unbound_name" => source.with_other_name(line, r, receiver)
         _ => .None
     }
     short_line(changed ?? return .None)
@@ -124,9 +124,8 @@ priv fn with_other_method(line: str, r: Rejection, receiver: str) -> Option<str>
     if name == "" || name.contains(" ") { return .None }
     let said = text_between(r.message, "on `", "`") ?? receiver.clone()
     let kind = if said.starts_with("Vec<") || said.starts_with("Map<") || said.starts_with("Set<") { "std.$said" } else { said }
-    let numbers: Vec<str> = ["i64", "i32", "u64", "u32", "u8", "f64", "f32"]
     let on = if kind == "str" { "str" }
-        else if numbers.contains(kind) { "number" }
+        else if NUMBER_TYPES.contains(kind) { "number" }
         else if kind.starts_with("std.Vec<") { "Vec" }
         else if kind.starts_with("std.Map<") { "Map" }
         else if kind.starts_with("std.Set<") { "Set" }
@@ -151,13 +150,16 @@ priv fn with_other_method(line: str, r: Rejection, receiver: str) -> Option<str>
     let value: str = line[begin..dot].clone()
     // A name alone needs no brackets in a text. The author's own words may have an `@r` too, so nothing is replaced in them.
     let written = if form.contains("{@r}") { in_text(value) } else { std.text.join([part.replace("@a", arguments) for part in form.split("@r")], value) }
+    // A length is a `u64`, and most that is written down is an `i64`.
+    let before: str = line[0..begin].trim().clone()
+    if form == "@r.len()" && (before.ends_with(": i64 =") || before.ends_with("-> i64 {")) { written = "$written.to_i64()" }
     .Some("${line[0..begin]}$written${line[close + 1..line.len()]}")
 }
 
 /// `"$n"`, or `"${a.b}"` for more than a name.
 priv fn in_text(value: str) -> str { if value.contains(".") || value.contains("(") || value.contains("[") { "\"$${$value}\"" } else { "\"$$$value\"" } }
 
-priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejection) -> Option<str> {
+priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejection, given_type: str) -> Option<str> {
     let start = if byte_at(line, r.column - 1) == '@' { r.column } else { r.column - 1 }
     let end = start
     while is_name_start(byte_at(line, end)) || is_digit(byte_at(line, end)) || byte_at(line, end) == '.' { end += 1 }
@@ -169,7 +171,7 @@ priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejecti
     if CALLS.contains(name) {
         let close = closing_bracket(line, end) ?? return .None
         let given: str = line[end + 1..close].trim().clone()
-        let written = with_value(name, given, before.ends_with(" in "), source.may_call_engine(r.path, r.line)) ?? return .None
+        let written = with_value(name, given, given_type, before.ends_with(" in "), source.may_call_engine(r.path, r.line)) ?? return .None
         return .Some("$before$written${line[close + 1..line.len()]}")
     }
     let after: str = line[end..line.len()].clone()
@@ -197,10 +199,12 @@ priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejecti
     if near.is_empty() && offered.len() == 1 && is_own { .Some("$before${offered[0]}$after") } else { .None }
 }
 
+priv const NUMBER_TYPES: Vec<str> = ["i64", "i32", "u64", "u32", "u8", "f64", "f32"]
+
 priv const CALLS: Vec<str> = ["len", "int", "float", "str", "print", "range"]
 
 /// What Blood has for a function of GDScript's or Python's, called with `given`.
-priv fn with_value(name: str, given: str, is_in_for: bool, may_print: bool) -> Option<str> {
+priv fn with_value(name: str, given: str, given_type: str, is_in_for: bool, may_print: bool) -> Option<str> {
     let is_value = given != "" && start_of_value(given, given.len()) == 0
     if name == "range" {
         let ends = split_outside_brackets(given)
@@ -215,8 +219,9 @@ priv fn with_value(name: str, given: str, is_in_for: bool, may_print: bool) -> O
     if !is_value { return .None }
     match name {
         "len" => .Some("$given.len()")
-        "int" => .Some("$given.to_i64()")
-        "float" => .Some("$given.to_f64()")
+        // A text has no such method, and what has the type already needs none.
+        "int" => if given_type != "i64" && NUMBER_TYPES.contains(given_type) { .Some("$given.to_i64()") } else { .None }
+        "float" => if given_type != "f64" && NUMBER_TYPES.contains(given_type) { .Some("$given.to_f64()") } else { .None }
         _ => .Some(in_text(given))
     }
 }

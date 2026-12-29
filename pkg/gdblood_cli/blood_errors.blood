@@ -106,6 +106,9 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
     }
     let is_unsaid = r.code == "dot_call" && text_between(r.message, "on `", "`") is .None
     let receiver = if is_unsaid { k.receiver_type(r.path, r.line, r.column, r.message)? } else { "" }
+    // Of `int(a)` and `float(a)`, what stands in the brackets.
+    let called = r.message.split(" ")[0].clone()
+    if r.code == "unbound_name" && (called == "int" || called == "float") { receiver = k.type_at(r.path, r.line, r.column + called.len() + 1)? }
     if problem.fix == "" { problem.fix = k.source.advise_open_type(r) }
     // The problem shows the line already.
     if problem.source != "" { return problem }

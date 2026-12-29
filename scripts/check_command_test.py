@@ -279,6 +279,7 @@ FORMS = {"forms that Blood cannot read": {
         "pub fn f(a: i64) -> i64 { let n: i64 = 0; for i in 0..a { n += i }; n }"),
     "float as a function": ("pub fn f(a: i64) -> f64 { float(a) }", "Here: `pub fn f(a: i64) -> f64 { a.to_f64() }`",
         "pub fn f(a: i64) -> f64 { a.to_f64() }"),
+    "float of a text": ("pub fn f(a: str) -> f64 { float(a) }", "or `parse_f64`", "pub fn f(a: str) -> f64 { let n: Option<f64> = try std.num.parse_f64(a); n ?? 0.0 }"),
     "abs in a rule": ("pub fn f(a: f64) -> f64 { abs(a) }", "Here: `pub fn f(a: f64) -> f64 { gdblood.abs(a) }`",
         "pub fn f(a: f64) -> f64 { gdblood.abs(a) }"),
     "sine in a rule": ("pub fn f(a: f64) -> f64 { sin(a) }", "Here: `pub fn f(a: f64) -> f64 { std.f64.sin(a) }`",
@@ -684,7 +685,8 @@ def try_calls_in_edit(game: Path, _name: str) -> str:
     if wrong := compare(1):
         return f"beside a mistake in another file: {wrong}"
     append(game, WALKER, "\n/// @handlr\npub fn third(clicks: i64) -> i64 { clicks / 3 }\n")
-    wrong = compare(2)
+    # The function belongs to no class either, which is told too.
+    wrong = compare(3)
     return f"beside a mistake in a marker: {wrong}" if wrong else ""
 
 
