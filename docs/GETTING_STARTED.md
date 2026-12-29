@@ -674,7 +674,6 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
-| a list or map that may hold a resource, such as a `StyleBox` | to change it, only `me.set_styles(..)` and `me.edit()` |
 | `node` | `me.node()` |
 | `priv` | none |
 
