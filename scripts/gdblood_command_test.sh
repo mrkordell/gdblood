@@ -559,6 +559,39 @@ sed -i 's/pub button: /priv button: /' "$source"
 expect_refusal "error: the field \`button\` is \`priv\`, so it has no methods. Use it in \`read\` and \`edit\`."
 printf '%s\n' "$good" > "$source"
 
+echo "The guide's lists of different objects and shared rules work in a game that lists only gdblood"
+sed -n '/^## Sharing behaviour between classes$/,/^## [^S]/p' gdblood/docs/GETTING_STARTED.md |
+  awk '/^```blood$/ { inside = 1; next } /^```$/ { inside = 0; print "" } inside' > "$work/shared"
+grep -q "gdblood.OneOf" "$work/shared" && grep -q "^impl Hittable for" "$work/shared" || fail "the guide to shared behaviour has other examples"
+{
+  printf '%s\n\n' "$good"
+  cat "$work/shared"
+  cat <<'BLOOD'
+@derive(gdblood.Class)
+pub struct Barrel.State { pub node: gdblood.Node2D, pub strength: i64 = 2 }
+
+@derive(gdblood.Class)
+pub struct Gate.State { pub node: gdblood.StaticBody2D }
+pub fn Gate.hit(me: Gate, _power: i64) needs { gdblood.Godot } { me.node().hide() }
+
+pub fn show_damage(node: gdblood.Node2D, share: f32) needs { gdblood.Godot } { node.set_scale(gdblood.Vector2 { x: share, y: 1.0 }) }
+
+@derive(Copy, gdblood.OneOf)
+pub enum Found { Wall(gdblood.StaticBody2D), Any(gdblood.Node) }
+
+/// @method
+pub fn Main.hit_all(me: Main) needs { gdblood.Godot } {
+    for child in me.node().get_children() {
+        if Target.of(child.as_object()) is .Some(target) { target.hit(1) }
+        if Found.of(child.as_object()) is .Some(.Wall(wall)) { wall.hide() }
+    }
+}
+BLOOD
+} > "$source"
+gdblood/gdblood test >"$work/log" 2>&1 && gdblood/gdblood build >"$work/log" 2>&1 || fail "the guide's shared behaviour does not work: $(cat "$work/log")"
+if grep warning "$work/log"; then fail "warns about the guide's shared behaviour"; fi
+printf '%s\n' "$good" > "$source"
+
 echo "A rule that calls Godot is told where that belongs, before Blood advises \`needs\`"
 refuse_in_rule() {
   sed -i "s/{ s.clicks += 1 }/{ $1 }/" "$source"

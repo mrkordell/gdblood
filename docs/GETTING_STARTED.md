@@ -878,7 +878,30 @@ handler. Blood cannot make one of a closure.
 
 ## Sharing behaviour between classes
 
-A rule that several classes share is a method of a trait, for their states. Like every rule it has no engine, and a test can call it.
+**When different things can be hit**, list them in an enum. Each class keeps its own `hit`, and the compiler says when a variant
+has no line. Blood has no type for "whatever is `Hittable`":
+
+```blood
+@derive(Copy, gdblood.OneOf)
+pub enum Target {
+    Barrel(Barrel)
+    Gate(Gate)
+}
+
+pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    if !target.as_object().is_alive() { return }
+    match target {
+        .Barrel(barrel) => barrel.hit(power)
+        .Gate(gate) => gate.hit(power)
+    }
+}
+```
+
+`gdblood.OneOf` writes `Target.of(object)`, which is the object as a `Target` or `.None`, and `target.as_object()`. The first
+variant that fits counts, so a narrower class has to stand above a wider one. A variant can also hold an engine class, such as
+`Wall(gdblood.StaticBody2D)`.
+
+**When the classes would repeat the same rule**, write it once, as a method of a trait for their states. Like every rule it has no engine, and a test can call it.
 Each class calls it where it changes its state, in a rule of its own or in an `edit`, and `changed` shows what came of it:
 
 ```blood
@@ -910,29 +933,6 @@ test "a barrel breaks" {
 Godot cannot call a method of a trait, so the marker is on the rule `hit`. The two have different names, because Blood would take
 the wrong one without a word.
 [Rules and limits](RULES.md#traits) says what else to know.
-
-**A list of different things that can be hit** is a list of an enum. Blood has none for "whatever is `Hittable`":
-
-```blood
-@derive(Copy)
-pub enum Target {
-    Barrel(Barrel)
-    Gate(Gate)
-}
-
-pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
-    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
-    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
-    .None
-}
-
-pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
-    match target {
-        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
-        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
-    }
-}
-```
 
 For whatever has a method `hit`, in GDScript too, ask Godot by name, which nothing checks before the game runs:
 `if object.has_method("hit") { object.call("hit", [.Int(power)]).release() }`.
