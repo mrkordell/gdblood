@@ -1,0 +1,281 @@
+namespace gdblood_cli
+
+// A wrong name put right in the author's own line. The cure says how it is written in general; whoever is new to Blood
+// gets that wrong once more, and a line to copy saves a try. Only where one word or call replaces another, and the line
+// has it once. `check_command_test.py` puts each line in and compiles it.
+
+/// What to write for `RECEIVER.NAME(ARGUMENTS)`, with `@r` for the first and `@a` for the last.
+priv struct MethodForm {
+    /// `str`, `number`, `Vec`, `Map`, or `many` for all that have a length.
+    on: str
+    names: Vec<str>
+    form: str
+}
+
+priv fn method_forms() -> Vec<MethodForm> {
+    [
+        MethodForm { on: "str", names: ["to_owned", "to_string", "copy"], form: "@r.clone()" }
+        MethodForm { on: "str", names: ["to_upper", "to_uppercase"], form: "@r.upper()" }
+        MethodForm { on: "str", names: ["to_lower", "to_lowercase"], form: "@r.lower()" }
+        MethodForm { on: "str", names: ["strip", "strip_edges"], form: "@r.trim()" }
+        MethodForm { on: "str", names: ["begins_with"], form: "@r.starts_with(@a)" }
+        MethodForm { on: "str", names: ["push_str", "append"], form: "@r.push(@a)" }
+        MethodForm { on: "number", names: ["to_int"], form: "@r.to_i64()" }
+        MethodForm { on: "number", names: ["to_float"], form: "@r.to_f64()" }
+        MethodForm { on: "number", names: ["to_usize", "as_usize", "to_uint"], form: "@r.to_u64()" }
+        MethodForm { on: "number", names: ["to_string", "to_str"], form: "\"$${@r}\"" }
+        MethodForm { on: "number", names: ["min"], form: "std.num.min(@r, @a)" }
+        MethodForm { on: "number", names: ["max"], form: "std.num.max(@r, @a)" }
+        MethodForm { on: "number", names: ["clamp"], form: "std.num.clamp(@r, @a)" }
+        MethodForm { on: "Vec", names: ["join"], form: "std.text.join(@r, @a)" }
+        MethodForm { on: "Vec", names: ["first", "front"], form: "@r.get_cloned(0)" }
+        MethodForm { on: "Vec", names: ["append_array"], form: "@r.append_cloned(@a)" }
+        MethodForm { on: "Vec", names: ["push_back"], form: "@r.push(@a)" }
+        MethodForm { on: "Vec", names: ["collect", "to_list", "to_array"], form: "@r" }
+        MethodForm { on: "Map", names: ["set", "put", "add"], form: "@r.insert(@a)" }
+        MethodForm { on: "many", names: ["size", "length"], form: "@r.len()" }
+        MethodForm { on: "many", names: ["has", "contains_key", "containskey"], form: "@r.contains(@a)" }
+        MethodForm { on: "many", names: ["empty"], form: "@r.is_empty()" }
+    ]
+}
+
+/// The author's line with the right name in it, or nothing where more than a name is wrong. `receiver` is the type of what
+/// a missing method is called on, or what `int` and `float` get, for when Blood does not say it.
+pub fn AuthorSource.finished_line(source: AuthorSource, r: Rejection, receiver: str) -> Option<str> {
+    let line = source.line(r.path, r.line)
+    if r.column == 0 || r.column > line.len() { return .None }
+    let changed: Option<str> = match r.code {
+        "dot_call" => with_other_method(line, r, receiver)
+        "unknown_field" => with_other_field(line, r)
+        "untyped_literal" => with_typed_number(line, r.column - 1)
+        "unbound_name" => source.with_other_name(line, r, receiver)
+        _ => .None
+    }
+    short_line(changed ?? return .None)
+}
+
+/// Nobody copies a longer one.
+priv fn short_line(text: str) -> Option<str> {
+    if text.trim().len() <= 160 && !text.contains("`") { .Some(text.trim().clone()) } else { .None }
+}
+
+/// The same for `Input.is_action_pressed(..)`: GDScript calls an object of which there is only one by the name of its class.
+pub fn GameKnowledge.singleton_line(mut k: GameKnowledge, r: Rejection) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    if r.code != "unbound_name" || !k.source.may_call_engine(r.path, r.line) { return .None }
+    let line: str = k.source.line(r.path, r.line).clone()
+    let class = r.message.split(" ")[0].clone()
+    let end = r.column + class.len()
+    if class == "" || class.contains(".") || r.column == 0 || end > line.len() || line[r.column - 1..end - 1] != class || line.byte(end - 1) != '.' { return .None }
+    let last = end
+    while is_name_start(byte_at(line, last)) || is_digit(byte_at(line, last)) { last += 1 }
+    let name: str = line[end..last].clone()
+    if byte_at(line, last) != '(' || name == "singleton" || !k.api.is_singleton(k.workspace, class)? { return .None }
+    let object = k.api.object_for(k.workspace, class, name)? ?? return .None
+    short_line("${line[0..r.column - 1]}gdblood.$class$object${line[end - 1..line.len()]}")
+}
+
+/// For `let m = Map.new()` and the like, where nothing says what is in it. Only the author knows.
+pub fn AuthorSource.advise_open_type(source: AuthorSource, r: Rejection) -> str {
+    if r.code != "type_mismatch" || !r.message.starts_with("found `") || !r.message.contains("?0") { return "" }
+    let line: str = source.line(r.path, r.line).clone()
+    let start = (try line.rfind("let ")).ok() ?? return ""
+    let equals = (try line.find(" = ")).ok() ?? return ""
+    if equals < start + 4 { return "" }
+    let name: str = line[start + 4..equals].trim().clone()
+    for i in 0..name.len() { if !is_name_start(name.byte(i)) && !is_digit(name.byte(i)) { return "" } }
+    let value: str = line[equals + 3..line.len()].clone()
+    if value.starts_with("Map.new()") { return "say what the map holds, as in `let $name: Map<str, i64> = Map.new()`" }
+    if value.starts_with("Set.new()") { return "say what the set holds, as in `let $name: Set<str> = Set.new()`" }
+    if value.starts_with("[]") { return "say what the list holds, as in `let $name: Vec<i64> = []`" }
+    if value.starts_with("Vec.new()") { return "say what the list holds, as in `let $name: Vec<i64> = []`" }
+    if value.starts_with("(") { return "say what kind of number each one is, as in `(1i64, 2.0f64)`" }
+    ""
+}
+
+/// `1i64` for the `1` at `start`, or `1.5f64`. It is a guess, but the numbers of most rules are these.
+priv fn with_typed_number(line: str, start: u64) -> Option<str> {
+    let end = if byte_at(line, start) == '-' { start + 1 } else { start }
+    let first = end
+    let is_fraction = false
+    while end < line.len() {
+        let c = line.byte(end)
+        // `0..3` has two numbers.
+        let is_point = c == '.' && !is_fraction && is_digit(byte_at(line, end + 1))
+        if is_point { is_fraction = true }
+        if !is_digit(c) && c != '_' && !is_point { break }
+        end += 1
+    }
+    // Not `0xff` or `1e5`, and not a number that has its type.
+    if end == first || is_name_start(byte_at(line, end)) { return .None }
+    .Some("${line[0..end]}${if is_fraction { "f64" } else { "i64" }}${line[end..line.len()]}")
+}
+
+priv fn with_other_field(line: str, r: Rejection) -> Option<str> {
+    let wrong = text_between(r.message, "no `", "` field") ?? return .None
+    let right = text_between(r.message, "did you mean `", "`") ?? return .None
+    let places = places_of(line, ".$wrong", r.column - 1)
+    if places.len() != 1 { return .None }
+    let at = places[0]
+    .Some("${line[0..at]}.$right${line[at + wrong.len() + 1..line.len()]}")
+}
+
+priv fn with_other_method(line: str, r: Rejection, receiver: str) -> Option<str> {
+    let name = text_between(r.message, "no method `.", "`") ?? r.message.clone()
+    if name == "" || name.contains(" ") { return .None }
+    let said = text_between(r.message, "on `", "`") ?? receiver.clone()
+    let kind = if said.starts_with("Vec<") || said.starts_with("Map<") || said.starts_with("Set<") { "std.$said" } else { said }
+    let on = if kind == "str" { "str" }
+        else if NUMBER_TYPES.contains(kind) { "number" }
+        else if kind.starts_with("std.Vec<") { "Vec" }
+        else if kind.starts_with("std.Map<") { "Map" }
+        else if kind.starts_with("std.Set<") { "Set" }
+        else { return .None }
+    let form = ""
+    for known in method_forms() {
+        let fits = known.on == on || (known.on == "many" && on != "number")
+        if form == "" && fits && known.names.contains(name) { form = known.form.clone() }
+    }
+    if form == "" { return .None }
+    let calls = places_of(line, ".$name", r.column - 1)
+    // Blood names the place where the value begins, which tells two calls in a line apart.
+    if calls.len() > 1 { calls = calls.filter { at => start_of_value(line, at) == r.column - 1 } }
+    if calls.len() != 1 { return .None }
+    let dot = calls[0]
+    let open = dot + name.len() + 1
+    let close = closing_bracket(line, open) ?? return .None
+    let begin = start_of_value(line, dot)
+    if begin == dot { return .None }
+    let arguments: str = line[open + 1..close].trim().clone()
+    if form.contains("@a") != (arguments != "") { return .None }
+    let value: str = line[begin..dot].clone()
+    // A name alone needs no brackets in a text. The author's own words may have an `@r` too, so nothing is replaced in them.
+    let written = if form.contains("{@r}") { in_text(value) } else { std.text.join([part.replace("@a", arguments) for part in form.split("@r")], value) }
+    // A length is a `u64`, and most that is written down is an `i64`.
+    let before: str = line[0..begin].trim().clone()
+    if form == "@r.len()" && (before.ends_with(": i64 =") || before.ends_with("-> i64 {")) { written = "$written.to_i64()" }
+    .Some("${line[0..begin]}$written${line[close + 1..line.len()]}")
+}
+
+/// `"$n"`, or `"${a.b}"` for more than a name.
+priv fn in_text(value: str) -> str { if value.contains(".") || value.contains("(") || value.contains("[") { "\"$${$value}\"" } else { "\"$$$value\"" } }
+
+priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejection, given_type: str) -> Option<str> {
+    let start = if byte_at(line, r.column - 1) == '@' { r.column } else { r.column - 1 }
+    let end = start
+    while is_name_start(byte_at(line, end)) || is_digit(byte_at(line, end)) || byte_at(line, end) == '.' { end += 1 }
+    let name: str = r.message.split(" ")[0].clone()
+    // Of `Label.new` Blood only names the first.
+    if name == "" || !(line[start..end] == name || line[start..end].starts_with("$name.")) { return .None }
+    end = start + name.len()
+    let before: str = line[0..start].clone()
+    if CALLS.contains(name) {
+        let close = closing_bracket(line, end) ?? return .None
+        let given: str = line[end + 1..close].trim().clone()
+        let written = with_value(name, given, given_type, before.ends_with(" in "), source.may_call_engine(r.path, r.line)) ?? return .None
+        return .Some("$before$written${line[close + 1..line.len()]}")
+    }
+    let after: str = line[end..line.len()].clone()
+    let parts = name.split(".")
+    let last = parts[parts.len() - 1].clone()
+    let meant = r.message.split("did you mean ")
+    if meant.len() < 2 { return .None }
+    let offered = [one.replace("?", "").trim().clone() for one in meant[1].split(" or ")]
+    if offered.contains("gdblood.$name") && byte_at(line, end) != '.' && (source.may_call_engine(r.path, r.line) || PURE.contains(name)) { return .Some("${before}gdblood.$name$after") }
+    // `std.math.PI` is there for each kind of number, and most code has the wide one.
+    if offered.contains("std.f64.$last") { return .Some("${before}std.f64.$last$after") }
+    if name.starts_with("gdblood.") && offered.len() == 1 && offered[0].starts_with("gdblood.") { return .Some("$before${offered[0]}$after") }
+    // One of the author's own, misspelled. Of several, the one from the same namespace.
+    if name.contains(".") { return .None }
+    let index = source.find_file(r.path) ?? return .None
+    let near: Vec<str> = []
+    for one in offered {
+        let own = one.split(".")
+        if own.len() < 2 || own[0] == "gdblood" || own[0] == "std" { continue }
+        let space = std.text.join(own.slice(0, own.len() - 1), ".")
+        if source.files[index].text.starts_with("namespace $space\n") { near.push(own[own.len() - 1].clone()) }
+    }
+    if near.len() == 1 { return .Some("$before${near[0]}$after") }
+    let is_own = !offered[0].starts_with("gdblood.") && !offered[0].starts_with("std.") && offered[0].contains(".")
+    if near.is_empty() && offered.len() == 1 && is_own { .Some("$before${offered[0]}$after") } else { .None }
+}
+
+priv const NUMBER_TYPES: Vec<str> = ["i64", "i32", "u64", "u32", "u8", "f64", "f32"]
+
+priv const CALLS: Vec<str> = ["len", "int", "float", "str", "print", "range"]
+
+/// What Blood has for a function of GDScript's or Python's, called with `given`.
+priv fn with_value(name: str, given: str, given_type: str, is_in_for: bool, may_print: bool) -> Option<str> {
+    let is_value = given != "" && start_of_value(given, given.len()) == 0
+    if name == "range" {
+        let ends = split_outside_brackets(given)
+        if !is_in_for || ends.is_empty() || ends.len() > 2 { return .None }
+        return .Some(if ends.len() == 1 { "0..${ends[0]}" } else { "${ends[0]}..${ends[1]}" })
+    }
+    if name == "print" {
+        let is_text = given.starts_with("\"") && given.ends_with("\"") && given.split("\"").len() == 3
+        if !may_print || (!is_value && !is_text) { return .None }
+        return .Some("gdblood.print_godot(${if is_text { given.clone() } else { in_text(given) }})")
+    }
+    if !is_value { return .None }
+    match name {
+        "len" => .Some("$given.len()")
+        // A text has no such method, and what has the type already needs none.
+        "int" => if given_type != "i64" && NUMBER_TYPES.contains(given_type) { .Some("$given.to_i64()") } else { .None }
+        "float" => if given_type != "f64" && NUMBER_TYPES.contains(given_type) { .Some("$given.to_f64()") } else { .None }
+        _ => .Some(in_text(given))
+    }
+}
+
+/// Those of Godot's functions for numbers that gdblood computes itself, so that a rule may call them.
+priv const PURE: Vec<str> = ["abs", "absf", "absi", "ceil", "clamp", "clampf", "clampi", "floor", "max", "maxf", "maxi", "min", "minf", "mini", "move_toward", "posmod", "round", "sign", "snapped", "sqrt"]
+
+/// Where `wanted` is as a whole word, after `from`.
+priv fn places_of(line: str, wanted: str, from: u64) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let at = from
+    while at + wanted.len() <= line.len() {
+        let is_here = true
+        for i in 0..wanted.len() { if line.byte(at + i) != wanted.byte(i) { is_here = false } }
+        let next = byte_at(line, at + wanted.len())
+        if is_here && !is_name_start(next) && !is_digit(next) { found.push(at) }
+        at += 1
+    }
+    found
+}
+
+/// The bracket that closes the one at `open`. Nothing if there is none, or a text in between has brackets of its own.
+priv fn closing_bracket(line: str, open: u64) -> Option<u64> {
+    if byte_at(line, open) != '(' { return .None }
+    let depth: u64 = 0
+    let is_in_text = false
+    for at in open..line.len() {
+        let c = line.byte(at)
+        if c == '"' { is_in_text = !is_in_text }
+        let opens = c == '(' || c == '[' || c == '{'
+        let closes = c == ')' || c == ']' || c == '}'
+        if is_in_text && (opens || closes) { return .None }
+        if opens { depth += 1 }
+        if closes { depth -= 1 }
+        if depth == 0 { return .Some(at) }
+    }
+    .None
+}
+
+/// Where the value that ends at `end` begins: `a.b(c)[0]` as a whole. `end` itself if that is not certain.
+priv fn start_of_value(line: str, end: u64) -> u64 {
+    let at = end
+    let depth: u64 = 0
+    while at > 0 {
+        let c = line.byte(at - 1)
+        if c == '"' || (depth == 0 && c == '}') { return end }
+        let is_word = is_name_start(c) || is_digit(c) || c == '.'
+        if c == ')' || c == ']' {
+            depth += 1
+        } else if c == '(' || c == '[' {
+            if depth == 0 { break }
+            depth -= 1
+        } else if depth == 0 && !is_word { break }
+        at -= 1
+    }
+    at
+}

@@ -144,6 +144,31 @@ test "the plan is the recorded one" { assert plan_street(town()).difference(reco
 A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`, which `==` allows in a `Map` or a `Set`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
+When an error ends a test, Blood names only its type: `returned error std.sys.IoError (tag 1)`. For now, write `dbg(path.clone())` where
+the file is read, as in `std.sys.Fs.read_text(dbg(path.clone()))?`. The failed test then prints the line and the path above that, and
+the last path is the one. For an error of your own write `fail dbg(..)`, with `@derive(Show)` above its type. A path without `/` in
+front starts in the folder of the game's `workspace.blood`, wherever you type `gdblood/gdblood test`. With `blood test` it starts where you are.
+
+### Large data in rules
+
+Points of a shape, a table of prices: write long lists as a constant with a `Vec` type, never in a function, where Blood makes code for each item.
+
+```blood
+pub const POINTS: Vec<f32> = [0.0, 1.5, 0.25]
+```
+
+| Numbers | In a constant | In a function | In a function, release build |
+|---|---|---|---|
+| 10,000 | 1 s | 3 s | 7 s |
+| 20,000 | 1 s | 5 s | more than a minute |
+| 100,000 | 3 s | 40 s and 3.1 GB of memory | not tried |
+
+That is `blood test` after an edit in a package with nothing else, on Blood 0.0.26. `gdblood check` warns of a function with 10,000 numbers and texts.
+
+If Godot runs anyway, let it give the triangles once at the start, and hand them to the rule as a list: `mesh.get_faces()` has three `Vector3`
+for each, also for the letters of a `TextMesh`. A rule cannot open
+`res://` files itself: an exported game has them inside its `.pck`.
+
 ### How much memory a value takes
 
 `gdblood_state.bytes_of(town)` is what a copy of any value takes with everything it owns, such as one step of an undo. To see where it
@@ -242,6 +267,9 @@ list:
 | `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+| `hash(points.to_byte_array())` | `gdblood_state.hash_of_bits(points)`, for a list of `f32`, `f64`, `i32`, `i64`, `Vector2`, `Vector3`, `Vector4` or `Color` |
+
+The last one compares two long lists by one number, and by their bits: `-0.0` is not `0.0`. GDScript's `hash(points)` takes those for the same.
 
 ### Random numbers in rules
 
@@ -747,6 +775,32 @@ impl gdblood_state.CasePlaces for Walk {
 }
 ```
 
+`profile` says how long a command takes, in which of your functions and lines, and what it allocates:
+
+```sh
+gdblood/gdblood game profile walk towns/north.json               # where does the time go?
+gdblood/gdblood game profile walk towns/north.json --with HEAD   # what did my change make slower or faster?
+```
+
+```
+walk towns/north.json, against 7131dca, the last commit (The town)
+SLOWER by 27.8%, between +17.2% and +33.0% in 27 runs of each
+93 ms, was 75 ms; 80 MB of memory at most, was 80 MB
+
+own time that changed
+   +9.05 ms  next_tile  town_rules/walking.blood:174: 19 ms, was 10 ms
+```
+
+The time is without waiting for a core, and with `--with` both versions run in turns, so other programs disturb it less. If they
+still disturb it too much, the answer is `CANNOT TELL on this machine now` and the exit code 2: try again later or with `--seconds 60`.
+Within 1% counts as the same. Without `--with`, `own` is the time in a function's own lines, `with calls` that of what it called too, and `longest`
+its longest stretch in one run. Functions and lines need Linux, clang and addr2line; elsewhere you get the time.
+
+Below 10 ms you get two times: `0.5 ms again at once` and `2.3 ms once per frame`. The input is read once for all runs, and before each
+run of the second kind the program sleeps 16 ms. Meanwhile the core rests and other programs use its cache, so the rule must fetch its data
+from slow memory again. In your game it can take longer still, since there the rest of the frame, Godot's work included, pushes that data
+out. `--pause 100` sleeps longer, and `--pause 0` leaves this time out.
+
 A file that is not JSON, such as a save, is read by `impl gdblood_state.CaseInput for Town`, whose `read_case` gets its text.
 
 ### Results from GDScript
@@ -906,7 +960,8 @@ Blood takes the last line of a function for what it returns. So a call that answ
 ### A grid of tiles
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
-is not equal to itself.
+is not equal to itself. Rather than a struct of your own with numbers in it, take one of these or a tuple as the key, such as
+`(tile, floor)`: with negative numbers, `@derive(Hash)` of Blood 0.0.26 can make a large `Map` half as fast.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
@@ -1385,6 +1440,8 @@ asked to stop and its handler is never called.
   handler only looks at it.
 - **Sixteen jobs run at once**, and the others start in their order as soon as there is room. A cancelled job that
   still waits never runs. For many small pieces of work start one job, and use `par_map` in it.
+- **Jobs give way to the game** on Linux, so that they do not make frames late. A thread of your own does too, unless you say
+  [that it is urgent](RULES.md#background-jobs).
 - **Jobs that never end do not block the others**, but a job waits about a second for each of them ahead of it, from the
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:

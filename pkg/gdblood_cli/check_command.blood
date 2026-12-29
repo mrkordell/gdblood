@@ -56,6 +56,8 @@ priv struct CheckState {
     scenes: Vec<str> = []
     main_scene: str = ""
     frames: u64 = 0
+    /// `debug` or `release`, as the library that ran says itself.
+    build: str = ""
     /// Whether some mistakes in the code may still be hidden by others.
     may_be_more: bool = false
     /// Whom the command waited for.
@@ -168,7 +170,7 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
 }
 
 /// Whom the command waited for, in JSON.
@@ -192,7 +194,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
         what.push(match step {
             "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}${if state.skipped.is_empty() { "" } else { " (${count_skipped(state.skipped)} skipped)" }}"
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
-            "run" => "${state.main_scene} ran ${state.frames} frames"
+            "run" => "${state.main_scene} ran ${state.frames} frames${if state.build == "" { "" } else { " (${state.build} build)" }}"
             _ => step.clone()
         })
     }
@@ -512,6 +514,7 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
             kind: "test_failed"
             stage: "tests"
             source: k.source.line(path, line).trim()
+            fix: explain_lost_error(failure.detail, k.workspace.root) ?? ""
         })
     }
     found
@@ -590,13 +593,16 @@ pub fn show_skipped(reasons: Vec<SkipReason>, passed: u64) -> str {
 
 /// The first `file.blood:line` in what Blood says.
 pub fn FailedTest.place(failure: FailedTest) -> (str, u64) {
-    let end = (try failure.detail.find(".blood:")).ok() ?? return ("", 0)
+    // What `dbg` printed comes before.
+    let first = (try failure.detail.find("blood failure: ")).ok() ?? (try failure.detail.find("blood trap: ")).ok() ?? 0
+    let detail: str = failure.detail[first..failure.detail.len()].clone()
+    let end = (try detail.find(".blood:")).ok() ?? return ("", 0)
     let start = end
-    while start > 0 && failure.detail.byte(start - 1) > ' ' && failure.detail.byte(start - 1) != '(' { start -= 1 }
+    while start > 0 && detail.byte(start - 1) > ' ' && detail.byte(start - 1) != '(' { start -= 1 }
     let digits = end + ".blood:".len()
     let after = digits
-    while after < failure.detail.len() && is_digit(failure.detail.byte(after)) { after += 1 }
-    (failure.detail[start..end + ".blood".len()].clone(), number_in(failure.detail[digits..after].clone()) ?? 0)
+    while after < detail.len() && is_digit(detail.byte(after)) { after += 1 }
+    (detail[start..end + ".blood".len()].clone(), number_in(detail[digits..after].clone()) ?? 0)
 }
 
 pub struct TestReport {
@@ -691,7 +697,7 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
     let report = std.path.join(root, ".gdblood/check_report-${std.os.current_pid()}.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
-        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
+        ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_SAY_BUILD", "quietly"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
@@ -741,6 +747,7 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, log: str, sa
         is_done = true
         state.frames = whole(c, "frames")? ?? 0
         state.main_scene = k.workspace_path(c.str_or("main_scene", "")?)
+        state.build = c.str_or("build", "")?
         let scenes = c.field("scenes")?
         while scenes.next_elem()? is .Some(scene) { state.scenes.push(k.workspace_path(scene.as_str()?)) }
         if c.get_field("called")? is .Some(called) && (try called.as_str()) is .Ok(names) {

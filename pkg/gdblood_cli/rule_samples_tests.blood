@@ -1,0 +1,53 @@
+namespace gdblood_cli
+
+/// The bytes that the sampler writes: the program is at 0x1000, and each note has its thread, its time and its places.
+priv fn noted(notes: Vec<(u64, u64, Vec<u64>)>) -> Vec<u8> {
+    let bytes: Vec<u8> = []
+    bytes.push_u64_le(0x1000)
+    for (thread, ns, places) in notes {
+        bytes.push_u64_le(thread | (places.len() << 32))
+        bytes.push_u64_le(ns)
+        for place in places { bytes.push_u64_le(place) }
+    }
+    bytes
+}
+
+priv const PLACES: str = "function walk town/walking.blood:10\nfunction next_tile town/walking.blood:30\ndeclared Town town/walking.blood:1\nfunction Town.size town/town.blood:5"
+
+// `walk` calls `next_tile`, which the compiler put into it, and that pushes to a list. 0x30 is of the command, outside of the author's code.
+priv const ADDR2LINE_ANSWER: str = "0x0000000000000010\nblood$$std.Vec.push_3b1f6e0e581c$$98\nstd/vec.blood:7\nblood$$town.walk$$1\n/game/town/walking.blood:33 (discriminator 2)\nblood$$town.walk$$1\n/game/town/walking.blood:12\n0x0000000000000020\nblood$$town.walk$$1\n/game/town/walking.blood:15\n0x0000000000000030\nmain\n??:?\n"
+
+test "looks at the stack become times of the author's functions and lines" {
+    // Of a caller, the place noted is the one that its call returns to.
+    let notes = read_notes(noted([(1, 100, [0x1010, 0x1031]), (1, 50, [0x1020, 0x1031]), (1, 7, [0x1030]), (1, 60, [0x1010, 0x1031]), (2, 5, [0x7fff_0000_0000, 0x1021])]))
+    assert notes.len() == 5
+    assert notes[0].places == [0x10, 0x30] && notes[4].places == [0, 0x20]
+    let times = RuleTimes.new()
+    times.add(notes, read_steps(ADDR2LINE_ANSWER), AuthorCode.read("/game", PLACES))
+    assert (times.ns, times.other_ns, times.looks, times.threads) == (215, 7, 4, 2)
+
+    let .Some(walk) = times.functions.get_cloned("town/walking.blood:10") else { assert false; return }
+    let .Some(next) = times.functions.get_cloned("town/walking.blood:30") else { assert false; return }
+    assert walk.name == "walk" && next.name == "next_tile"
+    assert (walk.own, walk.whole) == (55, 215) && (next.own, next.whole) == (160, 160)
+    // The command was in between, so the stretch of 150 had ended.
+    assert walk.longest == [150.0] && next.longest == [100.0]
+    let .Some(line) = next.lines.get_cloned(33) else { assert false; return }
+    assert line.ns == 160 && line.inside.get_cloned("std.Vec.push") == .Some(160)
+}
+
+test "a function that Blood put into another one counts for both" {
+    // The line is of `next_tile`, and only the symbol says that this is in `walk`.
+    let steps = read_steps("0x0000000000000010\nblood$$town.walk_3b1f6e0e581c$$1\n/game/town/walking.blood:33\n")
+    let times = RuleTimes.new()
+    times.add(read_notes(noted([(1, 100, [0x1010])])), steps, AuthorCode.read("/game", PLACES))
+    let walk = times.functions.get_cloned("town/walking.blood:10") ?? { assert false; return }
+    let next = times.functions.get_cloned("town/walking.blood:30") ?? { assert false; return }
+    assert (walk.own, walk.whole) == (0, 100) && (next.own, next.whole) == (100, 100)
+}
+
+test "a file of looks that was cut off gives those before" {
+    let bytes = noted([(1, 100, [0x1010]), (1, 50, [0x1020, 0x1031])])
+    assert read_notes(bytes[0..bytes.len() - 3].to_vec()).len() == 1
+    assert read_notes([]).is_empty() && read_notes([1, 2, 3]).is_empty()
+}
