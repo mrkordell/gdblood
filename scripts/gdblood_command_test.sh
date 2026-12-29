@@ -1141,6 +1141,13 @@ pub fn key(row: i64) -> u32 fails { gdblood_state.DoesNotFit } { gdblood_state.f
 
 /// @command
 pub fn sure_key(row: i64) -> u32 { gdblood_state.must_fit_u32(row) << 5 }
+
+pub struct Crate { pub row: i64 }
+
+pub fn Crate.sure_key(crate: Crate) -> u32 {
+    let row = crate.row
+    gdblood_state.must_fit_u32(row)
+}
 EOF
 expect_status 0 "160" run key --row 5
 expect_status 1 "-2 does not fit, only whole numbers from 0 to 4294967295 do" run key --row -2
@@ -1153,9 +1160,18 @@ test "a key below 0" {
     assert sure_key(5) == 160
     assert sure_key(-2) == 0
 }
+
+test "a book that is not there" {
+    let books: Vec<i64> = []
+    assert books[3] == 0
+}
+
+test "a crate below 0" { assert Crate { row: -3 }.sure_key() == 0 }
 EOF
 gdblood/gdblood test >"$work/log" 2>&1 && fail "a test with a number that does not fit passed"
-grep -Eq 'space_race_rules/keys.blood:[0-9]+: -2 does not fit, only whole numbers from 0 to 4294967295 do .`must_fit_u32` in space_race_rules.sure_key' "$work/log" || fail "\`gdblood test\` does not say which number does not fit"
+grep -q 'space_race_rules/keys.blood:13: -3 does not fit.* in space_race_rules.Crate.sure_key' "$work/log" || fail "\`gdblood test\` does not say where a method stopped"
+grep -q 'key_tests.blood:[0-9:]*:* *index 3 out of bounds' "$work/log" || fail "\`gdblood test\` lost the message of another mistake"
+grep -Eq 'space_race_rules/keys.blood:7: -2 does not fit, only whole numbers from 0 to 4294967295 do .`must_fit_u32` in space_race_rules.sure_key' "$work/log" || fail "\`gdblood test\` does not say which number does not fit"
 rm space_race_rules/key_tests.blood
 rm space_race_rules/keys.blood
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
