@@ -23,9 +23,9 @@ mkdir blood
 tar -xzf blood.tar.gz -C blood
 echo "$tools/blood" >>"$GITHUB_PATH"
 
-newest="${GODOTS##* }"
+wanted_godots="${wanted_godots/newest/${GODOTS##* }}"
 programs=()
-for godot in ${wanted_godots/newest/$newest}; do
+for godot in $wanted_godots; do
   case "$godot" in
     *_mono) archive="Godot_v${godot}_linux_x86_64" program="Godot_v${godot}_linux_x86_64/Godot_v${godot}_linux.x86_64" ;;
     *) archive="Godot_v${godot}_linux.x86_64" program="$archive" ;;

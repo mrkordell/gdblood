@@ -11,7 +11,7 @@
     scripts/verify.sh --nightly                  what takes too long or depends on luck: large games, new seeds
 
 CI runs the parts in `JOBS` for a pull request that is ready, on one Godot. Those in `NIGHT_JOBS`, and the other Godot, wait
-for the night, unless a change is about just that.
+for the night, unless a change is in a folder that is about just that. A change of CI itself, or of a Godot, runs everything.
 
 GODOT names the Godot programs, divided by `:`. What needs Godot is skipped without it, and fails in CI. The C# example
 needs one with .NET, and TEMPLATE names `linux_release.x86_64` of the newest one, to start an exported game.
@@ -52,7 +52,7 @@ AREAS = [
     # What only answers an author, and changes no build: these areas are for few parts. A file whose functions the build uses
     # does not belong here, since a draft would not find out what it breaks.
     ("pkg/gdblood_cli/*_tests.blood", "cli-tests"),
-    ("pkg/gdblood_cli/check_command.blood", "check"), ("pkg/gdblood_cli/blood_errors.blood", "check"), ("pkg/gdblood_cli/hidden_errors.blood", "check"),
+    ("pkg/gdblood_cli/check_command.blood", "check play-command look-up"), ("pkg/gdblood_cli/blood_errors.blood", "check"), ("pkg/gdblood_cli/hidden_errors.blood", "check"),
     ("pkg/gdblood_cli/blood_habits.blood", "check"), ("pkg/gdblood_cli/engine_errors.blood", "check"),
     ("pkg/gdblood_cli/docs_*.blood", "look-up"), ("pkg/gdblood_cli/editor_index.blood", "look-up check"),
     ("pkg/gdblood_cli/api_lookup.blood", "look-up check"), ("pkg/gdblood_cli/api_suggestions.blood", "look-up check"),
@@ -75,20 +75,6 @@ ALWAYS = (*COMMAND, "docs")
 # The command is a workspace of its own, and so are the examples.
 PACKAGES = ("c", "runtime", "bindings", "codegen")
 
-# What a part that waits for the night is about. A change to one of these files runs it at once.
-ABOUT = {
-    "rename": ("pkg/gdblood_cli/*rename*", "pkg/gdblood_cli/old_names.blood"),
-    # What gdblood writes for each class or field is what makes a big game too big.
-    "big-game": ("scripts/make_big_game.py", "scripts/measure_build.py", "pkg/gdblood_cli/class_types.blood", "pkg/gdblood_cli/field_methods.blood",
-                 "pkg/gdblood_cli/member_lists.blood", "pkg/gdblood_cli/state_code.blood"),
-    "debug": ("scripts/gdb_blood_values*", "pkg/gdblood_sys/author_lines*", "pkg/gdblood_sys/crash_log*", "examples/callback_checks/godot_project/author_lines*"),
-    "csharp": ("examples/csharp_interop/*",),
-    "at-once": ("pkg/gdblood_cli/generated_files.blood", "pkg/gdblood_cli/own_files.blood"),
-    "mistakes": ("pkg/gdblood_cli/check_command.blood", "pkg/gdblood_cli/blood_errors.blood", "pkg/gdblood_cli/hidden_errors.blood", "pkg/gdblood_cli/blood_habits.blood",
-                 "pkg/gdblood_cli/engine_errors.blood", "pkg/gdblood_cli/*rules.blood", "pkg/gdblood_cli/api_suggestions.blood", "scripts/check_command*"),
-    "reload-release": ("scripts/live_re*", "pkg/gdblood_sys/library_builds*", "examples/live_reload/*"),
-}
-
 
 def areas_of(files: list[str]) -> set[str]:
     areas = set()
@@ -98,7 +84,7 @@ def areas_of(files: list[str]) -> set[str]:
         if area is None and file.startswith("scripts/") and pathlib.Path(file).name in commands:
             area = file
         areas |= set((area or "all").split())
-        areas |= {f"about-{part}" for part, patterns in ABOUT.items() if any(fnmatch.fnmatchcase(file, pattern) for pattern in patterns)}
+        areas |= {f"about-{part}" for part, folders in AT_NIGHT.items() if any(fnmatch.fnmatchcase(file, folder) for folder in folders)}
     return areas or {"all"}
 
 
@@ -394,27 +380,27 @@ JOBS: list[tuple[str, str]] = [
     ("Command: build, lint and libraries", "command libraries &2"),
     ("gdblood watch and play", "play watch command-watch &2"),
     ("Scenes in Godot, and an exported game", "scenes exported"),
-    ("gdblood check, mistakes in Godot", "mistakes-godot"),
+    ("gdblood check, mistakes", "mistakes mistakes-godot &2"),
     ("Blood code, and values in scenes", "bindings blood blood-command blood-examples values"),
     ("C layer, and objects under stress", "c stress-tsan stress-asan"),
     ("Repository rules, docs, and the guides' files", "repository docs guide-files"),
 ]
 
-# What has caught little so far, or takes long. `ABOUT` says which changes do not wait for the night.
-NIGHT_JOBS: list[tuple[str, str]] = [
-    ("Command: rename", "rename"),
-    ("Big game", "big-game"),
-    ("Debug build in Godot", "debug"),
-    ("C#, and commands at once", "csharp at-once"),
-    ("gdblood check, mistakes in the code", "mistakes"),
-    ("Live reload, release build", "reload-release"),
+# What has caught little so far, or takes long, and the folders of which every change runs it at once. A file that fits none of
+# them may break it all the same, and then the night finds it.
+NIGHT_JOBS: list[tuple[str, str, tuple[str, ...]]] = [
+    ("Command: rename, and commands at once", "rename at-once &2", ("pkg/gdblood_cli/*",)),
+    ("Big game", "big-game", ()),
+    ("Debug build in Godot", "debug", ()),
+    ("The C# example", "csharp", ("examples/csharp_interop/*",)),
+    ("Live reload, release build", "reload-release", ("examples/live_reload/*",)),
 ]
-AT_NIGHT = {word for _, words in NIGHT_JOBS for word in words.split()}
+AT_NIGHT = {word: folders for _, words, folders in NIGHT_JOBS for word in words.split() if word[0] != "&"}
 
 
 def forgotten_by_ci() -> list[str]:
     """The parts with checks that no job of CI runs."""
-    in_jobs = {word for _, words in JOBS + NIGHT_JOBS for word in words.split()}
+    in_jobs = {word for _, words, *_ in JOBS + NIGHT_JOBS for word in words.split()}
     nightly = set(re.findall(r"\bpart: ([\w-]+)", (ROOT / ".github/workflows/nightly.yml").read_text()))
     return [f"{part.name} ({where})" for part in PARTS for is_nightly, names, where in ((False, in_jobs, "JOBS in scripts/verify.py"), (True, nightly, ".github/workflows/nightly.yml"))
             if part.name not in names and any(check.is_nightly == is_nightly for check in part.checks)]
@@ -426,9 +412,11 @@ def ci_jobs(kind: str, areas: set[str], main: str, godots: list[str]) -> list[di
     `godots` with `_mono` have .NET."""
     about = {area for area in areas if area.startswith("about-") or area.startswith("scripts/")}
     others = [godot for godot in godots if godot != main and not godot.endswith("_mono")]
+    if kind == "ready" and "all" in areas:
+        kind = "everything"
     if kind in ("related", "ready"):
         now = {"ready"} | about if kind == "ready" or "all" in areas else areas
-        jobs = [job for title, words in JOBS + NIGHT_JOBS for job in ci_job(title, words, now, [main], godots)]
+        jobs = [job for title, words, *_ in JOBS + NIGHT_JOBS for job in ci_job(title, words, now, [main], godots)]
         rules = next((job for job in jobs if job["parts"] == "repository"), None)
         if rules and len(jobs) > 1:
             # They take a second, and a runner takes thirty to begin.
@@ -438,7 +426,7 @@ def ci_jobs(kind: str, areas: set[str], main: str, godots: list[str]) -> list[di
     # What needs no Godot has run for the pull request.
     in_godot = [(title, " ".join(word for word in words.split() if word[0] == "&" or any(check.godot for check in part_named(word).checks))) for title, words in JOBS]
     night = [job for godot in others for title, words in in_godot for job in ci_job(title, words, {"ready"}, [godot], godots, f", Godot {godot.split('-')[0]}")]
-    night += [job for title, words in NIGHT_JOBS for job in ci_job(title, words, {"night"}, [main, *others], godots)]
+    night += [job for title, words, _ in NIGHT_JOBS for job in ci_job(title, words, {"night"}, [main, *others], godots)]
     return night if kind == "night" else ci_jobs("ready", set(), main, godots) + night
 
 

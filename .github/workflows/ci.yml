@@ -53,6 +53,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           KIND: ${{ inputs.kind }}
+          BEFORE: ${{ github.event.before }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           kind=ready
@@ -71,6 +72,7 @@ jobs:
             notes="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="right-$tree" \
               --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')" || notes=0
             if ((notes > 0)); then kind=none; fi
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then changed=(--changed "$BEFORE"); fi
           fi
           source .github/toolchain.env
           plan='{"areas": "", "jobs": []}'
@@ -143,10 +145,10 @@ jobs:
           [[ "$PLAN" == success ]]
           [[ "$CHECK" == success || ( "$CHECK" == skipped && "$JOBS" == "[]" ) ]]
       - name: Note what these files are
-        if: needs.plan.outputs.kind == 'ready' && github.event_name == 'pull_request'
+        if: needs.plan.outputs.kind == 'ready' && github.base_ref == 'dev'
         run: echo "All checks passed for these files." >note.txt
       - name: Leave the note for the main line
-        if: needs.plan.outputs.kind == 'ready' && github.event_name == 'pull_request'
+        if: needs.plan.outputs.kind == 'ready' && github.base_ref == 'dev'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: right-${{ needs.plan.outputs.tree }}
