@@ -4793,6 +4793,17 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
     return atomic_exchange(counter, value);
 }
 
+// For `me.take_icons()`, whose caller gets what the object no longer keeps.
+void gdblood_sys_state_hold_dropped(void) {
+    if (!g_frame) {
+        return;
+    }
+    for (size_t i = 0; i < g_exchanged.count; ++i) {
+        gdblood_references_add(&g_frame->held, g_exchanged.items[i]);
+    }
+    g_exchanged.count = 0;
+}
+
 void gdblood_sys_state_release_dropped(void) {
     // If the object was freed meanwhile, or an error came before the exchange.
     g_kept_before = g_kept_after = 0;

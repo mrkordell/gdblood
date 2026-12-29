@@ -762,6 +762,7 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 | `Vec` | `me.rows_len()`, `me.rows_at(i)`, `me.push_rows(row)`, `me.set_rows_at(i, row)`, `me.set_rows([])` |
 | `Map` | `me.totals_len()`, `me.totals_lookup(key)`, `me.insert_totals(key, value)`, `me.set_totals(..)` |
 | a list, a map, or a struct of your own that is not `Copy` | `me.rows_copy()` in place of `me.rows()`, because it copies all of it |
+| the same, with a default | `me.take_rows()` returns the value without a copy and leaves an empty one |
 | `node` | `me.node()` |
 | `priv` | none |
 
@@ -778,6 +779,11 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
   log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
   an error in it puts the object back to its default values.
+- **To use up what a list holds**, such as the results of a job, take it: `for row in me.take_rows() { .. }`. The field has the
+  default of its type afterwards, `[]` or `.None`, not the one you declared. A struct of your own needs
+  `@derive(Default)` for it. Resources in the value live until the method returns. If that goes wrong afterwards, the field stays
+  empty. In a class whose `changed` has `was`, the first change after each `changed` copies the state, and so does this one.
+  Inside an `edit`, write `std.mem.take(mut s.rows)`.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`

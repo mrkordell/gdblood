@@ -68,9 +68,24 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
 ) -> R needs { Godot } {
     let (state, guard) = begin_change<T>(me, key, field)
     let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
-    put_state<T>(me, key, move changed, false)
+    put_state<T>(me, key, move changed, false, false)
     Shared.release_mutex(move guard)
     result
+}
+
+/// `change_kept` for a method that hands out what was in the field. A resource in that lives until the running method returns.
+pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    field: str,
+    move empty: V,
+    change: |mut T, move V| -> V,
+) -> V needs { Godot } {
+    let (state, guard) = begin_change<T>(me, key, field)
+    let (changed, taken) = change_guarded<T, V, V>(move state, guard, move empty, change)
+    put_state<T>(me, key, move changed, false, true)
+    Shared.release_mutex(move guard)
+    taken
 }
 
 /// Marks the cell as being changed by this thread. The state stays in it if somebody is reading it: then it has

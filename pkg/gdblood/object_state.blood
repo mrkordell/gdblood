@@ -394,16 +394,17 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: T,
 ) needs { Godot } {
-    put_state<T>(me, key, Shared.new(move state), true)
+    put_state<T>(me, key, Shared.new(move state), true, false)
 }
 
 /// Puts `state` in the cell of an object that this thread is changing, and makes the object keep the resources
-/// in it.
+/// in it. With `holds_dropped`, those it no longer has live until the running method returns.
 priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: Shared<T>,
     ends_edit: bool,
+    holds_dropped: bool,
 ) needs { Godot } {
     let is_prepared = Class.holds_resources<T>() && prepare_resources<T>(me, key, state)
     let old: Option<Shared<T>> = .Some(move state)
@@ -411,7 +412,10 @@ priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
         .Some(opened) => {
             old = opened.swap_state(move old)
             opened.set_editor(0)
-            if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
+            if is_prepared {
+                gdblood_sys.GdExtensionDispatch.state_exchange(opened.name())
+                if holds_dropped { gdblood_sys.GdExtensionDispatch.state_hold_dropped() }
+            }
             opened.close()
         }
         .None => {}

@@ -15,6 +15,8 @@ pub struct FieldOffer {
     pub own_function: str = ""
     /// The author's rules without a marker that take the place of a method, as places in `declared.functions`.
     pub own_rules: Vec<u64> = []
+    /// Why there is no `me.take_rows()`.
+    pub not_taken: str = ""
 }
 
 pub struct SavedField {
@@ -207,7 +209,11 @@ pub fn Source.write_field(source: Source, mut m: FieldMethods, field: FieldDecla
     let changes = source.changing_methods(m.class, field, m.shows)
     for change in changes { if functions.contains(change.name) { offer.own_function = change.name.clone() } }
     // An author's own `Meter.set_fill` is `me.set_fill(1.0)` too, and does something besides.
-    if offer.own_function == "" { for change in changes { methods.push(change.clone()) } }
+    if offer.own_function == "" {
+        for change in changes { methods.push(change.clone()) }
+        offer.not_taken = source.why_not_taken(m.class, field, functions, unmarked)
+        if offer.not_taken == "" { methods.push(source.taking_method(m.class, field, m.shows)) }
+    }
 
     let file = source.files[m.class.file]
     for method in methods {
@@ -428,6 +434,38 @@ pub fn Source.changing_methods(source: Source, class: TypeDeclaration, field: Fi
     methods
 }
 
+/// Why gdblood writes no `me.take_rows()` for a field, or nothing if it does.
+priv fn Source.why_not_taken(source: Source, class: TypeDeclaration, field: FieldDeclaration, functions: Vec<str>, unmarked: Vec<u64>) -> str {
+    let plain = plain_name(field.name)
+    let name = "take_$plain"
+    // `take_damage` is an everyday name, so whoever has it already keeps it.
+    let is_used = functions.contains(name) || class.fields.any({ other => plain_name(other.name) == name }) || unmarked.any({ i => plain_name(source.declared.functions[i].name) == name })
+    if is_used { return "the name `$name` is in use" }
+    if source.is_small(class.namespace_name, field.type_text) { return "`me.$plain()` returns the value, and `me.set_$plain(..)` puts another in its place" }
+    if source.has_default(class.namespace_name, field.type_text) { return "" }
+    "gdblood knows no default of `${field.type_text}` to leave in the field. Put `@derive(Default)` above a struct of your own, or declare the field as `Option<${field.type_text}>`"
+}
+
+/// `me.take_rows()`: the value without a copy, for which the default of its type stays in the field.
+priv fn Source.taking_method(source: Source, class: TypeDeclaration, field: FieldDeclaration, shows: bool) -> FieldMethod {
+    let name = field.name.clone()
+    let kind = field.type_text.clone()
+    let change = if source.may_hold_resource(class.namespace_name, kind) { "take_kept" } else { "change_field" }
+    // The author's own `default` runs before the state is touched: a trap in it must not cost the object its values.
+    let body: Vec<str> = ["let empty = std.Default.default<$kind>()"]
+    let call = changing_call(class, field, change, TakenValue { value: "move empty" }, "std.mem.replace(mut s.$name, move taken)")
+    if shows {
+        body.push("let value = $call")
+        // An empty list taken in every frame shows nothing new.
+        let differs = if type_arguments(kind, "Option") is .Some(_) { "if value.is_some() " } else if is_container(kind) { "if value.len() > 0 " } else { "" }
+        body.push("$differs{ ${noting(class)} }")
+        body.push("value")
+    } else {
+        body.push(call)
+    }
+    FieldMethod { name: "take_${plain_name(name)}", result: " -> $kind", body }
+}
+
 /// What to do about `me.<missing>()`, which Blood does not find on an object of the class.
 pub fn ClassOffer.explain_missing(offer: ClassOffer, missing: str) -> Option<str> {
     if offer.unmarked_rules.contains(missing) {
@@ -439,6 +477,7 @@ pub fn ClassOffer.explain_missing(offer: ClassOffer, missing: str) -> Option<str
         let is_about = missing == name || missing.ends_with("_$name") || missing.starts_with("${name}_") || missing == "set_${name}_at"
         if !is_about { continue }
         if field.is_private { return .Some("the field `$name` is `priv`, so it has no methods. Use it in `read` and `edit`.") }
+        if missing == "take_$name" && field.not_taken != "" { return .Some("there is no `me.$missing()`, because ${field.not_taken}.") }
         let ways: Vec<str> = []
         for method in field.methods { ways.push("`me.$method(..)`") }
         if field.own_function != "" { ways.push("your own `me.${field.own_function}(..)`") }
