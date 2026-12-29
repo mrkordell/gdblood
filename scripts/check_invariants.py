@@ -221,9 +221,9 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     virtuals = re.findall(r"const VIRTUAL_HASH_(\w+): u32 = (\d+)", generated)
     procs = set(re.findall(r'gdblood_load_symbol\(.*?, "(\w+)"\)', dispatch))
     # The arrays' procs are in a table, and each has a second one for reading.
-    in_table = re.findall(r'"(packed_\w+_operator_index)"\}', dispatch)
+    in_table = re.findall(r'"((?:packed_\w+|array)_operator_index)"\}', dispatch)
     procs.update(in_table, (f"{name}_const" for name in in_table))
-    if len(in_table) != 9:
+    if len(in_table) != 10:
         errors.append("check_forward_compatibility no longer recognizes the procs for packed arrays")
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
     utility_re = re.compile(r'\.get_utility_function\("(\w+)", (\d+)\)')
@@ -237,7 +237,7 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
         errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
     if len(numbered) != len(re.findall(r"GodotCalls\.(?:find|begin|call)", generated)):
         errors.append("check_forward_compatibility no longer recognizes every generated call of a method")
-    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_CLASS_GET_API_TYPE", "CLASSDB_IS_PARENT_CLASS", "PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "NODE_IS_NODE_READY", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "FILE_ACCESS_FILE_EXISTS"}:
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_CLASS_GET_API_TYPE", "CLASSDB_IS_PARENT_CLASS", "PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "NODE_IS_NODE_READY", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "DICTIONARY_LIST", "FILE_ACCESS_FILE_EXISTS"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
     used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
@@ -291,8 +291,11 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
             hashes = {method["name"]: method["hash"] for method in array.get("methods", [])}
             for name in ("size", "resize"):
                 value = int(c_hashes[f"PACKED_{name.upper()}"])
-                if array["name"].startswith("Packed") and hashes.get(name) != value:
+                if (array["name"].startswith("Packed") or array["name"] == "Array") and hashes.get(name) != value:
                     errors.append(f"Godot {version} does not accept {array['name']}.{name} with hash {value}")
+            for name in ("keys", "values"):
+                if array["name"] == "Dictionary" and hashes[name] != int(c_hashes["DICTIONARY_LIST"]):
+                    errors.append(f"Godot {version} does not accept Dictionary.{name} with hash {c_hashes['DICTIONARY_LIST']}")
 
         missing_procs = procs - {proc["name"] for proc in interface["interface"]}
         if missing_procs:
