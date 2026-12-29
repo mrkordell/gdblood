@@ -513,3 +513,13 @@ test "the inspector knows the values of Godot's enums" {
     let flags = GodotType.shape<Flags<Control.SizeFlags>>()
     assert flags.engine_enum == "Control.SizeFlags" && flags.is_flags && flags.variant_type == .Some(.Int)
 }
+
+test "VariantType raw tags round-trip across all 39 Godot 4.8 variants" {
+    for i in 0..39 {
+        let tag = i.to_i32()
+        let vt = VariantType.from_raw_tag(tag)
+        assert vt is .Some(parsed) && parsed.to_raw_tag() == tag
+    }
+    assert VariantType.from_raw_tag(-1) is .None
+    assert VariantType.from_raw_tag(39) is .None
+}

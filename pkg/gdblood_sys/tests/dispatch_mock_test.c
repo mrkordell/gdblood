@@ -4,6 +4,7 @@
 
 #define _POSIX_C_SOURCE 200809L  // For nanosleep and pthread_barrier_t.
 
+#include "author_lines.h"
 #include "gdextension_dispatch.h"
 #include "gdextension_interface.h"
 
@@ -2747,6 +2748,38 @@ static void test_blood_classes(void) {
     assert(start_job(JOB_DOUBLES, 21) == 0 && g_inputs_dropped >= unused + 1);
 }
 
+#if defined(GDBLOOD_HAS_AUTHOR_LINES) && defined(__x86_64__)
+static gdblood_stack_t g_taken;
+__attribute__((used)) static void take_stack(void) { gdblood_stack_take(&g_taken); }
+// A function without unwind tables, as Blood and some linkers write them.
+void without_tables(void);
+__asm__(".text\n.type without_tables, @function\nwithout_tables:\n subq $8, %rsp\n call take_stack\n addq $8, %rsp\n ret\n");
+
+// An array of any size makes the compiler keep a frame pointer.
+__attribute__((noinline)) static int with_frame_pointer(int size) {
+    volatile char room[size];
+    room[0] = 1;
+    without_tables();
+    return room[0];
+}
+
+__attribute__((noinline)) static void calls_with_frame_pointer(int size) {
+    const int result = with_frame_pointer(size);
+    assert(result == 1);
+}
+
+// The way up goes on behind code that `backtrace` cannot pass.
+static void test_stack_without_tables(void) {
+    calls_with_frame_pointer(16);
+    int is_found = 0;
+    for (int i = 0; i < g_taken.count; ++i) {
+        const uintptr_t past = (uintptr_t)g_taken.addresses[i] - (uintptr_t)&calls_with_frame_pointer;
+        is_found |= past < 512;
+    }
+    assert(is_found);
+}
+#endif
+
 int main(void) {
     g_main = pthread_self();
     GDExtensionInitialization init;
@@ -2932,6 +2965,10 @@ int main(void) {
 
     // 19. A thread that ends leaves nothing behind.
     test_thread_end(&init);
+
+#if defined(GDBLOOD_HAS_AUTHOR_LINES) && defined(__x86_64__)
+    test_stack_without_tables();
+#endif
 
     // 20. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.

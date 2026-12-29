@@ -115,7 +115,7 @@ aborts if any mismatch is found.
   belongs to its parent once it is added to one.
 - **Freed objects.** A handle holds Godot's instance id and `obj.is_alive()` asks about it. A call on
   or with a freed object logs an error and returns zero or `.None`.
-- **Defaults** become Blood defaults and are positional: Blood `0.0.25` has no
+- **Defaults** become Blood defaults and are positional: Blood `0.0.26` has no
   labeled arguments for scalar parameters.
 - **Names** that Blood or the generator already uses get a trailing underscore:
   `TextEdit.copy` is `TextEdit.copy_`.
@@ -185,7 +185,7 @@ not compile. `enum_emitter.blood` writes them.
   | `gdblood.Flags.of([.EXPAND, .FILL])` | a set for a field, an argument of your own or a result |
 
   A list has each bit once: `EXPAND_FILL` is in it as `EXPAND` and `FILL`. Bits without a name are together in one `Other`.
-  A method cannot take a set as it is, because Blood 0.0.25 turns only its own lists into a `[Control.SizeFlags]`.
+  A method cannot take a set as it is, because Blood 0.0.26 turns only its own lists into a `[Control.SizeFlags]`.
 - **Where Godot itself says `int`**, so does Blood, and `.to_i64()` gives the number. The exceptions are `typeof`,
   `type_string`, `type_convert` and `error_string`, whose number is always a `Variant.Type` or an `Error`.
 - **To Godot they are numbers**, in signals, exported fields, arguments and `Variant`s. The Inspector offers the names, and
@@ -259,21 +259,20 @@ blood run gdblood_codegen.main -- \
    godot --headless --dump-gdextension-interface \
      --dump-extension-api --dump-gdextension-interface-json
    ```
-2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py` and to the
-   two matrices in `.github/workflows/ci.yml`. The second one runs Godot, and wants the newest patch release
-   with its sum from the release's `SHA512-SUMS.txt`.
+2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py`, and its newest patch release to
+   `.github/toolchain.env`, with the sums from the release's `SHA512-SUMS.txt`.
 3. Run `scripts/made_up_properties.sh /path/to/godot`, which adds the version to
    `pkg/gdblood_codegen/made_up_properties.tsv`, and codegen again.
 4. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
 
 ### Raising the minimum version
 
-1. Remove the older dumps and their `SUPPORTED_GODOT` entries, and those in both CI matrices.
+1. Remove the older dumps and their `SUPPORTED_GODOT` entries, and those in `.github/toolchain.env`.
 2. Copy the new minimum's `gdextension_interface.h` into
    `pkg/gdblood_sys/godot_headers/`.
 3. Update `compatibility_minimum` in `examples/`, the default path in
    `pkg/gdblood_codegen/codegen_main.blood`, and the paths in
-   `scripts/verify.sh` and the docs.
+   `scripts/verify.py` and the docs.
 4. Re-run codegen and verification:
    ```sh
    blood run gdblood_codegen.main -- \

@@ -53,6 +53,16 @@ pub fn AuthorSource.find_function(source: AuthorSource, name: str) -> Option<Fun
 /// Whether `path` is `name`, perhaps with a namespace: `game.Walker.State` for `Walker.State`.
 priv fn is_path_of(path: str, name: str) -> bool { path == name || path.ends_with(".$name") }
 
+/// The function that the line is in, if any.
+pub fn AuthorSource.function_at(source: AuthorSource, path: str, line: u64) -> Option<FunctionDeclaration> {
+    let file = source.find_file(path) ?? return .None
+    let found: Option<FunctionDeclaration> = .None
+    for f in source.declared.functions {
+        if f.file == file && f.line <= line && (found is .None || (found is .Some(last) && last.line < f.line)) { found = .Some(f.clone()) }
+    }
+    found
+}
+
 /// A type by its name: `Walker`, `game.Walker` and `Walker.State` are the class, and `Walker.Moved` is its signal.
 pub fn AuthorSource.find_type(source: AuthorSource, name: str) -> Option<TypeDeclaration> {
     let wanted = class_of_state(name) ?? name.clone()

@@ -354,7 +354,7 @@ priv fn Renaming.write_copy(renaming: Renaming, changed: Map<str, str>) -> Gener
         files.push(SourceFile.read(source.path, source.package, text))
     }
     let games: Vec<GamePackages> = [GamePackages { packages: renaming.workspace.packages_of(game) } for game in renaming.workspace.games]
-    let plan = plan_generated(move files, renaming.bindings.clone(), games)
+    let plan = plan_generated(move files, renaming.bindings.clone(), games, renaming.workspace.plain_packages())
     for problem in plan.problems { if problem.is_error() { fail Stopped { reason: "nothing was renamed, because of what the new name would do:\n${problem.show()}" } } }
     let current: Set<str> = Set.new()
     for file in plan.files {
@@ -467,7 +467,7 @@ priv fn rename_in_code(workspace: GameWorkspace, sources: Vec<SourceFile>, class
     // Blood wants a rule for each thing whose name begins with the class's, also for those that gdblood wrote.
     let names: Set<str> = Set.new()
     names.insert(class.name.clone())
-    // Blood 0.0.25 has no rule for one that is `priv`, so the copy has them all `pub` for a moment.
+    // Blood 0.0.26 has no rule for one that is `priv`, so the copy has them all `pub` for a moment.
     let opened: Map<str, Vec<u64>> = Map.new()
     for path in workspace.copied_sources(sources, folder)? {
         let written = SourceFile.read(path, "", read_file(std.path.join(folder, path))?)
@@ -511,7 +511,7 @@ priv fn GameWorkspace.copied_sources(workspace: GameWorkspace, sources: Vec<Sour
     paths
 }
 
-/// The file with `Hero.Wound.GdbloodStateCode` as `HeroWoundGdbloodStateCode`. Blood 0.0.25 does not rename what a deriver added to a
+/// The file with `Hero.Wound.GdbloodStateCode` as `HeroWoundGdbloodStateCode`. Blood 0.0.26 does not rename what a deriver added to a
 /// type. Only generated files have that name, and gdblood writes those again for the new one.
 pub fn set_state_code_apart(file: SourceFile, class_name: str) -> str {
     let dots: Vec<u64> = []

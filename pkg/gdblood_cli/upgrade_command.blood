@@ -1,0 +1,267 @@
+namespace gdblood_cli
+
+// `gdblood upgrade`: what a game of an older gdblood lacks. It only adds lines to the manifests and changes a name that
+// has moved, and it puts nothing in another order, so whoever reads the diff sees what is new. A manifest that is not
+// written as they usually are stays as it is, and the author hears what to add.
+
+priv const UPGRADE_USAGE: str = """
+    Usage: gdblood upgrade [--dry-run]
+
+      --dry-run  show every line that would change, and write nothing
+
+    After you replaced your copy of gdblood with a newer one, this adds what the game needs to workspace.blood and to the
+    package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
+    """
+
+priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
+priv const STATE_DEPENDENCY: str = "Dep { name: \"$STATE_PACKAGE\" }"
+
+priv struct Upgrade {
+    files: Vec<ChangedFile> = []
+    /// What only the author can do.
+    by_hand: Vec<str> = []
+}
+
+pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let is_dry_run = false
+    for word in words {
+        if word == "--dry-run" {
+            is_dry_run = true
+        } else if word == "--help" || word == "-h" {
+            std.sys.Stdio.write_out("$UPGRADE_USAGE\n")?
+            return 0
+        } else {
+            fail Stopped { reason: "`upgrade` does not know `$word`\n$UPGRADE_USAGE" }
+        }
+    }
+    let root = find_workspace(here)?
+    refuse_unfinished_rename(root)?
+    let upgrade = plan_upgrade(gdblood, root)?
+    upgrade.leave_links(root)?
+    let out = ""
+    for file in upgrade.files { out.push(show_changes(file)) }
+    if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }}:\n$out")? }
+    if !is_dry_run && write_all(root, upgrade.files)? is .Some(failure) {
+        let kept = if failure.kept.is_empty() { "Nothing was changed" } else { "These files are changed already: ${std.text.join(failure.kept, ", ")}" }
+        fail Stopped { reason: "${failure.reason}. $kept" }
+    }
+    for text in upgrade.by_hand { std.sys.Stdio.eprintln("gdblood: $text") }
+    let end: str = if is_dry_run && !upgrade.files.is_empty() {
+        "Nothing was written."
+    } else if !upgrade.files.is_empty() {
+        "Now run `gdblood check`. In generic code of your own it may ask for `+ std.Storable`, and says where."
+    } else if upgrade.by_hand.is_empty() {
+        "There is nothing to upgrade."
+    } else {
+        "Nothing was changed."
+    }
+    std.sys.Stdio.write_out("$end\n")?
+    if upgrade.by_hand.is_empty() { 0 } else { 1 }
+}
+
+/// Changes nothing.
+priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fails { Stopped } {
+    let upgrade = Upgrade {}
+    let before = read_file(std.path.join(root, "workspace.blood"))?
+    let after = add_state_member(before) ?? before.clone()
+    let members = members_in(SourceFile.read("workspace.blood", "", after))
+    // Without these, nothing says which packages are the author's.
+    try { check_engine_members(members)? } catch {
+        Stopped { reason } => {
+            upgrade.by_hand.push("${reason.replace(". `gdblood upgrade` does it", "")}\nThis file is not written in a way that `upgrade` can change. Once you have, run it again")
+            return upgrade
+        }
+    }
+    upgrade.change("workspace.blood", before, after)
+
+    let workspace = GameWorkspace.with_members(root, members)?
+    // A type that can be saved may hold one of another package, which only then has to be saved too.
+    loop {
+        let unread = ""
+        let plan = plan_workspace(workspace, gdblood, mut unread)?
+        if unread != "" { fail Stopped { reason: "nothing was changed, because of $unread" } }
+        if plan.unsaved_packages.is_empty() { break }
+        for package in mut workspace.packages {
+            if !plan.unsaved_packages.contains(package.name) { continue }
+            package.dependencies.push(STATE_PACKAGE.clone())
+            let path = std.path.join(package.folder, "package.blood")
+            let before = read_file(std.path.join(root, path))?
+            if add_state_dependency(before) is .Some(after) {
+                upgrade.change(path, before, after)
+            } else {
+                upgrade.by_hand.push("$path is not written in a way that `upgrade` can change. Without this in its `deps`, fields with types of ${package.name} start fresh after a live reload:\n\n        $STATE_DEPENDENCY\n")
+            }
+        }
+    }
+    for file in workspace.read_sources()? {
+        let places = old_variant_types(file)
+        if places.is_empty() { continue }
+        let has_gdblood = if workspace.find_package(file.package) is .Some(package) { package.is_extension_code() } else { false }
+        if !has_gdblood {
+            upgrade.by_hand.push("${file.path}:${file.tokens[places[0]].line}: `gdblood_sys.VariantType` is `gdblood.VariantType` now, and ${file.package} does not list gdblood")
+            continue
+        }
+        upgrade.change(file.path, file.text, replace_tokens(file, places, "gdblood"))
+    }
+    upgrade
+}
+
+priv fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str) {
+    if before != after { upgrade.files.push(ChangedFile { path: path.clone(), before: before.clone(), after: after.clone() }) }
+}
+
+/// Another game may use the file behind a link, so the author decides about it.
+priv fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let real_root = std.sys.Fs.resolve(root)?
+    let own: Vec<ChangedFile> = []
+    for file in upgrade.files {
+        let real = std.sys.Fs.resolve(std.path.join(root, file.path))?
+        if real == std.path.join(real_root, file.path) {
+            own.push(file.clone())
+        } else {
+            upgrade.by_hand.push("${file.path} is a link to $real, so it stays as it is. It needs this:\n${show_changes(file)}")
+        }
+    }
+    upgrade.files = own
+}
+
+/// Each new line with its number.
+priv fn show_changes(file: ChangedFile) -> str {
+    let before = file.before.split("\n")
+    let after = file.after.split("\n")
+    let out = "${file.path}\n"
+    let old: u64 = 0
+    for i in 0..after.len() {
+        if old < before.len() && before[old] == after[i] {
+            old += 1
+            continue
+        }
+        // A change adds a line, or changes some and adds none.
+        if before.len() == after.len() {
+            out.push("  ${i + 1} - ${before[old].trim()}\n")
+            old += 1
+        }
+        out.push("  ${i + 1} + ${after[i].trim()}\n")
+    }
+    out
+}
+
+/// Where the code has `gdblood_sys.VariantType`: each `gdblood_sys`.
+pub fn old_variant_types(file: SourceFile) -> Vec<u64> {
+    let places: Vec<u64> = []
+    for at in 0..file.tokens.len() {
+        let is_whole = at == 0 || !file.token_is(at - 1, ".")
+        if is_whole && file.token_is(at, "gdblood_sys") && file.token_is(at + 1, ".") && file.token_is(at + 2, "VariantType") { places.push(at) }
+    }
+    places
+}
+
+/// The `workspace.blood` with gdblood_state after gdblood_sys, or as it is if it has that. Nothing if it is not written as
+/// expected.
+pub fn add_state_member(text: str) -> Option<str> {
+    let file = SourceFile.read("workspace.blood", "", text)
+    let list = field_of(file, "Workspace", "members") ?? return .None
+    if !file.token_is(list, "[") { return .None }
+    let members = members_in(file)
+    let added = "$ENGINE_FOLDER/$STATE_PACKAGE"
+    if members.contains(added) { return .Some(text.clone()) }
+    for at in list + 1..after_brackets(file, list) - 1 {
+        if !(file.kind_at(at) is .Some(.Text)) || unquoted(file.token_text(at)) != "$ENGINE_FOLDER/gdblood_sys" { continue }
+        let after = put_after(file, at, at, STATE_MEMBER)
+        // What was read as something else than it is shows here.
+        let expected: Vec<str> = []
+        for member in members {
+            expected.push(member.clone())
+            if member == "$ENGINE_FOLDER/gdblood_sys" { expected.push(added.clone()) }
+        }
+        return if members_in(SourceFile.read("workspace.blood", "", after)) == expected { .Some(after) } else { .None }
+    }
+    .None
+}
+
+/// The `package.blood` with gdblood_state at the end of its `deps`, or as it is if it has that. Nothing if it is not
+/// written as expected.
+pub fn add_state_dependency(text: str) -> Option<str> {
+    let file = SourceFile.read("package.blood", "", text)
+    let name = field_of(file, "Package", "name") ?? return .None
+    if !(file.kind_at(name) is .Some(.Text)) { return .None }
+    let package = package_in(file, "")
+    if package.dependencies.contains(STATE_PACKAGE) { return .Some(text.clone()) }
+    let after = if field_of(file, "Package", "deps") is .Some(list) {
+        if !file.token_is(list, "[") { return .None }
+        put_last(file, list, STATE_DEPENDENCY) ?? return .None
+    } else {
+        // It may be there twice, or in a way that is not looked for.
+        if text.contains("deps") { return .None }
+        put_after(file, name - 2, name, "deps: [$STATE_DEPENDENCY]")
+    }
+    let changed = package_in(SourceFile.read("package.blood", "", after), "")
+    let expected = package.dependencies.clone()
+    expected.push(STATE_PACKAGE.clone())
+    if changed.name == package.name && changed.dependencies == expected && changed.symbols == package.symbols { .Some(after) } else { .None }
+}
+
+/// Where the value of a field begins, in a file that is one `KIND { field: value .. }` and has the field once.
+priv fn field_of(file: SourceFile, kind: str, field: str) -> Option<u64> {
+    if file.fault != "" { return .None }
+    let first: u64 = 0
+    while file.kind_at(first) is .Some(.DocLine) { first += 1 }
+    if !file.token_is(first, kind) || !file.token_is(first + 1, "{") { return .None }
+    let end = after_brackets(file, first + 1)
+    for at in end..file.tokens.len() { if file.tokens[at].kind != .DocLine { return .None } }
+    let found: Option<u64> = .None
+    let at = first + 2
+    while at + 1 < end {
+        if file.token_is(at, field) && file.token_is(at + 1, ":") {
+            if found is .Some(_) { return .None }
+            found = .Some(at + 2)
+        }
+        let is_bracket = file.token_is(at, "{") || file.token_is(at, "[") || file.token_is(at, "(")
+        at = if is_bracket { after_brackets(file, at) } else { at + 1 }
+    }
+    found
+}
+
+/// The text with `added` after the item from token `first` to `last`: on a line of its own if the item has one.
+priv fn put_after(file: SourceFile, first: u64, last: u64, added: str) -> str {
+    let has_comma = file.token_is(last + 1, ",")
+    let next = if has_comma { last + 2 } else { last + 1 }
+    let start = file.tokens[first].start
+    if !begins_line(file.text, start) || next >= file.tokens.len() || file.tokens[next].line == file.tokens[last].line { return put_at(file.text, file.tokens[last].end, ", $added") }
+    // A comment after the item stays on its line.
+    let place = line_after(file.text, file.tokens[last].end)
+    put_at(file.text, place, "${indent_before(file.text, start)}$added${if has_comma { "," } else { "" }}${line_end(file.text)}")
+}
+
+/// The text with `added` as the last item of the list that opens at token `list`.
+priv fn put_last(file: SourceFile, list: u64, added: str) -> Option<str> {
+    let close = after_brackets(file, list) - 1
+    let last = close - 1
+    while last > list && file.tokens[last].kind == .DocLine { last -= 1 }
+    let end = file.tokens[close].start
+    let has_comma = last > list && file.token_is(last, ",")
+    if !begins_line(file.text, end) {
+        if last == list { return .Some(put_at(file.text, file.tokens[list].end, added)) }
+        return .Some(put_at(file.text, file.tokens[last].end, "${if has_comma { " " } else { ", " }}$added"))
+    }
+    let indent = if last > list && begins_line(file.text, file.tokens[list + 1].start) { indent_before(file.text, file.tokens[list + 1].start) } else { "${indent_before(file.text, end)}    " }
+    .Some(put_at(file.text, end - indent_before(file.text, end).len(), "$indent$added${if has_comma { "," } else { "" }}${line_end(file.text)}"))
+}
+
+priv fn put_at(text: str, place: u64, added: str) -> str { "${text[0..place]}$added${text[place..text.len()]}" }
+
+/// The spaces between the start of the line and `at`, which nothing else is between.
+priv fn indent_before(text: str, at: u64) -> str {
+    let start = at
+    while start > 0 && text.byte(start - 1) != '\n' { start -= 1 }
+    text[start..at].clone()
+}
+
+/// Where the next line starts.
+priv fn line_after(text: str, at: u64) -> u64 {
+    let end = at
+    while end < text.len() && text.byte(end) != '\n' { end += 1 }
+    std.num.min(end + 1, text.len())
+}
+
+priv fn line_end(text: str) -> str { if text.contains("\r\n") { "\r\n" } else { "\n" } }

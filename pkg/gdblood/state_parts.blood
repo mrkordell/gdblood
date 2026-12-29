@@ -45,7 +45,7 @@ pub trait StatePart {
     attrs: gdblood.StateCodeAttrs,
     uses: [
         gdblood.StatePart,
-        gdblood.kept_part,
+        gdblood_state.kept_part,
         gdblood.push_resource,
         gdblood.push_variant_resources,
         gdblood.push_callable_resources,
@@ -59,17 +59,20 @@ pub trait StatePart {
         gdblood.GodotType,
         gdblood.SavedFields,
         gdblood.SavedObjects,
-        gdblood.NotKept,
+        gdblood_state.NotKept,
         gdblood.save_field,
         gdblood.save_exported_field,
         gdblood.save_nothing,
         gdblood.save_run,
         gdblood.drop_saved_run,
-        gdblood.save_godot_field,
-        gdblood.load_godot_field,
+        gdblood.save_known_field,
+        gdblood.load_known_field,
+        gdblood.save_value,
+        gdblood.save_plain_part,
+        gdblood.load_plain_part,
         gdblood.save_number,
         gdblood.save_object,
-        gdblood.add_to_list,
+        gdblood_state.add_to_list,
         gdblood.save_list,
         gdblood.save_struct,
         gdblood.save_variant,
@@ -77,19 +80,19 @@ pub trait StatePart {
         gdblood.note_not_kept,
         gdblood.note_cannot_keep,
         gdblood.start_empty,
-        gdblood.empty_map,
-        gdblood.empty_set,
+        gdblood_state.empty_map,
+        gdblood_state.empty_set,
         gdblood.load_exported,
         gdblood.load_value,
         gdblood.load_number,
         gdblood.load_object,
         gdblood.load_list,
         gdblood.load_parts,
-        gdblood.load_map,
-        gdblood.load_set,
+        gdblood_state.load_map,
+        gdblood_state.load_set,
         gdblood.open_saved,
         gdblood.is_variant,
-        gdblood.no_such_variant,
+        gdblood_state.no_such_variant,
         gdblood.close_saved,
         std.Option,
         std.Vec,
@@ -104,47 +107,12 @@ pub trait StateCode {}
 /// What `@gdblood.StateCode(..)` says about the first field, if that is a class.
 pub struct StateCodeAttrs {
     pub class: bool = false
+    /// Whether this type, not the first, has a `gdblood_state.StatePart`, because its package does without the engine.
+    pub plain: bool = false
+    /// Whether this type, not the first, starts fresh in the next build: its package lists nothing that could save it.
+    pub unsaved: bool = false
     /// The names of its exported fields, with commas between them.
     pub exported: str = ""
-}
-
-/// What `StatePart.load` returned, for derived code.
-@cold
-pub fn kept_part<T>(move part: Option<T>) -> T fails { NotKept } { part ?? fail NotKept {} }
-
-/// Where a deriver is in the state of a class.
-pub struct StateWalk {
-    /// The types around this place.
-    types: Vec<str> = []
-    /// Grows with each step, so that a name bound at one level never hides one from another.
-    depth: u64 = 0
-    /// The types that have a `StatePart`.
-    parts: Vec<u64> = []
-    /// The class's exported fields.
-    exported: Vec<str> = []
-    /// The place of `depth` among the parameters of the function that saves.
-    depth_param: u32 = 1
-}
-
-/// Whether `ty` is within itself, or too deep to look into.
-pub fn StateWalk.is_endless(walk: StateWalk, s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool { is_endless(s, b, ty, walk.types) }
-
-/// Whether the code of a `StatePart` takes care of the type. Not for the outermost one, which is what this code is for:
-/// it would call itself for ever.
-pub fn StateWalk.has_part(walk: StateWalk, def: std.meta.Def, args: Vec<std.meta.Ty>) -> bool {
-    !walk.types.is_empty() && args.is_empty() && walk.parts.contains(def.id)
-}
-
-pub fn StateWalk.inside(walk: StateWalk, s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> StateWalk {
-    let inner = walk.deeper()
-    inner.types.push(type_text(s, b, ty))
-    inner
-}
-
-pub fn StateWalk.deeper(walk: StateWalk) -> StateWalk {
-    let inner = walk.clone()
-    inner.depth += 1
-    inner
 }
 
 @budget(max_steps: 4000000)
@@ -156,16 +124,19 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let fields = struct_fields(s, "a type that stands for a state")?
     let b = std.meta.builder(s)
     let whole = fields[0].ty
-    let .Named { def, args } = type_node(b, whole) else { fail refuse("", "the first field has to be a struct or an enum") }
-    let walk = StateWalk {}
-    for f in fields[1..fields.len()] { if type_node(b, f.ty) is .Named { def: part, .. } { walk.parts.push(part.id) } }
+    let .Named { def, args } = gdblood_state.type_node(b, whole) else { fail refuse("", "the first field has to be a struct or an enum") }
+    let walk = gdblood_state.StateWalk {}
+    for f in fields[1..fields.len()] {
+        let .Named { def: part, .. } = gdblood_state.type_node(b, f.ty) else { continue }
+        if std.meta.attr_bool(f.attrs, "unsaved")? { walk.unsaved.push(part.id) } else if std.meta.attr_bool(f.attrs, "plain")? { walk.plain_parts.push(part.id) } else { walk.parts.push(part.id) }
+    }
 
-    let entry = std.meta.push_ty(mut b, .Named { def: use_fn(s, "DictionaryEntry")?, args: [] })
+    let entry = gdblood_state.entry_type(s, mut b)?
     let entries = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [entry] })
     let count = std.meta.u64_ty(mut b)
     let ids = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [count] })
-    let saved_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedFields")?, args: [] })
-    let objects_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedObjects")?, args: [] })
+    let saved_type = std.meta.push_ty(mut b, .Named { def: gdblood_state.use_fn(s, "SavedFields")?, args: [] })
+    let objects_type = gdblood_state.context_type(s, mut b)?
     let nothing = std.meta.push_ty(mut b, .Unit)
     let state = std.meta.param(mut b, 0)
     let shape = std.meta.instantiated_shape(mut b, s, def, args)
@@ -182,22 +153,22 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         list_shape_resources(s, mut b, state, def, shape, walk.inside(s, b, whole))?
     }
     let name = std.meta.def_info(s, s.target).name
-    let list = state_function("$name.resources", [parameter("part", whole, .Read), parameter("out", ids, .Inout)], nothing, resources)
+    let list = gdblood_state.state_function("$name.resources", [gdblood_state.parameter("part", whole, .Read), gdblood_state.parameter("out", ids, .Inout)], nothing, resources)
 
     if is_class {
         walk.exported = std.meta.attr_str(fields[0].attrs, "exported", "")?.split(",")
         walk.depth_param = 2
         let inner = walk.inside(s, b, whole)
         let out = std.meta.param(mut b, 1)
-        let saves = save_fields(s, mut b, out, state, kept_fields(shape), inner)?
-        let loads = load_fields(s, mut b, out, state, kept_fields(shape), inner)?
+        let saves = gdblood_state.save_fields(s, mut b, out, state, kept_fields(shape), inner)?
+        let loads = gdblood_state.load_fields(s, mut b, out, state, kept_fields(shape), inner)?
         let save = std.meta.block_stmts(mut b, saves)
         let load = std.meta.block_stmts(mut b, loads)
         return std.meta.items(b, [
-            state_function("$name.save", [parameter("state", whole, .Read), parameter("out", entries, .Inout), parameter("depth", count, .Read)], nothing, save)
-            state_function(
+            gdblood_state.state_function("$name.save", [gdblood_state.parameter("state", whole, .Read), gdblood_state.parameter("out", entries, .Inout), gdblood_state.parameter("depth", count, .Read)], nothing, save)
+            gdblood_state.state_function(
                 "$name.load",
-                [parameter("state", whole, .Inout), parameter("saved", saved_type, .Inout), parameter("objects", objects_type, .Inout)],
+                [gdblood_state.parameter("state", whole, .Inout), gdblood_state.parameter("saved", saved_type, .Inout), gdblood_state.parameter("objects", objects_type, .Inout)],
                 nothing,
                 load,
             )
@@ -205,44 +176,14 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         ])
     }
 
-    let option = std.meta.declared_use(s, "std.Option")?
-    let answer = std.meta.push_ty(mut b, .Named { def: option, args: [whole] })
-    let none = std.meta.enum_unit(mut b, option, "None")
-    let can_keep = can_save(s, mut b, whole, walk)
-    let save = if can_keep { save_expr(s, mut b, state, whole, walk)? } else { call_fn(s, mut b, "save_nothing", [], [])? }
-    let load = if can_keep {
-        let outer = std.meta.param(mut b, 1)
-        let value = load_expr(s, mut b, outer, state, whole, walk)?
-        let found = std.meta.positional_variant(mut b, option, "Some", [std.meta.FieldInit { name: "value", value }])
-        let failure = std.meta.push_pat(mut b, .Struct { ty: use_fn(s, "NotKept")?, fields: [] })
-        std.meta.push_expr(mut b, .Try { body: found, arms: [std.meta.arm(mut b, failure, none)], pass_on: false })
-    } else {
-        none
-    }
-    let variant = variant_type_of(s, mut b)?
-    std.meta.items(b, [
-        state_function("$name.save", [parameter("part", whole, .Read), parameter("depth", count, .Read)], variant, save)
-        state_function(
-            "$name.load",
-            [parameter("value", variant, .Read), parameter("outer", saved_type, .Inout), parameter("objects", objects_type, .Inout)],
-            answer,
-            load,
-        )
-        list
-    ])
+    let functions = gdblood_state.part_functions(s, mut b, whole, walk)?
+    functions.push(list)
+    std.meta.items(b, functions)
 }
 
 /// The fields of a class that an author can change.
 priv fn kept_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
     let kept: Vec<std.meta.Field> = []
-    for f in shape_fields(shape) { if f.name != "node" { kept.push(f.clone()) } }
+    for f in gdblood_state.shape_fields(shape) { if f.name != "node" { kept.push(f.clone()) } }
     kept
-}
-
-priv fn parameter(name: str, ty: std.meta.Ty, convention: std.meta.Convention) -> std.meta.ParamSig {
-    std.meta.ParamSig { name: name.clone(), ty, convention, attrs: [], refined: .None }
-}
-
-priv fn state_function(name: str, params: Vec<std.meta.ParamSig>, return_type: std.meta.Ty, body: std.meta.Expr) -> std.meta.Item {
-    .Fn { name: name.clone(), params: params.clone(), return_type, needs: [], overflow: .Default, body }
 }

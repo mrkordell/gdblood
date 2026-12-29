@@ -29,10 +29,6 @@ priv struct DroppedValue {
     value: Variant
 }
 
-/// A saved value that does not fit the type its field has now.
-@derive(Copy)
-pub struct NotKept {}
-
 /// The objects a saved state refers to. Only Godot knows whether one still has the class its field
 /// needs, and a trait function cannot ask. So a state is loaded twice: the first time collects the
 /// questions here, and the second time finds the answers.
@@ -90,43 +86,6 @@ priv fn SavedObjects.lose(mut objects: SavedObjects, ids: Vec<u64>) {
     }
 }
 
-/// The numbers Godot has no type of its own for.
-pub trait SavedNumber {
-    fn save(x: Self) -> i64
-    fn load(value: i64) -> Option<Self>
-}
-
-impl SavedNumber for u8 {
-    fn save(x: u8) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<u8> { if value >= 0 && value <= 255 { .Some(value.to_u8()) } else { .None } }
-}
-
-impl SavedNumber for u16 {
-    fn save(x: u16) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<u16> { if value >= 0 && value <= 65535 { .Some(value.to_u16()) } else { .None } }
-}
-
-impl SavedNumber for u32 {
-    fn save(x: u32) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<u32> { if value >= 0 && value <= 4294967295 { .Some(value.to_u32()) } else { .None } }
-}
-
-/// Bit for bit: the upper half is negative in Godot.
-impl SavedNumber for u64 {
-    fn save(x: u64) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<u64> { .Some(value.to_u64()) }
-}
-
-impl SavedNumber for i8 {
-    fn save(x: i8) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<i8> { if value >= -128 && value <= 127 { .Some(value.to_i8()) } else { .None } }
-}
-
-impl SavedNumber for i16 {
-    fn save(x: i16) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<i16> { if value >= -32768 && value <= 32767 { .Some(value.to_i16()) } else { .None } }
-}
-
 // Saving. Everything from here to `save_state` is called by derived code.
 
 @cold
@@ -149,7 +108,7 @@ pub fn save_run(mut out: Vec<DictionaryEntry>, name: str, run: Run) {
 /// Takes what `save_run` left, about which there is nothing to say.
 @cold
 pub fn drop_saved_run(mut fields: SavedFields, name: str) {
-    let _ = take_saved(mut fields, name) catch { NotKept {} => .Nil }
+    let _ = take_saved(mut fields, name) catch { gdblood_state.NotKept {} => .Nil }
 }
 
 /// Stands for a value whose type cannot be kept. It fits no type, so the next build reports it.
@@ -157,19 +116,19 @@ pub fn drop_saved_run(mut fields: SavedFields, name: str) {
 pub fn save_nothing() -> Variant { .StringName("not kept") }
 
 @cold
-pub fn save_number<T: SavedNumber>(value: T) -> Variant { .Int(SavedNumber.save<T>(value)) }
+pub fn save_number<T: gdblood_state.SavedNumber>(value: T) -> Variant { .Int(gdblood_state.SavedNumber.save<T>(value)) }
+
+@cold
+pub fn save_value<T: GodotType>(move value: T) -> Variant { GodotType.to_variant<T>(move value) }
 
 /// A field whose type Godot has too, in one call: most fields are, and every class has them.
 @cold
-pub fn save_godot_field<T: GodotType>(mut out: Vec<DictionaryEntry>, name: str, move value: T) {
+pub fn save_known_field<T: GodotType>(mut out: Vec<DictionaryEntry>, name: str, move value: T) {
     out.push(DictionaryEntry { key: .String(name.clone()), value: GodotType.to_variant<T>(move value) })
 }
 
 @cold
 pub fn save_object<T: ClassHandle>(value: T) -> Variant { .Object(ClassHandle.place_of<T>(value).object) }
-
-@cold
-pub fn add_to_list<T>(mut list: Vec<T>, move item: T) { list.push(move item) }
 
 @cold
 pub fn save_list(move items: Vec<Variant>) -> Variant { .Array(move items) }
@@ -226,7 +185,7 @@ priv fn is_too_deep(value: Variant, depth: u64) -> bool {
 
 /// Takes the value of a field out of `fields`.
 @cold
-pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { NotKept } {
+pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { gdblood_state.NotKept } {
     fields.is_new = false
     for i in 0..fields.entries.len() {
         let found = match fields.entries[i].key {
@@ -235,13 +194,13 @@ pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { NotKept
             _ => false
         }
         if found {
-            let entry = fields.entries.swap_remove(i) catch { NotFound => fail NotKept {} }
+            let entry = fields.entries.swap_remove(i) catch { NotFound => fail gdblood_state.NotKept {} }
             fields.taken = entry.value.clone()
             return entry.value
         }
     }
     fields.is_new = true
-    fail NotKept {}
+    fail gdblood_state.NotKept {}
 }
 
 /// Reports a field that starts from its default although the last build had a value for it.
@@ -256,7 +215,7 @@ pub fn note_not_kept(mut fields: SavedFields, name: str) {
 
 @cold
 pub fn note_cannot_keep(mut fields: SavedFields, name: str) {
-    if (try { take_saved(mut fields, name)?; true } catch { NotKept {} => false }) {
+    if (try { take_saved(mut fields, name)?; true } catch { gdblood_state.NotKept {} => false }) {
         fields.notes.push("`${fields.type_name}.$name` starts from its default: a value of its type cannot be saved")
     }
 }
@@ -264,21 +223,15 @@ pub fn note_cannot_keep(mut fields: SavedFields, name: str) {
 /// For a list, a map or an option that has to have a value, as in a variant of an enum. If it does not fit because
 /// Godot's limit cut something off, it is empty. Otherwise a tree would be lost whole for what is too deep in it.
 @cold
-pub fn start_empty(mut fields: SavedFields, name: str, objects: SavedObjects) fails { NotKept } {
-    if !objects.is_cut || fields.is_new { fail NotKept {} }
+pub fn start_empty(mut fields: SavedFields, name: str, objects: SavedObjects) fails { gdblood_state.NotKept } {
+    if !objects.is_cut || fields.is_new { fail gdblood_state.NotKept {} }
     fields.notes.push("`${fields.type_name}.$name` starts empty: it was nested too deep to be saved")
 }
 
+/// The counterpart of `save_known_field`.
 @cold
-pub fn empty_map<K: std.Eq + std.Hash, V>() -> Map<K, V> { Map.new() }
-
-@cold
-pub fn empty_set<T: std.Eq + std.Hash>() -> Set<T> { Set.new() }
-
-/// The counterpart of `save_godot_field`.
-@cold
-pub fn load_godot_field<T: GodotType>(mut slot: T, mut fields: SavedFields, name: str, mut objects: SavedObjects) {
-    try { slot = load_value<T>(take_saved(mut fields, name)?, mut objects)? } catch { NotKept {} => note_not_kept(mut fields, name) }
+pub fn load_known_field<T: GodotType>(mut slot: T, mut fields: SavedFields, name: str, mut objects: SavedObjects) {
+    try { slot = load_value<T>(take_saved(mut fields, name)?, mut objects)? } catch { gdblood_state.NotKept {} => note_not_kept(mut fields, name) }
 }
 
 /// Godot restores a field that was exported before too. It says nothing if the value does not fit.
@@ -296,76 +249,56 @@ pub fn load_exported<T: GodotType>(
     try {
         let value: T = load_value<T>(take_saved(mut fields, name)?, mut objects)?
         if !was_exported { slot = value }
-    } catch { NotKept {} => note_not_kept(mut fields, name) }
+    } catch { gdblood_state.NotKept {} => note_not_kept(mut fields, name) }
 }
 
 @cold
-pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T fails { NotKept } {
+pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T fails { gdblood_state.NotKept } {
     let found: Option<T> = GodotType.from_godot<T>(value.clone()) { object, class_name, kind =>
         let known = objects.find(object.id, class_name, !(kind is .Engine))
         // The first time no box is known yet, and what is loaded then is thrown away.
         if !known.fits { 0 } else if kind is .Cell { known.cell + 1 } else { std.num.max(known.block, 1) }
     }
-    found ?? fail NotKept {}
+    found ?? fail gdblood_state.NotKept {}
 }
 
 @cold
-pub fn load_number<T: SavedNumber>(value: Variant) -> T fails { NotKept } {
-    let .Int(number) = value else { fail NotKept {} }
-    SavedNumber.load<T>(number) ?? fail NotKept {}
+pub fn load_number<T: gdblood_state.SavedNumber>(value: Variant) -> T fails { gdblood_state.NotKept } {
+    let .Int(number) = value else { fail gdblood_state.NotKept {} }
+    gdblood_state.SavedNumber.load<T>(number) ?? fail gdblood_state.NotKept {}
 }
 
 /// Every object has its new struct by now, so this is the cell the new build has it in.
 @cold
-pub fn load_object<T: ClassHandle>(value: Variant, mut objects: SavedObjects) -> T fails { NotKept } {
+pub fn load_object<T: ClassHandle>(value: Variant, mut objects: SavedObjects) -> T fails { gdblood_state.NotKept } {
     match value {
         .Nil => ClassHandle.at_place<T>(ObjectPlace.none())
         .Object(object) => {
             let found = objects.find(object.id, ClassHandle.class_name<T>(), true)
-            if !found.fits { fail NotKept {} }
+            if !found.fits { fail gdblood_state.NotKept {} }
             ClassHandle.at_place<T>(ObjectPlace { block: found.block, cell: found.cell, object })
         }
-        _ => fail NotKept {}
+        _ => fail gdblood_state.NotKept {}
     }
 }
 
 @cold
-pub fn load_list(value: Variant) -> Vec<Variant> fails { NotKept } {
-    let .Array(items) = value else { fail NotKept {} }
+pub fn load_list(value: Variant) -> Vec<Variant> fails { gdblood_state.NotKept } {
+    let .Array(items) = value else { fail gdblood_state.NotKept {} }
     items.clone()
 }
 
 /// The parts of a tuple, an array or a map.
 @cold
-pub fn load_parts(value: Variant, count: u64) -> Vec<Variant> fails { NotKept } {
+pub fn load_parts(value: Variant, count: u64) -> Vec<Variant> fails { gdblood_state.NotKept } {
     let items = load_list(value)?
-    if items.len() != count { fail NotKept {} }
+    if items.len() != count { fail gdblood_state.NotKept {} }
     items
 }
 
 @cold
-pub fn load_map<K: std.Eq + std.Hash, V>(move keys: Vec<K>, move values: Vec<V>) -> Map<K, V> fails { NotKept } {
-    if keys.len() != values.len() { fail NotKept {} }
-    let out: Map<K, V> = Map.new()
-    let waiting: std.VecDeque<V> = std.VecDeque.new()
-    for value in move values { waiting.push_back(move value) }
-    for key in move keys {
-        let .Some(value) = waiting.pop_front() else { fail NotKept {} }
-        out.insert(move key, move value)
-    }
-    out
-}
-
-@cold
-pub fn load_set<T: std.Eq + std.Hash>(move items: Vec<T>) -> Set<T> {
-    let out: Set<T> = Set.new()
-    for item in move items { out.insert(move item) }
-    out
-}
-
-@cold
-pub fn open_saved(value: Variant, type_name: str) -> SavedFields fails { NotKept } {
-    let .Dictionary(entries) = value else { fail NotKept {} }
+pub fn open_saved(value: Variant, type_name: str) -> SavedFields fails { gdblood_state.NotKept } {
+    let .Dictionary(entries) = value else { fail gdblood_state.NotKept {} }
     SavedFields { type_name: type_name.clone(), entries: entries.clone() }
 }
 
@@ -377,8 +310,6 @@ pub fn is_variant(fields: SavedFields, name: str) -> bool {
     }
     false
 }
-
-pub fn no_such_variant<T>() -> T fails { NotKept } { fail NotKept {} }
 
 /// Reports what is left in `inner`, and passes its notes on to the struct around it.
 @cold
@@ -429,7 +360,7 @@ pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me:
 /// Refuses this build if it has no place for an object whose class is gone. A stand-in keeps that object, but not the
 /// fields that held it: their type names a class of this build. Nothing has been changed yet.
 @cold
-pub fn try_state<T: Class>() needs { Godot } {
+pub fn try_state<T: Class + std.Storable>() needs { Godot } {
     let class_name = Class.class_name<T>()
     let box = gdblood_sys.GdExtensionDispatch.state_saved_box()
     let saved = read_variant(std.ffi.Ptr.as_const(box))

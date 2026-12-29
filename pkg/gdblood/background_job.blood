@@ -33,6 +33,9 @@ pub shareable service Progress {
     fn is_cancelled() -> bool
 }
 
+/// What the entry point of a game provides so that its background jobs can run.
+pub bundle JobThreads = { gdblood_sys.Jobs }
+
 /// For the job that the exported function runs.
 pub layer Progress.OfJob(job: u64): Progress needs { gdblood_sys.Jobs } {
     fn total(steps: u64) { gdblood_sys.Jobs.job_total(job, steps) }
@@ -164,7 +167,7 @@ priv const RESULT_CANCELLED: i64 = 1
 
 /// Takes the result out of its box as the handler's argument is read.
 impl<T: std.Portable + std.Storable> GodotType for JobResult<T> {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Int) }
+    fn variant_type() -> Option<VariantType> { .Some(.Int) }
     fn to_variant(move x: JobResult<T>) -> Variant { .Nil }
     fn from_variant(move value: Variant) -> Option<JobResult<T>> {
         let .Int(box) = value else { return .None }

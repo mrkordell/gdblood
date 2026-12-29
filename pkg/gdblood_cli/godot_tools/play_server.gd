@@ -74,7 +74,8 @@ func _initialize() -> void:
 	elif change_scene_to_file(scene) != OK:
 		push_error("cannot open %s" % scene)
 	var path := OS.get_environment("GDBLOOD_PLAY_SOCKET")
-	if server.listen(path) != OK:
+	# A socket has its name before it takes connections. Whoever sees it under the final name can connect.
+	if server.listen(path + ".new") != OK or DirAccess.rename_absolute(path + ".new", path) != OK:
 		printerr("gdblood play: cannot listen on ", path)
 		quit(3)
 	if DisplayServer.get_name() == "headless":

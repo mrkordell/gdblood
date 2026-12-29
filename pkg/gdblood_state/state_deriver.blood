@@ -1,10 +1,14 @@
-/// The compile-time half of state_saving.blood: writes how each field of a class is saved and loaded.
-namespace gdblood
+/// Writes how a type is saved and loaded, at compile time, for the two derivers that save a state: `gdblood.StateCode`,
+/// whose values are Godot's, and `gdblood_state.StateCode`, whose values are the `SavedValue` of this package.
+///
+/// The code it writes calls functions by the same names in both. A deriver lists those it has in its `uses`, and `use_fn`
+/// takes gdblood's if that is one of them.
+namespace gdblood_state
 
 /// How a value of some type crosses to the next build.
 priv enum SavedForm {
-    /// A type Godot has too, or an engine object.
-    Godot
+    /// A type the saved values have too, or an engine object.
+    Known
     Number
     /// An object of a Blood class.
     Object(std.meta.Ty)
@@ -17,6 +21,8 @@ priv enum SavedForm {
     Frozen(std.meta.Ty)
     /// A struct or enum with a `StatePart` of its own.
     Part
+    /// One with a `StatePart` of this package, for a deriver of gdblood.
+    PlainPart
     /// Any other struct or enum, field by field.
     Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Such as a generic type that contains itself, or a struct whose fields only its own package may set.
@@ -26,7 +32,7 @@ priv enum SavedForm {
 // An array this long is written out item by item.
 priv const MAX_SAVED_ARRAY: u32 = 32
 
-/// Whether a type of this package is one Godot has too, besides the engine classes.
+/// Whether a type of gdblood is one Godot has too, besides the engine classes.
 priv fn is_godot_value(path: str) -> bool {
     match path {
         "gdblood.Variant" | "gdblood.RID" | "gdblood.Callable" | "gdblood.BoundSignal" | "gdblood.Color" => true
@@ -44,12 +50,12 @@ priv fn saved_form(
     ty: std.meta.Ty,
     within: StateWalk,
 ) -> SavedForm {
-    if engine_class(s, b, ty) is .Some(_) { return .Godot }
+    if engine_class(s, b, ty) is .Some(_) { return .Known }
     if is_blood_object(s, b, ty) { return .Object(ty) }
     match type_node(b, ty) {
-        .Bool | .Str => .Godot
+        .Bool | .Str => .Known
         .Scalar { kind } => match kind {
-            .I32 | .I64 | .F32 | .F64 => .Godot
+            .I32 | .I64 | .F32 | .F64 => .Known
             .U8 | .U16 | .U32 | .U64 | .I8 | .I16 => .Number
             _ => .Unknown
         }
@@ -69,16 +75,18 @@ priv fn saved_named_form(
     within: StateWalk,
 ) -> SavedForm {
     let info = std.meta.def_info(s, def)
-    if is_godot_value(info.path) { return .Godot }
+    if is_godot_value(info.path) { return .Known }
     match info.path {
         "gdblood.Frozen" => { return .Frozen(args[0]) }
-        "std.Vec" => { return if is_godot_list(s, b, args[0]) { .Godot } else { .List(args[0]) } }
+        "std.Vec" => { return if is_godot_list(s, b, args[0]) { .Known } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
         _ => {}
     }
     if info.path.starts_with("std.") && info.path != "std.Option" { return .Unknown }
+    if within.unsaved.contains(def.id) { return .Unknown }
     if within.has_part(def, args) { return .Part }
+    if within.has_plain_part(def, args) { return .PlainPart }
     if within.is_endless(s, b, ty) { return .Unknown }
     let shape = std.meta.instantiated_shape(mut b, s, def, args)
     let is_own = package_of(info.path) == package_of(std.meta.def_info(s, s.target).path)
@@ -119,10 +127,10 @@ priv fn is_godot_list(s: std.meta.Schema, b: std.meta.Builder, element: std.meta
 }
 
 /// Whether a value of type `ty` can be kept whole. A field with a default need not be: it is left out.
-priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
+pub fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
     match saved_form(s, mut b, ty, within) {
         // A part that cannot be kept saves nothing, and says so when it is loaded.
-        .Godot | .Number | .Object(_) | .Part => true
+        .Known | .Number | .Object(_) | .Part | .PlainPart => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
@@ -152,11 +160,25 @@ priv fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, w
     }
 }
 
-priv fn use_fn(s: std.meta.Schema, name: str) -> std.meta.Def fails { std.meta.Refused } {
-    std.meta.declared_use(s, "gdblood.$name")?
+pub fn use_fn(s: std.meta.Schema, name: str) -> std.meta.Def fails { std.meta.Refused } {
+    std.meta.declared_use(s, "gdblood.$name") catch { std.meta.Refused { .. } => std.meta.declared_use(s, "gdblood_state.$name")? }
 }
 
-priv fn call_fn(
+/// The type of a saved value, of a field in one, and of what `load` is handed besides.
+pub fn value_type(s: std.meta.Schema, mut b: std.meta.Builder) -> std.meta.Ty fails { std.meta.Refused } { named_type(s, mut b, "Variant", "SavedValue")? }
+pub fn entry_type(s: std.meta.Schema, mut b: std.meta.Builder) -> std.meta.Ty fails { std.meta.Refused } { named_type(s, mut b, "DictionaryEntry", "SavedEntry")? }
+pub fn context_type(s: std.meta.Schema, mut b: std.meta.Builder) -> std.meta.Ty fails { std.meta.Refused } { named_type(s, mut b, "SavedObjects", "SavedLimits")? }
+
+priv fn named_type(s: std.meta.Schema, mut b: std.meta.Builder, engine: str, plain: str) -> std.meta.Ty fails { std.meta.Refused } {
+    let def = std.meta.declared_use(s, "gdblood.$engine") catch { std.meta.Refused { .. } => std.meta.declared_use(s, "gdblood_state.$plain")? }
+    std.meta.push_ty(mut b, .Named { def, args: [] })
+}
+
+priv fn refuse(reason: str) -> std.meta.Refused { std.meta.Refused { field: "", reason: reason.clone() } }
+
+priv fn move_arg(value: std.meta.Expr) -> std.meta.CallArg { std.meta.CallArg { convention: .Move, value } }
+
+pub fn call_fn(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     name: str,
@@ -187,7 +209,7 @@ priv fn list_of(mut b: std.meta.Builder, items: Vec<std.meta.Expr>) -> std.meta.
 }
 
 /// `let list = []; for item in items { list.push(body) }; list`, for a list of `made`. A deriver
-/// cannot write a list comprehension in Blood 0.0.25.
+/// cannot write a list comprehension in Blood 0.0.26.
 priv fn list_for(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
@@ -219,7 +241,7 @@ priv fn is_run(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool
 }
 
 /// The statements that save the fields of `value` into the list `out`.
-priv fn save_fields(
+pub fn save_fields(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     out: std.meta.Expr,
@@ -242,10 +264,10 @@ priv fn save_fields(
             steps.push(call_fn(s, mut b, "save_exported_field", [], [std.meta.inout_arg(out), name, move_arg(shown)])?)
             continue
         }
-        if saved_form(s, mut b, f.ty, within) is .Godot {
+        if saved_form(s, mut b, f.ty, within) is .Known {
             let name = text(mut b, f.name)
             let copy = std.meta.copy_expr(mut b, part)
-            steps.push(call_fn(s, mut b, "save_godot_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?)
+            steps.push(call_fn(s, mut b, "save_known_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?)
             continue
         }
         let saved = if can_save(s, mut b, f.ty, within) {
@@ -259,8 +281,8 @@ priv fn save_fields(
     steps
 }
 
-/// An expression for the engine value of `value`.
-priv fn save_expr(
+/// An expression for the saved value of `value`.
+pub fn save_expr(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     value: std.meta.Expr,
@@ -270,16 +292,16 @@ priv fn save_expr(
     let depth = within.depth
     let read = std.meta.read_arg(value)
     match saved_form(s, mut b, ty, within) {
-        .Godot => {
+        .Known => {
             let copy = std.meta.copy_expr(mut b, value)
-            std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [ty], [move_arg(copy)])
+            call_fn(s, mut b, "save_value", [ty], [move_arg(copy)])?
         }
         .Number => call_fn(s, mut b, "save_number", [ty], [read])?
         .Object(class) => call_fn(s, mut b, "save_object", [class], [read])?
         .List(element) | .Array(element, _) => save_items(s, mut b, value, element, within)?
         .Set(element) => {
             let view = std.meta.declared_use(s, "std.Set.items_view")?
-            let items = generic_call(mut b, view, element, [read])
+            let items = std.meta.push_expr(mut b, .Call { callee: view, type_args: [element], has_member: false, member: "", args: [read] })
             save_items(s, mut b, items, element, within)?
         }
         .Frozen(inner) => {
@@ -292,7 +314,7 @@ priv fn save_expr(
             let back = call_fn(s, mut b, "give_back", [inner], [read, move_arg(values)])?
             let result = std.meta.local(mut b, saved_name)
             let rest = std.meta.block_tail(mut b, [back], result)
-            let made = variant_type_of(s, mut b)?
+            let made = value_type(s, mut b)?
             let body = std.meta.let_expr(mut b, saved_name, made, saved, rest)
             std.meta.let_expr(mut b, values_name, list_type, taken, body)
         }
@@ -319,9 +341,13 @@ priv fn save_expr(
             let level = std.meta.read_arg(std.meta.param(mut b, within.depth_param))
             std.meta.trait_call_typed(mut b, part, "save", [ty], [read, level])
         }
+        .PlainPart => {
+            let level = std.meta.read_arg(std.meta.param(mut b, within.depth_param))
+            call_fn(s, mut b, "save_plain_part", [ty], [read, level])?
+        }
         .Shape(def, args, shape) => {
             let inner = within.inside(s, b, ty)
-            let entry_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "DictionaryEntry")?, args: [] })
+            let entry_type = entry_type(s, mut b)?
             let list_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [entry_type] })
             let name = "saved$depth"
             let empty = list_of(mut b, [])
@@ -356,10 +382,10 @@ priv fn save_expr(
                     }
                     std.meta.match_expr(mut b, value, arms)
                 }
-                _ => fail refuse("", "cannot save this type")
+                _ => fail refuse("cannot save this type")
             }
         }
-        .Unknown => fail refuse("", "cannot save this type")
+        .Unknown => fail refuse("cannot save this type")
     }
 }
 
@@ -373,13 +399,13 @@ priv fn save_items(
     let name = "item${within.depth}"
     let item = std.meta.local(mut b, name)
     let saved = save_expr(s, mut b, item, element, within.deeper())?
-    let made = variant_type_of(s, mut b)?
+    let made = value_type(s, mut b)?
     let list = list_for(s, mut b, element, items, name, made, saved)?
     call_fn(s, mut b, "save_list", [], [move_arg(list)])?
 }
 
 /// The statements that load the fields of `slot` from `saved`, a `SavedFields`.
-priv fn load_fields(
+pub fn load_fields(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     saved: std.meta.Expr,
@@ -401,9 +427,9 @@ priv fn load_fields(
             continue
         }
         let is_exported = within.depth == 1 && within.exported.contains(f.name)
-        if is_exported || saved_form(s, mut b, f.ty, within) is .Godot {
+        if is_exported || saved_form(s, mut b, f.ty, within) is .Known {
             let objects = std.meta.inout_arg(std.meta.param(mut b, 2))
-            let load = if is_exported { "load_exported" } else { "load_godot_field" }
+            let load = if is_exported { "load_exported" } else { "load_known_field" }
             steps.push(call_fn(s, mut b, load, [f.ty], [
                 std.meta.inout_arg(place), from, name, objects,
             ])?)
@@ -434,7 +460,7 @@ priv fn load_field(
     let name = "field${within.depth}"
     let value = std.meta.local(mut b, name)
     let loaded = load_expr(s, mut b, saved, value, f.ty, within)?
-    std.meta.let_expr(mut b, name, variant_type_of(s, mut b)?, taken, loaded)
+    std.meta.let_expr(mut b, name, value_type(s, mut b)?, taken, loaded)
 }
 
 /// `load_field` for a field that has no default to fall back on.
@@ -465,12 +491,8 @@ priv fn load_required_field(
     std.meta.push_expr(mut b, .Try { body: loaded, arms: [std.meta.arm(mut b, failure, rest)], pass_on: false })
 }
 
-priv fn variant_type_of(s: std.meta.Schema, mut b: std.meta.Builder) -> std.meta.Ty fails { std.meta.Refused } {
-    std.meta.push_ty(mut b, .Named { def: use_fn(s, "Variant")?, args: [] })
-}
-
-/// An expression for the `ty` that the engine value `value` stands for. `outer` takes the notes.
-priv fn load_expr(
+/// An expression for the `ty` that the saved value `value` stands for. `outer` takes the notes.
+pub fn load_expr(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     outer: std.meta.Expr,
@@ -482,7 +504,7 @@ priv fn load_expr(
     let read = std.meta.read_arg(value)
     let objects = std.meta.inout_arg(std.meta.param(mut b, 2))
     match saved_form(s, mut b, ty, within) {
-        .Godot => try_fn(s, mut b, "load_value", [ty], [read, objects])?
+        .Known => try_fn(s, mut b, "load_value", [ty], [read, objects])?
         .Number => try_fn(s, mut b, "load_number", [ty], [read])?
         .Object(class) => try_fn(s, mut b, "load_object", [class], [read, objects])?
         .List(element) => load_items(s, mut b, outer, value, element, within)?
@@ -520,6 +542,7 @@ priv fn load_expr(
             let loaded = std.meta.trait_call_typed(mut b, part, "load", [ty], [read, std.meta.inout_arg(outer), objects])
             try_fn(s, mut b, "kept_part", [ty], [move_arg(loaded)])?
         }
+        .PlainPart => try_fn(s, mut b, "load_plain_part", [ty], [read, std.meta.inout_arg(outer), objects])?
         .Shape(def, args, shape) => {
             let inner = within.inside(s, b, ty)
             let saved_name = "saved$depth"
@@ -570,11 +593,11 @@ priv fn load_expr(
                     }
                     choice
                 }
-                _ => fail refuse("", "cannot load this type")
+                _ => fail refuse("cannot load this type")
             }
             std.meta.let_expr(mut b, saved_name, saved_type, opened, body)
         }
-        .Unknown => fail refuse("", "cannot load this type")
+        .Unknown => fail refuse("cannot load this type")
     }
 }
 
@@ -591,7 +614,7 @@ priv fn load_items(
     let item = std.meta.local(mut b, name)
     let loaded = load_expr(s, mut b, outer, item, element, within.deeper())?
     let items = try_fn(s, mut b, "load_list", [], [std.meta.read_arg(value)])?
-    let variant = variant_type_of(s, mut b)?
+    let variant = value_type(s, mut b)?
     list_for(s, mut b, variant, items, name, element, loaded)?
 }
 
@@ -628,7 +651,53 @@ priv fn bind_parts(
 ) -> std.meta.Expr fails { std.meta.Refused } {
     let number = std.meta.uint_lit(mut b, count)
     let loaded = try_fn(s, mut b, "load_parts", [], [std.meta.read_arg(value), std.meta.read_arg(number)])?
-    let variant = variant_type_of(s, mut b)?
+    let variant = value_type(s, mut b)?
     let list_type = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [variant] })
     std.meta.let_expr(mut b, parts, list_type, loaded, whole)
+}
+
+/// The functions `save` and `load` of a struct or an enum, `whole`, which is the type of the deriver's first field.
+pub fn part_functions(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    whole: std.meta.Ty,
+    walk: StateWalk,
+) -> Vec<std.meta.Item> fails { std.meta.Refused } {
+    let name = std.meta.def_info(s, s.target).name
+    let part = std.meta.param(mut b, 0)
+    let saved_type = std.meta.push_ty(mut b, .Named { def: use_fn(s, "SavedFields")?, args: [] })
+    let option = std.meta.declared_use(s, "std.Option")?
+    let answer = std.meta.push_ty(mut b, .Named { def: option, args: [whole] })
+    let none = std.meta.enum_unit(mut b, option, "None")
+    let can_keep = can_save(s, mut b, whole, walk)
+    let save = if can_keep { save_expr(s, mut b, part, whole, walk)? } else { call_fn(s, mut b, "save_nothing", [], [])? }
+    let load = if can_keep {
+        let outer = std.meta.param(mut b, 1)
+        let value = load_expr(s, mut b, outer, part, whole, walk)?
+        let found = std.meta.positional_variant(mut b, option, "Some", [std.meta.FieldInit { name: "value", value }])
+        let failure = std.meta.push_pat(mut b, .Struct { ty: use_fn(s, "NotKept")?, fields: [] })
+        std.meta.push_expr(mut b, .Try { body: found, arms: [std.meta.arm(mut b, failure, none)], pass_on: false })
+    } else {
+        none
+    }
+    let value = value_type(s, mut b)?
+    let context = context_type(s, mut b)?
+    let count = std.meta.u64_ty(mut b)
+    [
+        state_function("$name.save", [parameter("part", whole, .Read), parameter("depth", count, .Read)], value, save)
+        state_function(
+            "$name.load",
+            [parameter("value", value, .Read), parameter("outer", saved_type, .Inout), parameter("context", context, .Inout)],
+            answer,
+            load,
+        )
+    ]
+}
+
+pub fn parameter(name: str, ty: std.meta.Ty, convention: std.meta.Convention) -> std.meta.ParamSig {
+    std.meta.ParamSig { name: name.clone(), ty, convention, attrs: [], refined: .None }
+}
+
+pub fn state_function(name: str, params: Vec<std.meta.ParamSig>, return_type: std.meta.Ty, body: std.meta.Expr) -> std.meta.Item {
+    .Fn { name: name.clone(), params: params.clone(), return_type, needs: [], overflow: .Default, body }
 }

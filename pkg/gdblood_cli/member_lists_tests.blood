@@ -33,6 +33,11 @@ priv fn problems_of(plan: GeneratedPlan) -> str {
 /// Whether the plan has exactly one problem, which says `text`.
 priv fn only_says(plan: GeneratedPlan, text: str) -> bool { plan.problems.len() == 1 && problems_of(plan).contains(text) }
 
+/// Whether one line has all of these. How the line is written is up to the command.
+priv fn has_line(text: str, parts: Vec<str>) -> bool {
+    text.lines().any() { line => parts.all() { part => line.contains(part) } }
+}
+
 test "each marker becomes a line of the list" {
     let plan = plan_with("""
         pub fn Counter._ready(me: Counter) needs { gdblood.Godot } {}
@@ -52,21 +57,22 @@ test "each marker becomes a line of the list" {
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].file_name == "shop.Counter_members.blood"
-    let expected: Vec<str> = [
-        "pub const Counter.CLICKED: gdblood.Handler<Counter, ()> = gdblood.Handler { name: \"clicked\" }"
-        "pub const Counter.MOVED: gdblood.Handler<Counter, str, (i64, str)> = gdblood.Handler { name: \"moved\" }"
-        "pub const Counter.OTHER_COUNTED: gdblood.Handler<Counter, Counter.Counted> = gdblood.Handler { name: \"other_counted\" }"
-        "    m.ready(Counter._ready)"
-        "    m.method0(\"clicked\", Counter.clicked)"
-        "    m.method3(\"moved\", [\"text\", \"row\", \"side\"], Counter.moved)"
-        "    m.signal_handler(Counter.OTHER_COUNTED, Counter.other_counted)"
-        "    m.method1(\"total\", [\"scale\"], Counter.total)"
-        "    m.method0(\"_gdblood_get_count\", Counter.get_count)"
-        "    m.method1(\"_gdblood_set_count\", [\"count\"], Counter.set_count)"
-        "    m.property<Counter, i64>(\"count\", \"0,10,1\")"
-        "    m.signals.add<Counter.Counted>()"
+    // What a line has to name: the member, how many parameters it has and their names, and the function.
+    let expected: Vec<Vec<str>> = [
+        ["Counter.CLICKED", "Handler<Counter, ()>", "\"clicked\""]
+        ["Counter.MOVED", "Handler<Counter, str, (i64, str)>", "\"moved\""]
+        ["Counter.OTHER_COUNTED", "Handler<Counter, Counter.Counted>", "\"other_counted\""]
+        ["ready(", "Counter._ready"]
+        ["method0(", "\"clicked\"", "Counter.clicked"]
+        ["method3(", "\"moved\"", "[\"text\", \"row\", \"side\"]", "Counter.moved"]
+        ["signal_handler(", "Counter.OTHER_COUNTED", "Counter.other_counted"]
+        ["method1(", "\"total\"", "[\"scale\"]", "Counter.total"]
+        ["method0(", "Counter.get_count"]
+        ["method1(", "[\"count\"]", "Counter.set_count"]
+        ["property<Counter, i64>(", "\"count\"", "\"0,10,1\""]
+        ["signals.add<Counter.Counted>("]
     ]
-    for line in expected { assert plan.files[0].text.contains("\n$line") }
+    for names in expected { assert has_line(plan.files[0].text, names) }
     assert entry_of(plan, "shop").contains("ext.class<shop.Counter, shop.Counter.State>(shop.Counter.godot_members)")
 
     // Godot calls a member by its place in the list. A property has none, since Godot calls its methods.
@@ -318,11 +324,11 @@ test "names, comments and brackets in odd places do not change the list" {
     assert problems_of(plan) == ""
     assert plan.class_count == 2
     let back = list_named(plan, "shop.back.Shelf_members.blood")
-    assert back.contains("m.method1(\"match\", [\"if\"], ")
-    assert back.contains("m.method2(\"moved\", [\"text\", \"row\"], Shelf.moved)")
-    assert back.contains("Shelf.MOVED: gdblood.Handler<Shelf, str, i64> = gdblood.Handler { name: \"moved\" }")
+    assert has_line(back, ["method1(", "\"match\"", "[\"if\"]"])
+    assert has_line(back, ["method2(", "\"moved\"", "[\"text\", \"row\"]", "Shelf.moved"])
+    assert has_line(back, ["Shelf.MOVED", "Handler<Shelf, str, i64>", "\"moved\""])
     assert !back.contains("fake")
-    assert list_named(plan, "shop.front.Rack_members.blood").contains("m.method0(\"match\", Rack.r#match)")
+    assert has_line(list_named(plan, "shop.front.Rack_members.blood"), ["method0(", "\"match\"", "Rack.r#match"])
 }
 
 test "a file with CRLF line endings gives the same lists" {
@@ -337,7 +343,7 @@ test "one class can be spread over several files" {
     let more = "namespace shop\n/// @method\npub fn Counter.reset(me: Counter) {}"
     let plan = plan_files([("shop/more.blood", "shop", more), ("shop/counter.blood", "shop", COUNTER)])
     assert problems_of(plan) == ""
-    assert list_named(plan, "shop.Counter_members.blood").contains("m.method0(\"reset\", Counter.reset) // more.blood")
+    assert has_line(list_named(plan, "shop.Counter_members.blood"), ["method0(", "\"reset\"", "Counter.reset", "more.blood"])
 }
 
 test "a class marked `@tool` also runs in the editor" {

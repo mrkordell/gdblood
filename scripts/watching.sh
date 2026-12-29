@@ -8,7 +8,7 @@ wait_for() {
     sleep 0.1
   done
   tail -n 40 "$log"
-  echo "watch did not say \`$1\`" >&2
+  echo "${BASH_SOURCE[1]#"$ROOT"/}:${BASH_LINENO[0]}: watch did not say \`$1\`" >&2
   exit 1
 }
 
@@ -41,7 +41,7 @@ stop_watching() {
 starts() { grep -ac "Godot Engine v" "$log"; }
 
 expect() {
-  if ! grep -aqF -- "$1" "$log"; then tail -n 20 "$log"; echo "watch did not say \`$1\`" >&2; exit 1; fi
+  if ! grep -aqF -- "$1" "$log"; then tail -n 20 "$log"; echo "${BASH_SOURCE[1]#"$ROOT"/}:${BASH_LINENO[0]}: watch did not say \`$1\`" >&2; exit 1; fi
 }
 
 # Makes the game that shows its state, in `$folder/watched`, and goes there.

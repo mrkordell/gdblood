@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Installs Blood, and what else is asked for: GODOTS, TEMPLATE=true, GDB=true. BLOOD=newest takes the last release of Blood.
+set -euo pipefail
+
+wanted_godots="${GODOTS:-}"
+wanted_blood="${BLOOD:-}"
+source "$(dirname "${BASH_SOURCE[0]}")/../../toolchain.env"
+tools="$RUNNER_TEMP/tools"
+mkdir -p "$tools"
+cd "$tools"
+
+fetch() { curl -fsSL --retry 5 --retry-all-errors "$1" -o "$2"; }
+
+if [[ "$wanted_blood" == newest ]]; then
+  release="$(gh api repos/anomalyco/blood/releases/latest)"
+  BLOOD_VERSION="$(jq -r '.tag_name | ltrimstr("v")' <<<"$release")"
+  BLOOD_SHA256="$(jq -r --arg name "blood-$BLOOD_VERSION-linux-x86_64.tar.gz" '.assets[] | select(.name == $name) | .digest | ltrimstr("sha256:")' <<<"$release")"
+  echo "The newest Blood is $BLOOD_VERSION" | tee -a "$GITHUB_STEP_SUMMARY"
+fi
+fetch "https://github.com/anomalyco/blood/releases/download/v$BLOOD_VERSION/blood-$BLOOD_VERSION-linux-x86_64.tar.gz" blood.tar.gz
+sha256sum -c - <<<"$BLOOD_SHA256  blood.tar.gz"
+mkdir blood
+tar -xzf blood.tar.gz -C blood
+echo "$tools/blood" >>"$GITHUB_PATH"
+
+newest="${GODOTS##* }"
+programs=()
+for godot in ${wanted_godots/newest/$newest}; do
+  case "$godot" in
+    *_mono) archive="Godot_v${godot}_linux_x86_64" program="Godot_v${godot}_linux_x86_64/Godot_v${godot}_linux.x86_64" ;;
+    *) archive="Godot_v${godot}_linux.x86_64" program="$archive" ;;
+  esac
+  program="${program:-$archive}"
+  fetch "https://github.com/godotengine/godot/releases/download/${godot%_mono}/$archive.zip" "$godot.zip"
+  sha512sum -c - <<<"${GODOT_SHA512[$godot]}  $godot.zip"
+  unzip -q "$godot.zip" -d "$godot"
+  programs+=("$tools/$godot/$program")
+done
+echo "NEWEST_GODOT=$newest" >>"$GITHUB_ENV"
+if ((${#programs[@]})); then (IFS=: && echo "GODOT=${programs[*]}" >>"$GITHUB_ENV"); fi
+
+if [[ "${TEMPLATE:-}" == true ]]; then
+  fetch "https://github.com/godotengine/godot/releases/download/$newest/Godot_v${newest}_export_templates.tpz" templates.tpz
+  sha512sum -c - <<<"$TEMPLATES_SHA512  templates.tpz"
+  unzip -q -j templates.tpz templates/linux_release.x86_64
+  rm templates.tpz
+  chmod +x linux_release.x86_64
+  echo "TEMPLATE=$tools/linux_release.x86_64" >>"$GITHUB_ENV"
+fi
+if [[ "${GDB:-}" == true ]]; then
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq gdb >/dev/null
+fi

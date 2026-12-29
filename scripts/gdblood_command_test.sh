@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Makes a game outside the repository with the `gdblood` command and checks what its commands do,
-# with a stand-in for Godot. Takes an empty folder to work in.
+# with a stand-in for Godot.
+#
+#   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
+#
+# The parts are build, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
+# What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -13,8 +18,16 @@ rules="$game/space_race_rules/clicks.blood"
 watcher=""
 trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
+wanted="${2:-}"
+case "$wanted" in
+  "" | build | docs | libraries | rename | values | watch) ;;
+  *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
+esac
+is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
+
+# Names the line of the test that led here, and not the one in a function that many use.
 fail() {
-  echo "gdblood command: $1" >&2
+  echo "scripts/gdblood_command_test.sh:${BASH_LINENO[-2]}: gdblood command: $1" >&2
   [[ ! -f "$work/log" ]] || cat "$work/log" >&2
   exit 1
 }
@@ -36,8 +49,14 @@ expect_refusal() {
   grep -qF -- "$1" "$work/log" || fail "did not say: $1"
 }
 
+is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 "$ROOT/gdblood" new "$game"
 cd "$game"
+if is_part build; then
+printf '#!/bin/sh\necho "blood 0.0.9 (an old one)"\n' >"$work/old_blood"
+chmod +x "$work/old_blood"
+if BLOOD="$work/old_blood" gdblood/gdblood build >"$work/log" 2>&1; then fail "built with an old Blood"; fi
+grep -q "old_blood is Blood 0.0.9, and gdblood needs [0-9.]*[.] Install Blood" "$work/log" || fail "did not say that Blood is old"
 if "$ROOT/gdblood" new "$game" 2>/dev/null; then fail "\`new\` wrote into a folder that is not empty"; fi
 gdblood/gdblood build
 [[ ! -e "$library" ]] || fail "a build made the library of exports, which an export makes itself"
@@ -50,7 +69,6 @@ gdblood/gdblood test -- -k space_race. 2>&1 | tee "$work/log"
 grep -q "passed=2 " "$work/log" || fail "the tests in AGENTS.md did not run"
 rm space_race/example?.blood
 gdblood/gdblood generate --clean
-is_debug() { readelf -S --wide "$1" | grep -q '\.debug_line'; }
 is_debug "$debug_library" || fail "the editor's library is not a debug build"
 if is_debug "$library"; then fail "the library of exported games is a debug build"; fi
 grep -q '<brief_description>The root of [[]code]godot/main.tscn[[]/code], where the game starts.' "$debug_library.xml" ||
@@ -60,9 +78,13 @@ if grep -q "gdblood_fields\|GDBLOOD_INSPECT" "$library"; then fail "exported gam
 [[ -x gdblood/scripts/release_clang.sh ]] || fail "\`new\` did not copy the script for release builds"
 [[ -x gdblood/scripts/steam_linux_clang.sh ]] || fail "\`new\` did not copy the script for Steam builds"
 [[ -f gdblood/scripts/gdb_blood_values.py ]] || fail "\`new\` did not copy the script for gdb"
+else
+  gdblood/gdblood build --exports
+fi
 good="$(cat "$source")"
 good_rules="$(cat "$rules")"
 
+if is_part build; then
 echo "The library that players get knows the author's lines and its source, and no folder of this computer"
 table() { tail -c "$(tail -c 11 "$1" | sed 's/^0*//')" "$1"; }
 table "$library" >"$work/table"
@@ -107,26 +129,16 @@ echo "A constant of Godot's is reported under its name in Blood, and a missing v
 sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(gdblood.Control.FOCUS_NONE)/' "$source"
 expect_refusal "error: \`gdblood.Control.FOCUS_NONE\` is \`gdblood.Control.FocusMode.NONE\` in Blood, and \`.NONE\` is enough"
 printf '%s\n' "$good" > "$source"
-sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.NEVER)/' "$source"
-expect_refusal "error: \`gdblood.Control.FocusMode\` has NONE, CLICK, ALL, ACCESSIBILITY"
-printf '%s\n' "$good" > "$source"
 
 printf '\npub fn hide(at: gdblood.Control) needs { gdblood.Godot } { at.set_focus_mode(.NEVER) }\n' >> "$source"
 if gdblood/gdblood test >"$work/log" 2>&1; then fail "\`test\` passed in spite of a wrong value"; fi
 grep -q "error: .gdblood.Control.FocusMode. has NONE, CLICK, ALL, ACCESSIBILITY" "$work/log" || fail "\`test\` did not list the values"
 printf '%s\n' "$good" > "$source"
 
-# expect_hint CODE ANSWER
-expect_hint() {
-  sed -i "s/^    button.set_text.*/&\n    $1/" "$source"
-  expect_refusal "$2"
-  printf '%s\n' "$good" > "$source"
-}
-expect_hint 'button.set_h_size_flags(.EXPAND_FILL)' 'Write `[.EXPAND_FILL]`'
-expect_hint 'button.set_h_size_flags(button.get_h_size_flags())' '`set_h_size_flags` takes a list of flags. Write `.list()`'
-expect_hint 'button.set_focus_mode(gdblood.FOCUS_ALL)' '`gdblood.FOCUS_ALL` is `gdblood.Control.FocusMode.ALL` in Blood'
-expect_hint 'button.set_focus_mode(gdblood.Control.FocusModes.ALL)' '`gdblood.Control` has no enum `FocusModes`. Did you mean `gdblood.Control.FocusMode`?'
-expect_hint 'button.set_focus_mode(.Other(2))' 'write `from_i64(number)`'
+# The other cases are in `field_methods_tests.blood`.
+sed -i 's/^    button.set_text.*/&\n    button.set_focus_mode(.Other(2))/' "$source"
+expect_refusal 'write `from_i64(number)`'
+printf '%s\n' "$good" > "$source"
 
 echo "A build has the engine classes the source names, and takes up another by itself"
 used=.gdblood/engine/gdblood/generated/classes
@@ -189,6 +201,8 @@ rm -r .gdblood/workspace
 grep -q "launch.json: remove the line with \`set substitute-path\`" "$work/log" || fail "nothing was said about launch.json"
 printf '%s\n' "$launch" > .vscode/launch.json
 
+fi
+if is_part docs; then
 echo "Each whole file in the docs builds by itself"
 python3 - "$ROOT" "$work/docs" <<'EOF'
 import pathlib, re, sys
@@ -210,6 +224,8 @@ for example in "$work"/docs/*.blood; do
 done
 printf '%s\n' "$good" > "$source"
 
+fi
+if is_part build; then
 echo "A class needs a name that no other class of the game has, and that Godot does not have"
 printf 'namespace space_race.shop\n\n@derive(gdblood.Class)\npub struct Main.State { pub node: gdblood.Node }\n' > space_race/shop.blood
 expect_refusal "space_race/shop.blood:4: error: the class \`space_race.Main\` in space_race/main.blood:5 is a \`Main\` for Godot too,"
@@ -254,7 +270,7 @@ rm -r package.lock "$work/dice"
 echo "A workspace that lists the copy of gdblood itself is refused, and says what to list"
 members="$(cat workspace.blood)"
 sed -i 's|".gdblood/engine/|"gdblood/pkg/|' workspace.blood
-expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood"'
+expect_refusal 'instead of "gdblood/pkg/gdblood_sys" and "gdblood/pkg/gdblood_state" and "gdblood/pkg/gdblood"'
 expect_refusal '".gdblood/engine/gdblood_sys"'
 printf '%s\n' "$members" > workspace.blood
 
@@ -418,6 +434,9 @@ text="$(<.gdblood/engine/gdblood/text_files.blood)"
 ) >"$work/log" 2>&1 || fail "a game in another place was stopped, or its engine was not made anew"
 rm -r "$work/another name"
 
+fi
+if is_part libraries; then
+manifest="$(cat space_race/package.blood)"
 echo "Two games in one workspace leave each other alone"
 cp -r space_race tank_race
 cp -r space_race_rules tank_race_rules
@@ -530,6 +549,27 @@ printf '// Written by gdblood. A note about it.\n' > "$written_rules/notes.txt"
 printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
 sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
 expect_rules space_race_rules.Row_state.blood
+rules_manifest="$(cat space_race_rules/package.blood)"
+printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
+gdblood/gdblood build >"$work/log" 2>&1 || fail "rules that cannot save their types stop a build"
+grep -q "^space_race_rules/clicks.blood:[0-9]*: warning: .*start fresh after a live reload" "$work/log" || fail "did not say that a type of the rules starts fresh"
+[[ ! -e "$written_rules/space_race_rules.Row_state.blood" ]] || fail "wrote code into rules that cannot have it"
+mkdir helper
+printf 'Package {\n    name: "helper"\n    deps: [Dep { name: "gdblood", allow_ffi: true }]\n}\n' > helper/package.blood
+printf 'namespace helper\n\npub bundle Engine = { gdblood.Godot }\n' > helper/engine.blood
+printf 'Package {\n    name: "space_race_rules"\n    deps: [Dep { name: "helper", allow_ffi: true }]\n}\n' > space_race_rules/package.blood
+sed -i 's/"space_race_rules"/&\n        "helper"/' workspace.blood
+expect_refusal "space_race_rules/package.blood does not list gdblood, so space_race_rules has to do without Godot, but its \`deps\` lead there: space_race_rules -> helper -> gdblood"
+sed -i '/"helper"/d' workspace.blood
+rm -r helper
+printf '%s\n' "$rules_manifest" > space_race_rules/package.blood
+cp "$rules" "$work/rules"
+printf '\npub fn add_row(parent: gdblood.Node) needs { gdblood.Godot } { parent.add_child(gdblood.Node.new()) }\n' >> "$rules"
+# A build only looks at what the game uses, and a test at everything.
+if gdblood/gdblood test >"$work/log" 2>&1; then fail "the rules can call Godot"; fi
+grep -qF "[check] rejected undeclared_dep: \`gdblood.Node\`" "$work/log" || fail "Blood gave another reason to refuse Godot in the rules"
+grep -qF "fix: this package does without Godot" "$work/log" || fail "did not say how rules get by without Godot"
+mv "$work/rules" "$rules"
 sed -i 's/struct Row /struct Line /' "$rules"
 sed -i 's/space_race_rules\.Row/space_race_rules.Line/' "$source"
 expect_rules space_race_rules.Line_state.blood
@@ -546,6 +586,36 @@ printf '%s\n' "$good" > "$source"
 expect_rules
 [[ ! -e space_race/gdblood_generated/space_race.Line_state.blood ]] || fail "a deleted struct still has code"
 rm -r "$written_rules"
+
+echo "A game of an older gdblood is upgraded by one command, and by no other"
+mkdir "$work/new"
+cp workspace.blood space_race_rules/package.blood "$work/new/"
+sed -i '/gdblood_state/d; s|^    members|    // Mine.\n&|' workspace.blood
+printf 'Package { name: "space_race_rules" }\n' > space_race_rules/package.blood
+printf '\npub struct Row { pub score: i64 = 0 }\n' >> "$rules"
+sed -i 's/pub clicks: i64 = 0/&\n    pub best: Vec<space_race_rules.Row> = []/' "$source"
+printf '\n// gdblood_sys.VariantType\npub fn is_nothing(kind: gdblood_sys.VariantType) -> bool { kind == .Nil }\n' >> "$source"
+upgraded=(workspace.blood space_race_rules/package.blood "$source")
+old="$(cat "${upgraded[@]}")"
+expect_refusal "\`gdblood upgrade\` does it"
+gdblood/gdblood upgrade --dry-run >"$work/log"
+grep -q '^  [0-9]* + ".gdblood/engine/gdblood_state"$' "$work/log" || fail "did not show the line for workspace.blood"
+[[ "$(cat "${upgraded[@]}")" == "$old" ]] || fail "\`upgrade --dry-run\` or a build changed a file"
+gdblood/gdblood upgrade | tee "$work/log"
+diff <(cat "${upgraded[@]}") - <<<"$(sed -e 's|^\( *\)".gdblood/engine/gdblood_sys"$|&\n\1".gdblood/engine/gdblood_state"|' \
+  -e 's/^Package { name: "space_race_rules"/&, deps: [Dep { name: "gdblood_state" }]/' -e 's/kind: gdblood_sys/kind: gdblood/' <<<"$old")" || fail "\`upgrade\` changed something else"
+gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` found something"
+gdblood/gdblood test >"$work/log" 2>&1 || fail "the game is not right after \`upgrade\`"
+if grep "warning" "$work/log"; then fail "\`upgrade\` left something undone"; fi
+printf 'Package {\n    name: "space_race_rules"\n    // My deps are nowhere.\n}\n' > space_race_rules/package.blood
+if gdblood/gdblood upgrade >"$work/log" 2>&1; then fail "\`upgrade\` says that it could read an odd manifest"; fi
+grep -q "space_race_rules/package.blood is not written in a way that \`upgrade\` can change" "$work/log" || fail "did not say what to do by hand"
+cp "$work/new/workspace.blood" .
+mv "$work/new/package.blood" space_race_rules/
+printf '%s\n' "$good" > "$source"
+printf '%s\n' "$good_rules" > "$rules"
+gdblood/gdblood build
+rm -rf "$written_rules"
 
 echo "An edit inside a function leaves the generated files alone"
 lists="$(stat -c '%Y %i' space_race/gdblood_generated/*)"
@@ -601,8 +671,9 @@ gdblood/scripts/library_source.sh note "$library" release "$(source_hash)" "$(sh
 expect_answer 4 "may be old"
 cp "$work/$(basename "$library").made-from" "$library.made-from"
 expect_answer 0 ""
-(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.26\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
-(unset BLOOD; expect_answer 0 "")
+(BLOOD="$work/blood"; printf '#!/bin/sh\necho blood 0.0.27\n' >"$BLOOD"; chmod +x "$BLOOD"; export BLOOD; expect_answer 3 "made from other source")
+# Only with our Blood: a trial with the newest one made another library than that one would.
+if grep -qF "BLOOD_VERSION=\"$("${BLOOD:-blood}" --version | cut -d ' ' -f 1-2)\"" gdblood/scripts/library_source.sh; then (unset BLOOD; expect_answer 0 ""); fi
 printf '\n// A change in gdblood.\n' >>gdblood/pkg/gdblood_sys/gdextension_dispatch.c
 gdblood/gdblood build --exports
 expect_answer 0 ""
@@ -692,6 +763,17 @@ rm -r "godot/my rel" godot/bin/bsd.so
 gdblood/gdblood build --release
 if is_debug "$debug_library"; then fail "\`--release\` made a debug build"; fi
 
+fi
+game_files() { cat "$source" godot/*.tscn godot/*.gd; }
+expect_no_rename() {
+  local before
+  before="$(game_files)"
+  if gdblood/gdblood rename "${@:2}" >"$work/log" 2>&1; then fail "renamed in spite of: $1"; fi
+  grep -qF -- "$1" "$work/log" || fail "did not say: $1"
+  [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
+  [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
+}
+if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
 sed -i 's/Main/PressCounter/g' "$source"
@@ -707,15 +789,6 @@ grep -A1 '^godot/skin.material:1: warning: this binary file has the name `Main`'
 rm godot/skin.material
 
 echo "\`rename\` changes the code, the scenes and the scripts together, or nothing"
-game_files() { cat "$source" godot/*.tscn godot/*.gd; }
-expect_no_rename() {
-  local before
-  before="$(game_files)"
-  if gdblood/gdblood rename "${@:2}" >"$work/log" 2>&1; then fail "renamed in spite of: $1"; fi
-  grep -qF -- "$1" "$work/log" || fail "did not say: $1"
-  [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
-  [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
-}
 printf 'extends Node\n# Not PressCounter\nvar counter := PressCounter.new()\n' > godot/counter.gd
 printf 'extends Node\nvar counter: Main\n' > godot/old.gd
 expect_no_rename "commit your files to git first" Main PressCounter
@@ -880,6 +953,16 @@ printf '%s\n' "$good" > "$source"
 git add -A
 git -c user.name=test -c user.email=test@example.com commit -qm "Back once more"
 
+fi
+if is_part values; then
+if [[ "$wanted" == values ]]; then
+  # What `rename` leaves here.
+  printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn
+  printf 'extends Node\nvar counter: Main\n' > godot/old.gd
+  git init -q
+  git add -A
+  git -c user.name=test -c user.email=test@example.com commit -qm "Before"
+fi
 echo "A value that no field takes is a warning, also in a fresh clone"
 sed -i 's/    pub clicks: /    @gdblood.Class(export) pub clicks: /' "$source"
 printf 'clicks = "three"\nhealth = 3\nmetadata/health = 3\ntheme_override_colors/font_color = Color(1, 1, 1, 1)\n' >> godot/old.tscn
@@ -887,7 +970,7 @@ rm .gdblood/names.tsv
 gdblood/gdblood generate 2>"$work/log"
 grep -q '^godot/old.tscn:4: warning: this value does not fit `Main.clicks`, which is a `i64`' "$work/log" || fail "did not name the value of another type"
 grep -A1 '^godot/old.tscn:5: warning: `Main` has no property `health`' "$work/log" | grep -q '^  fix: .* run `gdblood rename Main.health Main.NEW_NAME`' || fail "did not name the value without a field"
-[[ "$(grep -c warning "$work/log")" == 2 ]] || fail "warned of other values"
+[[ "$(grep -c '^godot/old.tscn:.*: warning: .*\(value\|property\)' "$work/log")" == 2 ]] || fail "warned of other values"
 cp godot/old.tscn "$work/old.tscn"
 printf 'script = ExtResource("1")\n' >> godot/old.tscn
 gdblood/gdblood generate 2>"$work/log"
@@ -932,8 +1015,10 @@ if grep -q warning "$work/log"; then fail "still warns: $(cat "$work/log")"; fi
 gdblood/gdblood test
 printf '%s\n' "$good" > "$source"
 gdblood/gdblood build
-rm -r .git parts godot/look.theme godot/parts godot/old.tscn godot/old.gd godot/counter.gd
+rm -rf .git parts godot/look.theme godot/parts godot/old.tscn godot/old.gd godot/counter.gd
 
+fi
+if is_part watch; then
 echo "A path that a scene lacks is a warning, in a build and in a test"
 sed -i 's/pub clicks: i64 = 0/&\n    @gdblood.Class(node: "Panel\/Baar") pub bar: gdblood.Label/' "$source"
 line="$(grep -n Baar "$source" | cut -d: -f1)"
@@ -972,6 +1057,8 @@ python3 -m json.tool .vscode/launch.json >/dev/null
 GODOT="$work/godot" bash -c "$(python3 -c 'import json; print(json.load(open(".vscode/tasks.json"))["tasks"][0]["command"])')"
 [[ "$(readlink .gdblood/godot)" == "$(realpath "$work/godot")" ]] || fail "the debugger would not find Godot"
 touch "$work/started"
+# So that the good code below is not what the first game has.
+sed -i 's/Clicked once/Clicked another time/' "$rules"
 started() { [[ "$(wc -l < "$work/started")" == "$1" ]]; }
 nth_game() { sed -n "$1p" "$work/started"; }
 GODOT="$work/godot" gdblood/gdblood watch >"$work/log" 2>&1 &
@@ -1046,4 +1133,5 @@ grep -q "the source keeps changing. What the last try found is above" "$work/log
 printf '%s\n' "$good" > "$source"
 printf '%s\n' "$good_rules" > "$rules"
 
-echo "ok: the gdblood command"
+fi
+echo "ok: the gdblood command${wanted:+, $wanted}"

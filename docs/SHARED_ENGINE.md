@@ -23,6 +23,7 @@ chess_godot/project.godot     checkers_godot/project.godot
 Workspace {
     members: [
         ".gdblood/engine/gdblood_sys"
+        ".gdblood/engine/gdblood_state"
         ".gdblood/engine/gdblood"
         "engine/*"
         "chess"
@@ -40,6 +41,10 @@ deps: [
     Dep { name: "board_view", allow_ffi: true }
 ]
 ```
+
+A package without `gdblood`, such as `board`, cannot call Godot, nor list a package of the workspace that has it. If one of
+its types is in the state of a class, it lists `Dep { name: "gdblood_state" }`, which only saves types when the editor
+reloads your code. Without it `gdblood` warns, and fields with those types start fresh after a reload.
 
 `gdblood build chess` builds one game, with the classes of `board_view` in its library. What is compiled for one game is
 there for the other.

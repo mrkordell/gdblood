@@ -37,14 +37,14 @@ priv const ENTRY_START: str = """
         library: std.ffi.MutPtr<u8>,
         r_initialization: std.ffi.MutPtr<u8>,
     ) -> u8 {
-        provide { gdblood_sys.GdExtensionDispatch, gdblood.GodotCalls, gdblood_sys.Jobs, SYSTEM_LAYERS } {
+        provide { gdblood.Godot, gdblood.JobThreads, SYSTEM_LAYERS } {
             gdblood.library_init(get_proc_address, library, r_initialization)
         }
     }
 
     @export("gdblood_dispatch")
     pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> i64 {
-        provide { gdblood_sys.GdExtensionDispatch, gdblood.GodotCalls, gdblood_sys.Jobs, SYSTEM_LAYERS } {
+        provide { gdblood.Godot, gdblood.JobThreads, SYSTEM_LAYERS } {
     """
 
 // The export for background jobs, up to its list. It provides everything but the engine, which is why no job can
@@ -53,7 +53,7 @@ priv const BACKGROUND_START: str = """
 
     @export("gdblood_background")
     pub fn background(request: i32, function: u64, job: u64, box: u64) -> u64 {
-        provide { gdblood_sys.Jobs, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
+        provide { gdblood.JobThreads, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
             let call = gdblood.JobCall.from_callback(request, function, box)
     """
 
@@ -98,6 +98,8 @@ pub struct GeneratedPlan {
     /// Every Blood class in the workspace.
     pub class_count: u64 = 0
     pub problems: Vec<Problem> = []
+    /// Those with types in the state of a class, and no way to save them.
+    pub unsaved_packages: Vec<str> = []
     /// To compare with the scenes, which are read later.
     pub scene_classes: SceneClasses = SceneClasses {}
     /// Where the author's traits and `impl`s are, to explain Blood's errors in them.
@@ -164,6 +166,8 @@ pub struct Source {
     /// Place in `declared.types` by full name.
     types: Map<str, u64>
     bindings: Bindings
+    /// Those of the author without the engine.
+    plain: Vec<PlainPackage> = []
 }
 
 /// One line of a list, before the lines are put in order.
@@ -203,6 +207,14 @@ priv struct JobLine {
 /// A game's own package, and then every package it uses.
 pub struct GamePackages { pub packages: Vec<str> }
 
+/// A package that does without the engine, as the rules of a game should. Its types are saved with `gdblood_state` alone.
+pub struct PlainPackage {
+    pub name: str
+    pub manifest: str
+    /// Whether it lists that package.
+    pub can_save: bool
+}
+
 /// What the files declare. A class goes by its own name from here on, which is also the type of its objects.
 pub fn read_declarations(files: Vec<SourceFile>) -> Declarations {
     let declared = Declarations {}
@@ -217,7 +229,7 @@ pub fn read_declarations(files: Vec<SourceFile>) -> Declarations {
 }
 
 /// Plans the generated files of every package in `files`, and the entry file of each game.
-pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>) -> GeneratedPlan {
+pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>, plain: Vec<PlainPackage> = []) -> GeneratedPlan {
     let declared = read_declarations(files)
     let types: Map<str, u64> = Map.new()
     for i in 0..declared.types.len() {
@@ -225,7 +237,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
         if found.is_state { types.insert(full_name(found.namespace_name, state_type(found.name)), i) }
         types.insert(full_name(found.namespace_name, found.name), i)
     }
-    let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings }
+    let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings, plain: plain.clone() }
 
     let plan = GeneratedPlan {}
     for written in source.declared.traits {
@@ -1730,7 +1742,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     }
     for part in 0..job_parts {
         let first = part * MAX_LISTED
-        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood_sys.Jobs, gdblood.Progress, gdblood.System } {")
+        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood.JobThreads, gdblood.Progress, gdblood.System } {")
         source.write_job_calls(own_jobs.slice(first, std.num.min(first + MAX_LISTED, own_jobs.len())), "    ", mut list)
         list.push_line("}")
     }
