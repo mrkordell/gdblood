@@ -114,9 +114,9 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     match r.code {
         "dot_call" => k.advise_method(r)?
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash` for `(") || r.message.contains("`gdblood_state.GodotHash` for `[") || r.message.contains("`gdblood_state.HashedTogether`") =>
-            "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`"
+            "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`. For a `Vector2`, `Vector3` or `Vector4` it wants `f32`"
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash`") =>
-            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, a tuple of two to four `i32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
+            "`hash_of` takes an `i64`, an `f64`, a `str`, Godot's vectors, a tuple of two to four `i32` or `f32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`, and for an `f32` `x.to_f64()`, as GDScript does"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
@@ -128,7 +128,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
         "syntax_error" if r.message.starts_with("a compound assignment needs a place") => k.advise_assignment(r, source)?
         "invalid_place" | "cannot_mutate_immutable_borrow" | "field" | "unknown_field" => k.advise_assignment(r, source)?
-        "service_wiring" if r.message.contains("cannot provide `gdblood_state.Libm`") => k.advise_permission(r)
+        "service_wiring" if r.message.contains("cannot provide `") && r.message.contains("capability `.Ffi`") => k.advise_permission(r)
         "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
             "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
@@ -164,10 +164,13 @@ priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u6
 priv fn GameKnowledge.advise_permission(k: GameKnowledge, r: Rejection) -> str {
     for package in k.workspace.packages {
         if !r.path.starts_with("${package.folder}/") { continue }
-        let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in k.workspace.missing_permissions(package.name)]
+        let missing = k.workspace.missing_for_libm(package.name, k.source.files)
+        let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in missing.permissions]
+        for manifest in missing.manifests { places.push("$manifest, after its `deps`: `$EMPTY_FFI`") }
         if places.is_empty() { continue }
-        return "a test may provide a function of C only if `allow_ffi: true` stands in each `Dep` on the way to it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
+        return "a test may provide a function of C only if the packages allow it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
     }
+    if !r.message.contains("`gdblood_state.Libm`") { return "" }
     "a function cannot provide this. Write `needs { gdblood_state.Libm }`, and let a test or a method of a class provide it"
 }
 

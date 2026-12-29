@@ -121,15 +121,15 @@ Package {
 }
 ```
 
-`gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, [`sin`, `cos` and `atan2`](#angles-in-rules), and [`hash_of`](#hashes-in-rules). Then add
-`"my_game_rules"` to the `members` in `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in
-`my_game/package.blood`. The game writes `my_game_rules.Stock`.
+`gdblood_state` saves its types when the editor reloads your code. It also has GDScript's functions for numbers without the
+engine: `gdblood_state.move_toward(x, 1.0, 0.1)`, `gdblood_state.pow(x, 0.75)`, [`sin` and its like](#angles-in-rules), and
+[`hash_of`](#hashes-in-rules). Then add `"my_game_rules"` to the `members` in `workspace.blood`, and
+`Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 ### Angles in rules
 
-`gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
-call the C library, as Godot does, and Blood wants a function to say so:
+`gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
+`@background` functions. They call the C library, as Godot does, and Blood wants a function to say so:
 
 ```blood
 pub fn height_at(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) * 3.0 }
@@ -147,6 +147,22 @@ the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The
 `Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
 `Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
 
+A test that provides a layer of your own over `Libm`, such as `layer LikeGodot: Trig needs { gdblood_state.Libm }`, needs one more
+line in the `package.blood` of that layer, after the `deps`: `ffi: Ffi { symbols: [] }`. `gdblood upgrade` writes this too. The
+empty list is enough, although Blood's error asks for symbols.
+
+A [`@background` function](#heavy-work-on-other-threads) that calls `height_at` says so among its own needs, and the package
+of the game lists `Dep { name: "gdblood_state" }` beside `my_game_rules`:
+
+```blood
+/// @background
+pub fn make_waves(count: u64) -> Vec<f64> needs { std.tasks.Tasks, gdblood.Progress, gdblood_state.Libm } {
+    [my_game_rules.height_at(i.to_f64() * 0.1) for i in 0..count]
+}
+```
+
+Nobody has to provide it: the job gets `Libm` from gdblood.
+
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
 libraries, so two players who must see the same cannot rely on them.
 
@@ -159,6 +175,7 @@ list:
 |---|---|
 | `hash(5)`, `hash("oak")` | `gdblood_state.hash_of(5i64)`, `gdblood_state.hash_of("oak")` |
 | `hash(Vector2i(1, 2))` | `gdblood_state.hash_of((1i32, 2i32))` |
+| `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
 
@@ -213,6 +230,35 @@ These are in the folder of your git repository. If that is the Godot project its
 into them for assets. Without a name, the package is named after that folder.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
+
+### Rewriting a script in Blood
+
+Compare the results with those of the script for the same input, to the last bit and not within a tolerance. These two are
+easy to miss:
+
+**A number in a vector is an `f32`.** A plain `float` of GDScript has 64 bits, but a number out of a `Vector2`, `Vector3`,
+`Color` or `PackedFloat32Array` has only 32, also when a script reads it back. So keep the pair as it is, and not the number alone:
+
+| GDScript | Blood |
+|---|---|
+| `const GATE = Vector2(0.3, 2.1)` | `const GATE: (f32, f32) = (0.3, 2.1)` |
+| `GATE.x * 0.5` | `GATE.0.to_f64() * 0.5` |
+
+With `const GATE_WIDE: f64 = 0.3` the result is a little off, and nothing tells you.
+
+**The files of a package share their names.** A `priv fn` belongs to the package: another file can call it, and two files
+cannot both have a `priv fn top_of`. The same goes for types and constants. So make one type for each script, and put its
+functions and constants on it. There `priv` means this file only:
+
+```blood
+pub struct Fence {}
+
+priv const Fence.HEIGHT: f64 = 1.2
+
+priv fn Fence.top_of(ground: f64) -> f64 { ground + Fence.HEIGHT }
+```
+
+A type needs a name of its own in the package.
 
 ## A fresh clone, a second worktree
 

@@ -702,6 +702,8 @@ gdblood/gdblood upgrade --dry-run >"$work/log"
 grep -q '^  [0-9]* + ".gdblood/engine/gdblood_state"$' "$work/log" || fail "did not show the line for workspace.blood"
 [[ "$(cat "${upgraded[@]}")" == "$old" ]] || fail "\`upgrade --dry-run\` or a build changed a file"
 gdblood/gdblood upgrade | tee "$work/log"
+grep -q '^      because a class keeps `Row` of this package in its state' "$work/log" || fail "did not say why space_race_rules needs gdblood_state"
+if grep -q "allow_ffi\|ffi:" "$work/log"; then fail "wrote a line for C that nothing asks for"; fi
 diff <(cat "${upgraded[@]}") - <<<"$(sed -e 's|^\( *\)".gdblood/engine/gdblood_sys"$|&\n\1".gdblood/engine/gdblood_state"|' \
   -e 's/^Package { name: "space_race_rules"/&, deps: [Dep { name: "gdblood_state" }]/' -e 's/kind: gdblood_sys/kind: gdblood/' <<<"$old")" || fail "\`upgrade\` changed something else"
 gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` found something"
