@@ -112,11 +112,16 @@ It does not see everything. This is up to you:
 - **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
   a job that shares it, costs no memory for long. A thread of your own (`std.sys.Thread`) that goes on after the method must
   not read one: nothing knows that it still does, and the value may go while it reads. Give a job the value instead.
+- **A job is let go when its `Run` leaves the object's fields**: no handler hears of it, not even with `.Cancelled`. That
+  goes for fields of the type `gdblood.Run`. One in a list, a struct or a variable is only a number, and its job is heard.
+  So a field `Option<gdblood.Run>`, or a `Run` kept in another object's field, does not replace anything: both jobs are heard.
+  And a job that was let go does not come back when its `Run` is put into the field again later.
 - **A game has room for about 65,000 `Frozen` values**, together with its jobs and blocks of objects. At 10,000 the log has a warning,
   and when there is no room, `Frozen.new` ends the call with an error. So remove the oldest entries of a history.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
-An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and
+An error in a `par_map` closure ends the job, not the game. On Linux the log says where it was. If such errors come at the
+same time in several jobs, it may name several places, because Blood does not tell whose is whose. A live reload cancels the jobs of the old build, and
 their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job must have ended before something else.
 
 ## Names

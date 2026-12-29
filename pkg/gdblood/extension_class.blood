@@ -18,6 +18,7 @@ namespace gdblood
         gdblood.describe_property,
         gdblood.assign_property,
         gdblood.swap_property,
+        gdblood.time_copy,
         gdblood.describe_scene_field,
         gdblood.no_node,
         gdblood.ClassState,
@@ -27,6 +28,7 @@ namespace gdblood
         gdblood.state_key,
         gdblood.drop_frozen,
         gdblood.mend_frozen,
+        gdblood.push_run,
     ],
 )
 pub trait Class {
@@ -35,6 +37,8 @@ pub trait Class {
     fn box_key() -> std.hot.BoxKey<StateBlock<Self>>
     /// The state again, sharing nothing with the first.
     fn duplicate(state: Self) -> Self from {}
+    /// Copies each field once more, to see which one takes the time. Only for a warning.
+    fn time_copies(state: Self, mut times: CopyTimes)
     fn create(object: Object) -> Self
     fn object_of(state: Self) -> Object
     fn properties(mut out: Vec<Property>)
@@ -52,6 +56,10 @@ pub trait Class {
     fn set_scene_field(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
     fn holds_resources() -> bool
     fn resources(state: Self, mut out: Vec<u64>)
+    /// Whether the class has fields of the type `Run`.
+    fn holds_runs() -> bool
+    /// What is in each of them, in order.
+    fn runs(state: Self, mut out: Vec<u64>)
     /// Drops the value in `box` if a field can hold such a `Frozen`.
     fn drop_frozen(mut is_dropped: bool, box: u64)
     /// Gives back what errors left of it. `counter` is the C layer's.
@@ -342,7 +350,7 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             .None
         }
         .Explain => {
-            explain_trap(ext.instance)
+            explain_trap(ext.instance, ext.member == 1)
             .None
         }
         .DropFrozen => {
