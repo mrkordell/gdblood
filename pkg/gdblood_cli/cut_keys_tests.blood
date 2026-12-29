@@ -38,6 +38,28 @@ fn asked(x: i32, y: i32) -> u32 {
     (x.to_u32() << 6) |
         (y.to_u32() << 3)
 }
+struct Grid { cells: Vec<Place>, bytes: Vec<u8> }
+fn all(g: Grid, places: Vec<Place>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in g.cells { out.push(c.col.to_u32() << 6) }
+    for b in g.bytes { out.push(b.to_u32() << 6) }
+    for p in places {
+        out.push(p.col.to_u32() << 6)
+    }
+    out
+}
+fn long(x: i32, y: i32, z: i32) -> u64 {
+    (x.to_u64() << 40) |
+        (y.to_u32().to_u64() << 20) |
+        z.to_u64()
+}
+fn added(x: i32, z: i32) -> u64 { (x.to_u64() << 32) + z.to_u64() }
+fn mixed_in(x: i32, z: i32) -> u64 { (x.to_u64() << 32) ^ z.to_u64() }
+fn apart(x: i32, z: i32) -> u64 {
+    let high = x.to_u64() << 32
+    high + 1
+    z.to_u64() + 1
+}
 fn unsigned(x: u32, z: u32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
 "
     let files: Vec<SourceFile> = [SourceFile.read("farm/keys.blood", "farm", text), SourceFile.read("farm/keys_tests.blood", "farm", text)]
@@ -46,5 +68,5 @@ fn unsigned(x: u32, z: u32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
         assert !problem.is_error()
         found.push("${problem.line} ${text_between(problem.message, "gdblood_state.", "`") ?? text_between(problem.message, "key. `", "`") ?? ""}")
     }
-    assert std.text.join(found, "; ") == std.text.join(["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)", "17 must_fit_u32(c.wide)", "19 z.to_u32().to_u64()", "20 must_fit_u32(z).to_i64()", "30 must_fit_u32(wide)"], "; ")
+    assert std.text.join(found, "; ") == std.text.join(["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)", "17 must_fit_u32(c.wide)", "19 z.to_u32().to_u64()", "20 must_fit_u32(z).to_i64()", "30 must_fit_u32(wide)", "41 must_fit_u32(c.col)", "44 must_fit_u32(p.col)", "51 z.to_u32().to_u64()", "54 z.to_u32().to_u64()"], "; ")
 }

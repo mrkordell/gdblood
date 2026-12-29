@@ -14,7 +14,7 @@ pub struct UnfitStop {
 }
 
 /// Reads "gdblood_state/checked_numbers.blood:100: -2 does not fit, ..", "blood trap: bounds_check in .. at .gdblood/engine/gdblood_state/trap_reason.blood:13: index 36838 out of bounds for len 0", and
-/// lines like "#2 rules_rules.key (0x5f)" after it.
+/// lines like "#2 rules_rules.key (0x5f)" after it. Only of the first trap in `text`, for more tests can follow.
 pub fn find_unfit_stop(text: str) -> Option<UnfitStop> {
     let is_after = false
     let kind = ""
@@ -23,6 +23,7 @@ pub fn find_unfit_stop(text: str) -> Option<UnfitStop> {
         if line.contains("blood trap: ") {
             if is_after { break }
             is_after = line.contains("gdblood_state/trap_reason.blood:")
+            if !is_after { return .None }
             continue
         }
         if !is_after { said = said_unfit(line) ?? "" }
@@ -60,7 +61,16 @@ pub fn UnfitStop.text(stop: UnfitStop) -> str {
 
 /// Where it was: the line of `must_fit_` if the function has only one, else that of the function.
 pub fn GeneratedPlan.place_of_stop(plan: GeneratedPlan, root: str, stop: UnfitStop) -> Option<(str, u64)> needs { std.sys.Fs } {
+    let (path, first) = plan.place_of_function(stop) ?? return .None
+    let text = read_file(std.path.join(root, path)) catch { Stopped { .. } => return .Some((path, first)) }
+    .Some((path.clone(), line_of_unfit(SourceFile.read(path, "", text), first)))
+}
+
+pub fn GeneratedPlan.place_of_function(plan: GeneratedPlan, stop: UnfitStop) -> Option<(str, u64)> {
     if stop.function == "" { return .None }
+    // `farm.Cell.key` ends like a free `key`, too, so the longest name is the right one.
+    let best: Option<(str, u64)> = .None
+    let longest: u64 = 0
     for places in plan.places {
         for line in places.lines() {
             let words = line.split(" ")
@@ -69,11 +79,12 @@ pub fn GeneratedPlan.place_of_stop(plan: GeneratedPlan, root: str, stop: UnfitSt
             let folders = where[0].split("/")
             if where.len() != 2 || !folders.any({ folder => stop.function.starts_with("$folder.") }) { continue }
             let first = number_in(where[1]) ?? continue
-            let text = read_file(std.path.join(root, where[0])) catch { Stopped { .. } => return .Some((where[0].clone(), first)) }
-            return .Some((where[0].clone(), line_of_unfit(SourceFile.read(where[0], "", text), first)))
+            if words[1].len() <= longest { continue }
+            longest = words[1].len()
+            best = .Some((where[0].clone(), first))
         }
     }
-    .None
+    best
 }
 
 priv fn line_of_unfit(file: SourceFile, first: u64) -> u64 {
