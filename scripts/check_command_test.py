@@ -155,6 +155,7 @@ NOT_OURS = {
 # same with the cure in it, which has to compile. In groups, because Blood says nothing of types while there is a text that
 # it cannot read, and so on.
 FORMS = {"forms that Blood cannot read": {
+    "marker as an attribute": ("@gdblood.handler\npub fn f() { }", "`/// @handler`", "/// Nothing.\npub fn f() { }"),
     "mut alone": ("fn grow(mut a: Vec<i64>) { a.push(1) }\npub fn f() { let a: Vec<i64> = []; grow(mut) }", "`grow(mut items)`",
         "fn grow(mut a: Vec<i64>) { a.push(1) }\npub fn f() { let a: Vec<i64> = []; grow(mut a) }"),
     "mut alone in a method": ("pub struct Row { pub a: i64 }\npub fn Row.up(mut r: Row) { r.a += 1 }\npub fn f(mut r: Row) { r.up(mut) }", "`items.grow()`",

@@ -305,6 +305,8 @@ priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", 
 priv const DOCUMENTATION_TAGS: Vec<str> = [
     "deprecated", "experimental", "todo", "fixme", "note", "see", "param", "return", "returns", "example", "internal"
     "since", "version", "author", "throws", "inheritdoc", "tutorial", "warning"
+    // Words that are only near a marker.
+    "state", "status", "stats", "bool", "pool"
 ]
 
 /// Reads `@handler with number` from a comment. Only a `///` line can be a marker, and it begins with it.
@@ -322,11 +324,15 @@ priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     let is_doc = line.starts_with("///") && !line.starts_with("////") && line.byte(std.num.min(3, line.len() - 1)) != '!'
     if is_doc && MARKER_WORDS.contains(word) { return .Some(Marker { word, rest, line: token.line }) }
     // `@ tool` has its word after the space.
-    let meant = meant_marker(if word == "" { rest } else { word })
-    let is_alone = rest == "" || (word == "" && !rest.contains(" ")) || (meant == "handler" && rest.starts_with("with "))
+    // `@gdblood.handler` and `@handler(with: id)` are how attributes are written.
+    let plain: str = if word.starts_with("gdblood.") { word[8..word.len()].clone() } else { word.clone() }
+    let meant = meant_marker(if word == "" { rest } else { plain })
+    // `@handler(with: id)`, and not `@tool(x) does this (see above)`.
+    let is_call = word.contains("(") && !word.contains(")") && rest.split(")").len() == 2 && rest.ends_with(")")
+    let is_alone = rest == "" || is_call || (word == "" && !rest.contains(" ")) || (meant == "handler" && rest.starts_with("with "))
     if !is_alone || DOCUMENTATION_TAGS.contains(word) { return .None }
     if meant != "" {
-        let shown = line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone()
+        let shown = if is_call { line.trim() } else { line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone() }
         return .Some(Marker { word: shown, rest, line: token.line, meant, is_plain: !is_doc })
     }
     if is_doc { .Some(Marker { word, rest, line: token.line }) } else { .None }
@@ -350,7 +356,7 @@ priv fn is_in_example(file: SourceFile, at: u64) -> bool {
 
 /// The marker a word was meant to be: `tool` for `Tool`, `tool.`, `tool:`, `tool()` and `tol`. Nothing for another
 /// word, such as `derive(gdblood.Class)`.
-priv fn meant_marker(word: str) -> str {
+pub fn meant_marker(word: str) -> str {
     let letters = std.bytes.Bytes.new()
     for i in 0..word.len() {
         let c = word.byte(i)
