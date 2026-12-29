@@ -887,18 +887,17 @@ if [[ "$linker" == fits || -n "${GITHUB_ACTIONS:-}" ]]; then
 else
   grep -q "runs slower than it could, because .*ld.lld" "$work/log" || fail "did not say that a release build lacks ld.lld"
 fi
-# Blood takes one with a version in its name before a plain one that would fit.
+# Blood takes one with a version in its name before a plain one that would fit, and 23 before all others.
 mkdir "$work/linkers"
-printf '#!/bin/sh\necho "LLD 16.0.6 (compatible with GNU linkers)"\n' >"$work/linkers/ld.lld-16"
-printf '#!/bin/sh\necho "LLD 20.1.2 (compatible with GNU linkers)"\n' >"$work/linkers/ld.lld"
+linker_says() { printf '#!/bin/sh\necho "LLD %s (compatible with GNU linkers)"\n' "$1" >"$work/linkers/$2" && chmod +x "$work/linkers/$2"; }
+linker_says 20.1.2 ld.lld
 printf '#!/bin/sh\ncase "$1" in -dumpversion) echo 20.1.0 ;; *) echo "%s" ;; esac\n' "$work/linkers/ld.lld" >"$work/linkers/clang"
-chmod +x "$work/linkers"/*
-about_linker() { PATH="$work/linkers:/usr/bin:/bin" GDBLOOD_LINES_CLANG="$work/linkers/clang" gdblood/scripts/lines-clang --gdblood-linker; }
-if [[ -z "$(compgen -c ld.lld-)" ]]; then
-  [[ "$(about_linker)" == "old 20 16" ]] || fail "takes a linker that is older than Clang: $(about_linker)"
-fi
-rm "$work/linkers/ld.lld-16"
-if [[ -z "$(compgen -c ld.lld-)" ]]; then [[ "$(about_linker)" == fits ]] || fail "does not take a linker that fits: $(about_linker)"; fi
+chmod +x "$work/linkers/clang"
+about_linker() { PATH="$work/linkers:$PATH" GDBLOOD_LINES_CLANG="$work/linkers/clang" gdblood/scripts/lines-clang --gdblood-linker; }
+linker_says 16.0.6 ld.lld-23
+[[ "$(about_linker)" == "old 20 16" ]] || fail "takes a linker that is older than Clang: $(about_linker)"
+linker_says 20.1.2 ld.lld-23
+[[ "$(about_linker)" == fits ]] || fail "does not take a linker that fits: $(about_linker)"
 cmp "godot/my rel/a=b;c.so" godot/bin/bsd.so || fail "two libraries of one build differ"
 grep -q "Clicked another time" godot/bin/bsd.so || fail "the library of exported games is not the new one"
 if is_debug godot/bin/bsd.so || ! is_debug "$library"; then fail "mixed up debug and release builds"; fi
