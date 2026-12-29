@@ -165,6 +165,32 @@ elsewhere gdblood/gdblood build 2>&1 | tee "$folder/log"
 grep -q "is Blood 99.0.0, and gdblood is made for $version" "$folder/log" || fail "did not use the newer Blood that it knows"
 rm gdblood/pkg/gdblood_cli/.gdblood/blood_path
 
+echo "What is built from committed source serves other folders too"
+git -C "$repo" clone -q . "$folder/shared_1"
+git -C "$repo" clone -q . "$folder/shared_2"
+export XDG_CACHE_HOME="$folder/shared_caches"
+export BLOOD_CACHE_DIR="${BLOOD_CACHE_DIR:-$HOME/.cache/blood}"
+library=client/bin/libfarm.debug.so
+build_in() { (cd "$folder/$1" && gdblood/gdblood build --debug) 2>&1 | tee "$folder/log"; }
+is_shared() { grep -q "is built already" "$folder/log"; }
+build_in shared_1
+if is_shared; then fail "took a library from nowhere"; fi
+build_in shared_2
+is_shared || fail "built the same source twice"
+cmp "$folder/shared_1/$library" "$folder/shared_2/$library"
+cmp "$folder/shared_1/gdblood/pkg/gdblood_cli/.gdblood/gdblood" "$folder/shared_2/gdblood/pkg/gdblood_cli/.gdblood/gdblood"
+sed -i 's/crates \* 3/crates * 4/; s/== 6/== 8/' "$folder/shared_2/blood/farm_prices/prices.blood"
+build_in shared_2
+if is_shared; then fail "took a library of other source"; fi
+if cmp -s "$folder/shared_1/$library" "$folder/shared_2/$library"; then fail "did not build the change"; fi
+[[ "$(find "$XDG_CACHE_HOME/gdblood/libraries" -name '*.sha256' | wc -l)" == 1 ]] || fail "shared source that is in no commit"
+# Not a whole one.
+for file in "$XDG_CACHE_HOME"/gdblood/libraries/*; do [[ "$file" == *.sha256 ]] || echo "x" >"$file"; done
+git -C "$folder/shared_2" checkout -q .
+build_in shared_2
+if is_shared; then fail "took a broken library"; fi
+unset XDG_CACHE_HOME
+
 if [[ "$GODOT" == /nowhere ]]; then
   echo "ok: a project that was there before, without Godot"
   exit

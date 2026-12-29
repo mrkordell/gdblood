@@ -146,9 +146,23 @@ priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env
         }
         if !wanted.is_reported || is_outdated || tried is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
         if is_outdated { fail give_up(tried is .Ok(_), if tried is .Err(Stopped { reason }) { reason } else { "" }) }
-        return install_library(root, tried?, source, wanted.builds is .Place { .. })?
+        let built = install_library(root, tried?, source, wanted.builds is .Place { .. })?
+        built.share(source) catch { std.sys.IoError { kind, path } => { std.sys.Stdio.eprintln("gdblood: warning: other folders have to build this again: ${stop_on_io(std.sys.IoError { kind, path }).reason}") }, _ => ? }
+        return built
     }
     fail Stopped { reason: "the source keeps changing" }
+}
+
+/// Leaves the libraries to the other clones and worktrees, if these can come to have the same source.
+priv fn BuiltGame.share(built: BuiltGame, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let missing: Vec<(str, str)> = []
+    for build in built.builds {
+        let path = shared_library(source, built.game.package, build.kind_name(), blood_program()?)? ?? continue
+        // The notes say that this file is the one from this source.
+        if !exists("$path.sha256") && build.is_up_to_date(built.root, source)? { missing.push((std.path.join(built.root, build.paths[0]), path)) }
+    }
+    if missing.is_empty() || !is_committed(built.root) { return }
+    for (library, path) in missing { share_library(library, path)? }
 }
 
 /// After the last of `MAX_TRIES`, whose errors the author has just seen. `reason` is why it stopped, if it did.
@@ -186,7 +200,16 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
         let folder = if wanted.builds is .Place { .. } { "to" } else { build.kind_name() }
         let output = std.path.join(own_folder(root, ".gdblood/$folder")?, file_name(build.paths[0]))
-        compiled.push(if build.is_up_to_date(root, source)? { .None } else { .Some(compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, mut said)?) })
+        if build.is_up_to_date(root, source)? {
+            compiled.push(.None)
+            continue
+        }
+        // Not to `output`, which Blood compares with what it wrote.
+        let taken = "$output.shared"
+        let shared = shared_library(source, game.package, build.kind_name(), blood)?
+        let is_taken = if shared is .Some(path) { take_shared(path, taken) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) } } else { false }
+        if is_taken { std.sys.Stdio.eprintln("gdblood: this source is built already, in another folder on this computer") }
+        compiled.push(.Some(if is_taken { taken } else { compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, mut said)? }))
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
@@ -297,9 +320,7 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
         let is_new = false
         for i in 0..compiled.builds.len() {
             let bytes = std.sys.Fs.read(compiled.compiled[i] ?? continue)?
-            let hash = std.bytes.Bytes.new()
-            for byte in std.crypto.sha256(bytes.view_of()) { hash.push_hex(byte.to_u64(), 2, .Lower) }
-            let library_hash = hash.into_str_lossy()
+            let library_hash = sha256_of(bytes.view_of())
             for named in compiled.builds[i].paths {
                 let library = std.path.join(root, named)
                 if !exists(library) || std.sys.Fs.read(library)?.view_of() != bytes.view_of() {

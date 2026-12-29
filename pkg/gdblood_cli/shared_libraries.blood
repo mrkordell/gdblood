@@ -1,0 +1,75 @@
+namespace gdblood_cli
+
+// Finished libraries of committed source, for the other clones and worktrees on this computer. Each stands under a hash
+// of everything that it is made from, so one that is found is the one a build would make. Only two things differ: its
+// number, which is a hash of its own, and the folder where a debugger looks for the source.
+
+/// A dozen people or agents who commit all day, each library in two kinds, are a few days of work.
+priv const MOST_SHARED: u64 = 40
+
+/// These say how to build, and not what.
+priv const HARMLESS_SETTINGS: Vec<str> = [
+    "BLOOD", "BLOOD_CACHE_DIR", "BLOOD_JOBS", "BLOOD_OFFLINE", "BLOOD_PKG_CACHE", "BLOOD_TOOLCHAIN", "BLOOD_TOOLCHAIN_AUTO"
+]
+
+/// Where the library of this source would be, or nothing if it is not shared.
+pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Option<str> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.cache"
+    if !caches.starts_with("/") || std.sys.Env.var("GDBLOOD_SHARED") == .Some("0") { return .None }
+    let version = std.sys.Process.run_status(command_in("/", blood, ["--version"])) catch { std.sys.IoError { kind: why, path } => fail stop_on_io(std.sys.IoError { kind: why, path }) }
+    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version.stdout.clone(), this_processor()?]
+    let settings: Vec<str> = []
+    for (name, value) in std.sys.Env.vars() { if name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name) { settings.push("$name=$value") } }
+    settings.sort()
+    for setting in settings { made_from.push(setting.clone()) }
+    .Some(std.path.join(caches, "gdblood/libraries/${sha256_of(std.bytes.of_str(std.text.join(made_from, "\n")).view_of())}"))
+}
+
+/// Puts the library at `shared` into the file `to`. False if there is none, or not a whole one.
+pub fn take_shared(shared: str, to: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(shared) catch { std.sys.IoError { .. } => return false }
+    let noted = (try std.sys.Fs.read_text("$shared.sha256")).ok() ?? ""
+    if noted != sha256_of(bytes.view_of()) { return false }
+    std.sys.Fs.write_atomic(to, bytes.view_of())?
+    // The one that was used last goes last.
+    let _ = (try std.sys.Fs.write_atomic("$shared.sha256", std.bytes.of_str(noted).view_of())).is_ok()
+    true
+}
+
+/// Leaves a library to the others. What goes wrong here costs them a build and nothing else.
+pub fn share_library(library: str, shared: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let folder = std.path.parent(shared) catch { NotFound { .. } => return }
+    std.sys.Fs.make_dir_all(folder)?
+    let bytes = std.sys.Fs.read(library)?
+    std.sys.Fs.write_atomic(shared, bytes.view_of())?
+    // This one last: without it the library does not count.
+    std.sys.Fs.write_atomic("$shared.sha256", std.bytes.of_str(sha256_of(bytes.view_of())).view_of())?
+    let notes: Vec<(i64, str)> = []
+    for entry in std.sys.Fs.list(folder)? {
+        if !entry.name.ends_with(".sha256") { continue }
+        let path = std.path.join(folder, entry.name)
+        notes.push(((std.sys.Fs.stat(path) catch { std.sys.IoError { .. } => continue }).modified.ns, path))
+    }
+    notes.sort()
+    for i in 0..notes.len() {
+        if i + MOST_SHARED >= notes.len() { break }
+        let note = notes[i].1.clone()
+        std.sys.Fs.remove_tree(note)?
+        std.sys.Fs.remove_tree(note[0..note.len() - ".sha256".len()])?
+    }
+}
+
+/// Whether git has all of the source as it is, so that others can come to have the same.
+pub fn is_committed(root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let git = std.sys.which("git", .AllowScripts) ?? return false
+    let state = std.sys.Process.run_status(command_in(root, git, ["status", "--porcelain", "--", "."])) catch { std.sys.IoError { .. } => return false }
+    if !(state.status is .Code { code: 0 }) { return false }
+    // Godot rewrites files of the project, which are no source of a library.
+    !state.stdout.lines().any({ line => line.contains(".blood") })
+}
+
+pub fn sha256_of(bytes: view [u8]) -> str {
+    let hash = std.bytes.Bytes.new()
+    for byte in std.crypto.sha256(bytes) { hash.push_hex(byte.to_u64(), 2, .Lower) }
+    hash.into_str_lossy()
+}
