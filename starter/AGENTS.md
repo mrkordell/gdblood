@@ -22,8 +22,9 @@ namespace my_game
 @derive(gdblood.Class)
 pub struct Harbour.State {
     pub node: gdblood.Node2D
-    @gdblood.Class(node: "Tug") pub tug: gdblood.ColorRect
-    @gdblood.Class(node: "Rows") pub rows: gdblood.VBoxContainer
+    // Nodes of the scene, by name. By path: `@gdblood.Class(node: "Box/Tug")`
+    pub tug: gdblood.ColorRect
+    pub rows: gdblood.VBoxContainer
     @gdblood.Class(export) pub speed: f64 = 300.0
     pub ships: Vec<Ship> = []
     pub sent: i64 = 0
