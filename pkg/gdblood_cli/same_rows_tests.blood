@@ -1,7 +1,7 @@
 namespace gdblood_cli
 
-priv const VALUES: Vec<str> = ["null", "0", "1", "2", "-1", "5", "5.0", "\"Farm\"", "\"Mill\"", "\"0\"", "\"1\"", "-0.0", "{}", "[1]"]
-priv const NUMBERS: Vec<str> = ["0", "1", "2", "-1", "5", "5.0", "-0.0", "\"Farm\""]
+priv const VALUES: Vec<str> = ["null", "0", "1", "2", "-1", "5", "5.0", "\"Farm\"", "\"Mill\"", "\"0\"", "\"1\"", "-0", "-0.0", "{}", "[1]"]
+priv const NUMBERS: Vec<str> = ["0", "1", "2", "-1", "5", "5.0", "-0", "-0.0", "\"Farm\""]
 
 /// A struct for the row that `dice` makes, which nearly always says the same.
 priv fn struct_of(mut dice: Dice, row: Vec<str>) -> str {
@@ -33,7 +33,7 @@ test "rows are only surely the same if nothing differs" {
         let bytes: Vec<u8> = []
         let is_raw = dice.next(2) == 0
         for _n in 0..1 + dice.next(4) {
-            let row = [NUMBERS[dice.next(if is_raw { 5 } else if dice.next(8) == 0 { 8 } else { 5 })].clone() for _i in 0..4]
+            let row = [NUMBERS[dice.next(if is_raw { 5 } else if dice.next(8) == 0 { 9 } else { 5 })].clone() for _i in 0..4]
             if dice.next(8) != 0 {
                 row[2] = ["0", "1", "-1"][dice.next(3)].clone()
                 row[3] = ["0", "1", "-1"][dice.next(3)].clone()
@@ -99,4 +99,43 @@ test "a difference in a row is found unless the rules leave out its place" {
         if found.problem != "" || (found.count() > 0) != is_wanted { assert "round $round: ${found.count()} differences ${found.problem} after a change of $place, only ${std.text.join(rules.only, " ")}, skip ${std.text.join(rules.skip, " ")}" == "" }
     }
     assert same > 500 && other > 500
+}
+
+test "lists of rows with other lengths and orders are the same only if each place that is asked for is" {
+    let dice = Dice { state: 21 }
+    let (same, other): (u64, u64) = (0, 0)
+    for round in 0..6000u64 {
+        let key = dice.next(2)
+        // The same rules hold for a list whose structs are recorded as they are.
+        let has_rows = dice.next(3) != 0
+        let rows = read_row_names("towns.jsonl", "{\"columns\":{\"spot\":{\"names\":[\"x\",\"y\"],\"key\":$key}},\"rows\":{\"want.${if has_rows { "h" } else { "g" }}\":\"spot\"},\"maps\":[]}")?
+        let old: Vec<(u64, u64)> = [(dice.next(5), dice.next(8) / 7) for _i in 0..dice.next(5)]
+        let new = old.clone()
+        for _n in 0..dice.next(4) {
+            match dice.next(4) {
+                0 => { new.push((dice.next(5), 0)) }
+                1 => { let _ = (try new.pop()).is_ok() }
+                2 => { if !new.is_empty() { new.swap(dice.next(new.len()), dice.next(new.len())) } }
+                _ => { if !new.is_empty() { new[dice.next(new.len())].1 = dice.next(2) } }
+            }
+        }
+        let rules = CompareRules { rows: rows.clone(), is_recorded: true }
+        for _n in 0..dice.next(3) {
+            let place: str = if dice.next(6) == 0 { "h" } else { "h[${dice.next(5)}]" }
+            if dice.next(2) == 0 { rules.only.push(place) } else { rules.skip.push(place) }
+        }
+        let wanted = "{\"case\":1,\"want\":{\"h\":[${std.text.join([if has_rows { "[${one.0},${one.1}]" } else { "{\"x\":${one.0},\"y\":${one.1}}" } for one in old], ",")}]}}"
+        let own = "{\"h\":[${std.text.join(["{\"x\":${one.0},\"y\":${one.1}}" for one in new], ",")}]}"
+        let file = CaseLines { path: "towns.jsonl", lines: [wanted.clone()], names: ["1"], rows: rows.clone() }
+        let found = compare_results(file.wanted(0, false)?, CaseResult.from_text("own", own, [])?, rules)
+        let is_whole = rules.only.is_empty() || rules.only.contains("h")
+        let is_same = rules.skip.contains("h") || !is_whole || old.len() == new.len()
+        for i in 0..std.num.max(old.len(), new.len()) {
+            if rules.skip.contains("h") || rules.skip.contains("h[$i]") || (!is_whole && !rules.only.contains("h[$i]")) { continue }
+            if i >= old.len() || i >= new.len() || old[i] != new[i] { is_same = false }
+        }
+        if is_same { same += 1 } else { other += 1 }
+        if found.problem != "" || (found.count() == 0) != is_same { assert "round $round, key $key: ${found.count()} differences ${found.problem} of $wanted and $own, only ${std.text.join(rules.only, " ")}, skip ${std.text.join(rules.skip, " ")}" == "" }
+    }
+    assert same > 1000 && other > 1000
 }

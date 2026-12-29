@@ -1131,6 +1131,14 @@ expect_status 0 "\`street\` does not take one" compare street towns.jsonl
 sed 's/{"case": 137,/{"case": 137, "marks": {"order_may_differ": true, "seen": false},/' changed.jsonl > marked.jsonl
 expect_status 1 "  marked: order may differ" compare street marked.jsonl
 expect_status 2 "has no name for it" compare street unnamed.jsonl
+sed '/"case": 137,/s/\[\[0, /[[-0, /' streets.jsonl > minus.jsonl
+expect_status 1 "minus.jsonl:137: " compare street minus.jsonl
+sed '/"case": 137,/s/\[0, 2, 0\]/{"a": 0, "b": 2, "c": 0}/' streets.jsonl > object.jsonl
+expect_status 2 "a row has to be a list" compare street object.jsonl
+sed '1s/"kind": \["Farm", "Mill"\]/"kind": []/' streets.jsonl > nameless.jsonl
+expect_status 2 "has no name for it" compare street nameless.jsonl
+sed '/"case": 137,/s/, \[1, 2, 1\]//' streets.jsonl > fewer.jsonl
+expect_status 1 "the length of result" compare street fewer.jsonl --skip 'result[1]'
 expect_status 0 "same: 200 cases; not compared: result[].kind" compare street changed.jsonl --skip 'result[].kind'
 expect_status 0 "nothing there" compare street streets.jsonl --only 'result[].kind'
 sed 's/"input": {/"count": 1, "input": {/' streets.jsonl > twice.jsonl

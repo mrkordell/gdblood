@@ -134,7 +134,7 @@ priv fn Comparison.compare(mut found: Comparison, old: CaseResult, a: Node, new:
     } else if are_lists {
         let (count, other) = (list_length(a), list_length(b))
         if count == 0 && other == 0 { found.same += 1 }
-        let is_part = !rules.only.is_empty() && !rules.only.any({ name => path == "" || is_in(path, name) })
+        let is_part = rules.leaves_length_out(path)
         if !is_part { found.compare_length(count, other, path, levels) } else if count != other { found.leave("the length of $path") }
         for i in 0..std.num.max(count, other) {
             let place = "$path[$i]"
@@ -181,7 +181,7 @@ pub fn Comparison.compare_rows(
     let own_names: Vec<str> = []
     for i in 0..count {
         let row = old.item(a, i)
-        if row.items.len() != columns.names.len() {
+        if !(row.kind is .List) || row.items.len() != columns.names.len() {
             if found.problem == "" { found.problem = "$path[$i]: ${columns.match_row(row, row).problem}" }
             return
         }
@@ -192,9 +192,14 @@ pub fn Comparison.compare_rows(
     }
     let has_names = columns.key > 0 && ours.len() == count && theirs.len() == other
     let is_moved = false
+    let before_all = found.differences.len()
+    let left: Set<u64> = Set.new()
     for i in 0..std.num.max(count, other) {
         let place = "$path[$i]"
-        if found.leaves_out(rules, place) { continue }
+        if found.leaves_out(rules, place) {
+            let _ = left.insert(i)
+            continue
+        }
         let inner = "$levels${if levels == "" { "" } else { "\t" }}$path\t$i"
         if i < count {
             let at: Option<u64> = if has_names { theirs.get_cloned(own_names[i]) } else if i < other { .Some(i) } else { .None }
@@ -215,14 +220,24 @@ pub fn Comparison.compare_rows(
             found.differences.push(Difference { path: place, levels: inner, old: "missing", new: new.show_value(new.item(b, i)), place: names[i].clone() })
         }
     }
-    if !is_moved || count != other { return }
-    for i in 0..count {
-        if own_names[i] == names[i] { continue }
+    // A row that is missing is a difference of its own, unless the rules leave its place out.
+    if count != other {
+        if left.is_empty() { return }
+        if rules.leaves_length_out(path) { found.leave("the length of $path") } else { found.compare_length(count, other, path, levels) }
+        if found.differences.len() > before_all { return }
+    }
+    if !has_names || (!is_moved && count == other) { return }
+    for i in 0..std.num.max(count, other) {
+        if left.contains(i) || (i < count && i < other && own_names[i] == names[i]) { continue }
         let is_only = !found.differences.any({ one => one.path.starts_with("$path[") })
-        found.differences.push(Difference { path: "the order of $path", levels: levels.clone(), old: "(${own_names[i]}) at [$i]", new: "(${names[i]})", note: if is_only { "only the order differs" } else { "" } })
+        let (ours_there, theirs_there) = (if i < count { "(${own_names[i]})" } else { "nothing" }, if i < other { "(${names[i]})" } else { "nothing" })
+        found.differences.push(Difference { path: "the order of $path", levels: levels.clone(), old: "$ours_there at [$i]", new: theirs_there, note: if is_only { "only the order differs" } else { "" } })
         return
     }
 }
+
+/// Whether the rules ask for some places of a list only, so that its length is not theirs.
+priv fn CompareRules.leaves_length_out(rules: CompareRules, path: str) -> bool { !rules.only.is_empty() && !rules.only.any({ name => path == "" || is_in(path, name) }) }
 
 priv fn Comparison.compare_length(mut found: Comparison, old: u64, new: u64, path: str, levels: str) {
     if old != new { found.differences.push(Difference { path: "the length of $path", levels: levels.clone(), old: "$old", new: "$new" }) }

@@ -20,6 +20,21 @@ test "a stop of must_fit_ names the function that called it" {
     assert find_unfit_stop("$other\n  fail cases=1: $sentence\n$text") is .None
 }
 
+test "the function that called it is found whatever its package is called" {
+    for (symbol, function) in [
+        ("hello_gdblood_hello_gdblood.Spinner.key", "hello_gdblood.Spinner.key"),
+        ("gdblood_farm_gdblood_farm.key", "gdblood_farm.key"),
+        ("game_gameplay_game_gameplay.key", "game_gameplay.key"),
+        ("a_a_a_a.key", "a_a.key"),
+        ("my_farm_my_farm.fields.key", "my_farm.fields.key"),
+    ] {
+        // What gdblood wrote into the author's package is not the author's.
+        let text = "$TRAP\n  #1 gdblood_state_gdblood_state.must_fit_u32_eab088 (0x3)\n  #2 my_farm_my_farm.Field.gdblood_code.save (0x4)\n  #3 gdblood_gdblood.run (0x4)\n  #4 $symbol (0x5)\n"
+        let .Some(stop) = find_unfit_stop(text) else { assert false; return }
+        assert stop.kind == "u32" && stop.function == function
+    }
+}
+
 test "a stop in a method is not one in a free function of the same name" {
     for places in ["function key farm/keys.blood:5\nfunction Cell.key farm/keys.blood:9", "function Cell.key farm/keys.blood:9\nfunction key farm/keys.blood:5"] {
         let plan = GeneratedPlan { places: [places.clone()] }

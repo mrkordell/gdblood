@@ -32,14 +32,21 @@ pub fn find_unfit_stop(text: str) -> Option<UnfitStop> {
         let name = words[1]
         if name.contains("gdblood_state.stop_unfit") && kind == "" { kind = ".." }
         if text_after(name, "gdblood_state.must_fit_") is .Some(rest) { kind = rest.split("_")[0].clone() }
-        if name.contains("gdblood") || name.contains("priv._own") { continue }
+        if ENGINE_PACKAGES.any({ package => name.starts_with("${package}_$package.") }) || name.contains("priv._own") { continue }
+        let function = without_package(name)
+        // What gdblood wrote for the author, in the author's package.
+        if function.split(".").slice(1, function.split(".").len()).any({ part => part.lower().starts_with("gdblood") }) { continue }
         if kind == "" { return .None }
         if name.contains(".game_commands.") { break }
-        for i in 0..name.len() {
-            if name[i..i + 1] == "_" && name[i + 1..name.len()].starts_with(name[0..i]) { return .Some(UnfitStop { kind, function: name[i + 1..name.len()].clone(), said }) }
-        }
+        if function != name { return .Some(UnfitStop { kind, function, said }) }
     }
     if kind == "" { .None } else { .Some(UnfitStop { kind, function: "", said }) }
+}
+
+/// `farm.keys.key` for `farm_farm.keys.key`: the package, and the function with its namespace, which starts with the package's name.
+priv fn without_package(name: str) -> str {
+    for i in 0..name.len() { if name[i..i + 1] == "_" && name[i + 1..name.len()].starts_with("${name[0..i]}.") { return name[i + 1..name.len()].clone() } }
+    name.clone()
 }
 
 priv fn said_unfit(line: str) -> Option<str> {
