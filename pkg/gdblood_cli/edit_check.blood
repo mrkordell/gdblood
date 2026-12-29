@@ -21,7 +21,7 @@ namespace gdblood_cli
 priv const EDIT_CHECK_COPY: str = ".gdblood/edit_check"
 
 /// Finds calls into the engine inside `edit`. For a game in which Blood finds nothing wrong.
-pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     if !k.source.files.any({ file => file.has_edit() }) { return [] }
     let found: Vec<Problem> = []
     // At first whatever names the engine in its `needs` may reach it. What a refused call leads to is then `asked`: it loses the engine, and Blood
@@ -71,11 +71,11 @@ priv struct EditCheckRound {
 }
 
 /// Checks the copy, in which the `without` functions do not have the engine that they ask for.
-priv fn GameKnowledge.run_edit_check(k: GameKnowledge, without: Vec<EngineFunction>, bundles: Vec<EngineBundle>) -> EditCheckRound needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+priv fn GameKnowledge.run_edit_check(k: GameKnowledge, without: Vec<EngineFunction>, bundles: Vec<EngineBundle>) -> EditCheckRound needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let output = try {
         std.sys.Fs.with_lock(std.path.join(own_folder(k.workspace.root, ".gdblood")?, "edit_check.lock"), .Exclusive) {
             k.workspace.write_edit_check(without, bundles)?
-            run_step(command_in(std.path.join(k.workspace.root, EDIT_CHECK_COPY), blood_program()?, ["check", "--all-errors"]), "blood check")?
+            run_step(own_folder(k.workspace.root, ".gdblood")?, command_in(std.path.join(k.workspace.root, EDIT_CHECK_COPY), blood_program()?, ["check", "--all-errors"]), "blood check")?
         }?
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
     let round = EditCheckRound {}
