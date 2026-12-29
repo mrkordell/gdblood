@@ -31,8 +31,9 @@ func look() -> Dictionary:
 		var children := node.get_children()
 		children.reverse()       # So the answer is in the order of the tree.
 		left.append_array(children)
+	var camera := play.root.get_camera_3d()
 	return {"scene": play.current_scene.get_instance_id() if play.current_scene else 0,
-		"scene_name": str(play.current_scene.name) if play.current_scene else "none", "paused": play.paused, "nodes": seen}
+		"camera": camera.global_transform if camera else play.root.canvas_transform, "scene_name": str(play.current_scene.name) if play.current_scene else "none", "paused": play.paused, "nodes": seen}
 
 
 # What is different, as {key: line}. What changes by itself, such as a clock, has the
@@ -43,29 +44,39 @@ func between(before: Dictionary, after: Dictionary) -> Dictionary:
 	var found := {}
 	if before.paused != after.paused:
 		found.paused = "the game is paused" if after.paused else "the game is not paused any more"
+	if typeof(before.camera) != typeof(after.camera) or not before.camera.is_equal_approx(after.camera):
+		found.camera = "the camera %s" % ("moved" if before.camera is Transform2D or after.camera is Transform2D or before.camera.basis.is_equal_approx(after.camera.basis) else "turned")
 	for id in after.nodes:
 		var now: Dictionary = after.nodes[id]
 		if not before.nodes.has(id):
 			# Its children come with it.
 			if before.nodes.has(now.parent):
-				add(found, "new %s %s" % [after.nodes[now.parent].path, now.class], "%s (%s) is new" % [now.path, now.class])
+				add(found, "new %s %s" % [after.nodes[now.parent].path, now.class], "%s (%s) is new" % [named(id, now), now.class])
 			continue
 		var was: Dictionary = before.nodes[id]
 		if now.text != was.text:
 			found["%s text" % now.path] = "%s says %s, and said %s" % [now.path, shorten(now.text), shorten(was.text)]
 		if now.visible != was.visible:
-			found["%s visible" % now.path] = "%s is %s" % [now.path, "shown" if now.visible else "hidden"]
+			found["%s visible" % now.path] = "%s is %s" % [named(id, now), "shown" if now.visible else "hidden"]
 		if now.disabled != was.disabled:
-			found["%s disabled" % now.path] = "%s is %s" % [now.path, "disabled" if now.disabled else "enabled"]
+			found["%s disabled" % now.path] = "%s is %s" % [named(id, now), "disabled" if now.disabled else "enabled"]
 		if now.on != was.on and now.on != null:
-			found["%s on" % now.path] = "%s is %s" % [now.path, "on" if now.on else "off"]
+			found["%s on" % now.path] = "%s is %s" % [named(id, now), "on" if now.on else "off"]
 		if now.value != was.value:
-			found["%s value" % now.path] = "%s is at %s, and was at %s" % [now.path, now.value, was.value]
+			found["%s value" % now.path] = "%s is at %s, and was at %s" % [named(id, now), now.value, was.value]
 	for id in before.nodes:
 		var was: Dictionary = before.nodes[id]
 		if not after.nodes.has(id) and after.nodes.has(was.parent):
-			add(found, "gone %s %s" % [after.nodes[was.parent].path, was.class], "%s (%s) is gone" % [was.path, was.class])
+			add(found, "gone %s %s" % [after.nodes[was.parent].path, was.class], "%s (%s) is gone" % [named(id, was), was.class])
 	return found
+
+
+# With its words, if Godot made up its name. It may be gone by now.
+func named(id: int, entry: Dictionary) -> String:
+	var node: Object = instance_from_id(id)
+	if node and node.is_inside_tree():
+		return play.player.names.label(node)
+	return "%s %s" % [entry.path, shorten(entry.text)] if "@" in entry.path and entry.text else entry.path
 
 
 # Many of a kind in one place, such as the rows of a list, are one line.

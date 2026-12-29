@@ -42,8 +42,7 @@ pub fn Harbour._ready(me: Harbour) needs { gdblood.Godot } {
 
 pub fn Harbour._process(me: Harbour, delta: f64) needs { gdblood.Godot } {
     let way = gdblood.Input.singleton().get_axis("ui_left", "ui_right") * me.speed() * delta
-    let tug = me.tug()
-    tug.set_position(tug.get_position().add(gdblood.Vector2.new(way.to_f32(), 0.0)))
+    me.tug().add_position_x(way)
 }
 
 /// @handler
@@ -73,7 +72,7 @@ test "a ship is sent" {
 ```
 
 - **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
-  With many rules, make them a package that cannot call Godot at all: `docs rules-in-a-package`.
+  With many, make them a package without Godot: `docs rules-in-a-package`. Slow work: `docs heavy-work-on-other-threads`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
 - **`changed`** shows them. It runs after `_ready`, and before a frame whenever a field changed. Never call it.
   What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.

@@ -219,6 +219,37 @@ pub fn habits() -> Vec<Habit> {
                 """
         }
         Habit {
+            names: ["grid", "tile", "tiles", "tilemap", "neighbour", "neighbours", "neighbor", "neighbors", "vector3i", "vector2i"]
+            about: "Keep a map from the tile to what stands there. `tile.moved(-1, 0, 0)` is a neighbour, `tile.add(gdblood.Vector3i.LEFT)` the same, and `corner.up_to(end)` every tile of a box, without `end`'s own rows. Tiles count in `i32`: `0i32..8` does too, and `0..COLS` with `COLS: i32`, while `0..8` counts in `u64`. A place in a list is `xs[tile.x.to_u64()]`, and `xs.get_cloned(tile.x.to_u64())` is `.None` outside, below zero too. `Vector2i` has all of this with two numbers."
+            example: """
+                pub const COLS: i32 = 8
+                pub const SIDES: [gdblood.Vector3i; 4] = [gdblood.Vector3i.LEFT, gdblood.Vector3i.RIGHT, gdblood.Vector3i.FORWARD, gdblood.Vector3i.BACK]
+                @derive(Copy, Eq)
+                pub enum Kind { Floor, Wall }
+                pub struct Block { pub kind: Kind = .Floor, pub paint: str = "" }
+                pub struct Town { pub blocks: Map<gdblood.Vector3i, Block> = Map.new() }
+
+                pub fn Town.kind_at(t: Town, tile: gdblood.Vector3i) -> Option<Kind> {
+                    if t.blocks.get_view(tile) is .Some(block) { .Some(block.kind) } else { .None }
+                }
+                pub fn Town.has_roof(t: Town, tile: gdblood.Vector3i) -> bool { t.blocks.contains(tile.moved(0, 1, 0)) }
+                pub fn Town.walls_beside(t: Town, tile: gdblood.Vector3i) -> i64 {
+                    let count: i64 = 0
+                    for side in SIDES { if t.kind_at(tile.add(side)) == .Some(Kind.Wall) { count += 1 } }
+                    count
+                }
+                pub fn Town.add_room(mut t: Town, corner: gdblood.Vector3i) {
+                    for tile in corner.up_to(corner.moved(4, 1, 3)) { t.blocks.insert(tile, Block {}) }
+                }
+                /// Says whether there is a block to paint.
+                pub fn Town.paint(mut t: Town, tile: gdblood.Vector3i, color: str) -> bool {
+                    t.blocks.modify(tile) { mut block => block.paint = color.clone() }
+                }
+                /// The ground is a ring: left of its first column is the last.
+                pub fn around(col: i32) -> i32 { gdblood.posmod(col.to_i64(), COLS.to_i64()).to_i32() }
+                """
+        }
+        Habit {
             names: ["is_same"]
             about: "Two handles are equal when they are of one object. Structs, lists and text are copies, so `==` compares what is in them."
             example: """

@@ -9,8 +9,9 @@ pub const UPGRADE_USAGE: str = """
 
       --dry-run  show every line that would change, and write nothing
 
-    After you replaced your copy of gdblood with a newer one, this adds what the game needs to workspace.blood and to the
-    package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
+    Start it from the newer gdblood: `~/gdblood/gdblood --in my-game upgrade`. It puts a copy of itself in place of the
+    folder `gdblood` in your game, once that is committed to git. Then it adds what the game needs to workspace.blood and to
+    the package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
     """
 
 priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
@@ -20,9 +21,11 @@ priv struct Upgrade {
     files: Vec<ChangedFile> = []
     /// What only the author can do.
     by_hand: Vec<str> = []
+    /// The author has to change workspace.blood first, and nothing else was looked at.
+    is_blocked: bool = false
 }
 
-pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let is_dry_run = false
     for word in words {
         if word == "--dry-run" {
@@ -36,8 +39,13 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
     }
     let root = find_workspace(here)?
     refuse_unfinished_rename(root)?
+    // Everything that can refuse comes before the first change.
+    let has_other = has_other_copy(gdblood, root, is_dry_run)?
     let upgrade = plan_upgrade(gdblood, root)?
     upgrade.leave_links(root)?
+    let is_replaced = has_other && !upgrade.is_blocked && !is_dry_run
+    let next = if is_replaced { prepare_copy(gdblood, root)? } else { "" }
+    if has_other && is_dry_run && !upgrade.is_blocked { std.sys.Stdio.eprintln("gdblood: this would replace $root/gdblood with a copy of $gdblood") }
     let out = ""
     for file in upgrade.files { out.push(show_changes(file)) }
     if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }}:\n$out")? }
@@ -45,11 +53,17 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         let kept = if failure.kept.is_empty() { "Nothing was changed" } else { "These files are changed already: ${std.text.join(failure.kept, ", ")}" }
         fail Stopped { reason: "${failure.reason}. $kept" }
     }
+    if is_replaced {
+        replace_copy(root, next)?
+        std.sys.Stdio.eprintln("gdblood: replaced $root/gdblood with a copy of $gdblood")
+    }
     for text in upgrade.by_hand { std.sys.Stdio.eprintln("gdblood: $text") }
     let end: str = if is_dry_run && !upgrade.files.is_empty() {
         "Nothing was written."
     } else if !upgrade.files.is_empty() {
         "Now run `gdblood check`. In generic code of your own it may ask for `+ std.Storable`, and says where."
+    } else if is_replaced {
+        "Nothing else was changed. Now run `gdblood check`."
     } else if upgrade.by_hand.is_empty() {
         "There is nothing to upgrade."
     } else {
@@ -59,16 +73,52 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
     if upgrade.by_hand.is_empty() { 0 } else { 1 }
 }
 
+/// Whether the game keeps a copy of another gdblood than this one, which can be replaced. Changes nothing.
+priv fn has_other_copy(gdblood: str, root: str, is_dry_run: bool) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let copy = std.path.join(root, "gdblood")
+    // Without one, the game uses a gdblood that it shares.
+    if !exists(std.path.join(copy, "pkg/gdblood/package.blood")) || std.sys.Fs.resolve(copy)? == gdblood { return false }
+    if gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root too. Start one from another folder" } }
+    if is_link(copy) || exists(std.path.join(copy, ".git")) { fail Stopped { reason: "$copy is a link or a repository of its own, so move that to the version you want, and start `upgrade` from there" } }
+    if is_dry_run { return true }
+    let unsaved = files_not_in_git(root, ["gdblood"])?
+    if unsaved != "" { fail Stopped { reason: unsaved } }
+    true
+}
+
+/// Makes the new copy beside the old one. Returns its folder.
+priv fn prepare_copy(gdblood: str, root: str) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let next = own_folder(root, ".gdblood/next-gdblood")?
+    std.sys.Fs.remove_tree(next)?
+    copy_gdblood(gdblood, next)?
+    if exists(std.path.join(root, "gdblood/.gdignore")) { write_file(std.path.join(next, ".gdignore"), "")? }
+    next
+}
+
+/// Puts the new copy in place of the old one. Both are on the same disk, so it takes no time.
+priv fn replace_copy(root: str, next: str) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let copy = std.path.join(root, "gdblood")
+    let last = own_folder(root, ".gdblood/last-gdblood")?
+    std.sys.Fs.remove_tree(last)?
+    std.sys.Fs.rename(copy, last)?
+    try { std.sys.Fs.rename(next, copy)? } catch { std.sys.IoError { kind, path } => {
+        std.sys.Fs.rename(last, copy) catch { std.sys.IoError { .. } => fail Stopped { reason: "$copy could not be replaced. The old one is in $last: move it back" } }
+        fail std.sys.IoError { kind, path }
+    } }
+    std.sys.Fs.remove_tree(last)?
+}
+
 /// Changes nothing.
 priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fails { Stopped } {
     let upgrade = Upgrade {}
     let before = read_file(std.path.join(root, "workspace.blood"))?
-    let after = add_state_member(before) ?? before.clone()
+    let after = with_blood(add_state_member(before) ?? before.clone(), wanted_blood(gdblood)?)
     let members = members_in(SourceFile.read("workspace.blood", "", after))
     // Without these, nothing says which packages are the author's.
     try { check_engine_members(members)? } catch {
         Stopped { reason } => {
             upgrade.by_hand.push("${reason.replace(". `gdblood upgrade` does it", "")}\nThis file is not written in a way that `upgrade` can change. Once you have, run it again")
+            upgrade.is_blocked = true
             return upgrade
         }
     }
@@ -265,3 +315,16 @@ priv fn line_after(text: str, at: u64) -> u64 {
 }
 
 priv fn line_end(text: str) -> str { if text.contains("\r\n") { "\r\n" } else { "\n" } }
+
+/// The `workspace.blood` with this version of Blood, if it names one.
+pub fn with_blood(text: str, version: str) -> str {
+    let file = SourceFile.read("workspace.blood", "", text)
+    let at = field_of(file, "Workspace", "toolchain") ?? return text.clone()
+    if !(file.kind_at(at) is .Some(.Text)) { return text.clone() }
+    "${text[0..file.tokens[at].start]}\"$version\"${text[file.tokens[at].end..text.len()]}"
+}
+
+/// The version of Blood that a gdblood is made for, without the word `blood`.
+pub fn wanted_blood(gdblood: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    text_between(read_file(std.path.join(gdblood, "scripts/library_source.sh"))?, "\nBLOOD_VERSION=\"blood ", "\"") ?? fail Stopped { reason: "$gdblood/scripts/library_source.sh names no version of Blood" }
+}

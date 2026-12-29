@@ -153,8 +153,8 @@ def check_buttons() -> None:
     refuses("the button Locked is disabled", "press", "Locked")
     refuses("a player cannot click Under: it is covered by Cover (ColorRect)", "press", "Under")
     refuses("outside the window", "press", "Far")
-    refuses("`60` is no place. Write it as x,y", "click", "60")
-    refuses("`abc,3` is no place. Write it as x,y", "click", "abc,3")
+    refuses("`60` is no place, and nothing is called that", "click", "60")
+    refuses("`abc,3` is no place, and nothing is called that", "click", "abc,3")
     expect("a button in a dialog", ask("press", "OK").get("text"), "pressed Dialog/Ok")
     expect("a button in a viewport on the screen", (ask("press", "Deep").get("text"), value("$Stage.deep")), ("pressed Shown/View/Deep", 1))
     expect("a button in a viewport for a texture", (ask("press", "Apart").get("text"), value("$Stage.deep")), ("pressed Canvas/Apart, in a viewport of its own", 11))
@@ -175,7 +175,7 @@ def check_what_a_click_did() -> None:
     says("a half covered button", "press", "Half", text="pressed Half")
     says("a button for the right mouse button", "press", "Other", text="pressed Other, with the right mouse button")
     says("the left one there", "click", "760,70", text="clicked (760.0, 70.0), on Other (Button), but it did not fire: it does not take this mouse button")
-    says("the right one there", "click", "760,70 right", text="clicked (760.0, 70.0), on Other (Button): pressed")
+    says("the right one there", "click", "760,70 right", text="right-clicked (760.0, 70.0), on Other (Button): pressed")
     refuses("but it did not fire: it was disabled when the mouse button went down", "press", "Fading")
     refuses("it is covered by Canvas/CanvasLid (ColorRect)", "press", "Buried")
     ask("set", "Shown/View.gui_disable_input = true")
@@ -254,6 +254,46 @@ def check_dragging() -> None:
     ask("set", "Stage.mouse_filter = 0")
     refuses("write it as: drag Crate 500,300", "drag", "Crate")
     refuses("there is no node Nobody", "drag", "Crate Nobody")
+
+
+def check_drawn_buttons() -> None:
+    """A button without a text goes by what the game says of it elsewhere, in what is asked and in what is answered."""
+    says("its name for screen readers", "press", "Lemons", text="pressed @Button@")
+    expect("the answer names it", ask("press", "lemons").get("text", "").endswith(' "Lemons"'), True)
+    says("its tooltip", "press", "Undo Ctrl+Z", text="pressed @Button@")
+    says("the first word of its tooltip", "press", "Undo", text="pressed @Button@")
+    says("the labels in it", "press", "Lamp 40 watts", text="pressed @Button@")
+    says("one of them", "press", "40 watts", text="pressed @Button@")
+    says("a name that ends like an option", "click", "Turn right", text="clicked (")
+    says("in quotes, with an option", "click", '"Turn right" right', text="right-clicked (")
+    expect("what they did", value("$Stage.done.slice(-7)"), ["Lemons", "Lemons", "Undo   Ctrl+Z", "Undo   Ctrl+Z", "card", "card", "Turn right"])
+    refuses('2 buttons match "Twice". Use a path: @Button@', "press", "Twice")
+    refuses('"Lemons", "Undo Ctrl+Z", "Turn right", "Twice", "Twice", "Lamp 40 watts"', "press", "Sell")
+    refuses('This has it as a part: @Control@', "press", "noon")
+    refuses("from 500,590 to 600,630, which the game draws", "press", "noon")
+    says("what is no button", "press", "The day: morning, noon", text="clicked (550.0, 610.0), on @Control@")
+    says("the same place by its words", "click", "The day: morning, noon shift", text="clicked (550.0, 610.0) with Shift, on @Control@")
+    expect("the key counts", value("$Stage.done[-1]").startswith("Shift+Left Mouse Button"), True)
+    says("what is no button and ends like an option", "press", "Lane right", text="clicked (515.0, 560.0), on @ColorRect@")
+    refuses('2 things are called "Lane". Use a path: @ColorRect@', "press", "Lane")
+    refuses("it is covered by Tarp (ColorRect)", "press", "Roof")
+    says("a place, though something hidden is called that", "click", "300,300", text="clicked (300.0, 300.0)")
+    says("the right button, though something hidden is called that", "click", "Pad right", text="right-clicked (670.0, 610.0)")
+    refuses('"Cost: 1,000"', "click", "Cost: 1,0")
+    says("a label with a number", "click", "Cost: 1,000", text="clicked (")
+    says("a visible button beside a hidden one with the exact name", "press", "Open", text="pressed OPEN")
+    expect("the tree names it", 'called "Lemons"' in ask("tree", "Stage")["text"], True)
+    refuses("Did you mean @Button@", "get", "Lemons")
+
+
+def check_mouse_buttons() -> None:
+    says("the right one", "drag", "Pad 700,600 right shift", text="right-dragged with Shift from (670.0, 610.0), on Pad (ColorRect), to (700.0, 600.0)")
+    expect("what the game got", value("$Stage.done[-1]"), [2, True, True])
+    says("the middle one", "drag", "630,600 Pad middle", text="middle-dragged from (630.0, 600.0)")
+    expect("what the game got then", value("$Stage.done[-1]"), [4, False, False])
+    expect("nothing is held afterwards", value("[Input.is_key_pressed(4194325), Input.get_mouse_button_mask()]"), [False, 0])
+    refuses("After that may come right or middle", "drag", "Pad 700,600 sideways")
+    says("a row by its words", "drag", "'Item 1' Pad", text="dragged from (")
 
 
 def check_keys() -> None:
@@ -357,6 +397,10 @@ def check_bad_company() -> None:
 
 
 def check_end() -> None:
+    broken = ask("drag", "Shaky Canvas/Apart right shift")
+    expect("a drag whose viewport went away breaks off", len(broken["errors"]) > 0 and "text" not in broken, True)
+    ask("drag", "630,600 Pad middle")
+    expect("nothing is held after it", (value("$Stage.done[-1]"), value("Input.is_key_pressed(4194325)")), ([4, False, False], False))
     says("a new scene", "press", "Again", text="pressed Again", changed=["the scene is Stage now, and was Stage"])
     expect("a clock is known after that too", ask("press", "Nothing").get("changed"), [])
     answer = ask("press", "Leave")
@@ -383,7 +427,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
