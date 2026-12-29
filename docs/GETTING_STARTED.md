@@ -398,7 +398,8 @@ without the error that GDScript logs.
 | `bar.value += 1` | `bar.add_value(1.0)` |
 
 Every property of the engine that has a number, a vector or a color has these, for `x`, `y` and `z` or `r`, `g`, `b` and `a`.
-One part of a vector or a color takes `f64`, as `delta` and most numbers of Godot's are. `gdblood generate` writes the ones that your code names.
+One part takes `f64`, as `delta` and most numbers of Godot's are, or `i32` for a `Vector2i` or `Vector3i`. `gdblood generate` writes the ones that
+your code calls.
 
 ### A grid of tiles
 

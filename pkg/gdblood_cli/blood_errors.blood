@@ -304,7 +304,10 @@ priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: 
     // `tug.position.x = tug.position.x + way` is `+=`.
     let place: str = source[line.tokens[chain_start(line, field_at + 1)].start..line.tokens[field_at].end].clone()
     for again in ["+", "-"] {
-        if sign == "" && value.starts_with("$place $again ") { return k.advise_change(r, source, line, field_at, again, value[place.len() + 3..value.len()].clone())? }
+        if sign != "" || !value.starts_with("$place $again ") { continue }
+        let rest: str = value[place.len() + 3..value.len()].clone()
+        // `x - 1 + 2` takes only the 1 away.
+        if again == "+" || !has_outside_brackets(rest, "+-") { return k.advise_change(r, source, line, field_at, again, rest)? }
     }
     let part = line.token_text(field_at)
     let property_at = field_at
@@ -324,16 +327,31 @@ priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: 
     let name = "${if sign == "" || (is_scale && part != "") { "set" } else { "add" }}_$property${if part == "" { "" } else { "_$part" }}"
     let (_, change) = k.api.find_change(k.workspace, without_prefix(kind), name)? ?? return .None
     let owner: str = source[line.tokens[chain_start(line, property_at - 1)].start..line.tokens[property_at - 1].start].clone()
+    let whole = if has_outside_brackets(value, "+-*/% ") { "($value)" } else { value.clone() }
+    let as_given = if change.parameters[1].type_text == "f64" { ".to_f64()" } else { "" }
     if is_scale {
         // A whole vector has `scale`, and a number of an object has its two functions, which the other advice names.
-        if part != "" { return .Some("write `$owner.$name($owner.get_$property().$part.${if change.parameters[1].type_text == "f64" { "to_f64" } else { "to_i32" }}() $sign $value)`") }
+        if part != "" { return .Some("write `$owner.$name($owner.get_$property().$part$as_given $sign $whole)`") }
         if !change.parameters[1].type_text.starts_with("Vector") { return .None }
-        let factor = if sign == "*" { value.clone() } else if value.contains(" ") { "1.0 / ($value)" } else { "1.0 / $value" }
+        let factor = if sign == "*" { value.clone() } else { "1.0 / $whole" }
         return .Some("write `$owner.set_$property($owner.get_$property().scale($factor))`")
     }
-    let whole = if value.contains(" ") { "($value)" } else { value.clone() }
-    let given = if sign != "-" { value.clone() } else if change.parameters[1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
+    let is_negative = value.starts_with("-") && !has_outside_brackets(value[1..value.len()], "+-*/% ")
+    // The value may ask for the place again.
+    let given = if sign != "-" { value.replace(place, "$owner.get_$property()${if part == "" { "" } else { ".$part$as_given" }}") } else if is_negative { value[1..value.len()].clone() } else if change.parameters[1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
     .Some("write `$owner.$name($given)`. gdblood has this for every number, vector and color of an engine object: `add_x` for `x += ..`, `set_x_y` for `x.y = ..`")
+}
+
+/// Whether one of the bytes in `signs` is in the text and in none of its brackets.
+priv fn has_outside_brackets(text: str, signs: str) -> bool {
+    let depth: u64 = 0
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '(' || c == '[' || c == '{' { depth += 1 }
+        if depth > 0 && (c == ')' || c == ']' || c == '}') { depth -= 1 }
+        for k in 0..signs.len() { if depth == 0 && signs.byte(k) == c { return true } }
+    }
+    false
 }
 
 /// In a function with type parameters, Blood takes what a call returned for a view into something else, unless the type

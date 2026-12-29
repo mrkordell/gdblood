@@ -31,7 +31,7 @@ priv fn parts_of(type_text: str) -> Option<(str, str)> {
 /// `add_offset_x` is about the `x` of an `offset`, or about an `offset_x`. Only a class knows which.
 priv fn changes_named(name: str) -> Vec<PropertyChange> {
     let adds = name.starts_with("add_")
-    if name.len() < 6 || (!adds && !name.starts_with("set_")) { return [] }
+    if name.len() < 5 || (!adds && !name.starts_with("set_")) { return [] }
     let out: Vec<PropertyChange> = []
     if adds { out.push(PropertyChange { name: name.clone(), property: name[4..name.len()].clone(), adds }) }
     let end = name.len() - 2
@@ -41,15 +41,33 @@ priv fn changes_named(name: str) -> Vec<PropertyChange> {
     out
 }
 
-/// The changes that `words` may name.
-pub fn property_changes(words: Set<str>) -> Vec<PropertyChange> {
+/// Adds the names that code calls and that may change a property: `add_position_x` of `tug.add_position_x(way)`.
+///
+/// Each one is written for every class that has the property, so a word that is no call must not count. A line that begins with
+/// `//` may be in a text, with code in `$${..}`.
+pub fn add_change_calls(mut calls: Set<str>, text: str) {
+    for line in text.lines() {
+        if line.trim().starts_with("//") && !line.contains("$${") { continue }
+        for start in [".add_", ".set_"] {
+            let from: u64 = 0
+            while (try line.find_from(start, from)).ok() is .Some(at) {
+                let end = end_of_name(line, at + 1)
+                if end < line.len() && line.byte(end) == '(' { let _ = calls.insert(line[at + 1..end].clone()) }
+                from = end
+            }
+        }
+    }
+}
+
+/// The changes that these calls may be.
+pub fn property_changes(calls: Set<str>) -> Vec<PropertyChange> {
     let out: Vec<PropertyChange> = []
-    for word in words.items_view() { for change in changes_named(word) { out.push(change.clone()) } }
+    for word in calls.items_view() { for change in changes_named(word) { out.push(change.clone()) } }
     out.sort_by() { a, b => std.text.cmp(a.name, b.name) }
     out
 }
 
-/// The function that `change` is in a class with these lines, on one line. Nothing if the class has no such property, or has
+/// The function that `change` is in a class with these lines. Nothing if the class has no such property, or has
 /// a method of that name: `RigidBody2D.add_constant_force` is Godot's own.
 pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Option<str> {
     let property = change.property
@@ -61,41 +79,44 @@ pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Op
     if !parameters[0].ends_with(": $kind") { return .None }
     for other in parameters[1..parameters.len()] { if !other.contains(" = ") { return .None } }
     let (parts, number) = parts_of(kind) ?? return .None
+    // GDScript's whole numbers begin again below their smallest, and so do gdblood's own functions of vectors.
+    let around = if change.adds && (kind == "i64" || number == "i32") { "@overflow(wrap)\n" } else { "" }
     if change.part == "" {
         if kind == "Color" { return .None }
         let sum = if parts == "" { "obj.get_$property() + step" } else { "obj.get_$property().add(step)" }
-        return .Some("pub fn $class.${change.name}(obj: $class, step: $kind) needs { Godot } { obj.set_$property($sum) }")
+        return .Some("${around}pub fn $class.${change.name}(obj: $class, step: $kind) needs { Godot } { obj.set_$property($sum) }")
     }
     if !parts.contains(change.part) { return .None }
     let given = if change.adds { "step" } else { change.part.clone() }
-    let sign = if change.adds { "+=" } else { "=" }
-    let value = if number == "f64" { "$given.to_f32()" } else { given.clone() }
-    .Some("pub fn $class.${change.name}(obj: $class, $given: $number) needs { Godot } { let now = obj.get_$property(); now.${change.part} $sign $value; obj.set_$property(now) }")
+    let place = "now.${change.part}"
+    // Godot adds in 64 bits and keeps 32.
+    let value = if number == "i32" { if change.adds { "$place + $given" } else { given.clone() } } else if change.adds { "($place.to_f64() + $given).to_f32()" } else { "$given.to_f32()" }
+    .Some("${around}pub fn $class.${change.name}(obj: $class, $given: $number) needs { Godot } { let now = obj.get_$property(); $place = $value; obj.set_$property(now) }")
 }
 
-/// What is between the first `start` and the `end` after it.
+/// What is between the first `start` and the `end` after it on the same line.
 priv fn between(text: str, start: str, end: str) -> Option<str> {
     let from = (try text.find(start)).ok() ?? return .None
     let to = (try text.find_from(end, from + start.len())).ok() ?? return .None
-    .Some(text[from + start.len()..to].clone())
+    let found: str = text[from + start.len()..to].clone()
+    if found.contains("\n") { .None } else { .Some(found) }
 }
 
-/// `add_position_x` of `owner`, with the class that has the property.
+/// `add_position_x` of `owner`, with the class that it has it from.
 pub fn ApiLookup.find_change(lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> Option<(str, FunctionDeclaration)> needs { std.sys.Fs } fails { Stopped } {
-    let wanted = changes_named(name)
-    if wanted.is_empty() { return .None }
-    let class = owner.clone()
-    for _step in 0..64 {
-        let path = lookup.class_files.get_cloned(class.lower()) ?? return .None
-        // What it inherits is told of the class that has it.
-        let text = read_file(std.path.join(workspace.root, path))?.split("\n// Inherited from ")[0]
-        for change in wanted {
-            let .Some(line) = change.write(class, text) else { continue }
+    for change in changes_named(name) {
+        let found: Option<(str, FunctionDeclaration)> = .None
+        let class = owner.clone()
+        // The file of a class has what it inherits too. A `GradientTexture2D` has the setter and its parent the getter.
+        for _step in 0..64 {
+            let path = lookup.class_files.get_cloned(class.lower()) ?? break
+            let .Some(code) = change.write(class, read_file(std.path.join(workspace.root, path))?) else { break }
             let declared = Declarations {}
-            declared.add_file(SourceFile.read(path, "gdblood", "namespace gdblood\n\n$line\n"), 0)
-            for function in declared.functions { return .Some((class.clone(), function.clone())) }
+            declared.add_file(SourceFile.read(path, "gdblood", "namespace gdblood\n\n$code\n"), 0)
+            for function in declared.functions { found = .Some((class.clone(), function.clone())) }
+            class = lookup.bindings.parents.get_cloned(class) ?? break
         }
-        class = lookup.bindings.parents.get_cloned(class) ?? return .None
+        if found is .Some(_) { return found }
     }
     .None
 }
