@@ -36,12 +36,13 @@ for godot in ${wanted_godots/newest/$newest}; do
   unzip -q "$godot.zip" -d "$godot"
   programs+=("$tools/$godot/$program")
 done
-echo "NEWEST_GODOT=$newest" >>"$GITHUB_ENV"
 if ((${#programs[@]})); then (IFS=: && echo "GODOT=${programs[*]}" >>"$GITHUB_ENV"); fi
 
 if [[ "${TEMPLATE:-}" == true ]]; then
-  fetch "https://github.com/godotengine/godot/releases/download/$newest/Godot_v${newest}_export_templates.tpz" templates.tpz
-  sha512sum -c - <<<"$TEMPLATES_SHA512  templates.tpz"
+  # Of the last Godot that this job has.
+  version="${wanted_godots##* }"
+  fetch "https://github.com/godotengine/godot/releases/download/$version/Godot_v${version}_export_templates.tpz" templates.tpz
+  sha512sum -c - <<<"${TEMPLATES_SHA512[$version]}  templates.tpz"
   unzip -q -j templates.tpz templates/linux_release.x86_64
   rm templates.tpz
   chmod +x linux_release.x86_64
