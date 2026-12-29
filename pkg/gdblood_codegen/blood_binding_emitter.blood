@@ -144,7 +144,7 @@ pub fn verify_math_builtin_offsets(api: ExtensionApi, allowlist: AllowlistConfig
     errors
 }
 
-/// Emits allowlisted `@repr(C) @derive(Copy, Eq)` Godot math value types using the
+/// Emits allowlisted `@repr(C)` Godot math value types, those of whole numbers with `Hash`, using the
 /// exact member order and offsets from `builtin_class_member_offsets`.
 pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str {
     let out = std.bytes.Bytes.new()
@@ -163,7 +163,10 @@ pub fn emit_math_builtins(api: ExtensionApi, allowlist: AllowlistConfig) -> str 
         out.push_str(" bytes in `")
         out.push_str(allowlist.build_configuration)
         out.push_str("`).\n")
-        out.push_str("@repr(C) @derive(Copy, Eq)\n")
+        // A key of a `Map` has to be equal to itself and have the hash of what it equals. In numbers with decimals a NaN is not,
+        // and 0.0 is equal to -0.0 with other bits.
+        let is_whole = table.members.all() { m => m.meta == "int32" || m.meta == "Vector2i" }
+        out.push_str("@repr(C) @derive(Copy, Eq${if is_whole { ", Hash" } else { "" }})\n")
         out.push_str("pub struct ")
         out.push_str(name)
         out.push_str(" {\n")
