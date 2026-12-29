@@ -179,13 +179,18 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let searched: Set<str> = Set.new()
     for f in fields { find_frozen_types(s, mut b, f.ty, 0, mut searched, mut frozen)? }
     let drops: Vec<std.meta.Expr> = []
+    let mends: Vec<std.meta.Expr> = []
     for ty in frozen {
         let drop_one = std.meta.declared_use(s, "gdblood.drop_frozen")?
         let is_dropped = std.meta.param(mut b, 0)
         let box = std.meta.param(mut b, 1)
         drops.push(generic_call(mut b, drop_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box)]))
+        let mend_one = std.meta.declared_use(s, "gdblood.mend_frozen")?
+        let counter = std.meta.read_arg(std.meta.param(mut b, 2))
+        mends.push(generic_call(mut b, mend_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box), counter]))
     }
     let drop_frozen = std.meta.block_stmts(mut b, drops)
+    let mend_frozen = std.meta.block_stmts(mut b, mends)
     let holds_resources = std.meta.bool_lit(mut b, holds)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
@@ -217,6 +222,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("holds_resources", holds_resources)
         member("resources", resources)
         member("drop_frozen", drop_frozen)
+        member("mend_frozen", mend_frozen)
         member("save", save)
         member("load", load)
     ])
@@ -348,7 +354,7 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         let received = std.meta.param(mut b, 0)
         let position = std.meta.uint_lit(mut b, reads.len())
         let call = generic_call(mut b, read, f.ty, [
-            std.meta.read_arg(received), std.meta.read_arg(position), std.meta.read_arg(std.meta.param(mut b, 1)),
+            std.meta.inout_arg(received), std.meta.read_arg(position), std.meta.read_arg(std.meta.param(mut b, 1)),
         ])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
     }
@@ -401,14 +407,13 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     for f in fields {
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
-        let value = std.meta.copy_expr(mut b, field)
-        let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(value)])
+        let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(field)])
         values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(converted)])
         let received = std.meta.param(mut b, 0)
         let count = std.meta.uint_lit(mut b, fields.len())
         let position = std.meta.uint_lit(mut b, reads.len())
         let part = std.meta.fn_call(mut b, read, [
-            std.meta.read_arg(received), std.meta.read_arg(count), std.meta.read_arg(position),
+            std.meta.inout_arg(received), std.meta.read_arg(count), std.meta.read_arg(position),
         ])
         let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })

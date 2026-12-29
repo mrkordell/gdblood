@@ -1,4 +1,10 @@
 extends SceneTree
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # Runs a game for `gdblood play`: it stands still between commands, and answers on a socket only this user can open.
 
 const IDLE_MS := 15 * 60 * 1000
@@ -59,6 +65,8 @@ func _initialize() -> void:
 	player.play = self
 	player.changes = load(get_script().resource_path.get_base_dir().path_join("play_changes.gd")).new()
 	player.changes.play = self
+	player.names = load(get_script().resource_path.get_base_dir().path_join("play_names.gd")).new()
+	player.names.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
 	root.gui_embed_subwindows = true
 	seed(int(OS.get_environment("GDBLOOD_PLAY_SEED")))
@@ -104,6 +112,7 @@ func _process(_delta: float) -> bool:
 		passed.emit()
 		if is_busy and not passed.get_connections():
 			reply.error = "`play` itself has a mistake, and gave up on this command. `gdblood play log` has the error"
+			player.release_all()
 			is_busy = false
 	if not is_busy:
 		answer()
@@ -181,6 +190,7 @@ func serve() -> bool:
 func start_command(ask: Dictionary) -> void:
 	is_busy = true
 	await run(ask)
+	player.release_all()
 	is_busy = false
 
 
@@ -222,6 +232,14 @@ func run(ask: Dictionary) -> void:
 			await assign(rest)
 		"press":
 			await player.press(rest, count)
+		"hover":
+			await player.hover(rest, count)
+		"look":
+			var part := find(rest) if rest else null
+			if part or not rest:
+				var lines: PackedStringArray = player.names.on_screen(part)
+				reply.text = "\n".join(lines)
+				reply.value = Array(lines)
 		"click":
 			await player.click(rest, count)
 		"drag":
@@ -241,13 +259,16 @@ func run(ask: Dictionary) -> void:
 
 
 func wait_for(condition: String, most: int) -> void:
-	for passed_frames in most + 1:
-		if passed_frames > 0:
-			await player.changes.pass_time(1)
+	var began := frame
+	var is_over := func() -> bool:
 		if evaluate(condition):
-			reply.frames = passed_frames
-		if reply.has("frames") or reply.has("error"):
-			return
+			reply.frames = frame - began
+		return reply.has("frames") or reply.has("error")
+	if is_over.call():
+		return
+	await player.changes.pass_time(most, is_over)
+	if reply.has("frames") or reply.has("error"):
+		return
 	reply.error = "after %d frames `%s` is still not true. Now: %s" % [most, condition, parts_of(condition)]
 
 
@@ -281,9 +302,11 @@ func shoot(path: String) -> void:
 # Looking
 
 func short_path(node: Node) -> String:
-	if current_scene and (node == current_scene or current_scene.is_ancestor_of(node)):
-		return str(current_scene.get_path_to(node)) if node != current_scene else str(node.name)
-	return str(node.get_path())
+	if current_scene and node == current_scene:
+		return str(node.name)
+	var path := str(current_scene.get_path_to(node) if current_scene and current_scene.is_ancestor_of(node) else node.get_path())
+	# No two nodes get the same made-up name, `@Button@111`, so what lies above the last one in a path says nothing more.
+	return path.substr(path.rfind("/@") + 1) if path.contains("/@") else path
 
 
 # A path from the scene, a full path, or just a name that only one node has.
@@ -306,6 +329,9 @@ func find(path: String) -> Node:
 	for node in root.find_children("*", "", true, false):
 		if str(node.name).similarity(path.get_file()) >= 0.5 and close.size() < 5:
 			close.append(short_path(node))
+	var said: Array[Node] = player.names.called(path, root.find_children("*", "Control", true, false).filter(player.names.is_shown))
+	if said.size() == 1:
+		close = [short_path(said[0])]
 	reply.error = "there is no node %s%s" % [path, ". Did you mean %s?" % ", ".join(close) if close else ". `tree` lists them"]
 	return null
 
@@ -428,6 +454,8 @@ func tree_value(node: Node, deepest: int) -> Dictionary:
 	var entry := {"name": str(node.name), "class": node.get_class()}
 	if "text" in node and str(node.text):
 		entry.text = str(node.text)
+	elif node is Control and player.names.words(node):
+		entry.called = player.names.words(node)
 	if node is CanvasItem or node is Node3D:
 		entry.visible = node.is_visible_in_tree()
 	if node is BaseButton:
@@ -462,6 +490,8 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 	var line := "  ".repeat(depth) + "%s (%s)" % [node.name, kind_of(node)]
 	if "text" in node and str(node.text):
 		line += " " + show(node.text)
+	elif node is Control and player.names.words(node):
+		line += " called " + player.names.quoted(player.names.words(node))
 	if (node is CanvasItem or node is Node3D) and not node.visible:
 		line += " HIDDEN"
 	if node is BaseButton and node.disabled:
@@ -478,6 +508,10 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 	if node.is_queued_for_deletion():
 		line += " FREED THIS FRAME"
 	lines.append(line)
+	# Nobody sees what is in there, and it may be most of the game's screens.
+	if depth > 0 and line.contains(" HIDDEN") and node.get_child_count() > 0 and not node.visible:
+		lines[-1] += " .. with %d inside: `tree %s`" % [node.find_children("*", "", true, false).size(), short_path(node)]
+		return
 	if depth >= deepest and node.get_child_count() > 0:
 		lines.append("  ".repeat(depth + 1) + ".. %d children: `tree %s`" % [node.get_child_count(), short_path(node)])
 		return

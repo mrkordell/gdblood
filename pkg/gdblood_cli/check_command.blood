@@ -1,12 +1,13 @@
 namespace gdblood_cli
 
-// `gdblood check` answers one question: is this change good? It stops at the first step that finds something, because
-// what comes later is mostly a consequence, and says what it has not looked at.
+// `gdblood check` answers one question: is this change good? It finds every mistake in the code at once. After that
+// it stops at the first step that finds something, because what comes later is mostly a consequence, and says what it has
+// not looked at.
 
 pub const CHECK_USAGE: str = """
     Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--quick]
 
-    Steps, each only if the one before found nothing:
+    Steps. The first three find all mistakes in the code at once, and each of the others waits for those before it:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
       rules    mistakes that compile and go wrong later
       types    all of the game's Blood code, also functions that nothing uses
@@ -24,7 +25,7 @@ pub const CHECK_USAGE: str = """
 priv const STEPS: Vec<str> = ["markers", "rules", "types", "tests", "build", "scenes", "run"]
 
 // Long enough for a first build on a busy machine. Running into it says nothing about the game.
-priv const STEP_TIMEOUT_NS: u64 = 1200000000000
+pub const STEP_TIMEOUT_NS: u64 = 1200000000000
 
 // In seconds. It has to fit into STEP_TIMEOUT_NS.
 priv const LONGEST_RUN: u64 = 900
@@ -44,6 +45,8 @@ priv struct CheckOptions {
 priv struct CheckState {
     done: Vec<str> = []
     test_count: u64 = 0
+    /// Why tests of the game were skipped, each reason once.
+    skipped: Vec<SkipReason> = []
     /// Handlers and functions for input, which may only run when a player does something. Once the game has run, those
     /// that Godot did not call.
     player_functions: Vec<str> = []
@@ -53,6 +56,8 @@ priv struct CheckState {
     scenes: Vec<str> = []
     main_scene: str = ""
     frames: u64 = 0
+    /// Whether some mistakes in the code may still be hidden by others.
+    may_be_more: bool = false
 }
 
 priv fn read_check_options(words: Vec<str>) -> CheckOptions fails { Stopped } {
@@ -117,7 +122,7 @@ pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sy
     for problem in found {
         if !problem.is_error() {
             warnings.push(problem.clone())
-        } else if bad.is_empty() || bad[0].stage == problem.stage {
+        } else if bad.is_empty() || bad[0].stage == problem.stage || is_about_code(problem.stage) {
             // A scene that does not open explains what goes wrong when it runs.
             bad.push(problem.clone())
         }
@@ -129,6 +134,12 @@ pub fn check_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sy
     }
     if bad.is_empty() { 0 } else { 1 }
 }
+
+/// Whether a step reads the code, which `check` looks at as a whole.
+priv fn is_about_code(stage: str) -> bool { stage == "markers" || stage == "rules" || stage == "types" }
+
+/// The steps that were not taken because of what the step `stage` found.
+priv fn steps_left(stage: str) -> Vec<str> { steps_after(if is_about_code(stage) { "types" } else { stage }) }
 
 priv fn CheckState.next_step(state: CheckState) -> str {
     for step in STEPS { if !state.done.contains(step) { return step.clone() } }
@@ -147,15 +158,15 @@ priv fn steps_after(stage: str) -> Vec<str> {
 
 priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -> str {
     let stage = bad[0].stage
-    "{\"ok\":false,\"stopped_at\":\"$stage\",\"problems\":${std.json.encode<Vec<Problem>>(bad)},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"checked\":${std.json.encode<Vec<str>>(state.done)},\"not_checked\":${std.json.encode<Vec<str>>(steps_after(stage))}}"
+    "{\"ok\":false,\"stopped_at\":\"$stage\",\"problems\":${std.json.encode<Vec<Problem>>(bad)},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"checked\":${std.json.encode<Vec<str>>(state.done)},\"not_checked\":${std.json.encode<Vec<str>>(steps_left(stage))},\"may_be_more\":${state.may_be_more}}"
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
 }
 
 // Of a long list, the first ones are causes and the rest are consequences.
-priv const MAX_SHOWN: u64 = 5
+priv const MAX_SHOWN: u64 = 12
 
 priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -> str {
     let out = ""
@@ -163,7 +174,8 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
         out.push("NOT GOOD: ${bad[0].stage}\n")
         for i in 0..std.num.min(bad.len(), MAX_SHOWN) { out.push("${bad[i].show()}\n") }
         if bad.len() > MAX_SHOWN { out.push("and ${bad.len() - MAX_SHOWN} more; --json has all\n") }
-        let left = steps_after(bad[0].stage)
+        if state.may_be_more { out.push("There may be more mistakes in the code. These hide them\n") }
+        let left = steps_left(bad[0].stage)
         if !left.is_empty() { out.push("not checked yet: ${std.text.join(left, ", ")}\n") }
         return out
     }
@@ -171,7 +183,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     let what: Vec<str> = []
     for step in state.done {
         what.push(match step {
-            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}"
+            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}${if state.skipped.is_empty() { "" } else { " (${count_skipped(state.skipped)} skipped)" }}"
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames"
             _ => step.clone()
@@ -192,7 +204,11 @@ priv fn some_of(names: Vec<str>) -> str {
 /// What a good result does not cover, so that nobody takes it for more than it is.
 priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     let left: Vec<str> = []
-    if state.test_count == 0 { left.push("the rules of the game: it has no tests") }
+    if !state.skipped.is_empty() {
+        left.push(show_skipped(state.skipped, state.test_count))
+    } else if state.test_count == 0 {
+        left.push("the rules of the game: it has no tests")
+    }
     if !state.done.contains("run") {
         left.push(if state.done.contains("build") { "running: there is no main scene, or it ran for 0 frames" } else { "building and running: --quick stops before that" })
         return left
@@ -241,16 +257,20 @@ priv struct CheckedCode {
 priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state: CheckState) -> CheckedCode needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
-    if found.any({ problem => problem.stage == "markers" && problem.kind != "warning" }) { return CheckedCode { found } }
-    state.done.push("markers")
     let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
+    // What is wrong in the code, all at once. Only what builds and runs it has to wait.
+    if has_error(found) {
+        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() })
+        for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
+        return CheckedCode { found }
+    }
+    state.done.push("markers")
     for function in knowledge.source.declared.functions {
         let is_input = function.name.starts_with("_") && function.name.contains("input") && knowledge.source.class_of(function.owner) != ""
         if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
     }
-    if has_error(found) { return CheckedCode { found } }
     state.done.push("rules")
-    for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
+    for problem in check_types(mut knowledge, false, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("types")
     for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
@@ -303,14 +323,16 @@ pub fn run_step(command: std.sys.Command, what: str) -> std.sys.Output needs { s
         }
         output
     } catch {
-        std.sys.IoError { kind: .TimedOut, .. } => fail Stopped { reason: "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
+        std.sys.IoError { kind: .TimedOut, .. } => fail Stopped { reason: took_too_long(what) }
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
 }
 
+pub fn took_too_long(what: str) -> str { "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
+
 /// The same command, ended when this process is: whoever stops `gdblood check` stops the game it runs too. Linux only,
 /// where every distribution has the program.
-priv fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
     let tied = command.clone()
     tied.args = ["--pdeathsig", "KILL", command.program.clone()]
@@ -324,37 +346,66 @@ priv fn unexpected(what: str, text: str) -> Stopped {
     Stopped { reason: "gdblood does not understand what `$what` answers. Is this the Blood it needs? It said: $some" }
 }
 
-priv fn check_types(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    // Everything, and not only the packages of the game: after a new field Blood then looks at what uses the class. A check
-    // that names packages may start from the beginning, or do that work again after each later change. So they are named
-    // only when something is wrong, since that may be in a package the game does not use.
-    if blood_check(k, [])?.0 { return [] }
-    let (is_right, text) = blood_check(k, k.workspace.packages_of(k.game))?
-    if is_right { return [] }
+/// What Blood says about the game's code. With mistakes in the markers, the generated files may be older than the code.
+priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let errors = BloodErrors {}
+    if has_old_files {
+        k.find_hidden(mut errors, true)?
+    } else {
+        // Everything, and not only the packages of the game: after a new field Blood then looks at what uses the class. A
+        // check that names packages may start from the beginning, or do that work again after each later change.
+        let checked = k.blood_check(false)?
+        if checked.is_right { return [] }
+        errors.texts = split_rejections(checked.said).filter() { text => k.is_in_game(text) }
+        // The others may have hidden what is wrong here.
+        if errors.texts.is_empty() && k.workspace.packages.len() > 1 {
+            checked = k.blood_check(true)?
+            if checked.is_right { return [] }
+            errors.texts = split_rejections(checked.said)
+        }
+        if errors.texts.is_empty() { return [Problem { message: checked.said.trim(), stage: "types" }] }
+        if errors.texts.any({ text => hides_others(text) }) { k.find_hidden(mut errors, false)? }
+    }
+    state.may_be_more = !errors.are_all
     let own: Vec<Problem> = []
     let others: Vec<Problem> = []
-    for rejection in split_rejections(text) {
+    for rejection in errors.texts {
         let problem = k.explain_rejection(rejection, "types")?
         if k.source.find_file(problem.file) is .None { others.push(problem) } else { own.push(problem) }
     }
-    if own.is_empty() && others.is_empty() { return [Problem { message: text.trim(), stage: "types" }] }
     // An error in a generated file is mostly a consequence. If there are only such, their cause is still the author's.
-    if !own.is_empty() { return own }
+    if !own.is_empty() || has_old_files { return own }
     k.trace_generated(mut others)
     // One field can cause many.
     for problem in others { add_once(mut own, problem) }
     own
 }
 
-/// Whether `packages` are right, or everything if none is named, and what Blood said.
-priv fn blood_check(k: GameKnowledge, packages: Vec<str>) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+/// Whether an error of Blood's is in a package of the game, or in no file.
+pub fn GameKnowledge.is_in_game(k: GameKnowledge, rejection: str) -> bool {
+    let r = Rejection.read(rejection) ?? return true
+    for name in k.workspace.packages_of(k.game) {
+        let package = k.workspace.find_package(name) ?? continue
+        if r.path.starts_with("${package.folder}/") { return true }
+    }
+    false
+}
+
+pub struct CheckedByBlood {
+    pub is_right: bool
+    pub said: str
+}
+
+/// What Blood says about the whole workspace, or about the packages of the game only.
+pub fn GameKnowledge.blood_check(k: GameKnowledge, is_only_game: bool) -> CheckedByBlood needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let words: Vec<str> = ["check"]
-    for package in packages { words.push(package.clone()) }
+    let packages = k.workspace.packages_of(k.game)
+    if is_only_game && packages.len() < k.workspace.packages.len() { for package in packages { words.push(package.clone()) } }
     // Not `--json`: only the text leaves out what follows from a file that cannot be read.
     let output = run_step(command_in(k.workspace.root, blood_program()?, words), "blood check")?
-    let text = with_real_names("${output.stdout}${output.stderr}")
-    refuse_other_folder(text)?
-    (output.status is .Code { code: 0 }, text)
+    let said = with_real_names("${output.stdout}${output.stderr}")
+    refuse_other_folder(said)?
+    CheckedByBlood { is_right: output.status is .Code { code: 0 }, said }
 }
 
 /// Fails if Blood looked at another tree. It may still say `ok`.
@@ -404,9 +455,10 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
     let (text, _) = blood_answer(k.workspace.root, words)?
     let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
     if report.picked == 0 { fail Stopped { reason: "${k.game.package} has $written tests and Blood ran none of them" } }
-    if report.passed < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
+    if report.passed + report.skipped.len() < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
     // Without names Blood also runs the few tests that gdblood itself has.
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.skipped = skip_reasons(report.skipped, packages)
     let found: Vec<Problem> = []
     for refusal in report.refusals { found.push(k.explain_rejection(refusal, "tests")?) }
     if !found.is_empty() { return found }
@@ -460,6 +512,46 @@ priv fn AuthorSource.find_test(source: AuthorSource, name: str) -> Option<(str, 
 
 pub struct FailedTest { pub name: str, pub detail: str }
 
+/// One that ended with `std.test.skip`, or has `@skip`.
+pub struct SkippedTest { pub name: str, pub why: str }
+
+@derive(std.Json)
+pub struct SkipReason { pub reason: str, pub count: u64 }
+
+/// Why the tests of `packages` were skipped, equal reasons as one.
+pub fn skip_reasons(skipped: Vec<SkippedTest>, packages: Vec<str>) -> Vec<SkipReason> {
+    let reasons: Vec<SkipReason> = []
+    for one in skipped {
+        if !packages.any({ package => one.name.starts_with("$package.") }) { continue }
+        let is_known = false
+        for i in 0..reasons.len() {
+            if reasons[i].reason != one.why { continue }
+            reasons[i].count += 1
+            is_known = true
+        }
+        if !is_known { reasons.push(SkipReason { reason: one.why.clone(), count: 1 }) }
+    }
+    reasons
+}
+
+pub fn count_skipped(reasons: Vec<SkipReason>) -> u64 {
+    let count: u64 = 0
+    for reason in reasons { count += reason.count }
+    count
+}
+
+/// So that nobody takes those that passed for all of them.
+pub fn show_skipped(reasons: Vec<SkipReason>, passed: u64) -> str {
+    let count = count_skipped(reasons)
+    let why: Vec<str> = []
+    for reason in reasons {
+        let said = if reason.reason == "" { "no reason given" } else { reason.reason.clone() }
+        why.push(if reason.count == 1 { said } else { "$said (${reason.count} times)" })
+    }
+    let what = if passed == 0 { "the rules of the game: every test was skipped, $count in all" } else { "$count of ${count + passed} tests, which were skipped" }
+    "$what: ${std.text.join(why, "; ")}"
+}
+
 /// The first `file.blood:line` in what Blood says.
 pub fn FailedTest.place(failure: FailedTest) -> (str, u64) {
     let end = (try failure.detail.find(".blood:")).ok() ?? return ("", 0)
@@ -476,6 +568,7 @@ pub struct TestReport {
     pub passed: u64
     pub refusals: Vec<str> = []
     pub failures: Vec<FailedTest> = []
+    pub skipped: Vec<SkippedTest> = []
     /// The names of those that passed.
     pub right: Vec<str> = []
 }
@@ -492,11 +585,22 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
             report.right.push(choice.str_or("name", "")?)
             continue
         }
+        if stop == "Skipped" {
+            report.skipped.push(SkippedTest { name: choice.str_or("name", "")?, why: observation.str_or("detail", "")?.trim().clone() })
+            continue
+        }
         report.failures.push(FailedTest { name: choice.str_or("name", "")?, detail: observation.str_or("detail", "")? })
     }
     let refusals = root.field("refusals")?
     while refusals.next_elem()? is .Some(refusal) {
         report.refusals.push(refusal.str_or("why", "")?)
+    }
+    // Blood does not count those with `@skip` as picked.
+    let .Some(found) = root.opt_field("exclusions")? else { return report }
+    let exclusions = found
+    while exclusions.next_elem()? is .Some(one) {
+        report.picked += 1
+        report.skipped.push(SkippedTest { name: one.str_or("name", "")?, why: one.str_or("why", "")?.trim().clone() })
     }
     report
 }
@@ -515,7 +619,7 @@ pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_re
     build_game(wanted)?
 }
 
-priv fn check_csharp(k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn check_csharp(k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let project = std.path.join(k.workspace.root, k.game.project_folder)
     let has_project = false
     for entry in list_folder(project)? { if entry.name.ends_with(".csproj") { has_project = true } }
@@ -548,17 +652,17 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
     let project = std.path.join(root, k.game.project_folder)
     let godot = find_godot()?
     import_if_needed(root, k.game.project_folder)?
-    let report = std.path.join(root, ".gdblood/check_report.jsonl")
+    let report = std.path.join(root, ".gdblood/check_report-${std.os.current_pid()}.jsonl")
     let script = std.path.join(gdblood, "$GODOT_TOOLS/check_scenes.gd")
     let command = quiet_godot(root, godot, ["--headless", "--path", project, "--fixed-fps", "60", "--script", script], [
         ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_CHECK_REPORT", report.clone()), ("GDBLOOD_CHECK_FRAMES", "${options.frames}"), ("GDBLOOD_CHECK_SCENE", options.scene.clone()), ("GDBLOOD_MAX_FPS", "${options.max_fps}"),
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
-    let output = run_step(command, "godot")?
+    let output = run_godot(root, command, "godot")?
     if hang_is_nowhere("${output.stdout}\n${output.stderr}") {
         remove_file(report)?
-        output = run_step(command, "godot")?
+        output = run_godot(root, command, "godot")?
     }
     let log = "${output.stdout}\n${output.stderr}"
     let lines: Vec<str> = if exists(report) { read_file(report)?.lines() } else { [] }
@@ -622,7 +726,7 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, log: str, sa
     if !follows_from(problem, found) { add_once(mut found, problem) }
 }
 
-priv fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
+pub fn remove_file(path: str) needs { std.sys.Fs } fails { Stopped } {
     if !exists(path) { return }
     std.sys.Fs.remove(path) catch { std.sys.IoError { kind, path: at } => fail stop_on_io(std.sys.IoError { kind, path: at }) }
 }

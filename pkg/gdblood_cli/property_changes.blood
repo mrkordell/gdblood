@@ -1,0 +1,144 @@
+namespace gdblood_cli
+
+// `tug.position.x += way` of GDScript is `tug.add_position_x(way)` here, and `tug.position.x = 5` is `tug.set_position_x(5.0)`.
+// To read `tug.position.x` there is `tug.get_position_x()`, in the same `f64` that the other two take.
+//
+// Godot has no such methods. The bindings do not list them either: for each property of each class that has it they would be
+// 20,000 functions. gdblood writes those that the author's code names, into the class whose `get_position` and
+// `set_position` they call.
+
+/// What a name such as `add_position_x` may be about: the property `position`, and its part `x` or the whole of it.
+pub struct PropertyChange {
+    name: str
+    property: str
+    part: str = ""
+    adds: bool = false
+    /// Changes nothing, and tells what is there: only for a part.
+    reads: bool = false
+}
+
+/// The types that can be added to, with their parts and the type of those that an author gives and gets. It is what Godot's own numbers
+/// are, so that `delta` needs no conversion.
+priv fn parts_of(type_text: str) -> Option<(str, str)> {
+    match type_text {
+        "f64" | "i64" => .Some(("", ""))
+        "Vector2" => .Some(("xy", "f64"))
+        "Vector3" => .Some(("xyz", "f64"))
+        "Vector2i" => .Some(("xy", "i32"))
+        "Vector3i" => .Some(("xyz", "i32"))
+        "Color" => .Some(("rgba", "f64"))
+        _ => .None
+    }
+}
+
+/// `add_offset_x` is about the `x` of an `offset`, or about an `offset_x`. Only a class knows which.
+priv fn changes_named(name: str) -> Vec<PropertyChange> {
+    let adds = name.starts_with("add_")
+    let reads = name.starts_with("get_")
+    if name.len() < 5 || (!adds && !reads && !name.starts_with("set_")) { return [] }
+    let out: Vec<PropertyChange> = []
+    if adds { out.push(PropertyChange { name: name.clone(), property: name[4..name.len()].clone(), adds }) }
+    let end = name.len() - 2
+    if end > 4 && name.byte(end) == '_' && "xyzrgba".contains(name[end + 1..name.len()]) {
+        out.push(PropertyChange { name: name.clone(), property: name[4..end].clone(), part: name[end + 1..name.len()].clone(), adds, reads })
+    }
+    out
+}
+
+/// Adds the names that code calls and that may change a property, or read a part of one: `add_position_x` of `tug.add_position_x(way)`.
+///
+/// Each one is written for every class that has the property, so a word that is no call must not count. A line that begins with
+/// `//` may be in a text, with code in `$${..}`.
+pub fn add_change_calls(mut calls: Set<str>, text: str) {
+    for line in text.lines() {
+        if line.trim().starts_with("//") && !line.contains("$${") { continue }
+        for start in [".add_", ".set_", ".get_"] {
+            let from: u64 = 0
+            while (try line.find_from(start, from)).ok() is .Some(at) {
+                let end = end_of_name(line, at + 1)
+                if end < line.len() && line.byte(end) == '(' { let _ = calls.insert(line[at + 1..end].clone()) }
+                from = end
+            }
+        }
+    }
+}
+
+/// The changes that these calls may be.
+pub fn property_changes(calls: Set<str>) -> Vec<PropertyChange> {
+    let out: Vec<PropertyChange> = []
+    for word in calls.items_view() { for change in changes_named(word) { out.push(change.clone()) } }
+    out.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    out
+}
+
+/// The function that `change` is in a class with these lines. Nothing if the class has no such property, or has
+/// a method of that name: `RigidBody2D.add_constant_force` is Godot's own.
+pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Option<str> {
+    let property = change.property
+    if text.contains("pub fn $class.${change.name}(") || text.contains("pub fn $class.${change.name}<") { return .None }
+    let kind = between(text, "pub fn $class.get_$property(obj: $class) -> ", " needs ") ?? return .None
+    if change.reads {
+        let (parts, number) = parts_of(kind) ?? return .None
+        if !parts.contains(change.part) { return .None }
+        let read = "obj.get_$property().${change.part}${if number == "f64" { ".to_f64()" } else { "" }}"
+        return .Some("pub fn $class.${change.name}(obj: $class) -> $number needs { Godot } { $read }")
+    }
+    let taken = between(text, "pub fn $class.set_$property(obj: $class, ", ") needs ") ?? return .None
+    // `Control.set_position` has another parameter, with a default. One without could only be guessed.
+    let parameters = taken.split(", ")
+    if !parameters[0].ends_with(": $kind") { return .None }
+    for other in parameters[1..parameters.len()] { if !other.contains(" = ") { return .None } }
+    let (parts, number) = parts_of(kind) ?? return .None
+    // GDScript's whole numbers begin again below their smallest, and so do gdblood's own functions of vectors.
+    let around = if change.adds && (kind == "i64" || number == "i32") { "@overflow(wrap)\n" } else { "" }
+    if change.part == "" {
+        if kind == "Color" { return .None }
+        let sum = if parts == "" { "obj.get_$property() + step" } else { "obj.get_$property().add(step)" }
+        return .Some("${around}pub fn $class.${change.name}(obj: $class, step: $kind) needs { Godot } { obj.set_$property($sum) }")
+    }
+    if !parts.contains(change.part) { return .None }
+    let given = if change.adds { "step" } else { change.part.clone() }
+    let place = "now.${change.part}"
+    // Godot adds in 64 bits and keeps 32.
+    let value = if number == "i32" { if change.adds { "$place + $given" } else { given.clone() } } else if change.adds { "($place.to_f64() + $given).to_f32()" } else { "$given.to_f32()" }
+    .Some("${around}pub fn $class.${change.name}(obj: $class, $given: $number) needs { Godot } { let now = obj.get_$property(); $place = $value; obj.set_$property(now) }")
+}
+
+/// What is between the first `start` and the `end` after it on the same line.
+priv fn between(text: str, start: str, end: str) -> Option<str> {
+    let from = (try text.find(start)).ok() ?? return .None
+    let to = (try text.find_from(end, from + start.len())).ok() ?? return .None
+    let found: str = text[from + start.len()..to].clone()
+    if found.contains("\n") { .None } else { .Some(found) }
+}
+
+/// `add_position_x` or `get_position_x` of `owner`, with the class that it has it from.
+pub fn ApiLookup.find_change(lookup: ApiLookup, workspace: GameWorkspace, owner: str, name: str) -> Option<(str, FunctionDeclaration)> needs { std.sys.Fs } fails { Stopped } {
+    for change in changes_named(name) {
+        let found: Option<(str, FunctionDeclaration)> = .None
+        let class = owner.clone()
+        // The file of a class has what it inherits too. A `GradientTexture2D` has the setter and its parent the getter.
+        for _step in 0..64 {
+            let path = lookup.class_files.get_cloned(class.lower()) ?? break
+            let .Some(code) = change.write(class, read_file(std.path.join(workspace.root, path))?) else { break }
+            let declared = Declarations {}
+            declared.add_file(SourceFile.read(path, "gdblood", "namespace gdblood\n\n$code\n"), 0)
+            for function in declared.functions { found = .Some((class.clone(), function.clone())) }
+            class = lookup.bindings.parents.get_cloned(class) ?? break
+        }
+        if found is .Some(_) { return found }
+    }
+    .None
+}
+
+/// What there is beside `get_position` and `set_position`: `add_position(step: Vector2)` and those for its parts, on one line.
+pub fn ApiLookup.list_changes(lookup: ApiLookup, workspace: GameWorkspace, owner: str, property: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let found: Vec<str> = []
+    if lookup.find_change(workspace, owner, "add_$property")? is .Some(whole) { found.push("$owner.${whole.1.name}${signature_of(whole.1, 1)}") }
+    for part in "x y z r g b a".split(" ") {
+        for way in ["get", "set", "add"] {
+            if lookup.find_change(workspace, owner, "${way}_${property}_$part")? is .Some(one) { found.push("${one.1.name}${signature_of(one.1, 1)}") }
+        }
+    }
+    std.text.join(found, ", ")
+}

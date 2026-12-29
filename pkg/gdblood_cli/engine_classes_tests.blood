@@ -28,7 +28,7 @@ test "a game gets the classes it names, and the classes that those name" {
             let words: Set<str> = Set.new()
             add_words(mut words, code)
             let inherited: Set<str> = Set.new()
-            let needed = classes.needed_by(words, "/c", mut inherited)?
+            let needed = classes.needed_by(words, "/c", mut inherited, Set.new())?
             assert needed.len() == 3 && !needed.contains("Door")
             assert (needed.get_cloned("Node") ?? "") == read_file("/c/node.blood")?
         }
@@ -51,7 +51,7 @@ test "an enum comes without its class, and a class in a label brings nothing" {
             let words: Set<str> = Set.new()
             add_words(mut words, code)
             let inherited: Set<str> = Set.new()
-            assert classes.needed_by(words, "/c", mut inherited)?.len() == count
+            assert classes.needed_by(words, "/c", mut inherited, Set.new())?.len() == count
         }
     }
 }
@@ -68,7 +68,7 @@ test "a class that a small game names for the first time does not make Blood che
         add_words(mut start, read_file("../../starter/my_game/main.blood")?)
         let classes = EngineClasses.read(read_file("../gdblood/generated/class_names.tsv")?)
         let inherited: Set<str> = Set.new()
-        let there = classes.needed_by(start, "../gdblood/generated/classes", mut inherited)?
+        let there = classes.needed_by(start, "../gdblood/generated/classes", mut inherited, Set.new())?
         // Not `TextEdit`, whose own file weighs too much, nor `VehicleBody3D`: few games use them.
         let used_2d = "RigidBody2D TileMapLayer ScrollContainer ItemList SpinBox AcceptDialog RichTextLabel"
         let used_3d = "RigidBody3D CharacterBody3D MeshInstance3D CPUParticles3D AnimationPlayer"
@@ -77,7 +77,7 @@ test "a class that a small game names for the first time does not make Blood che
             words.insert(class.clone())
             let total: u64 = 0
             let parts: Vec<str> = []
-            let needed = classes.needed_by(words, "../gdblood/generated/classes", mut inherited)?
+            let needed = classes.needed_by(words, "../gdblood/generated/classes", mut inherited, Set.new())?
             for name in needed.keys_view() {
                 if there.contains(name) { continue }
                 let weight = weight_of(needed.get_cloned(name) ?? "")

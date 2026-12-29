@@ -9,6 +9,7 @@ var drawn := 0
 var deep := 0
 var done: Array = []             # What the nodes of `add_more` were made to do.
 var ticks := 0
+var is_ticking := false
 var many: Array = range(2000)
 var gone: Node = Node.new()
 var odd := {"place": Vector2(1, 2), "color": Color.RED, "none": null, "nan": NAN, "box": Rect2(1, 2, 3, 4), "bytes": PackedByteArray([1, 2])}
@@ -30,6 +31,8 @@ func _ready() -> void:
 	$Far.position = FAR
 	add_more()
 	add_choices()
+	add_drawn()
+	add_world()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
@@ -161,6 +164,121 @@ func add_choices() -> void:
 	slot.gui_input.connect(func(event):
 		if event is InputEventMouseButton:
 			slot.queue_free())
+
+
+# What says nothing by itself, and has no name of its own either, as in a game that draws its tools.
+func add_drawn() -> void:
+	var tools := HBoxContainer.new()
+	tools.position = Vector2(10, 590)
+	add_child(tools)
+	for text in ["Lemons", "Undo   Ctrl+Z", "Turn right", "Twice", "Twice"]:
+		var tool := Button.new()
+		tool.custom_minimum_size = Vector2(60, 40)
+		if text.begins_with("Undo"):
+			tool.tooltip_text = text
+		else:
+			tool.accessibility_name = text
+		tool.pressed.connect(func(): done.append(text))
+		tools.add_child(tool)
+	var card := Button.new()
+	card.custom_minimum_size = Vector2(100, 40)
+	card.pressed.connect(func(): done.append("card"))
+	tools.add_child(card)
+	for text in ["Lamp", "40 watts"]:
+		var line := Label.new()
+		line.text = text
+		card.add_child(line)
+	var strip := Control.new()
+	strip.accessibility_name = "The day: morning, noon"
+	strip.position = Vector2(500, 590)
+	strip.size = Vector2(100, 40)
+	strip.gui_input.connect(func(event):
+		if event is InputEventMouseButton and event.pressed:
+			done.append(event.as_text()))
+	add_child(strip)
+	for i in 3:
+		var pill := cover("", Rect2(500 + 40 * i, 545, 30, 30))
+		pill.accessibility_name = ["Lane right", "Lane", "Lane"][i]
+		pill.gui_input.connect(func(event):
+			if event is InputEventMouseButton and event.pressed:
+				done.append("lane"))
+	var roof := cover("", Rect2(500, 450, 20, 20))
+	roof.accessibility_name = "Roof"
+	roof.gui_input.connect(func(_event): pass)
+	cover("Tarp", Rect2(500, 450, 20, 20))
+	var price := Label.new()
+	price.text = "Cost: 1,000"
+	price.position = Vector2(740, 590)
+	add_child(price)
+	# Hidden, so neither may keep a place or a `right` from being what it is.
+	button("300,300", Vector2(860, 590)).hide()
+	button("Pad right", Vector2(860, 590)).hide()
+	button("Open", Vector2(860, 590)).hide()
+	button("OPEN", Vector2(860, 590))
+	var shaky := cover("Shaky", Rect2(165, 5, 30, 30), $Canvas)
+	shaky.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask:
+			$Canvas.queue_free())
+	var pad := cover("Pad", Rect2(620, 590, 100, 40))
+	pad.gui_input.connect(func(event):
+		if event is InputEventMouseMotion and event.button_mask:
+			done.append([event.button_mask, event.shift_pressed, Input.is_key_pressed(KEY_SHIFT)]))
+
+
+# A world in which a node draws elsewhere than it lies, as when a game builds all its parts around 0,0,0.
+func add_world() -> void:
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 0, 10)
+	add_child(camera)
+	camera.make_current()
+	for part in [["Shed", Vector3(5, 2, 0)], ["Rock", Vector3(-3, 2, 0)], ["Beyond", Vector3(90, 0, 0)]]:
+		var holder := Node3D.new()
+		holder.name = part[0]
+		add_child(holder)
+		var drawn_part := MeshInstance3D.new()
+		drawn_part.mesh = BoxMesh.new()
+		drawn_part.position = part[1]
+		holder.add_child(drawn_part)
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.position = Vector3(-3, 2, 0)
+	$Rock.add_child(body)
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	body.add_child(shape)
+	var maker := button("Build", Vector2(995, 590))
+	maker.tooltip_text = "Puts six stones there"
+	maker.pressed.connect(func():
+		for i in 6:
+			var holder := Node3D.new()
+			$Shed.add_child(holder)
+			holder.add_child(Node3D.new())
+			$Rock.add_child(MeshInstance3D.new())
+		$Rock/Body.hide()
+		$Beyond.hide()
+		done.append("build")
+		is_ticking = false
+		$Sign.text = "6 stones")
+	var sign_text := Label.new()
+	sign_text.name = "Sign"
+	sign_text.position = Vector2(740, 620)
+	add_child(sign_text)
+	var drawer := PanelContainer.new()
+	drawer.name = "Drawer"
+	drawer.position = Vector2(950, 590)
+	var inside := Label.new()
+	inside.text = "Spoons"
+	drawer.add_child(inside)
+	drawer.hide()
+	add_child(drawer)
+
+
+# A clock that says the time by itself, and something else when it is pressed.
+func start_clock() -> void:
+	is_ticking = true
+	while is_ticking:
+		$Sign.text = "%d min to go" % ticks
+		await get_tree().process_frame
 
 
 func halt(is_halted: bool) -> void:

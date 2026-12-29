@@ -1,13 +1,24 @@
 extends RefCounted
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # What a player would see change: texts, what is shown, what can be pressed, nodes that come and go, the scene.
 
-const MOST := 8                  # Lines in an answer.
+const MOST := 12                 # Lines in an answer.
 const MOST_MEANWHILE := 4
 const LONGEST := 60              # Letters of a text.
+const FEW := 3                   # So many nodes of the 3D world are named, and more are counted.
+const FREE_TEXTS := 3            # What has said so many different things by itself may say anything.
+# What a player reads and presses comes first.
+enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
 
 var play: SceneTree              # play_server.gd
 var alone := {}                  # How often each thing changed while there was no input.
 var last := {}
+var digits := RegEx.create_from_string("\\d+([.,:]\\d+)*")
 
 
 # How everything stands now, by the nodes' ids.
@@ -17,7 +28,7 @@ func look() -> Dictionary:
 	while left:
 		var node: Node = left.pop_back()
 		var text: Variant = node.get("text")
-		seen[node.get_instance_id()] = {"path": play.short_path(node), "class": node.get_class(),
+		seen[node.get_instance_id()] = {"path": play.short_path(node), "class": node.get_class(), "part": part_of(node),
 			"parent": node.get_parent().get_instance_id() if node.get_parent() else 0,
 			"text": text if text is String else null, "visible": node.get("visible"),
 			"value": node.value if node is Range else null, "disabled": node.disabled if node is BaseButton else null,
@@ -25,49 +36,81 @@ func look() -> Dictionary:
 		var children := node.get_children()
 		children.reverse()       # So the answer is in the order of the tree.
 		left.append_array(children)
+	var camera := play.root.get_camera_3d()
 	return {"scene": play.current_scene.get_instance_id() if play.current_scene else 0,
-		"scene_name": str(play.current_scene.name) if play.current_scene else "none", "paused": play.paused, "nodes": seen}
+		"camera": camera.global_transform if camera else play.root.canvas_transform, "scene_name": str(play.current_scene.name) if play.current_scene else "none", "paused": play.paused, "nodes": seen}
 
 
-# What is different, as {key: line}. What changes by itself, such as a clock, has the
-# same key each time, also after its scene was loaded anew.
+func part_of(node: Node) -> int:
+	if node is Node3D:
+		return WORLD
+	if node is CanvasItem:
+		return HIDDEN if not node.is_visible_in_tree() else PART if node is Control else REST
+	return REST
+
+
+# What is different, as {key: {"line", "part", "count"}}. What changes by itself, such as a clock, has the same key each
+# time, also after its scene was loaded anew. A text counts as the same if only its numbers differ: `77 min to go` is
+# no reason to expect `Closed`.
 func between(before: Dictionary, after: Dictionary) -> Dictionary:
 	if before.scene != after.scene:
-		return {"scene": "the scene is %s now, and was %s" % [after.scene_name, before.scene_name]}
+		return {"scene": {"line": "the scene is %s now, and was %s" % [after.scene_name, before.scene_name], "part": GAME, "count": 1, "more": ""}}
 	var found := {}
 	if before.paused != after.paused:
-		found.paused = "the game is paused" if after.paused else "the game is not paused any more"
+		add(found, "paused %s" % after.paused, GAME, "the game is paused" if after.paused else "the game is not paused any more")
+	if typeof(before.camera) != typeof(after.camera) or not before.camera.is_equal_approx(after.camera):
+		add(found, "camera", PART, "the camera %s" % ("moved" if before.camera is Transform2D or after.camera is Transform2D or before.camera.basis.is_equal_approx(after.camera.basis) else "turned"))
 	for id in after.nodes:
 		var now: Dictionary = after.nodes[id]
 		if not before.nodes.has(id):
 			# Its children come with it.
 			if before.nodes.has(now.parent):
-				add(found, "new %s %s" % [after.nodes[now.parent].path, now.class], "%s (%s) is new" % [now.path, now.class])
+				add(found, "new %s %s" % [after.nodes[now.parent].path, now.class], now.part, "%s (%s) is new" % [named(id, now), now.class], content(id))
 			continue
 		var was: Dictionary = before.nodes[id]
 		if now.text != was.text:
-			found["%s text" % now.path] = "%s says %s, and said %s" % [now.path, shorten(now.text), shorten(was.text)]
+			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, shorten(now.text), shorten(was.text)])
 		if now.visible != was.visible:
-			found["%s visible" % now.path] = "%s is %s" % [now.path, "shown" if now.visible else "hidden"]
+			# A thing that is hidden now was a part of the screen.
+			add(found, "%s visible %s" % [now.path, now.visible], was.part if now.part == HIDDEN else now.part, "%s is %s" % [named(id, now), "shown" if now.visible else "hidden"], content(id) if now.visible else "")
 		if now.disabled != was.disabled:
-			found["%s disabled" % now.path] = "%s is %s" % [now.path, "disabled" if now.disabled else "enabled"]
+			add(found, "%s disabled %s" % [now.path, now.disabled], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "disabled" if now.disabled else "enabled"])
 		if now.on != was.on and now.on != null:
-			found["%s on" % now.path] = "%s is %s" % [now.path, "on" if now.on else "off"]
+			add(found, "%s on %s" % [now.path, now.on], HIDDEN if now.part == HIDDEN else BUTTON, "%s is %s" % [named(id, now), "on" if now.on else "off"])
 		if now.value != was.value:
-			found["%s value" % now.path] = "%s is at %s, and was at %s" % [now.path, now.value, was.value]
+			add(found, "%s value" % now.path, HIDDEN if now.part == HIDDEN else BUTTON, "%s is at %s, and was at %s" % [named(id, now), now.value, was.value])
 	for id in before.nodes:
 		var was: Dictionary = before.nodes[id]
 		if not after.nodes.has(id) and after.nodes.has(was.parent):
-			add(found, "gone %s %s" % [after.nodes[was.parent].path, was.class], "%s (%s) is gone" % [was.path, was.class])
+			add(found, "gone %s %s" % [after.nodes[was.parent].path, was.class], was.part, "%s (%s) is gone" % [named(id, was), was.class])
 	return found
 
 
+# With its words, if Godot made up its name. It may be gone by now.
+func named(id: int, entry: Dictionary) -> String:
+	var node: Object = instance_from_id(id)
+	if node and node.is_inside_tree():
+		return play.player.names.label(node)
+	return "%s %s" % [entry.path, shorten(entry.text)] if "@" in entry.path and entry.text else entry.path
+
+
+# What a panel that appears says.
+func content(id: int) -> String:
+	var node: Object = instance_from_id(id)
+	if not (node is Control or node is Window) or node is BaseButton:
+		return ""
+	var said: PackedStringArray = []
+	for child in node.find_children("*", "Control", true, false):
+		if said.size() < 6 and child.is_visible_in_tree() and not (child.get_parent() is BaseButton) and play.player.names.words(child):
+			said.append(shorten(play.player.names.words(child)))
+	return ", with %s%s" % [", ".join(said.slice(0, 5)), ", .." if said.size() > 5 else ""] if said else ""
+
+
 # Many of a kind in one place, such as the rows of a list, are one line.
-func add(found: Dictionary, key: String, line: String) -> void:
+func add(found: Dictionary, key: String, part: int, line: String, more := "") -> void:
 	if not found.has(key):
-		found[key] = line
-		found[key + " count"] = 0
-	found[key + " count"] += 1
+		found[key] = {"line": line, "part": part, "count": 0, "more": more}
+	found[key].count += 1
 
 
 func shorten(text: Variant) -> String:
@@ -85,40 +128,78 @@ func notice() -> void:
 func count(before: Dictionary, after: Dictionary) -> void:
 	for key in between(before, after):
 		alone[key] = alone.get(key, 0) + 1
+		var text: int = key.find(" text ")
+		if text > 0 and alone[key] == 1:
+			var any: String = key.left(text) + " texts"
+			alone[any] = alone.get(any, 0) + 1
+
+
+# How often this was seen without input. Once may have been a late effect of the input before.
+func times_alone(key: String) -> int:
+	var times: int = alone.get(key, 0)
+	var text := key.find(" text ")
+	if times < 2 and text > 0:
+		var texts: int = alone.get(key.left(text) + " texts", 0)
+		if texts >= FREE_TEXTS:
+			return texts
+	return times
 
 
 # Lets time pass without input. A large game is not looked at in each frame, or it would take too long. That goes by its
 # size and not by the clock, so `again` finds the same.
-func pass_time(frames: int) -> void:
+# With `is_over`, it ends in the first frame where that is true.
+func pass_time(frames: int, is_over := Callable()) -> void:
 	last = look()
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
 		await play.frames(1)
-		if (i + 1) % pause == 0 or i == frames - 1:
+		# It may come true in the last frame too.
+		var is_done: bool = is_over.is_valid() and is_over.call()
+		var ends := is_done or i == frames - 1
+		if (i + 1) % pause == 0 or ends:
 			notice()
+		if ends:
+			return
 
 
 # Fills in the answer: what changed during the input, and apart from it what is known to change without any.
 func tell(before: Dictionary, after: Dictionary) -> void:
 	var found := between(before, after)
-	var changed: PackedStringArray = []
-	var meanwhile: PackedStringArray = []
+	var keys := {true: [], false: []}
 	for key in found:
-		if found[key] is int:
-			continue
-		var many: int = found.get(key + " count", 1)
-		var line: String = found[key] + (", and %d more like it" % (many - 1) if many > 1 else "")
-		if alone.has(key):
-			meanwhile.append("%s (changed %s without input before)" % [line, "once" if alone[key] == 1 else "%d times" % alone[key]])
-		else:
-			changed.append(line)
-	play.reply.changed = shortened(changed, MOST)
-	play.reply.meanwhile = shortened(meanwhile, MOST_MEANWHILE)
+		keys[times_alone(key) >= 2].append(key)
+	play.reply.changed = lines_of(found, keys[false], MOST)
+	play.reply.meanwhile = lines_of(found, keys[true], MOST_MEANWHILE)
+	if not keys[false]:
+		play.reply.nothing = true
 
 
-func shortened(lines: PackedStringArray, most: int) -> PackedStringArray:
-	if lines.size() > most:
-		var more := lines.size() - most + 1
-		lines.resize(most - 1)
+func lines_of(found: Dictionary, keys: Array, most: int) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	var world := keys.filter(func(key): return found[key].part == WORLD)
+	for part in WORLD:
+		for key in keys:
+			if found[key].part == part:
+				lines.append(line_of(found, key))
+	var is_many: bool = world.reduce(func(sum, key): return sum + found[key].count, 0) > FEW
+	if not is_many:
+		for key in world:
+			lines.append(line_of(found, key))
+	if lines.size() > most - int(is_many):
+		var more := lines.size() - most + 1 + int(is_many)
+		lines.resize(lines.size() - more)
 		lines.append(".. and %d more changes" % more)
+	if is_many:
+		var counts := {}
+		for key in world:
+			var word: String = found[key].line.get_slice(" is ", found[key].line.get_slice_count(" is ") - 1)
+			counts[word] = counts.get(word, 0) + found[key].count
+		lines.append("in the 3D world: " + ", ".join(counts.keys().map(func(word): return "%d nodes %s" % [counts[word], word])))
 	return lines
+
+
+func line_of(found: Dictionary, key: String) -> String:
+	var change: Dictionary = found[key]
+	var times := times_alone(key)
+	return "%s%s%s%s" % [change.line, change.more, ", and %d more like it" % (change.count - 1) if change.count > 1 else "",
+		"" if not times else " (changed %s without input before)" % ("once" if times == 1 else "%d times" % times)]

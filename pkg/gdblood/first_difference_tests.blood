@@ -1,0 +1,64 @@
+namespace gdblood
+
+/// What a game on a grid has, with values of Godot as keys.
+@derive(gdblood_state.Difference)
+priv struct Grid {
+    cells: Map<Vector3i, i64> = Map.new()
+    owners: Map<(Vector2i, u8), Option<str>> = Map.new()
+    seen: Set<Vector2i> = Set.new()
+    path: Vec<Vector2> = []
+    place: Transform2D
+}
+
+priv fn made_grid(seed: i64) -> Grid {
+    let grid = Grid { place: Transform2D { x: Vector2 { x: 1.0, y: 0.0 }, y: Vector2 { x: 0.0, y: 1.0 }, origin: Vector2 { x: 0.5, y: -0.0 } } }
+    for i in 0..1 + seed % 5 {
+        let n = (i * 7 + seed) % 50
+        grid.cells.insert(Vector3i { x: n.to_i32(), y: -1, z: i.to_i32() }, n)
+        grid.owners.insert((Vector2i { x: i.to_i32(), y: n.to_i32() }, i.to_u8()), if n % 2 == 0 { .None } else { .Some("p$n") })
+        let _ = grid.seen.insert(Vector2i { x: i.to_i32(), y: 3 })
+        grid.path.push(Vector2 { x: n.to_f32(), y: i.to_f32() })
+    }
+    grid
+}
+
+/// Changes one thing, a different one for each `what`.
+priv fn change_grid(mut grid: Grid, what: i64) {
+    let cell = Vector3i { x: 900, y: 0, z: 0 }
+    let first = [key for key in grid.cells.keys_view()][0]
+    let owner = [key for key in grid.owners.keys_view()][0]
+    match what {
+        0 => { grid.cells.insert(cell, 1) }
+        1 => { grid.cells.insert(first, -5) }
+        2 => {
+            // The same value in another place.
+            let value = grid.cells.remove(first) ?? 0
+            grid.cells.insert(Vector3i { x: first.x, y: 0, z: first.z }, value)
+        }
+        3 => { grid.owners.insert(owner, .Some("nobody")) }
+        4 => { let _ = grid.owners.remove(owner) }
+        5 => { let _ = grid.seen.insert(Vector2i { x: 1, y: 1 }) }
+        6 => { grid.path[0].y = -0.0 }
+        7 => { grid.place.origin.y = 0.0 }
+        _ => { grid.path.push(Vector2 { x: 0.0, y: 0.0 }) }
+    }
+}
+
+test "whatever is changed in a grid is a difference, with values of Godot as keys" {
+    for seed in 0..900i64 {
+        let grid = made_grid(seed)
+        assert grid.difference(made_grid(seed)) == ""
+        change_grid(mut grid, seed % 9)
+        if grid.difference(made_grid(seed)) == "" { assert "no difference after change ${seed % 9} of grid $seed" == "" }
+    }
+    let grid = made_grid(0)
+    change_grid(mut grid, 1)
+    assert grid.difference(made_grid(0)) == "cells[{x: 0, y: -1, z: 0}]: -5, wanted 0"
+}
+
+@derive(gdblood_state.Difference)
+priv struct Shown { count: i64 = 0, texture: Option<Gd<Texture2D>> = .None, resource: Variant = .Nil }
+
+test "what only the engine knows is named, and never the same" {
+    assert Shown {}.difference(Shown {}) == "not compared, since gdblood cannot read the type: texture, resource"
+}

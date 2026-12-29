@@ -47,6 +47,7 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 - `scripts/made_up_properties.sh` — Asks Godot which classes make up properties that `extension_api.json` lacks, and which names they take without listing them. `words_in_program.py` finds the words to try. Its answer is `pkg/gdblood_codegen/made_up_properties.tsv`.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/existing_project_test.sh` — Gives Blood to a project with folders of its own, then runs, checks and exports it from a fresh clone and a second worktree.
+- `scripts/commit_source.sh` — Names a commit and writes its files into a folder, for `gdblood game compare`. Games have it too.
 - `scripts/commands_at_once_test.sh` — Checks that commands in one folder take turns, also after one was killed. Then runs `watch`, `build`, `test` and Blood at the same time while the source changes.
 - `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.
 - `scripts/big_game_test.sh` — Builds and runs a generated game with more classes, methods and nested state than gdblood once could build. It has limits for the memory and for what is compiled again after a new method, and says how the functions and the code have changed (`measure_build.py`). Its large game runs at night. `make_big_game.py` makes one of any size.
@@ -72,7 +73,7 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 5. Do not add `godot-cpp` or C++ sources, or any C to an extension.
 6. Before committing, run `GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh --changed`, which runs what
    your changes can affect. `--list` names every part and check, and `verify.sh PART -k "NAME"` repeats one. When a pull
-   request is ready for review, CI runs everything on both Godots; for a draft it runs what the change can affect.
+   request is ready for review, CI runs `JOBS` of `verify.py` on Godot 4.7.2; for a draft it runs what the change can affect. `NIGHT_JOBS` and Godot 4.8 wait for the night.
    A new check belongs in the table in `scripts/verify.py`, with the files that can break it.
    Run the large game too after a change to what gdblood writes for each class or field: `verify.sh big-game --nightly`.
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.

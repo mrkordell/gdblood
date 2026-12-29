@@ -41,7 +41,7 @@ pub struct DocsValues {
     pub constants: Vec<str>
 }
 
-/// Reads the bindings, and Godot's descriptions if there is a Godot.
+/// Reads the bindings, and Godot's descriptions when a name may need them.
 priv struct DocsReader {
     workspace: GameWorkspace
     api: ApiLookup
@@ -73,14 +73,8 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let docs = DocsReader { workspace: workspace.clone(), api: ApiLookup.open(workspace, gdblood)? }
     let library = StdNames.ask()?
     let guides = read_guides(gdblood)?
-    let needs_godot = false
-    for name in names { if !name.starts_with("std.") && !is_guide_topic(name) { needs_godot = true } }
-    if needs_godot || mode != "" {
-        docs.api.learn_descriptions(workspace) catch {
-            // Signatures and examples need no Godot.
-            Stopped { reason } => std.sys.Stdio.eprintln("gdblood: there are no descriptions. $reason")
-        }
-    }
+    let needs_descriptions = mode != "" || names.any({ name => !name.starts_with("std.") && !is_guide_topic(name) })
+    if needs_descriptions { docs.api.learn_descriptions(gdblood)? }
     if mode == "--find" {
         let found = topics_with(guides, names[0])
         for name in docs.find_names(names[0].lower()) { found.push(name.clone()) }
@@ -140,10 +134,13 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
 priv fn without_engine(name: str) -> str {
     let call = match name {
         "pow" => "gdblood_state.pow(x, y)"
-        "hash" => "gdblood_state.hash_of(value)"
+        "hash" => "gdblood_state.hash_of(value)`, or `gdblood_state.hash_of_list((a, b))` for `hash([a, b])"
+        "sin" | "cos" => "gdblood_state.Libm.$name(angle)` in a function that `needs { gdblood_state.Libm }"
+        "atan2" => "gdblood_state.Libm.atan2(y, x)` in a function that `needs { gdblood_state.Libm }"
         _ => return ""
     }
-    "Without the engine, in rules, `@background` functions and tests: `$call`, with `Dep { name: \"gdblood_state\" }` in package.blood. This one asks Godot. "
+    let for_tests = if call.contains("Libm") { " A test that provides it wants `allow_ffi: true` there too: `gdblood upgrade` adds it, and `gdblood docs angles-in-rules` has the rest." } else { "" }
+    "Without the engine, in rules, `@background` functions and tests: `$call`, with `Dep { name: \"gdblood_state\" }` in package.blood.$for_tests This one asks Godot. "
 }
 
 priv const MAX_NAMES: u64 = 40
@@ -359,12 +356,24 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
     if docs.find_method(owner, member)? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
     if docs.find_method(owner, "on_$member")? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
     if docs.describe_property(name, owner, member)? is .Some(answer) { return .Some(answer) }
+    if docs.api.find_change(docs.workspace, owner, member)? is .Some(found) {
+        let (from, change) = found
+        return .Some(DocsAnswer {
+            name: name.clone()
+            signature: "$owner.$member${signature_of(change, 1)}"
+            from: if from == owner { "" } else { from.clone() }
+            about: "gdblood's own. Every property with a number, a vector or a color has `add_NAME(..)` for `+=`, and for one part of it, such as x, `get_NAME_x()`, `set_NAME_x(..)` and `add_NAME_x(..)`."
+            example: example_of_method(owner, change, [])
+        })
+    }
     let ways: Vec<(str, FunctionDeclaration)> = []
     for way in ["set_$member", "get_$member", "is_$member"] { if docs.find_method(owner, way)? is .Some(found) { ways.push(found) } }
     if !ways.is_empty() {
         let answer = docs.describe_method(name, owner, ways[0].0, ways[0].1)?
         let lines: Vec<str> = ["a property, so a function for each way:"]
         for way in ways { lines.push("$owner.${way.1.name}${signature_of(way.1, 1)}") }
+        let changes = docs.api.list_changes(docs.workspace, owner, member)?
+        if changes != "" { lines.push(changes) }
         answer.signature = std.text.join(lines, "\n")
         return .Some(answer)
     }
@@ -408,6 +417,8 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
     let lines: Vec<str> = ["a property, so a function for each way:"]
     let answer: Option<DocsAnswer> = .None
     let kind = ""
+    // Godot lists `_set_position` for `Control.position`, and has `set_position` for others to call.
+    if setter.starts_with("_set_") { setter = setter[1..setter.len()].clone() }
     for way in [setter.clone(), getter.clone()] {
         if way == "" { continue }
         let found = docs.find_method(owner, way)? ?? continue
@@ -426,6 +437,8 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
         let constant = if docs.api.path_with_number(kind, index) is .Some(path) { ", `gdblood.$path`" } else { "" }
         lines.push("`$member` is the one whose first argument is $index$constant")
     }
+    let changes = if setter.starts_with("set_") { docs.api.list_changes(docs.workspace, owner, setter[4..setter.len()])? } else { "" }
+    if changes != "" { lines.push(changes) }
     described.signature = std.text.join(lines, "\n")
     .Some(described)
 }
