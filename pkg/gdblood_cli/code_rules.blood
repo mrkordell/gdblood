@@ -29,11 +29,13 @@ pub fn find_calls_in_edit(files: Vec<SourceFile>, all: Declarations, bindings: B
             let call = file.find_engine_call(at, own_names, all, bindings) ?? continue
             let owner = file.token_text(at - 2)
             let line = file.tokens[call].line
+            let asks_owner = file.token_is(call, owner) && !["node", "emit"].any({ name => file.token_is(call + 2, name) })
+            let place = if asks_owner { "$OWNER_IS_LOCKED`$owner` is locked" } else { "inside `edit`, where the object is locked" }
             found.push(Problem {
                 file: file.path.clone()
                 line
-                message: "`${source_of(file, call, call_name_end(file, call))}(..)` runs inside `edit`, where the object is locked"
-                fix: "change only fields inside, and call after it: `let button = $owner.edit() { mut s => s.clicks += 1; s.button }`, then `button.set_text(..)`"
+                message: "`${source_of(file, call, call_name_end(file, call))}(..)` runs $place"
+                fix: if asks_owner { "use the fields of `${state_name(file, at)}` in there, not `$owner`" } else { "change only fields inside, and call after it: `let button = $owner.edit() { mut s => s.clicks += 1; s.button }`, then `button.set_text(..)`" }
                 kind: "warning"
                 stage: "rules"
                 source: file.text.lines()[line - 1].trim()
@@ -42,6 +44,12 @@ pub fn find_calls_in_edit(files: Vec<SourceFile>, all: Declarations, bindings: B
     }
     found
 }
+
+/// How a warning says that the call asks the object which the same `edit` has locked. The running game stops every such call, so `check` refuses it.
+pub const OWNER_IS_LOCKED: str = "inside the same object's `edit`, where "
+
+/// `s` for `me.edit() { mut s => .. }` with its `edit` at `at`.
+priv fn state_name(file: SourceFile, at: u64) -> str { file.state_name(after_brackets(file, at + 1)) }
 
 /// The first token of a call in the closure of the `edit` at `at` that is certain to reach the engine or the locked object.
 priv fn SourceFile.find_engine_call(file: SourceFile, at: u64, own_names: Set<str>, all: Declarations, bindings: Bindings) -> Option<u64> {
@@ -66,12 +74,13 @@ priv fn SourceFile.find_engine_call(file: SourceFile, at: u64, own_names: Set<st
     let known = class ?? return .None
     let own_methods: Set<str> = Set.new()
     let engine_fields: Set<str> = Set.new()
-    own_methods.insert("emit")
+    for name in ["emit", "edit", "edit_in_place", "read"] { own_methods.insert(name.clone()) }
     for field in known.fields {
         let name = plain_name(field.name)
-        if name != "node" {
+        // A `priv` one has no methods, and `me.is_alive()` is then gdblood's.
+        if name != "node" && !field.is_private {
             own_methods.insert(name.clone())
-            own_methods.insert("set_$name")
+            for change in ["set", "add", "push"] { own_methods.insert("${change}_$name") }
         }
         if field.type_text.starts_with("gdblood.") && bindings.has_class(without_prefix(field.type_text)) { engine_fields.insert(name) }
     }

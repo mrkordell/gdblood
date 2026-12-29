@@ -1,0 +1,168 @@
+namespace gdblood_cli
+
+/// What `check` says about the call that begins with `call`, in a function with this body.
+priv fn cure_for(call: str, body: str, result: str = "") -> str {
+    let code = "namespace shop\n@derive(gdblood.Class)\npub struct Till.State { pub sign: gdblood.Label, pub load: i64, pub news: Vec<str> }\npub fn Till.f(me: Till, other: Till) ${result}needs { gdblood.Godot } {\n    $body\n}\n"
+    let file = SourceFile.read("shop/till.blood", "shop", code)
+    let line: str = code.lines()[4].clone()
+    let at = line.find(call) catch { NotFound { .. } => return "no such call" }
+    let source = AuthorSource.from_files([file.clone()])
+    let problem = source.explain_edit(file, Rejection { code: "service_wiring", message: "", path: "shop/till.blood", line: 5, column: at + 1 }, file.edits(), []) ?? return ""
+    problem.fix.clone()
+}
+
+test "each kind of call inside `edit` gets the line to write" {
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(s.sign) }") == "let the `edit` return what the call needs, and call after it: `let sign = me.edit() { mut s => ..; s.sign }`, then `greet(sign)`"
+    assert cure_for("greet", "me.edit() { mut s => greet(4); s.load += 1 }") == "write `greet(4)` after the `edit`"
+    assert cure_for("other", "me.edit() { mut s => s.load += other.get_index() }") == "write `let index = other.get_index()` before the `edit`, and `index` in it"
+    assert cure_for("price", "me.edit() { mut s => let n = 2; s.load += price(n) }").starts_with("get this before the `edit`")
+    assert cure_for("greet", "me.edit() { mut s => for n in 0..2 { greet(n) } }") == IN_WORDS_TOO
+    assert cure_for("greet", "me.edit() { mut s => other.edit() { mut o => greet(o.sign) } }").contains("outermost")
+    // Not inside.
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1 }; greet(4)") == "" && cure_for("greet", "each(3) { n => greet(n) }") == ""
+}
+
+priv const IN_WORDS_TOO: str = "make this call before or after the `edit`, and only when it is made here. The `edit` can return what it takes"
+
+test "a finished line stands only where it does the same" {
+    // Not always called, or not once.
+    for body in ["if s.load > 3 { greet(s.sign) }", "s.load += if s.is_shown { greet(1) } else { 0 }", "match s.load { 0 => { greet(1) }, _ => () }", "if s.load > 3 { return }; greet(1)", "other.read() { o => greet(o.sign) }"] {
+        assert cure_for("greet", "me.edit() { mut s => $body }") == IN_WORDS_TOO
+    }
+    // The value is another one afterwards, or known only inside.
+    for body in [
+        "greet(s.load); s.load += 1", "let n = s.load; greet(n)", "let n = s.load + 1; other.sign().set_text(\"$$n\"); s.load = n", "let Row { n } = row; greet(n)"
+        "greet(total); total += 1", "other.sign().set_text(\"$$s\")", "greet(mut s.load)"
+    ] {
+        let call: str = if body.contains("greet") { "greet" } else { "other" }
+        assert cure_for(call, "me.edit() { mut s => $body }") == "let the `edit` return what the call needs, and call after it"
+    }
+    for body in ["s.is_shown = s.is_shown && greet(1)", "total += 1; s.load = greet(total)", "s.load = try greet(1) catch { _ => 0 }"] {
+        assert cure_for("greet", "me.edit() { mut s => $body }").starts_with("get this before")
+    }
+    assert cure_for("greet", "me.edit() { mut s => if greet(1) { s.load += 1 } }") == "write `let greet = greet(1)` before the `edit`, and `greet` in it"
+    // Another call may depend on it, or it on that one.
+    for body in ["greet(4); s.load = size_now()", "greet(s.news.pop())", "s.load += 1; greet(s.news) { n => s.news.push(n) }", "each(other) { n => s.load += n }"] {
+        let call: str = if body.contains("each") { "each" } else { "greet" }
+        assert cure_for(call, "me.edit() { mut s => $body }") == "let the `edit` return what the call needs, and call after it"
+    }
+    assert cure_for("greet", "me.edit() { mut s => grow(4); s.load = greet(1) }").starts_with("get this before")
+    assert cure_for("greet", "me.edit() { mut s => s.news.push(name_of(greet(1))) }").starts_with("write `let greet = greet(1)` before")
+    // Inside a text.
+    assert cure_for("greet", "me.edit() { mut s => s.title = \"a $${greet(1)}\" }").starts_with("write `let greet = greet(1)` before")
+    // The name is taken.
+    assert cure_for("other", "let index = 3\n    me.edit() { mut s => s.load += other.get_index() + index }".replace("\n    ", "; ")).starts_with("get this before")
+    assert !cure_for("greet", "let sign = 3; me.edit() { mut s => s.load += 1; greet(s.sign) }").contains("then `")
+    // No room for another statement, and a value that the function gives.
+    assert !cure_for("greet", "let n = me.edit() { mut s => greet(4); s.load }").contains("write")
+    assert !cure_for("greet", "me.edit() { mut s => greet(4); s.load }", "-> i64 ").contains("write")
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(4) }", "-> i64 ") == "write `greet(4)` after the `edit`"
+}
+
+test "a call and an `edit` on something without a plain name are explained in words" {
+    assert cure_for("(s.sign)", "me.edit() { mut s => s.load += 1; ( (s.sign) ).set_text(\"x\") }") == "make this call before or after the `edit`"
+    assert cure_for("(s.sign)", "me.edit() { mut s => ((s.sign)).set_text(\"x\") }") == "make this call before or after the `edit`"
+    for (body, call) in [("s.load += (greet(4) ?? s.sign).size()", "greet"), ("s.load += greet(4)[0].size()", "greet"), ("s.load += greet(4)?.size()", "greet"), ("all[0].hide()", "all")] {
+        assert cure_for(call, "me.edit() { mut s => $body }") == "make this call before or after the `edit`"
+    }
+    // The `edit` stands on a line of its own, behind `]`.
+    let code = "pub fn f(all: Vec<Till>) needs { gdblood.Godot } {\n    all[0]\n    .edit() { mut s => s.load += 1; greet(s.sign) }\n}\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let at = code.lines()[2].find("greet")?
+    let problem = AuthorSource.from_files([file.clone()]).explain_edit(file, Rejection { code: "", message: "", path: "a.blood", line: 3, column: at + 1 }, file.edits(), [])
+    assert problem is .Some(said) && said.fix == "let the `edit` return what the call needs, and call after it"
+}
+
+test "`sign` stands in for `s.sign` only" {
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(news.sign, s.sign, \"$${s.sign}\") }").ends_with("then `greet(news.sign, sign, \"$${sign}\")`")
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(s.news) }").contains("{ mut s => ..; s.news.clone() }`, then `greet(news)`")
+    assert cure_for("greet", "me.edit_in_place() { mut s => s.load += 1; greet(s.sign) }").contains("`let sign = me.edit_in_place() {")
+}
+
+test "a bundle of the author's with the engine gets a twin without it" {
+    let code = "pub bundle World = { std.sys.Fs, gdblood.Godot }\npub bundle Worle = { World }\npub bundle Disk = { std.sys.Fs }\npub fn load(a: A) -> i64 needs { Worle } { a.load() }\npub fn each(body: |u64| -> ()) needs { shop.World } { body(1) }\npub fn write() needs { Disk } {}\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let bundles = AuthorSource.from_files([file.clone()]).engine_bundles()
+    assert [(bundle.name.clone(), bundle.twin.clone()) for bundle in bundles] == [("World", "WorlA"), ("Worle", "WorlB")]
+    let engine = file.engine_functions(bundles)
+    assert engine.len() == 2
+    let lines = for_edit_check(file, [EngineFunction { path: "a.blood", at: engine[0] }], bundles).lines()
+    assert lines[0] == "pub bundle World = { std.sys.Fs, gdblood.Godot }" && lines[7] == "pub bundle WorlA = { std.sys.Fs, gdblood.Tasks }"
+    assert lines[1] == "pub bundle Worle = { World }" && lines[9] == "pub bundle WorlB = { WorlA }"
+    assert lines[3] == "pub fn load(a: A) -> i64 needs { WorlB } { a.load() }"
+    let own = SourceFile.read("b.blood", "b", "pub bundle Godot = { gdblood.Godot }\npub fn f() needs { Godot } {}\n")
+    let named = AuthorSource.from_files([own.clone()]).engine_bundles()
+    let copy = for_edit_check(own, [EngineFunction { path: "b.blood", at: own.engine_functions(named)[0] }], named).lines()
+    assert copy[1] == "pub fn f() needs { GodoA } {}" && copy[3] == "pub bundle GodoA = { gdblood.Tasks }"
+    assert lines[4] == "@inline pub fn each(body: |u64| -> ()) needs { shop.World } { body(1) }"
+}
+
+test "only functions that lend the engine's caller a closure are inlined in the copy" {
+    let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn trail<T>(n: T, body: |T| -> ()) needs { gdblood.Godot } { trail<T>(n, body) }\n@cold\nfn rare(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn joined(a: str = \"|\") needs { gdblood.Godot } {}\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
+    assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == code.replace("pub fn each", "@inline pub fn each")
+}
+
+test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
+    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub bundle Tasks = { std.tasks.Tasks }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
+    provide { std.sys.Host } { assert ask_for_tasks(read_file("../gdblood/godot_type.blood")?).contains("pub bundle EngineAlone = {") }
+}
+
+test "in the copy the functions that run no script ask for no engine" {
+    let print_it = "pub fn print(values: Vec<Variant>) needs { Godot } {\n    b()\n}\n"
+    let sine = "pub fn sin(x: f64) -> f64 needs { Godot } {\n    a(x)\n}\n"
+    assert free_functions("// math\n$sine$print_it", true) == "// math\npub fn sin(x: f64) -> f64 { never_runs<f64>() }\n$print_it"
+    assert free_functions(sine, false) == sine
+    assert free_functions("pub fn Run.cancel(run: Run) needs { Godot } { stop(run) }\npub fn Label.is_alive(obj: Label) -> bool needs { Godot } {\n    a()\n}\n", false) == "pub fn Run.cancel(run: Run) { never_runs<()>() }\npub fn Label.is_alive(obj: Label) -> bool { never_runs<bool>() }\n"
+    // Neither looking up a singleton nor giving a reference back later runs a script. `release` may free the object.
+    assert free_functions("pub fn OS.singleton() -> OS needs { Godot } {\n    a()\n}\n", false) == "pub fn OS.singleton() -> OS { never_runs<OS>() }\n"
+    assert free_functions("pub fn Ref.until_return<T>(move owned: Ref<T>) -> T needs { Godot } {\n    a()\n}\n", false) == "pub fn Ref.until_return<T>(move owned: Ref<T>) -> T { let Ref { object, id } = move owned; let _ = id; object }\n"
+    let last = "pub fn Ref.release<T>(move owned: Ref<T>) needs { Godot } { a() }\n"
+    assert free_functions(last, false) == last
+}
+
+test "gdblood has each function that is free in the copy" {
+    let names: Vec<str> = []
+    for name in FREE_FUNCTIONS { names.push(name.clone()) }
+    for (name, _) in FREE_ENDS { names.push(name.clone()) }
+    provide { std.sys.Host } {
+        let text = ""
+        for file in ["frozen_value", "background_job", "container_access", "dynamic_properties", "instance_construction", "one_of", "waiting_steps", "object_construction", "state_showing", "godot_string", "godot_variant", "refcounted_handle"] { text.push(read_file("../gdblood/$file.blood")?) }
+        for line in free_functions(text, false).lines() {
+            if !line.starts_with("pub fn ") || line.contains("needs {") { continue }
+            names.retain() { name => !line.starts_with("pub fn $name(") && !line.starts_with("pub fn $name<") }
+        }
+    }
+    assert names == []
+}
+
+priv fn has_own(code: str) -> bool { AuthorSource.from_files([SourceFile.read("a.blood", "a", "namespace a\n$code\n")]).has_own_edit() }
+
+test "an `edit` of the author's makes an unknown one uncertain" {
+    assert has_own("pub fn Pad.edit(mut p: Pad, body: |mut Pad|) {}") && has_own("impl Editor for Pad { fn edit_in_place(mut p: Pad) {} }")
+    assert !has_own("pub fn Pad.edit_all(mut p: Pad) { p.edit() }")
+}
+
+/// The author's functions that a refused call at `call` in the body of an `edit` may lead to.
+priv fn led_to(body: str, call: str) -> Vec<str> {
+    let code = "pub fn f(a: A) needs { gdblood.Godot } {\n    me.edit() { mut s => $body }\n    late()\n}\npub fn A.load(a: A) -> i64 needs { std.sys.Fs, gdblood.Godot } fails { E } { deep() }\npub fn deep() -> i64 needs { gdblood.Godot } { 1 }\npub fn late() needs { gdblood.Godot } {}\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let line: str = code.lines()[1].clone()
+    let at = line.find(call) catch { NotFound { .. } => return ["no such call"] }
+    let asked: Vec<EngineFunction> = []
+    AuthorSource.from_files([file.clone()]).add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 2, column: at + 1 }], [], mut asked)
+    let lines = for_edit_check(file, asked, []).lines()
+    [line.split("(")[0].clone() for line in lines if line.contains("gdblood.Tasks")]
+}
+
+test "in the copy a function loses the engine if a refused call may lead to it, whatever the call is made on" {
+    for (body, call) in [
+        ("s.n += a.load()", "a.load"), ("s.n += s.all[0].load()", "s.all"), ("s.n += (a ?? b).load()", "(a"), ("s.n += (a ?? b).load()", "a ??")
+        ("s.n += find(a)?.load()", "find"), ("s.n += find(a)?.load()", "load"), ("a.each() { n => s.n += n.load() }", "a.each")
+    ] { assert led_to(body, call) == ["pub fn A.load", "pub fn deep"] }
+    assert led_to("s.n += other.count()", "other") == []
+}
+
+test "in the copy the fields of an object ask for no engine, and `edit` only for `Tasks`" {
+    let text = "@inline(always)\npub fn Till.edit<R>(me: Till, body: |mut Till.State| -> R) -> R needs { gdblood.Godot } {\n    a()\n}\npub fn Till.node(me: Till) -> gdblood.Node needs { gdblood.Godot } { b() }\npub fn Till.emit(me: Till) needs { gdblood.Godot } { c() }\n"
+    assert free_state(text) == "///\npub fn Till.edit<R>(me: Till, body: |mut Till.State| -> R) -> R needs { std.tasks.Tasks } { gdblood.never_runs<R>() }\n//\n//\npub fn Till.node(me: Till) -> gdblood.Node { gdblood.never_runs<gdblood.Node>() }\npub fn Till.emit(me: Till) needs { gdblood.Godot } { c() }\n"
+}

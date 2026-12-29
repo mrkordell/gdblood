@@ -135,6 +135,7 @@ def split(text: str) -> list[str]:
 class Checker:
     def __init__(self, api: dict) -> None:
         self.classes = {cls["name"]: cls for cls in api["classes"]}
+        self.singletons = {found["type"] for found in api["singletons"] if found["name"] == found["type"]}
         self.methods = {
             (cls["name"], method["name"]): method
             for cls in api["classes"] for method in cls.get("methods", []) if not method["is_virtual"]
@@ -457,7 +458,10 @@ class Checker:
         expect(int(found[5]) == method["hash"], "another hash")
 
         taken = split(parameters)
-        if not method["is_static"]:
+        if name[0] in self.singletons and not method["is_static"]:
+            expect(body[0] == f"let obj = {name[0]}.singleton()", "does not find the one object itself")
+            expect(not any(parameter.startswith("obj: ") for parameter in taken), "takes an object, and there is only one")
+        elif not method["is_static"]:
             expect(bool(taken) and taken.pop(0).startswith("obj: "), "takes no object")
         arguments = method.get("arguments", [])
         expect(len(taken) == len(arguments) + method["is_vararg"], f"takes {len(taken)} arguments, not {len(arguments)}")

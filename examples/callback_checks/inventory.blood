@@ -230,6 +230,8 @@ priv fn use_all_fields(me: Inventory) -> Vec<str> needs { gdblood.Godot } {
     me.push_rows(4)
     me.set_rows_at(0, 9)
     if me.rows_len() != 4 || me.rows_at(0) != 9 || me.rows_at(3) != 4 || me.rows_copy().len() != 4 { wrong.push("rows") }
+    let taken = me.take_rows()
+    if taken.len() != 4 || taken[3] != 4 || me.rows_len() != 0 || me.take_rows().len() != 0 { wrong.push("taken rows") }
     me.push_names(title)
     me.push_names("b")
     me.set_names_at(1, title)
@@ -237,6 +239,9 @@ priv fn use_all_fields(me: Inventory) -> Vec<str> needs { gdblood.Godot } {
     me.push_entries(Entry { name: title.clone(), amount: 1 })
     me.set_entries_at(0, Entry { name: "Ada", amount: 2 })
     if me.entries_at(0).name != "Ada" || me.entries_copy()[0].amount != 2 { wrong.push("entries") }
+    // The `read` goes on with what it began with.
+    let both = me.read() { s => let entries = me.take_entries(); s.entries.len() + entries.len() }
+    if both != 2 || me.entries_len() != 0 { wrong.push("taken entries") }
     me.insert_totals("Ada", 5)
     if (me.totals_lookup("Ada") ?? 0) != 5 || me.totals_lookup("Bo").is_some() || me.totals_len() != 1 { wrong.push("totals") }
     let seen: Set<i64> = Set.new()

@@ -166,6 +166,7 @@ priv fn Source.type_of_path(source: Source, index: u64, first: u64, end: u64, de
             let after = at + 2
             while file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, ".") { after += 2 }
             let is_list = file.token_is(at + 1, "in") && file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, "{") && depth < 4
+            if is_list && file.end_of_block(after + 1) < first { continue }
             let list = if is_list { source.type_of_path(index, at + 2, after + 1, depth + 1) } else { "" }
             type_text = if list.starts_with("Vec<") && list.ends_with(">") { list[4..list.len() - 1].clone() } else { "" }
             break
@@ -188,6 +189,17 @@ priv fn Source.type_of_path(source: Source, index: u64, first: u64, end: u64, de
         step += 2
     }
     type_text
+}
+
+/// Where the `}` for the `{` at `open` is.
+priv fn SourceFile.end_of_block(file: SourceFile, open: u64) -> u64 {
+    let depth: u64 = 0
+    for at in open..file.tokens.len() {
+        if file.token_is(at, "{") { depth += 1 }
+        if file.token_is(at, "}") { depth -= 1 }
+        if depth == 0 { return at }
+    }
+    file.tokens.len()
 }
 
 /// The type of `(a.row + 3 * b)` that ends at `end`: both sides of such a sign have the same one.

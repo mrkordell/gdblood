@@ -1,0 +1,588 @@
+namespace gdblood_cli
+
+// Godot may not be called inside `edit`. Blood has no way to write "a closure that calls no service", but it refuses the engine in
+// every closure for a function that asks for `std.tasks.Tasks`, because it takes such a closure for work on another
+// thread. That also works through any number of helpers.
+//
+// `edit` does not ask for that in a build: it would have to be a function of its own there and not written into its caller, and one changed line
+// would then take twice the time and three times the memory. So `check` shows Blood a second copy of the game in which it does.
+// Blood keeps what it knows of the copy, and only looks at what has changed.
+//
+// In the copy `gdblood.Godot` has `Tasks` in it, for all of the author's functions. So Blood would also refuse the engine in closures for functions of
+// the author's, where it is right. It does not look into a closure for an inlined function, and so these are inlined in the copy. A function that
+// calls itself cannot be, and what Blood says outside the braces of an `edit` does not count.
+//
+// Right code must pass, or nobody trusts the check, so it refuses only what the running game would report. gdblood's own functions that reach no
+// object of Godot's ask for no engine in the copy, nor do the fields of an object. An `edit` counts only where it is certain to be the one of a
+// class. And a function of the author's that names the engine in its `needs` may not reach it: `check_edits` finds those that do.
+// That `other` is the object being edited cannot be seen here, nor that a layer behind a service has the engine. The game stops at both.
+
+/// Where the copy is. Relative paths are the same in both, so Blood's messages name the author's files.
+priv const EDIT_CHECK_COPY: str = ".gdblood/edit_check"
+
+/// Finds calls into the engine inside `edit`. For a game in which Blood finds nothing wrong.
+pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    if !k.source.files.any({ file => file.has_edit() }) { return [] }
+    let found: Vec<Problem> = []
+    // At first whatever names the engine in its `needs` may reach it. What a refused call leads to is then `asked`: it loses the engine, and Blood
+    // says which of it cannot do without. Those are `reaching`, and the next round finds their callers.
+    let asked: Vec<EngineFunction> = []
+    let reaching: Vec<EngineFunction> = []
+    let bundles = k.source.engine_bundles()
+    for number in 0..MAX_ROUNDS {
+        let round = k.run_edit_check(asked.filter({ function => !reaching.contains(function) }), bundles)?
+        if number == 0 && round.other != "" {
+            found.push(Problem { message: "gdblood could not look for calls of Godot inside `edit`, and this is not your mistake. Blood said: ${round.other}", kind: "warning", stage: "types" })
+        }
+        let is_new = false
+        for r in round.needing {
+            let function = k.source.function_around(r, bundles) ?? continue
+            if asked.contains(function) && !reaching.contains(function) { reaching.push(function); is_new = true }
+        }
+        // A call that Blood did not get to before may come up in any round.
+        let known = asked.len()
+        k.source.add_led_to(round.calls, bundles, mut asked)
+        if is_new || asked.len() > known { continue }
+        for r in round.calls { k.explain_call(r, bundles, mut found)? }
+        return found
+    }
+    // Too deep to know.
+    found
+}
+
+/// How many helpers deep a call of the engine may be to be found.
+priv const MAX_ROUNDS: u64 = 24
+
+/// The `fn` of a function of the author's.
+@derive(Eq)
+pub struct EngineFunction {
+    pub path: str
+    pub at: u64
+}
+
+/// What Blood says about the copy.
+priv struct EditCheckRound {
+    /// Calls that take the engine into the closure of an `edit`.
+    pub calls: Vec<Rejection> = []
+    /// Calls of the engine in a function without it in its `needs`.
+    pub needing: Vec<Rejection> = []
+    /// Anything else.
+    pub other: str = ""
+}
+
+/// Checks the copy, in which the `without` functions do not have the engine that they ask for.
+priv fn GameKnowledge.run_edit_check(k: GameKnowledge, without: Vec<EngineFunction>, bundles: Vec<EngineBundle>) -> EditCheckRound needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let output = try {
+        std.sys.Fs.with_lock(std.path.join(own_folder(k.workspace.root, ".gdblood")?, "edit_check.lock"), .Exclusive) {
+            k.workspace.write_edit_check(without, bundles)?
+            run_step(own_folder(k.workspace.root, ".gdblood")?, command_in(std.path.join(k.workspace.root, EDIT_CHECK_COPY), blood_program()?, ["check", "--all-errors"]), "blood check")?
+        }?
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+    let round = EditCheckRound {}
+    if output.status is .Code { code: 0 } { return round }
+    let refused = split_rejections("${output.stdout}${output.stderr}")
+    for text in refused {
+        // After a refusal in a `let`, Blood does not look at the rest of that function. The next check does.
+        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood.GodotCalls`")
+        let r = Rejection.read(text) ?? continue
+        if is_engine && text.contains("cannot be captured by a `par_map`") {
+            round.calls.push(r)
+        } else if is_engine && text.contains("which the enclosing definition does not hold") {
+            round.needing.push(r)
+        } else if text.contains("[access] rejected") {
+            // An inlined closure may give away a value from around it, and one that is not may not: `me.edit() { mut s => s.title = title }`. The
+            // calls of services come before that.
+        } else if round.other == "" && !text.contains("cannot be captured by a `par_map`") {
+            round.other = text.lines()[0].clone()
+        }
+    }
+    if refused.is_empty() { round.other = "${output.stdout}${output.stderr}".trim().clone() }
+    round
+}
+
+priv fn GameKnowledge.explain_call(mut k: GameKnowledge, r: Rejection, bundles: Vec<EngineBundle>, mut found: Vec<Problem>) needs { std.sys.Fs } fails { Stopped } {
+    let index = k.source.find_file(r.path) ?? return
+    let file = k.source.files[index].clone()
+    let edits = k.edits_of_classes(file)?
+    if k.source.explain_edit(file, r, edits, bundles) is .Some(problem) { add_once(mut found, problem) }
+}
+
+/// Whether the names and calls from `first` to `end` are only the beginning of what the call is made on, as in `all[0].hide()`, `find()?.hide()`
+/// and `(a ?? b).hide()`. Blood points to the first of them.
+priv fn SourceFile.is_only_receiver(file: SourceFile, first: u64, end: u64) -> bool {
+    if end <= first || !file.has_any(first, end, ["("]) || file.token_is(end, "[") || (file.token_is(end, "?") && file.token_is(end + 1, ".")) { return true }
+    let opening = first
+    while opening > 0 && !file.token_is(opening - 1, "(") {
+        opening -= 1
+        if ["{", "}", ";", "=", ",", ")"].any({ mark => file.token_is(opening, mark) }) { return false }
+    }
+    opening > 1 && !(file.kind_at(opening - 2) is .Some(.Name)) && file.token_is(after_brackets(file, opening - 1), ".")
+}
+
+/// Whether the braces after the call that begins at `first` are those of an `if`, a `while`, a `for` or a `match`.
+priv fn SourceFile.is_condition(file: SourceFile, first: u64) -> bool {
+    let at = first
+    while at > 0 && !file.starts_line(at) && !file.token_is(at - 1, "{") && !file.token_is(at - 1, "}") && !file.token_is(at - 1, ";") && !file.token_is(at - 1, "=>") {
+        at -= 1
+        if ["if", "while", "in", "match"].any({ word => file.token_is(at, word) }) { return true }
+    }
+    false
+}
+
+/// Adds the author's functions that `calls` may lead to, by name: each that is named there, or in one of those.
+pub fn AuthorSource.add_led_to(source: AuthorSource, calls: Vec<Rejection>, bundles: Vec<EngineBundle>, mut asked: Vec<EngineFunction>) {
+    if calls.is_empty() { return }
+    let by_name: Map<str, Vec<EngineFunction>> = Map.new()
+    for file in source.files {
+        for at in file.engine_functions(bundles) {
+            let name = file.function_name(at)
+            let same = by_name.lookup(name) ?? []
+            same.push(EngineFunction { path: file.path.clone(), at })
+            by_name.insert(name, same)
+        }
+    }
+    let names: Vec<str> = []
+    for r in calls {
+        let file = source.files[source.find_file(r.path) ?? continue]
+        let call = file.token_of(r, bundles) ?? continue
+        // Up to the end of the block, whatever stands between: `all[0].load()`, `(a ?? b).load()`, `find()?.load()`. One name too many costs a round
+        // at most, and one too few would refuse right code.
+        for at in call..file.block_end(call) { if file.kind_at(at) is .Some(.Name) { names.push(file.token_text(at).clone()) } }
+    }
+    let seen: Set<str> = Set.new()
+    let next: u64 = 0
+    while next < names.len() {
+        let name = names[next].clone()
+        next += 1
+        if !seen.insert(plain_name(name)) { continue }
+        for function in by_name.lookup(plain_name(name)) ?? continue {
+            if !asked.contains(function) { asked.push(function.clone()) }
+            let file = source.files[source.find_file(function.path) ?? continue]
+            for at in function.at + 2..file.function_end(function.at) { if file.kind_at(at) is .Some(.Name) { names.push(file.token_text(at).clone()) } }
+        }
+    }
+}
+
+/// The `}` of the block around `at`, or the end of the file.
+priv fn SourceFile.block_end(file: SourceFile, at: u64) -> u64 {
+    let end = at
+    while end < file.tokens.len() && !file.token_is(end, "}") { end = if file.token_is(end, "{") { after_brackets(file, end) } else { end + 1 } }
+    end
+}
+
+/// `score` for the `fn` of `Till.score`.
+priv fn SourceFile.function_name(file: SourceFile, at: u64) -> str { plain_name(split_owner(read_path(file, at + 1).0).1) }
+
+/// Behind the last token of the function at `at`: the next one, or the end of the file. A little too much is no harm.
+pub fn SourceFile.function_end(file: SourceFile, at: u64) -> u64 {
+    let end = at + 1
+    while end < file.tokens.len() && !(file.token_is(end, "fn") && file.kind_at(end + 1) is .Some(.Name)) { end += 1 }
+    end
+}
+
+/// The token at which Blood refuses something in the copy.
+priv fn SourceFile.token_of(file: SourceFile, r: Rejection, bundles: Vec<EngineBundle>) -> Option<u64> {
+    let column = if file.functions_to_inline(bundles).any({ at => file.tokens[at].line == r.line }) { r.column - INLINED.len() } else { r.column }
+    let found: Option<u64> = .None
+    for at in 0..file.tokens.len() { if file.tokens[at].line == r.line && column_of(file, file.tokens[at].start) == column { found = .Some(at) } }
+    found
+}
+
+/// The function that Blood refuses at `r`.
+priv fn AuthorSource.function_around(source: AuthorSource, r: Rejection, bundles: Vec<EngineBundle>) -> Option<EngineFunction> {
+    let file = source.files[source.find_file(r.path) ?? return .None]
+    let found: Option<EngineFunction> = .None
+    for at in file.engine_functions(bundles) { if file.tokens[at].line <= r.line { found = .Some(EngineFunction { path: file.path.clone(), at }) } }
+    found
+}
+
+/// Every `fn` with the engine in its `needs`.
+pub fn SourceFile.engine_functions(file: SourceFile, bundles: Vec<EngineBundle>) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for at in 0..file.tokens.len() { if file.token_is(at, "fn") && !file.engine_needs(at, bundles).is_empty() { found.push(at) } }
+    found
+}
+
+/// Each `Godot` of a `gdblood.Godot` in the `needs` of the function at `at`, and each bundle that has it.
+priv fn SourceFile.engine_needs(file: SourceFile, at: u64, bundles: Vec<EngineBundle>) -> Vec<u64> {
+    let found: Vec<u64> = []
+    let (path, opening) = read_path(file, at + 1)
+    if file.token_is(opening, "<") { opening = after_brackets(file, opening) }
+    if path == "" || !file.token_is(opening, "(") { return found }
+    let needs = after_brackets(file, opening)
+    while needs < file.tokens.len() && !file.token_is(needs, "needs") {
+        if file.token_is(needs, "fn") || file.token_is(needs, "{") || file.token_is(needs, "}") { return found }
+        needs += 1
+    }
+    if !file.token_is(needs + 1, "{") { return found }
+    for i in needs + 2..after_brackets(file, needs + 1) { if file.names_engine(i, bundles) { found.push(i) } }
+    found
+}
+
+/// Whether the token at `at` is the last name of `gdblood.Godot`, or of a bundle that has it.
+priv fn SourceFile.names_engine(file: SourceFile, at: u64, bundles: Vec<EngineBundle>) -> bool {
+    if !(file.kind_at(at) is .Some(.Name)) || file.token_is(at + 1, ".") { return false }
+    if file.token_is(at, "Godot") && at > 1 && file.token_is(at - 1, ".") && file.token_is(at - 2, "gdblood") { return true }
+    let name = file.token_text(at)
+    bundles.any({ bundle => bundle.name == name })
+}
+
+/// A bundle of the author's with the engine in it, such as `pub bundle World = { gdblood.Godot, std.sys.Fs }`.
+pub struct EngineBundle {
+    pub name: str
+    /// The copy also has this one, which has `gdblood.Tasks` in place of the engine. The name is as long, so that no column changes.
+    pub twin: str
+}
+
+pub fn AuthorSource.engine_bundles(source: AuthorSource) -> Vec<EngineBundle> {
+    let names: Set<str> = Set.new()
+    let ordered: Vec<str> = []
+    // One may have another in it.
+    let grows = true
+    while grows {
+        grows = false
+        for bundle in source.declared.bundles {
+            let has_engine = bundle.services.any({ service => service == "gdblood.Godot" || names.contains(split_owner(service).1) })
+            if has_engine && names.insert(bundle.name.clone()) { ordered.push(bundle.name.clone()); grows = true }
+        }
+    }
+    if ordered.is_empty() { return [] }
+    let taken: Set<str> = Set.new()
+    for file in source.files { for at in 0..file.tokens.len() { if file.kind_at(at) is .Some(.Name) { let _ = taken.insert(file.token_text(at).clone()) } } }
+    let found: Vec<EngineBundle> = []
+    for name in ordered {
+        let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        for i in 0..letters.len() {
+            let twin = "${name[0..name.len() - 1]}${letters[i..i + 1]}"
+            if !taken.insert(twin.clone()) { continue }
+            found.push(EngineBundle { name: name.clone(), twin })
+            break
+        }
+    }
+    found
+}
+
+priv fn SourceFile.has_edit(file: SourceFile) -> bool {
+    for at in 1..file.tokens.len() { if file.is_edit(at) { return true } }
+    false
+}
+
+/// Every call that looks like one of a class's `edit`.
+pub fn SourceFile.edits(file: SourceFile) -> Vec<u64> {
+    let found: Vec<u64> = []
+    for at in 1..file.tokens.len() { if file.is_edit(at) { found.push(at) } }
+    found
+}
+
+priv fn SourceFile.is_edit(file: SourceFile, at: u64) -> bool {
+    at > 1 && (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) && file.token_is(at - 1, ".") && file.token_is(at + 1, "(") && file.token_is(at + 2, ")") && file.token_is(at + 3, "{")
+}
+
+/// Whether a function of the author's has the name of gdblood's `edit`.
+pub fn AuthorSource.has_own_edit(source: AuthorSource) -> bool {
+    source.declared.functions.any({ function => function.name == "edit" || function.name == "edit_in_place" }) || source.files.any({ file =>
+        // One in a trait or an `impl` too. What the rest of a file with a fault declares is not known.
+        let declares = file.fault != ""
+        for at in 1..file.tokens.len() { if file.token_is(at - 1, "fn") && (file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) { declares = true } }
+        declares
+    })
+}
+
+/// Where the file calls the `edit` of a class. Beside an `edit` of the author's, one on a value whose type is not known does not count.
+priv fn GameKnowledge.edits_of_classes(mut k: GameKnowledge, file: SourceFile) -> Vec<u64> needs { std.sys.Fs } fails { Stopped } {
+    if !k.source.has_own_edit() { return file.edits() }
+    let found: Vec<u64> = []
+    for at in file.edits() {
+        let token = file.tokens[at]
+        let receiver = k.receiver_type(file.path, token.line, column_of(file, token.start), file.token_text(at))?
+        if k.source.class_of(receiver) != "" { found.push(at) }
+    }
+    found
+}
+
+/// What to say about the call at `r`, if it is in the closure of one of the `edits`.
+pub fn AuthorSource.explain_edit(source: AuthorSource, file: SourceFile, r: Rejection, edits: Vec<u64>, bundles: Vec<EngineBundle>) -> Option<Problem> {
+    let call = file.token_of(r, bundles) ?? return .None
+    // The nearest `edit` around it.
+    let edit: u64 = 0
+    let opening: u64 = 0
+    let around: u64 = 0
+    for at in edits {
+        if at >= call { break }
+        let brace = after_brackets(file, at + 1)
+        if file.token_is(brace, "{") && brace < call && after_brackets(file, brace) > call {
+            edit = at
+            opening = brace
+            around += 1
+        }
+    }
+    if edit == 0 { return .None }
+    let first = chain_start(file, call + 1)
+    let end = chain_end(file, first)
+    if !(file.kind_at(call) is .Some(.Name)) || file.is_only_receiver(first, end) {
+        let said = source.line(file.path, r.line).trim().clone()
+        return .Some(call_in_edit(file, r, call, said.clone(), "make this call before or after the `edit`", said))
+    }
+    let is_long = file.token_is(end, "{") && !file.starts_line(end) && !file.is_condition(first)
+    let said = "${file.text[file.tokens[first].start..file.tokens[end - 1].end]}${if is_long { " { .. }" } else { "" }}"
+    if said.contains("\n") { said = "${source_of(file, first, call_name_end(file, first))}(..)" }
+    let after = if is_long { after_brackets(file, end) } else { end }
+    let cure = if around > 1 {
+        "end every `edit` around it first, and call after the outermost `edit`"
+    } else {
+        file.cure_for_call(CallInEdit { edit, opening, first, end, after, said: said.clone() }, source.declared.types)
+    }
+    .Some(call_in_edit(file, r, call, said, cure, source.line(file.path, r.line).trim().clone()))
+}
+
+priv fn call_in_edit(file: SourceFile, r: Rejection, call: u64, move said: str, move cure: str, move line: str) -> Problem {
+    Problem {
+        file: file.path.clone()
+        line: r.line
+        column: .Some(column_of(file, file.tokens[call].start))
+        message: "this calls Godot inside `edit`, where the object is locked: `$said`"
+        fix: cure
+        kind: "godot_in_edit"
+        stage: "types"
+        source: line
+    }
+}
+
+/// Brings the copy up to date. A file that stays the same is not touched.
+priv fn GameWorkspace.write_edit_check(workspace: GameWorkspace, without: Vec<EngineFunction>, bundles: Vec<EngineBundle>) needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<(str, Vec<u8>)> = []
+    let paths: Vec<str> = ["workspace.blood"]
+    if exists(std.path.join(workspace.root, "package.lock")) { paths.push("package.lock") }
+    for name in ENGINE_PACKAGES { workspace.add_files_below("$ENGINE_FOLDER/$name", mut paths)? }
+    for package in workspace.packages { workspace.add_files_below(package.folder, mut paths)? }
+    for path in paths {
+        let bytes = std.sys.Fs.read(std.path.join(workspace.root, path)) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+        if path.starts_with("$ENGINE_FOLDER/gdblood/") && path.ends_with(".blood") {
+            let text = std.text.from_utf8(bytes) catch { Malformed { .. } => fail Stopped { reason: "$path is not text" } }
+            let is_plain = path.ends_with("/godot_utility_functions.blood") || path.ends_with("/godot_value_methods.blood")
+            bytes = std.bytes.of_str(ask_for_tasks(free_functions(text, is_plain)))
+        } else if path.contains("$GENERATED_FOLDER/") && path.ends_with(".blood") {
+            let text = std.text.from_utf8(bytes) catch { Malformed { .. } => fail Stopped { reason: "$path is not text" } }
+            bytes = std.bytes.of_str(free_state(text))
+        } else if path.ends_with(".blood") && !path.starts_with(ENGINE_FOLDER) {
+            let text = std.text.from_utf8(bytes) catch { Malformed { .. } => fail Stopped { reason: "$path is not text" } }
+            bytes = std.bytes.of_str(for_edit_check(SourceFile.read(path, "", text), without, bundles))
+        }
+        files.push((path.clone(), move bytes))
+    }
+    let _ = own_folder(workspace.root, EDIT_CHECK_COPY)?
+    write_own_files(workspace.root, EDIT_CHECK_COPY, files)?
+}
+
+/// A file of gdblood's for the copy. Its own functions keep an engine without `Tasks`, so that they can hand closures on.
+pub fn ask_for_tasks(text: str) -> str {
+    let lines: Vec<str> = []
+    for line in text.lines() {
+        if line.starts_with(ENGINE_BUNDLE) && line.ends_with(" }") {
+            lines.push("${line[0..line.len() - 2]}, std.tasks.Tasks }")
+            lines.push(line.replace(ENGINE_BUNDLE, "pub bundle EngineAlone = {"))
+            lines.push("pub bundle Tasks = { std.tasks.Tasks }")
+            lines.push("pub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }")
+        } else {
+            lines.push(line.replace("needs { Godot", "needs { EngineAlone").replace("needs { gdblood.Godot", "needs { gdblood.EngineAlone"))
+        }
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// gdblood's own functions that reach no object of Godot's, and so run no script. The running game says nothing about them in an `edit`.
+pub const FREE_FUNCTIONS: [str; 17] = [
+    "Frozen.new", "Run.is_running", "Run.progress", "Run.cancel", "Variant.to", "Variant.to_list", "PropertyInfo.of",
+    "downcast_object", "object_into", "stop_steps", "is_waiting",
+    "destroy_object", "show_changes", "print_warning", "print_error", "engine_version", "is_single_precision_abi",
+]
+
+/// The functions that use up a `Held` or a `Ref`, with what they do in the copy: they only forget what it holds. `Ref.release` is none of
+/// them, since the last one frees the object, and its script hears of that.
+pub const FREE_ENDS: [(str, str); 3] = [
+    ("Held.release", "let Held { value, owner } = move held; let _ = owner"), ("Held.until_return", "let Held { value, owner } = move held; let _ = owner; value")
+    ("Ref.until_return", "let Ref { object, id } = move owned; let _ = id; object"),
+]
+
+priv fn is_among(names: [str], wanted: str) -> bool {
+    for name in names { if name == wanted { return true } }
+    false
+}
+
+/// Whether the function of this name in `godot_utility_functions.blood` can run a script: what Godot prints goes to every `Logger`, and
+/// the last two make objects. The C layer has the same list, in `gdblood_always_may_run_script`.
+priv fn may_run_script(name: str) -> bool {
+    name.starts_with("print") || name.starts_with("push_") || name == "str_to_var" || name == "bytes_to_var_with_objects"
+}
+
+/// In the copy the functions that may be called inside `edit` ask for no engine, and have no body that would. Nothing of the copy ever
+/// runs. With `is_plain` the file has Godot's functions of plain values, such as `gdblood.sin(x)` and `place.rotated(angle)`.
+pub fn free_functions(text: str, is_plain: bool) -> str {
+    let lines: Vec<str> = []
+    let skips = false
+    for line in text.lines() {
+        if skips {
+            skips = line != "}"
+            continue
+        }
+        let halves = line.split(" needs { Godot } {")
+        let (head, rest): (str, str) = if halves.len() == 2 { (halves[0].clone(), halves[1].clone()) } else { ("", "") }
+        let name = ""
+        if head.starts_with("pub fn ") {
+            let named = head.split("(")[0].split("<")[0].clone()
+            name = named["pub fn ".len()..named.len()].clone()
+        }
+        let ending: Option<str> = .None
+        for (known, result) in FREE_ENDS { if known == name { ending = .Some(result.clone()) } }
+        let is_free = name != "" && (is_among(FREE_FUNCTIONS[..], name) || name.ends_with(".is_alive") || name.ends_with(".singleton") || ending is .Some(_) || (is_plain && !may_run_script(name)))
+        if !is_free {
+            lines.push(line.clone())
+            continue
+        }
+        skips = rest == ""
+        if ending is .Some(result) {
+            lines.push("$head { $result }")
+            continue
+        }
+        lines.push("$head { never_runs<${result_of(head)}>() }")
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// How `godot_type.blood` begins the bundle that authors name.
+priv const ENGINE_BUNDLE: str = "pub bundle Godot = {"
+
+/// What gdblood writes for each class and what reaches the engine. All else that begins with the object only reaches its state.
+priv const ENGINE_MEMBERS: [str; 6] = ["emit", "on", "after", "start_job", "start_job_sharing", "start_steps"]
+
+/// A generated file for the copy. Its lines keep their numbers.
+pub fn free_state(text: str) -> str {
+    let lines: Vec<str> = []
+    let skips = false
+    for line in text.lines() {
+        if skips {
+            skips = line != "}"
+            lines.push("//")
+            continue
+        }
+        let halves = line.split(" needs { gdblood.Godot } {")
+        let head = halves[0].clone()
+        let is_member = halves.len() == 2 && head.starts_with("pub fn ") && (head.contains("(me: ") || head.contains("(godot_me: ") || head.contains(".downcast("))
+        let name = if is_member { member_name(head) } else { "" }
+        if !is_member || is_among(ENGINE_MEMBERS[..], name) {
+            lines.push(line.replace("provide { gdblood.Godot,", "provide { gdblood.EngineAlone,"))
+            continue
+        }
+        let last = lines.len()
+        let is_edit = name == "edit" || name == "edit_in_place"
+        // Blood does not look into the closure of a function that is inlined.
+        if last > 0 && lines[last - 1].trim() == "@inline(always)" { lines[last - 1] = "///" }
+        lines.push("$head${if is_edit { " needs { std.tasks.Tasks }" } else { "" }} { gdblood.never_runs<${result_of(head)}>() }")
+        skips = halves[1] == ""
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// `edit` of `pub fn Till.edit<R>(me: Till`.
+priv fn member_name(head: str) -> str {
+    let path = head.split("(")[0].split("<")[0].split(".")
+    path[path.len() - 1].clone()
+}
+
+priv fn result_of(head: str) -> str {
+    let parts = head.split(") -> ")
+    if parts.len() > 1 { parts[parts.len() - 1].clone() } else { "()" }
+}
+
+priv const INLINED: str = "@inline "
+
+/// A file of the author's for the copy. Only columns change, in lines with a `fn`. The `without` functions only have `gdblood.Tasks`, which
+/// an `edit` asks for.
+pub fn for_edit_check(file: SourceFile, without: Vec<EngineFunction>, bundles: Vec<EngineBundle>) -> str {
+    // Where, how much of the text goes, and what comes there.
+    let changes: Vec<(u64, u64, str)> = []
+    for at in file.functions_to_inline(bundles) { changes.push((file.tokens[at].start, 0, INLINED.clone())) }
+    for function in without {
+        if function.path != file.path { continue }
+        for at in file.engine_needs(function.at, bundles) { changes.push((file.tokens[at].start, file.token_text(at).len(), file.twin_at(at, bundles))) }
+    }
+    // The twins come behind all else, so that every line keeps its number.
+    let twins = ""
+    for at in 0..file.tokens.len() {
+        if !file.token_is(at, "bundle") || !file.starts_declaration(at) { continue }
+        let (name, next) = read_path(file, at + 1)
+        if !file.token_is(next, "=") || !file.token_is(next + 1, "{") || !bundles.any({ bundle => bundle.name == name }) { continue }
+        let end = after_brackets(file, next + 1)
+        let twin = "\npub bundle ${twin_of(name, bundles)} = "
+        let from = file.tokens[next + 1].start
+        for i in next + 2..end {
+            if !file.names_engine(i, bundles) { continue }
+            twin.push(file.text[from..file.tokens[i].start])
+            twin.push(file.twin_at(i, bundles))
+            from = file.tokens[i].end
+        }
+        twin.push(file.text[from..file.tokens[end - 1].end])
+        twins.push("$twin\n")
+    }
+    changes.sort_by() { a, b => a.0.cmp(b.0) }
+    let out = ""
+    let from: u64 = 0
+    for (start, gone, text) in changes {
+        out.push(file.text[from..start])
+        out.push(text)
+        from = start + gone
+    }
+    out.push(file.text[from..file.text.len()])
+    out.push(twins)
+    out
+}
+
+/// What an engine without objects is called in the copy: `Tasks` for the `Godot` of gdblood, and its twin for a bundle of the author's.
+priv fn SourceFile.twin_at(file: SourceFile, at: u64, bundles: Vec<EngineBundle>) -> str {
+    if at > 1 && file.token_is(at - 1, ".") && file.token_is(at - 2, "gdblood") { "Tasks" } else { twin_of(file.token_text(at), bundles) }
+}
+
+priv fn twin_of(name: str, bundles: Vec<EngineBundle>) -> str {
+    for bundle in bundles { if bundle.name == name { return bundle.twin.clone() } }
+    name.clone()
+}
+
+/// Where the functions begin that take a closure and may call the engine.
+priv fn SourceFile.functions_to_inline(file: SourceFile, bundles: Vec<EngineBundle>) -> Vec<u64> {
+    let found: Vec<u64> = []
+    if file.fault != "" { return found }
+    for at in 0..file.tokens.len() {
+        if !file.token_is(at, "fn") || !file.starts_declaration(at) { continue }
+        let (path, opening) = read_path(file, at + 1)
+        if file.token_is(opening, "<") { opening = after_brackets(file, opening) }
+        if path == "" || !file.token_is(opening, "(") { continue }
+        let end = after_brackets(file, opening)
+        let body = end
+        while body < file.tokens.len() && !file.token_is(body, "needs") && !file.token_is(body, "fn") && !file.token_is(body, "}") { body += 1 }
+        if !file.token_is(body, "needs") || !file.token_is(body + 1, "{") { continue }
+        let after = after_brackets(file, body + 1)
+        let reaches = false
+        for i in body + 2..after { if file.names_engine(i, bundles) { reaches = true } }
+        let takes_closure = false
+        for i in opening..end { if file.token_is(i, "|") || file.token_is(i, "||") { takes_closure = true } }
+        if !reaches || !takes_closure { continue }
+        while after < file.tokens.len() && !file.token_is(after, "{") { after += 1 }
+        let (_, name) = split_owner(path)
+        let calls_itself = false
+        for i in after..after_brackets(file, after) { if file.token_is(i, plain_name(name)) && (file.token_is(i + 1, "(") || file.token_is(i + 1, "<")) { calls_itself = true } }
+        let first = if at > 0 && (file.token_is(at - 1, "pub") || file.token_is(at - 1, "priv")) { at - 1 } else { at }
+        if calls_itself || !file.starts_line(first) || file.says_where_it_stands(first) { continue }
+        found.push(first)
+    }
+    found
+}
+
+/// Whether the declaration at `first` has an `@inline`, or a `@cold`, which Blood does not take beside it.
+priv fn SourceFile.says_where_it_stands(file: SourceFile, first: u64) -> bool {
+    let at = first
+    while at > 0 && !file.token_is(at - 1, "}") && !(file.kind_at(at - 1) is .Some(.DocLine)) {
+        at -= 1
+        if file.token_is(at, "inline") || file.token_is(at, "cold") { return true }
+    }
+    false
+}
