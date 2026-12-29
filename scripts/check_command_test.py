@@ -118,6 +118,8 @@ MISTAKES = {
         "types", COUNTER, "set_h_size_flags", "`[.EXPAND]`"),
     "get on a reference": ([(COUNTER, COUNT, COUNT + '    let .Some(file) = gdblood.FileAccess.open("user://a", .READ) else { return }\n    file.get().close()\n    file.release()\n')],
         "types", COUNTER, "file.get()", "`.object`"),
+    "method of a field in an edit": ([(COUNTER, "    me.set_clicks(me.clicks() + 1)\n", "    me.edit() { mut s => s.set_clicks(1) }\n")],
+        "types", COUNTER, "s.set_clicks(1)", "`s.clicks = ..`"),
     "engine in a job": ([(COUNTER, 'test "one', "/// @background\npub fn count(move n: i64) -> i64 {\n    gdblood.push_warning([.Int(n)])\n    n\n}\n\ntest \"one")],
         "types", COUNTER, "push_warning", "do not add `needs`"),
     "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
