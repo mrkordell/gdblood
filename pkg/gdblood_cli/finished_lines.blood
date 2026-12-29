@@ -51,9 +51,27 @@ pub fn AuthorSource.finished_line(source: AuthorSource, r: Rejection, receiver: 
         "unbound_name" => source.with_other_name(line, r)
         _ => .None
     }
-    let text = changed ?? return .None
-    // Nobody copies a longer one.
+    short_line(changed ?? return .None)
+}
+
+/// Nobody copies a longer one.
+priv fn short_line(text: str) -> Option<str> {
     if text.trim().len() <= 160 && !text.contains("`") { .Some(text.trim().clone()) } else { .None }
+}
+
+/// The same for `Input.is_action_pressed(..)`: GDScript calls an object of which there is only one by the name of its class.
+pub fn GameKnowledge.singleton_line(mut k: GameKnowledge, r: Rejection) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    if r.code != "unbound_name" || !k.source.may_call_engine(r.path, r.line) { return .None }
+    let line: str = k.source.line(r.path, r.line).clone()
+    let class = r.message.split(" ")[0].clone()
+    let end = r.column + class.len()
+    if class == "" || class.contains(".") || r.column == 0 || end > line.len() || line[r.column - 1..end - 1] != class || line.byte(end - 1) != '.' { return .None }
+    let last = end
+    while is_name_start(byte_at(line, last)) || is_digit(byte_at(line, last)) { last += 1 }
+    let name: str = line[end..last].clone()
+    if byte_at(line, last) != '(' || name == "singleton" || !k.api.is_singleton(k.workspace, class)? { return .None }
+    let object = k.api.object_for(k.workspace, class, name)? ?? return .None
+    short_line("${line[0..r.column - 1]}gdblood.$class$object${line[end - 1..line.len()]}")
 }
 
 /// For `let m = Map.new()` and the like, where nothing says what is in it. Only the author knows.
@@ -131,9 +149,9 @@ priv fn with_other_method(line: str, r: Rejection, receiver: str) -> Option<str>
     let arguments: str = line[open + 1..close].trim().clone()
     if form.contains("@a") != (arguments != "") { return .None }
     let value: str = line[begin..dot].clone()
-    // A name alone needs no brackets in a text.
-    if form.contains("{@r}") { form = in_text(value) }
-    .Some("${line[0..begin]}${form.replace("@a", arguments).replace("@r", value)}${line[close + 1..line.len()]}")
+    // A name alone needs no brackets in a text. The author's own words may have an `@r` too, so nothing is replaced in them.
+    let written = if form.contains("{@r}") { in_text(value) } else { std.text.join([part.replace("@a", arguments) for part in form.split("@r")], value) }
+    .Some("${line[0..begin]}$written${line[close + 1..line.len()]}")
 }
 
 /// `"$n"`, or `"${a.b}"` for more than a name.
@@ -160,11 +178,6 @@ priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejecti
     let meant = r.message.split("did you mean ")
     if meant.len() < 2 { return .None }
     let offered = [one.replace("?", "").trim().clone() for one in meant[1].split(" or ")]
-    if SINGLETONS.contains(name) && byte_at(line, end) == '.' && source.may_call_engine(r.path, r.line) {
-        let next = byte_at(line, end + 1)
-        // Not `Input.MOUSE_MODE_HIDDEN`, and not `Input.singleton()`.
-        return if next >= 'a' && next <= 'z' && !after.starts_with(".singleton") { .Some("${before}gdblood.$name.singleton()$after") } else { .None }
-    }
     if offered.contains("gdblood.$name") && byte_at(line, end) != '.' && (source.may_call_engine(r.path, r.line) || PURE.contains(name)) { return .Some("${before}gdblood.$name$after") }
     // `std.math.PI` is there for each kind of number, and most code has the wide one.
     if offered.contains("std.f64.$last") { return .Some("${before}std.f64.$last$after") }
@@ -210,9 +223,6 @@ priv fn with_value(name: str, given: str, is_in_for: bool, may_print: bool) -> O
 
 /// Those of Godot's functions for numbers that gdblood computes itself, so that a rule may call them.
 priv const PURE: Vec<str> = ["abs", "absf", "absi", "ceil", "clamp", "clampf", "clampi", "floor", "max", "maxf", "maxi", "min", "minf", "mini", "move_toward", "posmod", "round", "sign", "snapped", "sqrt"]
-
-/// The objects of Godot's that code calls most, of which there is one. GDScript calls them by the name of their class.
-priv const SINGLETONS: Vec<str> = ["AudioServer", "DisplayServer", "Engine", "Input", "InputMap", "OS", "Performance", "ProjectSettings", "RenderingServer", "ResourceLoader", "Time", "TranslationServer"]
 
 /// Where `wanted` is as a whole word, after `from`.
 priv fn places_of(line: str, wanted: str, from: u64) -> Vec<u64> {

@@ -112,8 +112,10 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
     // Blood's guess is another one than that of the fix.
     if r.code == "unbound_name" && r.message.starts_with("gdblood.") && problem.fix != "" { return problem }
     // Then `own_words` gave a line, with the type of the whole binding.
-    let has_line = r.code == "untyped_literal" && problem.fix.contains("rite `")
-    if !has_line && k.source.finished_line(r, receiver) is .Some(line) { problem.fix = "${if problem.fix == "" { "" } else { "${problem.fix}. " }}Here: `$line`" }
+    if r.code == "untyped_literal" && problem.fix.contains("rite `") { return problem }
+    let own_line = k.singleton_line(r)?
+    if own_line is .None { own_line = k.source.finished_line(r, receiver) }
+    if own_line is .Some(line) { problem.fix = "${if problem.fix == "" { "" } else { "${problem.fix}. " }}Here: `$line`" }
     problem
 }
 
@@ -280,9 +282,8 @@ priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
     // A signal, and what every object has, such as `connect`, needs the object also of a class that has only one.
-    if k.api.is_singleton(k.workspace, owner)? && k.api.method(k.workspace, owner, name)? is .Some(_) {
-        let object = if k.api.api.functions_of(owner).any({ function => function.name == name }) { "singleton()" } else { "singleton().as_object()" }
-        return "`$name` needs the object: `gdblood.$owner.$object.$name(..)`"
+    if k.api.is_singleton(k.workspace, owner)? && k.api.object_for(k.workspace, owner, name)? is .Some(object) && object != "" {
+        return "`$name` needs the object: `gdblood.$owner$object.$name(..)`"
     }
     let near = k.api.close_methods(k.workspace, owner, name)?
     // Whoever writes `new` wants one, whatever its name is here.

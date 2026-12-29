@@ -285,8 +285,14 @@ FORMS = {"forms that Blood cannot read": {
         "pub fn f(a: f64) -> f64 { std.f64.sin(a) }"),
     "print with Godot": ("pub fn f(a: i64) needs { gdblood.Godot } { print(a) }", 'Here: `pub fn f(a: i64) needs { gdblood.Godot } { gdblood.print_godot("$a") }`',
         'pub fn f(a: i64) needs { gdblood.Godot } { gdblood.print_godot("$a") }'),
-    "Input by its class": ('pub fn f() -> bool needs { gdblood.Godot } { Input.is_action_pressed("a") }', 'Here: `pub fn f() -> bool needs { gdblood.Godot } { gdblood.Input.singleton().is_action_pressed("a") }`',
-        'pub fn f() -> bool needs { gdblood.Godot } { gdblood.Input.singleton().is_action_pressed("a") }'),
+    "Input by its class": ('pub fn f() -> bool needs { gdblood.Godot } { Input.is_action_pressed("a") }', 'Here: `pub fn f() -> bool needs { gdblood.Godot } { gdblood.Input.is_action_pressed("a") }`',
+        'pub fn f() -> bool needs { gdblood.Godot } { gdblood.Input.is_action_pressed("a") }'),
+    "Input itself by its class": ("pub fn f() -> gdblood.Object needs { gdblood.Godot } { Input.as_object() }", "Here: `pub fn f() -> gdblood.Object needs { gdblood.Godot } { gdblood.Input.singleton().as_object() }`",
+        "pub fn f() -> gdblood.Object needs { gdblood.Godot } { gdblood.Input.singleton().as_object() }"),
+    "connect by its class": ('pub fn f() needs { gdblood.Godot } { let _ = Input.connect("joy", gdblood.Callable.none()) }', 'Here: `pub fn f() needs { gdblood.Godot } { let _ = gdblood.Input.singleton().as_object().connect("joy", gdblood.Callable.none()) }`',
+        'pub fn f() needs { gdblood.Godot } { let _ = gdblood.Input.singleton().as_object().connect("joy", gdblood.Callable.none()) }'),
+    "text that looks like a form": ('pub fn f(a: str) -> bool { a.begins_with("@r@a") }', 'Here: `pub fn f(a: str) -> bool { a.starts_with("@r@a") }`',
+        'pub fn f(a: str) -> bool { a.starts_with("@r@a") }'),
     "number in a comparison": ("pub fn f() -> bool { -1 < 0 }", "Here: `pub fn f() -> bool { -1i64 < 0 }`",
         "pub fn f() -> bool { -1i64 < 0 }"),
     "fraction in a call": ("pub fn f() -> f64 { std.num.max(1.5, 2.0) * 2.0 }\npub fn g() -> bool { std.num.max(1.5, 2.0) == 2.0 }", "Here: `pub fn g() -> bool { std.num.max(1.5f64, 2.0) == 2.0 }`",
@@ -294,7 +300,7 @@ FORMS = {"forms that Blood cannot read": {
     "map of nothing known": ("pub fn f() { let m = Map.new() }", "`let m: Map<str, i64> = Map.new()`", "pub fn f() { let m: Map<str, i64> = Map.new() }"),
     "list of nothing known": ("pub fn f() { let xs = [] }", "`let xs: Vec<i64> = []`", "pub fn f() { let xs: Vec<i64> = [] }"),
     "numbers in a pair": ("pub fn f() { let p = (1, 2.0) }", "`(1i64, 2.0f64)`", "pub fn f() { let p = (1i64, 2.0f64) }"),
-    "misspelled derive": ("@derive(gdblood.Signl)\npub struct Boat.Sunk { pub depth: f64 }", "Here: `@derive(gdblood.Signal)`", "pub struct Sunk { pub depth: f64 }"),
+    "misspelled derive": ("@derive(gdblood.Class)\npub struct Boat.State { pub node: gdblood.Node }\n@derive(gdblood.Signl)\npub struct Boat.Sunk { pub depth: f64 }", "Here: `@derive(gdblood.Signal)`", "pub struct Sunk { pub depth: f64 }"),
 }}
 
 # What the code to write in a fix stands for. It is put there and compiled.
@@ -812,15 +818,27 @@ def try_other_languages(game: Path, name: str) -> str:
     files = write(0)
     _, answer = check(game, "--quick")
     fixes = {}
+    given = {}
     for found in answer.get("problems", []):
         fixes[found["file"]] = fixes.get(found["file"], "") + found["fix"]
+        if line := re.search("Here: `(.*?)`", found["fix"]):
+            given.setdefault(found["file"], {})[found["line"]] = line[1]
     wrong = [f"{form}: {fixes.get(file, 'no error')!r} does not contain {forms[form][1]}" for file, form in files.items() if forms[form][1] not in fixes.get(file, "")]
     write(2)
     status, answer = check(game, "--quick")
-    for file in files:
-        (game / file).unlink()
     if status != 0:
         wrong.append(f"what is advised does not compile: {json.dumps(answer, indent=2)}")
+    # Whoever copies a whole line needs that very line to compile.
+    for file, form in files.items():
+        lines = f"namespace {file[:-6].replace('/', '.')}\n\n{forms[form][0]}".splitlines()
+        for number, line in given.get(file, {}).items():
+            lines[number - 1] = line
+        (game / file).write_text("\n".join(lines) + "\n" if file in given else f"namespace {file[:-6].replace('/', '.')}\n")
+    status, answer = check(game, "--quick")
+    if status != 0:
+        wrong.append(f"a line to copy does not compile: {json.dumps(answer, indent=2)}")
+    for file in files:
+        (game / file).unlink()
     return "\n".join(wrong)
 
 
