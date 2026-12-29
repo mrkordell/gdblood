@@ -11,6 +11,8 @@ func _initialize() -> void:
 		thread.wait_to_finish()
 	elif "abort" in OS.get_cmdline_user_args():
 		OS.execute("kill", ["-ABRT", str(OS.get_process_id())])
+		# Another thread may get the signal, and `abort()` never returns. A line that Godot writes now would land on the report.
+		OS.delay_msec(10000)
 	else:
 		mishaps.begin("endless")
 	print("GDBLOOD_STILL_THERE")
