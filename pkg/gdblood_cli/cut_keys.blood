@@ -1,0 +1,212 @@
+namespace gdblood_cli
+
+// A key made of several numbers, where two different things can get the same one: `to_u32()` cuts off what is too large or
+// below 0, and `to_u64()` of a number below 0 sets all bits above it. Blood does both silently. Anywhere else such a call is
+// nearly always right, and so is one of a list's element, as in bytes that become a number.
+
+// A key is hardly longer, in tokens.
+priv const KEY_LENGTH: u64 = 60
+
+/// `@overflow(wrap)` above a function says that this is wanted.
+pub fn Source.warn_cut_keys(source: Source, mut plan: GeneratedPlan) {
+    for index in 0..source.files.len() {
+        let file = source.files[index]
+        if file.is_test() { continue }
+        let (is_next_wanted, is_wanted) = (false, false)
+        let last_line: u64 = 0
+        for i in 1..file.tokens.len() {
+            if file.token_is(i, "overflow") && file.token_is(i - 1, "@") && file.token_is(i + 2, "wrap") { is_next_wanted = true }
+            // Not the `fn` of a type, such as `fn(i64) -> i64`.
+            if file.token_is(i, "fn") && file.kind_at(i + 1) is .Some(.Name) {
+                is_wanted = is_next_wanted
+                is_next_wanted = false
+            }
+            if is_wanted || !file.token_is(i, ".") || !file.token_is(i + 2, "(") || !file.token_is(i + 3, ")") { continue }
+            let line = file.tokens[i].line
+            if line == last_line { continue }
+            let first = i - 1
+            while first > 1 && file.token_is(first - 1, ".") && file.kind_at(first - 2) is .Some(.Name) { first -= 2 }
+            let is_named = file.kind_at(first) is .Some(.Name)
+            let value: str = if is_named { file.text[file.tokens[first].start..file.tokens[i].start].clone() } else { ".." }
+            let type_text = if is_named { source.type_of_path(index, first, i, 0) } else { source.type_of_sum(index, i - 1) }
+            let text = file.explain_cut(i, type_text, value) ?? file.explain_sign(i, first, type_text, value) ?? continue
+            if is_named && file.is_checked_before(first) { continue }
+            last_line = line
+            plan.report(file, line, text, true)
+        }
+    }
+}
+
+priv fn is_signed(type_text: str) -> bool { ["i8", "i16", "i32", "i64"].any({ known => known == type_text }) }
+
+/// Whether an `assert` or an `if` before the name at `at` asks about it. Then it may well fit.
+priv fn SourceFile.is_checked_before(file: SourceFile, at: u64) -> bool {
+    let name = file.token_text(at)
+    let is_asked = false
+    let from = at
+    while from > 0 {
+        from -= 1
+        if file.token_is(from, "fn") && file.starts_declaration(from) { return false }
+        if file.token_is(from, name) && !(from > 0 && file.token_is(from - 1, ".")) { is_asked = true }
+        if is_asked && (file.token_is(from, "assert") || file.token_is(from, "if")) { return true }
+        // The question is on one line.
+        if from > 0 && file.tokens[from - 1].line != file.tokens[from].line { is_asked = false }
+    }
+    false
+}
+
+/// About the call at `dot` in `x.to_u32() << 5`.
+priv fn SourceFile.explain_cut(file: SourceFile, dot: u64, type_text: str, value: str) -> Option<str> {
+    if !file.token_is(dot + 4, "<") || !file.token_is(dot + 5, "<") { return .None }
+    let (kind, bits): (str, u64) = if file.token_is(dot + 1, "to_u32") { ("u32", 32) } else if file.token_is(dot + 1, "to_u16") { ("u16", 16) } else if file.token_is(dot + 1, "to_u8") { ("u8", 8) } else { return .None }
+    if file.token_is(dot - 1, "]") || file.kind_at(dot - 1) is .Some(.Number) || file.is_masked(dot - 1) { return .None }
+    // Nothing is cut off a `u8`, and of a type that is not known nobody can say it.
+    if !is_signed(type_text) && !["f32", "f64"].any({ known => known == type_text }) && !(type_text.starts_with("u") && (number_in(type_text[1..type_text.len()]) ?? 0) > bits) { return .None }
+    .Some("`to_$kind()` silently cuts off what does not fit, and then two different things have the same key. `gdblood_state.must_fit_$kind($value)` stops instead, and `fit_$kind($value)?` fails. If the cut is wanted, as in a hash, write `@overflow(wrap)` above the function.")
+}
+
+/// Whether the `)` at `end` closes something like `(x & 31)`, which is no larger than its mask.
+priv fn SourceFile.is_masked(file: SourceFile, end: u64) -> bool {
+    if !file.token_is(end, ")") { return false }
+    let depth: u64 = 0
+    let has_mask = false
+    let at = end
+    loop {
+        if file.token_is(at, ")") { depth += 1 }
+        if file.token_is(at, "(") { depth -= 1 }
+        if depth == 0 { break }
+        if depth == 1 && file.token_is(at, "&") { has_mask = file.kind_at(at + 1) is .Some(.Number) || (at > 0 && file.kind_at(at - 1) is .Some(.Number)) }
+        if at == 0 { return false }
+        at -= 1
+    }
+    has_mask && at > 0 && !(file.kind_at(at - 1) is .Some(.Name))
+}
+
+/// About the call at `dot` in `(x << 32) | z.to_u64()`, where `z` has a sign. Its upper bits hide `x`. The number that is
+/// moved up the furthest hides nothing, in whatever order the parts are.
+priv fn SourceFile.explain_sign(file: SourceFile, dot: u64, first: u64, type_text: str, value: str) -> Option<str> {
+    let call = file.token_text(dot + 1)
+    if (call != "to_u64" && call != "to_i64") || !is_signed(type_text) { return .None }
+    let before = first
+    while before > 0 && file.token_is(before - 1, "(") { before -= 1 }
+    // How many brackets are around the call alone, as in `((x.to_u64()) & 255)`.
+    let opened = first - before
+    let after = file.skip_closing(dot + 4, mut opened)
+    let shift = after
+    let is_moved = file.token_is(after, "<") && file.token_is(after + 1, "<")
+    if is_moved { after = file.skip_closing(after + 3, mut opened) }
+    if file.token_is(after, "&") || (before > 0 && file.token_is(before - 1, "&")) { return .None }
+    while file.token_is(after, ")") { after += 1 }
+    if !(before > 0 && file.joins(before - 1)) && !file.joins(after) { return .None }
+    let own: Option<u64> = if is_moved { file.shift_at(shift) } else { .Some(0) }
+    let bits: str = type_text[1..type_text.len()].clone()
+    // All that the sign sets is beyond the 64 bits. An `i64` has more in it than its place.
+    if own is .Some(places) && places > 0 && type_text != "i64" && places + (number_in(bits) ?? 0) >= 64 { return .None }
+    let is_below = false
+    for at in before.saturating_sub(KEY_LENGTH)..std.num.min(after + KEY_LENGTH, file.tokens.len()) {
+        if (is_moved && at == shift) || !file.token_is(at, "<") || !file.token_is(at + 1, "<") || !file.is_one_value(at, dot) { continue }
+        // Which is higher is only known of two numbers. Anything is above what is not moved.
+        if !is_moved || (own is .Some(places) && file.shift_at(at) is .Some(others) && others > places) { is_below = true }
+    }
+    if !is_below { return .None }
+    let cure = if type_text == "i64" { "`gdblood_state.must_fit_u32($value).$call()` stops instead, if 32 bits are its place in the key" } else { "`$value.to_u$bits().$call()` takes only the $bits bits of an `$type_text`, which is right if that is its place in the key" }
+    .Some("`$call()` of a number below 0 sets all the upper bits, and then two different things have the same key. $cure. If this is wanted, as in a hash, write `@overflow(wrap)` above the function.")
+}
+
+/// The place after as many `)` as were opened.
+priv fn SourceFile.skip_closing(file: SourceFile, from: u64, mut opened: u64) -> u64 {
+    let at = from
+    while opened > 0 && file.token_is(at, ")") {
+        opened -= 1
+        at += 1
+    }
+    at
+}
+
+/// The 8 of `<< 8`, at its first sign. Nothing for `<< WIDTH` or `<< 8 * i`.
+priv fn SourceFile.shift_at(file: SourceFile, at: u64) -> Option<u64> {
+    if !(file.kind_at(at + 2) is .Some(.Number)) || ["+", "-", "*", "/", "."].any({ sign => file.token_is(at + 3, sign) }) { return .None }
+    number_in(file.token_text(at + 2))
+}
+
+/// Whether there is what makes one key of two parts: `|` but not `||`, or `^`. A `+` stops by itself if it gives too much.
+priv fn SourceFile.joins(file: SourceFile, at: u64) -> bool {
+    if file.token_is(at, "^") { return !file.token_is(at + 1, "=") }
+    file.token_is(at, "|") && !file.token_is(at + 1, "|") && !(at > 0 && file.token_is(at - 1, "|"))
+}
+
+/// Whether only names, numbers, brackets and the signs of a key are between the two, which may be on several lines.
+priv fn SourceFile.is_one_value(file: SourceFile, from: u64, to: u64) -> bool {
+    for at in std.num.min(from, to)..std.num.max(from, to) {
+        let is_part = file.kind_at(at) is .Some(.Name) || file.kind_at(at) is .Some(.Number) || ["(", ")", ".", "<", "|", "+", "^", "*", "-"].any({ sign => file.token_is(at, sign) })
+        if !is_part { return false }
+        // A new line goes on only after a sign, or with one.
+        let is_new = at > std.num.min(from, to) && file.tokens[at].line != file.tokens[at - 1].line
+        if is_new && !file.joins(at) && !file.joins(at - 1) && !file.token_is(at, ")") && !file.token_is(at - 1, "(") { return false }
+    }
+    true
+}
+
+/// The type of `at.cell.col` in the tokens from `first` to `end`, if the author wrote down that of `at`. Else nothing.
+priv fn Source.type_of_path(source: Source, index: u64, first: u64, end: u64, depth: u64) -> str {
+    let file = source.files[index]
+    let line = file.tokens[first].line
+    let around: Option<FunctionDeclaration> = .None
+    for function in source.declared.functions { if function.file == index && function.line <= line && function.last_line >= line { around = .Some(function.clone()) } }
+    let .Some(function) = around else { return "" }
+    let name = file.token_text(first)
+    let type_text = ""
+    for parameter in function.parameters { if parameter.name == name { type_text = parameter.type_text.clone() } }
+    // The nearest one before it counts. Without a type there, nobody knows.
+    let at = first
+    while at > 1 && file.tokens[at - 1].line >= function.line {
+        at -= 1
+        if file.token_is(at, name) && file.token_is(at - 1, "for") {
+            // `for c in cells {`, where `cells` is a `Vec<Cell>`
+            let after = at + 2
+            while file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, ".") { after += 2 }
+            let is_list = file.token_is(at + 1, "in") && file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, "{") && depth < 4
+            let list = if is_list { source.type_of_path(index, at + 2, after + 1, depth + 1) } else { "" }
+            type_text = if list.starts_with("Vec<") && list.ends_with(">") { list[4..list.len() - 1].clone() } else { "" }
+            break
+        }
+        if !file.token_is(at, name) || !file.token_is(at - 1, "let") { continue }
+        type_text = if file.token_is(at + 1, ":") && file.token_is(at + 3, "=") { file.token_text(at + 2) } else { "" }
+        // `let row = at.row` and no more on the line.
+        let after = at + 2
+        while file.token_is(at + 1, "=") && file.kind_at(after) is .Some(.Name) && file.token_is(after + 1, ".") { after += 2 }
+        if file.token_is(at + 1, "=") && file.kind_at(after) is .Some(.Name) && after + 1 < first && file.tokens[after + 1].line > file.tokens[at].line && depth < 4 { type_text = source.type_of_path(index, at + 2, after + 1, depth + 1) }
+        break
+    }
+    let space = function.namespace_name.clone()
+    let step = first + 2
+    while step < end {
+        let declared = source.declared.types[source.find_type(space, type_text) ?? return ""]
+        type_text = ""
+        for field in declared.fields { if field.name == file.token_text(step) { type_text = field.type_text.clone() } }
+        space = declared.namespace_name.clone()
+        step += 2
+    }
+    type_text
+}
+
+/// The type of `(a.row + 3 * b)` that ends at `end`: both sides of such a sign have the same one.
+priv fn Source.type_of_sum(source: Source, index: u64, end: u64) -> str {
+    let file = source.files[index]
+    if !file.token_is(end, ")") { return "" }
+    let first = end
+    while first > 0 && !file.token_is(first, "(") {
+        first -= 1
+        let is_plain = file.kind_at(first) is .Some(.Name) || file.kind_at(first) is .Some(.Number) || ["(", ".", "+", "-", "*"].any({ sign => file.token_is(first, sign) })
+        if !is_plain { return "" }
+    }
+    // Else these are the arguments of a call.
+    if first > 0 && file.kind_at(first - 1) is .Some(.Name) { return "" }
+    for at in first + 1..end {
+        if !(file.kind_at(at) is .Some(.Name)) || file.token_is(at - 1, ".") { continue }
+        let after = at + 1
+        while file.token_is(after, ".") { after += 2 }
+        return source.type_of_path(index, at, after, 0)
+    }
+    ""
+}

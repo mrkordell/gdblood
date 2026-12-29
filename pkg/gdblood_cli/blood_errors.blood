@@ -246,9 +246,29 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     if name == "" || name.contains(" ") { return "" }
     let said = text_between(r.message, "on `", "`") ?? ""
     let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
+    // In a closure, such as that of `me.edit()`, Blood does not say the type.
+    if said == "" && class_of_state(receiver) is .Some(_) {
+        let line = k.source.line(r.path, r.line)
+        let state = name_before(line, ".$name")
+        let advice = k.plan.explain_missing_on_state(receiver, name, state) ?? return ""
+        let is_change = ["set_", "add_", "toggle_", "push_", "insert_", "take_"].any({ start => name.starts_with(start) })
+        return if is_change && advice.contains("write `") && line.contains(".read()") { "$advice `read` only looks at the state, so do it in `me.edit() { mut $state => .. }`" } else { advice }
+    }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
+    let singleton = without_prefix(receiver)
+    if receiver == "gdblood.$singleton" && k.api.is_singleton(k.workspace, singleton)? && k.api.needs_no_object(k.workspace, singleton, name)? {
+        return k.source.direct_call(r, singleton, name)
+    }
     let advice = k.advise_missing_method(receiver, name)?
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
+}
+
+/// The word right before `mark` in a line of code, or `s`, as most call the state.
+priv fn name_before(line: str, mark: str) -> str {
+    let end = (try line.find(mark)).ok() ?? return "s"
+    let start = end
+    while start > 0 && is_word_byte(line.byte(start - 1)) { start -= 1 }
+    if start == end { "s" } else { line[start..end].clone() }
 }
 
 /// `gdblood.Color.new` or `League.keep_league(me, ..)`, which do not exist.
@@ -259,6 +279,11 @@ priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str
     if class_name != "" { return k.advise_missing_member(class_name, name)? }
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
+    // A signal, and what every object has, such as `connect`, needs the object also of a class that has only one.
+    if k.api.is_singleton(k.workspace, owner)? && k.api.method(k.workspace, owner, name)? is .Some(_) {
+        let object = if k.api.api.functions_of(owner).any({ function => function.name == name }) { "singleton()" } else { "singleton().as_object()" }
+        return "`$name` needs the object: `gdblood.$owner.$object.$name(..)`"
+    }
     let near = k.api.close_methods(k.workspace, owner, name)?
     // Whoever writes `new` wants one, whatever its name is here.
     if name == "new" && near.is_empty() {
@@ -340,6 +365,12 @@ priv fn GameKnowledge.advise_missing_member(mut k: GameKnowledge, class_name: st
     "the fields of $class_name are ${std.text.join(fields, ", ")}$engine"
 }
 
+/// What to call a method of the engine class on, where the code has `object`: the class itself, if there is only one of it.
+priv fn GameKnowledge.called_on(mut k: GameKnowledge, class: str, object: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let name = without_prefix(class)
+    if k.api.is_singleton(k.workspace, name)? { "gdblood.$name" } else { object.clone() }
+}
+
 /// `me.clicks += 1` and `label.text = "a"`.
 priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, source: str) -> str needs { std.sys.Fs } fails { Stopped } {
     let line = SourceFile.read("", "", source)
@@ -376,6 +407,7 @@ priv fn GameKnowledge.advise_assignment(mut k: GameKnowledge, r: Rejection, sour
             let use = if sign == "+" { "$owner.add_$field($value)" } else if sign == "-" { "$owner.add_$field(-$value)" } else if is_sum { "$owner.set_$field($owner.$field() $sign $value)" } else { "$owner.set_$field($value)" }
             return "`$owner` is an object: write `$use`, or several fields at once with `$owner.edit() { mut s => s.$field = .. }`"
         }
+        owner = k.called_on(kind, owner)?
         let new = if is_sum { "$owner.get_$field() $sign $value" } else { value.clone() }
         return "write `$owner.set_$field($new)`. Every property of Godot is `get_x()` and `set_x(value)` here"
     }
@@ -412,18 +444,19 @@ priv fn GameKnowledge.advise_change(mut k: GameKnowledge, r: Rejection, source: 
     let name = "${if sign == "" || (is_scale && part != "") { "set" } else { "add" }}_$property${if part == "" { "" } else { "_$part" }}"
     let (_, change) = k.api.find_change(k.workspace, without_prefix(kind), name)? ?? return .None
     let owner: str = source[line.tokens[chain_start(line, property_at - 1)].start..line.tokens[property_at - 1].start].clone()
+    owner = k.called_on(kind, owner)?
     let whole = if has_outside_brackets(value, "+-*/% ") { "($value)" } else { value.clone() }
     let now = "$owner.get_$property${if part == "" { "" } else { "_$part" }}()"
     if is_scale {
         // A whole vector has `scale`, and a number of an object has its two functions, which the other advice names.
         if part != "" { return .Some("write `$owner.$name($now $sign $whole)`") }
-        if !change.parameters[1].type_text.starts_with("Vector") { return .None }
+        if !change.parameters[change.parameters.len() - 1].type_text.starts_with("Vector") { return .None }
         let factor = if sign == "*" { value.clone() } else { "1.0 / $whole" }
         return .Some("write `$owner.set_$property($owner.get_$property().scale($factor))`")
     }
     let is_negative = value.starts_with("-") && !has_outside_brackets(value[1..value.len()], "+-*/% ")
     // The value may ask for the place again.
-    let given = if sign != "-" { value.replace(place, now) } else if is_negative { value[1..value.len()].clone() } else if change.parameters[1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
+    let given = if sign != "-" { value.replace(place, now) } else if is_negative { value[1..value.len()].clone() } else if change.parameters[change.parameters.len() - 1].type_text.starts_with("Vector") { "$whole.neg()" } else { "-$whole" }
     .Some("write `$owner.$name($given)`. gdblood has this for every number, vector and color of an engine object: `add_x` for `x += ..`, `set_x_y` for `x.y = ..`, and `get_x_y` to read `x.y`")
 }
 
@@ -436,12 +469,13 @@ priv fn GameKnowledge.advise_reading(mut k: GameKnowledge, r: Rejection) -> str 
     for at in 1..file.tokens.len() {
         let token = file.tokens[at]
         if token.line != r.line || column_of(file, token.start) < r.column || !file.token_is(at, name) || !file.token_is(at - 1, ".") { continue }
-        let object: str = file.text[file.tokens[chain_start(file, at - 1)].start..file.tokens[at - 1].start].clone()
+        let written: str = file.text[file.tokens[chain_start(file, at - 1)].start..file.tokens[at - 1].start].clone()
+        let object = k.called_on(owner, written)?
         if file.token_is(at + 1, ".") {
             let part = "get_${name}_${file.token_text(at + 2)}"
             if k.api.find_change(k.workspace, owner, part)? is .Some(_) { return "write `$object.$part()`" }
         }
-        for way in ["get_$name", "is_$name"] { if k.api.method(k.workspace, owner, way)? is .Some(_) { return "write `$object.$way()` for `$object.$name`" } }
+        for way in ["get_$name", "is_$name"] { if k.api.method(k.workspace, owner, way)? is .Some(_) { return "write `$object.$way()` for `$written.$name`" } }
         return ""
     }
     ""
