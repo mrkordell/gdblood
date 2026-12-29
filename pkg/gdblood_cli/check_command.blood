@@ -165,15 +165,11 @@ priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
     "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
 }
 
-// Of a long list, the first ones are causes and the rest are consequences.
-priv const MAX_SHOWN: u64 = 12
-
 priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -> str {
     let out = ""
     if !bad.is_empty() {
         out.push("NOT GOOD: ${bad[0].stage}\n")
-        for i in 0..std.num.min(bad.len(), MAX_SHOWN) { out.push("${bad[i].show()}\n") }
-        if bad.len() > MAX_SHOWN { out.push("and ${bad.len() - MAX_SHOWN} more; --json has all\n") }
+        out.push(show_all(bad))
         if state.may_be_more { out.push("There may be more mistakes in the code. These hide them\n") }
         let left = steps_left(bad[0].stage)
         if !left.is_empty() { out.push("not checked yet: ${std.text.join(left, ", ")}\n") }
