@@ -196,7 +196,10 @@ static void stress_ptrcall(
 static void stress_variant_call(
     GDExtensionVariantPtr self, GDExtensionConstStringNamePtr method, const GDExtensionConstVariantPtr *args,
     GDExtensionInt count, GDExtensionUninitializedVariantPtr result, GDExtensionCallError *error) {
-    (void)self; (void)method; (void)args; (void)count;
+    if (!g_is_frozen_test) {
+        mock_variant_call(self, method, args, count, result, error);
+        return;
+    }
     mock_variant_new_nil(result);
     error->error = GDEXTENSION_CALL_OK;
 }

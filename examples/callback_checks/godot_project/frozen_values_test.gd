@@ -22,6 +22,7 @@ func _initialize() -> void:
 	Engine.print_error_messages = false
 	await _check_history()
 	await _check_errors("read", func(chronicle: Chronicle) -> void: chronicle.misread(3))
+	await _check_errors("read of an aligned value", func(chronicle: Chronicle) -> void: chronicle.misread_plate(WORDS))
 	await _check_errors("a job", func(chronicle: Chronicle) -> void:
 		var heard: int = chronicle.heard + 2
 		chronicle.misread_in_jobs(2)

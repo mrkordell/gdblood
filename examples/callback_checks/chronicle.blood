@@ -3,12 +3,17 @@ namespace callback_checks
 /// Large, and never changed: an edit makes another.
 pub struct Chapter { pub number: i64, pub words: Vec<i32> }
 
+/// Blood puts its own data further away in front of such a value.
+@align(64)
+pub struct Plate { pub dots: Vec<i32> }
+
 /// A history of large values, as an object with undo has.
 @derive(gdblood.Class)
 pub struct Chronicle.State {
     pub node: gdblood.RefCounted
     pub now: gdblood.Frozen<Chapter> = gdblood.Frozen.none()
     pub past: Vec<gdblood.Frozen<Chapter>> = []
+    pub plate: gdblood.Frozen<Plate> = gdblood.Frozen.none()
     @gdblood.Class(export) pub heard: i64 = 0
 }
 
@@ -49,6 +54,14 @@ pub fn Chronicle.number(me: Chronicle) -> i64 needs { gdblood.Godot } { me.now()
 pub fn Chronicle.misread(me: Chronicle, depth: i64) -> i64 needs { gdblood.Godot } {
     if depth > 1 { return me.now().read() { _chapter => me.misread(depth - 1) } }
     me.now().read() { chapter => chapter.words[chapter.words.len()].to_i64() }
+}
+
+/// Another plate in place of the last, and an error while it is read.
+///
+/// @method
+pub fn Chronicle.misread_plate(me: Chronicle, dots: i64) -> i64 needs { gdblood.Godot } {
+    me.set_plate(gdblood.Frozen.new(Plate { dots: Vec.filled(dots.to_u64(), 7i32) }))
+    me.plate().read() { plate => plate.dots[plate.dots.len()].to_i64() }
 }
 
 /// @background
