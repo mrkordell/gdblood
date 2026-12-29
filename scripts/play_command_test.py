@@ -84,10 +84,13 @@ func _gui_input(_event):
 script/source = "extends Label
 func _ready():
 	$'../Spot'.mouse_entered.connect(func(): text = 'over it')
-	$'../Spot'.mouse_exited.connect(func(): text = '')
 func _unhandled_key_input(event):
 	if event.is_pressed() and event.keycode == KEY_L:
 		get_tree().create_timer(0.3).timeout.connect(func(): text = 'late')
+	if event.is_pressed() and event.keycode == KEY_T:
+		for i in 5:
+			await get_tree().create_timer(0.1).timeout
+			text = str(i)
 "
 
 [node name="Main" type="Node"]
@@ -99,10 +102,8 @@ offset_bottom = 270.0
 script = SubResource("4")
 
 [node name="Spot" type="ColorRect" parent="."]
-offset_left = 200.0
-offset_top = 100.0
-offset_right = 250.0
-offset_bottom = 140.0
+offset_right = 199.0
+offset_bottom = 190.0
 
 [node name="Deaf" type="ColorRect" parent="."]
 offset_left = 300.0
@@ -157,6 +158,8 @@ wait $Clock.text.to_int() > 20 "the clock has run"
     (f"{RUN_START}\n{RIGHT}expect $Slade.touches == 1\n", ":3 there is no node Slade"),
     (f"{RUN_START}\nexpect $Slate.touches == 0\n", ":2 no input came before it"),
     (f"{RUN_START}\nwait $Slate.touches == 9 \"nine touches\" --frames 20\n{RIGHT}expect $Slate.touches == 1\n", ":2 not yet: nine touches"),
+    (f"{RUN_START}\nkey T\nstep 40\nexpect $Hint.text == \"4\"\n", "ok 1 check, 1 input, all did something"),
+    (f"{RUN_START}\n{RIGHT}keep look = $Slate.wipe()\nexpect $Slate.touches == 0\n", ":3 `wipe` may change the game"),
     # A Control that ignores the click gets it all the same.
     (f"{RUN_START}\nclick Deaf\nexpect still $Slate.touches == 0\n", ":2 `click Deaf` did nothing"),
     (f"{RUN_START}\nhover Spot\nexpect $Hint.text == \"over it\"\nkey L\nstep 30\nexpect $Hint.text == \"late\"\n", "ok 2 checks, 2 inputs, all did something"),

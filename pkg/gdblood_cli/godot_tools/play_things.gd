@@ -241,17 +241,10 @@ func everything() -> Array:
 	var found := []
 	var since := now()
 	for node in askers():
-		found.append_array(named_by(node, since).filter(func(thing): return thing.get("text")))
+		# A list is there because the rule is slow, or misses what is small. So it counts alone.
+		var things := listed(node) if node.has_method("_play_places") else grid(node, COARSE, since)
+		found.append_array(things.values().filter(func(thing): return thing.get("text")))
 	return found
-
-
-# What a node lists, and what else it names in the window.
-func named_by(node: Node, since: Vector2i) -> Array:
-	var things := listed(node).values()
-	for thing in grid(node, COARSE, since).values():
-		if thing.get("text") and not things.any(func(other): return other.key == thing.key):
-			things.append(thing)
-	return things
 
 
 # {"at"} for the thing with these words, or with `key=..` that key. {"error"} if there are several, or it cannot be reached.
@@ -279,25 +272,28 @@ func is_there(wanted: String) -> bool:
 	return not search_for(wanted, false).found.is_empty()
 
 
-# {"found", "why"}: the things with this name that are in sight, or else why one is not. With
-# `finds_all` also those of the same name that a list leaves out.
+# {"found", "why"}: the things with this name that are in sight, or else why one is not. The
+# lists come first, and only for what none of them has the rule of their nodes is asked everywhere. With `finds_all` the nodes
+# without a list are asked in any case, as one of them may have a second thing of that name.
 func search_for(wanted: String, finds_all := true) -> Dictionary:
 	is_cut = false
 	var nodes := askers()
 	var since := now()
 	var why := ""
-	var found := []
 	for step in [0, COARSE, FINE]:
+		var found := []
 		for node in nodes:
-			var things := listed(node) if step == 0 else grid(node, step, since)
+			var has_list: bool = node.has_method("_play_places")
+			if step == 0 and not has_list and not finds_all:
+				continue
+			var things := listed(node) if step == 0 and has_list else grid(node, step if step else COARSE, since)
 			var here := called(wanted, things.values())
 			for thing in here.filter(func(one): return not one.spots):
 				why = thing.why + (". First: %s" % thing.first if thing.first else ". " + play.places.way_to_turn() if thing.at is Vector3 and play.root.get_camera_3d() else "")
 			for thing in here.filter(func(one): return one.spots):
 				thing.node = node
-				if not found.any(func(other): return other.node == node and other.key == thing.key and step != 0):
-					found.append(thing)
-		if found and (step != 0 or not finds_all):
+				found.append(thing)
+		if found:
 			return {"found": found, "why": ""}
 	return {"found": [], "why": why}
 

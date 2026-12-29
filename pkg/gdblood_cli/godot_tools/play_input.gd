@@ -1230,21 +1230,18 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 
 # Moves the mouse there and leaves it.
 func hover(what: String, frames: int) -> void:
-	var from := mouse
-	var outlet := outlet_now
-	var place: Dictionary = await place_of(unquoted(what))
-	if place:
-		# To find the place, the mouse went there already, and the game has answered. So it comes a second time.
-		move(from, outlet if is_instance_valid(outlet) else null)
-		await play.frames(1)
-		await with_changes(hover_at.bind(place, frames))
-
-
-func hover_at(place: Dictionary, frames: int) -> void:
+	# To find the place moves the mouse already, and what that does may stay. So all of it comes after the questions.
 	is_hovering = true
+	await with_changes(hover_at.bind(unquoted(what), frames))
+	is_hovering = false
+
+
+func hover_at(what: String, frames: int) -> void:
+	var place: Dictionary = await place_of(what)
+	if not place:
+		return
 	move(place.at, place.outlet)
 	await play.frames(maxi(frames, 2))
-	is_hovering = false
 	var hit := control_at(place.at, place.outlet)
 	if not hit:
 		play.reply.text = "the mouse is at %s, on no Control%s" % [place.at, in_world(place)]

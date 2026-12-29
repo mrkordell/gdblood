@@ -516,6 +516,7 @@ returns a dictionary with the same four. The names begin with `_play_` because a
 have a `_places` of its own. For small things, and for those on another floor or page, add
 `/// @places` (`_play_places`), which returns a `Vec<gdblood.Place>`: `at` is where the mouse would meet it. That it is behind
 something or outside the window, `play` finds out itself. `first` may say what a player does to see it, such as `press "2"`.
+`look` shows what such a list names and nothing else of that node, so name all of it there.
 
 To look at a drag before it does anything, hold the button over several commands. In games where Escape cancels a drag:
 
@@ -587,7 +588,8 @@ gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
 
 A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
-starts at once. `--out FOLDER` keeps results, which can be the input of the next command.
+starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
+process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
 
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 
@@ -639,6 +641,32 @@ func write_result(path: String, fields: Dictionary, lists: Dictionary) -> void:
 The last `true` of `stringify` keeps every digit. A list can also have `"order": "times"`, the list that says when each of its
 numbers happened. `gdblood` checks every checksum, and an `f32` list in a `.bin` is only equal to another `f32` list. No field can be called `lists`.
 An `OrderedMap`, and a map whose keys are neither texts nor whole numbers, is a list of pairs: `[[key, value], ..]`. What the outer of two `Option`s has is in a list: `[null]`.
+
+### Many cases in one file
+
+A `.jsonl` has a case in each line, with the arguments in `input` and the result in `want`:
+
+```json
+{"columns": {"house": {"names": ["cell.x", "cell.y", "kind"], "key": 2}}, "rows": {"want.built": "house"}, "values": {"kind": ["Farm", "Mill"]}, "none": {"*": -1}, "maps": []}
+{"case": 4812, "town": "towns/north", "input": {"day": 3}, "want": {"built": [[4, 2, 1], [5, 2, 0]], "cost": 12}}
+```
+
+```sh
+gdblood/gdblood game compare build cases.jsonl        # all cases against their `want`
+gdblood/gdblood game run build cases.jsonl:4812       # only this one
+```
+
+```
+cases.jsonl:4812: built[1].kind (cell.x 5, cell.y 2): "Farm" -> "Mill"
+```
+
+An argument with a text in the line itself, such as `town`, is a file that many cases can share. If a rule takes no such argument, gdblood says so and goes on. The first line is only needed for rows of numbers that are
+structs in Blood: `columns` names their fields, and the first `key` of them say which row it is. In `rows`, `[]` is any place in a list and `[1]` only that one. `values` has the names of the numbers from 0 up,
+and `none` the number for "there is none", by column or by path. For a `bool`, that number is `false`. A path begins with `want`, as in `want.weather`; rows in `input` are not read yet. A number without a name is an error, and so is a column without a field.
+
+A field that `want` lacks is named as not compared. With `maps`, the paths of all objects whose names are data, it is an error, unless its path is in `unrecorded`.
+Long lists can be in a `.bin` that all lines of a file share: `lists` is then in each line, its paths begin with `want.`, and `wide` says how many numbers make a row.
+`cases_2.jsonl` goes on where `cases.jsonl` ends, and each needs the other. A line can have 20 MB. With `"parts": 2` in each first line gdblood notices a lost file, with `"cases": 500` a lost line, and with `"recording": "May 3"` a part of another recording. A case with `"marks": {"order_may_differ": true}` is compared like any other, and a difference shows the mark.
 
 ## Finding the engine's methods
 

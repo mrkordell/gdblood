@@ -476,10 +476,12 @@ def check_only_looks() -> None:
     ask("keep", "stage = $Stage")
     before = value("$Stage.bought"), value("$Stage.many.size()")
     for condition in ("($Stage).buy(1) == 1", "stage.buy(1) == 1", "[$Stage][0].buy(1) == 1", "$Buy.get_parent().buy(1) == 1", "$Stage.many.pop_back() == 1999",
-                      "$Stage.many.slice(0, $Stage.buy(1)).size() == 1", "Input.action_press('ui_left') == null", "$Stage.buy.call(1) == 1", "randi() >= 0"):
+                      "$Stage.many.slice(0, $Stage.buy(1)).size() == 1", "Input.action_press('ui_left') == null", "$Stage.buy.call(1) == 1", "randi() >= 0", '{"a": $Stage}["a"].buy(1) == 1',
+                      "[$Stage] [0] . buy (1) == 1", "$Stage.many.map(stage.buy) == []", "Callable($Stage, 'buy').call(1) == 1", "print(1) == null"):
         refuses("`expect` only looks", "expect", condition)
     expect("nothing happened", (value("$Stage.bought"), value("$Stage.many.size()")), before)
-    for condition in ("$Buy.get_parent().get_index() == stage.get_index()", "'buy(1)' != str($Stage.many[0])", "'$5' in 'costs $5'"):
+    for condition in ("$Buy.get_parent().get_index() == stage.get_index()", "'buy(1)' != str($Stage.many[0])", "'$5' in 'costs $5'",
+                      "(1 + 2) == 3 and not ($Stage.many.size() == 0)", "max(1, $Stage.many.slice(0, 2).size()) == 2", '{"a": $Stage}["a"].get_index() >= 0', "Vector2(3, 4).length() == 5.0"):
         expect(f"`expect {condition}`", ask("expect", condition).get("error"), None)
     says("a button whose words are Labels", "expect", '"40 watts" enabled')
 
