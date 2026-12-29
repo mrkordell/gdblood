@@ -15,8 +15,14 @@ extends RefCounted
 const LOOK_MS := 250
 # Waiting for a file or a thread costs nobody anything, so it may take longer than computing.
 const IDLE_FACTOR := 6
+# On a very busy computer neither gets there before `play` gives up after 10 minutes, or `check` after 20, and those cannot
+# say where the game was. Godot needs a while for that too.
+const LAST_CALL_MS := 480000
+const MOST_BETWEEN_LOOKS_MS := 30000
 
 var patience_ms := maxi(int(OS.get_environment("GDBLOOD_PATIENCE")), 1) * 1000
+# When it is late for the whole program, in milliseconds after its start. Zero for never.
+var ends_by_ms := 0
 # The main thread counts it up whenever it gets on.
 var beat := 0
 # Nothing is asked of the main thread.
@@ -39,41 +45,53 @@ func stop() -> void:
 
 func watch() -> void:
 	var seen := -1
-	var since := 0
+	var last_look := Time.get_ticks_msec()
+	var passed := 0
 	var computed := 0    # Of the main thread, and of the whole game.
 	var all := 0
+	var all_before := 0
 	var waited := 0
 	var starter := parent()
 	var alone_ms := 0
 	while not is_over:
 		var main := stat("/proc/self/task/%d/stat" % OS.get_process_id())
 		var now_all := computed_ms(stat("/proc/self/stat"))
+		var now := Time.get_ticks_msec()
 		if beat != seen or is_resting:
 			seen = beat
-			since = Time.get_ticks_msec()
+			passed = 0
 			computed = computed_ms(main)
+			all_before = now_all
 			waited = 0
 		else:
-			# Looks count, and not the clock: this thread stands in line too, and somebody may stop the game and go on later.
+			# Somebody may have stopped the game to go on later, which is no time for it.
+			passed += mini(now - last_look, MOST_BETWEEN_LOOKS_MS)
+			# Looks count here, and not the clock: this thread stands in line too.
 			if not wants_processor(main):
 				# Another thread may be at work for the main one, or run for ever. What it gets is what counts.
 				waited += mini(now_all - all, LOOK_MS) if is_anyone_in_line() else LOOK_MS
-			if computed_ms(main) - computed > patience_ms or waited > patience_ms * IDLE_FACTOR:
-				end(computed_ms(main) - computed, waited, Time.get_ticks_msec() - since)
+			var is_certain := computed_ms(main) - computed > patience_ms or waited > patience_ms * IDLE_FACTOR
+			var is_late := passed > LAST_CALL_MS or (ends_by_ms > 0 and now > ends_by_ms and passed > patience_ms)
+			if is_certain or is_late:
+				end(computed_ms(main) - computed, waited, now_all - all_before, passed, is_certain)
 				return
 		all = now_all
 		if ends_alone_after_ms > 0 and parent() != starter:
 			alone_ms += LOOK_MS
 			if alone_ms > ends_alone_after_ms:
 				OS.kill(OS.get_process_id())
+		last_look = now
 		OS.delay_msec(LOOK_MS)
 
 
 # What Linux says about a thread or a process, from its state on. Empty elsewhere, where all time counts as waiting.
 func stat(path: String) -> PackedStringArray:
 	var file := FileAccess.open(path, FileAccess.READ)
-	# The name comes before, and may have spaces.
-	return file.get_line().get_slice(") ", 1).split(" ") if file else PackedStringArray()
+	if not file:
+		return PackedStringArray()
+	# The name comes before, and may have spaces and brackets.
+	var line := file.get_line()
+	return line.substr(line.rfind(") ") + 2).split(" ")
 
 
 # The process that started this one, or the one that got it when that ended. The same everywhere but on Linux.
@@ -106,8 +124,9 @@ func is_anyone_in_line() -> bool:
 
 # A signal for a crash goes to the main thread, and Godot answers it with what that was doing. SIGSEGV would do too, but a
 # Godot with C# crashes again while it answers that one, and says nothing.
-func end(computed: int, waited: int, passed: int) -> void:
-	printerr("gdblood: no frame ended within %d seconds, %d of them computing, %d waiting" % [passed / 1000, computed / 1000, waited / 1000])
+func end(computed: int, waited: int, all: int, passed: int, is_certain: bool) -> void:
+	var seconds := [passed / 1000, computed / 1000, waited / 1000, all / 1000, "" if is_certain else ", too few to be certain"]
+	printerr("gdblood: no frame ended within %d seconds, %d of them computing, %d waiting, %d for all threads%s" % seconds)
 	# Any thread may take the signal, and starting a program ends with one looking for signals. So it comes after that: a
 	# main thread that got no processor for a while would otherwise be too late, and this one would take it.
 	OS.execute("sh", ["-c", "sleep 1; kill -FPE %d" % OS.get_process_id()])

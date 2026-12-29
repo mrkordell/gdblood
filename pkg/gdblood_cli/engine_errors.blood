@@ -227,19 +227,25 @@ pub fn is_fault_of_crash_handler(log: str, e: EngineError) -> bool {
 
 /// A game that `hang_watch.gd` ended, from what Godot wrote about it, or nothing.
 pub fn GameKnowledge.explain_hang(k: GameKnowledge, log: str, stage: str) -> Option<Problem> needs { std.sys.Fs } fails { Stopped } {
-    let seconds = text_between(log, HANG_START, " seconds") ?? return .None
-    let computed = number_in(text_between(log, "$HANG_START$seconds seconds, ", " of them computing") ?? "") ?? 0
-    let waited = number_in(text_between(log, " of them computing, ", " waiting") ?? "") ?? 0
-    let why = if waited > computed { "The game slept for $waited of them, so it waits for something: a lock, a thread, a file or another program" } else { "A loop may never end, or this is too much work for one frame" }
-    // Standing in line for the processor did not count, and the author wonders why it took so long.
-    if (number_in(seconds) ?? 0) > (computed + waited) * 2 + 2 { why.push(". The computer is busy, and let the game compute for only $computed of them") }
-    let e = EngineError { kind: "hang", message: "no frame ended within $seconds seconds. $why", file: "", line: 0, function: "" }
     let answer = after_hang(log) ?? return .None
+    // Only its own line: the game may write anything.
+    let said: str = answer.split("\n")[0].clone()
+    let seconds = text_between(said, HANG_START, " seconds") ?? return .None
+    let computed = number_in(text_between(said, "$HANG_START$seconds seconds, ", " of them computing") ?? "") ?? 0
+    let waited = number_in(text_between(said, " of them computing, ", " waiting") ?? "") ?? 0
+    // With what other threads of the game computed.
+    let all = number_in(text_between(said, " waiting, ", " for all threads") ?? "") ?? computed
+    let is_certain = !said.contains(" for all threads, too few to be certain")
+    let why = if !is_certain { "It may hang, or only need longer" } else if waited > computed { "The game slept for $waited of them, so it waits for something: a lock, a thread, a file or another program" } else { "A loop may never end, or this is too much work for one frame" }
+    // Standing in line for the processor did not count, and the author wonders why it took so long.
+    let is_busy = (number_in(seconds) ?? 0) > (computed + waited) * 2 + 2
+    if is_busy { why.push(". The computer is busy, and let the game compute for only $all of them") }
+    let e = EngineError { kind: "hang", message: "no frame ended within $seconds seconds. $why", file: "", line: 0, function: "" }
     e.blood = k.from_own_code(callers_in(answer, "Blood backtrace"))
     if !hang_is_nowhere(log) { e.scripts = callers_in(answer, "GDScript backtrace") }
     let p = k.explain_engine_error(e, stage)?
     p.fix = if e.blood.is_empty() && e.scripts.is_empty() { "nothing says where. Try again. If it stays so, install binutils (`addr2line`, `objdump`, `strip`), change a source file and build again" } else {
-        "this is where it was after $seconds seconds. If it only needs longer, raise `--patience`"
+        "this is where it was after $seconds seconds. ${if is_certain { "If it only needs longer, raise `--patience`" } else if is_busy { "Try again when the computer is less busy" } else { "gdblood waits no longer for one frame" }}"
     }
     .Some(p)
 }
