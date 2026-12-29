@@ -93,6 +93,8 @@ pub struct FieldDeclaration {
     pub node_path: str = ""
     /// Words in `@gdblood.Class(..)` that gdblood does not know, each with its line.
     pub unknown_keys: Vec<(str, u64)> = []
+    /// Whether an attribute of it does not exist. Blood says so, and what follows from it would lead elsewhere.
+    pub is_unclear: bool = false
 }
 
 pub struct ConstantDeclaration {
@@ -179,6 +181,8 @@ priv struct Preamble {
     options: Vec<str> = []
     /// Those that gdblood does not know, each with its line.
     unknown_keys: Vec<(str, u64)> = []
+    /// Whether there is an attribute of gdblood's that does not exist, such as `@gdblood.Clas(node: "Bar")`.
+    is_unclear: bool = false
     doc: str = ""
     /// The text in `@gdblood.Class(node: "Bar")`.
     node_path: str = ""
@@ -395,6 +399,7 @@ pub const CLASS_KEYS: Vec<str> = ["export", "node", "group", "subgroup", "range"
 priv fn read_attribute(file: SourceFile, mut above: Preamble, at: u64) -> u64 {
     let (name, next) = read_path(file, at)
     if name == "export" { above.is_export = true }
+    if name.starts_with("gdblood.") && name != "gdblood.Class" { above.is_unclear = true }
     if !file.token_is(next, "(") { return next }
     let end = after_brackets(file, next)
     if name == "derive" {
@@ -607,6 +612,7 @@ priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, fi
                 doc: above.doc.trim()
                 node_path: above.node_path.clone()
                 unknown_keys: above.unknown_keys.clone()
+                is_unclear: above.is_unclear
             })
             above = Preamble {}
             at = if file.token_is(type_end, "=") { after_value(file, type_end + 1, end) } else { type_end }
