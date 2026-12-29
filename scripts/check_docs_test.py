@@ -80,9 +80,18 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     call = re.search(r"`(provide \{[^`]*play_season\(season\) \})`", start)
     if not call:
         return "the guide does not say how to test a job"
+    city = re.search(r"`(assert pass_days\([^`]*)`", start)
+    if not city:
+        return "the guide does not say how to test a change of a large state"
     files = files_of({"starter/AGENTS.md": page, **guides}, package.name)
-    place, season = next(file for file in files if "pub fn play_season(season: Season) -> Table needs" in file[1])
-    files[files.index((place, season))] = (place, f'{season}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n')
+    # Tests that the guide says in a sentence, each for the example that has this text.
+    tests = {
+        "pub fn play_season(season: Season) -> Table needs": f'test "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n',
+        "pub struct CityDesk.State": f'test "days pass" {{ {city[1]} }}\n',
+    }
+    for part, test in tests.items():
+        index = next(index for index, (_, text) in enumerate(files) if part in text)
+        files[index] = (files[index][0], f"{files[index][1]}\n{test}")
     # The classes of the new game have the names of the examples.
     kept = {path: path.read_text() for path in package.glob("*.blood")}
     for path in kept:
