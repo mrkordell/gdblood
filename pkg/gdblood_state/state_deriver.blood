@@ -44,14 +44,20 @@ priv fn is_godot_value(path: str) -> bool {
     }
 }
 
+/// Whether one of those is a struct with open fields.
+priv fn is_godot_struct(path: str) -> bool { path != "gdblood.Variant" && path != "gdblood.RID" && path != "gdblood.Callable" && path != "gdblood.BoundSignal" }
+
 priv fn saved_form(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
     within: StateWalk,
 ) -> SavedForm {
-    if engine_class(s, b, ty) is .Some(_) { return .Known }
-    if is_blood_object(s, b, ty) { return .Object(ty) }
+    let is_object = is_blood_object(s, b, ty)
+    let is_of_engine = engine_class(s, b, ty) is .Some(_)
+    if within.names_maps && (is_object || is_of_engine) { return .Unknown }
+    if is_of_engine { return .Known }
+    if is_object { return .Object(ty) }
     match type_node(b, ty) {
         .Bool | .Str => .Known
         .Scalar { kind } => match kind {
@@ -75,10 +81,14 @@ priv fn saved_named_form(
     within: StateWalk,
 ) -> SavedForm {
     let info = std.meta.def_info(s, def)
-    if is_godot_value(info.path) { return .Known }
+    // `Difference` works without the engine. Its vectors and the like are structs with numbers, and the rest is unknown.
+    let is_own = package_of(info.path) == package_of(std.meta.def_info(s, s.target).path)
+    let is_other = if is_godot_value(info.path) { !is_godot_struct(info.path) } else { info.path.starts_with("gdblood.") && !is_own }
+    if within.names_maps && is_other { return .Unknown }
+    if !within.names_maps && is_godot_value(info.path) { return .Known }
     match info.path {
         "gdblood.Frozen" => { return .Frozen(args[0]) }
-        "std.Vec" => { return if is_godot_list(s, b, args[0]) { .Known } else { .List(args[0]) } }
+        "std.Vec" => { return if is_godot_list(s, b, args[0]) && !(within.names_maps && type_node(b, args[0]) is .Named { .. }) { .Known } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
         _ => {}
@@ -89,7 +99,6 @@ priv fn saved_named_form(
     if within.has_plain_part(def, args) { return .PlainPart }
     if within.is_endless(s, b, ty) { return .Unknown }
     let shape = std.meta.instantiated_shape(mut b, s, def, args)
-    let is_own = package_of(info.path) == package_of(std.meta.def_info(s, s.target).path)
     match shape {
         .Struct { linear, fields } => {
             if linear { return .Unknown }
@@ -325,7 +334,7 @@ pub fn save_expr(
             let values = std.meta.push_expr(mut b, .Call { callee: values_view, type_args: [key, element], has_member: false, member: "", args: [read] })
             let parts: Vec<std.meta.Expr> = [save_items(s, mut b, keys, key, within)?, save_items(s, mut b, values, element, within)?]
             let list = list_of(mut b, parts)
-            call_fn(s, mut b, "save_list", [], [move_arg(list)])?
+            call_fn(s, mut b, if within.names_maps { "save_map" } else { "save_list" }, [], [move_arg(list)])?
         }
         .Tuple(items) => {
             let parts: Vec<std.meta.Expr> = []

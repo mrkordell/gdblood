@@ -534,9 +534,12 @@ void gdblood_sys_state_release(void);
 // 0 when that was less than `long_ns` or was not measured.
 uint64_t gdblood_sys_state_copy_begins(uint64_t now_ns);
 uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_t long_ns);
-// Notes that `edit` spent `spent_ns` on a copy of a state, and warns when a class does so all the time.
-void gdblood_sys_state_copied(
+// Notes that `edit` spent `spent_ns` on a copy of a state. When a class does so all the time, it returns once how many copies there were
+// in the upper half, and in the lower how many milliseconds they took. Otherwise 0.
+uint64_t gdblood_sys_state_copied(
     const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns);
+// Prints a warning that begins with the method that is running, as in "`edit` in `Shop.tick` ", and goes on with the text.
+void gdblood_sys_warn_of_copies(const uint8_t *utf8, size_t len);
 // Together these make the object keep a reference to each of these RefCounted objects, and to no others,
 // until it is freed. Call `keeps` with the box open, which says whether it does so already. If not, call
 // `prepare` with the box closed, `exchange` with it open again, and `release_dropped` at the very end, also
@@ -584,6 +587,9 @@ void gdblood_sys_job_work(uint64_t thread);
 // The same job as its own thread sees it.
 void gdblood_sys_job_total(uint64_t job, uint64_t steps);
 uint8_t gdblood_sys_job_step(uint64_t job);
+// Before and after its thread makes a part of a value for Godot. If the first says 0, Godot is gone, and it must not.
+uint8_t gdblood_sys_job_enter_godot(uint64_t job);
+void gdblood_sys_job_leave_godot(uint64_t job);
 // Takes the value from the top of the thread's stack and keeps it, in a new RefCounted object, until the job's handler has
 // returned. Answers with the id of the object.
 uint64_t gdblood_sys_job_keep_value(uint64_t handle);

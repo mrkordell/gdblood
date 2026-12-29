@@ -203,12 +203,33 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let save = std.meta.trait_call_typed(mut b, code, "save", [class_type], [std.meta.read_arg(whole), second])
     let load = std.meta.trait_call_typed(mut b, code, "load", [class_type], [std.meta.inout_arg(whole), second, third])
     let copy = std.meta.copy_expr(mut b, whole)
+    let time_copy = std.meta.declared_use(s, "gdblood.time_copy")?
+    let state_path = std.meta.def_info(s, s.target).path
+    let own_namespace = state_path[0..state_path.len() - "${class_of_state(s)?}.State".len()].clone()
+    let timed: Vec<std.meta.Expr> = []
+    for f in fields {
+        // A number is never what takes the time.
+        if gdblood_state.type_node(b, f.ty) is .Bool | .Scalar { .. } { continue }
+        // Godot cannot set a `Frozen`, and nothing in one would keep an object alive.
+        let can_freeze = f.name != "node" && !std.meta.attr_bool(f.attrs, "export")? && !can_hold_objects(s, mut b, f.ty)?
+        let one = std.meta.copy_expr(mut b, std.meta.field_expr(mut b, whole, f.name))
+        let words: Vec<std.meta.CallArg> = [
+            std.meta.inout_arg(std.meta.param(mut b, 1))
+            std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+            std.meta.read_arg(std.meta.str_lit(mut b, gdblood_state.type_in_source(s, b, f.ty, own_namespace)))
+            std.meta.read_arg(std.meta.bool_lit(mut b, can_freeze))
+            move_arg(one)
+        ]
+        timed.push(generic_call(mut b, time_copy, f.ty, words))
+    }
+    let time_copies = std.meta.block_stmts(mut b, timed)
     std.meta.emit(b, [
         member("class_name", class_name)
         member("box_key", box_key)
         member("base_name", base_name)
         member("create", create)
         member("duplicate", copy)
+        member("time_copies", time_copies)
         member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)
@@ -323,9 +344,20 @@ priv fn holds_unsigned(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty)
     }
 }
 
+/// Whether a `GodotValue` is in the type itself, or in its list, map or `Option`.
+priv fn holds_godot_value(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    let .Named { def, args } = gdblood_state.type_node(b, ty) else { return false }
+    let info = std.meta.def_info(s, def)
+    if info.path == "gdblood.GodotValue" || info.generic_path == "gdblood.GodotValue" { return true }
+    info.path.starts_with("std.") && args.any({ arg => holds_godot_value(s, b, arg) })
+}
+
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
 priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
     if holds_unsigned(s, b, f.ty) { fail refuse(f.name, NO_UNSIGNED_EXPORT) }
+    if holds_godot_value(s, b, f.ty) {
+        fail refuse(f.name, "only a background job makes a `GodotValue`, so neither a scene nor the inspector can set it. Keep the field without `export`, and return the value from a `@method`")
+    }
     let .Named { def, args } = gdblood_state.type_node(b, f.ty) else { return }
     if std.meta.def_info(s, def).path != "std.Option" { return }
     if gdblood_state.engine_class(s, b, args[0]) is .Some(_) { return }
