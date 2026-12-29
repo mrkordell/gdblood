@@ -8,6 +8,8 @@ pub struct Package {
     /// From the workspace's folder.
     pub folder: str
     pub dependencies: Vec<str> = []
+    /// Those of them that have `allow_ffi: true`.
+    pub allowed_c: Vec<str> = []
     /// The C symbols it may export, such as `gdblood_*`.
     pub symbols: Vec<str> = []
 }
@@ -161,7 +163,9 @@ pub fn package_in(manifest: SourceFile, folder: str) -> Package {
             let end = after_brackets(manifest, i + 2)
             for at in i + 2..end {
                 if manifest.token_is(at, "name") && manifest.kind_at(at + 2) is .Some(.Text) {
-                    package.dependencies.push(unquoted(manifest.token_text(at + 2)))
+                    let name = unquoted(manifest.token_text(at + 2))
+                    if says_c(manifest, at) == .Some(true) { package.allowed_c.push(name.clone()) }
+                    package.dependencies.push(name)
                 }
             }
             i = end
@@ -174,6 +178,16 @@ pub fn package_in(manifest: SourceFile, folder: str) -> Package {
         i += 1
     }
     package
+}
+
+/// What the `Dep` with this `name` says about `allow_ffi`, before the name or after it.
+pub fn says_c(manifest: SourceFile, name: u64) -> Option<bool> {
+    let first = name
+    while first > 0 && !manifest.token_is(first, "{") { first -= 1 }
+    for at in first..after_brackets(manifest, first) {
+        if manifest.token_is(at, "allow_ffi") && manifest.token_is(at + 1, ":") { return .Some(manifest.token_is(at + 2, "true")) }
+    }
+    .None
 }
 
 pub fn GameWorkspace.find_package(workspace: GameWorkspace, name: str) -> Option<Package> {

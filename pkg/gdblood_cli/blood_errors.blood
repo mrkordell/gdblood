@@ -125,8 +125,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
             "this package does without Godot, so its code can be tested in a moment. Move what calls Godot to the package of the game, and hand this one plain values. Only if it is not meant to be that way, list gdblood"
         "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
         "invalid_place" | "cannot_mutate_immutable_borrow" | "field" => k.advise_assignment(r, source)?
-        "service_wiring" if r.message.contains("cannot provide `gdblood_state.Libm`") =>
-            "write `Dep { name: \"gdblood_state\", allow_ffi: true }` in this package's package.blood. Its tests provide a function of C"
+        "service_wiring" if r.message.contains("cannot provide `gdblood_state.Libm`") => k.advise_permission(r)
         "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
             "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
@@ -156,6 +155,17 @@ priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u6
         for field in declared.fields { if field.name == name && field.line >= r.line { return .Some(field.line) } }
     }
     .None
+}
+
+/// Which `Dep` lacks its `allow_ffi: true`.
+priv fn GameKnowledge.advise_permission(k: GameKnowledge, r: Rejection) -> str {
+    for package in k.workspace.packages {
+        if !r.path.starts_with("${package.folder}/") { continue }
+        let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in k.workspace.missing_permissions(package.name)]
+        if places.is_empty() { continue }
+        return "a test may provide a function of C only if `allow_ffi: true` stands in each `Dep` on the way to it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
+    }
+    "a function cannot provide this. Write `needs { gdblood_state.Libm }`, and let a test or a method of a class provide it"
 }
 
 priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {

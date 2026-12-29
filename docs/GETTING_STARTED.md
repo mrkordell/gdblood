@@ -132,7 +132,12 @@ test "a wave starts level" {
 ```
 
 What calls `height_at` needs the same words, unless it has `needs { gdblood.Godot }`, which includes them. The package lists
-`Dep { name: "gdblood_state", allow_ffi: true }`; without the `allow_ffi` its tests cannot provide a function of C.
+`Dep { name: "gdblood_state" }`.
+
+Once a test provides `Libm`, Blood also wants `allow_ffi: true` in two places, and `gdblood upgrade` writes it there. One is
+the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The other is the way to it from the game:
+`Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
+`Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
 libraries, so two players who must see the same cannot rely on them.

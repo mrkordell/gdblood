@@ -1,0 +1,42 @@
+namespace gdblood_cli
+
+priv const GAME: str = "Package { name: \"game\", deps: [Dep { name: \"gdblood\", allow_ffi: true }, Dep { name: \"season\" }], ffi: Ffi { symbols: [\"gdblood_*\"] } }"
+priv const GAME_WITH_CURVES: str = "Package { name: \"game\", deps: [Dep { name: \"season\" }, Dep { name: \"curves\", allow_ffi: true }] }"
+priv const SEASON: str = "Package { name: \"season\", deps: [Dep { name: \"curves\" }] }"
+priv const CURVES: str = "Package { name: \"curves\", deps: [Dep { name: \"gdblood_state\" }] }"
+priv const CURVES_WITH_C: str = "Package { name: \"curves\", deps: [Dep { allow_ffi: true, name: \"gdblood_state\" }] }"
+
+/// Each folder has the name of its package.
+priv fn missing_for(name: str, manifests: Vec<str>) -> Vec<str> {
+    let workspace = GameWorkspace { root: "/" }
+    for text in manifests {
+        let package = package_in(SourceFile.read("package.blood", "", text), "")
+        package.folder = package.name.clone()
+        workspace.packages.push(package)
+    }
+    ["${one.manifest} ${one.dependency}" for one in workspace.missing_permissions(name)]
+}
+
+test "each Dep without allow_ffi on the way to a test is found" {
+    assert missing_for("curves", [GAME, SEASON, CURVES]) == ["curves/package.blood gdblood_state", "season/package.blood curves", "game/package.blood season"]
+    assert missing_for("game", [GAME, SEASON, CURVES]) == []
+    // One way is enough.
+    assert missing_for("curves", [GAME_WITH_CURVES, SEASON, CURVES]) == ["curves/package.blood gdblood_state"]
+    assert missing_for("curves", [GAME_WITH_CURVES, SEASON, CURVES_WITH_C]) == []
+    assert missing_for("curves", [CURVES_WITH_C]) == []
+}
+
+test "allow_ffi goes into the right Dep, once" {
+    for (before, after) in [
+        ("Package { name: \"game\", deps: [Dep { name: \"a\" }, Dep { name: \"b\" }] }", "Package { name: \"game\", deps: [Dep { name: \"a\" }, Dep { name: \"b\", allow_ffi: true }] }"),
+        ("Package {\n    name: \"game\"\n    deps: [\n        Dep {\n            name: \"b\"\n        }\n    ]\n}\n", "Package {\n    name: \"game\"\n    deps: [\n        Dep {\n            name: \"b\"\n            allow_ffi: true\n        }\n    ]\n}\n"),
+    ] { assert add_c_permission(before, "b") == .Some(after.clone()) }
+    for text in ["Package { name: \"game\", deps: DEPS }", "Package { name: \"game\", deps: [Dep { name: \"a\" }] }", "Package { name: \"game\", deps: [Dep { name: \"b\", allow_ffi: false }] }"] {
+        assert add_c_permission(text, "b") is .None
+    }
+}
+
+test "a test that provides Libm is found" {
+    assert provides_libm(SourceFile.read("a.blood", "a", "test \"x\" { provide { A, gdblood_state.Libm } { } }"))
+    assert !provides_libm(SourceFile.read("a.blood", "a", "fn f() -> f64 needs { gdblood_state.Libm } { provide { A } { gdblood_state.Libm.sin(1.0) } }"))
+}
