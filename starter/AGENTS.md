@@ -9,7 +9,7 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 | `gdblood/gdblood check --quick` | **After every change:** types and tests, with what to write instead. In between `blood test -k NAME` runs one test |
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game for a moment |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
-| `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen. It waits between commands. Then `play "tree"`, `play again` after a change, `play stop` |
+| `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen. It waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 | `blood show --callers Harbour.State.send` | Who uses a function, by its whole name |
 
 `gdblood/gdblood build` is only for running it in Godot yourself; `check` and `play` build. Leave `gdblood/` and `gdblood_generated/` alone.
@@ -78,7 +78,7 @@ test "a ship is sent" {
   `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong: return what it needs, and call after.
 - `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_draw`, `_input` need nothing.
 
-<!-- Here belongs the call that shows text in a LineEdit or TextEdit from `changed`: `set_text` resets the caret. -->
+<!-- TODO: text in a LineEdit from `changed`; `set_text` resets the caret. -->
 
 ## How Blood writes it
 
@@ -103,7 +103,7 @@ pub fn wreck(mut c: Crane) { c.load = .Empty }
 
 /// You borrow `text` and `cranes`. To keep or return a part, clone it.
 pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
-    let names: Vec<str> = []                                    // an empty list needs its type
+    let names: Vec<str> = []                                    // `let` can change. An empty list needs its type
     for i in 0..cranes.len() { names.push(cranes[i].name.clone()) }
     for c in mut cranes { wreck(mut c) }                        // `mut` for a function, none for a method
     if (cranes.any() { c => c.load == .Empty }) || cranes[0].load == (Cargo.Coal(3)) { names.sort() }
@@ -116,6 +116,7 @@ pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
 }
 ```
 
-`Vector2` holds `f32`: `x.to_f32()`. Vectors have `a.add(b)` and `a.scale(2.0)`, properties `get_x()` and `set_x(v)`. A missing node is
-`gdblood.Label.none()`, asked with `is_alive()`. A signal of your own is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`,
-sent with `me.emit(Harbour.Left { id })`. A mistake at run time ends one call, is logged, and the game goes on: look with `play`.
+Places and `len()` are `u64`; signals, exports and Godot have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`. `Vector2` holds `f32`:
+`x.to_f32()`. Vectors have `a.add(b)` and `a.scale(2.0)`, properties `get_x()` and `set_x(v)`. A missing node is `gdblood.Label.none()`,
+asked with `is_alive()`. A signal of your own is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`, sent with
+`me.emit(Harbour.Left { id })`. A mistake at run time ends one call, is logged, and the game goes on: look with `play`.

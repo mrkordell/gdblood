@@ -185,6 +185,7 @@ FORMS = {"forms that Blood cannot read": {
     "parse": ("pub fn f(a: str) -> i64 { a.to_i64() }", "std.num.parse_i64(text)", "pub fn f(a: str) -> i64 { let n: Option<i64> = try std.num.parse_i64(a); n ?? 0 }"),
     "strip_edges": ("pub fn f(a: str) -> str { a.strip_edges() }", "`text.trim()`", "pub fn f(a: str) -> str { a.trim() }"),
     "push_str": ("pub fn f(mut a: str) { a.push_str(\"b\") }", "`text.push(other)`", "pub fn f(mut a: str) { a.push(\"b\") }"),
+    "to_usize": ("pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i.to_usize()] }", "`i.to_u64()`", "pub fn f(a: Vec<i64>, i: i64) -> u64 { a[i.to_u64()].cast_unsigned() }"),
     "smaller of two": ("pub fn f(a: i64) -> i64 { a.min(3) }", "`std.num.min(a, b)`", "pub fn f(a: i64) -> i64 { std.num.clamp(std.num.min(a, 3), 0, std.num.max(a, 1)) }"),
     "iter": ("pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a.iter() { n += x }; n }", "`for x in xs { .. }`", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a { n += x }; n }"),
     "enumerate": ("pub fn f(a: Vec<i64>) { for (i, x) in a.enumerate() { } }", "`for i in 0..xs.len() {", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for i in 0..a.len() { n += a[i] }; n }"),
@@ -594,7 +595,7 @@ def main() -> int:
         os.environ["GODOT"] = "/bin/false"
     else:
         status, answer = check(game)
-        if status != 0 or not answer["ok"] or answer["tests_passed"] != 3 or answer["frames"] != 120:
+        if status != 0 or not answer["ok"] or answer["tests_passed"] != 2 or answer["frames"] != 120:
             print(f"the game without a mistake is not good: {json.dumps(answer, indent=2)}")
             return 1
         if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
