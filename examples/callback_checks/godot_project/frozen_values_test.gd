@@ -128,7 +128,7 @@ func _check_history() -> void:
 	_expect(chronicle.number() == ROUNDS, "the last chapter is %d" % chronicle.number())
 	var full := _resident_mib()
 	_expect(full - before > ROUNDS * 3, "%d chapters take only %d MiB" % [ROUNDS, full - before])
-	chronicle.forget()
+	_expect(chronicle.forget() == (ROUNDS - 1) * WORDS, "not all words could be read from the chapters that were taken")
 	await _frames()
 	_expect(_resident_mib() - before < ROUNDS, "a history that was given up keeps %d MiB" % (_resident_mib() - before))
 	_expect(chronicle.number() == ROUNDS, "the last chapter is still there")

@@ -45,6 +45,23 @@ def split_top_level(text: str) -> list[str]:
     return [part.strip() for part in [*parts, current] if part.strip()]
 
 
+def engine_nodes() -> set[str]:
+    """`gdblood.Label` and every other class of Godot that is a node."""
+    listed = (pathlib.Path(__file__).resolve().parents[1] / "pkg/gdblood/generated/overrides.tsv").read_text(encoding="utf-8")
+    parents = dict(re.findall(r"^class\t(\w+)\t(\w+)$", listed, re.M))
+    nodes = {"Node"}
+    while more := {name for name, parent in parents.items() if parent in nodes} - nodes:
+        nodes |= more
+    return {f"gdblood.{name}" for name in nodes}
+
+
+def is_from_scene(field: str, name: str, declared: str, node_types: set[str]) -> bool:
+    """Whether gdblood takes the value from the scene: by a path, or by the field's name if it has no other value."""
+    if re.match(r"@gdblood\.Class\([^()]*\bnode: ", field):
+        return True
+    return name != "node" and not field.startswith("@gdblood.Class(") and " = " not in field and re.sub(r"^Option<(.+)>$", r"\1", declared) in node_types
+
+
 def join_parts(text: str, problems: list[str]) -> str:
     """Puts the parts of a long list back where they are called, where they count on from each other."""
     functions = dict(re.findall(r"^priv fn (.+\.godot_(?:members|call)\d+|(?:classes|jobs)\d+)\(.*\{\n((?:    .*\n)*)\}$", text, re.M))
@@ -245,6 +262,8 @@ def main() -> int:
     fields = 0
     needed_parts: set[tuple[str, str]] = set()
     names = [f"{name}.State" for name in sorted(classes)]
+    # No game builds that has such a field for an object of its own that is no node.
+    node_types = engine_nodes() | set(classes) | set(classes.values())
     reply = ask_blood(workspace, "show", "--json", *names)
     for item in reply.get("items", [reply]):
         class_name = item["name"].removesuffix(".State")
@@ -255,7 +274,11 @@ def main() -> int:
         lines = (workspace / source).read_text(encoding="utf-8").splitlines()
         first = next(i for i, line in enumerate(lines) if re.search(rf"\bstruct {re.escape(classes[class_name])}\.State\b", line))
         places = []
-        for name in re.findall(r"@gdblood\.Class\([^()]*\bnode: [^()]*\)\s*(?:pub|priv)? ?(\S+):", body):
+        for part in split_top_level(re.sub(r"\n", ",", body)):
+            found = re.fullmatch(r"(?:@gdblood\.Class\(.*?\)\s*)?(?:(?:pub|priv) )?(\S+): (.+?)(?: = .*)?", part)
+            if not found or not is_from_scene(part, found[1], found[2], node_types):
+                continue
+            name = found[1]
             line = next(i for i in range(first, len(lines)) if re.search(rf"(^|\s){re.escape(name)}:", lines[i]))
             places.append(f"{plain(name)} {line + 1} {source}")
         if places:
@@ -312,6 +335,9 @@ def main() -> int:
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
                     field = plain(field)
                     if field not in known and field.endswith("_len") and declared == "u64":
+                        continue
+                    # `take_rows` gives what `rows` holds.
+                    if field not in known and expected[owner, "field", field.removeprefix("take_"), squeeze(declared)]:
                         continue
                     if field not in known:
                         field = field.removesuffix("_copy")

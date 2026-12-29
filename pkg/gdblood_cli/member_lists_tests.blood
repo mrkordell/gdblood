@@ -168,6 +168,22 @@ test "a function that waits between its steps gets a constant" {
     assert problems_of(plan_with("/// @method\npub fn Counter.is_waiting($me) -> bool { true }")) == ""
 }
 
+test "what tells play about a place has the same name in every class" {
+    let me = "me: Counter"
+    let plan = plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> gdblood.Pointed { gdblood.Pointed {} }\n/// @places\npub fn Counter.all($me) -> Vec<gdblood.Place> { [] }")
+    assert problems_of(plan) == ""
+    assert plan.files[0].text.contains("\n    m.method1(\"_play_pointed\", [\"at\"], Counter.what)")
+    assert plan.files[0].text.contains("\n    m.method0(\"_play_places\", Counter.all)")
+    let loading = plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(loading) == ""
+    assert loading.files[0].text.contains("m.method1(\"_play_load_save\", [\"path\"], { me, path => gdblood.load_result(Counter.load(me, path)) })")
+    let taking = plan_with("/// @load_save\npub fn Counter.load($me, move path: str) -> Result<str, str> { .Ok(\"\") }")
+    assert problems_of(taking) == "" && taking.files[0].text.contains("{ me, move _1 => gdblood.load_result(Counter.load(me, move _1)) }")
+    assert only_says(plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> bool { true }"), "return `Result<str, str>`")
+    assert only_says(plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> str { \"\" }"), "has to return `gdblood.Pointed`")
+    assert only_says(plan_with("/// @places\npub fn Counter.all($me) -> Vec<str> { [] }"), "return `Vec<gdblood.Place>`")
+}
+
 test "a background job gets a constant, and a line in the export without an engine" {
     let plan = plan_with("""
         /// @background
@@ -670,6 +686,28 @@ test "a field for a node of the scene is listed with its line" {
     for raw in ["r\"Box/On\"", "r#\"Box/On\"#"] { assert plan_with(class.replace("\"Box/On\"", raw)).scene_classes.fields[0].node_path == "Box/On" }
     assert only_says(plan_with(class.replace("node: gdblood.Button\n", "node: gdblood.Object\n")), "is no node itself")
     assert only_says(plan_with(class.replace("On\") pub on_switch: gdblood.Button", "On\") pub on_switch: gdblood.Object")), "`Object` is no node")
+}
+
+test "a field for a node without a path or a default is one of the scene" {
+    let class = "@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    pub on_switch: gdblood.Button\n    priv next: Option<Counter>\n    pub later: gdblood.Label = gdblood.Label.none()\n}"
+    let plan = plan_with(class)
+    assert problems_of(plan) == ""
+    assert list_named(plan, "shop.Dial_members.blood").contains("m.scene_places(\"on_switch 14 shop/counter.blood\\nnext 15 shop/counter.blood\")")
+    assert plan.scene_classes.fields.len() == 2 && plan.scene_classes.fields[0].node_path == "" && plan.scene_classes.fields[1].is_optional
+    for other in ["gdblood.Texture2D", "i64", "Vec<gdblood.Button>"] { assert only_says(plan_with(class.replace("on_switch: gdblood.Button", "on_switch: $other")), "`on_switch` needs a default value") }
+}
+
+test "a class of another namespace that is no node cannot come from the scene" {
+    let class = "@derive(gdblood.Class)\npub struct Dial.State {\n    pub node: gdblood.Button\n    pub other: till.Drawer\n}"
+    for (base, is_node) in [("Button", true), ("Object", false)] {
+        let drawer = "namespace till\n\n@derive(gdblood.Class)\npub struct Drawer.State {\n    pub node: gdblood.$base\n}"
+        for path in ["", "@gdblood.Class(node: \"Box\") "] {
+            let plan = plan_files([("shop/counter.blood", "shop", "$COUNTER\n${class.replace("pub other", "${path}pub other")}"), ("till/drawer.blood", "till", drawer.clone())])
+            if is_node { assert problems_of(plan) == "" && plan.scene_classes.fields.len() == 1 && plan.scene_classes.fields[0].wanted == "Drawer" } else {
+                assert only_says(plan, if path == "" { "`other` needs a default value" } else { "`Drawer` is no node" })
+            }
+        }
+    }
 }
 
 priv const HITTABLE: str = """

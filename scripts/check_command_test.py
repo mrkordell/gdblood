@@ -80,6 +80,13 @@ MISTAKES = {
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
         "types", WALKER, "label: Label", "`gdblood.Label`"),
+    "signal of a singleton": ([(WALKER, MOVE, 'let _ = gdblood.Input.connect("joy", gdblood.Callable.none())')], "types", WALKER, "gdblood.Input.connect", "`gdblood.Input.singleton().as_object().connect(..)`"),
+    "method of every object on a singleton": ([(WALKER, MOVE, 'let _ = gdblood.Input.singleton().has_meta("a")')], "types", WALKER, "has_meta", "write `x.as_object().has_meta(..)`"),
+    "less of a singleton's property": ([(WALKER, MOVE, "let engine = gdblood.Engine.singleton()\n    engine.max_fps -= 10")], "types", WALKER, "engine.max_fps", "write `gdblood.Engine.add_max_fps(-10)`"),
+    "times a singleton's property": ([(WALKER, MOVE, "let engine = gdblood.Engine.singleton()\n    engine.time_scale *= 2.0")], "types", WALKER, "engine.time_scale", "`gdblood.Engine.set_time_scale(gdblood.Engine.get_time_scale() * 2.0)`"),
+    "a singleton's property": ([(WALKER, MOVE, "let engine = gdblood.Engine.singleton()\n    engine.max_fps = 60")], "types", WALKER, "engine.max_fps", "write `gdblood.Engine.set_max_fps(60)`"),
+    "read of a singleton's property": ([(WALKER, MOVE, "let fps: i64 = gdblood.Engine.singleton().max_fps")], "types", WALKER, "max_fps", "write `gdblood.Engine.get_max_fps()`"),
+    "singleton as an object": ([(WALKER, "gdblood.Input.get_vector", "gdblood.Input.singleton().get_vector")], "types", WALKER, "singleton()", "`let input = gdblood.Input.get_vector(\"ui_left\", "),
     "misspelled class": ([(COUNTER, "gdblood.Button.new()", "gdblood.Buton.new()")],
         "types", COUNTER, "gdblood.Buton", "`gdblood.Button`"),
     "print of another language": ([(COUNTER, COUNT, COUNT + '    print("hi")\n')], "types", COUNTER, 'print("hi")', "`gdblood.print_godot("),
@@ -129,6 +136,8 @@ MISTAKES = {
         "types", COUNTER, "set_h_size_flags", "`[.EXPAND]`"),
     "get on a reference": ([(COUNTER, COUNT, COUNT + '    let .Some(file) = gdblood.FileAccess.open("user://a", .READ) else { return }\n    file.get().close()\n    file.release()\n')],
         "types", COUNTER, "file.get()", "`.object`"),
+    "method of a field in an edit": ([(COUNTER, "    me.set_clicks(me.clicks() + 1)\n", "    me.edit() { mut s => s.set_clicks(1) }\n")],
+        "types", COUNTER, "s.set_clicks(1)", "`s.clicks = ..`"),
     "engine in a job": ([(COUNTER, 'test "one', "/// @background\npub fn count(move n: i64) -> i64 {\n    gdblood.push_warning([.Int(n)])\n    n\n}\n\ntest \"one")],
         "types", COUNTER, "push_warning", "do not add `needs`"),
     "frozen values lent in another order": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    pub map: gdblood.Frozen<Map> = gdblood.Frozen.none()\n    pub plan: gdblood.Frozen<Plan> = gdblood.Frozen.none()\n"),
@@ -280,16 +289,83 @@ REPLACED = {
     "result in a last if": "1i64",
     "number without a type": "let goal = if me.clicks() > 1 { 0.0 } else { 1.0 }",
     "large number without a type": "let big = 1e5",
+    "less of a singleton's property": "engine.max_fps -= 10",
+    "times a singleton's property": "engine.time_scale *= 2.0",
+    "a singleton's property": "engine.max_fps = 60",
+    "read of a singleton's property": "gdblood.Engine.singleton().max_fps",
 }
 # These show a form with other names than the author's, or a line to add.
 ONLY_FORMS = ["operator between vectors", "hash of a float", "reference not given back"]
 
-# Calls inside `edit` that are right, though they look like calls into the engine. The first is wrong, and gets a warning.
-CALLS_IN_EDIT = """
-pub fn ClickCounter.slip(me: ClickCounter) needs { gdblood.Godot } {
-    me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }
-}
+# Closures of `edit`, and what `check` advises. Those without advice are right, which the running game says too: "calls in edit when they run"
+# compares the two. `other` is a second object. That it may be the same one cannot be seen in the code.
+IN_EDIT = [
+    ('me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }', 's.button.set_text("x")', "then `button.set_text(\"x\")`"),
+    ("me.edit_in_place() { mut s => s.clicks += 1; tell_twice(s.button) }", "tell_twice(s.button)", "then `tell_twice(button)`"),
+    ("me.edit() { mut s => s.clicks += 1; other.tell_all() }", "other.tell_all()", "`other.tell_all()` after the `edit`"),
+    ("me.edit() { mut s => s.clicks += other.node().get_child_count(false) }", "other.node().get_child_count(false)", "before the `edit`"),
+    ('me.edit() { mut s => s.clicks += 1; other.edit() { mut o => o.clicks += 1; o.button.set_text("y") } }', 'o.button.set_text("y")', "after the outermost `edit`"),
+    ('me.edit() { mut s => s.clicks += 1; other.read() { o => o.button.set_text("z") } }', 'o.button.set_text("z")', "only when it is made here"),
+    ('me.edit() { mut s => if s.clicks < 9 { s.button.set_text("x") } }', 's.button.set_text("x")', "only when it is made here"),
+    ('me.edit() { mut s => let n = s.clicks + 1; other.button().set_text("$n"); s.clicks = n }', 'other.button().set_text("$n")', "return what the call needs, and call after it"),
+    # Inside a text.
+    ('me.edit() { mut s => s.clicks = "${other.node().get_name()}".len().to_i64() }', "other.node().get_name()", "write `let name = other.node().get_name()` before the `edit`"),
+    ("me.edit() { mut s => s.clicks += 1; world_tell(other) }", "world_tell(other)", "`world_tell(other)` after the `edit`"),
+    ('me.edit() { mut s => gdblood.print_godot("${s.clicks}") }', "gdblood.print_godot(", "then `gdblood.print_godot("),
+    ("me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }", "each_click(2) { .. }", "after the `edit`"),
+    ("me.edit() { mut s => s.clicks += 1; [other][0].tell_all() }", "[other][0].tell_all()", "before or after the `edit`"),
+    # Through helpers in two files.
+    ("me.edit() { mut s => s.clicks += 1; tell_from_afar(other) }", "tell_from_afar(other)", "`tell_from_afar(other)` after the `edit`"),
+    *((code, "", "") for code in (
+        "me.edit() { mut s => s.clicks += score_from_afar(other) }",
+        "me.edit() { mut s => s.clicks += other.clicks() }",
+        "me.edit() { mut s => s.clicks += 1; other.set_clicks(s.clicks) }",
+        "me.edit() { mut s => s.clicks += 1; other.add_clicks(2) }",
+        "me.edit() { mut s => s.clicks += 1; other.edit() { mut o => o.clicks += 1 } }",
+        "me.edit_in_place() { mut s => s.clicks += other.read() { o => o.clicks } }",
+        # Functions that name the engine in their `needs`, and only reach the fields.
+        "me.edit() { mut s => s.clicks += other.score() }",
+        "me.edit() { mut s => s.clicks += other.best_score() }",
+        "me.edit() { mut s => s.clicks += 1; other.raise() }",
+        "me.edit() { mut s => s.clicks += world_score(other) }",
+        # On something that has no plain name.
+        "let all = [other]; me.edit() { mut s => s.clicks += all[0].score() }",
+        "let none: Option<ClickCounter> = .None; me.edit() { mut s => s.clicks += (none ?? other).best_score() }",
+        # Neither runs a script.
+        "me.edit() { mut s => s.clicks += if gdblood.Engine.singleton().is_null() { 0 } else { 1 } }",
+        "let style = gdblood.StyleBoxFlat.new(); me.edit() { mut s => s.clicks += 1; let _ = style.until_return() }",
+        # Blood lets an inlined closure give away a value from around it.
+        'let parts = ["a"]; me.edit() { mut s => let mine = parts; s.clicks += mine.len().to_i64() }',
+        "let _ = me.edit() { mut s => s.clicks += 1; me.handle() }",
+        "let it = me; it.edit() { mut s => s.clicks = it.double(3) }",
+        "me.edit() { mut s => s.clicks = me.title() }",
+        "provide { Dice.Six } { me.edit() { mut s => s.clicks = me.rolled() } }",
+        "let _ = me.edit() { mut s => s.clicks += 1; me.to_node() }",
+        "let _ = me.edit() { mut s => s.button.to_node() }",
+        'each_click(2) { n => gdblood.print_godot("$n") }',
+        "me.edit() { mut s => for n in 0..2 { s.clicks += n.to_i64() } }",
+        "me.edit() { mut s => s.clicks += (gdblood_state.Libm.sin(1.0) + gdblood.sin(1.0) + gdblood.Vector2.ONE.angle().to_f64()).to_i64() + gdblood.randi() }",
+        "let rows = me.edit() { mut s => s.clicks += 1; gdblood.Frozen.new([s.clicks]) }; me.edit() { mut s => s.clicks = rows.read() { list => list[0] } }",
+        "let run = gdblood.Run.none(); me.edit() { mut s => if run.is_running() { run.cancel(); s.clicks = 0 } }",
+        "let target = me.node().as_object(); me.edit() { mut s => if target.is_alive() && s.button.is_alive() && ClickCounter.downcast(target) is .Some(_) { s.clicks = 0 } }",
+        "me.edit() { mut s => s.clicks += (gdblood.Variant.Int(2).to<i64>() ?? 0) + gdblood.str([.Int(4)]).len().to_i64() }",
+        "let tin = Tin {}; tin.edit_all() { mut t => t.clicks = me.clicks() }",
+    )),
+]
 
+# What the closures call.
+FOR_EDIT = """
+pub fn tell(button: gdblood.Button) needs { gdblood.Godot } { button.set_text("x") }
+pub fn tell_twice(button: gdblood.Button) needs { gdblood.Godot } { tell(button) }
+pub fn ClickCounter.tell_all(me: ClickCounter) needs { gdblood.Godot } { tell_twice(me.button()) }
+pub fn ClickCounter.score(me: ClickCounter) -> i64 needs { gdblood.Godot } { me.clicks() * 2 }
+pub fn ClickCounter.best_score(me: ClickCounter) -> i64 needs { gdblood.Godot } { me.score() + 1 }
+pub fn ClickCounter.raise(me: ClickCounter) needs { gdblood.Godot } { me.edit() { mut s => s.clicks += 1 } }
+/// The engine under a name of the author's.
+pub bundle World = { gdblood.Godot }
+pub bundle Worlds = { World }
+pub fn world_score(counter: ClickCounter) -> i64 needs { Worlds } { counter.clicks() + 1 }
+pub fn world_tell(counter: ClickCounter) needs { World } { counter.tell_all() }
 pub struct Tin { pub clicks: i64 = 0 }
 pub fn Tin.edit_all(mut t: Tin, body: |mut Tin|) { body(mut t) }
 pub trait Titled { fn title(x: Self) -> i64 }
@@ -300,18 +376,63 @@ pub fn ClickCounter.double(_me: ClickCounter, a: i64) -> i64 { a * 2 }
 pub fn ClickCounter.rolled(_me: ClickCounter) -> i64 needs { Dice } { Dice.roll() }
 pub fn ClickCounter.handle(me: ClickCounter) -> gdblood.Control needs { gdblood.Godot } { gdblood.Control.from_id(me.node().id) }
 
-pub fn ClickCounter.fine(me: ClickCounter) needs { gdblood.Godot } {
-    let it = me
-    it.edit() { mut s => s.clicks = it.double(3) }
-    me.edit() { mut s => s.clicks = me.title() }
-    provide { Dice.Six } { me.edit() { mut s => s.clicks = me.rolled() } }
-    let _ = me.edit() { mut s => s.clicks += 1; me.handle() }
-    let _ = me.edit() { mut s => s.clicks += 1; me.to_node() }
-    let _ = me.edit() { mut s => s.button.to_node() }
-    let _ = me.edit() { mut s => s.clicks += 1; gdblood.Engine.singleton() }
-    let tin = Tin {}
-    tin.edit_all() { mut t => t.clicks = me.clicks() }
+/// A closure of the author's own may call the engine.
+pub fn each_click(count: u64, body: |u64| -> ()) needs { gdblood.Godot } {
+    gdblood.print_godot("clicks")
+    for n in 0..count { body(n) }
 }
+""" + "".join(f"\n/// @method\npub fn ClickCounter.case_{i}(me: ClickCounter, other: ClickCounter) needs {{ gdblood.Godot }} {{\n    " + code.replace("; me.edit", "\n    me.edit").replace("; it.edit", "\n    it.edit").replace("; tin.", "\n    tin.")
+    + "\n}\n" for i, (code, _, _) in enumerate(IN_EDIT))
+
+# In the other file. They call back into the first.
+FAR_FOR_EDIT = """
+pub fn tell_from_afar(counter: ClickCounter) needs { gdblood.Godot } { counter.tell_all() }
+pub fn score_from_afar(counter: ClickCounter) -> i64 needs { gdblood.Godot } { counter.best_score() }
+"""
+
+# Beside this one, an `edit` counts only where the type of its object is known.
+OWN_EDIT = """
+/// Its `edit` has nothing to do with the one of a class. Blood inlines neither.
+pub struct Pad { pub lines: i64 = 0 }
+pub fn Pad.edit(mut p: Pad, body: |mut Pad| -> ()) needs { gdblood.Godot } { if p.lines > 3 { p.lines = 0; p.edit(body) } else { body(mut p) } }
+@cold pub fn Pad.edit_in_place(mut p: Pad, body: |mut Pad| -> ()) needs { gdblood.Godot } { body(mut p) }
+
+pub fn Pad.fill(mut pad: Pad) needs { gdblood.Godot } {
+    pad.edit() { mut p => gdblood.print_godot("${p.lines}"); p.lines += 1 }
+    pad.edit_in_place() { mut p => gdblood.print_godot("${p.lines}"); p.lines += 1 }
+}
+"""
+
+# Calls each `case_..` and prints the numbers of those that the game reports, and what it says when both objects are the same.
+RUN_IN_EDIT = """extends SceneTree
+
+class ErrorLog extends Logger:
+	var text := ""
+
+	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
+			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		text += (rationale if rationale else code) + "\\n"
+
+func _initialize() -> void:
+	var errors := ErrorLog.new()
+	OS.add_logger(errors)
+	var counters: Array[Node] = [ClassDB.instantiate("ClickCounter"), ClassDB.instantiate("ClickCounter")]
+	for counter in counters:
+		root.add_child(counter)
+	await process_frame
+	errors.text = ""
+	var reported := []
+	for i in %d:
+		counters[0].call("case_%%d" %% i, counters[1])
+		if errors.text != "":
+			reported.append(i)
+			if not errors.text.contains("engine call inside `edit`"):
+				print("CASE %%d SAYS %%s" %% [i, errors.text])
+		errors.text = ""
+	print("REPORTED ", reported)
+	counters[0].call("case_%d", counters[0])
+	print("SAME ", errors.text.contains("`edit` closure is still running"))
+	quit()
 """
 
 # Values that Godot takes though they look wrong: an enum that converts itself, the names of Godot 3 on Blood classes and
@@ -501,16 +622,80 @@ def try_unsure(game: Path, name: str) -> str:
 
 
 def try_calls_in_edit(game: Path, _name: str) -> str:
-    append(game, COUNTER, CALLS_IN_EDIT)
-    status, answer = check(game)
-    about = [found for found in answer["warnings"] if "runs inside `edit`" in found["message"]]
-    if status != 0 or len(about) != 1 or "`s.button.set_text(..)`" not in about[0]["message"]:
-        return f"not one warning, for the first call\n{json.dumps(answer, indent=2)}"
+    def compare(wrong_elsewhere: int = 0) -> str:
+        status, answer = check(game)
+        said = [found for found in answer.get("problems", []) if found["file"] == COUNTER]
+        lines = (game / COUNTER).read_text().split("\n")
+        refused = [(code, call, cure) for code, call, cure in IN_EDIT if call]
+        if status != 1 or len(answer["problems"]) != len(refused) + wrong_elsewhere or any("inside `edit`" in found["message"] or "same object's `edit`" in found["message"] for found in answer["warnings"]) or any(
+                lines[found["line"] - 1].strip() != code or call not in found["message"] or cure not in found["fix"] for found, (code, call, cure) in zip(said, refused)):
+            return f"not one error for each wrong call\n{json.dumps(answer, indent=2)}"
+        return ""
+
+    append(game, COUNTER, FOR_EDIT)
+    append(game, WALKER, FAR_FOR_EDIT)
+    if wrong := compare():
+        return wrong
+    counter = (game / COUNTER).read_text()
+    append(game, COUNTER, "\npub fn ClickCounter.twice(me: ClickCounter) needs { gdblood.Godot } { me.edit() { mut s => s.clicks += me.clicks() } }\n")
+    _, answer = check(game)
+    if not any("`me.clicks(..)`" in found["message"] and "not `me`" in found["fix"] for found in answer.get("problems", [])):
+        return f"no error for the object that the `edit` locked\n{json.dumps(answer, indent=2)}"
+    (game / COUNTER).write_text(counter)
     for command in ("build", "test"):
-        said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
-        if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
-            return f"`{command}` says something else than `check`\n{said.stdout}\n{said.stderr}"
+        told = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
+        if told.returncode != 0 or 's.button.set_text(..)` runs inside `edit`' not in told.stdout + told.stderr:
+            return f"`{command}` does not warn\n{told.stdout}\n{told.stderr}"
+    append(game, COUNTER, OWN_EDIT)
+    if wrong := compare():
+        return f"beside an `edit` of the author's: {wrong}"
+    append(game, WALKER, "\npub fn half(clicks: i64) -> bool { clicks / 2 }\n")
+    if wrong := compare(1):
+        return f"beside a mistake in another file: {wrong}"
+    append(game, WALKER, "\n/// @handlr\npub fn third(clicks: i64) -> i64 { clicks / 3 }\n")
+    wrong = compare(2)
+    return f"beside a mistake in a marker: {wrong}" if wrong else ""
+
+
+def try_running_edits(game: Path, _name: str) -> str:
+    """The running game reports just the calls that `check` refuses."""
+    append(game, COUNTER, FOR_EDIT)
+    append(game, WALKER, FAR_FOR_EDIT)
+    built = subprocess.run([game / "gdblood/gdblood", "build"], cwd=game, capture_output=True, text=True, timeout=1800)
+    same = next(i for i, (code, _, _) in enumerate(IN_EDIT) if "other.clicks()" in code)
+    (game / "godot/run_edits.gd").write_text(RUN_IN_EDIT % (len(IN_EDIT), same))
+    godot = os.environ["GODOT"].split(":")[0]
+    subprocess.run([godot, "--headless", "--path", "godot", "--import"], cwd=game, capture_output=True, timeout=1800)
+    ran = subprocess.run([godot, "--headless", "--path", "godot", "--script", "res://run_edits.gd"], cwd=game, capture_output=True, text=True, timeout=1800)
+    (game / "godot/run_edits.gd").unlink()
+    wanted = [i for i, (_, call, _) in enumerate(IN_EDIT) if call]
+    if f"REPORTED {wanted}\n" not in ran.stdout or "SAME true" not in ran.stdout or " SAYS " in ran.stdout:
+        return f"not just {wanted}\n{built.stdout}\n{built.stderr}\n{ran.stdout}\n{ran.stderr}"
     return ""
+
+
+def try_named_nodes(game: Path, _name: str) -> str:
+    """The name of a field says which node it is. `check --quick` compares it with the scenes."""
+    replace(game, WALKER, "pub label: gdblood.Label = gdblood.Label.none()", "pub label: gdblood.Label")
+    wrong = []
+
+    def expect(what: str, *said: str) -> None:
+        status, answer = check(game, "--quick")
+        found = " ".join(one["file"] + " " + one["message"] + " " + one["fix"] for one in answer.get("problems", []))
+        if status != (1 if said else 0) or any(word not in found for word in said) or said and answer["not_checked"] != ["build", "run"]:
+            wrong.append(f"{what}: {json.dumps(answer, indent=2)}")
+
+    node = '[node name="Label" type="Label" parent="Walker"]\n'
+    expect("a node that is there")
+    replace(game, SCENE, node, node.replace('"Label" type', '"Place" type'))
+    expect("a renamed node", WALKER, "there is none, only `Place`")
+    replace(game, SCENE, node.replace('"Label" type', '"Place" type'), node.replace('type="Label"', 'type="Button"'))
+    expect("another class", WALKER, "is a Button")
+    replace(game, SCENE, node.replace('type="Label"', 'type="Button"'), node + "\n" + node.replace("Walker", "Walker/Label"))
+    expect("two nodes", "`Label`, `Label/Label`", '`@gdblood.Class(node: "Label")`')
+    replace(game, WALKER, "pub label: gdblood.Label", '@gdblood.Class(node: "Label") pub label: gdblood.Label')
+    expect("the fix for two nodes")
+    return "\n".join(wrong)
 
 
 def try_unmarked_setter(game: Path, _name: str) -> str:
@@ -702,7 +887,7 @@ def try_deleted_class(game: Path, _name: str) -> str:
 
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
+    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
@@ -711,7 +896,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once", "Blood beside check"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "all mistakes at once", "Blood beside check", "nodes by name"}
 
 
 def make_game(work: Path) -> Path:
