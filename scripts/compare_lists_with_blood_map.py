@@ -309,6 +309,9 @@ def main() -> int:
                     field = plain(field)
                     if field not in known and field.endswith("_len") and declared == "u64":
                         continue
+                    # `take_rows` gives what `rows` holds.
+                    if field not in known and expected[owner, "field", field.removeprefix("take_"), squeeze(declared)]:
+                        continue
                     if field not in known:
                         field = field.removesuffix("_copy")
                     actual[owner, "field", field, squeeze(declared)] += 1
