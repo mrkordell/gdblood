@@ -106,7 +106,8 @@ take_or_make() {
   code_of_debug_build >"$making/code.ll" 2>/dev/null || return 1
   key="$({ printf '%s\0' "$program" "$GDBLOOD_CLANG_VERSION" "${others[@]}" && cat "$0" "$making/code.ll"; } | sha256sum)" || return 1
   kept="$GDBLOOD_OBJECTS/${key%% *}.o"
-  if [[ -s "$kept" ]] && cp "$kept" "$to" 2>/dev/null; then
+  # The hash of what arrived: Blood would put a broken object into a store of its own, where deleting this one does not help.
+  if [[ -f "$kept.sha256" ]] && cp "$kept" "$to" 2>/dev/null && [[ "$(sha256sum <"$to")" == "$(<"$kept.sha256")" ]]; then
     touch -c "$kept" 2>/dev/null || true  # The one that nobody takes any more goes first.
     return 0
   fi
@@ -115,8 +116,11 @@ take_or_make() {
     cat "$making/said" >&2
     return 0
   fi
-  # Whole or not at all, even if the computer stops here.
-  { cp "$to" "$making/object" && sync "$making/object" && mv "$making/object" "$kept"; } 2>/dev/null || true
+  # Without its hash an object does not count, so that comes last.
+  {
+    cp "$to" "$making/object" && sha256sum <"$making/object" >"$making/hash" &&
+      mv "$making/object" "$kept" && mv "$making/hash" "$kept.sha256"
+  } 2>/dev/null || true
 }
 
 # Only for Blood's code. C has lines of its own, which no error names.
