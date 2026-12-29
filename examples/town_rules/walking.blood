@@ -1,0 +1,193 @@
+namespace town_rules
+
+// People walk through a small town to its gate, and wait where it is narrow. Plain rules, which run as commands:
+//
+//   ../gdblood game --game hello_gdblood
+//   ../gdblood game run found_town --people 500 --out towns
+//   ../gdblood game run walk towns/found_town.found_town.json
+//   ../gdblood game compare walk towns/*.json
+
+/// A map of `width` times `height` tiles, one after the other, row by row.
+@derive(std.Json, Eq)
+pub struct Town {
+    pub width: i64
+    pub height: i64
+    /// 1 for a house, where nobody can walk.
+    pub houses: Vec<u8> = []
+    /// The tile that everybody goes to.
+    pub gate: i64 = 0
+    /// The tile where each person starts.
+    pub homes: Vec<i64> = []
+}
+
+/// The numbers to tune.
+@derive(std.Json, Eq)
+pub struct Tuning {
+    /// Seconds from one tile to the next.
+    pub step: f64 = 1.5
+    /// Seconds until the next person can step on the same tile.
+    pub gap: f64 = 0.4
+}
+
+/// How everybody walked. The steps of all people are in one list: those of person `p` begin at `first[p]`.
+pub struct Walk {
+    pub arrived: i64 = 0
+    /// Those with no way to the gate.
+    pub lost: i64 = 0
+    /// When the last one is there, in seconds.
+    pub ends: f64 = 0.0
+    pub longest_wait: f64 = 0.0
+    pub moments: Vec<Moment> = []
+    pub first: Vec<i64> = []
+    pub tiles: Vec<i32> = []
+    pub times: Vec<f64> = []
+}
+
+/// The town at one time.
+pub struct Moment { pub time: f64, pub walking: i64 }
+
+pub struct NoTown { pub why: str }
+
+/// Everybody walks to the gate, at the same time.
+///
+/// `at` are the moments, in seconds, to count the people who are still walking.
+///
+/// @command
+pub fn walk(town: Town, tuning: Tuning = Tuning {}, at: Vec<f64> = [60.0, 300.0]) -> Walk fails { NoTown } {
+    let size = town.width * town.height
+    if size <= 0 || town.houses.len().to_i64() != size { fail NoTown { why: "${town.houses.len()} tiles are not ${town.width} times ${town.height}" } }
+    let steps = steps_to_gate(town)
+    let free: Vec<f64> = Vec.filled<f64>(size.to_u64(), 0.0)
+    let walk = Walk {}
+    let ends: Vec<f64> = []
+    for home in town.homes {
+        walk.first.push(walk.tiles.len().to_i64())
+        if steps[home.to_u64()] < 0 {
+            walk.lost += 1
+            continue
+        }
+        let tile = home
+        let time: f64 = 0.0
+        walk.tiles.push(tile.to_i32())
+        walk.times.push(time)
+        while tile != town.gate {
+            tile = next_tile(town, steps, tile)
+            let soonest = time + tuning.step
+            time = std.num.max(soonest, free[tile.to_u64()])
+            walk.longest_wait = std.num.max(walk.longest_wait, time - soonest)
+            free[tile.to_u64()] = time + tuning.gap
+            walk.tiles.push(tile.to_i32())
+            walk.times.push(time)
+        }
+        walk.arrived += 1
+        walk.ends = std.num.max(walk.ends, time)
+        ends.push(time)
+    }
+    for moment in at {
+        let walking: i64 = 0
+        for end in ends { if end > moment { walking += 1 } }
+        walk.moments.push(Moment { time: moment, walking })
+    }
+    walk
+}
+
+impl gdblood_state.CasePlaces for Walk {
+    fn place_name(walk: Walk, path: str, index: u64) -> str {
+        if path == "first" { return "person $index" }
+        if path != "times" && path != "tiles" { return "" }
+        let person = walk.person_at(index)
+        "person $person, step ${index - walk.first[person].to_u64()}"
+    }
+    fn moment(walk: Walk, path: str, index: u64) -> Option<f64> { if path == "times" || path == "tiles" { .Some(walk.times[index]) } else { .None } }
+}
+
+/// Whose step it is.
+pub fn Walk.person_at(walk: Walk, step: u64) -> u64 {
+    let low: u64 = 0
+    let high = walk.first.len()
+    while low + 1 < high {
+        let middle = (low + high) / 2
+        if walk.first[middle].to_u64() <= step { low = middle } else { high = middle }
+    }
+    low
+}
+
+/// A town for trying things out: rows of houses with gaps between them.
+///
+/// @command
+pub fn found_town(width: i64 = 60, height: i64 = 40, people: i64 = 200, seed: u64 = 1) -> Town {
+    let town = Town { width, height, gate: width / 2 }
+    let random = seed
+    for y in 0..height {
+        for x in 0..width {
+            random = next_random(random)
+            town.houses.push(if y % 3 == 1 && random % 5 != 0 { 1 } else { 0 })
+        }
+    }
+    for _person in 0..people {
+        random = next_random(random)
+        let x = (random % width.to_u64()).to_i64()
+        random = next_random(random)
+        let row = (random % (height / 3).to_u64()).to_i64()
+        town.homes.push((row * 3 + 2) * width + x)
+    }
+    town
+}
+
+@overflow(wrap)
+priv fn next_random(x: u64) -> u64 {
+    let y = x * 6364136223846793005 + 1442695040888963407
+    y ^ (y >> 29)
+}
+
+/// How far each tile is from the gate, or -1.
+priv fn steps_to_gate(town: Town) -> Vec<i64> {
+    let steps: Vec<i64> = Vec.filled<i64>(town.houses.len(), -1)
+    let waiting: Vec<i64> = [town.gate]
+    steps[town.gate.to_u64()] = 0
+    let next: u64 = 0
+    while next < waiting.len() {
+        let tile = waiting[next]
+        next += 1
+        for way in ways_from(town, tile) {
+            if way < 0 || steps[way.to_u64()] >= 0 { continue }
+            steps[way.to_u64()] = steps[tile.to_u64()] + 1
+            waiting.push(way)
+        }
+    }
+    steps
+}
+
+/// The tiles beside one, with -1 for each that nobody can walk on.
+priv fn ways_from(town: Town, tile: i64) -> [i64; 4] {
+    let x = tile % town.width
+    let ways = [
+        if x > 0 { tile - 1 } else { -1 }
+        if x + 1 < town.width { tile + 1 } else { -1 }
+        tile - town.width
+        if tile + town.width < town.width * town.height { tile + town.width } else { -1 }
+    ]
+    for i in 0..ways.len() { if ways[i] >= 0 && town.houses[ways[i].to_u64()] != 0 { ways[i] = -1 } }
+    ways
+}
+
+priv fn next_tile(town: Town, steps: Vec<i64>, tile: i64) -> i64 {
+    let best = tile
+    for way in ways_from(town, tile) { if way >= 0 && steps[way.to_u64()] < steps[best.to_u64()] { best = way } }
+    best
+}
+
+test "nobody is on a tile before the last one has left it, and all arrive" {
+    let town = found_town(60, 40, 50, 1)
+    let walk = walk(town)?
+    assert walk.arrived + walk.lost == 50 && walk.arrived > 0
+    let last: Map<i32, f64> = Map.new()
+    for person in 0..walk.first.len() {
+        let end = if person + 1 < walk.first.len() { walk.first[person + 1].to_u64() } else { walk.tiles.len() }
+        for step in walk.first[person].to_u64() + 1..end {
+            if last.get_cloned(walk.tiles[step]) is .Some(time) { assert walk.times[step] >= time + 0.4 }
+            last.insert(walk.tiles[step], walk.times[step])
+            assert walk.person_at(step) == person
+        }
+    }
+}
