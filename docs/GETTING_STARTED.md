@@ -334,7 +334,7 @@ The run never opens a window, and makes a debug build. If your `.gdextension` na
 between commands:
 
 ```sh
-gdblood/gdblood play start "tree" "press Click me" "get Main"
+gdblood/gdblood play start "look" "press Click me" "get Main"
 gdblood/gdblood play "action ui_right --frames 30" 'wait $Player.score >= 3' "shot now.png"
 gdblood/gdblood play again            # build, start over, and repeat all of that
 gdblood/gdblood play stop
@@ -342,8 +342,9 @@ gdblood/gdblood play stop
 
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
-input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+input is answered with what `changed` during it, words first, or that nothing did. What also changes without input, such as a
+clock, is listed apart, under `meanwhile`. `look` lists what is on the screen, a line for each thing to read or press, and
+`tree` every node. `hover` says a tooltip. `again` goes on after a command that failed.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the

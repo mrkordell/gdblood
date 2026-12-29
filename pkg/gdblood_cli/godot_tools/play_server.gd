@@ -232,6 +232,14 @@ func run(ask: Dictionary) -> void:
 			await assign(rest)
 		"press":
 			await player.press(rest, count)
+		"hover":
+			await player.hover(rest, count)
+		"look":
+			var part := find(rest) if rest else null
+			if part or not rest:
+				var lines: PackedStringArray = player.names.on_screen(part)
+				reply.text = "\n".join(lines)
+				reply.value = Array(lines)
 		"click":
 			await player.click(rest, count)
 		"drag":
@@ -500,6 +508,10 @@ func write_tree(node: Node, depth: int, deepest: int, lines: PackedStringArray) 
 	if node.is_queued_for_deletion():
 		line += " FREED THIS FRAME"
 	lines.append(line)
+	# Nobody sees what is in there, and it may be most of the game's screens.
+	if depth > 0 and line.contains(" HIDDEN") and node.get_child_count() > 0 and not node.visible:
+		lines[-1] += " .. with %d inside: `tree %s`" % [node.find_children("*", "", true, false).size(), short_path(node)]
+		return
 	if depth >= deepest and node.get_child_count() > 0:
 		lines.append("  ".repeat(depth + 1) + ".. %d children: `tree %s`" % [node.get_child_count(), short_path(node)])
 		return

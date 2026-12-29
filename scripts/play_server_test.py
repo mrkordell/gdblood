@@ -189,7 +189,7 @@ def check_what_a_click_did() -> None:
     refuses("it did not fire: the tree is paused", "press", "Sound")
     ask("get", "$Stage.halt(false)")
     says("a press after the pause", "press", "Down", text="pressed Down")
-    says("a dialog that opens", "press", "Ask", text="pressed Ask", changed=["Sure is shown"])
+    says("a dialog that opens", "press", "Ask", text="pressed Ask", changed=['Sure is shown, with "Cancel", "OK"'])
     refuses("a player cannot click Buy: Sure is open and takes all input", "press", "Buy")
     says("a click behind it", "click", "60,70", text="clicked (60.0, 70.0), but Sure is open and takes all input")
     expect("a dialog is in the window", value("$Sure.is_embedded()"), True)
@@ -294,6 +294,41 @@ def check_mouse_buttons() -> None:
     expect("nothing is held afterwards", value("[Input.is_key_pressed(4194325), Input.get_mouse_button_mask()]"), [False, 0])
     refuses("After that may come right or middle", "drag", "Pad 700,600 sideways")
     says("a row by its words", "drag", "'Item 1' Pad", text="dragged from (")
+
+
+def check_what_it_did_not_do() -> None:
+    """An answer must not let an agent believe that something worked."""
+    expect("a node of the world behind a panel", ask("click", "Shed")["text"].split("on Stage")[-1], " (Control, stage.gd). But Stage lies over Shed: hide it, or turn the camera")
+    ask("set", "Stage.mouse_filter = 2")
+    says("a node of the world", "click", "Shed", text="clicked (")
+    expect("it aims at what is drawn", 700 < float(ask("click", "Shed")["text"].split("(")[1].split(",")[0]) < 1100, True)
+    expect("it says that it is there", "where Shed is in front" in ask("click", "Shed")["text"], True)
+    expect("it knows a body", "where Rock is in front" in ask("click", "Rock")["text"], True)
+    spot = ask("click", "Shed")["text"].split("(")[1].split(")")[0]
+    expect("a place in the world has a name", ask("hover", spot.replace(" ", ""))["text"].split("In the 3D world, ")[-1].partition(" ")[2], "(MeshInstance3D) in Shed is there")
+    refuses("Beyond is outside the window", "click", "Beyond")
+    ask("set", "Stage.mouse_filter = 0")
+    expect("a click that does nothing", ask("press", "Nothing").get("nothing"), True)
+    expect("the keys of the wheel", "with Shift at" in ask("wheel", "Scroll up shift")["text"], True)
+    built = ask("press", "Build")["changed"]
+    expect("words first, and the world in numbers", (built[0], built[-1]), ('Sign says "6 stones", and said ""', "in the 3D world: 12 nodes new, 2 nodes hidden"))
+    ask("get", "$Stage.start_clock()")
+    ask("step", "10")
+    answer = ask("press", "Build")
+    expect("a clock that a press sets to other words", any(line.startswith('Sign says "6 stones"') for line in answer["changed"]), True)
+
+
+def check_seeing() -> None:
+    says("a tooltip", "hover", "Build", text="the mouse is at (1045.0, 610.0), on Build (Button), whose tooltip says \"Puts six stones there\"")
+    says("a tooltip that is drawn", "hover", "Build", text="the mouse is")
+    seen = ask("look")
+    expect("a button that the game draws", any(line.startswith('"Lemons" @Button@') for line in seen["value"]), True)
+    expect("nothing hidden", any("Spoons" in line or "Secret" in line for line in seen["value"]), False)
+    expect("a tick", any(line.startswith('"Left hand" Left hand o') for line in seen["value"]), True)
+    expect("what is scrolled away", any("more are out of sight" in line for line in seen["value"]), True)
+    expect("a part of it", ask("look", "Left")["value"][0], '"More" Left/More at ' + ask("look", "Left")["value"][0].split(" at ")[1])
+    expect("a hidden part is one line", any("Drawer" in line and "HIDDEN" in line and "with 1 inside" in line for line in ask("tree", "Stage")["text"].splitlines()), True)
+    expect("it can be asked for", "Spoons" in ask("tree", "Drawer")["text"], True)
 
 
 def check_keys() -> None:
@@ -427,7 +462,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_seeing, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
