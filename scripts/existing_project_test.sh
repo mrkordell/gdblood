@@ -321,7 +321,7 @@ if is_shared; then fail "took a library of other source"; fi
 if cmp -s "$folder/shared_1/$library" "$folder/shared_2/$library"; then fail "did not build the change"; fi
 [[ "$(find "$XDG_CACHE_HOME/gdblood/libraries" -name '*.sha256' | wc -l)" == 1 ]] || fail "shared source that is in no commit"
 # Not a whole one.
-for file in "$XDG_CACHE_HOME"/gdblood/libraries/*; do [[ "$file" == *.sha256 ]] || echo "x" >"$file"; done
+for file in "$XDG_CACHE_HOME"/gdblood/{libraries,commands}/*; do [[ "$file" == *.sha256 ]] || echo "x" >"$file"; done
 git -C "$folder/shared_2" checkout -q .
 build_in shared_2
 if is_shared; then fail "took a broken library"; fi
@@ -332,8 +332,11 @@ printf '#!/bin/sh\necho "LLD 23.0.0 (compatible with GNU linkers)"\n[ "$1" = --v
 chmod +x "$folder/linker/ld.lld-23"
 PATH="$folder/linker:$PATH" build_in shared_3 || true
 if is_shared; then fail "took a library that another linker made"; fi
+# Where Blood found one that works, this has a library now.
+rm -f "$folder/shared_3/$library"*
 build_in shared_3
 is_shared || fail "built the same source again with the same linker, or a broken library stays broken"
+for file in "$XDG_CACHE_HOME"/gdblood/commands/*.sha256; do sha256sum <"${file%.sha256}" | cmp - "$file" || fail "a broken command stays broken"; done
 unset XDG_CACHE_HOME
 
 if [[ "$GODOT" == /nowhere ]]; then
