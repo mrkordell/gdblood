@@ -1,0 +1,106 @@
+namespace gdblood
+
+// Every tile of a box, for a `for`. Godot has nothing like it: there it takes a loop for each axis.
+
+/// What `Vector2i.up_to` gives.
+pub struct TileRect {
+    priv next_tile: Vector2i
+    priv start: Vector2i
+    priv end: Vector2i
+}
+
+/// Every tile from this one up to `end`, without `end`'s own column and row, as in `0..n`: row by row, with `x` first.
+/// `rect.position.up_to(rect.get_end())` are those of a `Rect2i`.
+///
+/// ```blood
+/// for tile in gdblood.Vector2i.ZERO.up_to(gdblood.Vector2i.new(8, 5)) { free.insert(tile) }
+/// ```
+pub fn Vector2i.up_to(from: Vector2i, end: Vector2i) -> TileRect {
+    TileRect { next_tile: from, start: from, end: if from.x < end.x { end } else { from } }
+}
+
+impl std.Iter<Vector2i> for TileRect {
+    fn next(mut s: TileRect) -> Option<Vector2i> {
+        if s.next_tile.y >= s.end.y { return .None }
+        let tile = s.next_tile
+        s.next_tile.x += 1
+        if s.next_tile.x == s.end.x {
+            s.next_tile.x = s.start.x
+            s.next_tile.y += 1
+        }
+        .Some(tile)
+    }
+}
+
+/// What `Vector3i.up_to` gives.
+pub struct TileBox {
+    priv next_tile: Vector3i
+    priv start: Vector3i
+    priv end: Vector3i
+}
+
+/// Every tile from this one up to `end`, which is the first that is outside on each axis, as in `0..n`: `x` first, then `y`,
+/// then `z`.
+///
+/// ```blood
+/// for tile in corner.up_to(corner.moved(4, 4, 2)) { blocks.remove(tile) }
+/// ```
+pub fn Vector3i.up_to(from: Vector3i, end: Vector3i) -> TileBox {
+    TileBox { next_tile: from, start: from, end: if from.x < end.x && from.y < end.y { end } else { from } }
+}
+
+impl std.Iter<Vector3i> for TileBox {
+    fn next(mut s: TileBox) -> Option<Vector3i> {
+        if s.next_tile.z >= s.end.z { return .None }
+        let tile = s.next_tile
+        s.next_tile.x += 1
+        if s.next_tile.x == s.end.x {
+            s.next_tile.x = s.start.x
+            s.next_tile.y += 1
+            if s.next_tile.y == s.end.y {
+                s.next_tile.y = s.start.y
+                s.next_tile.z += 1
+            }
+        }
+        .Some(tile)
+    }
+}
+
+test "a box has each of its tiles once, in order, and an empty one has none" {
+    let from = Vector3i.new(-1, 0, 5)
+    let found: Vec<Vector3i> = []
+    for tile in from.up_to(from.moved(2, 2, 2)) { found.push(tile) }
+    let same: Vec<Vector3i> = []
+    for z in from.z..from.z + 2 { for y in from.y..from.y + 2 { for x in from.x..from.x + 2 { same.push(Vector3i.new(x, y, z)) } } }
+    assert found == same
+    let flat: Vec<Vector2i> = []
+    for tile in Vector2i.new(3, -1).up_to(Vector2i.new(5, 1)) { flat.push(tile) }
+    assert flat == [Vector2i.new(3, -1), Vector2i.new(4, -1), Vector2i.new(3, 0), Vector2i.new(4, 0)]
+    // Without a width on one axis, or with the end before the start.
+    for end in [from, from.moved(0, 2, 2), from.moved(2, 0, 2), from.moved(2, 2, 0), from.moved(-3, 2, 2), from.moved(2, -3, 2), from.moved(2, 2, -3)] {
+        let first = from.up_to(end)
+        assert first.next() is .None
+    }
+    for end in [Vector2i.ZERO, Vector2i.new(0, 4), Vector2i.new(4, 0), Vector2i.new(-4, 4), Vector2i.new(4, -4)] {
+        let first = Vector2i.ZERO.up_to(end)
+        assert first.next() is .None
+    }
+}
+
+test "tiles are keys, also those below zero and those that only swap their numbers" {
+    let names: Map<Vector3i, i64> = Map.new()
+    let count: i64 = 0
+    for tile in Vector3i.new(-6, -6, -6).up_to(Vector3i.new(6, 6, 6)) {
+        names.insert(tile, count)
+        count += 1
+    }
+    assert names.len() == 12 * 12 * 12
+    let expected: i64 = 0
+    for tile in Vector3i.new(-6, -6, -6).up_to(Vector3i.new(6, 6, 6)) {
+        assert names.get_cloned(tile) == .Some(expected)
+        expected += 1
+    }
+    assert names.get_view(Vector3i.new(6, 0, 0)) is .None
+    let seen: Set<Rect2i> = Set.new()
+    assert seen.insert(Rect2i.new(1, 2, 3, 4)) && seen.insert(Rect2i.new(3, 4, 1, 2)) && !seen.insert(Rect2i.new(1, 2, 3, 4))
+}
