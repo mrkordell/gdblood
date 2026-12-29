@@ -150,6 +150,7 @@ typedef struct {
     GDExtensionInterfaceGlobalGetSingleton global_get_singleton;
     GDExtensionInterfaceObjectGetInstanceFromId object_get_instance_from_id;
     GDExtensionInterfaceObjectGetInstanceId object_get_instance_id;
+    GDExtensionInterfaceObjectGetClassName object_get_class_name;
     GDExtensionInterfaceVariantGetObjectInstanceId variant_get_object_instance_id;
     GDExtensionInterfaceVariantCanConvertStrict variant_can_convert_strict;
     GDExtensionInterfaceRegisterMainLoopCallbacks register_main_loop_callbacks;
@@ -1175,6 +1176,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.global_get_singleton, "global_get_singleton");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_from_id, "object_get_instance_from_id");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_id, "object_get_instance_id");
+    gdblood_load_symbol((void **)&g_rt.object_get_class_name, "object_get_class_name");
     gdblood_load_symbol((void **)&g_rt.variant_get_object_instance_id, "variant_get_object_instance_id");
 
     if (!g_rt.get_godot_version2 || !g_rt.mem_alloc2 || !g_rt.mem_free2 ||
@@ -3884,7 +3886,7 @@ void gdblood_sys_value_bind_callable(void) {
 }
 
 // The metadata of the object that keeps a Callable for Blood.
-#define GDBLOOD_CALLABLE_META "gdblood_callable"
+#define GDBLOOD_KEPT_META "gdblood_kept"
 
 static int32_t gdblood_call_is_true(void *self, const char *method) {
     gdblood_variant_t answer = {{0}};
@@ -3925,7 +3927,7 @@ void gdblood_sys_value_push_kept_callable(uint64_t keeper_id) {
         gdblood_variant_t name = {{0}};
         gdblood_variant_from_object(&self, keeper);
         gdblood_sys_variant_from_string_name_utf8(
-            &name, (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
+            &name, (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
         gdblood_variant_call(&self, "get_meta", &name, &callable);
         gdblood_destroy_variant_safe(&name);
         gdblood_destroy_variant_safe(&self);
@@ -4739,9 +4741,32 @@ void gdblood_sys_frozen_new(uint64_t box) {
     }
 }
 
+// Whether it is a `RefCounted` and nothing more, as what keeps a value for Blood is (`gdblood_keep_value`).
+static uint8_t gdblood_is_keeper(uint64_t object_id) {
+    void *object = gdblood_is_frozen(object_id) ? NULL : gdblood_find_object(object_id);
+    gdblood_string_name_t name = {{0}}, plain = {{0}};
+    if (!object || !g_rt.object_get_class_name || !g_rt.object_get_class_name(object, g_rt.library, &name)) {
+        return 0;
+    }
+    g_rt.string_name_new_utf8(&plain, "RefCounted", 10);
+    // Godot has one string for a name, however many have it.
+    const uint8_t is_keeper = memcmp(&name, &plain, sizeof(name)) == 0;
+    gdblood_destroy_string_name_safe(&plain);
+    gdblood_destroy_string_name_safe(&name);
+    return is_keeper;
+}
+
 void gdblood_sys_state_release_dropped(void) {
     // If the object was freed meanwhile, or an error came before the exchange.
     g_kept_before = g_kept_after = 0;
+    // A method that empties the field and returns what was in it still names the keeper.
+    for (size_t i = 0; g_frame && i < g_exchanged.count; ++i) {
+        gdblood_reference_t *dropped = &g_exchanged.items[i];
+        if (gdblood_is_keeper(dropped->object_id)) {
+            gdblood_references_add(&g_frame->held, *dropped);
+            memset(dropped, 0, sizeof(*dropped));
+        }
+    }
     gdblood_references_release(&g_exchanged);
 }
 
@@ -6826,6 +6851,7 @@ typedef struct gdblood_job {
     uint8_t has_run;  // Whether `box` is the result, and not the input any more.
     uint64_t box;
     char *problem;    // Why there is no result.
+    gdblood_references_t kept;  // The values that it made ready for Godot.
     gdblood_stack_t trap;  // Where that happened, in a debug build.
 } gdblood_job_t;
 
@@ -6871,6 +6897,7 @@ static int64_t gdblood_ask_for_jobs(int32_t event, uint64_t subject) {
 
 static void gdblood_free_job(gdblood_job_t *job) {
     gdblood_destroy_variant_safe(&job->handler);
+    gdblood_references_release(&job->kept);
     free(job->problem);
     free(job->name);
     free(job);
@@ -6999,6 +7026,7 @@ static void gdblood_run_job(gdblood_job_t *job) {
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
         gdblood_stack_take_trap(&job->trap, &frame);
         job->problem = gdblood_trap_message(&frame);
+        gdblood_clear_value_stack();
         result = 0;
     }
     job->has_run = 1;
@@ -9026,18 +9054,19 @@ void gdblood_sys_frame_take_box(void *box) {
     gdblood_sys_variant_box_free(box);
 }
 
-static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
-    void *keeper = g_frame ? gdblood_construct_object((const uint8_t *)"RefCounted", 10) : NULL;
+// A new RefCounted object that has `value`, and lives as long as the reference.
+static gdblood_reference_t gdblood_keep_value(const gdblood_variant_t *value) {
+    void *keeper = gdblood_construct_object((const uint8_t *)"RefCounted", 10);
     if (!keeper) {
-        return 0;
+        return (gdblood_reference_t){0, {{0}}};
     }
     const uint64_t keeper_id = gdblood_id_of(keeper);
     gdblood_variant_t args[2];
     memset(args, 0, sizeof(args));
     gdblood_reference_t reference = gdblood_reference_to(keeper_id);
     gdblood_sys_variant_from_string_name_utf8(
-        &args[0], (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
-    g_rt.variant_new_copy(&args[1], callable);
+        &args[0], (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
+    g_rt.variant_new_copy(&args[1], value);
     const void *arg_ptrs[2] = {&args[0], &args[1]};
     gdblood_string_name_t method = {{0}};
     g_rt.string_name_new_utf8(&method, "set_meta", 8);
@@ -9049,11 +9078,35 @@ static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
     gdblood_destroy_string_name_safe(&method);
     gdblood_destroy_variant_safe(&args[1]);
     gdblood_destroy_variant_safe(&args[0]);
-    gdblood_references_add(&g_frame->held, reference);
     // The reference that the object was made with.
     GDExtensionBool last = 0;
     g_rt.object_ptrcall(g_rt.mb_refcounted_unreference, keeper, NULL, &last);
-    return keeper_id;
+    return reference;
+}
+
+static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
+    if (!g_frame) {
+        return 0;
+    }
+    const gdblood_reference_t reference = gdblood_keep_value(callable);
+    if (reference.object_id) {
+        gdblood_references_add(&g_frame->held, reference);
+    }
+    return reference.object_id;
+}
+
+// Its handler comes after the job, so nobody else has the list now.
+uint64_t gdblood_sys_job_keep_value(uint64_t handle) {
+    gdblood_variant_t value = gdblood_value_pop();
+    if (g_rt.variant_get_type(&value) == GDEXTENSION_VARIANT_TYPE_NIL) {
+        return 0;  // Metadata cannot be null.
+    }
+    const gdblood_reference_t reference = gdblood_keep_value(&value);
+    gdblood_destroy_variant_safe(&value);
+    if (reference.object_id) {
+        gdblood_references_add(&((gdblood_job_t *)(uintptr_t)handle)->kept, reference);
+    }
+    return reference.object_id;
 }
 
 const void *gdblood_sys_frame_virtual_name(void) {
