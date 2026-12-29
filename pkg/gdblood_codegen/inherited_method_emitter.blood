@@ -65,6 +65,29 @@ priv fn emit_show_text(mut out: std.bytes.Bytes, spec: ClassSpec) {
     out.push_str("    obj.set_caret_column(if is_at_end { 1000000000 } else { column })\n}\n")
 }
 
+/// Emits `ArrayMesh.from_surfaces` and `set_surfaces`, which Godot has only for its own files. Here they cost a game without an
+/// `ArrayMesh` nothing.
+priv fn emit_packed_surfaces(mut out: std.bytes.Bytes, spec: ClassSpec) {
+    if spec.name != "ArrayMesh" { return }
+    out.push_str("/// A mesh of surfaces that `gdblood_state.pack_surface` made, perhaps in a `@background` function. It is a small part of the\n")
+    out.push_str("/// work of `add_surface_from_arrays`, and the mesh is the same.\n///\n")
+    out.push_str("/// `materials` has one for each of `surfaces`, `Material.none()` too, or is left out. A surface that is empty is\n")
+    out.push_str("/// not in the mesh, so those after it have a lower number there.\n")
+    out.push_str("pub fn ArrayMesh.from_surfaces(move surfaces: Vec<gdblood_state.PackedSurface>, materials: Vec<Material> = []) -> Ref<ArrayMesh> needs { Godot } {\n")
+    out.push_str("    let described = describe_surfaces(move surfaces, [material.as_object() for material in materials], 0)\n")
+    out.push_str("    let mesh = ArrayMesh.new()\n")
+    out.push_str("    if !described.is_empty() { replace_surfaces(mesh.object.as_object(), move described) }\n")
+    out.push_str("    mesh\n")
+    out.push_str("}\n")
+    out.push_str("/// Puts these surfaces in the place of all that the mesh has, as `from_surfaces` takes them. What shows the mesh goes on with the\n")
+    out.push_str("/// new ones, and no frame is drawn in between. If something is wrong, the callback ends and the mesh stays as it was.\n")
+    out.push_str("/// A box from `set_custom_aabb` stays, and a mesh with blend shapes is an error.\n")
+    out.push_str("pub fn ArrayMesh.set_surfaces(obj: ArrayMesh, move surfaces: Vec<gdblood_state.PackedSurface>, materials: Vec<Material> = []) needs { Godot } {\n")
+    out.push_str("    let described = describe_surfaces(move surfaces, [material.as_object() for material in materials], obj.get_blend_shape_count())\n")
+    out.push_str("    replace_surfaces(obj.as_object(), move described)\n")
+    out.push_str("}\n")
+}
+
 /// Emits `get_node_as` for `Node` and every class that extends it. Godot has no such method: what its languages do with
 /// `get_node(..) as Label`, Blood does with a type argument.
 priv fn emit_get_node_as(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {

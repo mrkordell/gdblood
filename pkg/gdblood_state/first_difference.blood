@@ -1,0 +1,251 @@
+/// Says where two values of a type differ, for tests: Blood's `assert a == b` shows no values of structs.
+///
+/// ```blood
+/// @derive(gdblood_state.Difference)
+/// pub struct Plan { pub add: Vec<House> = [] }
+///
+/// test "the plan is the recorded one" { assert plan(town).difference(recorded) == "" }
+/// // add[37].door: Auto, wanted Out, and 3 more
+/// ```
+///
+/// The values are first made into the `SavedValue` that also saves a state.
+namespace gdblood_state
+
+/// Writes `difference(got, wanted)`, for a struct or an enum. It is empty if they are the same, bit by bit.
+@deriver(
+    gdblood_state.derive_difference,
+    uses: [
+        gdblood_state.SavedValue,
+        gdblood_state.SavedEntry,
+        gdblood_state.save_field,
+        gdblood_state.save_nothing,
+        gdblood_state.save_value,
+        gdblood_state.save_known_field,
+        gdblood_state.save_number,
+        gdblood_state.add_to_list,
+        gdblood_state.save_list,
+        gdblood_state.save_map,
+        gdblood_state.save_struct,
+        gdblood_state.save_variant,
+        gdblood_state.say_difference,
+        std.Vec,
+        std.Set.items_view,
+        std.Map.keys_view,
+        std.Map.values_view,
+    ],
+    outputs: ["fn {T}.difference"],
+)
+pub trait Difference {}
+
+@budget(max_steps: 4000000)
+pub fn derive_difference(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_difference(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn plan_difference(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let whole = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let walk = StateWalk { names_maps: true }
+    if !can_save(s, mut b, whole, walk) {
+        fail std.meta.Refused { field: "", reason: "it has a part that cannot be compared, such as a type of the engine, one with `priv` fields of another package, or itself. Derive `Difference` for its parts" }
+    }
+    let sides: Vec<std.meta.CallArg> = []
+    for side in 0..2 {
+        let value = std.meta.param(mut b, side.to_u32())
+        sides.push(std.meta.read_arg(save_expr(s, mut b, value, whole, walk)?))
+    }
+    let body = call_fn(s, mut b, "say_difference", [], sides)?
+    let answer = std.meta.push_ty(mut b, .Str)
+    let name = std.meta.def_info(s, s.target).name
+    std.meta.items(b, [state_function("$name.difference", [parameter("got", whole, .Read), parameter("wanted", whole, .Read)], answer, body)])
+}
+
+// No field has such a name.
+priv const KEYS: str = "[keys]"
+priv const VALUES: str = "[values]"
+
+/// Called by derived code, with the list of the keys and that of the values.
+@cold
+pub fn save_map(move parts: Vec<SavedValue>) -> SavedValue {
+    let fields: Vec<SavedEntry> = []
+    save_field(mut fields, KEYS, parts[0].clone())
+    save_field(mut fields, VALUES, parts[1].clone())
+    .Fields(move fields)
+}
+
+priv struct Differences {
+    first: str = ""
+    count: u64 = 0
+    /// What nobody can say anything about.
+    unknown: Vec<str> = []
+}
+
+/// Called by derived code.
+pub fn say_difference(got: SavedValue, wanted: SavedValue) -> str {
+    let found = Differences {}
+    found.compare(got, wanted, "")
+    let text = found.first.clone()
+    if found.count > 1 { text.push(", and ${found.count - 1} more") }
+    if !found.unknown.is_empty() {
+        if text != "" { text.push("; ") }
+        text.push("not compared, since gdblood cannot read the type: ${std.text.join(found.unknown, ", ")}")
+    }
+    text
+}
+
+priv fn Differences.leave(mut found: Differences, path: str) {
+    let name: str = if path == "" { "the value" } else { path.clone() }
+    if !found.unknown.contains(name) { found.unknown.push(name) }
+}
+
+/// Whether a part of it is of a type that cannot be read.
+priv fn has_unknown(value: SavedValue) -> bool {
+    match value {
+        .NotKept | .Other => true
+        .List(items) => items.any({ item => has_unknown(item) })
+        .Fields(entries) => entries.any({ entry => has_unknown(entry.value) })
+        _ => false
+    }
+}
+
+priv fn Differences.note(mut found: Differences, path: str, text: str) {
+    found.count += 1
+    if found.count == 1 { found.first = "${if path == "" { "the value" } else { path }}: $text" }
+}
+
+priv fn Differences.compare(mut found: Differences, got: SavedValue, wanted: SavedValue, path: str) {
+    if got is .NotKept || wanted is .NotKept {
+        found.leave(path)
+        return
+    }
+    if got is .Fields(a) && wanted is .Fields(b) && variant_of(a) == variant_of(b) {
+        if a.len() == 2 && a[0].name == KEYS {
+            found.compare_maps(a, b, path)
+            return
+        }
+        for i in 0..a.len() { if a[i].name != "" { found.compare(a[i].value, b[i].value, if path == "" { a[i].name.clone() } else { "$path.${a[i].name}" }) } }
+        return
+    }
+    if list_length(got) is .Some(count) && list_length(wanted) is .Some(other) && !is_large_number(got) && !is_large_number(wanted) {
+        found.compare_lists(got, count, wanted, other, path)
+        return
+    }
+    if has_unknown(got) || has_unknown(wanted) { found.leave(path) }
+    let (one, other) = (describe(got), describe(wanted))
+    if one != other { found.note(path, "${shorten(one)}, wanted ${shorten(other)}") }
+}
+
+priv fn Differences.compare_lists(mut found: Differences, got: SavedValue, count: u64, wanted: SavedValue, other: u64, path: str) {
+    let before = found.count
+    let inner = Differences { first: found.first.clone(), count: found.count, unknown: found.unknown.clone() }
+    for i in 0..std.num.min(count, other) { inner.compare(item_of(got, i), item_of(wanted, i), "$path[$i]") }
+    if count == other && inner.count > before {
+        let ours = all_items(got, count)
+        let theirs = all_items(wanted, other)
+        let at: u64 = 0
+        while at + 1 < count && ours[at] == theirs[at] { at += 1 }
+        let (one, two) = (shorten(ours[at]), shorten(theirs[at]))
+        ours.sort()
+        theirs.sort()
+        if ours == theirs {
+            found.unknown = inner.unknown.clone()
+            found.note(path, "only the order differs, from [$at] on: $one, wanted $two")
+            return
+        }
+    }
+    found.first = inner.first.clone()
+    found.count = inner.count
+    found.unknown = inner.unknown.clone()
+    if count != other { found.note(path, "$count items, wanted $other") }
+}
+
+priv fn Differences.compare_maps(mut found: Differences, a: Vec<SavedEntry>, b: Vec<SavedEntry>, path: str) {
+    // Such keys are all alike, so nothing says which value belongs to which.
+    if has_unknown(a[0].value) || has_unknown(b[0].value) {
+        found.leave(path)
+        return
+    }
+    let count = list_length(a[0].value) ?? 0
+    let other = list_length(b[0].value) ?? 0
+    let ours = all_items(a[0].value, count)
+    let theirs = all_items(b[0].value, other)
+    let places: Map<str, u64> = Map.new()
+    for i in 0..other { places.insert(theirs[i].clone(), i) }
+    let before = found.count
+    for i in 0..count {
+        if places.remove(ours[i]) is .Some(place) {
+            found.compare(item_of(a[1].value, i), item_of(b[1].value, place), "$path[${ours[i]}]")
+        } else { found.note("$path[${ours[i]}]", "is not wanted") }
+    }
+    for i in 0..other { if places.contains(theirs[i]) { found.note("$path[${theirs[i]}]", "missing, wanted ${shorten(describe(item_of(b[1].value, i)))}") } }
+    if found.count > before { return }
+    // A map keeps its order, and a rule that goes through it gives another result for another one.
+    for i in 0..count {
+        if ours[i] == theirs[i] { continue }
+        found.note(path, "only the order differs, from the key ${ours[i]} on, wanted ${theirs[i]}")
+        return
+    }
+}
+
+priv fn variant_of(entries: Vec<SavedEntry>) -> str {
+    for entry in entries { if entry.name == "" { return describe(entry.value) } }
+    ""
+}
+
+/// A `u64` above the largest `i64`.
+priv fn is_large_number(value: SavedValue) -> bool { value is .List(items) && items.len() == 2 && items[0] is .Text(text) && text == LARGE }
+
+priv fn list_length(value: SavedValue) -> Option<u64> {
+    match value {
+        .List(items) => .Some(items.len())
+        .Bytes(items) => .Some(items.len())
+        .SmallInts(items) => .Some(items.len())
+        .Ints(items) => .Some(items.len())
+        .SmallFloats(items) => .Some(items.len())
+        .Floats(items) => .Some(items.len())
+        .Texts(items) => .Some(items.len())
+        _ => .None
+    }
+}
+
+priv fn item_of(value: SavedValue, index: u64) -> SavedValue {
+    match value {
+        .List(items) => items[index].clone()
+        .Bytes(items) => .Int(items[index].to_i64())
+        .SmallInts(items) => .Int(items[index].to_i64())
+        .Ints(items) => .Int(items[index])
+        .SmallFloats(items) => .Float(items[index].to_f64())
+        .Floats(items) => .Float(items[index])
+        .Texts(items) => .Text(items[index].clone())
+        _ => .Other
+    }
+}
+
+priv fn all_items(value: SavedValue, count: u64) -> Vec<str> {
+    let items: Vec<str> = []
+    for i in 0..count { items.push(describe(item_of(value, i))) }
+    items
+}
+
+/// Different for different values, so that two can be compared by it.
+priv fn describe(value: SavedValue) -> str {
+    match value {
+        .NotKept | .Other => "?"
+        .Bool(x) => "$x"
+        .Int(x) => "$x"
+        .Float(x) => if x != x { "NaN" } else { "$x" }
+        .Text(x) => std.json.encode<str>(x)
+        .Fields(entries) => {
+            let parts: Vec<str> = []
+            let name = ""
+            for entry in entries { if entry.name == "" { if entry.value is .Text(variant) { name = variant.clone() } } else { parts.push("${entry.name}: ${describe(entry.value)}") } }
+            if parts.is_empty() && name != "" { name } else { "$name{${std.text.join(parts, ", ")}}" }
+        }
+        _ => {
+            if is_large_number(value) && value is .List(items) && items[1] is .Int(x) { return "${x.to_u64()}" }
+            "[${std.text.join(all_items(value, list_length(value) ?? 0), ", ")}]"
+        }
+    }
+}
+
+priv fn shorten(text: str) -> str { if text.len() <= 120 { text.clone() } else { "${text[0..text.floor_char_boundary(117)]}..." } }
