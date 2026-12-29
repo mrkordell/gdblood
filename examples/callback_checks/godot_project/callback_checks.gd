@@ -122,7 +122,7 @@ func _check_records() -> void:
 	var gate := {"kind": "gate", "turn": 2, "step": 0, "owner": self, "rows": [{"depth": 1.5, "seats": 9}, {&"depth": 2}]}
 	gate["whole"] = gate  # Never read, or it would be nested too deeply.
 	var tiles := {Vector3i(1, 0, 0): gate, Vector3i(2, 0, 0): {&"kind": "floor", "turn": null, "height": 3}}
-	_expect(RowList.describe_tiles(tiles) == PackedStringArray(["1 gate 2 0 0.5 2 3.5", "2 floor -1 5 3 0 0"]), "records by cell: %s" % [RowList.describe_tiles(tiles)])
+	_expect(RowList.describe_tiles(tiles) == PackedStringArray(["1 gate 2 0 0.5 2 3.5", "2 floor -1 5 3.0 0 0.0"]), "records by cell: %s" % [RowList.describe_tiles(tiles)])
 	_expect(RowList.describe_tiles({}).is_empty(), "no records")
 	_expect_errors([], "records by cell")
 	gate.erase("whole")
