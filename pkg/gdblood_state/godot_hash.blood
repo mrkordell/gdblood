@@ -14,6 +14,8 @@ pub trait GodotHash {
 ///
 /// Rules without the engine have no `Vector2i`: `hash_of((x, y))` with two `i32` is the hash of one, and three or four
 /// `i32` are a `Vector3i` or `Vector4i`.
+///
+/// A `Vec` has the hash of an `Array`, not of a packed one. For values of several types see `hash_of_list`.
 pub fn hash_of<T: GodotHash>(value: view T) -> i64 { GodotHash.godot_hash(value).to_i64() }
 
 impl GodotHash for i64 {
@@ -38,27 +40,113 @@ impl GodotHash for str {
 }
 
 impl GodotHash for (i32, i32) {
-    fn godot_hash(value: view (i32, i32)) -> u32 { finish_hash(mix_in(value.1, mix_in(value.0, HASH_START))) }
+    fn godot_hash(value: view (i32, i32)) -> u32 { finish_hash(mix_in(value.1.to_u32(), mix_in(value.0.to_u32(), HASH_START))) }
 }
 
 impl GodotHash for (i32, i32, i32) {
     fn godot_hash(value: view (i32, i32, i32)) -> u32 {
-        finish_hash(mix_in(value.2, mix_in(value.1, mix_in(value.0, HASH_START))))
+        finish_hash(mix_in(value.2.to_u32(), mix_in(value.1.to_u32(), mix_in(value.0.to_u32(), HASH_START))))
     }
 }
 
 impl GodotHash for (i32, i32, i32, i32) {
     fn godot_hash(value: view (i32, i32, i32, i32)) -> u32 {
-        finish_hash(mix_in(value.3, mix_in(value.2, mix_in(value.1, mix_in(value.0, HASH_START)))))
+        finish_hash(mix_in(value.3.to_u32(), mix_in(value.2.to_u32(), mix_in(value.1.to_u32(), mix_in(value.0.to_u32(), HASH_START)))))
     }
 }
 
+impl<T: GodotHash> GodotHash for Vec<T> {
+    fn godot_hash(value: view Vec<T>) -> u32 {
+        let list = ListHash.new()
+        for item in value { list.add(item) }
+        GodotHash.godot_hash(list)
+    }
+}
+
+/// What `hash([a, b])` is in GDScript, for two to six values of any types that `hash_of` takes:
+/// `hash_of_list((place, 3i64))`. It makes no list.
+pub fn hash_of_list<T: HashedTogether>(values: view T) -> i64 { hash_of(HashedTogether.hash_together(values)) }
+
+/// The hash of a list whose values come one after the other. `list.add(place)` for each, and then `hash_of(list)`. A list in
+/// a list is one more value: `outer.add(inner)`. Godot stops at a hundred in each other, and this does not.
+@derive(Copy)
+pub struct ListHash { priv hash: u32 }
+
+pub fn ListHash.new() -> ListHash { ListHash { hash: mix_in(ARRAY_TYPE, HASH_START) } }
+pub fn ListHash.add<T: GodotHash>(mut list: ListHash, value: view T) { list.hash = mix_in(GodotHash.godot_hash(value), list.hash) }
+
+impl GodotHash for ListHash {
+    fn godot_hash(value: view ListHash) -> u32 { finish_hash(value.hash) }
+}
+
+/// The tuples that `hash_of_list` takes.
+pub trait HashedTogether {
+    fn hash_together(values: view Self) -> ListHash
+}
+
+impl<A: GodotHash, B: GodotHash> HashedTogether for (A, B) {
+    fn hash_together(values: view (A, B)) -> ListHash {
+        let list = ListHash.new()
+        list.add(values.0)
+        list.add(values.1)
+        list
+    }
+}
+
+impl<A: GodotHash, B: GodotHash, C: GodotHash> HashedTogether for (A, B, C) {
+    fn hash_together(values: view (A, B, C)) -> ListHash {
+        let list = ListHash.new()
+        list.add(values.0)
+        list.add(values.1)
+        list.add(values.2)
+        list
+    }
+}
+
+impl<A: GodotHash, B: GodotHash, C: GodotHash, D: GodotHash> HashedTogether for (A, B, C, D) {
+    fn hash_together(values: view (A, B, C, D)) -> ListHash {
+        let list = ListHash.new()
+        list.add(values.0)
+        list.add(values.1)
+        list.add(values.2)
+        list.add(values.3)
+        list
+    }
+}
+
+impl<A: GodotHash, B: GodotHash, C: GodotHash, D: GodotHash, E: GodotHash> HashedTogether for (A, B, C, D, E) {
+    fn hash_together(values: view (A, B, C, D, E)) -> ListHash {
+        let list = ListHash.new()
+        list.add(values.0)
+        list.add(values.1)
+        list.add(values.2)
+        list.add(values.3)
+        list.add(values.4)
+        list
+    }
+}
+
+impl<A: GodotHash, B: GodotHash, C: GodotHash, D: GodotHash, E: GodotHash, F: GodotHash> HashedTogether for (A, B, C, D, E, F) {
+    fn hash_together(values: view (A, B, C, D, E, F)) -> ListHash {
+        let list = ListHash.new()
+        list.add(values.0)
+        list.add(values.1)
+        list.add(values.2)
+        list.add(values.3)
+        list.add(values.4)
+        list.add(values.5)
+        list
+    }
+}
+
+/// Godot's number for the type `Array`.
+priv const ARRAY_TYPE: u32 = 28
 priv const HASH_START: u32 = 0x07f07c65
 
 /// One step of MurmurHash3.
 @overflow(wrap)
-priv fn mix_in(value: i32, hash: u32) -> u32 {
-    let v = value.to_u32() * 0xcc9e2d51
+priv fn mix_in(value: u32, hash: u32) -> u32 {
+    let v = value * 0xcc9e2d51
     v = ((v << 15) | (v >> 17)) * 0x1b873593
     let h = hash ^ v
     ((h << 13) | (h >> 19)) * 5 + 0xe6546b64

@@ -115,10 +115,10 @@ Package {
 ```
 
 `gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, and `gdblood_state.hash_of((x, y))` for a `Vector2i`. [`sin`, `cos` and `atan2`](#angles-in-rules)
-are there too. Then add `"my_game_rules"` to the `members` in
-`workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
-`my_game_rules.Stock`.
+`gdblood_state.pow(x, 0.75)`, `gdblood_state.hash_of((x, y))` for a `Vector2i`, and
+`gdblood_state.hash_of_list((name, number))` for `hash([name, number])`. [`sin`, `cos` and `atan2`](#angles-in-rules) are
+there too. Then add `"my_game_rules"` to the `members` in `workspace.blood`, and `Dep { name: "my_game_rules" }` to the
+`deps` in `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 ### Angles in rules
 

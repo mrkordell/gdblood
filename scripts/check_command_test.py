@@ -67,6 +67,8 @@ MISTAKES = {
         "types", COUNTER, "Libm.sin(", "`needs { gdblood_state.Libm }`"),
     "hash of a float": ([(COUNTER, "/// @handler\n", "fn mark(size: f64) -> i64 { gdblood_state.hash_of(size) }\n\n/// @handler\n")],
         "types", COUNTER, "hash_of(", "takes no floats"),
+    "hash of a list": ([(COUNTER, "/// @handler\n", "fn mark(size: i64) -> i64 { gdblood_state.hash_of([size, size]) }\n\n/// @handler\n")],
+        "types", COUNTER, "hash_of(", "`gdblood_state.hash_of_list((a, b))`"),
     "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
     "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
     "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
