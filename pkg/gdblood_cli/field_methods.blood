@@ -441,7 +441,12 @@ priv fn Source.why_not_taken(source: Source, class: TypeDeclaration, field: Fiel
     // `take_damage` is an everyday name, so whoever has it already keeps it.
     let is_used = functions.contains(name) || class.fields.any({ other => plain_name(other.name) == name }) || unmarked.any({ i => plain_name(source.declared.functions[i].name) == name })
     if is_used { return "the name `$name` is in use" }
-    if source.is_small(class.namespace_name, field.type_text) { return "`me.$plain()` returns the value, and `me.set_$plain(..)` puts another in its place" }
+    if source.is_small(class.namespace_name, field.type_text) {
+        let instead = "`me.$plain()` returns the value, and `me.set_$plain(..)` puts another in its place"
+        if !source.may_hold_resource(class.namespace_name, field.type_text) { return instead }
+        // The field may be the last to keep a resource, which would be gone with `set_icon(.None)`.
+        if !(type_arguments(field.type_text, "Option") is .Some(_)) { return "$instead. Use the old one first: a resource that nobody keeps is gone then" }
+    }
     if source.has_default(class.namespace_name, field.type_text) { return "" }
     "gdblood knows no default of `${field.type_text}` to leave in the field. Put `@derive(Default)` above a struct of your own, or declare the field as `Option<${field.type_text}>`"
 }

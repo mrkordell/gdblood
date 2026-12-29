@@ -209,9 +209,25 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
     if name == "" || name.contains(" ") { return "" }
     let said = text_between(r.message, "on `", "`") ?? ""
     let receiver = if said == "" { k.receiver_type(r.path, r.line, r.column, name)? } else { said.clone() }
+    // In a closure, such as that of `me.edit()`, Blood does not say the type.
+    if said == "" && class_of_state(receiver) is .Some(_) {
+        let line = k.source.line(r.path, r.line)
+        let state = name_before(line, ".$name")
+        let advice = k.plan.explain_missing_on_state(receiver, name, state) ?? return ""
+        let is_change = ["set_", "add_", "toggle_", "push_", "insert_", "take_"].any({ start => name.starts_with(start) })
+        return if is_change && line.contains(".read()") { "$advice `read` only looks at the state, so do it in `me.edit() { mut $state => .. }`" } else { advice }
+    }
     if !receiver.contains("gdblood.") && k.source.class_of(receiver) == "" { return "" }
     let advice = k.advise_missing_method(receiver, name)?
     if advice == "" || said != "" { advice } else { "this is a `$receiver`: $advice" }
+}
+
+/// The word right before `mark` in a line of code, or `s`, as most call the state.
+priv fn name_before(line: str, mark: str) -> str {
+    let end = (try line.find(mark)).ok() ?? return "s"
+    let start = end
+    while start > 0 && is_word_byte(line.byte(start - 1)) { start -= 1 }
+    if start == end { "s" } else { line[start..end].clone() }
 }
 
 /// `gdblood.Color.new` or `League.keep_league(me, ..)`, which do not exist.

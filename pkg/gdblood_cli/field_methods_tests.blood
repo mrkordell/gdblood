@@ -213,13 +213,14 @@ test "a missing method is explained by what the field has" {
 
 test "what a field holds can be taken where its type has a default" {
     let types = "@derive(Default)\npub struct Season { pub weeks: Vec<i64> = [] }\npub struct Table { pub rows: Vec<i64> = [] }\nimpl std.Default for Table { fn default() -> Table { Table {} } }\npub struct Plain { pub rows: Vec<i64> = [] }"
-    let fields = "pub rows: Vec<i64> = [1]\npub season: Season = Season {}\npub table: Table = Table {}\npub plain: Plain = Plain {}\npub last: Option<Plain> = .None\npub title: str = \"\"\npub styles: Vec<gdblood.StyleBox> = []"
+    let fields = "pub rows: Vec<i64> = [1]\npub season: Season = Season {}\npub table: Table = Table {}\npub plain: Plain = Plain {}\npub last: Option<Plain> = .None\npub title: str = \"\"\npub styles: Vec<gdblood.StyleBox> = []\npub spare: Option<gdblood.StyleBox> = .None\npub style: gdblood.StyleBox = gdblood.StyleBox.none()\npub place: Option<f64> = .None"
     let plan = plan_fields(fields, types)
     assert problems_in(plan) == ""
     let text = fields_of(plan)
-    for line in ["take_rows(me: Panel) -> Vec<i64>", "take_season(me: Panel) -> Season", "take_table(me: Panel) -> Table", "take_last(me: Panel) -> Option<Plain>"] { assert text.contains("pub fn Panel.$line needs") }
-    assert text.split("gdblood.take_kept(").len() == 2 && !text.contains("take_title") && !text.contains("take_plain")
-    for (name, cure) in [("take_plain", "`@derive(Default)`"), ("take_title", "`me.title()`")] {
+    for line in ["take_rows(me: Panel) -> Vec<i64>", "take_season(me: Panel) -> Season", "take_table(me: Panel) -> Table", "take_last(me: Panel) -> Option<Plain>", "take_spare(me: Panel) -> Option<gdblood.StyleBox>"] { assert text.contains("pub fn Panel.$line needs") }
+    assert text.split("gdblood.take_kept(").len() == 3
+    for name in ["take_title(", "take_plain(", "take_style(", "take_place("] { assert !text.contains("Panel.$name") }
+    for (name, cure) in [("take_plain", "`@derive(Default)`"), ("take_title", "`me.title()`"), ("take_place", "`me.place()`"), ("take_style", "Use the old one first")] {
         assert (explain_missing_method(plan, "no method `.$name` on `game.Panel` (game.f) at game/b.blood:14:5") ?? "").contains(cure)
     }
 }
