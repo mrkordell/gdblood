@@ -2718,10 +2718,11 @@ static int64_t g_answers = 0;
 static int64_t g_last_answer = -1;
 static int64_t g_answer_sum = 0;
 static uint64_t g_start_in_answer = 0;
-static uint64_t g_shared_box = 0;
+static const uint64_t g_shared_boxes[3] = {1200, 1201, 1200};
+static size_t g_shared_count = 0;
 static uint64_t start_job(uint64_t function, uint64_t input) {
     gdblood_sys_value_push_i64(0);  // In place of a Callable.
-    return gdblood_sys_job_start(function, input, g_shared_box, MOCK_NODE, (const uint8_t *)"job", 3);
+    return gdblood_sys_job_start(function, input, g_shared_boxes, g_shared_count, MOCK_NODE, (const uint8_t *)"job", 3);
 }
 static void mock_answered_job(int64_t result) {
     g_answers++;
@@ -2834,19 +2835,19 @@ static void test_jobs(void) {
     assert(!g_in_print && g_answers == before + 300);
     g_answers = before;
     g_inputs_dropped = 1;
-    // A value that jobs share stays until the last of them has ended.
+    // Two values that jobs share stay until the last of them has ended, also if one is lent twice.
     g_frozen_dropped = 0;
-    g_shared_box = 1200;
+    g_shared_count = 3;
     run = start_job(JOB_WAITS, 21);
     start_job(JOB_TRAPS, 21);
     run_frames_until(5);
-    g_shared_box = 0;
+    g_shared_count = 0;
     g_after_frame();
     assert(g_frozen_dropped == 0);
     gdblood_sys_job_cancel(run);
     run_frames_until(6);
     g_after_frame();
-    assert(g_frozen_dropped == 1 && g_dropped_box == 1200);
+    assert(g_frozen_dropped == 2);
     g_answers -= 2;
 
     // Many, one of which starts another as it ends.

@@ -17,6 +17,7 @@ var _failures := 0
 
 
 func _initialize() -> void:
+	await _check_lent_by_others()
 	await _check_limit()
 	# The errors are meant to be.
 	Engine.print_error_messages = false
@@ -59,6 +60,41 @@ func _check_limit() -> void:
 	chronicle.fill(20000)
 	_expect(log.errors.is_empty() and chronicle.chapters() == 20000, "there is room again: %s" % log.errors)
 	OS.remove_logger(log)
+
+
+# A job reads values of two objects while one makes others, both let go of theirs, or the other is freed.
+func _check_lent_by_others() -> void:
+	var before := 0
+	for i in ROUNDS + 5:
+		if i == 5:
+			before = _resident_mib()
+		var chronicle := Chronicle.new()
+		var binder := Binder.new()
+		chronicle.write(WORDS)
+		binder.bind(WORDS, 3)
+		chronicle.leaf_with(binder, 50)
+		await process_frame
+		match i % 4:
+			0:
+				binder.bind(WORDS, 4)
+				chronicle.write(WORDS)
+				chronicle.forget()
+			1:
+				binder = null
+			2:
+				binder = null
+				chronicle.write(WORDS)
+				chronicle.forget()
+			3:
+				# Nobody hears of the job, which stops, and lets go of both.
+				chronicle = null
+		while chronicle and chronicle.heard == 0:
+			await process_frame
+		_expect(not chronicle or chronicle.heard == 13, "a job that was lent values of two objects says %s" % (chronicle.heard if chronicle else 0))
+		if binder:
+			_expect(binder.get_reference_count() == 1, "nobody else keeps the other object")
+	var more := await _more_than(before, ROUNDS * 2)
+	_expect(more < ROUNDS * 2, "%d jobs with values of two objects keep %d MiB" % [ROUNDS, more])
 
 
 func _check_history() -> void:

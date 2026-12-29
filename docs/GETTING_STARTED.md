@@ -1086,7 +1086,7 @@ asked to stop and its handler is never called.
 number of jobs then read the same one:
 
 ```blood
-/// The first parameter is lent to the job, and the second is its input.
+/// The last parameter is the job's input. What comes before it is lent to the job.
 ///
 /// @background
 pub fn tell_game(teams: Teams, move game: i64) -> str { "game $game of ${teams.names[0]}" }
@@ -1107,7 +1107,16 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 
 `teams` is a field: `pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()`. `Teams` is a plain struct.
 
-To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
+A job can be lent up to three values. Write them as a tuple. Each may be in the fields of any object, also of another class:
+
+```blood
+/// @background
+pub fn compare(teams: Teams, rules: Rules, move game: i64) -> str { .. }
+
+let _ = me.start_job_sharing(COMPARE, (me.teams(), me.office().rules()), 1, League.GAME_TOLD)
+```
+
+To change a value, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
 
 ### A mesh from a job

@@ -78,3 +78,39 @@ pub fn Chronicle.misread_in_jobs(me: Chronicle, jobs: i64) needs { gdblood.Godot
 pub fn Chronicle.misread_done(me: Chronicle, move result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
     if move result is .Failed { me.add_heard(1) }
 }
+
+/// A value that no field of a `Chronicle` can have, so that only this class knows the type.
+@derive(gdblood.Class)
+pub struct Binder.State { pub node: gdblood.RefCounted, pub cover: gdblood.Frozen<Cover> = gdblood.Frozen.none() }
+pub struct Cover { pub dots: Vec<i32> }
+
+/// @method
+pub fn Binder.bind(me: Binder, dots: i64, value: i64) needs { gdblood.Godot } {
+    me.set_cover(gdblood.Frozen.new(Cover { dots: Vec.filled(dots.to_u64(), value.to_i32()) }))
+}
+
+/// Reads all three for so many milliseconds, again and again, and tells what their numbers add up to, or -1 if one changed.
+///
+/// @background
+pub fn leaf_through(chapter: Chapter, cover: Cover, same: Cover, move milliseconds: u64) -> i64 needs { gdblood.Progress, std.sys.Clock } {
+    let first = chapter.words[0] + cover.dots[0] + same.dots[0]
+    let end = std.sys.Clock.now() + milliseconds * 1000000
+    while std.sys.Clock.now() < end && !gdblood.Progress.is_cancelled() {
+        for word in chapter.words { if word != chapter.words[0] { return -1 } }
+        for dot in cover.dots { if dot != cover.dots[0] { return -1 } }
+        if chapter.words[0] + cover.dots[0] + same.dots[0] != first { return -1 }
+    }
+    first.to_i64()
+}
+
+/// Lends a job what this object has, and what another one of another class has, twice.
+///
+/// @method
+pub fn Chronicle.leaf_with(me: Chronicle, binder: Binder, milliseconds: i64) needs { gdblood.Godot } {
+    let _ = me.start_job_sharing(LEAF_THROUGH, (me.now(), binder.cover(), binder.cover()), milliseconds.to_u64(), Chronicle.LEAFED)
+}
+
+/// @handler
+pub fn Chronicle.leafed(me: Chronicle, move result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
+    me.set_heard(match result { .Done(sum) => sum, .Cancelled => -2, .Failed => -3 })
+}

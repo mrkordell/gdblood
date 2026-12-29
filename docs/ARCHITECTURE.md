@@ -237,8 +237,9 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
 - **`move` arguments.** What a method or handler gets is a copy that gdblood made of Godot's value, and nobody else has it.
   So the function may take it by `move`. A handler of a Blood signal gets a struct that is lent.
 - **`move result`.** Godot carries the number of the result's box, and `job_handler` takes the value out.
-- **Frozen values** are in boxes of their own. Jobs hold a `Shared` reference. Blood has no destructors, so an object's
-  fields are counted in C with its resources. A value that no field has is dropped between two frames, when no callback
+- **Frozen values** are in boxes of their own. Blood has no destructors, so an object's
+  fields are counted in C with its resources, and so is what each job was lent, from its start until it is off the list.
+  A value that neither a field nor a job has is dropped between two frames, when no callback
   runs on any thread. Only Blood code that knows the type can drop a box, so each class is asked, then the jobs.
   An error jumps past the end of `read`, so the reference that this took is never given back. No Blood code can do that
   later. But when no field, job or callback has the value any more, C knows that the box has the only reference that

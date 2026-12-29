@@ -965,10 +965,10 @@ priv fn Source.refuses_job(source: Source, function: FunctionDeclaration, marker
         "`$name` cannot run in the background with type parameters: call it from a function without any"
     } else if function.can_fail {
         "`$name` cannot have `fails`. Return a `Result`, which its handler gets as it is."
-    } else if function.parameters.len() > 2 {
-        "a background job has one input, or a frozen value and an input. Put what `$name` needs in one struct."
-    } else if function.parameters.len() == 2 && function.parameters[0].convention != "" {
-        "the first of two parameters is a frozen value, which `$name` shares with others and cannot `${function.parameters[0].convention}`"
+    } else if function.parameters.len() > MOST_LENT + 1 {
+        "a background job is lent $MOST_LENT frozen values at most, and has one input after them. Put what `$name` needs in one struct."
+    } else if changed_loan(function) is .Some(parameter) {
+        "`${parameter.name}` is a frozen value, as all parameters but the last are. `$name` shares it with others and cannot `${parameter.convention}` it"
     } else if source.names_object(function.namespace_name, input) {
         "`$name` runs beside the game, so it cannot have the object. Give it a copy of the values it needs."
     } else if !function.parameters.is_empty() && function.parameters[function.parameters.len() - 1].convention == "mut" {
@@ -978,6 +978,17 @@ priv fn Source.refuses_job(source: Source, function: FunctionDeclaration, marker
     }
     if problem != "" { plan.report(file, function.line, problem) }
     problem != ""
+}
+
+/// As many as `gdblood.Lent` has tuples for.
+priv const MOST_LENT: u64 = 3
+
+/// The first lent parameter that the job wants to move or change.
+priv fn changed_loan(function: FunctionDeclaration) -> Option<Parameter> {
+    for i in 1..function.parameters.len() {
+        if function.parameters[i - 1].convention != "" { return .Some(function.parameters[i - 1].clone()) }
+    }
+    .None
 }
 
 priv fn own_name(function: FunctionDeclaration) -> str {
@@ -993,11 +1004,23 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
     let count = function.parameters.len()
     let input = if count == 0 { "()" } else { function.parameters[count - 1].type_text.clone() }
     let argument = if count == 0 { "" } else if function.parameters[count - 1].convention == "move" { "move input" } else { "input" }
-    let shares = count == 2
-    let frozen = if shares { function.parameters[0].type_text.clone() } else { "" }
-    let kind = if shares { "gdblood.BackgroundSharing<$frozen, $input, ${function.result}>" } else { "gdblood.Background<$input, ${function.result}>" }
-    let frozen_field = if shares { "pub frozen: $frozen, " } else { "" }
-    let run = if shares { "{ frozen, move input => $path(frozen, $argument) }" } else { "{ move input => $path($argument) }" }
+    let shares = count > 1
+    let boxes: Vec<str> = []
+    let lent_fields = ""
+    let names = ""
+    let reads = ""
+    let ends = ""
+    for i in 1..count {
+        let type_text = function.parameters[i - 1].type_text
+        boxes.push("gdblood.Frozen<$type_text>")
+        lent_fields.push("pub lent$i: $type_text, ")
+        names.push("lent$i, ")
+        ends.push(" }")
+        reads.push(if count == 2 { "lent.read() { lent1 => " } else { "lent.${i - 1}.read() { lent$i => " })
+    }
+    let lent = if count == 2 { boxes[0].clone() } else { "(${std.text.join(boxes, ", ")})" }
+    let kind = if shares { "gdblood.BackgroundSharing<$lent, $input, ${function.result}>" } else { "gdblood.Background<$input, ${function.result}>" }
+    let run = if shares { "{ lent, mut input => $reads$path(${names}gdblood.take_input(mut input))$ends }" } else { "{ move input => $path($argument) }" }
     let call = if shares { "job_sharing" } else { "job" }
     JobLine {
         package: file.package.clone()
@@ -1009,7 +1032,7 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
         }
         values: ListLine {
             sort_key: constant.clone()
-            text: "@derive(gdblood.JobValues) pub struct ${values_name(function)} { ${frozen_field}pub input: $input, pub result: ${function.result} } // ${file_name(file.path)}"
+            text: "@derive(gdblood.JobValues) pub struct ${values_name(function)} { ${lent_fields}pub input: $input, pub result: ${function.result} } // ${file_name(file.path)}"
             function: .Some(index)
         }
         check: ListLine {

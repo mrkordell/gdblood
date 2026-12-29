@@ -137,11 +137,11 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
             me: $name, job: gdblood.Background<A, R>, move input: A, handler: gdblood.Handler<$name, gdblood.JobResult<R>>,
         ) -> gdblood.Run needs { gdblood.Godot } { gdblood.start_job<$name, A, R>(me, job, move input, handler) }
 
-        /// `start_job` for a job with two parameters, of which the first is what `frozen` holds.
-        pub fn $name.start_job_sharing<F: std.Storable + std.Portable + std.Shareable, A: std.Storable + std.Portable, R>(
-            me: $name, job: gdblood.BackgroundSharing<F, A, R>, frozen: gdblood.Frozen<F>, move input: A,
+        /// `start_job` for a job that is lent frozen values before its input: one `Frozen`, or a tuple of two or three.
+        pub fn $name.start_job_sharing<L: gdblood.Lent + std.Copy + std.Storable + std.Portable, A: std.Storable + std.Portable, R>(
+            me: $name, job: gdblood.BackgroundSharing<L, A, R>, lent: L, move input: A,
             handler: gdblood.Handler<$name, gdblood.JobResult<R>>,
-        ) -> gdblood.Run needs { gdblood.Godot } { gdblood.start_job_sharing<$name, F, A, R>(me, job, frozen, move input, handler) }
+        ) -> gdblood.Run needs { gdblood.Godot } { gdblood.start_job_sharing<$name, L, A, R>(me, job, lent, move input, handler) }
 
         /// Creates an object, with the default value in every field.
         pub fn $name.new() -> $created needs { gdblood.Godot } { gdblood.$create<$name>() }
