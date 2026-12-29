@@ -71,13 +71,14 @@ test "a ship is sent" {
 }
 ```
 
-- **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
+- **A rule, `mut s: Harbour.State`,** changes the fields. Tests can call it: it has no engine. Write most of the game so.
   Many go into a package without Godot: `docs rules-in-a-package`. Slow work: `docs heavy-work-on-other-threads`.
+  To time or compare a rule: `docs game-commands`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
 - **`changed`** shows them. It runs after `_ready` and when a field changed. Never call it.
-  What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
+  Show what a player types with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` per container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
-  `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong: return what it needs, and call after.
+  `me.edit() { mut s => s.send(3) }`. Inside `edit` call no engine: return what it needs, call after.
 - `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_draw`, `_input` need nothing.
 
 ## How Blood writes it

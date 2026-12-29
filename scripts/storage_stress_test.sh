@@ -39,6 +39,7 @@ for kind in $kinds; do
     run mixed "$seed" 4 20 6000
     run mixed "$seed" 8 1500 3000
     run mixed "$seed" 3 9000 9000
+    run frozen "$seed" 4 20 6000
   done
   # So many that some share a box.
   run mixed 1 8 6500 4000
