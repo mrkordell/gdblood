@@ -8,8 +8,13 @@
 /// // add[37].door: Auto, wanted Out, and 3 more
 /// ```
 ///
-/// The values are first made into the `SavedValue` that also saves a state.
+/// Two equal values cost about what `==` costs. Others are made into the `SavedValue` that also saves a state.
 namespace gdblood_state
+
+/// Called by derived code: whether everything in both is the same, bit by bit, and of a type that `difference` can read.
+pub trait SameParts {
+    fn same_parts(got: Self, wanted: Self) -> bool
+}
 
 /// Writes `difference(got, wanted)`, for a struct or an enum. It is empty if they are the same, bit by bit.
 @deriver(
@@ -28,12 +33,18 @@ namespace gdblood_state
         gdblood_state.save_struct,
         gdblood_state.save_variant,
         gdblood_state.say_difference,
+        gdblood_state.SameParts,
+        gdblood_state.same_f64,
+        gdblood_state.same_f32,
+        std.Vec.len,
+        std.Map.len,
+        std.Set.len,
         std.Vec,
         std.Set.items_view,
         std.Map.keys_view,
         std.Map.values_view,
     ],
-    outputs: ["fn {T}.difference"],
+    outputs: ["impl gdblood_state.SameParts for {T}", "fn {T}.difference"],
 )
 pub trait Difference {}
 
@@ -49,15 +60,22 @@ priv fn plan_difference(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     if !can_save(s, mut b, whole, walk) {
         fail std.meta.Refused { field: "", reason: "it has a part that cannot be compared, such as a type of the engine, one with `priv` fields of another package, or itself. Derive `Difference` for its parts" }
     }
+    let same = same_body(s, mut b, whole, walk)?
+    let trait_def = std.meta.declared_use(s, "gdblood_state.SameParts")?
     let sides: Vec<std.meta.CallArg> = []
     for side in 0..2 {
         let value = std.meta.param(mut b, side.to_u32())
         sides.push(std.meta.read_arg(save_expr(s, mut b, value, whole, walk)?))
     }
-    let body = call_fn(s, mut b, "say_difference", [], sides)?
+    let difference = call_fn(s, mut b, "say_difference", [], sides)?
+    let nothing = std.meta.str_lit(mut b, "")
+    let (got, wanted) = (std.meta.param(mut b, 0), std.meta.param(mut b, 1))
+    let is_same = std.meta.trait_call_typed(mut b, trait_def, "same_parts", [whole], [std.meta.read_arg(got), std.meta.read_arg(wanted)])
+    let body = std.meta.if_expr(mut b, is_same, nothing, difference)
     let answer = std.meta.push_ty(mut b, .Str)
     let name = std.meta.def_info(s, s.target).name
-    std.meta.items(b, [state_function("$name.difference", [parameter("got", whole, .Read), parameter("wanted", whole, .Read)], answer, body)])
+    let comparison = std.meta.Item.Impl { trait_def, self_type: whole, fns: [std.meta.ImplFn { name: "same_parts", overflow: .Default, body: same }] }
+    std.meta.items(b, [comparison, state_function("$name.difference", [parameter("got", whole, .Read), parameter("wanted", whole, .Read)], answer, body)])
 }
 
 // No field has such a name.

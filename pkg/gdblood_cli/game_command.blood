@@ -13,6 +13,7 @@ pub const GAME_USAGE: str = """
 
       --set NAME=VALUE    change a field in a file's struct after it is read: --set gap=0.5
       --json              everything, for a program to read
+      --memory            measure the memory of many cases too: each gets a process of its own, which takes longer
       --limit 60          stop a run after so many seconds
       --game NAME         if the workspace has several games
 
@@ -49,6 +50,7 @@ pub struct GameOptions {
     pub skip: Vec<str> = []
     pub tolerance: Option<f64> = .None
     pub jobs: u64 = 2
+    pub has_memory: bool = false
 }
 
 pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
@@ -64,6 +66,10 @@ pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
         }
         if word == "--json" {
             options.is_json = true
+            continue
+        }
+        if word == "--memory" {
+            options.has_memory = true
             continue
         }
         if word == "--help" || word == "-h" {
@@ -255,6 +261,8 @@ priv fn part_of(path: str) -> (str, u64) {
     if number < 2 { (stem, 1) } else { (stem[0..stem.len() - last.len() - 1].clone(), number) }
 }
 
+priv fn part_path(stem: str, number: u64) -> str { if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" } }
+
 /// Whether the parts of each file are all there and belong together, if whole files were asked for.
 pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
     let stems: Vec<str> = []
@@ -279,19 +287,22 @@ pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } 
                 seen.insert(name.clone(), file.path.clone())
             }
         }
+        // As they were typed: the second part may be called `cases_02.jsonl`.
+        let names: Map<u64, str> = Map.new()
+        for i in files { names.insert(part_of(set.files[i].path).1, set.files[i].path.clone()) }
         for number in 1..last {
-            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
-            if !asked.contains(path) { fail Stopped { reason: "${stem}_$last.jsonl is part $last of $stem.jsonl, and $path is not among the files. If it is no part, its name should not end with `_$last`" } }
+            if names.contains(number) { continue }
+            let highest = names.get_cloned(last) ?? ""
+            fail Stopped { reason: "$highest is part $last of $stem.jsonl, and ${part_path(stem, number)} is not among the files. If it is no part, its name should not end with a number after `_`" }
         }
         let .Some(parts) = count else {
             if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
             continue
         }
         if !silent.is_empty() { set.notes.push("${std.text.join(silent, ", ")} does not say how many `parts` there are, and others do") }
-        if last > parts { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $parts" } }
+        if last > parts { fail Stopped { reason: "${names.get_cloned(last) ?? ""} is one part too many, there are only $parts" } }
         for number in 1..parts + 1 {
-            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
-            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $parts parts, and $path is not among the files" } }
+            if !names.contains(number) { fail Stopped { reason: "$stem.jsonl has $parts parts, and ${part_path(stem, number)} is not among the files" } }
         }
     }
 }
@@ -500,7 +511,7 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
     let is_brief = cases.len() > MOST_SHOWN_RESULTS && options.show == ""
     let calls: Vec<CaseCall> = []
     for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i" }) }
-    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, folder)?
+    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, options.has_memory, folder)?
     let status: u8 = 0
     let shown: Vec<str> = []
     for i in 0..cases.len() {
@@ -525,7 +536,7 @@ priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -
         if !is_steady { std.sys.Stdio.eprintln("gdblood: NOT STEADY: the same program gave another result for $label before. Something in the rule depends on more than its arguments") }
     }
     if !options.is_json && ends.any({ end => end.status == 0 && end.memory.is_none() }) {
-        let why = if cases.len() > options.jobs * CASES_ALONE { "more than ${options.jobs * CASES_ALONE} cases share a process. Name fewer for it, or give a larger --jobs" } else { "this system does not say it" }
+        let why = if cases.len() > options.jobs * CASES_ALONE { "more than ${options.jobs * CASES_ALONE} cases share a process. With --memory each has its own" } else { "this system does not say it" }
         std.sys.Stdio.write_out("memory: not measured, because $why\n")?
     }
     if options.is_json { std.sys.Stdio.write_out("{\"ok\":${status == 0},\"command\":\"${command.name}\",\"runs\":[${std.text.join(shown, ",")}]}\n")? }

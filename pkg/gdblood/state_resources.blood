@@ -46,6 +46,8 @@ priv enum ObjectHolder {
     Map(std.meta.Def, std.meta.Ty, std.meta.Ty)
     /// A `Frozen` of this type, which the object keeps alive like a resource.
     Frozen(std.meta.Ty)
+    /// A `GodotValue` of this type.
+    GodotValue(std.meta.Ty)
     /// A struct or enum, to look into.
     Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Not something the derived code can walk through.
@@ -76,6 +78,7 @@ priv fn object_holder(
         "gdblood.Callable" => .Known(std.meta.declared_use(s, "gdblood.push_callable_resources")?)
         "gdblood.BoundSignal" => .Opaque([])
         "gdblood.Frozen" => .Frozen(args[0])
+        "gdblood.GodotValue" => .GodotValue(args[0])
         "std.Vec" => .Vec(args[0])
         "std.Map" => .Map(std.meta.declared_use(s, "std.Map.values_view")?, args[0], args[1])
         _ => if path.starts_with("std.") && path != "std.Option" {
@@ -102,7 +105,7 @@ priv fn holds_objects(
 ) -> bool fails { std.meta.Refused } {
     match object_holder(s, mut b, ty)? {
         // `check_resources` refuses an unknown type.
-        .Handle | .BloodObject | .Known(_) | .Frozen(_) | .Unknown => true
+        .Handle | .BloodObject | .Known(_) | .Frozen(_) | .GodotValue(_) | .Unknown => true
         .Vec(element) => holds_objects(s, mut b, element, depth + 1, mut seen)?
         .Map(_, key, value) => holds_objects(s, mut b, key, depth + 1, mut seen)? || holds_objects(s, mut b, value, depth + 1, mut seen)?
         .Opaque(inside) => {
@@ -139,7 +142,7 @@ priv fn check_resources(
 ) fails { std.meta.Refused } {
     if !can_hold_objects(s, mut b, ty)? { return }
     match object_holder(s, mut b, ty)? {
-        .Handle | .BloodObject | .Known(_) => {}
+        .Handle | .BloodObject | .Known(_) | .GodotValue(_) => {}
         .Frozen(inner) => {
             if can_hold_objects(s, mut b, inner)? {
                 fail refuse(field, "a `Frozen` value cannot hold objects: nothing would keep them alive, and jobs on other threads read it")
@@ -196,6 +199,10 @@ priv fn list_resources(
             let push = std.meta.declared_use(s, "gdblood.push_frozen")?
             .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
         }
+        .GodotValue(inner) => {
+            let push = std.meta.declared_use(s, "gdblood.push_godot_value")?
+            .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
+        }
         .Map(values_view, _, element) => {
             let .Named { args, .. } = gdblood_state.type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
@@ -230,7 +237,7 @@ priv fn find_frozen_types(
 ) fails { std.meta.Refused } {
     if depth > MAX_SEARCH_DEPTH || !seen.insert(gdblood_state.type_text(s, b, ty)) { return }
     match object_holder(s, mut b, ty)? {
-        .Handle | .BloodObject | .Known(_) | .Opaque(_) | .Unknown => {}
+        .Handle | .BloodObject | .Known(_) | .GodotValue(_) | .Opaque(_) | .Unknown => {}
         .Frozen(inner) => {
             for other in found { if gdblood_state.type_text(s, b, other) == gdblood_state.type_text(s, b, inner) { return } }
             found.push(inner)
