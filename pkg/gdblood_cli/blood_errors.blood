@@ -123,6 +123,10 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
             "this package does without Godot, so its code can be tested in a moment. Move what calls Godot to the package of the game, and hand this one plain values. Only if it is not meant to be that way, list gdblood"
         "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
         "invalid_place" | "cannot_mutate_immutable_borrow" | "field" => k.advise_assignment(r, source)?
+        "service_wiring" if r.message.contains("cannot provide `gdblood_state.Libm`") =>
+            "write `Dep { name: \"gdblood_state\", allow_ffi: true }` in this package's package.blood. Its tests provide a function of C"
+        "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
+            "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
             "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
         "type_mismatch" => k.advise_type(r, source)?

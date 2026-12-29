@@ -59,6 +59,8 @@ MISTAKES = {
     "function of Godot's without prefix": ([(COUNTER, COUNT, COUNT + '    let _ = clampf(1.0, 0.0, 2.0)\n')], "types", COUNTER, "clampf(", "`gdblood.clampf(value: f64"),
     "no needs": ([(COUNTER, "clicked(me: ClickCounter) needs { gdblood.Godot }",
         "clicked(me: ClickCounter)")], "types", COUNTER, None, "`needs { gdblood.Godot }`"),
+    "sine in a function without needs": ([(COUNTER, "/// @handler\n", "fn height(angle: f64) -> f64 { gdblood_state.Libm.sin(angle) }\n\n/// @handler\n")],
+        "types", COUNTER, "Libm.sin(", "`needs { gdblood_state.Libm }`"),
     "engine in a rule": ([(COUNTER, "/// @handler\n", RULE.format('s.button.set_text("a")'))], "types", COUNTER, "s.button.set_text", "only has the state `s`"),
     "object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("me.add_clicks(1)"))], "types", COUNTER, "me.add_clicks(1)", "is a rule and has no `me`"),
     "method of the object in a rule": ([(COUNTER, "/// @handler\n", RULE.format("s.add_clicks(1)"))], "types", COUNTER, "s.add_clicks(1)", "`s.clicks += ..`"),
@@ -574,6 +576,8 @@ def make_game(work: Path) -> Path:
     work.mkdir(exist_ok=True)
     subprocess.run([ROOT / "gdblood", "new", game], check=True, capture_output=True)
     (game / "ball/main.blood").unlink()
+    # For the mistakes with its functions.
+    replace(game, "ball/package.blood", "    deps: [\n", '    deps: [\n        Dep { name: "gdblood_state" }\n')
     set_back(game)
     return game
 
