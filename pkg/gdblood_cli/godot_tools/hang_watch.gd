@@ -78,8 +78,11 @@ func watch() -> void:
 # What Linux says about a thread or a process, from its state on. Empty elsewhere, where all time counts as waiting.
 func stat(path: String) -> PackedStringArray:
 	var file := FileAccess.open(path, FileAccess.READ)
-	# The name comes before, and may have spaces.
-	return file.get_line().get_slice(") ", 1).split(" ") if file else PackedStringArray()
+	if not file:
+		return PackedStringArray()
+	# The name comes before, and may have spaces and brackets.
+	var line := file.get_line()
+	return line.substr(line.rfind(") ") + 2).split(" ")
 
 
 # User and system time, which Linux has in hundredths of a second.
