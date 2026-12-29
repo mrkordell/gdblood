@@ -198,12 +198,30 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let save = std.meta.trait_call_typed(mut b, code, "save", [class_type], [std.meta.read_arg(whole), second])
     let load = std.meta.trait_call_typed(mut b, code, "load", [class_type], [std.meta.inout_arg(whole), second, third])
     let copy = std.meta.copy_expr(mut b, whole)
+    let time_copy = std.meta.declared_use(s, "gdblood.time_copy")?
+    let state_path = std.meta.def_info(s, s.target).path
+    let own_namespace = state_path[0..state_path.len() - "${class_of_state(s)?}.State".len()].clone()
+    let timed: Vec<std.meta.Expr> = []
+    for f in fields {
+        // A number is never what takes the time.
+        if gdblood_state.type_node(b, f.ty) is .Bool | .Scalar { .. } { continue }
+        let one = std.meta.copy_expr(mut b, std.meta.field_expr(mut b, whole, f.name))
+        let words: Vec<std.meta.CallArg> = [
+            std.meta.inout_arg(std.meta.param(mut b, 1))
+            std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+            std.meta.read_arg(std.meta.str_lit(mut b, gdblood_state.type_in_source(s, b, f.ty, own_namespace)))
+            move_arg(one)
+        ]
+        timed.push(generic_call(mut b, time_copy, f.ty, words))
+    }
+    let time_copies = std.meta.block_stmts(mut b, timed)
     std.meta.emit(b, [
         member("class_name", class_name)
         member("box_key", box_key)
         member("base_name", base_name)
         member("create", create)
         member("duplicate", copy)
+        member("time_copies", time_copies)
         member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)

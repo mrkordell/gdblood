@@ -1,0 +1,49 @@
+/// What an author reads who changes a large state again and again. Each `edit` copies the whole state, so that the object keeps its
+/// values if something goes wrong.
+namespace gdblood
+
+/// How long the copy of each field takes.
+pub struct CopyTimes {
+    pub since: u64
+    pub fields: Vec<CopiedField> = []
+}
+
+pub struct CopiedField {
+    pub name: str
+    pub type_text: str
+    pub ns: u64
+}
+
+/// For derived code, which calls it right after it made `copy`.
+pub fn time_copy<V>(mut times: CopyTimes, name: str, type_text: str, move copy: V) {
+    times.fields.push(CopiedField { name: name.clone(), type_text: type_text.clone(), ns: std.perf.now_ns() - times.since })
+    let _ = move copy
+    times.since = std.perf.now_ns()
+}
+
+@cold
+priv fn warn_of_copies<T: Class>(state: T, copies: u64, milliseconds: u64) needs { Godot } {
+    let times = CopyTimes { since: std.perf.now_ns() }
+    Class.time_copies<T>(state, mut times)
+    gdblood_sys.GdExtensionDispatch.warn_of_copies(describe_copies(Class.class_name<T>(), copies, milliseconds, times.fields))
+}
+
+/// What the warning says after "`edit` in `Shop.tick` ".
+pub fn describe_copies(class_name: str, copies: u64, milliseconds: u64, fields: Vec<CopiedField>) -> str {
+    let total: u64 = 0
+    for field in fields { total += field.ns }
+    // At most four fields take a quarter each.
+    let large = [field.clone() for field in fields if field.ns > 0 && field.ns * 4 >= total]
+    large.sort_by() { a, b => b.ns.cmp(a.ns) }
+    let said = "copied the state of `$class_name` $copies times within a second, which took $milliseconds ms."
+    if !large.is_empty() {
+        said.push(" Most of it went into ${std.text.join(["`${field.name}: ${field.type_text}`" for field in large], " and ")}.")
+        for field in large {
+            if field.type_text.starts_with("gdblood.Frozen<") { continue }
+            said.push(" If `${field.name}` is mostly read, declare it as `${field.name}: gdblood.Frozen<${field.type_text}> = gdblood.Frozen.none()`, which is not copied, and put a new `gdblood.Frozen.new(..)` there to change it.")
+            break
+        }
+    }
+    said.push(" Or write `me.edit_in_place() { mut s => .. }`, which copies nothing, but an error in it puts all values of the object back to their defaults. This is said once for each class.")
+    said
+}

@@ -82,7 +82,7 @@ func _expect_messages(fragments: Array[String], during: String) -> void:
 
 func _is_from_thread(message: String) -> bool:
 	# The threads call `tick_for`, which edits in a loop on purpose. On a slow machine gdblood advises against that.
-	return message.contains("after it was freed") or message.begins_with("`edit` copied the state of `ReloadStage`")
+	return message.contains("after it was freed") or message.contains(" copied the state of `ReloadStage`")
 
 
 func _replace_library(build: String) -> void:

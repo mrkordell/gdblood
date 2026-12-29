@@ -1,0 +1,34 @@
+namespace gdblood
+
+struct Harbour { pub berths: i64 = 0 }
+
+@derive(gdblood.Class)
+struct TestQuay.State {
+    pub node: Node
+    pub count: i64 = 0
+    pub logs: Vec<str> = []
+    pub depths: Map<str, Vec<(i64, f32)>> = Map.new()
+    pub harbour: Harbour = Harbour {}
+    pub charts: Frozen<Vec<i64>> = Frozen.none()
+}
+
+impl ClassState for TestQuay.State {
+    fn resources(state: TestQuay.State, mut out: Vec<u64>) {}
+    fn save(state: TestQuay.State, mut out: Vec<DictionaryEntry>) {}
+    fn load(mut state: TestQuay.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+}
+
+test "the copy of each field is timed under the type its author wrote" {
+    let quay = Class.create<TestQuay.State>(Object.none())
+    let times = CopyTimes { since: std.perf.now_ns() }
+    Class.time_copies<TestQuay.State>(quay, mut times)
+    assert [(field.name.clone(), field.type_text.clone()) for field in times.fields if field.name != "node"] == [("logs", "Vec<str>"), ("depths", "Map<str, Vec<(i64, f32)>>"), ("harbour", "Harbour"), ("charts", "Frozen<Vec<i64>>")]
+}
+
+priv fn field(name: str, type_text: str, ns: u64) -> CopiedField { CopiedField { name: name.clone(), type_text: type_text.clone(), ns } }
+
+test "a warning of slow copies names the large fields, and never freezes a frozen one" {
+    let said = describe_copies("Quay", 20, 11, [field("logs", "Vec<str>", 100), field("rows", "Vec<Row>", 900), field("tags", "Vec<str>", 5)])
+    assert said.contains("`rows: gdblood.Frozen<Vec<Row>> = gdblood.Frozen.none()`") && !said.contains("logs") && !said.contains("tags")
+    assert !describe_copies("Quay", 20, 11, [field("charts", "gdblood.Frozen<Vec<i64>>", 900)]).contains("declare")
+}
