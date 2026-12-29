@@ -3,11 +3,20 @@ namespace gdblood_cli
 // An older gdblood left files without the marks of `own_files.blood`. What they say shows that they are gdblood's, so an
 // author can delete them, and hears of all of them at once.
 
-/// Fails if there are such files in the workspace, with one command that deletes them.
-pub fn GameWorkspace.stop_at_older_files(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
+/// Fails if there are such files in the workspace, with one command that deletes them. That deletes the whole folder of
+/// the engine, so there is no command as long as somebody else's files are in it.
+pub fn GameWorkspace.stop_at_older_files(workspace: GameWorkspace, gdblood: str) needs { std.sys.Fs } fails { Stopped } {
     let found: Vec<str> = []
     let engine = std.path.join(workspace.root, ENGINE_FOLDER)
-    if !is_link(engine) && exists("$engine/gdblood_sys/package.blood") && !exists(std.path.join(engine, OWN_LIST)) { found.push(engine.clone()) }
+    if !is_link(engine) && exists("$engine/gdblood_sys/package.blood") && !exists(std.path.join(engine, OWN_LIST)) {
+        let strangers = strangers_in_engine(engine, gdblood)?
+        if !strangers.is_empty() {
+            let lines = ""
+            for path in strangers { lines.push("\n    $engine/$path") }
+            fail Stopped { reason: "an older gdblood made $engine, and this one has to make it again. These files in it are not gdblood's. Move them to another place first, then build again:\n$lines\n" }
+        }
+        found.push(engine.clone())
+    }
     for game in workspace.games {
         let project = std.path.join(workspace.root, game.project_folder)
         let plugin = std.path.join(project, PLUGIN_FOLDER)
