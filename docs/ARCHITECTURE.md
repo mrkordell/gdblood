@@ -211,8 +211,11 @@ should be there once and not in two branches.
 
 Blood refuses a function in which it has to expand more than 256 inlined functions that
 take a closure, and each line of these lists is one. So the command writes a list of more
-than 200 classes or members as several functions, `classes0`, `classes1` and so on, which
-count on from each other.
+than 200 members as several functions, which count on from each other.
+
+Classes are listed in functions of 16, `classes0`, `classes1` and so on. After a new field in one class, Blood looks again
+at the whole function that lists it, and that time grows faster than the square of its length.
+With 240 classes in functions of 200 it was half of a build.
 
 A notification is an event of its own. C asks for it only when the class listed
 `m.notification`, since Godot sends many that no one needs.
