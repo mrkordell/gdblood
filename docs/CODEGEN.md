@@ -198,19 +198,22 @@ not compile. `enum_emitter.blood` writes them.
 
 ## Utility functions
 
-Functions that only do arithmetic are written in Blood (`utility_math.blood`, `utility_values.blood`) and never
+Functions that only do arithmetic are written in Blood (`plain_arithmetic.blood` in `gdblood_state`, `utility_values.blood`) and never
 call Godot, so they also work in `blood test`. The rule for being one of them is that the answer is Godot's to the last
 bit; `examples/hello_ui` compares every one with Godot's own on thousands of values. A few things follow:
 
 - **`sin`, `pow`, `log` and their like call Godot**, and so do `ease`, `linear_to_db` and `db_to_linear`. Blood's own
   can differ in the last digit, which matters to a replay or a lockstep game. Where it does not matter to
   you, `std.f64.sin` saves the call.
-- **Without the engine** there are `gdblood_state.pow` and `gdblood_state.hash_of`, for rules, `@background` functions and
-  tests. Your `package.blood` needs `Dep { name: "gdblood_state" }` for them. `pow` gives the same bits on every computer,
-  which are GDScript's on Linux with an x86-64 processor that has fused multiplication (FMA). GDScript's own can differ from
-  them on other systems and processors. `hash_of` is GDScript's `hash` everywhere, for an `i64`, a `str`, a `Vector2i` and
-  its like, and tuples of two to four `i32`.
-  `hash_of_list((place, 3i64))` is `hash([place, 3])`, and `ListHash` takes the values one after the other.
+- **Without the engine**, in rules, `@background` functions and tests, all of them are in `gdblood_state`, for which your
+  `package.blood` needs `Dep { name: "gdblood_state" }`. `gdblood_state.move_toward`, `lerpf`, `wrapi` and the others for
+  numbers are the functions that `gdblood` has. `gdblood_state.Libm` has `sin`, `log` and their like
+  ([Angles in rules](GETTING_STARTED.md#angles-in-rules)).
+- **`gdblood_state.pow` and `ease`** need no `Libm`, and give the same bits on every computer. They are GDScript's on Linux
+  with an x86-64 processor that has fused multiplication (FMA). GDScript's own can differ on other systems and processors.
+- **`gdblood_state.hash_of`** is GDScript's `hash` everywhere, for an `i64`, an `f64`, a `str`, Godot's vectors, and tuples of
+  two to four `i32` or `f32`. `hash_of_list((place, 3i64))` is `hash([place, 3])`, and `ListHash` takes the values one after
+  the other.
 - **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
 - **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
   32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
