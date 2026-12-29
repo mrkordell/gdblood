@@ -99,6 +99,8 @@ connects signals. Make nodes in code when their number depends on the state, suc
 A test makes a state without Godot: `let s = Shop.State.blank()` has every field as in a new object, and `node` is `none()`. Then
 `s.bought(3)` runs the rule. Write a `blank` of your own to begin with something else.
 
+### Rules in a package
+
 When there are many rules, give them a package of their own. Their tests then run without checking Godot's classes, and they
 cannot call Godot by accident. Make a folder `my_game_rules/` with your files, which begin with `namespace my_game_rules`, and
 this `package.blood`:
@@ -113,6 +115,8 @@ Package {
 `gdblood_state` only saves its types when the editor reloads your code. Then add `"my_game_rules"` to the `members` in
 `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes
 `my_game_rules.Stock`.
+
+### More about classes
 
 `my_game/main.blood` is a whole class like this. [Rules and `changed`](RULES.md#rules-and-changed) says when `changed`
 runs. When several classes need the same rule, [make it a trait](#sharing-behaviour-between-classes).

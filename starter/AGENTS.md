@@ -12,14 +12,14 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 | `blood show --callers Harbour.State.send` | Who uses a function, by its whole name |
 
-`gdblood/gdblood build` is only for running it in Godot yourself; `check` and `play` build. Don't edit `gdblood/`, `gdblood_generated/`.
+`check` and `play` build it. Don't edit `gdblood/`, `gdblood_generated/`.
 
 ## A whole class
 
 ```blood
 namespace my_game
 
-/// Ships come in, and a click sends one off. The arrow keys move a tug.
+/// Ships come in, and a click sends one off.
 @derive(gdblood.Class)
 pub struct Harbour.State {
     pub node: gdblood.Node2D
@@ -73,6 +73,7 @@ test "a ship is sent" {
 ```
 
 - **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
+  With many rules, make them a package that cannot call Godot at all: `docs rules-in-a-package`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
 - **`changed`** shows them. It runs after `_ready`, and before a frame whenever a field changed. Never call it.
   What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
@@ -116,7 +117,7 @@ pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
 }
 ```
 
-Places and `len()` are `u64`; signals, exports and Godot have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`. `Vector2` holds `f32`:
-`x.to_f32()`. Vectors have `a.add(b)` and `a.scale(2.0)`, properties `get_x()`, `set_x(v)`. A missing node is `gdblood.Label.none()`,
-asked with `is_alive()`. Your own signal is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`, sent with
-`me.emit(Harbour.Left { id })`. A mistake at run time ends one call and is logged: look with `play`.
+Places and `len()` are `u64`, which handlers and methods take too. Godot's calls have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`.
+`Vector2` holds `f32`: `x.to_f32()`. Vectors have `a.add(b)`, `a.scale(2.0)`, `get_x()`, `set_x(v)`. A missing node is
+`gdblood.Label.none()`, asked with `is_alive()`. Your own signal is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`,
+sent with `me.emit(Harbour.Left { id })`. A mistake at run time ends one call and is logged: look with `play`.

@@ -85,6 +85,10 @@ func _check_exports() -> void:
 	_expect_errors(["expected one of Common, Rare, Very Rare, got 3"], "a number that the enum does not have")
 	hero.set("level", 256)
 	_expect_errors(["expected an int from 0 to 255, got 256"], "a number that does not fit")
+	hero.set("place", -1)
+	_expect_errors(["expected an int that is not below 0, got -1"], "a place below 0")
+	hero.place = 5
+	_expect_equal(hero.place, 5, "a place")
 	_expect_equal([hero.weapon.title, hero.bag.size(), hero.rarity, hero.level], ["Sword", 2, 2, 1], "nothing changed")
 	hero.goal = null
 	_expect_equal(hero.describe(), "very rare hero with Sword and [Sword, nothing] on the way to no goal", "null in an Option")

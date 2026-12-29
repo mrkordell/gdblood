@@ -328,11 +328,18 @@ func with_changes(act: Callable) -> void:
 
 # Buttons and menus
 
-func buttons_called(wanted: String) -> Array[Node]:
+# `is_part` asks for a part of the text, of what a player can see.
+func fits(text: String, wanted: String, is_part: bool) -> bool:
+	return wanted in text if is_part else text == wanted
+
+
+func buttons_called(wanted: String, is_part := false) -> Array[Node]:
 	var found: Array[Node] = []
 	for node in play.root.find_children("*", "BaseButton", true, false):
 		var text := str(node.get("text")) if "text" in node else ""
-		if text == wanted or node.name == wanted or name_of(node) == wanted or str(node.get_path()) == wanted:
+		if is_part and not node.is_visible_in_tree():
+			continue
+		if fits(text, wanted, is_part) or node.name == wanted or name_of(node) == wanted or str(node.get_path()) == wanted:
 			found.append(node)
 	var visible := found.filter(func(node): return node.is_visible_in_tree())
 	if found.size() > 1 and visible:
@@ -341,7 +348,7 @@ func buttons_called(wanted: String) -> Array[Node]:
 
 
 # The items of menus that a player can open: [menu, index, path].
-func items_called(wanted: String) -> Array:
+func items_called(wanted: String, is_part := false) -> Array:
 	var found := []
 	for menu in play.root.find_children("*", "PopupMenu", true, false):
 		var owner: Node = menu.get_parent()
@@ -350,7 +357,7 @@ func items_called(wanted: String) -> Array:
 			continue
 		for i in menu.item_count:
 			var path := "%s/%s" % [name_of(opener), menu.get_item_text(i)]
-			if not menu.is_item_separator(i) and wanted in [menu.get_item_text(i), path]:
+			if not menu.is_item_separator(i) and (fits(menu.get_item_text(i), wanted, is_part) or path == wanted):
 				found.append([menu, i, path])
 	return found
 
@@ -365,6 +372,21 @@ func press(wanted: String, frames: int) -> void:
 			await with_changes(press_button.bind(found[0], frames))
 		return
 	var items := items_called(wanted) + parts_called(wanted)
+	if not items:
+		found = buttons_called(wanted, true)
+		items = items_called(wanted, true) + parts_called(wanted, true)
+		if found.size() + items.size() > 1:
+			var texts := found.map(func(node): return "%s \"%s\"" % [name_of(node), node.text]) + items.map(func(item): return item[2])
+			var more := ", .. %d in all" % texts.size() if texts.size() > 20 else ""
+			play.reply.error = "nothing is called \"%s\", and %d texts have it in them. Use more of the text, or a path: %s%s" % [wanted, texts.size(), ", ".join(texts.slice(0, 20)), more]
+			return
+		if found:
+			var text: String = found[0].text
+			if can_press(found[0]):
+				await with_changes(press_button.bind(found[0], frames))
+				if play.reply.has("text"):
+					play.reply.text += ", which said \"%s\"" % text
+			return
 	if items.size() == 1:
 		var act: Callable = choose if items[0][0] is PopupMenu else press_part
 		await with_changes(act.bind(items[0][0], items[0][1]))
@@ -461,7 +483,7 @@ func choose(menu: PopupMenu, index: int) -> void:
 
 
 # Tabs, and the rows of an ItemList: [control, index, path].
-func parts_called(wanted: String) -> Array:
+func parts_called(wanted: String, is_part := false) -> Array:
 	var found := []
 	for kind in ["TabBar", "ItemList"]:
 		for control in play.root.find_children("*", kind, true, false):
@@ -471,7 +493,7 @@ func parts_called(wanted: String) -> Array:
 				if control is TabBar and control.is_tab_hidden(i):
 					continue
 				var path := "%s/%s" % [name_of(holder_of(control)), text_of(control, i)]
-				if wanted in [text_of(control, i), path]:
+				if fits(text_of(control, i), wanted, is_part) or path == wanted:
 					found.append([control, i, path])
 	return found
 

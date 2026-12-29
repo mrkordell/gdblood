@@ -125,6 +125,8 @@ pub struct TypeShape {
     pub is_flags: bool = false
     /// The smallest and the largest number that fits, such as `0,255`.
     pub range: str = ""
+    /// Whether it takes no number below zero, and has no `range` that ends.
+    pub is_unsigned: bool = false
     /// The type of a list's items, or the two of a dictionary's keys and values.
     pub parts: Vec<TypeShape> = []
 }
@@ -135,6 +137,7 @@ pub fn TypeShape.describe(shape: TypeShape) -> str {
     if shape.engine_enum != "" { return "a ${shape.engine_enum}" }
     if shape.choices != "" { return "one of ${shape.choices.replace(",", ", ")}" }
     if shape.range != "" { return "an int from ${shape.range.replace(",", " to ")}" }
+    if shape.is_unsigned { return "an int that is not below 0" }
     let kind = match shape.variant_type ?? .Nil {
         .Bool => "bool"
         .Int => "int"
@@ -273,6 +276,20 @@ impl GodotType for u32 {
     fn to_variant(move x: u32) -> Variant { .Int(x.to_i64()) }
     fn from_variant(move value: Variant) -> Option<u32> {
         if value is .Int(v) && v >= 0 && v <= 4294967295 { .Some(v.to_u32()) } else { .None }
+    }
+}
+
+/// For places in a list. Godot's integers have a sign, so it refuses one below zero, and Blood's numbers that are too large
+/// for Godot end the call instead of turning negative.
+impl GodotType for u64 {
+    fn variant_type() -> Option<VariantType> { .Some(.Int) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), is_unsigned: true } }
+    fn to_variant(move x: u64) -> Variant {
+        assert x <= 9223372036854775807
+        .Int(x.to_i64())
+    }
+    fn from_variant(move value: Variant) -> Option<u64> {
+        if value is .Int(v) && v >= 0 { .Some(v.to_u64()) } else { .None }
     }
 }
 

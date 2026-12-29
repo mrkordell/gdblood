@@ -144,6 +144,11 @@ def main() -> int:
         sys.exit(f"`gdblood docs Button.pressed` lacks its example or Godot's description:\n{shown}")
     if run("docs", "Button.pressd").returncode != 1:
         sys.exit("`gdblood docs` knows a name that does not exist")
+    played = run("docs", "play").stdout
+    if not played.startswith("Usage: gdblood play start") or "AudioStreamPlayer" not in played:
+        sys.exit(f"`gdblood docs play` does not say how to use the command first, and then what else is called so:\n{played}")
+    if "gdblood watch [GAME]" not in run("docs", "watch").stdout:
+        sys.exit("`gdblood docs watch` does not know the command")
     if "BaseButton.pressed\n" not in run("docs", "--find", "pressed").stdout:
         sys.exit("`gdblood docs --find` does not find a signal")
     if "fails { std.json.Bad }" not in run("docs", "std.json.decode").stdout or "keep" not in run("docs", "Vec.retain").stdout:

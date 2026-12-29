@@ -212,6 +212,11 @@ def check_menus_and_scrolling() -> None:
 
 
 def check_choices() -> None:
+    says("a part of a text", "press", "ow 15", text="pressed Scroll/Rows/Row 15")
+    expect("which text it was", 'which said "Row 15"' in ask("press", "ow 15").get("text", ""), True)
+    refuses('nothing is called "ow 1", and ', "press", "ow 1")
+    refuses('Scroll/Rows/Row 1 "Row 1", Scroll/Rows/Row 10 "Row 10"', "press", "ow 1")
+    says("a part of a row's text", "press", "tem 25", text="pressed Item 25 in Items: ")
     says("a tab", "press", "Armour", text="pressed Armour in Tabs: ", changed=["Tabs/Weapons is hidden", "Tabs/Armour is shown"])
     says("a row in sight", "press", "Item 1", text="pressed Item 1 in Items: ")
     says("a row out of sight", "press", "Items/Item 25", text="pressed Item 25 in Items: ")
