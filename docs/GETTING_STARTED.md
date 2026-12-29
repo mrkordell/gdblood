@@ -317,7 +317,7 @@ pub enum Main.Mode { Up, CountDown }
 pub fn Main.State.add(mut s: Main.State, by: i64 = 1, mode: Main.Mode = .Up) { .. }
 ```
 
-Each marker is a `///` line of its own. One that is nearly right, such as `// @tool` or `/// @Tool`, stops the build. In a sentence
+Each marker is a `///` line of its own. One that is nearly right, such as `/// @Tool`, stops the build, and `// @tool` in a plain comment is a warning. In a sentence
 or a fenced example it is only text.
 
 GDScript finds `Main.MOST` and `Main.Mode.COUNT_DOWN`, and may call `counter.add()`.

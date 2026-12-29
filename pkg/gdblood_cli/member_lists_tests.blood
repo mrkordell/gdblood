@@ -422,15 +422,17 @@ test "Blood objects, static functions and many arguments go to Godot" {
     assert plan.files[0].text.contains("m.method9(\"nine\", ")
 }
 
-test "a word that is no marker is an error wherever it stands" {
-    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: error: gdblood has no marker `@onready`, so nothing would happen")
-    for line in ["/// @anna", "/// @foo", "/// @stop", "/// @tols"] {
+test "a word that is no marker is an error only if it is GDScript's" {
+    assert only_says(plan_with("/// @onready\npub const LIMIT: i64 = 3"), "shop/counter.blood:11: error: `@onready` is GDScript's")
+    assert only_says(plan_with("/// @export\npub fn helper() {}"), "error: `@export` is GDScript's")
+    assert only_says(plan_with("/// @export_range\npub fn helper() {}"), "`@gdblood.Class(export, range:")
+    for line in ["/// @anna", "/// @foo", "/// @stop", "/// @tols", "/// @private"] {
         let plan = plan_with("$line\n/// @method\npub fn Counter.show(me: Counter) {}")
-        assert only_says(plan, "error: gdblood has no marker")
+        assert only_says(plan, "warning: gdblood has no marker") && !plan.has_errors()
         assert plan.files[0].text.contains("\"show\"")
     }
-    assert only_says(plan_with("/// @signal\npub struct Counter.Went { pub by: i64 }"), "no marker `@signal`")
-    assert only_says(plan_with("/// @export\npub fn helper() {}"), "no marker `@export`")
+    assert only_says(plan_with("/// @signal\npub struct Counter.Went { pub by: i64 }"), "warning: gdblood has no marker `@signal`")
+    for line in ["/// @param", "/// @return", "/// @todo", "/// @see"] { assert problems_of(plan_with("$line\npub const LIMIT: i64 = 3")) == "" }
     assert problems_of(plan_with("/// @derive(gdblood.Class) goes above a struct.\npub fn helper() {}")) == ""
     assert problems_of(plan_files([("shop/counter.blood", "shop", COUNTER), ("shop/text.blood", "shop", "namespace shop\n/// @param text\npub fn trim(text: str) {}")])) == ""
 }
@@ -452,9 +454,11 @@ test "a wrong marker has one error, which is right in its place" {
     assert only_says(plan_with("/// @tol\n$show"), "`/// @tol` marks nothing, and `@tool` belongs above a struct")
     assert only_says(plan_with("/// @metod\npub struct Ruler { pub size: i64 }"), "marks nothing, and `@method` belongs above a function")
     assert only_says(plan_with("/// @tol\npub struct Ruler { pub size: i64 }"), "marks nothing, and `@tool` belongs above a struct with")
-    assert only_says(plan_with("/// @const\npub const LIMIT: i64 = 1"), "marks nothing, and `@constant` belongs above a `const` of a class")
+    assert only_says(plan_with("/// @const\npub const LIMIT: i64 = 1"), "warning: `/// @const` marks nothing, and `@constant` belongs above a `const` of a class")
     assert problems_of(plan_with("/// @comand\n/// @method\n$show")).contains("Write `/// @command`")
-    assert only_says(plan_with("/// @private\n/// @method\n$show"), "warning: gdblood has no marker `@private`")
+    // A plain comment changes nothing in the game.
+    let plain = plan_with("// @method\n$show")
+    assert only_says(plain, "warning: `// @method` marks nothing") && !plain.has_errors() && !plain.files[0].text.contains("\"show\"")
 }
 
 test "a file that stops halfway is not read" {
@@ -575,12 +579,12 @@ test "only a class with exported fields or nodes of the scene has the code for t
     }
 }
 
-test "a line that is almost a marker is an error, also in a plain comment" {
+test "a line that is almost a marker is an error, and a warning in a plain comment" {
     let tool = "@derive(gdblood.Class)\npub struct Knob.State { pub node: gdblood.Node }"
     for line in ["// @tool", "//@tool", "//// @tool"] {
         let plan = plan_with("$line\n$tool")
-        assert only_says(plan, "shop/counter.blood:11: error: `$line` marks nothing")
-        assert problems_of(plan).contains("Did you mean `/// @tool`?")
+        assert only_says(plan, "shop/counter.blood:11: warning: `$line` marks nothing")
+        assert problems_of(plan).contains("write `/// @tool`") && !plan.has_errors()
     }
     for line in ["/// @Tool", "/// @tool.", "/// @tool:", "/// @tool,", "/// @tool()", "/// @ tool", "/// @@tool", "/// @tol", "/// @toool", "/// @tolo"] {
         assert only_says(plan_with("$line\n$tool"), "shop/counter.blood:11: error:")
@@ -591,13 +595,13 @@ test "a line that is almost a marker is an error, also in a plain comment" {
     // The rest of the check reads it as the right one, so the files have it.
     let mended = plan_with("/// @methd\n$method")
     assert mended.has_errors() && mended.can_write("shop") && mended.files[0].text.contains("\"show\"")
-    assert !plan_with("/// @tols\n$tool").can_write("shop")
+    assert !plan_with("/// @tols\n$tool").has_errors()
     for line in ["/// @Method", "/// @method.", "/// @metod", "/// @mehtod", "/// @metodd"] {
         assert only_says(plan_with("$line\n$method"), "Write `/// @method`, on a line of its own")
     }
     // `row` is no parameter either, and both are told at once.
-    let both = problems_of(plan_with("// @handler with row\n$method"))
-    assert both.contains("error: `// @handler` marks nothing") && both.contains("has to name the last parameters")
+    let both = problems_of(plan_with("/// @hander with row\n$method"))
+    assert both.contains("error: `/// @hander` marks nothing") && both.contains("has to name the last parameters")
     for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @handler()"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
     assert only_says(plan_with("/// @gdblood.handler\n$method"), "Write `/// @handler`")
     assert only_says(plan_with("/// @handler(with: row)\n$method"), "`/// @handler(with: row)` marks nothing. Write `/// @handler`, or `/// @handler with id`")
@@ -610,7 +614,7 @@ test "a line that is almost a marker is an error, also in a plain comment" {
     assert problems_of(rules).contains("shop/rules.blood:3: error: `/// @Handler` marks nothing")
     let used = "pub fn Counter.shown(me: Counter) {}\nfn g() { Counter.SHOWN }"
     assert only_says(plan_with("/// @hander\n$used"), "Write `/// @handler`")
-    assert only_says(plan_with("// @handler\n$used"), "Did you mean `/// @handler`?")
+    assert problems_of(plan_with("// @handler\n$used")).contains("needs a function marked `/// @handler`")
     for line in ["/// @step", "/// @setps", "/// @backgroud"] { assert problems_of(plan_with("$line\n$method")).contains("error: `$line` marks nothing") }
     assert only_says(plan_with("/// @steps of it\n$method"), "nothing can follow `@steps`")
     assert only_says(plan_with("/// @Constant\npub const Counter.MOST: i64 = 9"), "`/// @constant`")
