@@ -213,6 +213,9 @@ printf '%s\n' "$launch" > .vscode/launch.json
 
 fi
 if is_part docs; then
+echo "The page of a new game is short"
+python3 "$ROOT/scripts/check_docs_test.py" . page || fail "AGENTS.md is too long"
+
 echo "Each whole file in the docs builds by itself"
 python3 - "$ROOT" "$work/docs" <<'EOF'
 import pathlib, re, sys
