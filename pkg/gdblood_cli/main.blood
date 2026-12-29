@@ -231,8 +231,12 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
 /// Checks and tests. What Blood said while the author changed the source holds for neither version of it, a pass
 /// included: gdblood may have read the first and Blood the second. Nor does it when another command made Blood stop.
 /// Then this starts over, and the author does not see those errors.
-priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(here)?
+    in_turn(root) { test_in(root, arguments, here)? }?
+}
+
+priv fn test_in(root: str, arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     for tries in 1..MAX_TRIES + 1 {
         let before = source_state(root)
         let said: Vec<str> = []
@@ -294,9 +298,9 @@ pub fn run_blood(
 }
 
 /// Writes the generated files of the whole workspace, and prints errors and warnings.
-pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let said: Vec<str> = []
-    let written = try generate_only(gdblood, here, is_clean, mut said)
+    let written = try in_turn(find_workspace(here)?) { generate_only(gdblood, here, is_clean, mut said)? }
     for text in said { std.sys.Stdio.eprintln(text) }
     written?
 }

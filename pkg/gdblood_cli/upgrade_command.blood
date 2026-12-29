@@ -12,6 +12,9 @@ pub const UPGRADE_USAGE: str = """
     Start it from the newer gdblood: `~/gdblood/gdblood --in my-game upgrade`. It puts a copy of itself in place of the
     folder `gdblood` in your game, once that is committed to git. Then it adds what the game needs to workspace.blood and to
     the package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
+
+    It also lets the tests of your rules provide `gdblood_state.Libm`, so run it when `check` asks for that. The game's own
+    `gdblood/gdblood upgrade` does that too.
     """
 
 priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
@@ -143,7 +146,9 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
             }
         }
     }
-    for file in workspace.read_sources()? {
+    let sources = workspace.read_sources()?
+    upgrade.add_permissions(mut workspace, sources)?
+    for file in sources {
         let places = old_variant_types(file)
         if places.is_empty() { continue }
         let has_gdblood = if workspace.find_package(file.package) is .Some(package) { package.is_extension_code() } else { false }
@@ -156,7 +161,35 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
     upgrade
 }
 
+/// Lets the tests that provide `gdblood_state.Libm` do so.
+priv fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspace, sources: Vec<SourceFile>) needs { std.sys.Fs } fails { Stopped } {
+    let done: Set<str> = Set.new()
+    for source in sources {
+        if !provides_libm(source) || !done.insert(source.package.clone()) { continue }
+        for missing in workspace.missing_permissions(source.package) {
+            let before = read_file(std.path.join(workspace.root, missing.manifest))?
+            let current = before.clone()
+            for file in upgrade.files { if file.path == missing.manifest { current = file.after.clone() } }
+            if add_c_permission(current, missing.dependency) is .Some(after) {
+                upgrade.change(missing.manifest, before, after)
+            } else {
+                upgrade.by_hand.push("${missing.manifest} is not written in a way that `upgrade` can change. The tests of ${source.package} cannot provide `gdblood_state.Libm` without this in its `deps`:\n\n        Dep { name: \"${missing.dependency}\", allow_ffi: true }\n")
+            }
+            // The next package may be reached the same way.
+            for package in mut workspace.packages {
+                if std.path.join(package.folder, "package.blood") == missing.manifest { package.allowed_c.push(missing.dependency.clone()) }
+            }
+        }
+    }
+}
+
 priv fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str) {
+    for file in mut upgrade.files {
+        if file.path == path {
+            file.after = after.clone()
+            return
+        }
+    }
     if before != after { upgrade.files.push(ChangedFile { path: path.clone(), before: before.clone(), after: after.clone() }) }
 }
 
