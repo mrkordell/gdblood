@@ -950,6 +950,18 @@ expect_status() {
 expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
 town=towns/found_town.found_town.json
 expect_status 0 "arrived 40" run walk "$town" --out results
+# A 0 would pass for "at most so much memory".
+for count in 8 9; do
+  mapfile -t towns_named < <(for i in $(seq "$count"); do cp "$town" "towns/copy$i.json"; cp "${town%.json}.bin" "towns/copy$i.bin" 2>/dev/null || true; echo "towns/copy$i.json"; done)
+  gdblood/gdblood game run walk "${towns_named[@]}" --json >"$work/runs.json" 2>"$work/log" || fail "$count cases did not run"
+  python3 - "$work/runs.json" "$count" <<'EOF' || fail "\`--json\` has a wrong memory for $count cases"
+import json, sys
+found = [run["memory_bytes"] for run in json.load(open(sys.argv[1]))["runs"]]
+assert len(found) == int(sys.argv[2]) and all(bytes is None if len(found) > 8 else bytes > 0 for bytes in found), found
+EOF
+done
+expect_status 0 "memory: not measured, because more than 8 cases share a process" run walk "${towns_named[@]}"
+rm towns/copy*
 expect_status 2 "nothing changed since" compare walk "$town"
 expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
 expect_status 2 "no field has that name" run walk "$town" --set hight=3
