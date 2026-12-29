@@ -72,8 +72,8 @@ pub fn GameKnowledge.find_hidden(mut k: GameKnowledge, mut errors: BloodErrors, 
 /// Whether an error is about a stand-in, or about what the generated files lack.
 priv fn GameKnowledge.is_consequence(mut k: GameKnowledge, r: Rejection, made: Vec<StandIn>, has_old_files: bool) -> bool needs { std.sys.Fs } fails { Stopped } {
     if k.source.find_file(r.path) is .None && (has_old_files || r.path.ends_with("/$STAND_INS")) { return true }
-    // gdblood names the line and the right word, and Blood only the struct.
-    if r.message.contains("unknown attribute key ") {
+    // gdblood names the line and the right word, and Blood only the struct. Of other attributes only Blood knows the words.
+    if r.message.contains("unknown attribute key ") && r.first_line.contains("Class_for_") {
         let key: str = r.message.split("unknown attribute key ")[1].split(" ")[0].clone()
         if k.plan.problems.any({ one => one.message.starts_with("`@gdblood.Class` does not know `$key`") }) { return true }
     }

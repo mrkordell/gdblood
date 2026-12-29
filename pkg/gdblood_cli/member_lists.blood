@@ -579,43 +579,77 @@ priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
     source.files.any() { file => file.package == package && file.text.contains("gdblood.") }
 }
 
+priv const FUNCTION_MARKERS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "command"]
+
 /// Reports markers that are written wrongly, and takes each for the one that was meant.
 priv fn Source.read_as_meant(mut source: Source, mut plan: GeneratedPlan) {
     for i in 0..source.declared.functions.len() {
-        for m in 0..source.declared.functions[i].markers.len() {
-            let marker = source.declared.functions[i].markers[m].clone()
-            if source.mend(source.declared.functions[i].file, mut marker, mut plan) { source.declared.functions[i].markers[m] = marker }
-        }
+        let function = source.declared.functions[i].clone()
+        source.declared.functions[i].markers = source.mend(function.file, function.markers, FUNCTION_MARKERS, mut plan)
     }
     for i in 0..source.declared.types.len() {
-        for m in 0..source.declared.types[i].markers.len() {
-            let marker = source.declared.types[i].markers[m].clone()
-            if source.mend(source.declared.types[i].file, mut marker, mut plan) { source.declared.types[i].markers[m] = marker }
-        }
+        let declared = source.declared.types[i].clone()
+        source.declared.types[i].markers = source.mend(declared.file, declared.markers, if has_derive(declared, "Class") { ["tool"] } else { [] }, mut plan)
     }
     for i in 0..source.declared.constants.len() {
-        for m in 0..source.declared.constants[i].markers.len() {
-            let marker = source.declared.constants[i].markers[m].clone()
-            if source.mend(source.declared.constants[i].file, mut marker, mut plan) { source.declared.constants[i].markers[m] = marker }
-        }
+        let constant = source.declared.constants[i].clone()
+        source.declared.constants[i].markers = source.mend(constant.file, constant.markers, if constant.name.contains(".") { ["constant"] } else { [] }, mut plan)
     }
 }
 
-/// Reports one, and returns whether `marker` is now the right one. `@handler(with: id)` says more than a word can mend.
-priv fn Source.mend(source: Source, file: u64, mut marker: Marker, mut plan: GeneratedPlan) -> bool {
-    if marker.meant == "" || marker.word.contains("(with") || !source.uses_gdblood(source.files[file].package) { return false }
-    source.report_misplaced(file, marker, mut plan)
-    plan.mended.insert(plan.problems[plan.problems.len() - 1].show())
-    // Of `/// @ tool` the word is the rest.
-    if !marker.rest.starts_with("with ") { marker.rest = "" }
-    marker.word = marker.meant.clone()
-    marker.meant = ""
-    true
+/// The markers above one declaration, as they were meant. Each wrong one has one error, and what it says to write has to
+/// be right in that place, where only the `fitting` ones can stand.
+priv fn Source.mend(source: Source, file: u64, markers: Vec<Marker>, fitting: Vec<str>, mut plan: GeneratedPlan) -> Vec<Marker> {
+    let out: Vec<Marker> = []
+    // Those that stand for nothing. They stay, so that nobody takes the declaration for one without a marker.
+    let told: Vec<Marker> = []
+    // The one that counts. `@command` can stand beside another.
+    let known = ""
+    for marker in markers { if marker.meant == "" && marker.word != "command" && fitting.contains(marker.word) { known = marker.word.clone() } }
+    for marker in markers {
+        // `@handler(with: id)` says more than a word can mend.
+        if marker.meant == "" || marker.word.contains("(with") || !source.uses_gdblood(source.files[file].package) {
+            out.push(marker.clone())
+            continue
+        }
+        if !fitting.contains(marker.meant) {
+            plan.report(source.files[file], marker.line, "`${marker.word}` marks nothing, and ${marker_place(marker.meant)}")
+            told.push(marker.clone())
+        } else if known != "" && marker.meant != "command" {
+            plan.report(source.files[file], marker.line, "`${marker.word}` marks nothing, and `/// @$known` is there already. Delete this line.")
+            told.push(marker.clone())
+        } else {
+            source.report_misplaced(file, marker, mut plan)
+            if marker.meant != "command" { known = marker.meant.clone() }
+            // Of `/// @ tool` the word is the rest.
+            let rest: str = if marker.rest.starts_with("with ") { marker.rest.clone() } else { "" }
+            out.push(Marker { word: marker.meant.clone(), rest, line: marker.line })
+        }
+        plan.mended.insert(plan.problems[plan.problems.len() - 1].show())
+    }
+    for marker in told {
+        out.push(marker.clone())
+        out[out.len() - 1].is_told = true
+    }
+    out
 }
+
+/// "`@tool` belongs above .."
+priv fn marker_place(word: str) -> str {
+    match word {
+        "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
+        "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
+        _ => "`@$word` belongs above a function"
+    }
+}
+
+// They say who may see something, as in other languages. No game was stopped by them before.
+priv const VISIBILITY_WORDS: Vec<str> = ["private", "protected", "public"]
 
 /// Reports a marker in a place where it would do nothing. It stands alone in its line, so it is no sentence: whoever
 /// wrote it expects something of it.
 priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
+    if marker.is_told { return }
     let file = source.files[index]
     if marker.meant != "" {
         if !source.uses_gdblood(file.package) { return }
@@ -628,12 +662,10 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
     }
     let text = match marker.word {
         "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
-        "handler" | "method" | "property" | "static" | "steps" | "background" | "command" => "`@${marker.word}` belongs above a function"
-        "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
-        "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
+        "handler" | "method" | "property" | "static" | "steps" | "background" | "command" | "tool" | "constant" => marker_place(marker.word)
         _ => {
             if !looks_like_marker(marker.word) || !source.uses_gdblood(file.package) { return }
-            plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing would happen. It knows $MARKER_PLACES. If this is only a comment, write more than the one word.")
+            plan.report(file, marker.line, "gdblood has no marker `@${marker.word}`, so nothing would happen. It knows $MARKER_PLACES. If this is only a comment, write more than the one word.", VISIBILITY_WORDS.contains(marker.word))
             return
         }
     }
@@ -642,6 +674,10 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
 
 priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
     for stray in source.declared.stray_markers {
+        if stray.marker.meant != "" && source.uses_gdblood(source.files[stray.file].package) {
+            plan.report(source.files[stray.file], stray.marker.line, "`${stray.marker.word}` marks nothing, and ${marker_place(stray.marker.meant)}")
+            continue
+        }
         if stray.is_in_trait && is_marker_word(stray.marker.word) {
             plan.report(source.files[stray.file], stray.marker.line, "a method of a trait cannot have the marker `@${stray.marker.word}`. Mark a function of the class that calls it, such as `pub fn ClickCounter.press(me: ClickCounter)`.")
         } else {

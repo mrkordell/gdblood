@@ -442,6 +442,21 @@ test "a marker that marks nothing is an error" {
     assert plan_with("/// @method\npub fn Counter.pick<T>(me: Counter, one: T) {}").has_errors()
 }
 
+test "a wrong marker has one error, which is right in its place" {
+    let show = "pub fn Counter.show(me: Counter) {}"
+    for line in ["// @method", "/// @metod", "/// @hander"] {
+        for text in ["/// @method\n$line\n$show", "$line\n/// @method\n$show"] { assert only_says(plan_with(text), "`$line` marks nothing, and `/// @method` is there already. Delete this line.") }
+    }
+    let both = problems_of(plan_with("/// @metod\n// @method\n$show"))
+    assert both.contains("Write `/// @method`") && both.contains("`// @method` marks nothing, and `/// @method` is there already") && !both.contains("already marked")
+    assert only_says(plan_with("/// @tol\n$show"), "`/// @tol` marks nothing, and `@tool` belongs above a struct")
+    assert only_says(plan_with("/// @metod\npub struct Ruler { pub size: i64 }"), "marks nothing, and `@method` belongs above a function")
+    assert only_says(plan_with("/// @tol\npub struct Ruler { pub size: i64 }"), "marks nothing, and `@tool` belongs above a struct with")
+    assert only_says(plan_with("/// @const\npub const LIMIT: i64 = 1"), "marks nothing, and `@constant` belongs above a `const` of a class")
+    assert problems_of(plan_with("/// @comand\n/// @method\n$show")).contains("Write `/// @command`")
+    assert only_says(plan_with("/// @private\n/// @method\n$show"), "warning: gdblood has no marker `@private`")
+}
+
 test "a file that stops halfway is not read" {
     let whole = "$COUNTER\n/// @method\npub fn Counter.reset(me: Counter, by: str) { by[\"{\"] }"
     let begin = COUNTER.len() + 30
