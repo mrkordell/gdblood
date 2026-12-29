@@ -1014,6 +1014,20 @@ pub fn closed(weight: f64) -> Closed { Closed { weight } }
 EOF
 expect_status 2 "cannot write the \`Closed\`" run closed --weight 1
 rm space_race_rules/closed.blood
+cat > space_race_rules/keys.blood <<'EOF'
+namespace space_race_rules
+
+/// @command
+pub fn key(row: i64) -> u32 fails { gdblood_state.DoesNotFit } { gdblood_state.fit_u32(row)? << 5 }
+
+/// @command
+pub fn sure_key(row: i64) -> u32 { gdblood_state.must_fit_u32(row) << 5 }
+EOF
+expect_status 0 "160" run key --row 5
+expect_status 1 "-2 does not fit, only whole numbers from 0 to 4294967295 do" run key --row -2
+expect_status 1 "got a number that does not fit" run sure_key --row -2
+cat "$work/log"
+rm space_race_rules/keys.blood
 printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
 printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
 expect_status 2 "the checksum of the list" compare walk "$town" --with results

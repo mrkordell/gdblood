@@ -1,0 +1,169 @@
+namespace gdblood_state
+
+// Blood's own `to_u32()` and `to_i32()` cut off silently what does not fit: -1 becomes 4294967295. These say so instead.
+// `fit_u32(x)?` fails, for numbers that come from outside. `must_fit_u32(x)` stops, for numbers that can only be wrong by a
+// mistake in the code.
+
+/// A number that a smaller type cannot hold, or one with a fraction, `nan` or `inf`.
+@derive(Eq, std.Json)
+pub struct DoesNotFit {
+    pub value: str
+    pub low: i64
+    pub high: i64
+}
+
+pub fn DoesNotFit.text(problem: DoesNotFit) -> str { "${problem.value} does not fit, only whole numbers from ${problem.low} to ${problem.high} do" }
+
+/// What can be made smaller, or lose its sign.
+pub trait WideNumber {
+    /// Nothing if it is no whole number, or too large for an `i64`.
+    fn whole(x: Self) -> Option<i64>
+    fn text(x: Self) -> str
+}
+
+impl WideNumber for i64 {
+    fn whole(x: i64) -> Option<i64> { .Some(x) }
+    fn text(x: i64) -> str { "$x" }
+}
+
+impl WideNumber for u64 {
+    fn whole(x: u64) -> Option<i64> { if x <= 9223372036854775807 { .Some(x.to_i64()) } else { .None } }
+    fn text(x: u64) -> str { "$x" }
+}
+
+impl WideNumber for f64 {
+    // `nan` is in no range. What is beyond these ends fits none of the types here.
+    fn whole(x: f64) -> Option<i64> {
+        if !(x >= -2147483648.0 && x <= 4294967295.0) { return .None }
+        let cut = x.to_i64()
+        if cut.to_f64() == x { .Some(cut) } else { .None }
+    }
+    fn text(x: f64) -> str { "$x" }
+}
+
+impl WideNumber for u32 {
+    fn whole(x: u32) -> Option<i64> { .Some(x.to_i64()) }
+    fn text(x: u32) -> str { "$x" }
+}
+
+impl WideNumber for u16 {
+    fn whole(x: u16) -> Option<i64> { .Some(x.to_i64()) }
+    fn text(x: u16) -> str { "$x" }
+}
+
+impl WideNumber for i32 {
+    fn whole(x: i32) -> Option<i64> { .Some(x.to_i64()) }
+    fn text(x: i32) -> str { "$x" }
+}
+
+impl WideNumber for i16 {
+    fn whole(x: i16) -> Option<i64> { .Some(x.to_i64()) }
+    fn text(x: i16) -> str { "$x" }
+}
+
+/// What can be below 0.
+pub trait SignedNumber {
+    fn wide(x: Self) -> i64
+}
+
+impl SignedNumber for i64 { fn wide(x: i64) -> i64 { x } }
+impl SignedNumber for i32 { fn wide(x: i32) -> i64 { x.to_i64() } }
+impl SignedNumber for i16 { fn wide(x: i16) -> i64 { x.to_i64() } }
+
+priv fn within<T: WideNumber>(x: T, low: i64, high: i64) -> Option<i64> {
+    let whole = T.whole(x) ?? return .None
+    if whole >= low && whole <= high { .Some(whole) } else { .None }
+}
+
+@cold
+priv fn refusal<T: WideNumber>(x: T, low: i64, high: i64) -> DoesNotFit { DoesNotFit { value: T.text(x), low, high } }
+
+@cold
+priv fn stop_unfit<T: WideNumber>(x: T, low: i64, high: i64) { trap_with(refusal(x, low, high).text()) }
+
+pub fn fit_u8<T: WideNumber>(x: T) -> u8 fails { DoesNotFit } {
+    let whole = within(x, 0, 255) ?? fail refusal(x, 0, 255)
+    whole.to_u8()
+}
+
+/// Stops the call if it does not fit, and Godot's log has the number.
+pub fn must_fit_u8<T: WideNumber>(x: T) -> u8 {
+    let whole = within(x, 0, 255) ?? {
+        stop_unfit(x, 0, 255)
+        return 0
+    }
+    whole.to_u8()
+}
+
+pub fn fit_u16<T: WideNumber>(x: T) -> u16 fails { DoesNotFit } {
+    let whole = within(x, 0, 65535) ?? fail refusal(x, 0, 65535)
+    whole.to_u16()
+}
+
+/// Stops the call if it does not fit, and Godot's log has the number.
+pub fn must_fit_u16<T: WideNumber>(x: T) -> u16 {
+    let whole = within(x, 0, 65535) ?? {
+        stop_unfit(x, 0, 65535)
+        return 0
+    }
+    whole.to_u16()
+}
+
+pub fn fit_u32<T: WideNumber>(x: T) -> u32 fails { DoesNotFit } {
+    let whole = within(x, 0, 4294967295) ?? fail refusal(x, 0, 4294967295)
+    whole.to_u32()
+}
+
+/// Stops the call if it does not fit, and Godot's log has the number.
+pub fn must_fit_u32<T: WideNumber>(x: T) -> u32 {
+    let whole = within(x, 0, 4294967295) ?? {
+        stop_unfit(x, 0, 4294967295)
+        return 0
+    }
+    whole.to_u32()
+}
+
+/// For places in a list, too.
+pub fn fit_u64<T: SignedNumber>(x: T) -> u64 fails { DoesNotFit } {
+    let wide = T.wide(x)
+    if wide < 0 { fail refusal(wide, 0, std.i64.MAX) }
+    wide.to_u64()
+}
+
+/// Stops the call if it does not fit, and Godot's log has the number.
+pub fn must_fit_u64<T: SignedNumber>(x: T) -> u64 {
+    let wide = T.wide(x)
+    if wide < 0 {
+        stop_unfit(wide, 0, std.i64.MAX)
+        return 0
+    }
+    wide.to_u64()
+}
+
+pub fn fit_i16<T: WideNumber>(x: T) -> i16 fails { DoesNotFit } {
+    let whole = within(x, -32768, 32767) ?? fail refusal(x, -32768, 32767)
+    whole.to_i16()
+}
+
+/// Stops the call if it does not fit, and Godot's log has the number.
+pub fn must_fit_i16<T: WideNumber>(x: T) -> i16 {
+    let whole = within(x, -32768, 32767) ?? {
+        stop_unfit(x, -32768, 32767)
+        return 0
+    }
+    whole.to_i16()
+}
+
+pub fn fit_i32<T: WideNumber>(x: T) -> i32 fails { DoesNotFit } {
+    let whole = within(x, -2147483648, 2147483647) ?? fail refusal(x, -2147483648, 2147483647)
+    whole.to_i32()
+}
+
+/// Stops the call if it does not fit, and Godot's log has the number.
+pub fn must_fit_i32<T: WideNumber>(x: T) -> i32 {
+    let whole = within(x, -2147483648, 2147483647) ?? {
+        stop_unfit(x, -2147483648, 2147483647)
+        return 0
+    }
+    whole.to_i32()
+}

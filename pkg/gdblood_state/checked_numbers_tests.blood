@@ -1,0 +1,45 @@
+namespace gdblood_state
+
+/// What a number becomes, or that it does not fit, in each of the types.
+priv fn all_fits<T: WideNumber>(x: T) -> str {
+    let u8s = try fit_u8(x)
+    let u16s = try fit_u16(x)
+    let u32s = try fit_u32(x)
+    let i16s = try fit_i16(x)
+    let i32s = try fit_i32(x)
+    let shown: Vec<str> = []
+    shown.push(if u8s is .Ok(n) { "$n" } else { "-" })
+    shown.push(if u16s is .Ok(n) { "$n" } else { "-" })
+    shown.push(if u32s is .Ok(n) { "$n" } else { "-" })
+    shown.push(if i16s is .Ok(n) { "$n" } else { "-" })
+    shown.push(if i32s is .Ok(n) { "$n" } else { "-" })
+    std.text.join(shown, " ")
+}
+
+test "a number fits, or says so" {
+    // u8, u16, u32, i16, i32
+    let whole: Vec<(i64, str)> = [
+        (0, "0 0 0 0 0"), (-1, "- - - -1 -1"), (255, "255 255 255 255 255"), (256, "- 256 256 256 256"), (32767, "- 32767 32767 32767 32767")
+        (32768, "- 32768 32768 - 32768"), (-32768, "- - - -32768 -32768"), (-32769, "- - - - -32769"), (65535, "- 65535 65535 - 65535"), (65536, "- - 65536 - 65536")
+        (2147483647, "- - 2147483647 - 2147483647"), (2147483648, "- - 2147483648 - -"), (-2147483648, "- - - - -2147483648"), (-2147483649, "- - - - -")
+        (4294967295, "- - 4294967295 - -"), (4294967296, "- - - - -"), (std.i64.MAX, "- - - - -"), (std.i64.MIN, "- - - - -")
+    ]
+    for (x, wanted) in whole {
+        assert all_fits(x) == wanted
+        // Every one of these is a float without loss, but for the last two.
+        assert all_fits(x.to_f64()) == wanted
+        if x >= 0 { assert all_fits(x.to_u64()) == wanted }
+    }
+    for x in [9223372036854775808u64, 18446744073709551615u64] { assert all_fits(x) == "- - - - -" }
+    for x in [0.5f64, -0.5f64, 254.99999999999997f64, 4294967295.5f64, 1e300f64, 0.0f64 / 0.0f64, 1.0f64 / 0.0f64, -1.0f64 / 0.0f64] { assert all_fits(x) == "- - - - -" }
+    assert all_fits(-0.0f64) == "0 0 0 0 0"
+    let why = fit_u32(-2i64) catch { problem => {
+        assert problem.text() == "-2 does not fit, only whole numbers from 0 to 4294967295 do"
+        0
+    } }
+    assert why == 0
+    assert must_fit_u32(4294967295i64) == 4294967295
+    assert must_fit_i16(-5.0f64) == -5
+    let places: Vec<Result<u64, DoesNotFit>> = [try fit_u64(-1i32), try fit_u64(7i64)]
+    assert places[0] is .Err(_) && places[1] is .Ok(7)
+}

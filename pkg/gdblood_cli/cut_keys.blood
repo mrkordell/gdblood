@@ -1,0 +1,34 @@
+namespace gdblood_cli
+
+/// Warns of `x.to_u32() << 5`: a number that is too large or below 0 is cut off silently, and two things get the same key. Any
+/// other `to_u32()` is nearly always right, and so is one of a list's element, as in bytes that become a number.
+/// `@overflow(wrap)` above the function says that the cut is wanted.
+pub fn Source.warn_cut_keys(source: Source, mut plan: GeneratedPlan) {
+    for file in source.files {
+        if file.is_test() { continue }
+        let (is_next_wanted, is_wanted) = (false, false)
+        let last_line: u64 = 0
+        for i in 1..file.tokens.len() {
+            if file.token_is(i, "overflow") && file.token_is(i - 1, "@") && file.token_is(i + 2, "wrap") { is_next_wanted = true }
+            // Not the `fn` of a type, such as `fn(i64) -> i64`.
+            if file.token_is(i, "fn") && file.kind_at(i + 1) is .Some(.Name) {
+                is_wanted = is_next_wanted
+                is_next_wanted = false
+            }
+            if is_wanted || !file.token_is(i, ".") || !file.token_is(i + 4, "<") || !file.token_is(i + 5, "<") { continue }
+            let kind: str = if file.token_is(i + 1, "to_u32") { "u32" } else if file.token_is(i + 1, "to_u16") { "u16" } else if file.token_is(i + 1, "to_u8") { "u8" } else { continue }
+            let line = file.tokens[i].line
+            if file.token_is(i - 1, "]") || file.kind_at(i - 1) is .Some(.Number) || line == last_line { continue }
+            last_line = line
+            let first = i - 1
+            while first > 1 && file.token_is(first - 1, ".") && file.kind_at(first - 2) is .Some(.Name) { first -= 2 }
+            let value: str = if file.kind_at(first) is .Some(.Name) { file.text[file.tokens[first].start..file.tokens[i].start].clone() } else { ".." }
+            plan.report(
+                file
+                line
+                "`to_$kind()` silently cuts off what does not fit, and then two different things have the same key. `gdblood_state.must_fit_$kind($value)` stops instead, and `fit_$kind($value)?` fails. If the cut is wanted, as in a hash, write `@overflow(wrap)` above the function."
+                true
+            )
+        }
+    }
+}

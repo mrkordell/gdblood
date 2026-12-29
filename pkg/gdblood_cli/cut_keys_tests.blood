@@ -1,0 +1,25 @@
+namespace gdblood_cli
+
+test "a number that is cut off in a key is named, and one that may be cut is not" {
+    let text = r"namespace farm
+
+fn key(at: Place, h: i32) -> u32 { (at.col.to_u32() << 6) | h.to_u32() }
+fn two(a: i32, b: i32) -> u32 { (a.to_u32() << 12) | (b.to_u32() << 6) }
+fn sum(a: i32, b: i32) -> u16 {
+    let c = (a + b).to_u16()
+    ((a + b).to_u16() << 4) | c
+}
+fn read(bytes: Vec<u8>) -> u32 { bytes[0].to_u32() | (bytes[1].to_u32() << 8) }
+fn wide(x: u32) -> u64 { x.to_u64() << 32 }
+@overflow(wrap)
+fn mixed(x: i64, then: fn(i64) -> i64) -> u32 { then(x).to_u32() << 5 }
+fn after(x: i64) -> u32 { x.to_u32() << 5 }
+"
+    let files: Vec<SourceFile> = [SourceFile.read("farm/keys.blood", "farm", text), SourceFile.read("farm/keys_tests.blood", "farm", text)]
+    let found: Vec<str> = []
+    for problem in plan_generated(move files, Bindings.parse(""), []).problems {
+        assert !problem.is_error()
+        found.push("${problem.line} ${text_between(problem.message, "gdblood_state.", "`") ?? ""}")
+    }
+    assert found == ["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)"]
+}
