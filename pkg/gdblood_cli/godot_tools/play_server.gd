@@ -23,6 +23,8 @@ var server := UDSServer.new()
 var peer: StreamPeerUDS          # Who waits for the running command.
 var frame := 0
 var drawn := 0                   # The frame that was drawn last.
+var work_us := 0                 # What the last frame took, without the pause that keeps the game slow.
+var began_us := 0
 var is_busy := true              # A command runs, or the game starts.
 var player: RefCounted
 var proofs: RefCounted
@@ -113,6 +115,7 @@ func frames(count: int) -> void:
 
 func _process(_delta: float) -> bool:
 	watch.beat += 1
+	work_us = Time.get_ticks_usec() - began_us
 	# This comes before everything else in a frame, so what the last frame put off until its end is done by now.
 	if RenderingServer.frame_pre_draw.get_connections() or RenderingServer.frame_post_draw.get_connections():
 		draw()
@@ -120,6 +123,7 @@ func _process(_delta: float) -> bool:
 		passed.emit()
 		if is_busy and not passed.get_connections():
 			reply.error = "`play` itself has a mistake, and gave up on this command. `gdblood play log` has the error"
+			player.let_go(player.kept.keys())
 			player.release_all()
 			is_busy = false
 	if not is_busy:
@@ -128,6 +132,7 @@ func _process(_delta: float) -> bool:
 			return true
 	limit.wait()
 	frame += 1
+	began_us = Time.get_ticks_usec()
 	return false
 
 
@@ -192,6 +197,7 @@ func serve() -> bool:
 		answer()
 		watch.is_resting = true
 		since = Time.get_ticks_msec()
+	player.let_go(player.kept.keys())
 	return false
 
 
@@ -201,6 +207,10 @@ func start_command(ask: Dictionary) -> void:
 	await run(ask)
 	proofs.tell()
 	player.release_all()
+	if reply.get("error") and not reply.get("refuses", false) and player.kept:
+		reply.error += ". `play` lets go when a command fails: %s" % player.let_go(player.kept.keys())
+	if player.kept:
+		reply.held = player.held_line()
 	is_busy = false
 
 
@@ -209,11 +219,14 @@ func run(ask: Dictionary) -> void:
 	var rest := " ".join(words.slice(1))
 	var count := int(ask.get("frames", 0))
 	player.changes.command = " ".join(words)
+	if player.kept and player.is_taken(words[0], rest):
+		return
 	match words[0]:
 		"status":
 			pass
 		"stop":
 			reply.stops = true
+			reply.text = player.let_go(player.kept.keys())
 		"step":
 			if rest and (not rest.is_valid_int() or int(rest) < 1):
 				reply.error = "`step` takes a number of frames, and `%s` is none" % rest
@@ -266,6 +279,10 @@ func run(ask: Dictionary) -> void:
 			await places.tell(rest)
 		"click":
 			await player.click(rest, count)
+		"hold":
+			await player.hold(rest)
+		"release":
+			await player.release(rest)
 		"drag":
 			await player.drag(rest, count)
 		"wheel":
@@ -362,7 +379,8 @@ func find(path: String) -> Node:
 	var said: Array[Node] = player.names.called(path, root.find_children("*", "Control", true, false).filter(player.names.is_shown))
 	if said.size() == 1:
 		close = [short_path(said[0])]
-	reply.error = "there is no node %s%s" % [path, ". Did you mean %s?" % ", ".join(close) if close else ". `tree` lists them"]
+	var near: PackedStringArray = PackedStringArray() if close else player.names.with_part(player.unquoted(path))
+	reply.error = "there is no node %s%s" % [path, ". Did you mean %s?" % ", ".join(close) if close else ". On the screen, this has it as a part: %s" % ", ".join(near) if near else ". `tree` lists them"]
 	return null
 
 

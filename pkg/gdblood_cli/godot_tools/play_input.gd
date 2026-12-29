@@ -34,6 +34,8 @@ var mouse := Vector2.ZERO
 var has_hinted := false          # Once in a session is enough.
 # After a word: the end, or a space, with nothing but marks between: `Save (F5)`, but not the `Don't` for `Don`.
 var end_of_word := RegEx.create_from_string("^[^\\s\\p{L}\\p{N}_]*(\\s|$)")
+var kept := {}                   # What `hold` keeps down: {"left": {"button"}, "W": {"key"}, "shift": {"modifier"}}.
+var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
 var modifiers := 0               # The mask of the keys such as Shift that are down.
 
@@ -45,6 +47,7 @@ func move(at: Vector2, outlet: Viewport = null) -> void:
 	event.button_mask = held
 	event.relative = at - mouse
 	mouse = at
+	outlet_now = outlet
 	send(event, at, outlet)
 
 
@@ -106,6 +109,8 @@ func modify(event: InputEventWithModifiers, mask: int) -> void:
 
 # Does something while keys such as Shift are down. A game may ask the event or the keyboard.
 func holding(keys: PackedStringArray, act: Callable) -> void:
+	# `hold shift` keeps it down after this too.
+	keys = Array(keys).filter(func(key_name): return not kept.has(key_name))
 	for key_name in keys:
 		modifiers |= MODIFIERS[key_name][1]
 		send_key(MODIFIERS[key_name][0], true)
@@ -115,15 +120,138 @@ func holding(keys: PackedStringArray, act: Callable) -> void:
 		send_key(MODIFIERS[key_name][0], false)
 
 
-# After a command that broke off, for example because the game freed the viewport in the middle of a drag.
+# After a command that broke off, for example because the game freed the viewport in the middle of a drag. What `hold` keeps
+# down stays.
 func release_all() -> void:
-	for button in MOUSE_BUTTONS.values():
-		if held & (1 << (button - 1)):
-			turn(button, false, mouse)
+	for button_name in MOUSE_BUTTONS:
+		if held & (1 << (MOUSE_BUTTONS[button_name] - 1)) and not kept.has(button_name):
+			turn(MOUSE_BUTTONS[button_name], false, mouse, outlet_now if is_instance_valid(outlet_now) else null)
 	for key_name in MODIFIERS:
-		if modifiers & MODIFIERS[key_name][1]:
+		if modifiers & MODIFIERS[key_name][1] and not kept.has(key_name):
 			modifiers &= ~MODIFIERS[key_name][1]
 			send_key(MODIFIERS[key_name][0], false)
+
+
+# What is down over several commands
+
+# `hold 700,450 right shift`, `hold W`, `hold shift`. A name that a key has is the key.
+func hold(what: String) -> void:
+	var low := what.to_lower()
+	if MODIFIERS.has(low) or (what and key_called(what) & KEY_CODE_MASK):
+		var name: String = low if MODIFIERS.has(low) else OS.get_keycode_string(key_called(what))
+		if kept.has(name):
+			refuse("%s is held already" % name)
+			return
+		play.proofs.has_no_mouse = true
+		await with_changes(keep_key.bind(name, key_called(what)))
+		play.reply.text = "holds %s" % name
+		return
+	var split := split_hands(what)
+	if not split[0]:
+		play.reply.error = "write it as: hold 700,450, hold Crate right shift, or hold W"
+		return
+	var place: Dictionary = await place_of(split[0])
+	if place:
+		await with_changes(keep_button.bind(place, split[1]))
+
+
+func keep_key(name: String, code: int) -> void:
+	if MODIFIERS.has(name):
+		kept[name] = {"modifier": true}
+		modifiers |= MODIFIERS[name][1]
+		send_key(MODIFIERS[name][0], true)
+	else:
+		kept[name] = {"key": code}
+		var letter := code & KEY_CODE_MASK
+		send_key(code, true, letter if letter >= 32 and letter < 127 else 0)
+	await play.frames(2)
+
+
+func keep_button(place: Dictionary, hands: Dictionary) -> void:
+	move(place.at, place.outlet)
+	if not things.is_still(place):
+		return
+	var hit := control_at(place.at, place.outlet)
+	if hit is BaseButton and hit.disabled:
+		play.reply.error = is_disabled(hit)
+		return
+	for name in hands.keys:
+		if not kept.has(name):
+			await keep_key(name, 0)
+	var on := ", on %s (%s)" % [name_of(hit), play.kind_of(hit)] if hit else ", on no Control" + in_world(place)
+	if not hit and not place.outlet:
+		play.proofs.note_body(place.at)
+	kept[hands.button] = {"button": true}
+	turn(MOUSE_BUTTONS[hands.button], true, place.at, place.outlet)
+	await play.frames(2)
+	play.reply.text = "holds %s%s at %d,%d%s" % [hands.button, with_keys(hands), place.at.x, place.at.y, on]
+
+
+# `release` for all, or `release right`, `release W`.
+func release(what: String) -> void:
+	var names := kept.keys()
+	if what:
+		var low := what.to_lower()
+		names = [low if MODIFIERS.has(low) or MOUSE_BUTTONS.has(low) else OS.get_keycode_string(key_called(what))]
+	if not names or not kept.has(names[0]):
+		refuse("%s is not held. %s" % [what if what else "anything", held_line()] if what else "nothing is held")
+		return
+	await with_changes(let_go_and_wait.bind(names))
+
+
+func let_go_and_wait(names: Array) -> void:
+	play.reply.text = let_go(names)
+	await play.frames(2)
+
+
+# Returns what was let go, and where: a button that goes up may well build something.
+func let_go(names: Array) -> String:
+	var said: PackedStringArray = []
+	# The mouse first, as a game reads the keys then.
+	names = names.filter(func(name): return kept[name].has("button")) + names.filter(func(name): return not kept[name].has("button"))
+	for name in names:
+		var one: Dictionary = kept[name]
+		kept.erase(name)
+		if one.has("button"):
+			turn(MOUSE_BUTTONS[name], false, mouse, outlet_now if is_instance_valid(outlet_now) else null)
+			said.append("%s at %d,%d" % [name, mouse.x, mouse.y])
+		elif one.has("key"):
+			send_key(one.key, false)
+			said.append(name)
+		else:
+			modifiers &= ~MODIFIERS[name][1]
+			send_key(MODIFIERS[name][0], false)
+			said.append(name)
+	return "released %s" % " and ".join(said) if said else ""
+
+
+func held_line() -> String:
+	return ", ".join(kept.keys().map(func(name): return "%s at %d,%d" % [name, mouse.x, mouse.y] if kept[name].has("button") else name)) + (" is held" if kept.size() == 1 else " are held") if kept else ""
+
+
+# An error for a command that did nothing, so that what is held stays so.
+func refuse(why: String) -> void:
+	play.reply.error = why
+	play.reply.refuses = true
+
+
+# Whether a command would press what is held already.
+func is_taken(verb: String, rest: String) -> bool:
+	var name := ""
+	match verb:
+		"press":
+			name = "left"
+		"click", "drag", "hold":
+			var hands: Dictionary = split_hands(rest)[1]
+			name = hands.get("button", "")
+			if verb == "hold" and (MODIFIERS.has(rest.to_lower()) or key_called(rest) & KEY_CODE_MASK):
+				return false
+		"key":
+			name = OS.get_keycode_string(key_called(rest) & KEY_CODE_MASK)
+	if not kept.has(name):
+		return false
+	refuse("%s, so `%s` cannot press it. `release` first" % [held_line(), verb])
+	return true
 
 
 # What an input says at its end: `right`, `shift`, `ctrl+right`. {"button", "keys"}, or nothing if a word is something else.
@@ -361,6 +489,8 @@ func place_of(text: String) -> Dictionary:
 				play.reply.error += ". On the screen, this has it as a part: %s" % ", ".join(near)
 			elif kinds:
 				play.reply.error += ". The game itself names, with the tool in hand: %s. `look KIND` lists them, and x,y is a place in the window. What is smaller than 6 pixels needs `/// @places`" % kinds
+			elif things.askers():
+				play.reply.error += ". The game names nothing in sight now. What is smaller than 6 pixels needs `/// @places`"
 			return {}
 		node = others[0]
 	if node is Control:

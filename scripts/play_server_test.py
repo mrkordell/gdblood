@@ -348,11 +348,39 @@ def check_things() -> None:
     expect("it is the one that the map named", value("$Stage.done[-1]"), tiles[0]["name"])
     ask("set", "Ground.tells = true")
     heard = ask("places", "24x16 hover")
-    expect("what the game says under the mouse", 'The game says "Free: tile ' in heard["text"] and 'the game says "Point at a tile"' in heard["text"], True)
+    expect("what the game says under the mouse", '"Free: tile ' in heard["text"] and 'the game says "Point at a tile"' in heard["text"], True)
+    expect("where its two answers differ", "on the screen, and by `_play_pointed` that a click takes the tile" in heard["text"], True)
+    # A game that leaves out movements for a while after a slow frame.
+    ask("set", "Ground.is_lazy = true")
+    ask("hover", "20,20")
+    heard = ask("places", "24x16 hover")
+    late = [point for point in heard["value"] if point.get("what") == "tile" and point["name"] not in point.get("says", "")]
+    expect("no answer of the point before", late, [])
+    ask("set", "Ground.is_lazy = false")
     ask("set", "Ground.tells = false")
     ask("set", "Sign.text = ''")
     refuses("write it as: places", "places", "many")
     ask("set", "Stage.mouse_filter = 0")
+
+
+def check_hold() -> None:
+    """What stays down over several commands."""
+    says("a button stays down", "hold", "700,30 right", text="holds right at 700,30")
+    ask("hover", "720,40")
+    answer = ask("get", "[Input.is_mouse_button_pressed(2), Input.is_mouse_button_pressed(1)]")
+    expect("over the next commands", [answer["value"], answer["held"]], [[True, False], "right at 720,40 is held"])
+    refuses("is held, so `click` cannot press it", "click", "700,30 right")
+    expect("a refusal lets nothing go", value("Input.is_mouse_button_pressed(2)"), True)
+    says("a key with it", "hold", "W", text="holds W")
+    ask("hold", "shift")
+    expect("two keys", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194325)]"), [True, True])
+    says("a key alone", "release", "W", text="released W")
+    expect("only that one", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194325), Input.is_mouse_button_pressed(2)]"), [False, True, True])
+    says("all", "release", text="released right at 720,40 and shift")
+    refuses("nothing is held", "release")
+    ask("hold", "700,30")
+    refuses("released left at 700,30", "look", "No such thing")
+    expect("a failed command lets go", value("Input.is_mouse_button_pressed(1)"), False)
 
 
 def check_crates() -> None:
@@ -538,7 +566,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_crates, check_seeing, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_crates, check_seeing, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:

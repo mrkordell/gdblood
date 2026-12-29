@@ -280,13 +280,27 @@ func add_things() -> void:
 	tiles.source_code = """extends Node3D
 var asked := 0
 var tells := false
+var is_lazy := false
+var busy_until := 0
+var waiting: InputEvent = null
 func _play_pointed(from: Vector3, along: Vector3) -> Dictionary:
 	asked += 1
 	var at := (from - along * (from.z / along.z)).floor()
 	if at.x < -6 or at.x > -4 or at.y < 3 or at.y > 4:
 		return {}
 	return {"text": "tile %d,%d" % [at.x, at.y], "kind": "tile", "key": "%d,%d" % [at.x, at.y], "does": "takes the tile" if at.x < -4 else ""}
+func _process(_delta: float) -> void:
+	if waiting and Time.get_ticks_usec() >= busy_until:
+		var event := waiting
+		waiting = null
+		_unhandled_input(event)
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and tells and is_lazy:
+		if Time.get_ticks_usec() < busy_until:
+			waiting = event
+			return
+		OS.delay_usec(6000)
+		busy_until = Time.get_ticks_usec() + 18000
 	if event is InputEventMouseMotion and tells:
 		var here := get_viewport().get_camera_3d()
 		var name: String = _play_pointed(here.project_ray_origin(event.position), here.project_ray_normal(event.position)).get("text", "")

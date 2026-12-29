@@ -12,6 +12,7 @@ const MOST_MEANWHILE := 4
 const LONGEST := 60              # Letters of a text that only says which thing is meant.
 const NEW_SECONDS := 5.0         # What a game shows for a moment is gone by then.
 const FEW := 3                   # So many nodes of the 3D world are named, and more are counted.
+const ONCE := " (changed once without input before)"
 const FREE_TEXTS := 3            # What has said so many different things by itself may say anything.
 # What a player reads and presses comes first.
 enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
@@ -173,6 +174,12 @@ func age(node: Node) -> float:
 	return seconds if newest >= 0 and seconds <= NEW_SECONDS else -1.0
 
 
+# Whether the number in its text went on by itself before. A hint that comes back by itself is none.
+func is_clock(node: Node) -> bool:
+	var form := digits.sub(play.player.names.text_of(node), "#", true)
+	return "#" in form and alone.get("%s text %s" % [play.short_path(node), form], 0) >= 2
+
+
 # How often this was seen without input. Once may have been a late effect of the input before.
 func times_alone(key: String) -> int:
 	var times: int = alone.get(key, 0)
@@ -200,10 +207,13 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 		if (i + 1) % pause == 0 or ends:
 			notice()
 		if ends:
+			var found := between(first, last)
 			# What an input set going may show only now.
 			if play.proofs.is_asked:
-				var found := between(first, last)
 				note(found, found.keys().filter(never_alone))
+			play.reply.changed = lines_of(found, found.keys().filter(func(key): return found[key].part < WORLD and times_alone(key) < 2), MOST)
+			for line in play.reply.changed.size():
+				play.reply.changed[line] = play.reply.changed[line].trim_suffix(ONCE)
 			return
 
 
@@ -263,4 +273,4 @@ func line_of(found: Dictionary, key: String) -> String:
 	var change: Dictionary = found[key]
 	var times := times_alone(key)
 	return "%s%s%s%s" % [change.line, change.more, ", and %d more like it" % (change.count - 1) if change.count > 1 else "",
-		"" if not times else " (changed %s without input before)" % ("once" if times == 1 else "%d times" % times)]
+		"" if not times else ONCE if times == 1 else " (changed %d times without input before)" % times]

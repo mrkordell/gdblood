@@ -238,7 +238,7 @@ func search_for(wanted: String) -> Dictionary:
 			var things := listed(node) if step == 0 else grid(node, step, until)
 			var here := called(wanted, things.values())
 			for thing in here.filter(func(one): return not one.spots):
-				why = thing.why + (". First: %s" % thing.first if thing.first else "")
+				why = thing.why + (". First: %s" % thing.first if thing.first else ". " + play.places.way_to_turn() if thing.at is Vector3 and play.root.get_camera_3d() else "")
 			for thing in here.filter(func(one): return one.spots):
 				thing.node = node
 				found.append(thing)

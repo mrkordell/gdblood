@@ -35,6 +35,8 @@ pub const PLAY_USAGE: str = """
       "click 320,200"               the mouse at a place of the picture, on a node, or on anything by its words. A node of
                                     the 3D world is clicked where it is in sight, and the answer says if it is not
       "drag Crate 500,300"          the mouse held from one of these to another: drag "Row 3" "Row 5"
+      "hold 700,450"                the mouse button stays down there over the next commands: `hover`, `look`, `key Escape`,
+                                    until "release". Also "hold Crate right shift", "hold W", and "release W"
       "wheel Rows down 3"           three turns: up, down, left or right
       "hover Start"                 the mouse moves there and stays. Says the tooltip
       "key Space" "key Ctrl+S"      "type hello" writes into the field that was clicked last
@@ -62,6 +64,7 @@ pub const PLAY_USAGE: str = """
       keep before = $$Player.score
       press "Buy"
       wait look "Sold" "the sale is done"   the last text says what it waits for
+      wait look "Halftime.."                `..` for a text that goes on, such as "Halftime, 6 min"
       expect $$Player.score == before + 1    fails if it is not true, and if it was true before the last input too
       expect "Buy" disabled                 or enabled, on, off, gone. `expect look "Sold"`: it is on the screen
       key F9 quiet                          an input that does nothing fails, unless its line ends in `quiet`
@@ -81,7 +84,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "wheel", "step", "wait", "shot", "status", "log", "keep", "expect"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "status", "log", "keep", "expect"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -142,6 +145,8 @@ pub struct PlayAnswer {
     @std.Json(omit_empty) pub is_unchanged: Option<bool> = .None
     /// The same for what has changed without input before.
     @std.Json(omit_empty) pub meanwhile: Vec<str> = []
+    /// The buttons and keys that `hold` keeps down.
+    @std.Json(omit_empty) pub held: str = ""
     @std.Json(omit_empty) pub hint: str = ""
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
@@ -224,8 +229,8 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         player.session.folder = player.saved_folder()?
         let was_over = player.session.folder == "" || is_session_over(player.session.folder)
         if was_over { std.sys.Stdio.eprintln("gdblood: no game is running here") }
-        player.stop()?
-        if !was_over { player.show(PlayAnswer { command: "stop", text: player.what_ended() })? }
+        let released = player.stop()?
+        if !was_over { player.show(PlayAnswer { command: "stop", text: "${if released == "" { "" } else { "$released, and " }}${player.what_ended()}" })? }
         return 0
     }
     if is_log {
@@ -371,7 +376,7 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "wheel"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
 }
 
@@ -466,7 +471,7 @@ pub fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.
         // `play_session_linux.sh` gives a launcher this file.
         if !line.is_waiting(PAUSE_MS * MILLISECOND) { left -= 1 }
     }
-    p.stop()?
+    let _ = p.stop()?
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
 }
 
@@ -483,7 +488,7 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     let lock = p.lock()?
     defer lock.release()
     p.session.folder = p.saved_folder()?
-    p.stop()?
+    let _ = p.stop()?
     let tools = std.path.join(p.gdblood, GODOT_TOOLS)
     // Frames of one length, as many as there are steps of the physics, and none while nobody asks.
     let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
@@ -531,21 +536,24 @@ priv fn Player.what_ended(p: Player) -> str {
     "closed the game with $scene$again"
 }
 
-pub fn Player.stop(mut p: Player) needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+/// Returns what it let go: `released left at 700,450`.
+pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
-    if folder == "" || !exists(folder) { return }
+    if folder == "" || !exists(folder) { return "" }
     p.save()?
     // Whatever it answers, it has ended when the list in its folder is gone.
-    let _ = p.send("{\"words\":[\"stop\"]}\n", 5000) catch { Stopped { reason } => reason, std.sys.IoError { path, .. } => path }
+    let answer = p.send("{\"words\":[\"stop\"]}\n", 5000) catch { Stopped { .. } => "{}", std.sys.IoError { .. } => "{}" }
+    let last = p.read_answer("stop", answer) catch { std.json.Bad { .. } => PlayAnswer { command: "stop" }, Stopped { .. } => PlayAnswer { command: "stop" } }
+    let released = last.text
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if is_session_over(folder) { return }
+        if is_session_over(folder) { return released }
         pause()
     }
     // It hangs, or its script was killed and could not clean up.
     let _ = std.sys.Process.run_status(command_in(p.root(), std.path.join(p.gdblood, "$GODOT_TOOLS/play_session_linux.sh"), ["stop", folder.clone()]))?
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
-        if is_session_over(folder) { return }
+        if is_session_over(folder) { return released }
         pause()
     }
     fail Stopped { reason: "the last game does not end. Its folder is $folder" }
@@ -651,6 +659,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         command: command.clone()
         frame: whole(c, "frame")?
         text: c.str_or("text", "")?
+        held: c.str_or("held", "")?
         hint: c.str_or("hint", "")?
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
@@ -706,6 +715,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     for line in answer.changed { out.push("  changed: $line\n") }
     if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `places`, `shot` and `get`\n") }
     for line in answer.meanwhile { out.push("  meanwhile: $line\n") }
+    if answer.held != "" { out.push("  ${answer.held}\n") }
     let count = answer.printed.len()
     let first: u64 = if count > MAX_PRINTED { count - MAX_PRINTED } else { 0 }
     if first > 0 { out.push("  printed: .. $first lines before these, for `play log`\n") }

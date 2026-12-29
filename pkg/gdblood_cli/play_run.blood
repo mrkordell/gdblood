@@ -109,15 +109,15 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
         let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN)?
         let result = player.play_script(scripts[i], options.shots) catch {
             Stopped { reason } => {
-                player.stop()?
+                let _ = player.stop()?
                 fail Stopped { reason }
             }
             std.sys.IoError { kind, path } => {
-                player.stop()?
+                let _ = player.stop()?
                 fail std.sys.IoError { kind, path }
             }
         }
-        player.stop()?
+        let _ = player.stop()?
         if !result.is_passed { failed += 1 }
         std.sys.Stdio.write_out(if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() })?
     }

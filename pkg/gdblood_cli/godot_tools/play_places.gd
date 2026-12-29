@@ -15,6 +15,11 @@ const MOST_LINES := 20           # Sorts of things in the world that get a line 
 const MOST_AWAY := 12            # Things out of sight that are named.
 const REST_FRAMES := 12          # So long the mouse rests at first, to tell a clock from an answer to the mouse.
 const FRAMES := 2                # A game may answer the mouse one frame late.
+const MOST_FRAMES := 60          # So long a point may take to come to rest.
+const MOST_MS := 8000            # And no longer than this, if its frames are slow.
+# A game may leave out what the mouse does for a while after a slow frame, to stay smooth. So long nothing may change, in
+# lengths of the slowest frame since the mouse came.
+const QUIET := 4
 const HOW := "write it as: places, places 24x16 for more points, places 400,300 800,600 for a part of the window, and `hover` at the end to read what the game says under the mouse"
 
 var play: SceneTree
@@ -184,6 +189,9 @@ func listen(points: Array) -> String:
 	# What changes while the mouse rests is a clock.
 	var clocks := {}
 	var first := words()
+	for id in first:
+		if play.player.changes.is_clock(instance_from_id(id)):
+			clocks[id] = true
 	for i in REST_FRAMES:
 		await play.frames(1)
 		var now := words()
@@ -191,12 +199,16 @@ func listen(points: Array) -> String:
 			if now[id] != first.get(id, ""):
 				clocks[id] = true
 	var heard := []
+	var restless := clocks.duplicate()
+	var late: PackedStringArray = []
 	for point in world:
 		player.move(point.at)
-		await play.frames(FRAMES)
+		if not await settle(point.at, restless):
+			late.append("%d,%d" % [point.at.x, point.at.y])
 		heard.append(words())
+	# One movement, so that what follows the mouse is where it was again.
 	player.move(back)
-	await play.frames(1)
+	await settle(back, restless)
 	var answers := {}
 	for said in heard:
 		for id in said:
@@ -211,11 +223,49 @@ func listen(points: Array) -> String:
 				said.append(heard[i][id])
 		world[i].says = " / ".join(said)
 		if world[i].says:
-			world[i].sort = play.player.changes.digits.sub(world[i].says, "#", true)
+			world[i].sort = "%s %s" % [world[i].what if world[i].name else "", play.player.changes.digits.sub(world[i].says, "#", true)]
 	var remark := "" if answers else "nothing that the game says changed while the mouse went over these points. Take a tool in hand first, or the game shows it without words: `shot`"
+	if late:
+		var names := restless.keys().filter(func(id): return id is int and not clocks.has(id) and is_instance_id_valid(id)).map(func(id): return play.player.name_of(instance_from_id(id)))
+		remark += "%s%s had not come to rest in time at %s, so what the game says there may be of the point before. `hover X,Y` and `look` ask again" % ["\n" if remark else "", ", ".join(names.slice(0, 3)) if names else "What the game does there",
+			", ".join(late.slice(0, 5)) + (" and %d more" % (late.size() - 5) if late.size() > 5 else "")]
 	if not camera.is_equal_approx(camera_now()):
 		remark += "%sThe camera moved while the mouse went over the points, so look again" % ("\n" if remark else "")
 	return remark
+
+
+# Waits until the game has answered the mouse: its words and what it names there stay as they are. False if they do not in
+# time. A text that kept it waiting is put into `restless`, so that it does so only once.
+func settle(at: Vector2, restless: Dictionary) -> bool:
+	var before := words()
+	var named: Dictionary = play.player.things.at(at, null)
+	var began := Time.get_ticks_msec()
+	var quiet_since := Time.get_ticks_usec()
+	var slowest: int = 0
+	var changing := {}
+	var count := 0
+	while count < MOST_FRAMES or not changing:
+		await play.frames(1)
+		count += 1
+		var now := words()
+		var name: Dictionary = play.player.things.at(at, null)
+		changing = {}
+		for id in now.merged(before):
+			if now.get(id, "") != before.get(id, "") and not restless.has(id):
+				changing[id] = true
+		if name != named and not restless.has("named"):
+			changing["named"] = true
+		if changing or play.work_us > slowest:
+			quiet_since = Time.get_ticks_usec()
+			slowest = maxi(slowest, play.work_us)
+		elif count >= FRAMES and Time.get_ticks_usec() - quiet_since >= QUIET * slowest:
+			return true
+		before = now
+		named = name
+		if Time.get_ticks_msec() - began > MOST_MS:
+			break
+	restless.merge(changing)
+	return false
 
 
 # Whether a text, as it was at one point after the other, goes by the mouse. One that only went away or came once is a
@@ -300,17 +350,24 @@ func line_of(points: Array) -> String:
 		if names.size() > 3:
 			line = "%d of the sort %s, such as %s" % [names.size(), JSON.stringify(one.what), line]
 	elif one.says:
-		return "the game says %s at %d,%d" % [JSON.stringify(one.says), one.at.x, one.at.y]
+		return "the game says %s at %d,%d%s" % [JSON.stringify(one.says), one.at.x, one.at.y, ". A click: %s" % one.does if one.does else ""]
 	else:
 		var kinds := {}
 		for point in points:
 			kinds[point.what] = true
 		line = "%s%s at %d,%d" % [one.what if one.what else "nothing drawn", ", and %d more like it" % (kinds.size() - 1) if kinds.size() > 1 else "", one.at.x, one.at.y]
-	if one.does:
-		line += ". A click: %s" % one.does
-	if one.says:
-		line += ". The game says %s" % JSON.stringify(one.says)
-	return line
+	return line + sentence(one)
+
+
+# What the game says of a point, by `does` and by its words on the screen. Both are named only if they disagree.
+func sentence(point: Dictionary) -> String:
+	var does: String = point.does
+	var says: String = point.says
+	if not says:
+		return ". A click: %s" % does if does else ""
+	if does and not says.containsn(does) and not does.containsn(says):
+		return ". The game says %s on the screen, and by `_play_pointed` that a click %s" % [JSON.stringify(says), does]
+	return ". The game says %s" % JSON.stringify(does if does.length() > says.length() else says)
 
 
 # The point nearest to the middle of them all, as the middle of a ring is not on it.
