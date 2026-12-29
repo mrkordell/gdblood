@@ -72,9 +72,9 @@ test "a ship is sent" {
 ```
 
 - **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
-  With many, make them a package without Godot: `docs rules-in-a-package`. Slow work: `docs heavy-work-on-other-threads`.
+  Many go into a package without Godot: `docs rules-in-a-package`. Slow work: `docs heavy-work-on-other-threads`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
-- **`changed`** shows them. It runs after `_ready`, and before a frame whenever a field changed. Never call it.
+- **`changed`** shows them. It runs after `_ready` and when a field changed. Never call it.
   What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
   `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong: return what it needs, and call after.
@@ -103,11 +103,11 @@ pub fn wreck(mut c: Crane) { c.load = .Empty }
 
 /// You borrow `text` and `cranes`. To keep or return a part, clone it.
 pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
-    let names: Vec<str> = []                                    // `let` can change. An empty list needs its type
+    let names: Vec<str> = []  // `let` can change. An empty list needs its type
     for i in 0..cranes.len() { names.push(cranes[i].name.clone()) }
-    for c in mut cranes { wreck(mut c) }                        // `mut` for a function, none for a method
+    for c in mut cranes { wreck(mut c) }  // `mut` for a function, none for a method
     if (cranes.any() { c => c.load == .Empty }) || cranes[0].load == (Cargo.Coal(3)) { names.sort() }
-    let number: Option<i64> = try std.num.parse_i64(text)       // `.None` if it fails
+    let number: Option<i64> = try std.num.parse_i64(text)  // `.None` if it fails
     let twice = cranes[0].lift(number ?? 1) catch { Broken { why } => 0 }
     let .Some(first) = names.get_cloned(0) else { return .None }
     if (number ?? 0) == twice { return .Some("$twice") }
@@ -116,7 +116,8 @@ pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
 }
 ```
 
-Places and `len()` are `u64`, which handlers and methods take too, but no export. Godot's calls have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`.
-`Vector2` holds `f32`: `x.to_f32()`. Vectors have `a.add(b)`, `a.scale(2.0)`, `get_x()`, `set_x(v)`. A missing node is
-`gdblood.Label.none()`, asked with `is_alive()`. Your own signal is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`,
-sent with `me.emit(Harbour.Left { id })`. A mistake at run time ends one call: look with `play`.
+Places and `len()` are `u64`, in handlers too, but in no export. Godot's calls have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`.
+Each property of Godot, and each part of it in `f64`, has `get_`, `set_` and `add_`: `bar.add_size_x(5.0)`, `lamp.get_modulate_a()`.
+Its enums are in capitals: `gdblood.Key.SPACE`. `Vector2` holds `f32`: `x.to_f32()`. Vectors: `a.add(b)`, `a.scale(2.0)`. A missing node
+is `gdblood.Label.none()`: ask `is_alive()`. Your own signal: `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`,
+then `me.emit(Harbour.Left { id })`. A mistake at run time ends one call: `play` shows it.

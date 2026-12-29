@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Makes one mistake after the other in a small game, and looks at what `gdblood check` says about it.
 
-Blood's own text always has to be there. What gdblood adds needs its words, which have no promise to stay. If a new
+Blood's own text has to be there, but for the three in OWN_WORDS. What gdblood adds needs its words, which have no promise to stay. If a new
 Blood changes them, this fails and names the mistake. Then change `pkg/gdblood_cli/blood_errors.blood`.
 
 Usage: check_command_test.py EMPTY_FOLDER ["PART OF A NAME|ANOTHER"] [--slice 2/6] [--[no-]without-godot] [--only-make] [--list]
@@ -30,6 +30,10 @@ COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
 FIND_LABEL = '    if me.node().get_node("Label")'
 
+METHOD = "pub fn ClickCounter._exit_tree(me: ClickCounter) needs {{ gdblood.Godot }} {{\n    me.add_clicks(1)\n    {}\n}}\n\n/// @handler\n"
+# These gdblood says in its own words. To every other error it only adds.
+OWN_WORDS = ["result as the last line", "result to give back as the last line", "number without a type"]
+
 RULE = "pub fn ClickCounter.State.count(mut s: ClickCounter.State) {{ {} }}\n\n/// @handler\n"
 
 # Name: what to change, the step that finds it, the file and a part of the line it is about, and what the answer has to
@@ -53,6 +57,11 @@ MISTAKES = {
     "part of a property that is called": ([(WALKER, MOVE, "me.node().position().x += 5.0")], "types", WALKER, "me.node().position().x", "`me.node().add_position_x(5.0)`"),
     "vector that is multiplied": ([(WALKER, MOVE, "me.node().scale *= 2.0")], "types", WALKER, "me.node().scale", "`me.node().set_scale(me.node().get_scale().scale(2.0))`"),
     "part of a property of a variable": ([(WALKER, MOVE, "let node = me.node(); node.position.y = 5.0")], "types", WALKER, "node.position.y", "`node.set_position_y(5.0)`"),
+    "property that is read": ([(WALKER, MOVE, "let x = me.node().position.x")], "types", WALKER, "me.node().position.x", "`me.node().get_position_x()`"),
+    "part that is f32": ([(WALKER, MOVE, "let x: f64 = me.node().get_position().x")], "types", WALKER, "me.node().get_position().x", "`me.node().get_position_x()`"),
+    "result as the last line": ([(COUNTER, "/// @handler\n", METHOD.format("me.node().is_visible()"))], "types", COUNTER, "me.node().is_visible()", "`let _ = me.node().is_visible()`"),
+    "result to give back as the last line": ([(COUNTER, "/// @handler\n", METHOD.format("me.node().create_tween()"))], "types", COUNTER, "create_tween()", ".release()"),
+    "number without a type": ([(COUNTER, "/// @handler\n", METHOD.format("let goal = if me.clicks() > 1 { 0.0 } else { 1.0 }"))], "types", COUNTER, "let goal", "`let goal: f64 = if me.clicks() > 1 { 0.0 } else { 1.0 }`"),
     "operator between vectors": ([(WALKER, "get_position().add(step)", "get_position() + step")],
         "types", WALKER, "+ step", "a.add(b)"),
     "no prefix": ([(WALKER, "label: gdblood.Label = gdblood.Label.none()", "label: Label = Label.none()")],
@@ -323,7 +332,7 @@ def repeated(game: Path) -> str:
     return ""
 
 
-def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
+def judge(game: Path, mistake: tuple, status: int, answer: dict, is_own: bool = False) -> str:
     """Returns what is wrong with the answer, or nothing."""
     _, stage, file, part, contains = mistake
     if status != 1 or answer["ok"]:
@@ -336,7 +345,7 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     lines = (game / file).read_text().split("\n")
     if first["line"] == 0 or part and part not in lines[first["line"] - 1]:
         return f"said to be in line {first['line']}, which does not contain `{part}`"
-    if stage == "types" and "] rejected " not in first["message"]:
+    if stage == "types" and not is_own and "] rejected " not in first["message"]:
         return "Blood's own text is gone"
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
@@ -400,7 +409,7 @@ def try_mistake(game: Path, name: str) -> str:
         replace(game, path, old, new)
     # Nothing else is slow enough for the limit to matter, and these two only wait for it.
     status, answer = check(game, *(["--patience", "3"] if name.startswith("loop without an end") else []))
-    wrong = judge(game, MISTAKES[name], status, answer)
+    wrong = judge(game, MISTAKES[name], status, answer, name in OWN_WORDS)
     if name == "value of a short enum" and answer["problems"][0]["fix"]:
         wrong = "Blood names every value, and gdblood repeats them"
     return f"{wrong}\n{json.dumps(answer, indent=2)}" if wrong else ""
