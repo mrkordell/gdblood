@@ -9,7 +9,8 @@ extends RefCounted
 
 const MOST := 12                 # Lines in an answer.
 const MOST_MEANWHILE := 4
-const LONGEST := 60              # Letters of a text.
+const LONGEST := 60              # Letters of a text that only says which thing is meant.
+const NEW_SECONDS := 5.0         # What a game shows for a moment is gone by then.
 const FEW := 3                   # So many nodes of the 3D world are named, and more are counted.
 const FREE_TEXTS := 3            # What has said so many different things by itself may say anything.
 # What a player reads and presses comes first.
@@ -18,6 +19,13 @@ enum {GAME, TEXT, BUTTON, PART, REST, HIDDEN, WORLD}
 var play: SceneTree              # play_server.gd
 var alone := {}                  # How often each thing changed while there was no input.
 var last := {}
+var ahead: Array = []            # What changed in the frame before the last input, so not by it.
+var clocks := {}                 # What surely moves by itself: it changed before any input, or at the end when all has come to rest.
+var texts := {}                  # How many different things each text said by itself.
+var is_settling := false
+var dated := {}                  # How everything stood when `since` was brought up to date.
+var since := {}                  # The frame in which a text was seen to change or appear, by the id of its node.
+var restless := {}               # The last two frames in which it changed while there was no input.
 var digits := RegEx.create_from_string("\\d+([.,:]\\d+)*")
 
 
@@ -69,7 +77,7 @@ func between(before: Dictionary, after: Dictionary) -> Dictionary:
 			continue
 		var was: Dictionary = before.nodes[id]
 		if now.text != was.text:
-			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, shorten(now.text), shorten(was.text)])
+			add(found, "%s text %s" % [now.path, digits.sub(str(now.text), "#", true)], HIDDEN if now.part == HIDDEN else TEXT, "%s says %s, and said %s" % [now.path, play.player.names.readable(now.text, "look " + now.path) if now.text is String else "nothing", shorten(was.text)])
 		if now.visible != was.visible:
 			# A thing that is hidden now was a part of the screen.
 			add(found, "%s visible %s" % [now.path, now.visible], was.part if now.part == HIDDEN else now.part, "%s is %s" % [named(id, now), "shown" if now.visible else "hidden"], content(id) if now.visible else "")
@@ -103,7 +111,7 @@ func content(id: int) -> String:
 	for child in node.find_children("*", "Control", true, false):
 		if said.size() < 6 and child.is_visible_in_tree() and not (child.get_parent() is BaseButton) and play.player.names.words(child):
 			said.append(shorten(play.player.names.words(child)))
-	return ", with %s%s" % [", ".join(said.slice(0, 5)), ", .." if said.size() > 5 else ""] if said else ""
+	return ", with %s%s" % [", ".join(said.slice(0, 5)), ", .. for `look %s`" % play.short_path(node) if said.size() > 5 else ""] if said else ""
 
 
 # Many of a kind in one place, such as the rows of a list, are one line.
@@ -121,17 +129,73 @@ func shorten(text: Variant) -> String:
 func notice() -> void:
 	var now := look()
 	if last:
-		count(last, now)
+		for key in count(last, now):
+			find_clock(key)
 	last = now
 
 
-func count(before: Dictionary, after: Dictionary) -> void:
-	for key in between(before, after):
+# For `play run`. What changes after an input may be its work, also if it goes on for a while, as a bar that fills up does. So
+# only time without any input tells, and `find_clocks` lets some pass at the end.
+func find_clock(key: String) -> void:
+	if play.proofs.input_line != 0 or is_settling or clocks.has(key):
+		return
+	clocks[key] = true
+	var text := key.find(" text ")
+	if text > 0:
+		var any := key.left(text) + " texts"
+		texts[any] = texts.get(any, 0) + 1
+		if texts[any] >= FREE_TEXTS:
+			clocks[any] = true
+
+
+func moves_by_itself(key: String) -> bool:
+	var text := key.find(" text ")
+	return clocks.has(key) or (text > 0 and clocks.has(key.left(text) + " texts"))
+
+
+# Counts what is different, and returns the keys of that.
+func count(before: Dictionary, after: Dictionary) -> Array:
+	for id in date(after):
+		restless[id] = (restless.get(id, []) + [play.frame]).slice(-2)
+	var keys := between(before, after).keys()
+	for key in keys:
 		alone[key] = alone.get(key, 0) + 1
 		var text: int = key.find(" text ")
 		if text > 0 and alone[key] == 1:
 			var any: String = key.left(text) + " texts"
 			alone[any] = alone.get(any, 0) + 1
+	return keys
+
+
+# Remembers when texts changed or appeared, and returns which did.
+func date(after: Dictionary) -> Array:
+	var changed := []
+	var before := dated
+	dated = after
+	if before.get("scene") != after.scene:
+		since = {}
+		return changed
+	for id in after.nodes:
+		var now: Dictionary = after.nodes[id]
+		var was: Dictionary = before.nodes.get(id, {})
+		if not was or now.text != was.text or (now.visible and not was.visible):
+			since[id] = play.frame
+			changed.append(id)
+	return changed
+
+
+# For how many seconds of the game a player has seen this as it is, or -1 if that is long, or it changes all the time.
+# Between two commands no time passes, so a hint that fades after two seconds may be read an hour later.
+func age(node: Node) -> float:
+	var twice: Array = restless.get(node.get_instance_id(), [])
+	if twice.size() == 2 and play.frame - twice[0] <= NEW_SECONDS * Engine.physics_ticks_per_second:
+		return -1
+	var newest := -1
+	while node:
+		newest = maxi(newest, since.get(node.get_instance_id(), -1))
+		node = node.get_parent()
+	var seconds := float(play.frame - newest) / Engine.physics_ticks_per_second
+	return seconds if newest >= 0 and seconds <= NEW_SECONDS else -1.0
 
 
 # How often this was seen without input. Once may have been a late effect of the input before.
@@ -150,6 +214,8 @@ func times_alone(key: String) -> int:
 # With `is_over`, it ends in the first frame where that is true.
 func pass_time(frames: int, is_over := Callable()) -> void:
 	last = look()
+	date(last)
+	var first := last
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
 		await play.frames(1)
@@ -159,19 +225,33 @@ func pass_time(frames: int, is_over := Callable()) -> void:
 		if (i + 1) % pause == 0 or ends:
 			notice()
 		if ends:
+			# What an input set going may show only now.
+			if play.proofs.is_asked:
+				var found := between(first, last)
+				note(found)
 			return
 
 
 # Fills in the answer: what changed during the input, and apart from it what is known to change without any.
 func tell(before: Dictionary, after: Dictionary) -> void:
+	date(after)
 	var found := between(before, after)
 	var keys := {true: [], false: []}
 	for key in found:
 		keys[times_alone(key) >= 2].append(key)
 	play.reply.changed = lines_of(found, keys[false], MOST)
 	play.reply.meanwhile = lines_of(found, keys[true], MOST_MEANWHILE)
+	note(found)
 	if not keys[false]:
 		play.reply.nothing = true
+
+
+# Whoever proves something cannot take a clock for the work of an input. Under the mouse the world does not count: what lights
+# up there is a node too.
+func note(found: Dictionary) -> void:
+	for key in found:
+		if not moves_by_itself(key) and not key in ahead and (found[key].part != WORLD or play.proofs.has_no_mouse):
+			play.proofs.note_late(key, line_of(found, key))
 
 
 func lines_of(found: Dictionary, keys: Array, most: int) -> PackedStringArray:
@@ -188,7 +268,7 @@ func lines_of(found: Dictionary, keys: Array, most: int) -> PackedStringArray:
 	if lines.size() > most - int(is_many):
 		var more := lines.size() - most + 1 + int(is_many)
 		lines.resize(lines.size() - more)
-		lines.append(".. and %d more changes" % more)
+		lines.append(".. and %d more changes. `look` says how it is now" % more)
 	if is_many:
 		var counts := {}
 		for key in world:

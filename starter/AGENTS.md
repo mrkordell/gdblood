@@ -11,7 +11,7 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
 
-`check` and `play` build it and start Godot. Don't edit `gdblood/`, `gdblood_generated/`.
+`check` and `play` build it and start Godot. Don't edit `gdblood/` or `gdblood_generated/`. The engine's classes: `docs`, no search.
 
 ## A whole class
 
@@ -21,7 +21,7 @@ namespace my_game
 @derive(gdblood.Class)
 pub struct Harbour.State {
     pub node: gdblood.Node2D
-    // Nodes of the scene, by name. By path: `@gdblood.Class(node: "Box/Tug")`
+    // Nodes of the scene; by path: `@gdblood.Class(node: "Box/Tug")`
     pub tug: gdblood.ColorRect
     pub rows: gdblood.VBoxContainer
     @gdblood.Class(export) pub speed: f64 = 300.0
@@ -40,7 +40,7 @@ pub fn Harbour._ready(me: Harbour) needs { gdblood.Godot } {
 }
 
 pub fn Harbour._process(me: Harbour, delta: f64) needs { gdblood.Godot } {
-    let way = gdblood.Input.singleton().get_axis("ui_left", "ui_right") * me.speed() * delta
+    let way = gdblood.Input.get_axis("ui_left", "ui_right") * me.speed() * delta
     me.tug().add_position_x(way)
 }
 

@@ -32,7 +32,7 @@ priv fn parts_of(type_text: str) -> Option<(str, str)> {
 }
 
 /// `add_offset_x` is about the `x` of an `offset`, or about an `offset_x`. Only a class knows which.
-priv fn changes_named(name: str) -> Vec<PropertyChange> {
+pub fn changes_named(name: str) -> Vec<PropertyChange> {
     let adds = name.starts_with("add_")
     let reads = name.starts_with("get_")
     if name.len() < 5 || (!adds && !reads && !name.starts_with("set_")) { return [] }
@@ -75,15 +75,20 @@ pub fn property_changes(calls: Set<str>) -> Vec<PropertyChange> {
 /// a method of that name: `RigidBody2D.add_constant_force` is Godot's own.
 pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Option<str> {
     let property = change.property
+    // `Engine.get_max_fps()` needs no object.
+    let is_singleton = text.contains("pub fn $class.singleton()")
+    let object = if is_singleton { "" } else { "obj: $class" }
+    let first = if is_singleton { "" } else { "obj: $class, " }
+    let on = if is_singleton { class.clone() } else { "obj" }
     if text.contains("pub fn $class.${change.name}(") || text.contains("pub fn $class.${change.name}<") { return .None }
-    let kind = between(text, "pub fn $class.get_$property(obj: $class) -> ", " needs ") ?? return .None
+    let kind = between(text, "pub fn $class.get_$property($object) -> ", " needs ") ?? return .None
     if change.reads {
         let (parts, number) = parts_of(kind) ?? return .None
         if !parts.contains(change.part) { return .None }
-        let read = "obj.get_$property().${change.part}${if number == "f64" { ".to_f64()" } else { "" }}"
-        return .Some("pub fn $class.${change.name}(obj: $class) -> $number needs { Godot } { $read }")
+        let read = "$on.get_$property().${change.part}${if number == "f64" { ".to_f64()" } else { "" }}"
+        return .Some("pub fn $class.${change.name}($object) -> $number needs { Godot } { $read }")
     }
-    let taken = between(text, "pub fn $class.set_$property(obj: $class, ", ") needs ") ?? return .None
+    let taken = between(text, "pub fn $class.set_$property($first", ") needs ") ?? return .None
     // `Control.set_position` has another parameter, with a default. One without could only be guessed.
     let parameters = taken.split(", ")
     if !parameters[0].ends_with(": $kind") { return .None }
@@ -93,15 +98,15 @@ pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Op
     let around = if change.adds && (kind == "i64" || number == "i32") { "@overflow(wrap)\n" } else { "" }
     if change.part == "" {
         if kind == "Color" { return .None }
-        let sum = if parts == "" { "obj.get_$property() + step" } else { "obj.get_$property().add(step)" }
-        return .Some("${around}pub fn $class.${change.name}(obj: $class, step: $kind) needs { Godot } { obj.set_$property($sum) }")
+        let sum = if parts == "" { "$on.get_$property() + step" } else { "$on.get_$property().add(step)" }
+        return .Some("${around}pub fn $class.${change.name}(${first}step: $kind) needs { Godot } { $on.set_$property($sum) }")
     }
     if !parts.contains(change.part) { return .None }
     let given = if change.adds { "step" } else { change.part.clone() }
     let place = "now.${change.part}"
     // Godot adds in 64 bits and keeps 32.
     let value = if number == "i32" { if change.adds { "$place + $given" } else { given.clone() } } else if change.adds { "($place.to_f64() + $given).to_f32()" } else { "$given.to_f32()" }
-    .Some("${around}pub fn $class.${change.name}(obj: $class, $given: $number) needs { Godot } { let now = obj.get_$property(); $place = $value; obj.set_$property(now) }")
+    .Some("${around}pub fn $class.${change.name}(${first}$given: $number) needs { Godot } { let now = $on.get_$property(); $place = $value; $on.set_$property(now) }")
 }
 
 /// What is between the first `start` and the `end` after it on the same line.
@@ -134,10 +139,10 @@ pub fn ApiLookup.find_change(lookup: ApiLookup, workspace: GameWorkspace, owner:
 /// What there is beside `get_position` and `set_position`: `add_position(step: Vector2)` and those for its parts, on one line.
 pub fn ApiLookup.list_changes(lookup: ApiLookup, workspace: GameWorkspace, owner: str, property: str) -> str needs { std.sys.Fs } fails { Stopped } {
     let found: Vec<str> = []
-    if lookup.find_change(workspace, owner, "add_$property")? is .Some(whole) { found.push("$owner.${whole.1.name}${signature_of(whole.1, 1)}") }
+    if lookup.find_change(workspace, owner, "add_$property")? is .Some(whole) { found.push("$owner.${whole.1.name}${called_signature(whole.1)}") }
     for part in "x y z r g b a".split(" ") {
         for way in ["get", "set", "add"] {
-            if lookup.find_change(workspace, owner, "${way}_${property}_$part")? is .Some(one) { found.push("${one.1.name}${signature_of(one.1, 1)}") }
+            if lookup.find_change(workspace, owner, "${way}_${property}_$part")? is .Some(one) { found.push("${one.1.name}${called_signature(one.1)}") }
         }
     }
     std.text.join(found, ", ")
