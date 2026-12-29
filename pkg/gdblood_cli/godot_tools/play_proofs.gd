@@ -44,7 +44,7 @@ var named := RegEx.create_from_string("^(\"[^\"]+\"|'[^']+')\\s+(enabled|disable
 
 func begin(ask: Dictionary) -> void:
 	is_asked = ask.get("proves", false)
-	if ask.words[0] in ["key", "type", "action", "press", "click", "drag", "wheel", "hover"]:
+	if ask.words[0] in ["key", "type", "action", "press", "click", "drag", "wheel", "hover", "hold", "release"]:
 		has_no_mouse = ask.words[0] in ["key", "type", "action"]
 	expected = ask.get("expects", [])
 	pure = ask.get("pure", pure)
@@ -313,6 +313,10 @@ func now(condition: String) -> String:
 		said.append(play.parts_of(condition))
 	for name in names_in(condition):
 		said.append("%s is %s" % [name, play.show(kept[name])])
+	if condition.begins_with("look "):
+		var near: PackedStringArray = play.player.names.with_part(play.player.unquoted(condition.trim_prefix("look ").strip_edges()))
+		if near:
+			return ". The whole text counts, or its beginning with `..` after it, and on the screen are: %s" % ", ".join(near)
 	return ". Now: %s" % ", ".join(said) if said else ""
 
 

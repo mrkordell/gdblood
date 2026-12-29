@@ -1,0 +1,30 @@
+namespace gdblood_cli
+
+/// Times that jump about by up to `noise`, like those of a busy machine, around `middle`.
+priv fn noisy(count: u64, middle: f64, noise: f64, seed: u64) -> Vec<f64> {
+    let state = seed
+    let out: Vec<f64> = []
+    for _i in 0..count {
+        state = (state * 48271) % 2147483647
+        out.push(middle * (1.0 + noise * (state.to_f64() / 1073741823.5 - 1.0)))
+    }
+    out
+}
+
+test "times say slower, faster or the same only where they can" {
+    assert judge_times(noisy(40, 1.05, 0.02, 7)).0 == .Slower
+    assert judge_times(noisy(40, 0.95, 0.02, 7)).0 == .Faster
+    assert judge_times(noisy(60, 1.0, 0.005, 7)).0 == .Same
+    assert judge_times(noisy(12, 1.0, 0.3, 7)).0 == .Unknown
+    // Five times the same number look sure and are not.
+    assert judge_times([1.5, 1.5, 1.5, 1.5, 1.5]).0 == .Unknown
+
+    // Where nothing changed, it may be wrong 5 times in 100.
+    let wrong: u64 = 0
+    for seed in 1..401 { if judge_times(noisy(30, 1.0, 0.1, seed * 7919)).0 is .Slower | .Faster { wrong += 1 } }
+    assert wrong <= 32
+}
+
+test "a change in percent has its sign" {
+    assert percent_text(1.042) == "+4.2%" && percent_text(0.9) == "-10.0%" && percent_text(0.9996) == "+0.0%"
+}

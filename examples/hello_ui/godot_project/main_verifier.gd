@@ -302,6 +302,13 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 			_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
 	for value: Variant in ["", [], [[]], [""], [0], [[], []]]:
 		_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
+	for i: int in 300:
+		var bytes := PackedByteArray()
+		bytes.resize(i % 6 * 48)
+		for at: int in bytes.size() / 4: bytes.encode_u32(at * 4, randi())
+		for list: Variant in [bytes.to_float32_array(), bytes.to_float64_array(), bytes.to_int32_array(), bytes.to_int64_array(),
+				bytes.to_vector2_array(), bytes.to_vector3_array(), bytes.to_vector4_array(), bytes.to_color_array()]:
+			_expect_same(checks, "gdblood_state.hash_of_bits", hash(list.to_byte_array()), [list])
 
 
 func _verify_random_without_engine(checks: Object) -> void:
