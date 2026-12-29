@@ -61,6 +61,10 @@ priv const BACKGROUND_START: str = """
 // is one. So a longer list is written in parts, which count on from each other.
 priv const MAX_LISTED: u64 = 200
 
+// A new field in any class makes Blood look again at the whole function that lists it, for a time that grows faster than
+// the square of the classes there. With 200 it was half of a build, and with 16 it is a hundredth of that.
+priv const MAX_CLASSES_LISTED: u64 = 16
+
 /// Where a line of a generated file comes from.
 pub struct GeneratedLine {
     /// Its number in the generated file.
@@ -1628,7 +1632,7 @@ priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, m
     let receiver = if members.is_empty() && signals.is_empty() { "mut _m" } else { "mut m" }
     list.push_line("pub fn $class_name.$MEMBERS_FUNCTION($receiver: gdblood.Members<$class_name>) $needs {")
     let is_split = members.len() > MAX_LISTED
-    let parts = part_count(members.len())
+    let parts = part_count(members.len(), MAX_LISTED)
     if is_split {
         for part in 0..parts { list.push_line("    $class_name.$MEMBERS_FUNCTION$part(mut m)") }
     } else {
@@ -1721,23 +1725,23 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
     }
     list.push_line("                _ => {}\n            }\n            return 0\n        }")
     list.push_line("        let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object, cell)")
-    let class_parts = if entered.len() > MAX_LISTED { part_count(entered.len()) } else { 0 }
+    let class_parts = if entered.len() > MAX_CLASSES_LISTED { part_count(entered.len(), MAX_CLASSES_LISTED) } else { 0 }
     for part in 0..class_parts { list.push_line("        classes$part(mut ext)") }
     if class_parts == 0 { for line in entered { list.push_line("        $line") } }
     for line in ["        ext.jobs()", "        ext.answer()", "    }", "}"] { list.push_line(line) }
 
     let own_jobs: Vec<JobLine> = []
     for job in jobs { if game.packages.contains(job.package) { own_jobs.push(job.clone()) } }
-    let job_parts = if own_jobs.len() > MAX_LISTED { part_count(own_jobs.len()) } else { 0 }
+    let job_parts = if own_jobs.len() > MAX_LISTED { part_count(own_jobs.len(), MAX_LISTED) } else { 0 }
     for line in BACKGROUND_START.replace("SYSTEM_LAYERS", SYSTEM_LAYERS).split("\n") { list.push_line(line) }
     for part in 0..job_parts { list.push_line("        jobs$part(mut call)") }
     if job_parts == 0 { source.write_job_calls(own_jobs, "        ", mut list) }
     for line in ["        call.answer()", "    }", "}"] { list.push_line(line) }
 
     for part in 0..class_parts {
-        let first = part * MAX_LISTED
+        let first = part * MAX_CLASSES_LISTED
         list.push_line("\npriv fn classes$part(mut ext: gdblood.Extension) needs { gdblood.Godot, gdblood.System } {")
-        for i in first..std.num.min(first + MAX_LISTED, entered.len()) { list.push_line("    ${entered[i]}") }
+        for i in first..std.num.min(first + MAX_CLASSES_LISTED, entered.len()) { list.push_line("    ${entered[i]}") }
         list.push_line("}")
     }
     for part in 0..job_parts {
@@ -1756,4 +1760,4 @@ priv fn Source.write_job_calls(source: Source, jobs: Vec<JobLine>, indent: str, 
     }
 }
 
-priv fn part_count(length: u64) -> u64 { (length + MAX_LISTED - 1) / MAX_LISTED }
+priv fn part_count(length: u64, most: u64) -> u64 { (length + most - 1) / most }
