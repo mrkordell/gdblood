@@ -405,6 +405,7 @@ priv fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { 
     import_if_needed(p.root(), game.project_folder, mut waits)?
     p.launch(godot, project)?
     let left = START_TIMEOUT_MS / PAUSE_MS
+    // `play_session_linux.sh` gives a launcher this file.
     let line = LauncherLine { file: "${p.session.folder}/waiting" }
     while left > 0 {
         if p.is_running() {
@@ -417,12 +418,6 @@ priv fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { 
             fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
         }
         pause()
-        // `play_session_linux.sh` gives a launcher this file. It is also gone when the launcher has ended, and then the session
-        // is over in a moment.
-        if line.has_waited() && !exists(line.file) {
-            for _wait in 0..5 { pause() }
-            if is_session_over(p.session.folder) { continue }
-        }
         if !line.is_waiting(PAUSE_MS * MILLISECOND, mut waits) { left -= 1 }
     }
     line.note_wait(mut waits)

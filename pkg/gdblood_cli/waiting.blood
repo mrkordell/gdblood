@@ -46,6 +46,9 @@ pub struct LauncherLine {
     pub file: str
     priv words: str = ""
     priv waited_ns: u64 = 0
+    /// The last wait that is over, and since when.
+    priv last: Option<Wait> = .None
+    priv gone_ns: u64 = 0
     priv next_ns: u64 = 0
 }
 
@@ -56,6 +59,7 @@ priv const WORDLESS_NS: u64 = 3 * SECOND_NS
 pub fn LauncherLine.is_waiting(mut line: LauncherLine, step_ns: u64, mut waits: Vec<Wait>) -> bool needs { std.sys.Fs, std.sys.Stdio } {
     if !exists(line.file) {
         line.note_start(mut waits)
+        line.gone_ns += step_ns
         return false
     }
     line.waited_ns += step_ns
@@ -72,28 +76,35 @@ pub fn LauncherLine.is_waiting(mut line: LauncherLine, step_ns: u64, mut waits: 
     true
 }
 
-pub fn LauncherLine.has_waited(line: LauncherLine) -> bool { line.waited_ns > 0 }
-
-/// For a launcher that no longer waits. Its Godot has started, and may have ended too.
+/// For a launcher that no longer waits. Its Godot starts, or it gives up and says so with its code.
 pub fn LauncherLine.note_start(mut line: LauncherLine, mut waits: Vec<Wait>) needs { std.sys.Stdio } {
-    // It may also have put its file away to give up, which shows a moment later.
     if line.next_ns != 0 { tell("gdblood: the launcher no longer waits, after about ${line.waited_ns / SECOND_NS} seconds in line") }
     line.note_wait(mut waits)
 }
 
 // What a program says that could not do it now, but may later (`EX_TEMPFAIL`).
 priv const GAVE_UP: u8 = 75
+// A launcher may put its file away well before it ends. After this long, a game may have ended with that code.
+priv const LATEST_END_NS: u64 = 10 * SECOND_NS
 
 /// For a launcher that has ended. It gave up if its file is still there, or if it says so with its code.
 pub fn LauncherLine.note_end(mut line: LauncherLine, status: std.sys.Exit, mut waits: Vec<Wait>) needs { std.sys.Fs, std.sys.Stdio } {
     let is_there = line.file != "" && exists(line.file)
-    if !is_there && (line.waited_ns == 0 || !(status is .Code { code: GAVE_UP })) { return line.note_start(mut waits) }
-    let words = read_launcher_words(line.file)
-    if words != "" { line.words = words }
-    let said = if line.words == "" { "" } else { ". It last said: ${line.words}" }
-    let seconds = line.waited_ns / SECOND_NS
-    tell("gdblood: Godot did not start: the launcher in GODOT gave up ${how_it_ended(status)}, after about $seconds seconds in line$said")
-    waits.push(Wait { what: LAUNCHER.clone(), said: line.words.clone(), seconds, gave_up: .Some(true) })
+    let says_so = status is .Code { code: GAVE_UP }
+    if !is_there && !(says_so && line.gone_ns < LATEST_END_NS) { return line.note_start(mut waits) }
+    if is_there {
+        let words = read_launcher_words(line.file)
+        if words != "" { line.words = words }
+    }
+    line.note_wait(mut waits)
+    if is_there && line.last is .None { line.last = .Some(Wait { what: LAUNCHER.clone(), said: line.words.clone(), seconds: 0 }) }
+    let wait = line.last.clone() ?? return
+    // It is in the answer already, as one that is over.
+    if wait.seconds > 0 { let _ = try waits.pop() }
+    let said = if wait.said == "" { "" } else { ". It last said: ${wait.said}" }
+    tell("gdblood: Godot did not start: the launcher in GODOT gave up ${how_it_ended(status)}, after about ${wait.seconds} seconds in line$said")
+    wait.gave_up = .Some(true)
+    waits.push(wait)
 }
 
 /// The wait of a launcher that gave up, if there is one.
@@ -104,10 +115,13 @@ pub fn given_up(waits: [Wait]) -> Option<Wait> {
 
 /// Keeps the wait for the answer, and begins anew.
 pub fn LauncherLine.note_wait(mut line: LauncherLine, mut waits: Vec<Wait>) {
-    let seconds = line.waited_ns / SECOND_NS
-    if seconds > 0 { waits.push(Wait { what: LAUNCHER.clone(), said: line.words.clone(), seconds }) }
+    if line.waited_ns == 0 { return }
+    let wait = Wait { what: LAUNCHER.clone(), said: line.words.clone(), seconds: line.waited_ns / SECOND_NS }
+    if wait.seconds > 0 { waits.push(wait.clone()) }
+    line.last = .Some(wait)
     line.words = ""
     line.waited_ns = 0
+    line.gone_ns = 0
     line.next_ns = 0
 }
 

@@ -146,8 +146,8 @@ def try_launcher() -> None:
         expect(json.loads(run.stdout)["waits"][0]["said"] == "number 4 in line" and "the line is closed" in run.stdout, "`check` hides why the launcher ended", run.stdout)
         status, answers, said = play("start", "--headless", "step 1")
         expect(status != 0 and answers[0]["error"] and answers[0]["waits"][0]["said"] == "number 4 in line", "a `play start` that failed does not say in JSON whom it waited for", [answers, said])
-        # It may put its file away before it ends.
-        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexit 75\n""")
+        # It may put its file away well before it ends.
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nsleep 1.5\nexit 75\n""")
         run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
         expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check` does not know that code 75 means a launcher that gave up", run.stdout + run.stderr)
         launcher.write_text(works)
