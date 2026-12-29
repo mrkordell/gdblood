@@ -41,6 +41,15 @@ test "a finished line stands only where it does the same" {
         assert cure_for("greet", "me.edit() { mut s => $body }").starts_with("get this before")
     }
     assert cure_for("greet", "me.edit() { mut s => if greet(1) { s.load += 1 } }") == "write `let greet = greet(1)` before the `edit`, and `greet` in it"
+    // Another call may depend on it, or it on that one.
+    for body in ["greet(4); s.load = size_now()", "greet(s.news.pop())", "s.load += 1; greet(s.news) { n => s.news.push(n) }", "each(other) { n => s.load += n }"] {
+        let call: str = if body.contains("each") { "each" } else { "greet" }
+        assert cure_for(call, "me.edit() { mut s => $body }") == "let the `edit` return what the call needs, and call after it"
+    }
+    assert cure_for("greet", "me.edit() { mut s => grow(4); s.load = greet(1) }").starts_with("get this before")
+    assert cure_for("greet", "me.edit() { mut s => s.news.push(name_of(greet(1))) }").starts_with("write `let greet = greet(1)` before")
+    // Inside a text.
+    assert cure_for("greet", "me.edit() { mut s => s.title = \"a $${greet(1)}\" }").starts_with("write `let greet = greet(1)` before")
     // The name is taken.
     assert cure_for("other", "let index = 3\n    me.edit() { mut s => s.load += other.get_index() + index }".replace("\n    ", "; ")).starts_with("get this before")
     assert !cure_for("greet", "let sign = 3; me.edit() { mut s => s.load += 1; greet(s.sign) }").contains("then `")
@@ -67,6 +76,10 @@ test "a bundle of the author's with the engine gets a twin without it" {
     assert lines[0] == "pub bundle World = { std.sys.Fs, gdblood.Godot }" && lines[7] == "pub bundle WorlA = { std.sys.Fs, gdblood.Tasks }"
     assert lines[1] == "pub bundle Worle = { World }" && lines[9] == "pub bundle WorlB = { WorlA }"
     assert lines[3] == "pub fn load(a: A) -> i64 needs { WorlB } { a.load() }"
+    let own = SourceFile.read("b.blood", "b", "pub bundle Godot = { gdblood.Godot }\npub fn f() needs { Godot } {}\n")
+    let named = AuthorSource.from_files([own.clone()]).engine_bundles()
+    let copy = for_edit_check(own, [EngineFunction { path: "b.blood", at: own.engine_functions(named)[0] }], named).lines()
+    assert copy[1] == "pub fn f() needs { GodoA } {}" && copy[3] == "pub bundle GodoA = { gdblood.Tasks }"
     assert lines[4] == "@inline pub fn each(body: |u64| -> ()) needs { shop.World } { body(1) }"
 }
 

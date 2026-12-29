@@ -74,12 +74,12 @@ priv fn SourceFile.find_engine_call(file: SourceFile, at: u64, own_names: Set<st
     let known = class ?? return .None
     let own_methods: Set<str> = Set.new()
     let engine_fields: Set<str> = Set.new()
-    own_methods.insert("emit")
+    for name in ["emit", "edit", "edit_in_place", "read"] { own_methods.insert(name.clone()) }
     for field in known.fields {
         let name = plain_name(field.name)
         if name != "node" {
             own_methods.insert(name.clone())
-            own_methods.insert("set_$name")
+            for change in ["set", "add", "push"] { own_methods.insert("${change}_$name") }
         }
         if field.type_text.starts_with("gdblood.") && bindings.has_class(without_prefix(field.type_text)) { engine_fields.insert(name) }
     }

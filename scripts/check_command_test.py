@@ -279,6 +279,8 @@ IN_EDIT = [
     ('me.edit() { mut s => s.clicks += 1; other.read() { o => o.button.set_text("z") } }', 'o.button.set_text("z")', "only when it is made here"),
     ('me.edit() { mut s => if s.clicks < 9 { s.button.set_text("x") } }', 's.button.set_text("x")', "only when it is made here"),
     ('me.edit() { mut s => let n = s.clicks + 1; other.button().set_text("$n"); s.clicks = n }', 'other.button().set_text("$n")', "return what the call needs, and call after it"),
+    # Inside a text.
+    ('me.edit() { mut s => s.clicks = "${other.node().get_name()}".len().to_i64() }', "other.node().get_name()", "write `let name = other.node().get_name()` before the `edit`"),
     ("me.edit() { mut s => s.clicks += 1; world_tell(other) }", "world_tell(other)", "`world_tell(other)` after the `edit`"),
     ('me.edit() { mut s => gdblood.print_godot("${s.clicks}") }', "gdblood.print_godot(", "then `gdblood.print_godot("),
     ("me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }", "each_click(2) { .. }", "after the `edit`"),

@@ -486,7 +486,7 @@ pub fn for_edit_check(file: SourceFile, without: Vec<EngineFunction>, bundles: V
     for at in file.functions_to_inline(bundles) { changes.push((file.tokens[at].start, 0, INLINED.clone())) }
     for function in without {
         if function.path != file.path { continue }
-        for at in file.engine_needs(function.at, bundles) { changes.push((file.tokens[at].start, file.token_text(at).len(), twin_of(file.token_text(at), bundles))) }
+        for at in file.engine_needs(function.at, bundles) { changes.push((file.tokens[at].start, file.token_text(at).len(), file.twin_at(at, bundles))) }
     }
     // The twins come behind all else, so that every line keeps its number.
     let twins = ""
@@ -500,7 +500,7 @@ pub fn for_edit_check(file: SourceFile, without: Vec<EngineFunction>, bundles: V
         for i in next + 2..end {
             if !file.names_engine(i, bundles) { continue }
             twin.push(file.text[from..file.tokens[i].start])
-            twin.push(twin_of(file.token_text(i), bundles))
+            twin.push(file.twin_at(i, bundles))
             from = file.tokens[i].end
         }
         twin.push(file.text[from..file.tokens[end - 1].end])
@@ -519,10 +519,14 @@ pub fn for_edit_check(file: SourceFile, without: Vec<EngineFunction>, bundles: V
     out
 }
 
-/// What an engine without objects is called in the copy: `Tasks` for `Godot`, and its twin for a bundle of the author's.
+/// What an engine without objects is called in the copy: `Tasks` for the `Godot` of gdblood, and its twin for a bundle of the author's.
+priv fn SourceFile.twin_at(file: SourceFile, at: u64, bundles: Vec<EngineBundle>) -> str {
+    if at > 1 && file.token_is(at - 1, ".") && file.token_is(at - 2, "gdblood") { "Tasks" } else { twin_of(file.token_text(at), bundles) }
+}
+
 priv fn twin_of(name: str, bundles: Vec<EngineBundle>) -> str {
     for bundle in bundles { if bundle.name == name { return bundle.twin.clone() } }
-    "Tasks"
+    name.clone()
 }
 
 /// Whether the `fn` at `at` is one of a trait, which only says what it needs.

@@ -28,13 +28,13 @@ pub fn SourceFile.cure_for_call(file: SourceFile, call: CallInEdit, types: Vec<T
     let (uses_inner, field) = file.inner_names(opening, first, after)
     // A call that may fail takes the `edit` back, and one that changes a local value has its place.
     let is_plain = !file.has_any(first, after, ["mut", "?"])
-    if is_first && is_last {
+    if is_first && is_last && !file.is_within_text(first) {
         if file.brace_around(first) != opening || file.has_any(opening + 1, first, LEAVES_EARLY) {
             return "make this call before or after the `edit`, and only when it is made here. The `edit` can return what it takes"
         }
         let is_at_end = after == closing || (file.token_is(after, ";") && after + 1 == closing)
-        if is_plain && !uses_inner && file.can_follow(edit, closing, is_at_end) && !file.shares_names(first, after, after, closing) { return "write `$said` after the `edit`" }
-        if is_plain && field != "" && is_at_end && file.can_follow(edit, closing, true) && file.is_new_name(edit, field) {
+        if is_plain && !uses_inner && file.can_follow(edit, closing, is_at_end) && !file.shares_names(first, after, after, closing) && !file.has_other_call(opening, first, after, closing) { return "write `$said` after the `edit`" }
+        if is_plain && field != "" && file.only_reads(opening, first, after, is_copied(types, field)) && is_at_end && file.can_follow(edit, closing, true) && file.is_new_name(edit, field) {
             let state = file.state_name(opening)
             let owner = file.text[file.tokens[chain_start(file, edit - 1)].start..file.tokens[edit - 2].end]
             return "let the `edit` return what the call needs, and call after it: `let $field = $owner.${file.token_text(edit)}() { mut $state => ..; $state.$field${if is_copied(types, field) { "" } else { ".clone()" }} }`, then `${file.without_state(first, end, after, state)}`"
@@ -44,7 +44,7 @@ pub fn SourceFile.cure_for_call(file: SourceFile, call: CallInEdit, types: Vec<T
     let name = file.value_name(first, end)
     let is_sure = !file.has_any(opening + 1, first, LEAVES_EARLY) && !file.has_any(opening + 1, first, MAY_SKIP) && file.brace_around(first) == opening
     let is_whole = !file.token_is(first - 1, "try") && !file.token_is(after, "catch") && !(file.token_is(after, "?") && !file.token_is(after + 1, "?"))
-    if is_plain && !uses_inner && is_sure && is_whole && file.can_precede(edit) && !file.shares_names(first, after, opening + 1, first) && file.is_new_name(edit, name) {
+    if is_plain && !uses_inner && is_sure && is_whole && file.can_precede(edit) && !file.shares_names(first, after, opening + 1, first) && !file.has_other_call(opening, first, opening + 1, first) && file.is_new_name(edit, name) {
         return "write `let $name = $said` before the `edit`, and `$name` in it"
     }
     "get this before the `edit`, or end the `edit` here and begin another one after it"
@@ -136,6 +136,41 @@ priv fn SourceFile.shares_names(file: SourceFile, first: u64, end: u64, from: u6
         if file.is_in_text(from, to, name) { return true }
     }
     false
+}
+
+/// Whether a text with `${..}` in it is around the token at `at`.
+priv fn SourceFile.is_within_text(file: SourceFile, at: u64) -> bool {
+    let start = file.tokens[at].start
+    for i in at + 1..file.tokens.len() {
+        // The text comes behind all of its code.
+        if file.kind_at(i) is .Some(.Text) && file.tokens[i].start < start { return file.tokens[i].end > start }
+    }
+    false
+}
+
+/// Whether something besides the state and what is around `first` is called between `from` and `to`. It may depend on the call at `first`, or the
+/// other way round: `grow(); s.size = size_now()`.
+priv fn SourceFile.has_other_call(file: SourceFile, opening: u64, first: u64, from: u64, to: u64) -> bool {
+    for at in from + 1..to {
+        if !file.token_is(at, "(") || !(file.kind_at(at - 1) is .Some(.Name)) { continue }
+        if at < first && after_brackets(file, at) > first { continue }
+        let start = chain_start(file, at)
+        // `.Some(1)` calls nothing.
+        if start > 0 && file.token_is(start - 1, ".") { continue }
+        if !file.token_is(start, file.state_name(opening)) { return true }
+    }
+    false
+}
+
+/// Whether the call from `first` to `end` leaves the state as it is, so that a copy of its field will do. `is_small` says that no method of
+/// the field changes it.
+priv fn SourceFile.only_reads(file: SourceFile, opening: u64, first: u64, end: u64, is_small: bool) -> bool {
+    if file.has_any(first, end, ["=", "=>"]) { return false }
+    for at in first..end {
+        if !file.token_is(at, file.state_name(opening)) || file.token_is(at - 1, ".") { continue }
+        if !is_small && file.has_any(at, chain_end(file, at), ["("]) { return false }
+    }
+    true
 }
 
 /// Whether the token at `at` may name a local value: `a` in `a.b(C.D, e())`.
