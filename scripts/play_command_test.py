@@ -8,6 +8,7 @@ GAME_FOLDER is the game `ball` that `check_command_test.py` made.
 
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -64,11 +65,28 @@ def games() -> list[str]:
     return found
 
 
+def try_launcher() -> None:
+    """GODOT is a script that waits for its turn, and says so."""
+    launcher, godot = GAME.parent / "launcher", os.environ.get("GODOT", "godot")
+    launcher.write_text(f'#!/usr/bin/env bash\ntouch "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n')
+    launcher.chmod(0o755)
+    os.environ["GODOT"] = str(launcher)
+    try:
+        status, _, said = play("start", "--headless", "step 1")
+        expect(status == 0 and "waits for its turn" in said and "seconds in line" in said, "does not wait for a launcher", said)
+        play("stop")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect(run.returncode == 0 and "seconds in line" in run.stderr, "`check` does not wait for a launcher", run.stdout + run.stderr)
+    finally:
+        os.environ["GODOT"] = godot
+
+
 def main() -> int:
     has_screen = shutil.which("Xvfb") is not None
     start = ["start"] if has_screen else ["start", "--headless"]
     good = WALKER.read_text()
     try:
+        try_launcher()
         # Of two at once, the later one keeps its game, and the other ends.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "play", "start", "--headless"], cwd=GAME, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for _ in range(2)]
         for one in both:

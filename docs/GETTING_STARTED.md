@@ -39,6 +39,13 @@ default, because it can crash the editor when scripts call scene objects from th
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
 a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
+`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine. It
+gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the launcher
+is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it right before it
+starts Godot. The time until then counts against no limit of `check` and `play`. Without the file, `play` gives up after 120
+seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`, `build` and
+`test` do not.
+
 | | |
 |---|---|
 | `my_game/main.blood` | The class at the root of the main scene. Put your own game in its place |
