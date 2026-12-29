@@ -108,15 +108,20 @@ priv fn method_name(line: str) -> str {
 }
 
 /// The text of each file in `folder` that code with these names needs, by class. The names of the inherited methods in them go
-/// to `inherited`.
-pub fn EngineClasses.needed_by(classes: EngineClasses, words: Set<str>, folder: str, mut inherited: Set<str>) -> Map<str, str> needs { std.sys.Fs } fails { Stopped } {
+/// to `inherited`. `calls` has the calls that may change a property. Unlike the rest, those functions go when the last call does.
+pub fn EngineClasses.needed_by(classes: EngineClasses, words: Set<str>, folder: str, mut inherited: Set<str>, calls: Set<str>) -> Map<str, str> needs { std.sys.Fs } fails { Stopped } {
     let texts: Map<str, str> = Map.new()
     let unread: Vec<str> = []
+    let changes = property_changes(calls)
+    let methods = words.clone()
+    // `add_position_x` calls these two.
+    for change in changes { for way in ["get", "set"] { let _ = methods.insert("${way}_${change.property}") } }
     for word in words.items_view() { if classes.owner_of(word) is .Some(class) { unread.push(class) } }
     while !unread.is_empty() {
         let class = unread.pop() catch { NotFound { .. } => break }
         if texts.contains(class) { continue }
-        let text = without_unused_copies(read_file(std.path.join(folder, classes.file_of(class)))?, words, mut inherited)
+        let text = without_unused_copies(read_file(std.path.join(folder, classes.file_of(class)))?, methods, mut inherited)
+        for change in changes { if change.write(class, text) is .Some(code) { text.push("$code\n") } }
         let named: Set<str> = Set.new()
         add_words(mut named, text, true)
         for word in named.items_view() {
@@ -186,7 +191,7 @@ pub fn add_words(mut words: Set<str>, text: str, is_own: bool = false) {
     }
 }
 
-priv fn end_of_name(line: str, start: u64) -> u64 {
+pub fn end_of_name(line: str, start: u64) -> u64 {
     let at = start
     while at < line.len() && (is_name_start(line.byte(at)) || is_digit(line.byte(at))) { at += 1 }
     at

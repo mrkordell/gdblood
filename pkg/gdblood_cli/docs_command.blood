@@ -359,12 +359,24 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
     if docs.find_method(owner, member)? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
     if docs.find_method(owner, "on_$member")? is .Some(found) { return .Some(docs.describe_method(name, owner, found.0, found.1)?) }
     if docs.describe_property(name, owner, member)? is .Some(answer) { return .Some(answer) }
+    if docs.api.find_change(docs.workspace, owner, member)? is .Some(found) {
+        let (from, change) = found
+        return .Some(DocsAnswer {
+            name: name.clone()
+            signature: "$owner.$member${signature_of(change, 1)}"
+            from: if from == owner { "" } else { from.clone() }
+            about: "gdblood's own, for what `+=` or `=` does to a property or to one part of it in GDScript. Every property with a number, a vector or a color has such."
+            example: example_of_method(owner, change, [])
+        })
+    }
     let ways: Vec<(str, FunctionDeclaration)> = []
     for way in ["set_$member", "get_$member", "is_$member"] { if docs.find_method(owner, way)? is .Some(found) { ways.push(found) } }
     if !ways.is_empty() {
         let answer = docs.describe_method(name, owner, ways[0].0, ways[0].1)?
         let lines: Vec<str> = ["a property, so a function for each way:"]
         for way in ways { lines.push("$owner.${way.1.name}${signature_of(way.1, 1)}") }
+        let changes = docs.api.list_changes(docs.workspace, owner, member)?
+        if changes != "" { lines.push(changes) }
         answer.signature = std.text.join(lines, "\n")
         return .Some(answer)
     }
@@ -408,6 +420,8 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
     let lines: Vec<str> = ["a property, so a function for each way:"]
     let answer: Option<DocsAnswer> = .None
     let kind = ""
+    // Godot lists `_set_position` for `Control.position`, and has `set_position` for others to call.
+    if setter.starts_with("_set_") { setter = setter[1..setter.len()].clone() }
     for way in [setter.clone(), getter.clone()] {
         if way == "" { continue }
         let found = docs.find_method(owner, way)? ?? continue
@@ -426,6 +440,8 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
         let constant = if docs.api.path_with_number(kind, index) is .Some(path) { ", `gdblood.$path`" } else { "" }
         lines.push("`$member` is the one whose first argument is $index$constant")
     }
+    let changes = if setter.starts_with("set_") { docs.api.list_changes(docs.workspace, owner, setter[4..setter.len()])? } else { "" }
+    if changes != "" { lines.push(changes) }
     described.signature = std.text.join(lines, "\n")
     .Some(described)
 }
