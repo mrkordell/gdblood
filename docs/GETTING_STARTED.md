@@ -364,8 +364,11 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 ## Is it good?
 
 `gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
-whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It stops at the
-first step that finds something, and names the line and what to change.
+whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It names the
+mistakes in the code together, each with its line and what to change. Blood itself does not look at types while it misses
+a name, so there `check` looks further with a declaration in place of that name, for a moment and in a file of its own.
+It then says that there may be more, because what depends on a missing name cannot be judged. After the code it stops at
+the first step that finds something.
 
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
