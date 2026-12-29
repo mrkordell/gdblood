@@ -553,8 +553,13 @@ test "a line that is almost a marker is an error, and a plain comment a warning"
         assert only_says(plan_with("$line\n$method"), "Write `/// @method`, on a line of its own")
     }
     assert only_says(plan_with("// @handler with row\n$method"), "warning: `// @handler` marks nothing")
-    for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @hander with row", "/// @handler(with: row)", "/// @handler()"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
+    for line in ["/// @hander", "/// @hadnler", "/// @hndlr", "/// @hander with row", "/// @handler()"] { assert only_says(plan_with("$line\n$method"), "error: `/// @h") }
     assert only_says(plan_with("/// @gdblood.handler\n$method"), "Write `/// @handler`")
+    assert only_says(plan_with("/// @handler(with: row)\n$method"), "`/// @handler(with: row)` marks nothing. Write `/// @handler`, or `/// @handler with id`")
+    for line in ["/// @tool(x) does this (see above)", "/// @tool(x and y) or (z)", "/// @state", "/// @status"] { assert problems_of(plan_with("$line\n$tool")) == "" }
+    // A package without the engine has no markers, so nothing in it is meant as one.
+    let plain = plan_generated([SourceFile.read("farm/crop.blood", "farm", "namespace farm\n\n/// @tol\n@derive(gdblood_state.State)\npub struct Crop { pub age: i64 = 0 }")], Bindings.parse(""), [], [PlainPackage { name: "farm", manifest: "farm/package.blood", can_save: true }])
+    assert problems_of(plain) == ""
     // A file of rules says nothing of gdblood itself.
     let rules = plan_files([("shop/counter.blood", "shop", COUNTER), ("shop/rules.blood", "shop", "namespace shop\n\n/// @Handler\npub fn Counter.State.count(mut s: Counter.State) {}")])
     assert problems_of(rules).contains("shop/rules.blood:3: error: `/// @Handler` marks nothing")

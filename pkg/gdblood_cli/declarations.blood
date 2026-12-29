@@ -305,6 +305,8 @@ priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", 
 priv const DOCUMENTATION_TAGS: Vec<str> = [
     "deprecated", "experimental", "todo", "fixme", "note", "see", "param", "return", "returns", "example", "internal"
     "since", "version", "author", "throws", "inheritdoc", "tutorial", "warning"
+    // Words that are only near a marker.
+    "state", "status", "stats", "bool", "pool"
 ]
 
 /// Reads `@handler with number` from a comment. Only a `///` line can be a marker, and it begins with it.
@@ -325,10 +327,12 @@ priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     // `@gdblood.handler` and `@handler(with: id)` are how attributes are written.
     let plain: str = if word.starts_with("gdblood.") { word[8..word.len()].clone() } else { word.clone() }
     let meant = meant_marker(if word == "" { rest } else { plain })
-    let is_alone = rest == "" || (word.contains("(") && rest.ends_with(")")) || (word == "" && !rest.contains(" ")) || (meant == "handler" && rest.starts_with("with "))
+    // `@handler(with: id)`, and not `@tool(x) does this (see above)`.
+    let is_call = word.contains("(") && !word.contains(")") && rest.split(")").len() == 2 && rest.ends_with(")")
+    let is_alone = rest == "" || is_call || (word == "" && !rest.contains(" ")) || (meant == "handler" && rest.starts_with("with "))
     if !is_alone || DOCUMENTATION_TAGS.contains(word) { return .None }
     if meant != "" {
-        let shown = line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone()
+        let shown = if is_call { line.trim() } else { line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone() }
         return .Some(Marker { word: shown, rest, line: token.line, meant, is_plain: !is_doc })
     }
     if is_doc { .Some(Marker { word, rest, line: token.line }) } else { .None }

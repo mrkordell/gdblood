@@ -540,9 +540,16 @@ priv fn looks_like_marker(word: str) -> bool {
     word != ""
 }
 
-/// Whether a package has to do with Godot. A file of rules for a class of another file need not say so itself.
+/// What to write for one that is misspelt.
+priv fn marker_form(marker: Marker) -> str {
+    let has_value = marker.meant == "handler" && marker.word.contains("(") && !marker.word.contains("()")
+    if has_value { "`/// @handler`, or `/// @handler with id` for a value given where the signal is connected" } else { "`/// @${marker.meant}`" }
+}
+
+/// Whether a package can have classes for Godot. A file of rules for a class of another file need not say so itself.
 priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
-    source.files.any() { file => file.package == package && file.text.contains("gdblood") }
+    if source.plain.any({ one => one.name == package }) { return false }
+    source.files.any() { file => file.package == package && file.text.contains("gdblood.") }
 }
 
 /// Reports a marker in a place where it would do nothing. A comment may start a line with `@` for a reason of its own,
@@ -554,7 +561,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
         if marker.is_plain {
             plan.report(file, marker.line, "`${marker.word}` marks nothing: a plain comment is no marker. Did you mean `/// @${marker.meant}`?", true)
         } else {
-            plan.report(file, marker.line, "`${marker.word}` marks nothing. Write `/// @${marker.meant}`, on a line of its own.")
+            plan.report(file, marker.line, "`${marker.word}` marks nothing. Write ${marker_form(marker)}, on a line of its own.")
         }
         return
     }
