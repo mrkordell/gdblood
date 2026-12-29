@@ -822,14 +822,3 @@ test "an exported field cannot hide a name of the engine class" {
     // Godot never sees this one.
     assert plan_files([("shop/counter.blood", "shop", COUNTER.replace("pub count: i64", "pub theme: i64"))]).problems.is_empty()
 }
-
-test "a struct that GDScript reads by place gets a warning where two fields could be mistaken" {
-    let same = "pub struct Found { pub load: Vec<i32>, pub wait: Vec<i32>, pub first: Vec<i32> }"
-    assert only_says(plan_with("@derive(gdblood.GodotType)\n$same"), "if `load` and `wait` change places")
-    for above in ["@derive(gdblood.GodotType) @gdblood.GodotType(by_name)", "@derive(gdblood.GodotType) @gdblood.GodotType(by_name: false)", "@derive(Eq)"] {
-        assert problems_of(plan_with("$above\n$same")) == ""
-    }
-    for fields in ["", "pub load: Vec<i32>", "pub min: f64, pub max: f64", "pub load: Vec<i32>, pub name: str, pub wait: Vec<i32>"] {
-        assert problems_of(plan_with("@derive(gdblood.GodotType)\npub struct Found { $fields }")) == ""
-    }
-}
