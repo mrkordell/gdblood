@@ -6,7 +6,7 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 
 | | |
 |---|---|
-| `gdblood/gdblood check --quick` | **After every change:** all mistakes at once, with what to write instead, and tests. Between, `blood test -k NAME` runs one test. If it says `run_gdblood_generate`: this |
+| `gdblood/gdblood check --quick` | **After every change:** all it can find, with the cure, and tests. `blood test -k NAME` runs one test. If it says `run_gdblood_generate`: this |
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |

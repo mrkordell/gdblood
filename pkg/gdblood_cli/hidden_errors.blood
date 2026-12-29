@@ -1,160 +1,204 @@
 namespace gdblood_cli
 
-// Blood looks at the types only once it can read every file and knows every name. So one misspelled name hides all other
-// mistakes, and whoever fixes them runs `check` once for each. Here Blood checks a copy in which the functions with the
-// errors it has named are empty. What it finds then is true for the author's files too, and in the same lines.
+// Blood looks at types only once it knows every name. So one misspelled name hides all other mistakes, and whoever fixes
+// them runs `check` once for each. Here Blood gets a declaration for each name that it misses, in a file of gdblood's own
+// that is gone afterwards. The author's files stay as they are, and so do the lines and columns that Blood names. What it
+// says about these declarations is no news and is left out.
 
-priv const CHECK_COPY: str = ".gdblood/check"
+priv const STAND_INS: str = "stand_ins.blood"
 
-// Each round leaves out what the one before found.
-priv const MAX_ROUNDS: u64 = 6
-
-// What stands in the copy for a type that does not exist. An error that names it is a consequence.
-priv const STAND_IN: str = "StandsForAnUnknownType"
+// Looking further must not make a misspelled name slow. No new look begins after this time.
+priv const LOOKING_MS: u64 = 2000
 
 /// What Blood says about the packages of the game.
 pub struct BloodErrors {
     /// One text for each, as `split_rejections` returns them.
     pub texts: Vec<str> = []
-    /// Whether Blood has looked at everything.
+    /// Whether there are no others. Never claimed once a name is missing: what is made of an unknown thing may be wrong too.
     pub are_all: bool = true
 }
 
-/// Lines that are not to be reported again.
-priv struct LinesLeftOut {
-    path: str
-    line: u64
-    last_line: u64
-}
-
-priv struct CheckCopy {
-    /// The files that differ from the author's, by path.
-    files: Map<str, str> = Map.new()
-    left_out: Vec<LinesLeftOut> = []
-    stand_ins: u64 = 0
+/// A declaration for a name that Blood misses.
+priv struct StandIn {
+    package: str
+    namespace_name: str
+    name: str
+    code: str
 }
 
 /// Whether Blood stopped at this error before it looked at types.
 pub fn hides_others(text: str) -> bool { text.starts_with("[load]") }
 
-/// Adds to `errors` those that Blood did not get to. `known` are mistakes that gdblood found itself, because of which the
-/// generated files may be old; then the copy gets those of the plan.
-pub fn GameKnowledge.find_hidden(k: GameKnowledge, mut errors: BloodErrors, known: Vec<Problem>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let folder = own_folder(k.workspace.root, ".gdblood")?
-    try {
-        // Two at a time would write into one copy.
-        std.sys.Fs.with_lock(std.path.join(folder, "check.lock"), .Exclusive) {
-            k.workspace.make_copy(CHECK_COPY, k.workspace.packages_of(k.game))?
-            k.check_copy(mut errors, known)?
-            k.workspace.remove_copy(CHECK_COPY)?
-        }?
-    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-}
-
-priv fn GameKnowledge.check_copy(k: GameKnowledge, mut errors: BloodErrors, known: Vec<Problem>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let copy = CheckCopy {}
-    for problem in known { copy.left_out.push(LinesLeftOut { path: problem.file.clone(), line: problem.line, last_line: problem.line }) }
-    if !known.is_empty() {
-        for file in k.plan.files {
-            let package = k.workspace.find_package(file.package) ?? continue
-            if !k.workspace.packages_of(k.game).contains(file.package) { continue }
-            k.workspace.write_to_copy(CHECK_COPY, std.path.join(package.folder, "$GENERATED_FOLDER/${file.file_name}"), std.bytes.of_str(file.text))?
-        }
-    }
+/// Adds to `errors` those that Blood did not get to. With mistakes in the markers, the generated files may be older than
+/// the code, and what Blood misses in them is a consequence.
+pub fn GameKnowledge.find_hidden(mut k: GameKnowledge, mut errors: BloodErrors, has_old_files: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    errors.are_all = false
+    let cleaner = k.clone()
+    defer { let _ = try cleaner.remove_stand_ins() }
+    let made: Vec<StandIn> = []
     let round = errors.texts.clone()
-    for number in 0..MAX_ROUNDS {
+    let elapsed: u64 = 0
+    loop {
         let is_blocked = false
-        let is_changed = false
+        let count = made.len()
         for text in round {
             if !hides_others(text) { continue }
             is_blocked = true
             let r = Rejection.read(text) ?? continue
-            if k.leave_out(mut copy, r)? { is_changed = true }
+            if k.stand_in_for(r)? is .Some(found) && !made.any({ one => one.namespace_name == found.namespace_name && one.name == found.name }) { made.push(found) }
         }
-        // The first time there may be nothing to leave out: the errors were in another game, or are gdblood's.
-        if number > 0 && !is_blocked { return }
-        if is_blocked && !is_changed { break }
-        for path in copy.files.keys() { k.workspace.write_to_copy(CHECK_COPY, path, std.bytes.of_str(copy.files.get_cloned(path) ?? ""))? }
-        let (is_right, said) = blood_check(std.path.join(k.workspace.root, CHECK_COPY))?
-        if is_right { return }
-        round = split_rejections(said)
+        if !round.is_empty() && !is_blocked { return }
+        if (is_blocked && made.len() == count) || elapsed >= LOOKING_MS { return }
+        k.write_stand_ins(made)?
+        let checked = k.blood_check(true)?
+        elapsed += checked.elapsed_ms
+        round = split_rejections(checked.said)
+        if checked.is_right || round.is_empty() { return }
         for text in round {
-            if Rejection.read(text) is .Some(r) && (copy.is_consequence(r) || (!known.is_empty() && k.names_unlisted(r))) { continue }
+            if !k.is_in_game(text) || errors.texts.contains(text) { continue }
+            if Rejection.read(text) is .Some(r) && k.is_consequence(r, made, has_old_files)? { continue }
             errors.texts.push(text.clone())
         }
-        // Later errors in the same lines are the same mistake.
-        for text in errors.texts {
-            if Rejection.read(text) is .Some(r) { copy.left_out.push(LinesLeftOut { path: r.path.clone(), line: r.line, last_line: r.line }) }
-        }
-        if round.is_empty() { break }
     }
-    errors.are_all = false
 }
 
-priv fn CheckCopy.is_consequence(copy: CheckCopy, r: Rejection) -> bool {
-    if r.message.contains(STAND_IN) { return true }
-    copy.left_out.any() { lines => lines.path == r.path && lines.line <= r.line && r.line <= lines.last_line }
-}
-
-/// Whether an error is about a constant such as `Shop.CLICKED`. gdblood writes those for the markers, so while one of these
-/// is wrong its constant is missing.
-priv fn GameKnowledge.names_unlisted(k: GameKnowledge, r: Rejection) -> bool {
+/// Whether an error is about a stand-in, or about what the generated files lack.
+priv fn GameKnowledge.is_consequence(mut k: GameKnowledge, r: Rejection, made: Vec<StandIn>, has_old_files: bool) -> bool needs { std.sys.Fs } fails { Stopped } {
+    if k.source.find_file(r.path) is .None && (has_old_files || r.path.ends_with("/$STAND_INS")) { return true }
+    for one in made { if names_whole(r.first_line, "${one.namespace_name}.${one.name}") { return true } }
+    // The type of a call of a stand-in is open, and so is that of all that is made of it.
+    let is_open = r.code == "untyped_literal" || r.message.contains("type is still open")
+    if is_open && made.any({ one => k.uses_name(r, one.name) }) { return true }
+    if !has_old_files { return false }
+    let receiver = text_between(r.message, "on `", "`") ?? text_between(r.message, "for `", "`") ?? ""
+    if r.code == "dot_call" && receiver == "" { receiver = k.receiver_type(r.path, r.line, r.column, text_between(r.message, "no method `.", "`") ?? r.message)? }
+    if (r.code == "dot_call" || r.code == "trait_impl") && (k.source.class_of(class_of_state(receiver) ?? receiver) != "") { return true }
+    if r.code == "unbound_name" && k.source.class_of(r.message.split(" ")[0]) != "" { return true }
     let file = k.source.find_file(r.path) ?? return false
     k.source.declared.constant_uses.any() { used => used.file == file && used.line == r.line && k.source.class_of(used.owner) != "" && r.message.contains(used.name) }
 }
 
-/// Changes the copy so that Blood gets past an error. Returns whether it could.
-priv fn GameKnowledge.leave_out(k: GameKnowledge, mut copy: CheckCopy, r: Rejection) -> bool needs { std.sys.Fs } fails { Stopped } {
-    let text = copy.files.get_cloned(r.path) ?? ""
-    if text == "" {
-        let path = std.path.join(k.workspace.root, std.path.join(CHECK_COPY, r.path))
-        if !exists(path) { return false }
-        text = read_file(path)?
+/// Whether the function that an error is in has this name in it.
+priv fn GameKnowledge.uses_name(k: GameKnowledge, r: Rejection, name: str) -> bool {
+    let index = k.source.find_file(r.path) ?? return false
+    let f = k.source.function_at(r.path, r.line) ?? return false
+    let file = k.source.files[index]
+    for at in 0..file.tokens.len() {
+        let line = file.tokens[at].line
+        if line >= f.line && line <= f.last_line && file.token_is(at, name) { return true }
     }
-    let file = SourceFile.read(r.path, "", text)
-    if file.fault != "" { return false }
-    let at: u64 = 0
-    while at < file.tokens.len() && (file.tokens[at].line < r.line || (file.tokens[at].line == r.line && column_of(file, file.tokens[at].start) < r.column)) { at += 1 }
-    if body_around(file, at) is .Some((opening, closing)) {
-        let first = file.tokens[opening]
-        let last = file.tokens[closing]
-        // An empty body cannot be the cause of another error that hides something.
-        if closing == opening + 1 { return false }
-        let lines = "\n".repeat(last.line - first.line)
-        copy.files.insert(r.path.clone(), "${text[0..first.end]}$lines${text[last.start..text.len()]}")
-        copy.left_out.push(LinesLeftOut { path: r.path.clone(), line: first.line, last_line: last.line })
-        return true
-    }
-    if r.code != "unbound_name" { return false }
-    let (name, next) = read_path(file, at)
-    if name == "" { return false }
-    let end = if file.token_is(next, "<") { after_brackets(file, next) } else { next }
-    copy.stand_ins += 1
-    let stand_in = "$STAND_IN${copy.stand_ins}"
-    copy.files.insert(r.path.clone(), "${text[0..file.tokens[at].start]}$stand_in${text[file.tokens[end - 1].end..text.len()]}\npub struct $stand_in {}\n")
-    true
+    false
 }
 
-/// The braces of the function or test that token `at` is inside of.
-pub fn body_around(file: SourceFile, at: u64) -> Option<(u64, u64)> {
-    let start = at
-    while start > 0 {
-        start -= 1
-        let is_test = file.token_is(start, "test") && file.kind_at(start + 1) is .Some(.Text)
-        let is_function = file.token_is(start, "fn") && file.kind_at(start + 1) is .Some(.Name)
-        if !is_test && !is_function { continue }
-        let opening = start + 2
-        while opening < file.tokens.len() {
-            // The braces of `needs { .. }` and the like are no body.
-            let is_clause = file.token_is(opening - 1, "needs") || file.token_is(opening - 1, "fails") || file.token_is(opening - 1, "from")
-            if file.token_is(opening, "{") && !is_clause { break }
-            // A function of a trait may have none.
-            if file.token_is(opening, "fn") || file.token_is(opening, "}") { return .None }
-            opening = if file.token_is(opening, "{") || file.token_is(opening, "(") { after_brackets(file, opening) } else { opening + 1 }
-        }
-        if opening >= at { return .None }
-        let closing = after_brackets(file, opening) - 1
-        return if at <= closing { .Some((opening, closing)) } else { .None }
+/// Whether `name` is in the text and does not go on there: `game.Box` is not in `game.Boxes`.
+pub fn names_whole(text: str, name: str) -> bool {
+    let parts = text.split(name)
+    for i in 1..parts.len() {
+        if parts[i] == "" || !(is_name_start(parts[i].byte(0)) || is_digit(parts[i].byte(0))) { return true }
     }
-    .None
+    false
+}
+
+/// A declaration for the name that an error misses, or nothing where none can help.
+priv fn GameKnowledge.stand_in_for(k: GameKnowledge, r: Rejection) -> Option<StandIn> needs { std.sys.Fs } fails { Stopped } {
+    if r.code != "unbound_name" { return .None }
+    // Not from `k.source`: it may be in a generated file, which has the types of the author's fields.
+    let path = std.path.join(k.workspace.root, r.path)
+    if !exists(path) { return .None }
+    let file = SourceFile.read(r.path, "", read_file(path)?)
+    let at: u64 = 0
+    while at < file.tokens.len() && (file.tokens[at].line < r.line || (file.tokens[at].line == r.line && column_of(file, file.tokens[at].start) < r.column)) { at += 1 }
+    let said = r.message.split(" ")[0].clone()
+    let (written, next) = read_path(file, at)
+    if said == "" || !(written == said || written.starts_with("$said.")) { return .None }
+
+    let package = ""
+    let namespace_name = ""
+    for one in k.workspace.packages { if r.path.starts_with("${one.folder}/") { package = one.name.clone() } }
+    for i in 0..at { if file.token_is(i, "namespace") && file.kind_at(i + 1) is .Some(.Name) { namespace_name = read_path(file, i + 1).0 } }
+    let name = said.clone()
+    if said.starts_with("gdblood.") {
+        package = "gdblood"
+        namespace_name = "gdblood"
+        name = without_prefix(said)
+    } else {
+        for f in k.source.declared.functions {
+            if f.namespace_name == "" || !said.starts_with("${f.namespace_name}.") { continue }
+            namespace_name = f.namespace_name.clone()
+            package = k.source.files[f.file].package.clone()
+            name = said[namespace_name.len() + 1..said.len()].clone()
+        }
+    }
+    if name.starts_with("std.") || package == "" || namespace_name == "" { return .None }
+    // Of `Foo.bar` the first name is enough.
+    let first = name.split(".")[0].clone()
+    let is_call = first == name && written == said && file.token_is(next, "(")
+    let code = if is_call { stand_in_function(file, next, first) } else { "pub struct $first {}" }
+    .Some(StandIn { package, namespace_name, name: first, code })
+}
+
+/// A function that takes what the call at the bracket `opening` gives, and returns whatever is wanted there.
+pub fn stand_in_function(file: SourceFile, opening: u64, name: str) -> str {
+    let parameters: Vec<str> = []
+    let types: Vec<str> = []
+    let given: Vec<str> = []
+    let end = after_brackets(file, opening) - 1
+    let at = opening + 1
+    while at < end {
+        let number = parameters.len()
+        let is_marked = file.token_is(at, "mut") || file.token_is(at, "move")
+        let convention = if is_marked { "${file.token_text(at)} " } else { "" }
+        let first = if is_marked { at + 1 } else { at }
+        at = first
+        while at < end && !file.token_is(at, ",") {
+            at = if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") { after_brackets(file, at) } else { at + 1 }
+        }
+        // Nothing else says what a number is.
+        let kind = "T$number"
+        if at == first + 1 && file.kind_at(first) is .Some(.Number) {
+            kind = if file.token_text(first).contains(".") { "f64" } else { "i64" }
+        } else if at == first + 1 && file.kind_at(first) is .Some(.Text) {
+            kind = "str"
+        } else { types.push(kind.clone()) }
+        parameters.push("${convention}a$number: $kind")
+        given.push("${convention}a$number")
+        at += 1
+    }
+    types.push("R")
+    "pub fn $name<${std.text.join(types, ", ")}>(${std.text.join(parameters, ", ")}) -> R { loop { return $name(${std.text.join(given, ", ")}) } }"
+}
+
+/// Where the stand-ins of a package are: among the generated files, so that the next command removes them if this one is
+/// killed.
+priv fn GameKnowledge.stand_ins_of(k: GameKnowledge, package: str) -> str {
+    if package == "gdblood" { return "$ENGINE_FOLDER/gdblood/$STAND_INS" }
+    let folder = if k.workspace.find_package(package) is .Some(found) { found.folder.clone() } else { "." }
+    std.path.join(folder, "$GENERATED_FOLDER/$STAND_INS")
+}
+
+priv fn GameKnowledge.write_stand_ins(k: GameKnowledge, made: Vec<StandIn>) needs { std.sys.Fs } fails { Stopped } {
+    let texts: Map<str, str> = Map.new()
+    for one in made {
+        let text = texts.get_cloned(one.package) ?? "$GENERATED_BANNER\n"
+        text.push("\nnamespace ${one.namespace_name}\n${one.code}\n")
+        texts.insert(one.package.clone(), text)
+    }
+    for package in texts.keys() {
+        let path = k.stand_ins_of(package)
+        let folder = own_folder(k.workspace.root, std.path.parent(path) catch { NotFound { .. } => "." })?
+        if package == "gdblood" {
+            let engine = std.path.join(k.workspace.root, ENGINE_FOLDER)
+            let files = read_own_list(engine)?
+            files.insert("gdblood/$STAND_INS")
+            write_own_list(engine, files)?
+        }
+        stop_unless_marked(std.path.join(folder, STAND_INS))?
+        write_file(std.path.join(folder, STAND_INS), texts.get_cloned(package) ?? "")?
+    }
+}
+
+priv fn GameKnowledge.remove_stand_ins(k: GameKnowledge) needs { std.sys.Fs } fails { Stopped } {
+    let packages: Vec<str> = ["gdblood"]
+    for package in k.workspace.packages { packages.push(package.name.clone()) }
+    for package in packages { remove_file(std.path.join(k.workspace.root, k.stand_ins_of(package)))? }
 }

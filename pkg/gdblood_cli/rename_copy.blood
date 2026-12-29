@@ -8,56 +8,49 @@ pub const RENAME_COPY: str = ".gdblood/rename"
 /// `ENGINE_FOLDER`.
 priv const ENGINE_IN_COPY: str = "gdblood_engine"
 
-/// Makes the copy of what `generate_files` has brought up to date, in the folder `copy`, with only these of the author's
-/// packages.
-pub fn GameWorkspace.make_copy(workspace: GameWorkspace, copy: str, packages: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
-    workspace.remove_copy(copy)?
-    write_own_list(own_folder(workspace.root, copy)?, Set.new())?
+/// Makes the copy of what `generate_files` has brought up to date.
+pub fn GameWorkspace.make_rename_copy(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
+    workspace.remove_rename_copy()?
+    write_own_list(own_folder(workspace.root, RENAME_COPY)?, Set.new())?
     let members = read_file(std.path.join(workspace.root, "workspace.blood"))?.replace("\"$ENGINE_FOLDER/", "\"$ENGINE_IN_COPY/")
-    for package in workspace.packages {
-        if packages.contains(package.name) {
-            workspace.copy_folder(copy, package.folder, package.folder)?
-        } else {
-            members = members.replace("\"${package.folder}\",", "").replace("\"${package.folder}\"", "")
-        }
-    }
-    workspace.write_to_copy(copy, "workspace.blood", std.bytes.of_str(members))?
-    if exists(std.path.join(workspace.root, "package.lock")) { workspace.copy_file(copy, "package.lock", "package.lock")? }
-    for name in ENGINE_PACKAGES { workspace.copy_folder(copy, "$ENGINE_FOLDER/$name", "$ENGINE_IN_COPY/$name")? }
+    workspace.write_to_copy("workspace.blood", std.bytes.of_str(members))?
+    if exists(std.path.join(workspace.root, "package.lock")) { workspace.copy_file("package.lock", "package.lock")? }
+    for name in ENGINE_PACKAGES { workspace.copy_folder("$ENGINE_FOLDER/$name", "$ENGINE_IN_COPY/$name")? }
+    for package in workspace.packages { workspace.copy_folder(package.folder, package.folder)? }
 }
 
-pub fn GameWorkspace.remove_copy(workspace: GameWorkspace, folder: str) needs { std.sys.Fs } fails { Stopped } {
-    let copy = std.path.join(workspace.root, folder)
+pub fn GameWorkspace.remove_rename_copy(workspace: GameWorkspace) needs { std.sys.Fs } fails { Stopped } {
+    let copy = std.path.join(workspace.root, RENAME_COPY)
     if !exists(copy) { return }
     // The list names no files, because Blood writes there too. It shows whose the folder is.
-    let _ = own_folder(workspace.root, folder)?
+    let _ = own_folder(workspace.root, RENAME_COPY)?
     let _ = read_own_list(copy)?
     std.sys.Fs.remove_tree(copy) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }
 
 /// Copies a folder without the hidden ones in it, other packages and Godot projects.
-priv fn GameWorkspace.copy_folder(workspace: GameWorkspace, copy: str, folder: str, to: str) needs { std.sys.Fs } fails { Stopped } {
+priv fn GameWorkspace.copy_folder(workspace: GameWorkspace, folder: str, to: str) needs { std.sys.Fs } fails { Stopped } {
     for entry in list_folder(std.path.join(workspace.root, folder))? {
         let child = std.path.normalize(std.path.join(folder, entry.name))
         let place = std.path.normalize(std.path.join(to, entry.name))
         if !(entry.kind is .Dir) {
-            workspace.copy_file(copy, child, place)?
+            workspace.copy_file(child, place)?
             continue
         }
         let here = std.path.join(workspace.root, child)
         let is_other = exists(std.path.join(here, "project.godot")) || exists(std.path.join(here, "package.blood"))
         if is_other || entry.name.starts_with(".") { continue }
-        workspace.copy_folder(copy, child, place)?
+        workspace.copy_folder(child, place)?
     }
 }
 
-priv fn GameWorkspace.copy_file(workspace: GameWorkspace, copy: str, path: str, to: str) needs { std.sys.Fs } fails { Stopped } {
+priv fn GameWorkspace.copy_file(workspace: GameWorkspace, path: str, to: str) needs { std.sys.Fs } fails { Stopped } {
     let bytes = std.sys.Fs.read(std.path.join(workspace.root, path)) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
-    workspace.write_to_copy(copy, to, bytes)?
+    workspace.write_to_copy(to, bytes)?
 }
 
-pub fn GameWorkspace.write_to_copy(workspace: GameWorkspace, copy: str, path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { Stopped } {
-    let to = std.path.join(workspace.root, std.path.join(copy, path))
+priv fn GameWorkspace.write_to_copy(workspace: GameWorkspace, path: str, bytes: Vec<u8>) needs { std.sys.Fs } fails { Stopped } {
+    let to = std.path.join(workspace.root, std.path.join(RENAME_COPY, path))
     try {
         std.sys.Fs.make_dir_all(std.path.parent(to) catch { NotFound { .. } => workspace.root.clone() })?
         std.sys.Fs.write_atomic(to, bytes.view_of())?

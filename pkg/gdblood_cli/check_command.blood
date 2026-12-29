@@ -166,7 +166,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
         out.push("NOT GOOD: ${bad[0].stage}\n")
         for i in 0..std.num.min(bad.len(), MAX_SHOWN) { out.push("${bad[i].show()}\n") }
         if bad.len() > MAX_SHOWN { out.push("and ${bad.len() - MAX_SHOWN} more; --json has all\n") }
-        if state.may_be_more { out.push("There may be more mistakes in the code: Blood looks at the rest once it can read this\n") }
+        if state.may_be_more { out.push("There may be more mistakes in the code. These hide them\n") }
         let left = steps_left(bad[0].stage)
         if !left.is_empty() { out.push("not checked yet: ${std.text.join(left, ", ")}\n") }
         return out
@@ -220,9 +220,8 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
     // What is wrong in the code, all at once. Only what builds and runs it has to wait.
     if has_error(found) {
-        let known: Vec<Problem> = []
-        for problem in found { if problem.is_error() { known.push(problem.clone()) } }
-        for problem in check_types(mut knowledge, known, mut state)? { found.push(problem.clone()) }
+        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() })
+        for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
         return found
     }
     state.done.push("markers")
@@ -231,7 +230,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
         if is_input || function.markers.any({ marker => marker.word == "handler" }) { state.player_functions.push("${owner_class(function)}.${function.name}") }
     }
     state.done.push("rules")
-    for problem in check_types(mut knowledge, [], mut state)? { found.push(problem.clone()) }
+    for problem in check_types(mut knowledge, false, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return found }
     state.done.push("types")
     for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
@@ -319,20 +318,25 @@ priv fn unexpected(what: str, text: str) -> Stopped {
     Stopped { reason: "gdblood does not understand what `$what` answers. Is this the Blood it needs? It said: $some" }
 }
 
-/// What Blood says about the game's code. `known` are the mistakes in its markers.
-priv fn check_types(mut k: GameKnowledge, known: Vec<Problem>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+/// What Blood says about the game's code. With mistakes in the markers, the generated files may be older than the code.
+priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let errors = BloodErrors {}
-    if known.is_empty() {
+    if has_old_files {
+        k.find_hidden(mut errors, true)?
+    } else {
         // Everything, and not only the packages of the game: after a new field Blood then looks at what uses the class. A
         // check that names packages may start from the beginning, or do that work again after each later change.
-        let (is_right, text) = blood_check(k.workspace.root)?
-        if is_right { return [] }
-        let all = split_rejections(text)
-        for rejection in all { if k.is_in_game(rejection) { errors.texts.push(rejection.clone()) } }
-        if all.is_empty() && k.workspace.games.len() == 1 { return [Problem { message: text.trim(), stage: "types" }] }
-        if errors.texts.is_empty() || all.any({ rejection => hides_others(rejection) }) { k.find_hidden(mut errors, [])? }
-    } else {
-        k.find_hidden(mut errors, known)?
+        let checked = k.blood_check(false)?
+        if checked.is_right { return [] }
+        errors.texts = split_rejections(checked.said).filter() { text => k.is_in_game(text) }
+        // The others may have hidden what is wrong here.
+        if errors.texts.is_empty() && k.workspace.packages.len() > 1 {
+            checked = k.blood_check(true)?
+            if checked.is_right { return [] }
+            errors.texts = split_rejections(checked.said)
+        }
+        if errors.texts.is_empty() { return [Problem { message: checked.said.trim(), stage: "types" }] }
+        if errors.texts.any({ text => hides_others(text) }) { k.find_hidden(mut errors, false)? }
     }
     state.may_be_more = !errors.are_all
     let own: Vec<Problem> = []
@@ -342,7 +346,7 @@ priv fn check_types(mut k: GameKnowledge, known: Vec<Problem>, mut state: CheckS
         if k.source.find_file(problem.file) is .None { others.push(problem) } else { own.push(problem) }
     }
     // An error in a generated file is mostly a consequence. If there are only such, their cause is still the author's.
-    if !own.is_empty() || !known.is_empty() { return own }
+    if !own.is_empty() || has_old_files { return own }
     k.trace_generated(mut others)
     // One field can cause many.
     for problem in others { add_once(mut own, problem) }
@@ -350,7 +354,7 @@ priv fn check_types(mut k: GameKnowledge, known: Vec<Problem>, mut state: CheckS
 }
 
 /// Whether an error of Blood's is in a package of the game, or in no file.
-priv fn GameKnowledge.is_in_game(k: GameKnowledge, rejection: str) -> bool {
+pub fn GameKnowledge.is_in_game(k: GameKnowledge, rejection: str) -> bool {
     let r = Rejection.read(rejection) ?? return true
     for name in k.workspace.packages_of(k.game) {
         let package = k.workspace.find_package(name) ?? continue
@@ -359,13 +363,22 @@ priv fn GameKnowledge.is_in_game(k: GameKnowledge, rejection: str) -> bool {
     false
 }
 
-/// Whether everything in the workspace at `root` is right, and what Blood said.
-pub fn blood_check(root: str) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub struct CheckedByBlood {
+    pub is_right: bool
+    pub said: str
+    pub elapsed_ms: u64
+}
+
+/// What Blood says about the whole workspace, or about the packages of the game only.
+pub fn GameKnowledge.blood_check(k: GameKnowledge, is_only_game: bool) -> CheckedByBlood needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let words: Vec<str> = ["check"]
+    let packages = k.workspace.packages_of(k.game)
+    if is_only_game && packages.len() < k.workspace.packages.len() { for package in packages { words.push(package.clone()) } }
     // Not `--json`: only the text leaves out what follows from a file that cannot be read.
-    let output = run_step(command_in(root, blood_program()?, ["check"]), "blood check")?
-    let text = with_real_names("${output.stdout}${output.stderr}")
-    refuse_other_folder(text)?
-    (output.status is .Code { code: 0 }, text)
+    let output = run_step(command_in(k.workspace.root, blood_program()?, words), "blood check")?
+    let said = with_real_names("${output.stdout}${output.stderr}")
+    refuse_other_folder(said)?
+    CheckedByBlood { is_right: output.status is .Code { code: 0 }, said, elapsed_ms: output.elapsed_ms }
 }
 
 /// Fails if Blood looked at another tree. It may still say `ok`.

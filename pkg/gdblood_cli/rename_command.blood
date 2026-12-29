@@ -118,7 +118,7 @@ pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sy
     let what = if renaming.options.old_field == "" { "class `${renaming.options.old}`" } else { "field `${renaming.options.old}.${renaming.options.old_field}`" }
     let new_name = if renaming.options.old_field == "" { renaming.options.new.clone() } else { "${renaming.options.old}.${renaming.options.new_field}" }
     let planned = try renaming.plan()
-    renaming.workspace.remove_copy(RENAME_COPY)?
+    renaming.workspace.remove_rename_copy()?
     let plan = planned?
     plan.files = without_links(root, renaming.options, plan.files)?
 
@@ -251,7 +251,7 @@ priv fn Renaming.refuse_mistakes(renaming: Renaming) needs { std.sys.Env, std.sy
     let status = run_blood(renaming.workspace, renaming.gdblood, renaming.game, renaming.generated, "check", [], [], mut said)?
     for text in said { std.sys.Stdio.eprintln(text) }
     if status != 0 { fail Stopped { reason: "nothing was renamed. The code needs to be without errors first, so that Blood knows every use of the old name" } }
-    renaming.workspace.make_copy(RENAME_COPY, [package.name.clone() for package in renaming.workspace.packages])?
+    renaming.workspace.make_rename_copy()?
 }
 
 priv fn Renaming.plan_class(renaming: Renaming) -> RenamePlan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {

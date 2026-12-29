@@ -541,29 +541,32 @@ def try_all_at_once(game: Path, _name: str) -> str:
         "pub fn Box.name(_b: Box) -> i64 { \"a box\" }\npub fn first_of(names: Vec<str>) -> str { names[0] }\n")
     replace(game, WALKER, MOVE, "me.node().set_pos(position)")
     append(game, WALKER, "\npub fn half(b: Box) -> i64 { b.twice() / 4 }\n")
-    append(game, COUNTER, "\npub fn unknown() -> i64 { mising(1) }\n\npub fn fits(b: Bocks) -> bool { b.size > 1 }\n\npub fn low(clicks: i64) -> bool { clicks }\n")
+    append(game, COUNTER, "\npub fn unknown() -> i64 {\n    let a: i64 = mising(1)\n    let b: i64 = \"in the same function\"\n    a + b\n}\n\n"
+        "pub fn fits(_b: Bocks, _t: Traiz, n: i64) -> bool { n }\n\npub fn low(clicks: i64) -> bool { clicks }\n")
     wanted = [(box, "a box", ""), (box, "names[0]", "`x.clone()`"), (WALKER, "set_pos(", "`set_position`"), (WALKER, "b.twice()", f"in {box}:4"),
-        (COUNTER, "mising(1)", ""), (COUNTER, "b: Bocks", ""), (COUNTER, "{ clicks }", "")]
+        (COUNTER, "mising(1)", ""), (COUNTER, "in the same function", ""), (COUNTER, "_b: Bocks", "Bocks"), (COUNTER, "_b: Bocks", "Traiz"), (COUNTER, "_b: Bocks", "expected `bool`"), (COUNTER, "{ clicks }", "")]
     wrong = []
 
     def compare() -> None:
         status, answer = check(game, "--quick")
-        said = [(found["file"], (game / found["file"]).read_text().split("\n")[found["line"] - 1], found["message"] + found["fix"]) for found in answer.get("problems", [])]
+        found = answer.get("problems", [])
+        said = [(one["file"], (game / one["file"]).read_text().split("\n")[one["line"] - 1], one["message"] + one["fix"]) for one in found]
         missing = [one for one in wanted if not any(one[0] == file and one[1] in line and one[2] in text for file, line, text in said)]
-        if status != 1 or missing or len(said) != len(wanted) or answer["may_be_more"]:
-            wrong.append(f"missing: {missing}\n{json.dumps(answer, indent=2)}")
+        # Blood shows the line itself, with its number.
+        changed = [text for _, line, text in said if "\n" in text and line not in text or "definition(s)" in text]
+        if status != 1 or missing or changed or len(said) != len(wanted) or not answer["may_be_more"]:
+            wrong.append(f"missing: {missing}, not as the author wrote it: {changed}\n{json.dumps(answer, indent=2)}")
 
     compare()
     replace(game, COUNTER, "/// @handler\n", "/// @hander\n")
     wanted.append((COUNTER, "/// @hander", "`/// @handler`"))
     compare()
-    # What Blood cannot read at all still hides the rest, and that has to be said.
     append(game, COUNTER, "pub const = 3\n")
     _, answer = check(game, "--quick")
     if not answer.get("may_be_more"):
         wrong.append(f"does not say that there may be more: {json.dumps(answer, indent=2)}")
-    if (game / ".gdblood/check").exists():
-        wrong.append("the copy is still there")
+    if left := list(game.glob("**/stand_ins.blood")):
+        wrong.append(f"leaves {left}")
     (game / box).unlink()
     return "\n".join(wrong)
 
