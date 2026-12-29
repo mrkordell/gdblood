@@ -23,6 +23,8 @@ default, because it can crash the editor when scripts call scene objects from th
 
 | | |
 |---|---|
+| `gdblood/gdblood add PROJECT` | Give Blood to [a Godot project you already have](#adding-blood-to-a-game-you-already-have) |
+| `gdblood/gdblood setup` | Make [a fresh clone](#a-fresh-clone-a-second-worktree) ready |
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
 | `gdblood/gdblood build` | Build only, for the editor. An export makes [a library of its own](PLATFORMS.md#exporting) |
@@ -124,10 +126,16 @@ runs. When several classes need the same rule, [make it a trait](#sharing-behavi
 
 ## Moving to a newer gdblood
 
-Install the Blood it needs, replace the folder `gdblood/`, or move the submodule, and run `gdblood/gdblood upgrade`. It adds the lines
-that `workspace.blood` and the `package.blood` of your rules lack, and changes names in your code that have moved. It shows
-each line first, and `--dry-run` only shows them. Your own lines and comments stay as they are, and a second run changes
-nothing. Other commands never edit these files, but say when an upgrade is due.
+Commit your game, get the newer gdblood into a folder of its own, and start `upgrade` from there:
+
+```sh
+~/gdblood/gdblood --in my-game upgrade
+```
+
+It puts a copy of itself in place of `gdblood/` in your game. Then it adds the lines that `workspace.blood` and the `package.blood`
+of your rules lack, and changes names in your code that have moved. It shows each line first, and `--dry-run` only shows them.
+Your own lines and comments stay as they are, and a second run changes nothing. If `gdblood/` is a submodule, move that, and run
+`gdblood/gdblood upgrade`. Other commands never edit these files, but say when an upgrade is due.
 
 A manifest that is written in an unusual way stays as it is, and `upgrade` says what to add. The rest is for you too:
 generic code that hands on what a call returned may need `+ std.Storable` on its type, and a function of yours that is called
@@ -139,20 +147,48 @@ gdblood's own setter only stored the 5. The same goes for `add_`, `toggle_`, `pu
 
 ## Adding Blood to a game you already have
 
-Make a new project beside your game and move its Blood parts over. Here your game is in `old-game`, with
-`project.godot` directly inside. Commit your game first.
+Close Godot, commit your game, and name the folder with `project.godot`:
 
 ```sh
-gdblood/gdblood new clicker
-mv clicker/clicker clicker/gdblood clicker/workspace.blood clicker/blood-lint.json clicker/godot/clicker.gdextension old-game/
-cd old-game
-touch clicker/.gdignore gdblood/.gdignore      # Godot should not look for assets in these
-printf '%s\n' .gdblood/ gdblood_generated/ /bin/ >> .gitignore
-gdblood/gdblood build
+gdblood/gdblood add my-game/client farm
+cd my-game
+gdblood/gdblood check
 ```
 
-You can delete what is left of `clicker/`. The library goes to `bin/`. Open the editor, and the class `Main` of
-`main.blood` is in the list when you add a node. Rename it to what it will be in your game. The name you give `new` becomes the name of the folder with your code, so choose one your game does not use yet. The class wants a `Button` named `Button` as its child.
+It replaces none of your files, and adds lines to `.gitignore` and `project.godot`, for the plugin that builds the library
+of an export. The rest is new:
+
+| | |
+|---|---|
+| `blood/farm/` | The package with your classes. All packages together become one library, `client/bin/libfarm.debug.so` |
+| `blood/farm_rules/` | A first package [without Godot](#rules-in-a-package), with a test |
+| `workspace.blood` | Lists every folder in `blood/`, and names the version of Blood |
+| `gdblood/` | A copy of gdblood. Commit it, so that every clone has the one that the game needs |
+| `BLOOD.md` | One page with all that an AI agent needs to begin. Name it in your own `AGENTS.md` |
+
+These are in the folder of your git repository. If that is the Godot project itself, they are in there, and Godot is told not to look
+into them for assets. Without a name, the package is named after that folder.
+
+**For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
+
+## A fresh clone, a second worktree
+
+```sh
+gdblood/gdblood setup
+```
+
+builds the library and lets Godot import the project; compiled files are not in git. `gdblood/gdblood run` does the same before it
+starts the game, so this alone is enough to try somebody's branch: `gdblood/gdblood run -- res://fields/field.tscn`.
+`run`, `watch`, `check` and `play` import again when a file or a class of a script is missing, as after a change of the branch.
+
+- **Blood:** if the `blood` on your PATH is older than the one gdblood needs, gdblood takes the right one, if any copy of gdblood has
+  used it on this computer or it is in `~/.blood/toolchains`. Otherwise Blood downloads it to there. Your `blood` stays what it was.
+  `BLOOD_TOOLCHAIN_AUTO=0` keeps gdblood from downloading.
+- **Tests in GDScript** run with `gdblood/gdblood run -- --headless --script ../tests/crop_test.gd`, from the project's folder as Godot
+  takes them. The library is up to date then.
+- **A Godot that has to be started in a special way,** as through a queue on a shared computer: name that program in `GODOT`. A
+  small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
+- **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
 

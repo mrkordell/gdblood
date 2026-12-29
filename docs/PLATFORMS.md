@@ -59,7 +59,7 @@ that looks finished.
 - **To export without Blood installed**, run `gdblood build --exports` where it is, for example on a build server. Copy
   both libraries, the editor's and the release one, and the files beside them that end in `.made-from`. If your source is
   the one they were made from, the game is exported. Line endings count, so do not let git change them. In a fresh clone
-  also run this in the Godot project, or Godot [crashes](RULES.md#when-godots-import-crashes) after the export:
+  without Blood also run this in the Godot project, or Godot [crashes](RULES.md#when-godots-import-crashes) after the export:
   `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
 - **A library without that file** stops the export, because it may be old. If it is a build of this game,
   move it to another place and build again.

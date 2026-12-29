@@ -99,6 +99,9 @@ gdblood/gdblood watch
 `gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder into your game, so
 the last line runs the game's own copy.
 
+For a Godot project that you already have, `gdblood/gdblood add my-game` puts Blood
+[beside what is there](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have).
+
 The first build is the slowest. Then a window opens with the button in it. Change `"No clicks yet"` in
 `my_game/main.blood` and save: `watch` builds again and restarts the game. For numbers you want to
 [tune while the game runs](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs), use a resource. If your
