@@ -46,7 +46,11 @@ pub fn SingletonClasses.rewrite(classes: SingletonClasses, file: SourceFile) -> 
     for at in 0..file.tokens.len() {
         let class = file.singleton_at(at) ?? continue
         if file.call_at(at + 7) is .Some(name) {
-            if classes.is_direct(class, name) { edits.push((file.tokens[at + 2].end, file.tokens[at + 7].start, "")) }
+            // With a comment between the two, only `.singleton()` goes.
+            let start = file.tokens[at + 2].end
+            let next = file.tokens[at + 7].start
+            let end = if file.text[start..next].contains("//") { file.tokens[at + 6].end } else { next }
+            if classes.is_direct(class, name) { edits.push((start, end, "")) }
             continue
         }
         if at < 3 || !file.token_is(at - 1, "=") || !file.token_is(at - 3, "let") { continue }
@@ -66,7 +70,7 @@ pub fn SingletonClasses.rewrite(classes: SingletonClasses, file: SourceFile) -> 
     text
 }
 
-/// The calls on the variable that is set to the singleton at the token `at`, until its block ends or the name is another's.
+/// The calls on the variable that is set to the singleton at the token `at`, until its block ends or the name may be another's.
 priv fn SingletonClasses.rewrite_variable(classes: SingletonClasses, file: SourceFile, at: u64, class: str, mut edits: Vec<(u64, u64, str)>) {
     let variable = file.token_text(at - 2)
     let is_used = false
@@ -79,20 +83,14 @@ priv fn SingletonClasses.rewrite_variable(classes: SingletonClasses, file: Sourc
         }
         // Texts that name it, as in "$input", are in one token.
         if file.tokens[i].kind is .Text && file.token_text(i).contains("$$$variable") { is_used = true }
-        if !file.token_is(i, variable) || file.token_is(i - 1, ".") || file.token_is(i + 1, ":") { continue }
-        let is_another = file.token_is(i - 1, "let") || file.token_is(i - 1, "for") || file.token_is(i + 1, "=>") || file.token_is(i + 1, "=")
-        if is_another {
-            // What comes after it cannot be told apart without reading Blood as Blood does.
+        if !file.token_is(i, variable) || file.token_is(i - 1, ".") { continue }
+        let .Some(name) = file.call_at(i + 1) else {
+            // It may be a new variable of this name, as in `.Some(input) =>`. What comes after it cannot be told apart without reading Blood
+            // as Blood does. If it was none, `check` names the calls that are left.
             is_used = true
             break
         }
-        if file.call_at(i + 1) is .Some(name) {
-            if classes.is_direct(class, name) {
-                edits.push((file.tokens[i].start, file.tokens[i].end, "gdblood.$class"))
-                continue
-            }
-        }
-        is_used = true
+        if classes.is_direct(class, name) { edits.push((file.tokens[i].start, file.tokens[i].end, "gdblood.$class")) } else { is_used = true }
     }
     if is_used { return }
     // The whole line, if it has nothing else.
