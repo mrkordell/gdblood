@@ -1,0 +1,314 @@
+namespace gdblood_cli
+
+// The program that has the commands of a game: building it, from what is there now or from a commit, and running cases.
+
+/// Everything that `gdblood game` keeps in a workspace.
+pub const COMMANDS_FOLDER: str = ".gdblood/commands"
+
+/// How many programs of other versions stay. Each has a few megabytes.
+priv const KEPT_PROGRAMS: u64 = 6
+
+pub struct GameProgram {
+    pub path: str
+    /// The hash of the source it was built from.
+    pub source: str
+    pub commands: Vec<GameCommand>
+    /// How long it took, if it was not there yet.
+    pub built_ms: Option<u64> = .None
+}
+
+/// The program for the source in `root`. The programs are kept below `home`, by the hash of their source, so that one which
+/// was built before is there at once.
+pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let kept = own_folder(home, "$COMMANDS_FOLDER/programs")?
+    for tries in 1..MAX_TRIES + 1 {
+        let source = hash_source(root)?
+        let said: Vec<str> = []
+        let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
+        if hash_source(root)? != source && tries < MAX_TRIES {
+            tell("gdblood: the source changed during the build, which starts over")
+            continue
+        }
+        if tried is .Err(_) { for text in said { tell(text) } }
+        return tried?
+    }
+    fail Stopped { reason: "the source keeps changing" }
+}
+
+priv fn build_program(kept: str, root: str, gdblood: str, name: str, here: str, source: str, mut said: Vec<str>) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let workspace = GameWorkspace.open(root)?
+    let game = workspace.choose_game(name, here)?
+    let unread = ""
+    let packages = workspace.packages_of(game)
+    let plan = generate_files(workspace, gdblood, packages, mut unread, mut said)?
+    let commands: Vec<GameCommand> = []
+    for command in plan.commands { if packages.contains(command.package) { commands.push(command.clone()) } }
+    let blood = blood_program()?
+    // Another compiler makes another program from the same source.
+    let compiler = (try std.sys.Fs.stat(blood)).ok()
+    let made_by = "$source $blood ${if compiler is .Some(about) { "${about.modified.ns} ${about.len}" } else { "" }} ${std.sys.Env.var("BLOOD_CC") ?? ""} ${std.sys.Env.var("BLOOD_TOOLCHAIN") ?? ""}"
+    let path = std.path.join(kept, "${game.package}-${build_name(sha256_text(made_by))}")
+    if exists(path) && unread == "" {
+        // The newest are kept, by when they were last wanted.
+        let _ = (try std.sys.Fs.write("$path.used", [])).is_ok()
+        return GameProgram { path, source: source.clone(), commands }
+    }
+    if commands.is_empty() && unread == "" { return GameProgram { path: "", source: source.clone(), commands } }
+    tell("gdblood: building the commands of ${game.package}")
+    let begin = std.sys.Clock.now()
+    // Another command may build the same.
+    let output = "$path.${std.sys.Process.pid()}.new"
+    let entry = "${game.package}.$COMMANDS_NAMESPACE.main"
+    let command = command_in(root, blood, ["--slot", BUILD_SLOT, "build", entry, "-o", output.clone(), "--release", "--symbols"])
+    let built = run_step(own_folder(root, ".gdblood")?, command, "blood build")?
+    if !(built.status is .Code { code: 0 }) {
+        let errors = with_real_names("${built.stdout}${built.stderr}".trim())
+        explain_first(plan, errors, mut said)
+        said.push(errors.clone())
+        explain_errors(workspace, plan, errors, mut said)
+        fail Stopped { reason: "the commands of ${game.package} cannot be built until that is fixed" }
+    }
+    if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
+    try {
+        std.sys.Fs.rename(output, path)?
+        std.sys.Fs.write("$path.used", [])?
+    } catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    forget_programs(kept, KEPT_PROGRAMS)?
+    GameProgram { path, source: source.clone(), commands, built_ms: .Some((std.sys.Clock.now() - begin) / 1000000) }
+}
+
+/// Deletes all but the `most` programs that were used last. What does not look like one stays.
+priv fn forget_programs(kept: str, most: u64) needs { std.sys.Fs } fails { Stopped } {
+    let found: Vec<(i64, str)> = []
+    for entry in list_folder(kept)? {
+        if !entry.name.ends_with(".used") { continue }
+        let path = std.path.join(kept, entry.name)
+        let about = (try std.sys.Fs.stat(path)).ok() ?? continue
+        found.push((about.modified.ns, path[0..path.len() - ".used".len()].clone()))
+    }
+    found.sort_by() { a, b => b.0.cmp(a.0) }
+    for i in most..std.num.max(most, found.len()) {
+        // Another command may have done it, and a program that runs goes on.
+        for path in [found[i].1.clone(), "${found[i].1}.used"] { let _ = (try std.sys.Fs.remove(path)).is_ok() }
+    }
+}
+
+/// `gdblood game clean`
+pub fn clean_programs(root: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let folder = std.path.join(root, COMMANDS_FOLDER)
+    if exists(folder) {
+        let _ = own_folder(root, COMMANDS_FOLDER)?
+        std.sys.Fs.remove_tree(folder) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    }
+    tell("gdblood: deleted the programs that it had kept in $COMMANDS_FOLDER")
+}
+
+/// A commit, as compared with.
+pub struct ComparedCommit {
+    pub hash: str
+    /// How many commits HEAD has more, or nothing if the commit is on another branch.
+    pub back: Option<u64>
+    pub subject: str
+}
+
+/// The commit that `name` means, or nothing if there is none.
+pub fn find_compared_commit(root: str, name: str) -> Option<ComparedCommit> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    let output = run_script("commit_source.sh", ["name", root.clone(), name.clone()])?
+    if !(output.status is .Code { code: 0 }) { return .None }
+    let words = output.stdout.trim().split(" ")
+    if words.len() < 2 { return .None }
+    .Some(ComparedCommit { hash: words[0].clone(), back: number_in(words[1]), subject: std.text.join(words.slice(2, words.len()), " ") })
+}
+
+priv fn run_script(name: str, arguments: Vec<str>) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    let command = gdblood_script(name, arguments)?
+    std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+}
+
+/// Brings the one folder for the code of commits to `commit`. It is the same folder each time, since Blood then only looks at
+/// what differs. Whoever calls has its lock.
+pub fn write_commit(root: str, commit: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let folder = own_folder(root, "$COMMANDS_FOLDER/source")?
+    let written = read_own_list(folder)?
+    let fresh = own_folder(root, "$COMMANDS_FOLDER/fresh")?
+    try {
+        std.sys.Fs.remove_tree(fresh)?
+        std.sys.Fs.make_dir_all(fresh)?
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let output = run_script("commit_source.sh", ["write", root.clone(), commit.clone(), fresh.clone()])?
+    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "the code of $commit cannot be read: ${output.stderr.trim()}" } }
+    let current: Set<str> = Set.new()
+    let folders: Vec<str> = [""]
+    while !folders.is_empty() {
+        let at = folders.pop() catch { NotFound { .. } => break }
+        for entry in list_folder(std.path.join(fresh, at))? {
+            let path = if at == "" { entry.name.clone() } else { "$at/${entry.name}" }
+            if entry.kind is .Dir { folders.push(path) } else { current.insert(path) }
+        }
+    }
+    let all = written.clone()
+    for path in current.items_view() { all.insert(path.clone()) }
+    write_own_list(folder, all)?
+    try {
+        for path in current.items_view() {
+            let to = std.path.join(folder, path)
+            let bytes = std.sys.Fs.read(std.path.join(fresh, path))?
+            if exists(to) && std.sys.Fs.read(to)?.view_of() == bytes.view_of() { continue }
+            if (try std.path.parent(to)) is .Ok(parent) { std.sys.Fs.make_dir_all(parent)? }
+            std.sys.Fs.write_atomic(to, bytes.view_of())?
+        }
+        for path in written.items_view() { if !current.contains(path) && exists(std.path.join(folder, path)) { std.sys.Fs.remove(std.path.join(folder, path))? } }
+        std.sys.Fs.remove_tree(fresh)?
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    write_own_list(folder, current)?
+    folder
+}
+
+/// One run to make.
+pub struct CaseCall {
+    /// The program, and what it is given besides `--out`.
+    pub program: str
+    pub words: Vec<str>
+    /// Where the result goes, without `.json`.
+    pub output: str
+}
+
+/// How it ended.
+pub struct CaseEnd {
+    /// 0, 1 if the rule failed, and 2 if there is no answer.
+    pub status: u8
+    /// What went wrong.
+    pub why: str = ""
+    pub ns: u64 = 0
+    /// Nothing where it was not measured, as when many cases share a process.
+    pub memory: Option<u64> = .None
+    /// Whether it was stopped because of `--limit`.
+    pub is_late: bool = false
+}
+
+@derive(Copy, std.Json)
+priv struct CaseMeasure { ns: u64, memory: Option<u64> = .None }
+
+@derive(std.Json)
+priv struct CaseDone { status: u8, why: str = "", ns: u64 = 0, memory: Option<u64> = .None }
+
+/// Up to this many for each of `--jobs`, every case has a process of its own.
+pub const CASES_ALONE: u64 = 4
+
+/// Runs the calls in as few processes as it can, `width` of them at once. Where one stops, by a mistake in the rule or
+/// because it takes too long, the others go on in a new one.
+pub fn run_all_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool, folder: str) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    if calls.len() <= width * CASES_ALONE { return run_cases(calls, width, limit, is_quiet)? }
+    let ends: Vec<CaseEnd> = Vec.filled(calls.len(), CaseEnd { status: 2, why: "it was not run" })
+    let waiting: Vec<u64> = [i for i in 0..calls.len()]
+    let alone: Vec<u64> = []
+    let round: u64 = 0
+    while !waiting.is_empty() {
+        round += 1
+        let batches: Vec<Vec<u64>> = []
+        let most = (waiting.len() + width - 1) / width
+        for i in waiting {
+            let last = batches.len()
+            if last == 0 || batches[last - 1].len() == most || calls[batches[last - 1][0]].program != calls[i].program { batches.push([i]) } else { batches[last - 1].push(i) }
+        }
+        let starts: Vec<CaseCall> = []
+        for n in 0..batches.len() {
+            let lines: Vec<str> = []
+            for i in batches[n] {
+                let words = calls[i].words.clone()
+                words.push("--out")
+                words.push(calls[i].output.clone())
+                lines.push(std.json.encode<Vec<str>>(words))
+            }
+            let path = "$folder/batch$round.$n"
+            write_file(path, "${std.text.join(lines, "\n")}\n")?
+            starts.push(CaseCall { program: calls[batches[n][0]].program.clone(), words: ["--batch", path], output: "" })
+        }
+        let stopped = run_cases(starts, width, limit, is_quiet)?
+        waiting = []
+        for n in 0..batches.len() {
+            let is_over = false
+            for i in batches[n] {
+                if is_over {
+                    waiting.push(i)
+                    continue
+                }
+                let path = "${calls[i].output}.done"
+                let done: Option<CaseDone> = if exists(path) { (try std.json.decode<CaseDone>(read_file(path)?)).ok() } else { .None }
+                if done is .Some(end) {
+                    ends[i] = CaseEnd { status: end.status, why: end.why.clone(), ns: end.ns, memory: end.memory }
+                    continue
+                }
+                is_over = true
+                // The time was for the whole batch, so it gets all of it once more.
+                if stopped[n].is_late || stopped[n].status == 0 { alone.push(i) } else { ends[i] = stopped[n].clone() }
+            }
+        }
+    }
+    let late: Vec<CaseCall> = [calls[i].clone() for i in alone]
+    let last = run_cases(late, width, limit, is_quiet)?
+    for n in 0..alone.len() { ends[alone[n]] = last[n].clone() }
+    ends
+}
+
+/// Runs the calls, `width` of them at once. What a rule prints with `dbg` goes to the author.
+pub fn run_cases(calls: Vec<CaseCall>, width: u64, limit: u64, is_quiet: bool) -> Vec<CaseEnd> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let commands: Vec<std.sys.Command> = []
+    let nice: Option<str> = if is_quiet { std.sys.which("nice", .AllowScripts) } else { .None }
+    for call in calls {
+        let words = call.words.clone()
+        if call.output != "" {
+            words.push("--out")
+            words.push(call.output.clone())
+        }
+        let command = std.sys.command(call.program)
+        command.args = words.clone()
+        if nice is .Some(program) {
+            command = std.sys.command(program)
+            command.args = ["-n", "10", call.program.clone()]
+            for word in words { command.args.push(word.clone()) }
+        }
+        command = tied_to_us(command)
+        command.timeout_ns = limit * 1000000000
+        commands.push(command)
+    }
+    let outputs = std.sys.run_capture_batch(commands, width) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let ends: Vec<CaseEnd> = []
+    for output in outputs {
+        let errors = std.bytes.Bytes.new()
+        errors.push_bytes(output.stderr.view_of())
+        ends.push(read_end(output, errors.into_str_lossy(), limit))
+    }
+    ends
+}
+
+priv fn read_end(output: std.sys.BytesOutput, errors: str, limit: u64) -> CaseEnd needs { std.sys.Stdio } {
+    if output.timed_out { return CaseEnd { status: 2, is_late: true, why: "it took over $limit s and was stopped. --limit gives it longer" } }
+    if output.spawn is .Some(_) { return CaseEnd { status: 2, why: "its program could not be started" } }
+    match output.status {
+        .Code { code: 0 } => {
+            if errors != "" { tell(errors.trim_end()) }
+            let said = std.text.from_utf8_lossy(output.stdout.view_of())
+            let measured = std.json.decode<CaseMeasure>(said) catch { std.json.Bad { .. } => CaseMeasure { ns: 0 } }
+            CaseEnd { status: 0, ns: measured.ns, memory: measured.memory }
+        }
+        .Code { code: 2 } => CaseEnd { status: 2, why: errors.trim() }
+        .Code { code: 1 } => CaseEnd { status: 1, why: errors.trim() }
+        .Signal { number } => CaseEnd { status: 1, why: "it was ended by signal $number. ${if number == 11 { "Endless recursion does that" } else { "It may have run out of memory" }}" }
+        _ => CaseEnd { status: 1, why: trap_text(errors) }
+    }
+}
+
+/// `rules/walking.blood:12: index 99 out of bounds for len 13 (rules.walk)`, from what Blood prints when a mistake stops the program.
+priv fn trap_text(errors: str) -> str {
+    for line in errors.lines() {
+        if !line.starts_with("blood trap: ") { continue }
+        let at = (try line.find(" at ")).ok() ?? break
+        let place = line[at + " at ".len()..line.len()].clone()
+        let function = (text_between(line, " in ", " at ") ?? "").split(":")
+        // Some mistakes, such as a division by zero, have no more to say than their kind.
+        let kind = if place.contains(": ") { "" } else { ": ${text_between(line, "blood trap: ", " in ") ?? "a mistake"}" }
+        return "$place$kind (${function[function.len() - 1]})"
+    }
+    errors.trim()
+}

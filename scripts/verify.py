@@ -64,7 +64,7 @@ AREAS = [
     ("*.md", "docs"), ("LICENSE", "docs"), ("NOTICE", "docs"),
     ("pkg/gdblood_sys/*", "c"), ("pkg/gdblood_state/*.c", "c"), ("pkg/gdblood/generated/*", "bindings"), ("pkg/gdblood_codegen/*", "codegen"),
     ("pkg/gdblood_cli/*", "cli"), ("gdblood", "cli"), ("pkg/gdblood/*", "runtime"), ("pkg/gdblood_state/*", "runtime"), ("examples/*", "examples"),
-    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
+    ("scripts/own_files.sh", "cli"), ("scripts/library_source.sh", "cli"), ("scripts/commit_source.sh", "cli"), ("scripts/release_clang.sh", "cli"),
     ("scripts/steam_linux_clang.sh", "cli"),
 ]
 CODE = ("c", "runtime", "bindings", "codegen", "cli", "examples")
@@ -252,7 +252,8 @@ PARTS = [
     Part("command-watch", "The command: watching, and source that changes during a build", [
         Check("gdblood command, watching", command_test("watch"), timeout=600),
     ]),
-    Part("rename", "The command: rename", [
+    Part("rename", "The commands: rename and game", [
+        Check("gdblood command, rules by themselves", command_test("commands"), ("cli", "runtime", "examples"), 900),
         Check("gdblood command, renaming", command_test("rename"), ("cli", "runtime"), 900),
     ]),
     Part("values", "The command: values in scenes that no field takes", [
@@ -263,6 +264,7 @@ PARTS = [
     ]),
     Part("at-once", "Every command at the same time", [
         Check("commands at once", 'mkdir -p "$work/at_once" && scripts/commands_at_once_test.sh "$work/at_once"', ("cli", "runtime", "bindings"), 400),
+        Check("ending a command", 'mkdir -p "$work/ends" && python3 scripts/command_ends_test.py "$work/ends/game"', ("cli", "play-command"), 300),
         Check("commands at once, for ten minutes", 'mkdir -p "$work/longer" && scripts/commands_at_once_test.sh "$work/longer" 600', is_nightly=True, timeout=1200),
     ]),
     Part("big-game", "A big game", [
@@ -291,6 +293,7 @@ PARTS = [
         callbacks("rows that keep their nodes", "shop_rows_test.gd", godot="each"),
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
         callbacks("a job in place of another", "job_restart_test.gd", godot="each"),
+        callbacks("packed surfaces are Godot's to the byte", "packed_surface_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
         callbacks("frozen values", "frozen_values_test.gd"),

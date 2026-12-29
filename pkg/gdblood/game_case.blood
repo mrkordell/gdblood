@@ -1,0 +1,555 @@
+namespace gdblood
+
+// The program that `gdblood game` builds from the rules marked `/// @command`. It runs one of them once, without Godot, and
+// leaves the result in files. Its arguments are written by `gdblood`, and nobody types them.
+
+/// Ends the program with an exit status: 1 if the rule failed, and 2 if it was given something wrong.
+pub struct CaseStopped { pub why: str, pub status: u8 = 2 }
+
+/// What the `lists` of a file say about one long list, which is in the `.bin` beside it.
+@derive(std.Json)
+pub struct CaseList {
+    pub at: u64
+    pub r#type: str
+    pub length: u64
+    pub sha256: str
+}
+
+@derive(std.Json)
+pub struct CaseLists { pub lists: Map<str, CaseList> }
+
+/// The long lists of an argument.
+pub struct CaseFile {
+    pub name: str
+    pub path: str
+    pub lists: Map<str, CaseList>
+    pub bytes: Vec<u8>
+}
+
+/// Without the folders: which of the files it is, is all that a message has to say.
+priv fn CaseFile.name(file: CaseFile) -> str {
+    let parts = file.path.split("/")
+    parts[parts.len() - 1].clone()
+}
+
+/// `--set gap=0.5`
+pub struct CaseChange {
+    pub wanted: str
+    pub value: str
+    /// The fields it fits.
+    pub found: Vec<str> = []
+}
+
+/// One run of a command.
+pub struct GameCase {
+    pub command: str = ""
+    /// Where the result goes, without `.json` and `.bin`.
+    pub output: str = ""
+    /// The JSON of an argument that was written out, by its name.
+    pub values: Map<str, str>
+    pub paths: Map<str, str>
+    pub files: Vec<CaseFile> = []
+    pub changes: Vec<CaseChange> = []
+    /// The fields that `--set` can change, to name them when it misses.
+    pub known: Vec<str> = []
+    /// A file with places in the result to name.
+    pub places: str = ""
+    pub started: u64 = 0
+    pub took: u64 = 0
+    pub memory: Option<u64> = .None
+}
+
+pub fn GameCase.from_arguments(words: Vec<str>) -> GameCase {
+    let call = GameCase { values: Map.new(), paths: Map.new() }
+    if !words.is_empty() { call.command = words[0].clone() }
+    let i: u64 = 1
+    while i + 1 < words.len() {
+        let value = words[i + 1].clone()
+        let second = if i + 2 < words.len() { words[i + 2].clone() } else { "" }
+        match words[i] {
+            "--out" => { call.output = value }
+            "--places" => { call.places = value }
+            "--file" => { call.paths.insert(value, second) }
+            "--value" => { call.values.insert(value, second) }
+            "--set" => { call.changes.push(CaseChange { wanted: value, value: second }) }
+            _ => {}
+        }
+        i += if words[i] == "--out" || words[i] == "--places" { 2 } else { 3 }
+    }
+    call
+}
+
+pub fn GameCase.has(call: GameCase, name: str) -> bool { call.values.contains(name) || call.paths.contains(name) }
+
+/// Written out, or in a file if it is of a line with a whole case.
+pub fn GameCase.read_value<T: std.Json>(call: GameCase, name: str) -> T needs { std.sys.Fs } fails { gdblood.CaseStopped } {
+    let text = if call.paths.get_cloned(name) is .Some(path) { read_case_text(path)? } else { call.values.get_cloned(name) ?? "" }
+    if (try std.json.decode<T>(text)) is .Ok(value) { return value }
+    text = with_whole_numbers(text)
+    std.json.decode<T>(text) catch { std.json.Bad { expected, .. } => fail CaseStopped { why: "--$name cannot be $text: it takes $expected" } }
+}
+
+/// Reads a struct from the JSON in a file. `fill` puts in its long lists.
+pub fn GameCase.read_file<T: std.Json>(mut call: GameCase, name: str) -> T needs { std.sys.Fs } fails { gdblood.CaseStopped } {
+    let path = call.paths.get_cloned(name) ?? ""
+    let text = read_case_text(path)?
+    // Most files have none, and are read once.
+    if text.contains("\"lists\"") && (try std.json.Cursor.new(text).field("lists")) is .Ok(_) {
+        let read = std.json.decode<CaseLists>(text) catch { std.json.Bad { at, field, expected, found } => fail CaseStopped { why: "$path: `lists` has to say what is in the .bin. ${std.json.Bad { at, field, expected, found }.format_in(text)}" } }
+        let bin = "${path[0..path.len() - if path.ends_with(".json") { 5 } else { 0 }]}.bin"
+        let bytes = std.sys.Fs.read(bin) catch { std.sys.IoError { .. } => fail CaseStopped { why: "$path has its long lists in $bin, which cannot be read" } }
+        for key in read.lists.keys_view() { text = with_empty_list(text, key) }
+        call.files.push(CaseFile { name: name.clone(), path: bin, lists: read.lists.clone(), bytes })
+    }
+    if (try std.json.decode<T>(text)) is .Ok(value) { return value }
+    // GDScript writes `5.0` for a whole number that it has read from JSON.
+    let whole = with_whole_numbers(text)
+    std.json.decode<T>(whole) catch { std.json.Bad { at, field, expected, found } => fail CaseStopped { why: "$path: ${std.json.Bad { at, field, expected, found }.format_in(whole)}" } }
+}
+
+/// Reads a struct with the `read_case` that its author wrote.
+pub fn GameCase.read_own<T: gdblood_state.CaseInput>(call: GameCase, name: str) -> T needs { std.sys.Fs } fails { gdblood.CaseStopped } {
+    let path = call.paths.get_cloned(name) ?? ""
+    let text = read_case_text(path)?
+    gdblood_state.read_case<T>(text) catch { gdblood_state.CaseRefused { why } => fail CaseStopped { why: "$path: $why" } }
+}
+
+priv fn read_case_text(path: str) -> str needs { std.sys.Fs } fails { gdblood.CaseStopped } {
+    std.sys.Fs.read_text(path) catch {
+        std.sys.IoError { .. } => fail CaseStopped { why: "$path cannot be read" }
+        std.Malformed { .. } => fail CaseStopped { why: "$path is not UTF-8 text" }
+    }
+}
+
+/// The JSON object with an empty list at `path`, unless something is there.
+pub fn with_empty_list(text: str, path: str) -> str {
+    let steps = path.split(".")
+    let at = std.json.Cursor.new(text)
+    for i in 0..steps.len() {
+        if (try at.field(steps[i])) is .Ok(next) {
+            at = next
+            continue
+        }
+        let opening = value_start(text, at.offset())
+        if opening >= text.len() || text.byte(opening) != '{' { return text.clone() }
+        let added = "\"${steps[steps.len() - 1]}\":[]"
+        for k in i..steps.len() - 1 { added = "\"${steps[steps.len() - 2 - (k - i)]}\":{$added}" }
+        let is_empty = text.byte(value_start(text, opening + 1)) == '}'
+        return "${text[0..opening + 1]}$added${if is_empty { "" } else { "," }}${text[opening + 1..text.len()]}"
+    }
+    text.clone()
+}
+
+priv fn value_start(text: str, at: u64) -> u64 {
+    let i = at
+    while i < text.len() && (text.byte(i) == ' ' || text.byte(i) == '\n' || text.byte(i) == '\r' || text.byte(i) == '\t') { i += 1 }
+    i
+}
+
+/// The JSON with `5` for each `5.0`. `-0.0` stays, since it is no whole number.
+pub fn with_whole_numbers(text: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(text.len())
+    let source: [u8] = text
+    let is_text = false
+    let i: u64 = 0
+    while i < source.len {
+        let c = source[i]
+        if is_text && c == '\\' && i + 1 < source.len {
+            out.push_byte(c)
+            out.push_byte(source[i + 1])
+            i += 2
+            continue
+        }
+        if c == '"' { is_text = !is_text }
+        if c == '.' && !is_text {
+            let end = i + 1
+            while end < source.len && source[end] == '0' { end += 1 }
+            let goes_on = end < source.len && ((source[end] >= '0' && source[end] <= '9') || source[end] == 'e' || source[end] == 'E')
+            let is_minus_zero = i >= 2 && source[i - 1] == '0' && source[i - 2] == '-'
+            if !goes_on && !is_minus_zero {
+                i = end
+                continue
+            }
+        }
+        out.push_byte(c)
+        i += 1
+    }
+    out.into_str_lossy()
+}
+
+/// Puts a long list of the file into its field, if it has this one.
+pub fn GameCase.fill<N: gdblood.CaseNumber>(call: GameCase, name: str, path: str, mut into: Vec<N>) fails { gdblood.CaseStopped } {
+    for file in call.files {
+        if file.name != name { continue }
+        let list = file.lists.get_cloned(path) ?? continue
+        let size = number_size(list.r#type)
+        if size == 0 { fail CaseStopped { why: "${file.name()}: `$path` has the unknown type ${list.r#type}. There are u8, i32, u32, f32, i64, u64 and f64" } }
+        if list.at > file.bytes.len() || list.length > (file.bytes.len() - list.at) / size { fail CaseStopped { why: "${file.name()} is too short for its list `$path`" } }
+        let bytes = file.bytes.view_of()[list.at..list.at + list.length * size]
+        if checksum(bytes) != list.sha256.lower() { fail CaseStopped { why: "${file.name()}: the checksum of `$path` is wrong. The JSON beside it may belong to another one" } }
+        let own = N.type_name()
+        let is_float = own == "f64" || own == "f32"
+        let was_float = list.r#type == "f64" || list.r#type == "f32"
+        if own != list.r#type && (is_float != was_float || own == "f32") { fail CaseStopped { why: "${file.name()}: `$path` is a list of ${list.r#type}, and the field takes $own" } }
+        let numbers: Vec<N> = Vec.with_capacity<N>(list.length)
+        for i in 0..list.length {
+            let at = i * size
+            let number: Option<N> = match list.r#type {
+                "f64" => .Some(N.from_float(std.f64.from_bits(std.bytes.load_u64_le(bytes, at))))
+                "f32" if own == "f32" => .Some(N.from_bits(std.bytes.load_u32_le(bytes, at).to_u64()))
+                "f32" => .Some(N.from_float(std.f32.from_bits(std.bytes.load_u32_le(bytes, at)).to_f64()))
+                "u8" => N.from_whole(bytes[at].to_i64())
+                "i32" => N.from_whole(std.bytes.load_i32_le(bytes, at).to_i64())
+                "u32" => N.from_whole(std.bytes.load_u32_le(bytes, at).to_i64())
+                "i64" => N.from_whole(std.bytes.load_i64_le(bytes, at))
+                _ => if own == "u64" { .Some(N.from_bits(std.bytes.load_u64_le(bytes, at))) } else if std.bytes.load_i64_le(bytes, at) < 0 { .None } else { N.from_whole(std.bytes.load_i64_le(bytes, at)) }
+            }
+            numbers.push(number ?? fail CaseStopped { why: "${file.name()}: number $i of `$path` does not fit into its field" })
+        }
+        into = numbers
+    }
+}
+
+pub fn number_size(type_name: str) -> u64 {
+    match type_name {
+        "u8" => 1
+        "i32" | "u32" | "f32" => 4
+        "i64" | "u64" | "f64" => 8
+        _ => 0
+    }
+}
+
+pub fn checksum(bytes: [u8]) -> str {
+    let text = std.bytes.Bytes.new()
+    for byte in std.crypto.sha256(bytes) { text.push_hex(byte.to_u64(), 2, .Lower) }
+    text.into_str_lossy()
+}
+
+/// A number that a long list can have.
+pub trait CaseNumber {
+    /// Its type in the file.
+    fn type_name() -> str
+    fn push(x: Self, mut out: Vec<u8>)
+    /// Nothing if it does not fit.
+    fn from_whole(x: i64) -> Option<Self>
+    fn from_float(x: f64) -> Self
+    /// Of a number of its own type.
+    fn from_bits(x: u64) -> Self
+}
+
+impl gdblood.CaseNumber for i8 {
+    fn type_name() -> str { "i32" }
+    fn push(x: i8, mut out: Vec<u8>) { out.push_u32_le(x.to_i32().cast_unsigned()) }
+    fn from_whole(x: i64) -> Option<i8> { if x >= -128 && x <= 127 { .Some(x.to_i8()) } else { .None } }
+    fn from_float(x: f64) -> i8 { x.to_i8() }
+    fn from_bits(x: u64) -> i8 { x.to_i8() }
+}
+
+impl gdblood.CaseNumber for i16 {
+    fn type_name() -> str { "i32" }
+    fn push(x: i16, mut out: Vec<u8>) { out.push_u32_le(x.to_i32().cast_unsigned()) }
+    fn from_whole(x: i64) -> Option<i16> { if x >= -32768 && x <= 32767 { .Some(x.to_i16()) } else { .None } }
+    fn from_float(x: f64) -> i16 { x.to_i16() }
+    fn from_bits(x: u64) -> i16 { x.to_i16() }
+}
+
+impl gdblood.CaseNumber for i32 {
+    fn type_name() -> str { "i32" }
+    fn push(x: i32, mut out: Vec<u8>) { out.push_u32_le(x.cast_unsigned()) }
+    fn from_whole(x: i64) -> Option<i32> { if x >= -2147483648 && x <= 2147483647 { .Some(x.to_i32()) } else { .None } }
+    fn from_float(x: f64) -> i32 { x.to_i32() }
+    fn from_bits(x: u64) -> i32 { x.to_i32() }
+}
+
+impl gdblood.CaseNumber for i64 {
+    fn type_name() -> str { "i64" }
+    fn push(x: i64, mut out: Vec<u8>) { out.push_u64_le(x.cast_unsigned()) }
+    fn from_whole(x: i64) -> Option<i64> { .Some(x) }
+    fn from_float(x: f64) -> i64 { x.to_i64() }
+    fn from_bits(x: u64) -> i64 { x.cast_signed() }
+}
+
+impl gdblood.CaseNumber for u8 {
+    fn type_name() -> str { "u8" }
+    fn push(x: u8, mut out: Vec<u8>) { out.push(x) }
+    fn from_whole(x: i64) -> Option<u8> { if x >= 0 && x <= 255 { .Some(x.to_u8()) } else { .None } }
+    fn from_float(x: f64) -> u8 { x.to_u8() }
+    fn from_bits(x: u64) -> u8 { x.to_u8() }
+}
+
+impl gdblood.CaseNumber for u16 {
+    fn type_name() -> str { "i32" }
+    fn push(x: u16, mut out: Vec<u8>) { out.push_u32_le(x.to_u32()) }
+    fn from_whole(x: i64) -> Option<u16> { if x >= 0 && x <= 65535 { .Some(x.to_u16()) } else { .None } }
+    fn from_float(x: f64) -> u16 { x.to_u16() }
+    fn from_bits(x: u64) -> u16 { x.to_u16() }
+}
+
+impl gdblood.CaseNumber for u32 {
+    fn type_name() -> str { "u32" }
+    fn push(x: u32, mut out: Vec<u8>) { out.push_u32_le(x) }
+    fn from_whole(x: i64) -> Option<u32> { if x >= 0 && x <= 4294967295 { .Some(x.to_u32()) } else { .None } }
+    fn from_float(x: f64) -> u32 { x.to_u32() }
+    fn from_bits(x: u64) -> u32 { x.to_u32() }
+}
+
+impl gdblood.CaseNumber for u64 {
+    fn type_name() -> str { "u64" }
+    fn push(x: u64, mut out: Vec<u8>) { out.push_u64_le(x) }
+    fn from_whole(x: i64) -> Option<u64> { if x >= 0 { .Some(x.to_u64()) } else { .None } }
+    fn from_float(x: f64) -> u64 { x.to_u64() }
+    fn from_bits(x: u64) -> u64 { x }
+}
+
+impl gdblood.CaseNumber for f32 {
+    fn type_name() -> str { "f32" }
+    fn push(x: f32, mut out: Vec<u8>) { out.push_u32_le(x.to_bits()) }
+    fn from_whole(x: i64) -> Option<f32> { .Some(x.to_f32()) }
+    fn from_float(x: f64) -> f32 { x.to_f32() }
+    fn from_bits(x: u64) -> f32 { std.f32.from_bits(x.to_u32()) }
+}
+
+impl gdblood.CaseNumber for f64 {
+    fn type_name() -> str { "f64" }
+    fn push(x: f64, mut out: Vec<u8>) { out.push_u64_le(x.to_bits()) }
+    fn from_whole(x: i64) -> Option<f64> { .Some(x.to_f64()) }
+    fn from_float(x: f64) -> f64 { x }
+    fn from_bits(x: u64) -> f64 { std.f64.from_bits(x) }
+}
+
+/// The value with what `--set` changes in it. The JSON of its own type is what has every field, also those that the file left out.
+pub fn GameCase.with_changes<T: std.Json>(mut call: GameCase, name: str, move value: T) -> T fails { gdblood.CaseStopped } {
+    if call.changes.is_empty() { return move value }
+    let text = std.json.encode<T>(value)
+    let fields: Vec<(str, u64, u64)> = []
+    find_single_values(std.json.Cursor.new(text), text, "", mut fields)
+    for field in fields { call.known.push("$name.${field.0}") }
+    for change in mut call.changes {
+        let (wanted, new) = (change.wanted.clone(), change.value.clone())
+        let is_whole_path = fields.any({ field => field.0 == wanted || "$name.${field.0}" == wanted })
+        let place: Option<(str, u64, u64)> = .None
+        for field in fields {
+            let is_meant = field.0 == wanted || "$name.${field.0}" == wanted || (!is_whole_path && field.0.ends_with(".$wanted"))
+            if !is_meant { continue }
+            change.found.push("$name.${field.0}")
+            place = .Some(field.clone())
+        }
+        // `check_changes` refuses a name that several fields have.
+        let .Some((path, start, end)) = place else { continue }
+        let is_text = text.byte(start) == '"' || (try std.json.Value.parse(new)).is_err()
+        let written = if is_text && !new.starts_with("\"") { std.json.encode<str>(new) } else { new.clone() }
+        let changed = "${text[0..start]}$written${text[end..text.len()]}"
+        value = std.json.decode<T>(changed) catch { std.json.Bad { expected, .. } => fail CaseStopped { why: "--set $wanted=$new does not fit: `$path` is ${text[start..end]} and takes $expected" } }
+        text = changed
+        // What comes after it has moved.
+        fields = []
+        find_single_values(std.json.Cursor.new(text), text, "", mut fields)
+    }
+    move value
+}
+
+/// Numbers, texts and the like by their paths, with where they begin and end. What is in lists has no name of its own.
+priv fn find_single_values(object: std.json.Cursor, text: str, prefix: str, mut out: Vec<(str, u64, u64)>) {
+    let at = object
+    while (try at.next_field()) is .Ok(.Some(field)) {
+        let name = (try field.key_str()).ok() ?? continue
+        let path = "$prefix$name"
+        // The one in `field` counts its places from its own start, and not from that of `text`.
+        let value = (try object.field(name)).ok() ?? continue
+        match (try value.kind()).ok() ?? std.json.Kind.Array {
+            .Object => find_single_values(value, text, "$path.", mut out)
+            .Array => {}
+            _ => {
+                let start = value_start(text, value.offset())
+                let raw = (try value.raw()).ok() ?? continue
+                out.push((path, start, start + raw.len))
+            }
+        }
+    }
+}
+
+/// Refuses a `--set` that has changed nothing, or could mean several fields.
+pub fn GameCase.check_changes(call: GameCase) fails { gdblood.CaseStopped } {
+    for change in call.changes {
+        if change.found.len() == 1 { continue }
+        if change.found.len() > 1 { fail CaseStopped { why: "--set ${change.wanted} could be ${std.text.join(change.found, " or ")}. Write the whole of it" } }
+        let some = std.text.join(call.known.slice(0, std.num.min(call.known.len(), 12)), ", ")
+        let known = if call.known.is_empty() { "this command has no field to set" } else if call.known.len() > 12 { "there are $some and ${call.known.len() - 12} more" } else { "there are $some" }
+        fail CaseStopped { why: "--set ${change.wanted}: no field has that name; $known" }
+    }
+}
+
+/// The rule begins now.
+pub fn GameCase.start(mut call: GameCase) { call.started = std.perf.now_ns() }
+
+pub fn GameCase.stop(mut call: GameCase) {
+    call.took = std.perf.now_ns() - call.started
+    call.memory = std.perf.peak_rss_bytes()
+}
+
+/// Writes a result as JSON, with its long lists beside it.
+pub struct CaseWriter {
+    pub json: std.bytes.Bytes
+    pub bytes: Vec<u8> = []
+    pub lists: Vec<str> = []
+}
+
+// The path of what is in a list, whose own lists stay in the JSON.
+pub const IN_A_LIST: str = "[]"
+
+// A shorter list is easier to read where it is.
+priv const LONG_LIST: u64 = 32
+
+/// The path of the field `name` of what is at `path`.
+pub fn case_path(path: str, name: str) -> str { if path == IN_A_LIST { path.clone() } else if path == "" { name.clone() } else { "$path.$name" } }
+
+pub fn GameCase.writer(call: GameCase) -> CaseWriter { CaseWriter { json: std.bytes.Bytes.new() } }
+
+pub fn CaseWriter.open(mut out: CaseWriter, bracket: str) { out.json.push_str(bracket) }
+
+pub fn CaseWriter.close(mut out: CaseWriter, bracket: str) { out.json.push_str(bracket) }
+
+/// Before each value of a list.
+pub fn CaseWriter.item(mut out: CaseWriter) {
+    let last = out.json.view_of()[out.json.len() - 1]
+    if last != '[' && last != '{' { out.json.push_byte(',') }
+}
+
+/// Before the value of a field.
+pub fn CaseWriter.field(mut out: CaseWriter, name: str) {
+    out.item()
+    out.json.push_str(std.json.encode<str>(name))
+    out.json.push_byte(':')
+}
+
+pub fn CaseWriter.raw(mut out: CaseWriter, json: str) { out.json.push_str(json) }
+
+/// JSON has no such thing as `nan`, so it is a text there.
+pub fn CaseWriter.float(mut out: CaseWriter, x: f64) {
+    out.raw(if x != x { "\"nan\"" } else if x - x != 0.0 { if x > 0.0 { "\"inf\"" } else { "\"-inf\"" } } else { std.json.encode<f64>(x) })
+}
+
+pub fn CaseWriter.number<N: gdblood.CaseNumber>(mut out: CaseWriter, x: N) {
+    let bytes: Vec<u8> = []
+    N.push(x, mut bytes)
+    match N.type_name() {
+        "f64" => out.float(std.f64.from_bits(std.bytes.load_u64_le(bytes, 0)))
+        "f32" => out.float(std.f32.from_bits(std.bytes.load_u32_le(bytes, 0)).to_f64())
+        "u8" => out.json.push_u64(bytes[0].to_u64())
+        "i32" => out.json.push_i64(std.bytes.load_i32_le(bytes, 0).to_i64())
+        "u32" => out.json.push_u64(std.bytes.load_u32_le(bytes, 0).to_u64())
+        "i64" => out.json.push_i64(std.bytes.load_i64_le(bytes, 0))
+        _ => out.json.push_u64(std.bytes.load_u64_le(bytes, 0))
+    }
+}
+
+/// Writes the field `name`, a list of numbers whose place in the result is `path`.
+pub fn CaseWriter.list<N: gdblood.CaseNumber>(mut out: CaseWriter, name: str, path: str, numbers: [N]) {
+    if path == IN_A_LIST || numbers.len <= LONG_LIST {
+        if name != "" { out.field(name) }
+        out.open("[")
+        for x in numbers {
+            out.item()
+            out.number<N>(x)
+        }
+        out.close("]")
+        return
+    }
+    let at = out.bytes.len()
+    out.bytes.reserve(numbers.len * number_size(N.type_name()) + 8)
+    for x in numbers { N.push(x, mut out.bytes) }
+    let list = CaseList { at, r#type: N.type_name(), length: numbers.len, sha256: checksum(out.bytes.view_of()[at..out.bytes.len()]) }
+    out.lists.push("${std.json.encode<str>(path)}:${std.json.encode<CaseList>(list)}")
+    while out.bytes.len() % 8 != 0 { out.bytes.push(0) }
+}
+
+/// Writes the files, and what there is to say about the run to the standard output. `out` has the result, an object.
+pub fn GameCase.finish(call: GameCase, mut out: CaseWriter) needs { std.sys.Fs, std.sys.Stdio } fails { gdblood.CaseStopped } {
+    if !out.lists.is_empty() {
+        out.json.truncate(out.json.len() - 1)
+        out.field("lists")
+        out.raw("{${std.text.join(out.lists, ",")}}}")
+    }
+    out.raw("\n")
+    try {
+        // `write` would wait for the disk each time, which takes longer than most rules.
+        std.sys.Fs.write_atomic("${call.output}.json", out.json.view_of())?
+        if !out.bytes.is_empty() { std.sys.Fs.write_atomic("${call.output}.bin", out.bytes.view_of())? }
+        std.sys.Stdio.write_out("{\"ns\":${call.took},\"memory\":${std.json.encode<Option<u64>>(call.memory)}}\n")?
+    } catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
+}
+
+/// Finds which of the listed places happens first, and what it is called. Each line of the file is a place: the path of a
+/// list and a number in it, and perhaps the same again for a list in that one, with tabs between.
+pub fn GameCase.name_places<T: gdblood_state.CasePlaces>(call: GameCase, result: T) needs { std.sys.Fs } fails { gdblood.CaseStopped } {
+    if call.places == "" { return }
+    let lines = read_case_text(call.places)?.lines()
+    let first: u64 = 0
+    let earliest: Option<f64> = .None
+    for i in 0..lines.len() {
+        let parts = lines[i].split("\t")
+        let level: u64 = 0
+        while level + 1 < parts.len() {
+            let index = (try std.num.parse_u64(parts[level + 1])).ok() ?? 0
+            if gdblood_state.place_moment<T>(result, parts[level], index) is .Some(moment) {
+                if moment == moment && (earliest is .None || (earliest is .Some(known) && moment < known)) {
+                    earliest = .Some(moment)
+                    first = i
+                }
+                break
+            }
+            level += 2
+        }
+    }
+    let names: Vec<str> = []
+    if first < lines.len() {
+        let parts = lines[first].split("\t")
+        let level: u64 = 0
+        while level + 1 < parts.len() {
+            let name = gdblood_state.place_name<T>(result, parts[level], (try std.num.parse_u64(parts[level + 1])).ok() ?? 0)
+            if name != "" { names.push(name) }
+            level += 2
+        }
+    }
+    let text = "{\"line\":$first,\"name\":${std.json.encode<str>(std.text.join(names, ", "))}}\n"
+    std.sys.Fs.write("${call.output}.place", std.bytes.of_str(text)) catch { std.sys.IoError { path, .. } => fail CaseStopped { why: "cannot write $path" } }
+}
+
+/// The runs of one program: a single one, or with `--batch FILE` one after the other, each a line with the JSON of its words.
+pub struct CaseRuns {
+    pub waiting: Vec<Vec<str>> = []
+    pub place: u64 = 0
+    pub is_batch: bool = false
+    pub status: u8 = 0
+}
+
+pub fn CaseRuns.from_arguments(words: Vec<str>) -> CaseRuns needs { std.sys.Fs } {
+    if words.len() != 2 || words[0] != "--batch" { return CaseRuns { waiting: [words.clone()] } }
+    let runs = CaseRuns { is_batch: true }
+    let text = read_case_text(words[1]) catch { CaseStopped { .. } => return CaseRuns { status: 2 } }
+    for line in text.lines() { runs.waiting.push(std.json.decode<Vec<str>>(line) catch { std.json.Bad { .. } => [] }) }
+    runs
+}
+
+pub fn CaseRuns.next(mut runs: CaseRuns) -> Option<Vec<str>> {
+    if runs.place == runs.waiting.len() { return .None }
+    runs.place += 1
+    .Some(runs.waiting[runs.place - 1].clone())
+}
+
+@derive(std.Json)
+pub struct CaseDone { pub status: u8, pub why: str = "", pub ns: u64 = 0, pub memory: Option<u64> = .None }
+
+/// The end of a run. In a batch it goes into a file, so that a run which stops the program is known by having none.
+pub fn CaseRuns.note(mut runs: CaseRuns, call: GameCase, move done: std.Result<(), gdblood.CaseStopped>) needs { std.sys.Fs, std.sys.Stdio } {
+    let end = CaseDone { status: 0, ns: call.took, memory: call.memory }
+    if done is .Err(CaseStopped { why, status }) { end = CaseDone { status, why: why.clone() } }
+    if runs.is_batch {
+        // It would be that of the greatest run so far.
+        end.memory = .None
+        let _ = (try std.sys.Fs.write_atomic("${call.output}.done", std.bytes.of_str(std.json.encode<CaseDone>(end)).view_of())).is_ok()
+        return
+    }
+    if end.status != 0 { std.sys.Stdio.eprintln(end.why) }
+    runs.status = end.status
+}

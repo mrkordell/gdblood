@@ -20,14 +20,19 @@ func _expect(holds: bool, what: String) -> void:
 		printerr("not so: ", what)
 
 
-# What the runner hears until nothing of what was started can come any more.
-func _hear(runner: JobRunner, milliseconds := 0) -> PackedStringArray:
+# What the runner hears until nothing of what was started can come any more. The time is for what must not come. Jobs that
+# have to be heard and are not in the field count in `at_least`, however long they take on a busy computer.
+func _hear(runner: JobRunner, milliseconds := 0, at_least := 0) -> PackedStringArray:
+	var heard := PackedStringArray()
 	var end := Time.get_ticks_msec() + milliseconds
-	while runner.is_running() or Time.get_ticks_msec() < end:
+	var give_up := Time.get_ticks_msec() + 20000
+	while runner.is_running() or Time.get_ticks_msec() < end or (heard.size() < at_least and Time.get_ticks_msec() < give_up):
 		await process_frame
+		heard.append_array(runner.take_heard())
 	for i in 3:
 		await process_frame
-	return runner.take_heard()
+	heard.append_array(runner.take_heard())
+	return heard
 
 
 # The first is done at once, or after the second. It may have ended without being heard yet.
@@ -79,16 +84,17 @@ func _check_letting_go() -> void:
 	runner.cancel()
 	heard = await _hear(runner)
 	_expect(heard == PackedStringArray(["waiter in the field: 1"]) or heard == PackedStringArray(["waiter in the field cancelled"]), "`cancel` is heard: %s" % heard)
-	# Both have a field.
+	# Both have a field. If a frame takes long, the slower one is done as well, and then the older one is heard first.
 	runner.restart(20, "moved")
 	runner.move_run()
 	runner.restart(0, "second")
-	heard = await _hear(runner, 60)
-	_expect(heard == PackedStringArray(["second: 1", "moved: 1"]), "two fields have two jobs: %s" % heard)
+	heard = await _hear(runner, 0, 2)
+	heard.sort()
+	_expect(heard == PackedStringArray(["moved: 1", "second: 1"]), "two fields have two jobs: %s" % heard)
 	# Those that no field has are nobody's to replace.
 	runner.count_many(3)
 	runner.restart(0, "beside them")
-	heard = await _hear(runner, 30)
+	heard = await _hear(runner, 0, 4)
 	_expect(heard.size() == 4, "jobs without a field: %s" % heard)
 	runner.free()
 

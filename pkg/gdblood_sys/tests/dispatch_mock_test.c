@@ -3,6 +3,7 @@
 // Godot 4.8 GDExtensionInterfaceGetProcAddress table.
 
 #define _POSIX_C_SOURCE 200809L  // For nanosleep and pthread_barrier_t.
+#define _DEFAULT_SOURCE  // For _longjmp.
 
 #include "author_lines.h"
 #include "gdextension_dispatch.h"
@@ -13,6 +14,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +32,7 @@ static void *g_last_instance = NULL;
 static int g_objects_destroyed = 0;
 static int g_signals_sent = 0;
 static int64_t g_last_notification = 0;
-static char g_last_error[256];
+static char g_last_error[2048];
 static char g_last_error_function[256];
 static GDExtensionClassMethodPtrCall g_last_method_ptrcall_fn = NULL;
 static uint32_t g_last_default_arg_count = 0;
@@ -113,12 +115,18 @@ static void mock_get_godot_version2(GDExtensionGodotVersion2 *r_ver) {
 static char g_last_warning[1024];
 static _Atomic int g_warnings = 0;
 
+static void (*g_in_print)(void) = NULL;  // As a `Logger` of the game would do.
 static void mock_print_error(
     const char *p_desc, const char *p_func, const char *p_file, int32_t p_line, GDExtensionBool p_notify) {
     (void)p_file; (void)p_line; (void)p_notify;
     snprintf(g_last_error, sizeof(g_last_error), "%s", p_desc);
     snprintf(g_last_error_function, sizeof(g_last_error_function), "%s", p_func);
     g_error_reports++;
+    if (g_in_print) {
+        void (*in_print)(void) = g_in_print;
+        g_in_print = NULL;
+        in_print();
+    }
 }
 
 static void mock_print_warning(
@@ -1081,6 +1089,9 @@ static int g_boxes_made = 0;
 static int g_boxes_freed = 0;
 static const char *g_trap_message = "trap: mock";
 static uint64_t g_seen_handle = 0;
+// The box with the text of an error, which is there once.
+enum { REASON = 5001 };
+static int g_reason_taken = 0;
 static int64_t g_restored = 0;
 
 // In place of library_builds.c, which opens real files: every load is of the build that is running.
@@ -1320,6 +1331,9 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(class_id == 1);
             if (instance == UINT64_MAX) {
                 gdblood_sys_frame_explain((const uint8_t *)"too far", 7);
+            } else if (instance == REASON && !g_reason_taken) {
+                gdblood_sys_frame_explain((const uint8_t *)"the reason", 10);
+                g_reason_taken = member == 0;
             }
             return 0;
         case GDBLOOD_EVENT_RECOVER:
@@ -2596,6 +2610,110 @@ static void test_calls_on_itself(void *class_tag) {
     g_free_events = free_events;
 }
 
+// Ends as Blood does with an error on this thread.
+__attribute__((noinline)) static void raise_trap(const char *message) {
+    jmp_buf back;
+    g_trap_message = message;
+    if (_setjmp(back) == 0) {
+        _longjmp(back, 1);
+    }
+}
+static void *trap_on_thread(void *message) {
+    raise_trap((const char *)message);
+    return NULL;
+}
+static pthread_barrier_t g_all_trapped;
+static void *trap_and_wait(void *message) {
+    raise_trap((const char *)message);
+    pthread_barrier_wait(&g_all_trapped);
+    return NULL;
+}
+// The same from another function, so that not one step of the stack is the same.
+static void *trap_and_wait_elsewhere(void *message) {
+    jmp_buf back;
+    if (_setjmp(back) == 0) {
+        _longjmp(back, 1);
+    }
+    pthread_barrier_wait(&g_all_trapped);
+    return message;
+}
+static void trap_on(void *(*body)(void *), const char *message) {
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, body, (void *)(uintptr_t)message) == 0 && pthread_join(thread, NULL) == 0);
+}
+
+#define OUT_OF_BOUNDS "trap: index_out_of_bounds"
+static const char *const ANYWHERE = OUT_OF_BOUNDS " in <std.rt> (a closure ended)";
+static const char *const WITH_REASON = OUT_OF_BOUNDS " in game.a at game/a.blood:3:5: index 5001 out of bounds for len 0";
+static const char *const PLAIN = OUT_OF_BOUNDS " in game.b at game/a.blood:9:5: index 7 out of bounds for len 3";
+
+static void trap_in_two_closures(void) {
+    trap_on(trap_on_thread, WITH_REASON);
+    trap_on(trap_on_thread, PLAIN);
+    raise_trap(ANYWHERE);
+    g_trapped = 1;
+}
+static void trap_in_one_closure(void) {
+    trap_on(trap_on_thread, PLAIN);
+    raise_trap(ANYWHERE);
+    g_trapped = 1;
+}
+static void trap_after_another_callback(void) {
+    g_in_call = trap_in_one_closure;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+    trap_on(trap_on_thread, OUT_OF_BOUNDS " in game.c at game/a.blood:20:5: index 1 out of bounds for len 1");
+    raise_trap(ANYWHERE);
+    g_trapped = 1;
+}
+
+// Errors of closures on other threads: each is named once, with its reason, and in the callback that it ended.
+static void test_errors_in_closures(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    const char *message = g_trap_message;
+    const int free_events = g_free_events;
+    const uint64_t before = gdblood_trap_count();
+    raise_trap(PLAIN);
+    // Not on every system.
+    if (gdblood_trap_count() > before) {
+        g_reason_taken = 0;
+        g_in_call = trap_in_two_closures;
+        g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+        assert(strstr(g_last_error, "several threads") && strstr(g_last_error, "a.blood:9:5: index 7"));
+        // It may be the reason of a job, which will ask for it.
+        assert(strstr(g_last_error, "the reason") && !strstr(g_last_error, "index 5001") && !g_reason_taken);
+
+        g_in_call = trap_after_another_callback;
+        g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+        assert(strstr(g_last_error, "a.blood:20:5") && !strstr(g_last_error, "a.blood:9:5"));
+
+        // What the stacks of all threads have in common is nothing, also if the third is like the first.
+        const uint64_t since = gdblood_trap_count();
+        pthread_t threads[3];
+        g_trap_message = PLAIN;
+        assert(pthread_barrier_init(&g_all_trapped, NULL, 4) == 0);
+        for (uint64_t i = 0; i < 3; ++i) {
+            assert(pthread_create(&threads[i], NULL, i == 1 ? trap_and_wait_elsewhere : trap_and_wait, (void *)(uintptr_t)PLAIN) == 0);
+            while (gdblood_trap_count() < since + i + 1) {
+                sched_yield();
+            }
+        }
+        pthread_barrier_wait(&g_all_trapped);
+        for (int i = 0; i < 3; ++i) {
+            assert(pthread_join(threads[i], NULL) == 0);
+        }
+        assert(pthread_barrier_destroy(&g_all_trapped) == 0);
+        gdblood_stack_t two = {.count = 0};
+        char *better = gdblood_trap_elsewhere(ANYWHERE, since, &two);
+        assert(better && strcmp(better, PLAIN) == 0);
+        free(better);
+        assert(two.count == 0);
+    }
+    g_trap_message = message;
+    g_trapped = 0;
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_free_events = free_events;
+}
+
 static int64_t g_answers = 0;
 static int64_t g_last_answer = -1;
 static int64_t g_answer_sum = 0;
@@ -2623,6 +2741,10 @@ static void run_frames_until(int64_t answers) {
         sched_yield();
     }
     assert(g_answers == answers);
+}
+
+static void let_go_of_jobs(void) {
+    gdblood_sys_job_fields(MOCK_NODE, NULL, 0);
 }
 
 static void test_jobs(void) {
@@ -2701,7 +2823,15 @@ static void test_jobs(void) {
         g_after_frame();
         sched_yield();
     }
-    assert(g_answers == before + 300);
+    // Nor does anybody hear of it if the job is let go while its error is printed.
+    run = start_job(JOB_TRAPS, 21);
+    gdblood_sys_job_fields(MOCK_NODE, &run, 1);
+    g_in_print = let_go_of_jobs;
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    assert(!g_in_print && g_answers == before + 300);
     g_answers = before;
     g_inputs_dropped = 1;
     // A value that jobs share stays until the last of them has ended.
@@ -3152,18 +3282,20 @@ static void test_blood_classes(void) {
     int warnings = g_warnings;
     uint64_t now = 5000000000u;
     for (int i = 0; i < 100; ++i) {
-        gdblood_sys_state_copied(adder, 5, now += 1000000u, 90000u);  // 9 ms in 0.1 s
+        assert(gdblood_sys_state_copied(adder, 5, now += 1000000u, 90000u) == 0);  // 9 ms in 0.1 s
     }
     for (int i = 0; i < 19; ++i) {
-        gdblood_sys_state_copied(adder, 5, now += 2000000000u, 9000000u);  // each in a second of its own
+        assert(gdblood_sys_state_copied(adder, 5, now += 2000000000u, 9000000u) == 0);  // each in a second of its own
     }
-    gdblood_sys_state_copied((const uint8_t *)"Unknown", 7, now, 9000000000u);
-    assert(g_warnings == warnings);
+    assert(gdblood_sys_state_copied((const uint8_t *)"Unknown", 7, now, 9000000000u) == 0);
     now += 2000000000u;
     for (int i = 0; i < 300; ++i) {
-        gdblood_sys_state_copied(adder, 5, now += 3000000u, 100000u);
+        const uint64_t told = gdblood_sys_state_copied(adder, 5, now += 3000000u, 100000u);
+        assert(told == (i == 99 ? ((uint64_t)100 << 32 | 10) : 0));
     }
-    assert(g_warnings == warnings + 1 && strstr(g_last_warning, "state of `Adder` 100 times within a second, which took 10 ms"));
+    assert(g_warnings == warnings);
+    gdblood_sys_warn_of_copies((const uint8_t *)"copied it, twice", 9);
+    assert(g_warnings == warnings + 1 && strcmp(g_last_warning, "`edit` copied it") == 0);
     // Time that a thread waited is not time spent on a copy, and copies are measured only after a long one.
     assert(gdblood_sys_state_copy_begins(now) == 0);
     assert(gdblood_sys_state_copy_ends(now, 0, 10000u) == 0);
@@ -3208,6 +3340,7 @@ static void test_blood_classes(void) {
     test_showing(class_tag);
     test_frozen_values(class_tag);
     test_errors_with_frozen_values(class_tag);
+    test_errors_in_closures(class_tag);
     assert(g_free_events == 6 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);

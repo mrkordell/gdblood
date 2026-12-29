@@ -29,6 +29,24 @@ pub struct Hoard.State {
     pub count: i64 = 0
     @gdblood.Class(export: true)
     pub even: EvenNumber = EvenNumber {}
+    pub run: gdblood.Run = gdblood.Run.none()
+}
+
+/// @background
+pub fn count_after(milliseconds: u64) -> i64 needs { std.sys.Clock } {
+    let end = std.sys.Clock.now() + milliseconds * 1000000
+    while std.sys.Clock.now() < end {}
+    100
+}
+
+/// @method
+pub fn Hoard.count_later(me: Hoard, milliseconds: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job(COUNT_AFTER, milliseconds.to_u64(), Hoard.COUNTED))
+}
+
+/// @handler
+pub fn Hoard.counted(me: Hoard, result: gdblood.JobResult<i64>) needs { gdblood.Godot } {
+    if result is .Done(n) { me.add_count(n) }
 }
 
 /// @method

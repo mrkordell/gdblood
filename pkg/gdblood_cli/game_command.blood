@@ -1,0 +1,582 @@
+namespace gdblood_cli
+
+// `gdblood game`: the rules of a game that are marked `/// @command`, from the command line and without Godot.
+
+pub const GAME_USAGE: str = """
+    Usage: gdblood game                                    the commands of this game
+           gdblood game run COMMAND [FILE ..]              run one, and show its result, time and memory
+           gdblood game compare COMMAND [FILE ..]          does this code give what the last commit gave?
+           gdblood game clean                              delete the programs that were built and kept
+
+    FILE is the JSON of the first struct, or a .jsonl with a case in each line: cases.jsonl for all, cases.jsonl:4812 for one.
+    A command is a function of the rules with `/// @command` above it. `gdblood game run COMMAND --help` has its arguments.
+
+      --set NAME=VALUE    change a field in a file's struct after it is read: --set gap=0.5
+      --json              everything, for a program to read
+      --limit 60          stop a run after so many seconds
+      --game NAME         if the workspace has several games
+
+    run
+      --show PATH         only this part of the result: moments[1].walking
+      --out FOLDER        keep the result as FOLDER/FILE.COMMAND.json, to compare with or to use as an input
+
+    compare
+      --with WHAT         a commit, the folder of another checkout, or a folder or a file with results. Without it, the last commit
+      --only PATH         only this part of the result, or several: --only times,ends
+      --skip PATH         all but this part
+      --tolerance 0.001   floats may differ by so much. Without it, every bit counts
+      --jobs 2            how many run at once
+
+    The exit code is 0 for good, 1 if the rule failed or something differs, and 2 if it could not run or compare.
+    """
+
+pub struct GameOptions {
+    pub verb: str = ""
+    pub command: str = ""
+    /// What was given without a name: the files of the first argument that takes one.
+    pub files: Vec<str> = []
+    /// By the names of the arguments.
+    pub values: Vec<(str, str)> = []
+    pub changes: Vec<(str, str)> = []
+    pub is_json: bool = false
+    pub is_help: bool = false
+    pub game: str = ""
+    pub limit: u64 = 60
+    pub show: str = ""
+    pub output: str = ""
+    pub with: str = ""
+    pub only: Vec<str> = []
+    pub skip: Vec<str> = []
+    pub tolerance: Option<f64> = .None
+    pub jobs: u64 = 2
+}
+
+pub fn GameOptions.read(words: Vec<str>) -> GameOptions fails { Stopped } {
+    let options = GameOptions {}
+    let given: Set<str> = Set.new()
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
+        if !word.starts_with("--") && word != "-h" {
+            if options.verb == "" { options.verb = word } else if options.command == "" { options.command = word } else { options.files.push(word) }
+            continue
+        }
+        if word == "--json" {
+            options.is_json = true
+            continue
+        }
+        if word == "--help" || word == "-h" {
+            options.is_help = true
+            continue
+        }
+        // `--at=5` is as good as `--at 5`.
+        let name: str = word[2..word.len()].clone()
+        let value = ""
+        if (try name.find("=")) is .Ok(equals) {
+            value = name[equals + 1..name.len()].clone()
+            name = name[0..equals].clone()
+        } else {
+            if i == words.len() { fail Stopped { reason: "--$name needs a value" } }
+            value = words[i].clone()
+            i += 1
+        }
+        // The first of two would be passed over.
+        if name != "only" && name != "skip" && !given.insert(if name == "set" { "set ${value.split("=")[0]}" } else { name.clone() }) { fail Stopped { reason: "--$name is there twice${if name == "set" { " for ${value.split("=")[0]}" } else { "" }}" } }
+        match name {
+            "game" => { options.game = value }
+            "limit" => { options.limit = number_in(value) ?? fail Stopped { reason: "--limit needs a number of seconds" } }
+            "jobs" => { options.jobs = std.num.max(number_in(value) ?? fail Stopped { reason: "--jobs needs a number" }, 1) }
+            "show" => { options.show = value }
+            "out" => { options.output = value }
+            "with" => { options.with = value }
+            "only" => { for path in value.split(",") { options.only.push(path.trim().clone()) } }
+            "skip" => { for path in value.split(",") { options.skip.push(path.trim().clone()) } }
+            "tolerance" => {
+                let most = (try std.num.parse_f64(value)).ok() ?? -1.0
+                if !(most >= 0.0) || most - most != 0.0 { fail Stopped { reason: "--tolerance needs a number from 0" } }
+                options.tolerance = .Some(most)
+            }
+            "set" => {
+                let equals = (try value.find("=")).ok() ?? fail Stopped { reason: "--set needs a name and a value: --set gap=0.5" }
+                options.changes.push((value[0..equals].clone(), value[equals + 1..value.len()].clone()))
+            }
+            _ => options.values.push((name, value))
+        }
+    }
+    options
+}
+
+/// Returns the exit status.
+pub fn run_game_command(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    try {
+        let options = GameOptions.read(words)?
+        if options.is_help && options.command == "" || options.verb == "help" {
+            std.sys.Stdio.write_out("$GAME_USAGE\n")?
+            return 0
+        }
+        let root = find_workspace(here)?
+        match options.verb {
+            "" | "list" => list_commands(open_commands(root, gdblood, options.game, here)?, options.is_json)?
+            "clean" => {
+                clean_programs(root)?
+                0
+            }
+            "run" => run_and_show(root, gdblood, here, options)?
+            "compare" => compare_and_show(root, gdblood, here, options)?
+            _ => fail Stopped { reason: "`gdblood game` does not know `${options.verb}`: write `gdblood game run ${options.verb}` to run a command of that name\n$GAME_USAGE" }
+        }
+    } catch {
+        Stopped { reason } => {
+            if words.contains("--json") { std.sys.Stdio.write_out("{\"ok\":false,\"error\":${std.json.encode<str>(reason)}}\n")? } else { std.sys.Stdio.eprintln("gdblood: $reason") }
+            2
+        }
+        _ => ?
+    }
+}
+
+/// The commands, without building them.
+priv fn open_commands(root: str, gdblood: str, name: str, here: str) -> Vec<GameCommand> needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let workspace = GameWorkspace.open(root)?
+    let game = workspace.choose_game(name, here)?
+    let unread = ""
+    let said: Vec<str> = []
+    let packages = workspace.packages_of(game)
+    let plan = try generate_files(workspace, gdblood, packages, mut unread, mut said)
+    if plan is .Err(_) { for text in said { std.sys.Stdio.eprintln(text) } }
+    if unread != "" { fail Stopped { reason: "Blood cannot read $unread" } }
+    let commands: Vec<GameCommand> = []
+    for command in plan?.commands { if packages.contains(command.package) { commands.push(command.clone()) } }
+    commands
+}
+
+priv const NO_COMMANDS: str = "this game has no commands yet. Write `/// @command` above a function of its rules that takes structs and numbers and returns a result: `gdblood docs game-commands`"
+
+priv fn list_commands(commands: Vec<GameCommand>, is_json: bool) -> u8 needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if is_json {
+        let all: Vec<str> = []
+        for command in commands {
+            let names: Vec<str> = []
+            for argument in command.arguments { names.push("{\"name\":${std.json.encode<str>(argument.name)},\"type\":${std.json.encode<str>(argument.type_text)},\"default\":${std.json.encode<str>(argument.default_shown)}}") }
+            all.push("{\"name\":${std.json.encode<str>(command.name)},\"file\":${std.json.encode<str>(command.file)},\"line\":${command.line},\"result\":${std.json.encode<str>(command.result)},\"arguments\":[${std.text.join(names, ",")}],\"doc\":${std.json.encode<str>(command.doc)}}")
+        }
+        std.sys.Stdio.write_out("{\"ok\":true,\"commands\":[${std.text.join(all, ",")}]}\n")?
+        return 0
+    }
+    if commands.is_empty() { std.sys.Stdio.write_out("$NO_COMMANDS\n")? }
+    for command in commands { std.sys.Stdio.write_out("${command.usage()}\n    ${command.doc.split("\n")[0]}\n    ${command.file}:${command.line}${command.traits_used()}\n")? }
+    0
+}
+
+/// `walk TOWN [--tuning TUNING] [--at NUMBERS]`
+pub fn GameCommand.usage(command: GameCommand) -> str {
+    let text = command.name.clone()
+    let has_file = false
+    for argument in command.arguments {
+        if argument.kind is .State { continue }
+        let is_first_file = argument.is_file() && !has_file
+        if is_first_file { has_file = true }
+        let word = if is_first_file { "${argument.name}.json" } else { "--${argument.name} ${argument.takes()}" }
+        text.push(if argument.default_shown == "" { " $word" } else { " [$word]" })
+    }
+    text
+}
+
+pub fn CommandArgument.is_file(argument: CommandArgument) -> bool { argument.kind is .File || argument.kind is .OwnFile }
+
+/// What to write for the value.
+priv fn CommandArgument.takes(argument: CommandArgument) -> str {
+    if argument.is_file() { return "FILE" }
+    let inner = value_type(argument.type_text)
+    let one = if !argument.variants.is_empty() { std.text.join(argument.variants, "|") } else if is_number(inner) { "NUMBER" } else if inner == "bool" { "true|false" } else { "TEXT" }
+    if type_arguments(argument.type_text, "Vec") is .Some(_) { "$one,.." } else { one }
+}
+
+/// Which of the traits of gdblood_state the command uses, since nothing at the function says so.
+priv fn GameCommand.traits_used(command: GameCommand) -> str {
+    let used: Vec<str> = []
+    for argument in command.arguments { if argument.kind is .OwnFile { used.push("${argument.type_text} is read by its own read_case") } }
+    if command.has_places { used.push("${command.result} names its places") }
+    if used.is_empty() { "" } else { ". ${std.text.join(used, ", ")}" }
+}
+
+priv fn GameCommand.help(command: GameCommand) -> str {
+    let lines: Vec<str> = ["Usage: gdblood game run ${command.usage()}", "", command.doc.clone(), ""]
+    for argument in command.arguments {
+        if argument.kind is .State { continue }
+        let what = if argument.kind is .File { "${argument.type_text}: a file with its JSON" } else if argument.kind is .OwnFile { "${argument.type_text}: a file that its read_case reads" } else { "${argument.type_text}: ${argument.takes()}" }
+        lines.push("  --${argument.name}  $what${if argument.default_shown == "" { "" } else { ". Without it: ${argument.default_shown}" }}")
+        if argument.doc != "" { lines.push("        ${argument.doc.split("\n")[0]}") }
+    }
+    lines.push("\nResult: ${command.result}, from ${command.file}:${command.line}. `gdblood game --help` has what every command takes.\n")
+    std.text.join(lines, "\n")
+}
+
+pub fn find_command(commands: Vec<GameCommand>, name: str) -> GameCommand fails { Stopped } {
+    let names: Vec<str> = []
+    for command in commands {
+        if command.name == name { return command.clone() }
+        names.push(command.name.clone())
+    }
+    if names.is_empty() { fail Stopped { reason: NO_COMMANDS } }
+    if name == "" { fail Stopped { reason: "name a command: ${std.text.join(names, ", ")}" } }
+    let hint = if nearest_of(names.clone(), name) is .Some(near) && letters_apart(near, name) <= 2 { " Did you mean `$near`?" } else { "" }
+    fail Stopped { reason: "there is no command `$name`.$hint There is ${std.text.join(names, ", ")}" }
+}
+
+/// One input of a command.
+pub struct GameCase {
+    /// `north`, or the command's name if it takes no file.
+    pub name: str
+    /// `towns/north.json`, or empty.
+    pub file: str
+    /// Of the file, and of the `.bin` beside it.
+    pub sha256: str = ""
+    /// If it is a line of a .jsonl, which of `CaseSet.files` that is, and which of its lines.
+    pub line: Option<(u64, u64)> = .None
+    /// The arguments that such a line has, in files.
+    pub given: Vec<(str, str)> = []
+}
+
+/// The cases that were asked for.
+pub struct CaseSet {
+    pub cases: Vec<GameCase> = []
+    pub files: Vec<CaseLines> = []
+    /// What the author should know about them.
+    pub notes: Vec<str> = []
+}
+
+/// `cases_2.jsonl` -> `cases` and 2
+priv fn part_of(path: str) -> (str, u64) {
+    let stem = path[0..path.len() - ".jsonl".len()].clone()
+    let words = file_name(stem).split("_")
+    let last = words[words.len() - 1].clone()
+    let number = if words.len() > 1 { number_in(last) ?? 0 } else { 0 }
+    if number < 2 { (stem, 1) } else { (stem[0..stem.len() - last.len() - 1].clone(), number) }
+}
+
+/// Whether the parts of each file are all there and belong together, if whole files were asked for.
+pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
+    let stems: Vec<str> = []
+    for path in asked { if path.ends_with(".jsonl") && !stems.contains(part_of(path).0) { stems.push(part_of(path).0.clone()) } }
+    for stem in stems {
+        let files: Vec<u64> = [i for i in 0..set.files.len() if asked.contains(set.files[i].path) && part_of(set.files[i].path).0 == stem]
+        let count: Option<u64> = .None
+        let silent: Vec<str> = []
+        let last: u64 = 0
+        let seen: Map<str, str> = Map.new()
+        for i in files {
+            let file = set.files[i]
+            last = std.num.max(last, part_of(file.path).1)
+            if file.rows.parts is .Some(number) {
+                if count is .Some(other) && other != number { fail Stopped { reason: "${file.path} says that there are $number parts, and another one of them says $other" } }
+                count = .Some(number)
+            } else { silent.push(file.path.clone()) }
+            if file.rows.recording != set.files[files[0]].rows.recording { fail Stopped { reason: "${file.path} and ${set.files[files[0]].path} are parts of two recordings: `${file.rows.recording}` and `${set.files[files[0]].rows.recording}`" } }
+            if files.len() == 1 { continue }
+            for name in file.names {
+                if seen.get_cloned(name) is .Some(other) { fail Stopped { reason: "the case $name is in $other and in ${file.path}, so they are no parts of one recording" } }
+                seen.insert(name.clone(), file.path.clone())
+            }
+        }
+        for number in 1..last {
+            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
+            if !asked.contains(path) { fail Stopped { reason: "${stem}_$last.jsonl is part $last of $stem.jsonl, and $path is not among the files. If it is no part, its name should not end with `_$last`" } }
+        }
+        let .Some(parts) = count else {
+            if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
+            continue
+        }
+        if !silent.is_empty() { set.notes.push("${std.text.join(silent, ", ")} does not say how many `parts` there are, and others do") }
+        if last > parts { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $parts" } }
+        for number in 1..parts + 1 {
+            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
+            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $parts parts, and $path is not among the files" } }
+        }
+    }
+}
+
+/// Whether all are lines that also say what they want.
+pub fn CaseSet.is_of_lines(set: CaseSet) -> bool { !set.files.is_empty() && set.cases.all({ one => one.line is .Some(_) }) }
+
+/// Takes the arguments out of the lines, into files in `folder`.
+pub fn CaseSet.unpack(mut set: CaseSet, command: GameCommand, folder: str) needs { std.sys.Fs } fails { Stopped } {
+    let unused: Vec<str> = []
+    for i in 0..set.cases.len() { if set.cases[i].line is .Some((file, line)) { set.cases[i].given = set.files[file].arguments(line, command, "$folder/$i", mut unused)? } }
+    for name in unused { set.notes.push("the cases have a `$name`, and `${command.name}` does not take one: it is not used") }
+}
+
+/// `cases.jsonl:4812` -> `cases.jsonl` and `4812`
+priv fn split_case(word: str) -> Option<(str, str)> {
+    if word.ends_with(".jsonl") { return .Some((word.clone(), "")) }
+    let at = (try word.find(".jsonl:")).ok() ?? return .None
+    .Some((word[0..at + ".jsonl".len()].clone(), word[at + ".jsonl:".len()..word.len()].clone()))
+}
+
+/// The files that go on with the cases of `cases.jsonl`: `cases_2.jsonl`, `cases_3.jsonl`.
+priv fn later_parts(path: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let stem = path[0..path.len() - ".jsonl".len()].clone()
+    let folder = std.path.parent(path) catch { NotFound { .. } => "." }
+    let start = file_name(stem)
+    let parts: Vec<str> = []
+    for entry in std.sys.Fs.list(if folder == "" { "." } else { folder.clone() }) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) } {
+        let name = entry.name.clone()
+        if !name.starts_with("${start}_") || !name.ends_with(".jsonl") { continue }
+        let number = name[start.len() + 1..name.len() - ".jsonl".len()]
+        if number != "" && std.bytes.of_str(number).all({ digit => digit >= 48 && digit <= 57 }) { parts.push("${stem}_$number.jsonl") }
+    }
+    parts.sort()
+    parts
+}
+
+/// One case for each file, or for each line of a .jsonl.
+pub fn GameOptions.cases(options: GameOptions, command: GameCommand) -> CaseSet needs { std.sys.Fs } fails { Stopped } {
+    let set = CaseSet {}
+    let rest = options.clone()
+    rest.files = []
+    for word in options.files {
+        let .Some((path, wanted)) = split_case(word) else {
+            rest.files.push(word.clone())
+            continue
+        }
+        // Without its number, whoever asks may think that all cases were run.
+        if wanted == "" && word.ends_with(":") { fail Stopped { reason: "there is no case after `$word`. `$path` alone means all of them" } }
+        let file = CaseLines.open(path)?
+        if wanted == "" { file.check_bytes()? }
+        if wanted == "" { for part in later_parts(path)? { if !options.files.contains(part) { fail Stopped { reason: "$part goes on where $path ends. Name both, or `$path:CASE` for a single case" } } } }
+        let before = set.cases.len()
+        for i in 0..file.names.len() {
+            if wanted != "" && file.names[i] != wanted { continue }
+            set.cases.push(GameCase { name: file.names[i].clone(), file: "$path:${file.names[i]}", sha256: file.checksum(i), line: .Some((set.files.len(), i)) })
+        }
+        if set.cases.len() == before { fail Stopped { reason: "there is no case $wanted in $path, which has ${file.names.len()}, from ${file.names[0]} to ${file.names[file.names.len() - 1]}" } }
+        set.files.push(file)
+    }
+    set.check_parts(options.files)?
+    if set.files.is_empty() || !rest.files.is_empty() { for one in rest.file_cases(command)? { set.cases.push(one.clone()) } }
+    set
+}
+
+/// The cases that are files of their own, or the only one of a command without a file.
+priv fn GameOptions.file_cases(options: GameOptions, command: GameCommand) -> Vec<GameCase> needs { std.sys.Fs } fails { Stopped } {
+    let files = options.files.clone()
+    let first: Option<CommandArgument> = .None
+    for argument in command.arguments { if argument.is_file() && first is .None { first = .Some(argument.clone()) } }
+    let .Some(input) = first else {
+        if !files.is_empty() { fail Stopped { reason: "`${command.name}` takes no file, so what is `${files[0]}`? Its arguments have names: ${command.usage()}" } }
+        return [GameCase { name: command.name.clone(), file: "" }]
+    }
+    for value in options.values { if value.0 == input.name { files.push(value.1.clone()) } }
+    if files.is_empty() {
+        if input.default_text != "" { return [GameCase { name: command.name.clone(), file: "" }] }
+        fail Stopped { reason: "`${command.name}` needs a file: ${command.usage()}" }
+    }
+    let cases: Vec<GameCase> = []
+    for file in files {
+        let case_name = file_name(file)
+        if case_name.ends_with(".json") { case_name = case_name[0..case_name.len() - 5].clone() }
+        cases.push(GameCase { name: case_name, file: file.clone(), sha256: file_sum(file)? })
+    }
+    cases
+}
+
+/// The checksum of a file and of the `.bin` beside it.
+priv fn file_sum(file: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let bin = "${if file.ends_with(".json") { file[0..file.len() - 5].clone() } else { file.clone() }}.bin"
+    let sum = std.crypto.Sha256.new()
+    for path in [file.clone(), bin] {
+        if path != file && !exists(path) { continue }
+        let bytes = std.sys.Fs.read(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+        sum.update(bytes.view_of())
+    }
+    let text = std.bytes.Bytes.new()
+    for byte in sum.finish() { text.push_hex(byte.to_u64(), 2, .Lower) }
+    text.into_str_lossy()
+}
+
+/// What to give the program for a case.
+pub fn GameOptions.words(options: GameOptions, command: GameCommand, one: GameCase) -> Vec<str> fails { Stopped } {
+    let words: Vec<str> = [command.name.clone()]
+    let known: Vec<str> = []
+    let has_file = false
+    for argument in command.arguments {
+        if argument.kind is .State { continue }
+        known.push(argument.name.clone())
+        if argument.is_file() && !has_file {
+            has_file = true
+            if one.line is .None {
+                if one.file != "" { push_words(mut words, "--file", argument.name, one.file) }
+                continue
+            }
+        }
+        let given: Option<str> = .None
+        for value in options.values { if value.0 == argument.name { given = .Some(value.1.clone()) } }
+        let .Some(text) = given else {
+            let in_line: Option<str> = .None
+            for value in one.given { if value.0 == argument.name { in_line = .Some(value.1.clone()) } }
+            if in_line is .Some(path) {
+                push_words(mut words, "--file", argument.name, path)
+                continue
+            }
+            if argument.default_text == "" { fail Stopped { reason: "`${command.name}` needs --${argument.name} ${argument.takes()}" } }
+            continue
+        }
+        if argument.is_file() { push_words(mut words, "--file", argument.name, text) } else { push_words(mut words, "--value", argument.name, argument.json_of(text)?) }
+    }
+    for value in options.values {
+        if known.contains(value.0) { continue }
+        let hint = if nearest_of(known.clone(), value.0) is .Some(near) && letters_apart(near, value.0) <= 2 { ". Did you mean --$near?" } else { "" }
+        fail Stopped { reason: "`${command.name}` takes no --${value.0}$hint\n${command.help()}" }
+    }
+    for change in options.changes { push_words(mut words, "--set", change.0, change.1) }
+    words
+}
+
+priv fn push_words(mut words: Vec<str>, option: str, name: str, value: str) {
+    words.push(option.clone())
+    words.push(name.clone())
+    words.push(value.clone())
+}
+
+/// The JSON of a value as somebody types it.
+pub fn CommandArgument.json_of(argument: CommandArgument, text: str) -> str fails { Stopped } {
+    if type_arguments(argument.type_text, "Vec") is .None { return argument.one_json(text)? }
+    let items: Vec<str> = []
+    if text != "" { for part in text.split(",") { items.push(argument.one_json(part.trim())?) } }
+    "[${std.text.join(items, ",")}]"
+}
+
+priv fn CommandArgument.one_json(argument: CommandArgument, text: str) -> str fails { Stopped } {
+    let inner = value_type(argument.type_text)
+    if is_integer(inner) {
+        let signed: Option<i64> = try std.num.parse_i64(text)
+        let unsigned: Option<u64> = try std.num.parse_u64(text)
+        if signed is .None && unsigned is .None { fail Stopped { reason: "--${argument.name} takes a whole number, not `$text`" } }
+        return text.clone()
+    }
+    if is_number(inner) {
+        let number = std.num.parse_f64(text) catch { std.Malformed { .. } => fail Stopped { reason: "--${argument.name} takes a number, not `$text`" } }
+        // JSON has neither.
+        if number - number != 0.0 { fail Stopped { reason: "--${argument.name} cannot be `$text`" } }
+        return std.json.encode<f64>(number)
+    }
+    if inner == "bool" && text != "true" && text != "false" { fail Stopped { reason: "--${argument.name} is true or false, not `$text`" } }
+    if inner == "bool" { return text.clone() }
+    if !argument.variants.is_empty() && !argument.variants.contains(text) { fail Stopped { reason: "--${argument.name} is one of ${std.text.join(argument.variants, ", ")}, not `$text`" } }
+    // Another name for a number.
+    if inner != "str" && argument.variants.is_empty() && (try std.num.parse_f64(text)) is .Ok(_) { return text.clone() }
+    std.json.encode<str>(text)
+}
+
+/// A new folder for the results of one command, which the caller removes.
+pub fn results_folder(root: str) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Process } fails { Stopped } { own_folder(root, "$COMMANDS_FOLDER/runs/${std.sys.Process.pid()}-${std.sys.Clock.now()}")? }
+
+pub fn remove_results(folder: str) needs { std.sys.Fs } { let _ = (try std.sys.Fs.remove_tree(folder)).is_ok() }
+
+/// `1.84 s` or `12 ms`
+pub fn time_text(ns: u64) -> str {
+    if ns >= 1000000000 { return "${ns / 1000000000}.${two_digits(ns / 10000000 % 100)} s" }
+    if ns >= 10000000 { "${ns / 1000000} ms" } else { "${ns / 1000000}.${two_digits(ns / 10000 % 100)} ms" }
+}
+
+priv fn two_digits(n: u64) -> str { if n < 10 { "0$n" } else { "$n" } }
+
+priv fn run_and_show(root: str, gdblood: str, here: str, options: GameOptions) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if options.is_help {
+        std.sys.Stdio.write_out(find_command(open_commands(root, gdblood, options.game, here)?, options.command)?.help())?
+        return 0
+    }
+    for (name, is_given) in [("with", options.with != ""), ("only", !options.only.is_empty()), ("skip", !options.skip.is_empty()), ("tolerance", options.tolerance is .Some(_))] {
+        if is_given { fail Stopped { reason: "--$name is for `gdblood game compare`" } }
+    }
+    let program = open_program(root, root, gdblood, options.game, here)?
+    let command = find_command(program.commands, options.command)?
+    let set = options.cases(command)?
+    let folder = results_folder(root)?
+    defer remove_results(folder)
+    set.unpack(command, folder)?
+    for note in set.notes { std.sys.Stdio.eprintln("gdblood: $note") }
+    let cases = set.cases.clone()
+    let is_brief = cases.len() > MOST_SHOWN_RESULTS && options.show == ""
+    let calls: Vec<CaseCall> = []
+    for i in 0..cases.len() { calls.push(CaseCall { program: program.path.clone(), words: options.words(command, cases[i])?, output: "$folder/$i" }) }
+    let ends = run_all_cases(calls, if cases.len() == 1 { 1 } else { options.jobs }, options.limit, false, folder)?
+    let status: u8 = 0
+    let shown: Vec<str> = []
+    for i in 0..cases.len() {
+        let label = "${command.name}${if cases[i].file == "" { "" } else { " ${cases[i].file}" }}"
+        if ends[i].status != 0 {
+            status = std.num.max(status, ends[i].status)
+            if options.is_json {
+                shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":false,\"error\":${std.json.encode<str>(ends[i].why)}}")
+            } else { std.sys.Stdio.eprintln("gdblood: $label: ${ends[i].why}") }
+            continue
+        }
+        let result = CaseResult.read("$folder/$i.json")?
+        let is_steady = is_brief || note_result(root, program, calls[i].words, folder, cases[i], result)?
+        if options.output != "" { keep_result("$folder/$i", options.output, "${cases[i].name}.${command.name}")? }
+        let part = if options.show == "" { result.root.clone() } else { result.find(options.show)? }
+        if options.is_json {
+            shown.push("{\"case\":${std.json.encode<str>(cases[i].name)},\"ok\":true,\"input_sha256\":\"${cases[i].sha256}\",\"seconds\":${ends[i].ns.to_f64() / 1000000000.0},\"memory_bytes\":${std.json.encode<Option<u64>>(ends[i].memory)},\"steady\":$is_steady,\"result\":${result.show_json(part)}}")
+            continue
+        }
+        if is_brief {} else if options.show != "" && !(part.kind is .Object) && !(part.kind is .Raw) { std.sys.Stdio.write_out("${result.show_json(part)}\n")? } else { std.sys.Stdio.write_out(result.describe(part))? }
+        std.sys.Stdio.write_out("$label: ${time_text(ends[i].ns)}${if ends[i].memory is .Some(bytes) { ", ${bytes / 1000000} MB" } else { "" }}\n")?
+        if !is_steady { std.sys.Stdio.eprintln("gdblood: NOT STEADY: the same program gave another result for $label before. Something in the rule depends on more than its arguments") }
+    }
+    if !options.is_json && ends.any({ end => end.status == 0 && end.memory.is_none() }) {
+        let why = if cases.len() > options.jobs * CASES_ALONE { "more than ${options.jobs * CASES_ALONE} cases share a process. Name fewer for it, or give a larger --jobs" } else { "this system does not say it" }
+        std.sys.Stdio.write_out("memory: not measured, because $why\n")?
+    }
+    if options.is_json { std.sys.Stdio.write_out("{\"ok\":${status == 0},\"command\":\"${command.name}\",\"runs\":[${std.text.join(shown, ",")}]}\n")? }
+    status
+}
+
+// Of more cases, only the time and the memory are shown.
+priv const MOST_SHOWN_RESULTS: u64 = 5
+
+/// Copies a result to where the author wants it.
+priv fn keep_result(from: str, folder: str, name: str) needs { std.sys.Fs } fails { Stopped } {
+    try {
+        std.sys.Fs.make_dir_all(folder)?
+        for ending in ["json", "bin"] {
+            let to = std.path.join(folder, "$name.$ending")
+            // The lists of a result that was here before are not those of this one.
+            if exists("$from.$ending") { let _ = std.sys.Fs.copy_file("$from.$ending", to)? } else if exists(to) { std.sys.Fs.remove(to)? }
+        }
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+}
+
+// How many results are remembered, a line for each.
+priv const MOST_REMEMBERED: u64 = 200
+
+/// Remembers the result, and returns whether it is what the same program gave for the same input before. `folder` has the
+/// arguments of a line, and is another one each time.
+priv fn note_result(root: str, program: GameProgram, words: Vec<str>, folder: str, one: GameCase, result: CaseResult) -> bool needs { std.sys.Fs } fails { Stopped } {
+    let sums = one.sha256.clone()
+    // The command, and then always an option, a name and a value, which may look like an option.
+    let at: u64 = 1
+    while at + 2 < words.len() {
+        if words[at] == "--file" { sums.push(" ${file_sum(words[at + 2])?}") }
+        at += 3
+    }
+    let asked = sha256_text("${program.source} $sums ${std.json.encode<Vec<str>>(words).replace(folder, "")}")
+    let given = sha256_text("${read_file(result.path)?}")
+    let path = std.path.join(own_folder(root, COMMANDS_FOLDER)?, "seen")
+    let lines = if exists(path) { read_file(path)?.lines() } else { [] }
+    let line = "$asked $given"
+    if lines.contains(line) { return !lines.any({ other => other.starts_with(asked) && other != line }) }
+    let is_new = !lines.any({ other => other.starts_with(asked) })
+    lines.push(line)
+    let first = if lines.len() > MOST_REMEMBERED { lines.len() - MOST_REMEMBERED } else { 0 }
+    write_file(path, "${std.text.join(lines.slice(first, lines.len()), "\n")}\n")?
+    is_new
+}
+
+priv fn sha256_text(text: str) -> str { sha256_bytes(std.bytes.of_str(text).view_of()) }
+
+pub fn sha256_bytes(bytes: [u8]) -> str {
+    let out = std.bytes.Bytes.new()
+    for byte in std.crypto.sha256(bytes) { out.push_hex(byte.to_u64(), 2, .Lower) }
+    out.into_str_lossy()
+}

@@ -13,6 +13,7 @@ pub fn new_rules(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } 
     if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
     if folder == gdblood || folder.starts_with("$gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-rules." } }
     let package = std.path.join(folder, "$CODE_FOLDER/$name")
+    std.sys.Stdio.eprintln("gdblood: writing into $folder: a first package of rules, and a copy of gdblood_state")
     std.sys.Fs.make_dir_all(package)?
     std.sys.Fs.make_dir_all(std.path.join(folder, STATE_PACKAGE))?
     for file in ["package.blood", "greeting.blood"] {
@@ -57,7 +58,7 @@ pub fn upgrade_rules(gdblood: str, root: str, is_dry_run: bool) -> u8 needs { st
 
     let changes: Vec<str> = []
     if is_older { changes.push("$STATE_PACKAGE/, all of it\n") }
-    for file in upgrade.files { changes.push(show_changes(file)) }
+    for file in upgrade.files { changes.push(upgrade.show(file)) }
     for text in upgrade.by_hand { std.sys.Stdio.eprintln("gdblood: $text") }
     let status: u8 = if upgrade.by_hand.is_empty() { 0 } else { 1 }
     if changes.is_empty() {
