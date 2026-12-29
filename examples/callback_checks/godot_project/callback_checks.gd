@@ -346,6 +346,10 @@ func _check_callables() -> void:
 	_expect(seen == [1], "a lambda can be called until the method returns that let go of it: %s" % [seen])
 	_expect(not keeper.is_kept_valid(), "and no longer than that")
 	_expect_errors([], "a lambda that is called after its field let go")
+	keeper.keep(func(value: int) -> void: seen.append(value))
+	keeper.call_after(func() -> void: keeper.keep(Callable()))
+	_expect(seen == [1], "a lambda that an inner method let go of is gone for the outer one: %s" % [seen])
+	_expect_errors(["the Callable is a lambda that no field keeps any more"], "a lambda that is called after an inner method let go")
 
 	# The object it was made in goes first.
 	var maker := LambdaMaker.new()
