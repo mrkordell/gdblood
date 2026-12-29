@@ -264,6 +264,7 @@ PARTS = [
     ]),
     Part("at-once", "Every command at the same time", [
         Check("commands at once", 'mkdir -p "$work/at_once" && scripts/commands_at_once_test.sh "$work/at_once"', ("cli", "runtime", "bindings"), 400),
+        Check("ending a command", 'mkdir -p "$work/ends" && python3 scripts/command_ends_test.py "$work/ends/game"', ("cli", "play-command"), 300),
         Check("commands at once, for ten minutes", 'mkdir -p "$work/longer" && scripts/commands_at_once_test.sh "$work/longer" 600', is_nightly=True, timeout=1200),
     ]),
     Part("big-game", "A big game", [
@@ -291,6 +292,7 @@ PARTS = [
         callbacks("`changed` shows a state once", "changed_test.gd", godot="each"),
         callbacks("rows that keep their nodes", "shop_rows_test.gd", godot="each"),
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
+        callbacks("packed surfaces are Godot's to the byte", "packed_surface_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),
         callbacks("frozen values", "frozen_values_test.gd"),
