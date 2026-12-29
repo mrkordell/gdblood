@@ -144,12 +144,13 @@ func tell() -> void:
 
 # What is true?
 
-# {"is"} or {"error"}. `look "Build it"`, `"Undo" enabled`, or an expression.
-func truth(condition: String, is_once := true) -> Dictionary:
+# {"is"} or {"error"}. `look "Build it"`, `"Undo" enabled`, or an expression. Never moves the mouse. The names that the game
+# itself gives take many questions, which `wait` does not ask in each frame.
+func truth(condition: String, asks_game := true) -> Dictionary:
 	var words: String = condition.trim_prefix("look ").strip_edges()
 	if condition.begins_with("look ") and words != "":
 		words = play.player.unquoted(words)
-		return {"is": play.player.is_called(words) or (is_once and play.player.things.place_of(words).has("at"))}
+		return {"is": play.player.is_called(words) or (asks_game and play.player.things.is_there(words))}
 	var said := named.search(condition)
 	if said:
 		return truth_of(play.player.unquoted(said.get_string(1)), said.get_string(2))

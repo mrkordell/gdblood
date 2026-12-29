@@ -483,7 +483,8 @@ pub fn Shop.load_save(me: Shop, path: str) -> Result<str, str> needs { gdblood.G
 
 Let it be the whole way that your own Load button takes, with the screen and the tool in hand reset. Otherwise a check
 starts where no player ever is. In GDScript and C# it is `_play_load_save`, which returns the remark, or a dictionary
-with `remark` and `problem`.
+with `remark` and `problem`. A game that you export has none of the three markers' methods in it; what you name `_play_..` yourself, in
+GDScript or C#, stays.
 
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.

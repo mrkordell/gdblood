@@ -172,7 +172,8 @@ func shown_called(text: String) -> Array[Node]:
 
 
 func unquoted(text: String) -> String:
-	return text.substr(1, text.length() - 2) if text.length() > 2 and text[0] in "\"'" and text[-1] == text[0] else text
+	# An answer writes a quote in a name as `\"`.
+	return text.substr(1, text.length() - 2).replace("\\\"", "\"") if text.length() > 2 and text[0] in "\"'" and text[-1] == text[0] else text
 
 
 # Places
@@ -347,7 +348,8 @@ func place_of(text: String) -> Dictionary:
 			if thing.has("error"):
 				play.reply.error = thing.error
 				return {}
-			return {"at": thing.at, "outlet": null, "node": thing.node}
+			thing.outlet = null
+			return thing
 		if not others:
 			var near: PackedStringArray = names.with_part(text)
 			var kinds: String = things.kinds()
@@ -358,7 +360,7 @@ func place_of(text: String) -> Dictionary:
 			if near:
 				play.reply.error += ". On the screen, this has it as a part: %s" % ", ".join(near)
 			elif kinds:
-				play.reply.error += ". The game itself names, with the tool in hand: %s. `look KIND` lists them, and x,y is a place in the window" % kinds
+				play.reply.error += ". The game itself names, with the tool in hand: %s. `look KIND` lists them, and x,y is a place in the window. What is smaller than 6 pixels needs `/// @places`" % kinds
 			return {}
 		node = others[0]
 	if node is Control:
@@ -754,7 +756,8 @@ func press(wanted: String, frames: int) -> void:
 			others.append(".. %d in all" % shown.size())
 		var thing: Dictionary = things.place_of(wanted)
 		if thing.has("at"):
-			await with_changes(click_at.bind({"at": thing.at, "outlet": null, "node": thing.node}, read_hands([]), frames))
+			thing.outlet = null
+			await with_changes(click_at.bind(thing, read_hands([]), frames))
 			return
 		if thing:
 			play.reply.error = thing.error
@@ -985,6 +988,8 @@ func click(what: String, frames: int) -> void:
 func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 	var index: int = MOUSE_BUTTONS[hands.button]
 	move(place.at, place.outlet)
+	if not things.is_still(place):
+		return
 	var hit := control_at(place.at, place.outlet)
 	var name := name_of(hit) if hit else ""
 	var kind: String = play.kind_of(hit) if hit else ""
@@ -996,7 +1001,7 @@ func click_at(place: Dictionary, hands: Dictionary, frames: int) -> void:
 		return
 	var exclusive := taker()
 	var popups := open_popups()
-	var below := in_world(place) if not hit or place.has("world") else ""
+	var below := (in_world(place) if not hit or place.has("world") else "") + str(place.get("remark", ""))
 	var ear := listen(hit)
 	if not hit and not place.outlet:
 		play.proofs.note_body(place.at)
@@ -1060,7 +1065,7 @@ func tooltip_at(hit: Control) -> String:
 
 # `drag Crate 500,300`, `drag "Row 3" "Row 5" shift`, `drag 700,400 900,400 right`
 func drag(what: String, frames: int) -> void:
-	var parts := RegEx.create_from_string("\"[^\"]+\"|(?<!\\S)'[^']+'(?!\\S)|\\S+").search_all(what).map(func(part): return unquoted(part.get_string()))
+	var parts := RegEx.create_from_string("\"(?:[^\"\\\\]|\\\\.)+\"|(?<!\\S)'[^']+'(?!\\S)|\\S+").search_all(what).map(func(part): return unquoted(part.get_string()))
 	var hands := read_hands(parts.slice(2))
 	if parts.size() < 2 or not hands:
 		play.reply.error = "write it as: drag Crate 500,300. Names with a space need quotes: drag \"Row 3\" \"Row 5\". After that may come right or middle for the mouse button, and shift, ctrl, alt or meta"
@@ -1084,6 +1089,8 @@ func drag_between(from: Dictionary, to: Dictionary, hands: Dictionary, frames: i
 	var index: int = MOUSE_BUTTONS[hands.button]
 	var viewport: Viewport = from.outlet if from.outlet else play.root
 	move(from.at, from.outlet)
+	if not things.is_still(from) or not things.is_still(to):
+		return
 	var hit := control_at(from.at, from.outlet)
 	var name := name_of(hit) if hit else ""
 	var kind: String = play.kind_of(hit) if hit else ""
@@ -1103,6 +1110,7 @@ func drag_between(from: Dictionary, to: Dictionary, hands: Dictionary, frames: i
 	await play.frames(1)
 	stop_listening(ear)
 	var text := "%s%s from %s%s to %s" % [did("dragged", hands), with_keys(hands), from.at, ", on %s (%s)," % [name, kind] if is_hit else ", on no Control,", to.at]
+	text += str(from.get("remark", "")) + str(to.get("remark", ""))
 	if data:
 		text += ". " + ("%s took what was dropped" % below_name if is_taken else "%s did not take what was dropped" % below_name if below_name else "There is no Control to drop it on")
 	elif is_instance_valid(hit) and hit.global_position != before:
@@ -1134,6 +1142,8 @@ func wheel(what: String) -> void:
 
 func wheel_at(place: Dictionary, hands: Dictionary, index: int, count: int) -> void:
 	move(place.at, place.outlet)
+	if not things.is_still(place):
+		return
 	var hit := control_at(place.at, place.outlet)
 	var scrolls: Array[ScrollContainer] = []
 	if hit:

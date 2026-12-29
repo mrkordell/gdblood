@@ -14,6 +14,7 @@ const LONGEST_US := 500000       # A slow rule is not asked for longer than this
 const SHOWN := 60                # Things of a kind that `look` lists.
 
 var play: SceneTree
+var is_cut := false              # The time was over before all places were asked.
 
 
 # Every node that can say what is at a place. Of what lies in a viewport of its own, `play` does not know where it is seen.
@@ -29,12 +30,17 @@ func askers() -> Array[Node]:
 func read(answer: Variant) -> Dictionary:
 	var thing := {}
 	if answer is Array and answer.size() >= 3:
-		thing = {"text": str(answer[0]), "kind": str(answer[1]), "key": str(answer[2]), "at": answer[3] if answer.size() > 3 else null}
+		thing = {"text": str(answer[0]), "kind": str(answer[1]), "key": str(answer[2]) if str(answer[2]) else str(answer[0]), "at": answer[3] if answer.size() > 3 else null}
 	elif answer is Dictionary and answer.get("text"):
-		thing = {"text": str(answer.text), "kind": str(answer.get("kind", "")), "key": str(answer.get("key", answer.text)), "at": answer.get("at")}
+		thing = {"text": str(answer.text), "kind": str(answer.get("kind", "")), "key": str(answer.get("key")) if answer.get("key") else str(answer.text), "at": answer.get("at")}
 	elif answer is String or answer is StringName:
 		thing = {"text": str(answer), "kind": "", "key": str(answer), "at": null}
-	return thing if thing and thing.text else {}
+	if not thing or not thing.text:
+		return {}
+	# As it is typed: in one line, with one space between two words.
+	thing.text = play.player.names.clean(thing.text)
+	thing.key = play.player.names.clean(thing.key)
+	return thing
 
 
 # What this node says is at a place of the window.
@@ -42,9 +48,14 @@ func ask(node: Node, at: Vector2) -> Dictionary:
 	if node is Control:
 		return read(node._play_pointed(node.get_global_transform_with_canvas().affine_inverse() * at))
 	if node.get_method_argument_count("_play_pointed") == 1:
-		return read(node._play_pointed(play.root.canvas_transform.affine_inverse() * at))
+		return read(node._play_pointed(canvas_of(node).affine_inverse() * at))
 	var camera: Camera3D = play.root.get_camera_3d()
 	return read(node._play_pointed(camera.project_ray_origin(at), camera.project_ray_normal(at))) if camera else {}
+
+
+# A CanvasLayer moves what is in it.
+func canvas_of(node: Node) -> Transform2D:
+	return node.get_canvas_transform() if node is CanvasItem else play.root.canvas_transform
 
 
 # Where a listed place is in the window, or null.
@@ -52,7 +63,7 @@ func seen_at(node: Node, at: Variant) -> Variant:
 	if at is Vector3 and (node is Control or node.get_method_argument_count("_play_pointed") == 1):
 		at = Vector2(at.x, at.y)
 	if at is Vector2:
-		return (node.get_global_transform_with_canvas() if node is Control else play.root.canvas_transform) * at
+		return (node.get_global_transform_with_canvas() if node is Control else canvas_of(node)) * at
 	var camera: Camera3D = play.root.get_camera_3d()
 	return camera.unproject_position(at) if at is Vector3 and camera and not camera.is_position_behind(at) else null
 
@@ -120,7 +131,8 @@ func grid(node: Node, step: int, until: int) -> Dictionary:
 				found[key] = thing
 				thing.spots = PackedVector2Array()
 			found[key].spots.append(spot)
-		if Time.get_ticks_usec() > until:
+		if Time.get_ticks_usec() > until and y + step < area.end.y:
+			is_cut = true
 			break
 		y += step
 	return found
@@ -149,12 +161,14 @@ func listed(node: Node) -> Dictionary:
 				thing.spots.append(spot)
 			else:
 				thing.why = "behind %s" % play.player.names.quoted(there.text) if there else "not where the game says it is"
-		found[thing.key] = thing
+		# Two with the same key stay two.
+		found["%s #%d" % [thing.key, found.size()]] = thing
 	return found
 
 
 # All things in sight, for `look`.
 func in_sight() -> Array:
+	is_cut = false
 	var found := []
 	var until := Time.get_ticks_usec() + LONGEST_US
 	for node in askers():
@@ -168,6 +182,31 @@ func in_sight() -> Array:
 # {"at"} for the thing with these words, or with `key=..` that key. {"error"} if there are several, or it cannot be reached.
 # Empty if no node of the game names things, or none names this one: then `kinds` says what there is.
 func place_of(wanted: String) -> Dictionary:
+	var search := search_for(wanted)
+	var found: Array = search.found
+	if found.size() > 1:
+		var has_keys := found.all(func(thing): return found.filter(func(other): return other.key == thing.key).size() == 1)
+		return {"error": "%d things are called %s. Take one by its %s: %s" % [found.size(), JSON.stringify(wanted), "key" if has_keys else "place, and give each a key in the game",
+			", ".join(found.slice(0, 8).map(func(thing): return ("key=%s at " % thing.key if has_keys else "") + "%d,%d" % [thing.spots[0].x, thing.spots[0].y]))]}
+	if found:
+		return middle(found[0])
+	if search.why:
+		return {"error": "%s is %s" % [wanted, search.why]}
+	return {"error": "nothing is called %s so far. %s" % [JSON.stringify(wanted), cut_line()]} if is_cut else {}
+
+
+func cut_line() -> String:
+	return "The game's rule for what is where is so slow that the search stopped after %.1f seconds. A list, `/// @places`, finds things at once" % (LONGEST_US / 1000000.0)
+
+
+# Whether a player sees something of this name. Unlike `place_of`, this does not move the mouse.
+func is_there(wanted: String) -> bool:
+	return not search_for(wanted).found.is_empty()
+
+
+# {"found", "why"}: the things with this name that are in sight, or else why one is not.
+func search_for(wanted: String) -> Dictionary:
+	is_cut = false
 	var nodes := askers()
 	var until := Time.get_ticks_usec() + LONGEST_US
 	var why := ""
@@ -181,14 +220,13 @@ func place_of(wanted: String) -> Dictionary:
 			for thing in here.filter(func(one): return one.spots):
 				thing.node = node
 				found.append(thing)
-		if found.size() > 1:
-			return {"error": "%d things are called %s. Take one by its key: %s" % [found.size(), play.player.names.quoted(wanted), ", ".join(found.slice(0, 8).map(func(thing): return "key=%s at %d,%d" % [thing.key, thing.spots[0].x, thing.spots[0].y]))]}
 		if found:
-			return middle(found[0])
-	return {"error": "%s is %s" % [wanted, why]} if why else {}
+			return {"found": found, "why": ""}
+	return {"found": [], "why": why}
 
 
 func called(wanted: String, things: Array) -> Array:
+	wanted = play.player.names.clean(wanted)
 	if wanted.begins_with("key="):
 		return things.filter(func(thing): return thing.get("key") == wanted.trim_prefix("key="))
 	for way in [func(thing): return thing.get("text") == wanted, func(thing): return thing.get("text", "").to_lower() == wanted.to_lower()]:
@@ -207,8 +245,43 @@ func middle(thing: Dictionary) -> Dictionary:
 		play.player.move(spot)
 		var hit: Control = play.player.control_at(spot, null)
 		if hit == (thing.node if thing.node is Control else null):
-			return {"at": spot, "node": thing.node}
+			var place := {"at": spot, "node": thing.node, "thing": thing, "remark": ""}
+			var others := apart(thing.spots, spot) if thing.key == thing.text else []
+			if others:
+				place.remark = ". The game gives the name %s to another place too, %d,%d. If that is another thing, it needs a key of its own" % [JSON.stringify(thing.text), others[0].x, others[0].y]
+			return place
 	return {"error": "%s is behind a panel" % thing.text}
+
+
+# Those of the places that no chain of neighbours links with this one.
+func apart(spots: PackedVector2Array, from: Vector2) -> Array:
+	var step := INF
+	for spot in spots:
+		if spot != from:
+			step = minf(step, spot.distance_to(from))
+	var left := {}
+	for spot in spots:
+		left[Vector2i(((spot - from) / step).round())] = spot
+	left.erase(Vector2i.ZERO)
+	var edge: Array[Vector2i] = [Vector2i.ZERO]
+	while edge:
+		var one: Vector2i = edge.pop_back()
+		for x in [-1, 0, 1]:
+			for y in [-1, 0, 1]:
+				if left.erase(one + Vector2i(x, y)):
+					edge.append(one + Vector2i(x, y))
+	return left.values()
+
+
+# Whether the thing is still where it was found, now that the mouse is there: a game may move it away. Says so if not.
+func is_still(place: Dictionary) -> bool:
+	if not place.get("thing") or not is_instance_valid(place.node):
+		return true
+	var now := ask(place.node, place.at)
+	if now.get("key", "") == place.thing.key:
+		return true
+	play.reply.error = "%s went away from %d,%d when the mouse came, and %s there now" % [JSON.stringify(place.thing.text), place.at.x, place.at.y, JSON.stringify(now.text) + " is" if now else "nothing is"]
+	return false
 
 
 # A place where the game names nothing and no panel lies.
@@ -227,7 +300,7 @@ func nothing() -> Dictionary:
 		free = both
 	if not free:
 		return {"error": "there is no place in the window where nothing is"}
-	return middle({"text": "nothing", "spots": free.keys(), "node": nodes[0]})
+	return middle({"text": "nothing", "key": "", "spots": free.keys(), "node": nodes[0]})
 
 
 # For `look`: the names by kind, or all of one kind.
@@ -236,6 +309,8 @@ func lines(kind: Variant = null) -> PackedStringArray:
 	for thing in in_sight():
 		by_kind.get_or_add(thing.kind, []).append(thing)
 	var said: PackedStringArray = []
+	if is_cut:
+		said.append(cut_line())
 	for one in by_kind:
 		var things: Array = by_kind[one]
 		if kind == null:
@@ -249,7 +324,7 @@ func lines(kind: Variant = null) -> PackedStringArray:
 
 
 func line_of(thing: Dictionary) -> String:
-	return "%s key=%s at %d,%d" % [play.player.names.quoted(thing.text), thing.key, thing.spots[0].x, thing.spots[0].y]
+	return "%s key=%s at %d,%d" % [JSON.stringify(thing.text), thing.key, thing.spots[0].x, thing.spots[0].y]
 
 
 # What to say when nothing has a name.

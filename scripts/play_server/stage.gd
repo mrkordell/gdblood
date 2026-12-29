@@ -307,12 +307,53 @@ func _gui_input(event: InputEvent) -> void:
 		get_parent().done.append(_play_pointed(event.position).text)
 """
 	halves.reload()
+	add_crates()
 	var day := Control.new()
 	day.name = "Day"
 	day.position = Vector2(240, 110)
 	day.size = Vector2(120, 20)
 	day.set_script(halves)
 	add_child(day)
+
+
+# Things of one name without a key, in a layer of its own that lies elsewhere. One of them flees from the mouse.
+func add_crates() -> void:
+	var rule := GDScript.new()
+	rule.source_code = """extends Node2D
+var crates := {}
+var moves := 0
+var flees := false
+var is_slow := false
+func _play_pointed(at: Vector2) -> Dictionary:
+	if is_slow:
+		OS.delay_usec(2000)
+	for box in crates:
+		if box.has_point(at):
+			return {"text": crates[box], "kind": "crate"}
+	return {}
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		moves += 1
+		if flees:
+			crates.clear()
+	elif event is InputEventMouseButton and event.pressed and crates:
+		get_parent().get_parent().done.append(_play_pointed(make_input_local(event).position).get("text", ""))
+"""
+	rule.reload()
+	var layer := CanvasLayer.new()
+	layer.name = "Yard"
+	layer.offset = Vector2(200, 0)
+	add_child(layer)
+	var crates := Node2D.new()
+	crates.name = "Crates"
+	crates.set_script(rule)
+	layer.add_child(crates)
+
+
+func put_crates(flees: bool, is_slow := false) -> void:
+	$Yard/Crates.crates = {Rect2(200, 560, 40, 40): 'the "old"  crate', Rect2(300, 560, 40, 40): "barrel", Rect2(400, 560, 40, 40): "barrel"}
+	$Yard/Crates.flees = flees
+	$Yard/Crates.is_slow = is_slow
 
 
 # A clock that says the time by itself, and something else when it is pressed.

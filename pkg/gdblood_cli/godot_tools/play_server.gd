@@ -279,7 +279,7 @@ func run(ask: Dictionary) -> void:
 func wait_for(condition: String, most: int) -> void:
 	var began := frame
 	var is_over := func() -> bool:
-		var found: Dictionary = proofs.truth(condition, false)
+		var found: Dictionary = proofs.truth(condition, (frame - began) % 10 == 0 or frame - began >= most)
 		if found.has("error"):
 			reply.error = found.error
 		elif found.is:

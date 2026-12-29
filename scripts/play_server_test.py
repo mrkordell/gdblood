@@ -340,6 +340,27 @@ def check_things() -> None:
     ask("set", "Stage.mouse_filter = 0")
 
 
+def check_crates() -> None:
+    """Things without a key of their own, in a layer that lies elsewhere."""
+    ask("set", "Stage.mouse_filter = 2")
+    ask("get", "$Stage.put_crates(false)")
+    moves = value("$Yard/Crates.moves")
+    expect("`expect` sees it", ask("expect", 'look "barrel"').get("error"), None)
+    expect("without moving the mouse", value("$Yard/Crates.moves"), moves)
+    expect("`wait` sees it too", ask("wait", 'look "barrel"', frames=30).get("error"), None)
+    says("the name as `look` prints it", "click", '"the \\"old\\" crate"', text="clicked (")
+    expect("it was that one, in its layer", 'the "old"  crate' in value("$Stage.done.slice(-2)"), True)
+    expect("two of one name", "gives the name \"barrel\" to another place too" in ask("click", "barrel")["text"], True)
+    ask("get", "$Stage.put_crates(true)")
+    refuses('"barrel" went away from', "click", "barrel")
+    ask("get", "$Stage.put_crates(false, true)")
+    expect("a slow rule", any("so slow that the search stopped" in line for line in ask("look")["value"]), True)
+    refuses("so slow that the search stopped", "click", "tub")
+    ask("get", "$Yard/Crates.crates.clear()")
+    ask("set", "Yard/Crates.is_slow = false")
+    ask("set", "Stage.mouse_filter = 0")
+
+
 def check_seeing() -> None:
     says("a tooltip", "hover", "Build", text="the mouse is at (1045.0, 610.0), on Build (Button), whose tooltip says \"Puts six stones there\"")
     says("a tooltip that is drawn", "hover", "Build", text="the mouse is")
@@ -502,7 +523,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_seeing, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_crates, check_seeing, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
