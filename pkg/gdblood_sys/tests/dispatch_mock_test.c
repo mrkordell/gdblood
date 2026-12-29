@@ -1163,6 +1163,9 @@ static void (*g_in_changed)(void);
 #endif
 void (*g_test_race)(int step);
 
+// thread_priority_test.c tests the real one, without the sanitizers, which have a `pthread_create` of their own here.
+void gdblood_lower_new_threads(void) {}
+
 // Jobs: the input is a number, and the result its double. `JOB_WAITS` steps until it is cancelled.
 #define JOB_DOUBLES 1
 #define JOB_WAITS 2

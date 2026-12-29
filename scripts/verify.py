@@ -145,7 +145,7 @@ class Part:
 
 
 HEADERS = "for headers in third_party/godot/*/; do"
-C_SOURCES = "gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources"
+C_SOURCES = "gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources thread_priority"
 CALLBACKS = '"$GODOT" --headless --path examples/callback_checks/godot_project'
 EXAMPLES = "hello_gdblood hello_ui callback_checks inspector"
 STORAGE = ("c", "runtime", "examples")
@@ -165,6 +165,12 @@ def mock_tests(level: int) -> str:
             pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -ldl -o "$work/dispatch_mock_test_{level}"
         "$work/dispatch_mock_test_{level}"
     done"""
+
+
+PRIORITY_TEST = """clang -std=c11 -O2 -Wall -Wextra -Werror pkg/gdblood_sys/thread_priority.c \\
+    pkg/gdblood_sys/tests/thread_priority_test.c -pthread -ldl -o "$work/thread_priority_test"
+"$work/thread_priority_test"
+"""
 
 
 def scene(example: str) -> Check:
@@ -218,6 +224,8 @@ PARTS = [
         Check("mock tests, -O0", mock_tests(0), ("c",)),
         # What a debug build has more than a release build is told apart by the optimization.
         Check("mock tests, -O2", mock_tests(2), ("c",)),
+        # Without a sanitizer, because it tests a `pthread_create` of ours.
+        Check("priority of threads", PRIORITY_TEST, ("c",)),
     ]),
     Part("bindings", "Generated bindings", [
         Check("bindings are up to date", '"$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated', ("codegen", "bindings")),
@@ -293,6 +301,7 @@ PARTS = [
         callbacks("rows that keep their nodes", "shop_rows_test.gd", godot="each"),
         callbacks("value types compute as Godot does", "value_methods_test.gd", godot="each"),
         callbacks("a job in place of another", "job_restart_test.gd", godot="each"),
+        callbacks("threads give way to the game", "thread_priority_test.gd"),
         callbacks("packed surfaces are Godot's to the byte", "packed_surface_test.gd", godot="each"),
         callbacks("quit while a job runs", "job_quit_test.gd", timeout=60),
         callbacks("many objects", "many_objects_test.gd"),

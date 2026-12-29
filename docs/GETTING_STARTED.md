@@ -1415,6 +1415,8 @@ asked to stop and its handler is never called.
   handler only looks at it.
 - **Sixteen jobs run at once**, and the others start in their order as soon as there is room. A cancelled job that
   still waits never runs. For many small pieces of work start one job, and use `par_map` in it.
+- **Jobs give way to the game** on Linux, so that they do not make frames late. A thread of your own does too, unless you say
+  [that it is urgent](RULES.md#background-jobs).
 - **Jobs that never end do not block the others**, but a job waits about a second for each of them ahead of it, from the
   sixteenth on: five seconds behind twenty. So write one job that listens to all connections, and not one for each.
 - **In a test**, call the function itself:
