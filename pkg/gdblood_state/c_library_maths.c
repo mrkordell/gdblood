@@ -1,3 +1,7 @@
+/* The answers of asin, acos, acosh and atanh outside their range are from Godot Engine's core/math/math_funcs.h.
+   Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md in Godot).
+   Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+   SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md). */
 /* What GDScript's sin, pow and their like are: Godot calls the C library of the system. These functions stand between it
    and Blood, whose compiler could otherwise work a call out while it builds, on another computer. */
 #include <math.h>
