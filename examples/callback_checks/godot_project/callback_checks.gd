@@ -1385,7 +1385,7 @@ func _check_busy_objects() -> void:
 	counter.edit_often(500)
 	counter.edit_often(500)
 	var warnings := _log.take_warnings()
-	_expect(warnings.size() == 1 and warnings[0].contains("`edit` copied the state of `SharedCounter`"),
+	_expect(warnings.size() == 1 and warnings[0].contains("copied the state of `SharedCounter`"),
 		"copying a long list 1000 times said %s" % [warnings])
 	counter.free()
 	_expect_errors([], "long lists")

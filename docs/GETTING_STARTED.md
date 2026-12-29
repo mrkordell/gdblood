@@ -787,8 +787,9 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 - **If something in an `edit` goes wrong, none of it happened.** For that, `edit` works on a copy of the
   struct. You will not notice, except with thousands of rows of text or structs.
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
-  log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
-  an error in it puts the object back to its default values.
+  log warns about a class that spends 10 ms of a second on such copies, and names the field that takes the time. If you
+  mostly read it, [freeze it](#large-data-that-jobs-only-read): a `gdblood.Frozen` is not copied. `edit_in_place` makes no
+  copy either, but an error in it puts the object back to its default values.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
