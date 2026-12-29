@@ -141,9 +141,12 @@ priv fn without_engine(name: str) -> str {
     let call = match name {
         "pow" => "gdblood_state.pow(x, y)"
         "hash" => "gdblood_state.hash_of(value)"
+        "sin" | "cos" => "gdblood_state.Libm.$name(angle)` in a function that `needs { gdblood_state.Libm }"
+        "atan2" => "gdblood_state.Libm.atan2(y, x)` in a function that `needs { gdblood_state.Libm }"
         _ => return ""
     }
-    "Without the engine, in rules, `@background` functions and tests: `$call`, with `Dep { name: \"gdblood_state\" }` in package.blood. This one asks Godot. "
+    let for_tests = if call.contains("Libm") { " A test that provides it wants `allow_ffi: true` there too: `gdblood upgrade` adds it, and `gdblood docs angles-in-rules` has the rest." } else { "" }
+    "Without the engine, in rules, `@background` functions and tests: `$call`, with `Dep { name: \"gdblood_state\" }` in package.blood.$for_tests This one asks Godot. "
 }
 
 priv const MAX_NAMES: u64 = 40
