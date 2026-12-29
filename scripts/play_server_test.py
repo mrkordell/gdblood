@@ -271,6 +271,10 @@ def check_keys() -> None:
     expect("a key", [part[1:] for part in pressed], [["Ctrl+K", True, True], ["Ctrl+K", True, False]])
     expect("how long it is held", pressed[1][0] - pressed[0][0], 4)
     refuses('Godot has no key "Hop"', "key", "Hop")
+    refuses("Did you mean PageUp", "key", "PageUpp")
+    for sign, known in (("-", "Minus"), ("Ctrl+-", "Ctrl+Minus"), ("Ctrl++", "Ctrl+Plus")):
+        ask("key", sign)
+        expect(f"the key {sign}", value("$Stage.presses[-1]")[1], known)
     refuses('has no action "hop"', "action", "hop")
     ask("action", "ui_accept", frames=2)
     expect("an action afterwards", value("Input.is_action_pressed('ui_accept')"), False)

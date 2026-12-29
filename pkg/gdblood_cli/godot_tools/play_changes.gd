@@ -1,4 +1,10 @@
 extends RefCounted
+# A project may make every warning an error, and that would count for this script too.
+@warning_ignore_start("untyped_declaration", "inferred_declaration", "unsafe_property_access", "unsafe_method_access")
+@warning_ignore_start("unsafe_cast", "unsafe_call_argument", "return_value_discarded", "missing_await", "integer_division")
+@warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
+@warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
+@warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
 # What a player would see change: texts, what is shown, what can be pressed, nodes that come and go, the scene.
 
 const MOST := 8                  # Lines in an answer.
@@ -89,13 +95,17 @@ func count(before: Dictionary, after: Dictionary) -> void:
 
 # Lets time pass without input. A large game is not looked at in each frame, or it would take too long. That goes by its
 # size and not by the clock, so `again` finds the same.
-func pass_time(frames: int) -> void:
+# With `is_over`, it ends in the first frame where that is true.
+func pass_time(frames: int, is_over := Callable()) -> void:
 	last = look()
 	var pause: int = 1 + last.nodes.size() / 200
 	for i in frames:
 		await play.frames(1)
-		if (i + 1) % pause == 0 or i == frames - 1:
+		var ends: bool = i == frames - 1 or (is_over.is_valid() and is_over.call())
+		if (i + 1) % pause == 0 or ends:
 			notice()
+		if ends:
+			return
 
 
 # Fills in the answer: what changed during the input, and apart from it what is known to change without any.
