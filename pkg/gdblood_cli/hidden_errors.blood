@@ -12,8 +12,9 @@ priv const STAND_INS: str = "stand_ins.blood"
 // `blood test` looks only at what the tests use. Blood shows this line.
 priv const NOTICE: str = "\"`gdblood check` is looking at this code. Run this again, or `gdblood generate` if it stays\""
 
-// Looking further must not make a misspelled name slow. No new look begins after this time.
-priv const LOOKING_MS: u64 = 2000
+// Blood names one missing name of each function at a time, so some take several looks. A limit in time would make what
+// `check` finds depend on how busy the computer is.
+priv const MAX_LOOKS: u64 = 5
 
 /// What Blood says about the packages of the game.
 pub struct BloodErrors {
@@ -36,13 +37,13 @@ pub fn hides_others(text: str) -> bool { text.starts_with("[load]") }
 
 /// Adds to `errors` those that Blood did not get to. With mistakes in the markers, the generated files may be older than
 /// the code, and what Blood misses in them is a consequence.
-pub fn GameKnowledge.find_hidden(mut k: GameKnowledge, mut errors: BloodErrors, has_old_files: bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn GameKnowledge.find_hidden(mut k: GameKnowledge, mut errors: BloodErrors, has_old_files: bool) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     errors.are_all = false
     let cleaner = k.clone()
     defer { let _ = try cleaner.remove_stand_ins() }
     let made: Vec<StandIn> = []
     let round = errors.texts.clone()
-    let elapsed: u64 = 0
+    let looks: u64 = 0
     loop {
         let is_blocked = false
         let count = made.len()
@@ -53,10 +54,11 @@ pub fn GameKnowledge.find_hidden(mut k: GameKnowledge, mut errors: BloodErrors, 
             if k.stand_in_for(r)? is .Some(found) && !made.any({ one => one.namespace_name == found.namespace_name && one.name == found.name }) { made.push(found) }
         }
         if !round.is_empty() && !is_blocked { return }
-        if (is_blocked && made.len() == count) || elapsed >= LOOKING_MS { return }
+        if (is_blocked && made.len() == count) || looks == MAX_LOOKS { return }
         k.write_stand_ins(made)?
         let checked = k.blood_check(true)?
-        elapsed += checked.elapsed_ms
+        // With mistakes in the markers, the first look has no declarations yet.
+        if !made.is_empty() { looks += 1 }
         round = split_rejections(checked.said)
         if round.is_empty() { return }
         for text in round {

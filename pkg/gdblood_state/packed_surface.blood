@@ -1,0 +1,319 @@
+namespace gdblood_state
+
+// Godot's `RenderingServer.mesh_create_surface_data_from_arrays`, for triangles and without compression. Most of the time
+// that Godot takes for a large mesh goes into this, and here it needs no engine. The bytes have to be Godot's own: a shader
+// may read a number out of a color, and one step of rounding makes it another number. So each line keeps the order of Godot's
+// operations and their precision, `f32` for a normal and `f64` for a color.
+
+/// The parts of one surface of a mesh: triangles, with one item for each vertex in every part that is there. An empty
+/// list leaves its part out.
+pub struct SurfaceParts {
+    pub positions: Vec<(f32, f32, f32)> = []
+    pub normals: Vec<(f32, f32, f32)> = []
+    /// Red, green, blue and alpha. A shader gets 8 bits of each, as from any mesh of Godot.
+    pub colors: Vec<(f32, f32, f32, f32)> = []
+    pub uv: Vec<(f32, f32)> = []
+    pub uv2: Vec<(f32, f32)> = []
+    /// `CUSTOM0` in a shader, as `ARRAY_CUSTOM_RGBA_FLOAT`.
+    pub custom0: Vec<(f32, f32, f32, f32)> = []
+    /// `CUSTOM1` in a shader, as `ARRAY_CUSTOM_RGBA_FLOAT`.
+    pub custom1: Vec<(f32, f32, f32, f32)> = []
+    /// Three for each triangle. Without them, each three vertices are one. An empty list says that there are no triangles.
+    pub indices: Option<Vec<i32>> = .None
+}
+
+/// One surface as Godot keeps it, made by `pack_surface`. `gdblood.ArrayMesh.from_surfaces` makes a mesh of it.
+pub struct PackedSurface {
+    priv format: i64 = 0
+    priv vertex_count: u64 = 0
+    priv index_count: u64 = 0
+    priv vertex_data: Vec<u8> = []
+    priv attribute_data: Vec<u8> = []
+    priv index_data: Vec<u8> = []
+    priv position: (f32, f32, f32) = NOWHERE
+    priv size: (f32, f32, f32) = NOWHERE
+}
+
+priv const NOWHERE: (f32, f32, f32) = (0.0, 0.0, 0.0)
+
+/// Whether it has no triangles. A mesh leaves it out.
+pub fn PackedSurface.is_empty(surface: PackedSurface) -> bool { surface.vertex_count == 0 }
+
+pub fn PackedSurface.vertex_count(surface: PackedSurface) -> u64 { surface.vertex_count }
+
+/// 0 if the surface has no indices.
+pub fn PackedSurface.index_count(surface: PackedSurface) -> u64 { surface.index_count }
+
+/// The corner with the lowest coordinates of the box around all vertices, and the size of that box.
+pub fn PackedSurface.bounds(surface: PackedSurface) -> ((f32, f32, f32), (f32, f32, f32)) { (surface.position, surface.size) }
+
+/// Godot's `Mesh.ArrayFormat`.
+pub fn PackedSurface.format(surface: PackedSurface) -> i64 { surface.format }
+
+/// Its bytes as Godot has them, without a copy: the positions and after them the normals, then the colors, UVs and custom
+/// values vertex by vertex, then two bytes for each index, or four if there are more than 65,536 vertices.
+pub fn PackedSurface.into_data(move surface: PackedSurface) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let PackedSurface { vertex_data, attribute_data, index_data, .. } = move surface
+    (move vertex_data, move attribute_data, move index_data)
+}
+
+/// Why `pack_surface` made nothing. `part` is a field of `SurfaceParts`.
+@derive(Eq)
+pub enum SurfaceError {
+    WrongLength { part: str, count: u64, vertices: u64 }
+    /// A number that is infinite or no number, as after a division by zero.
+    NotFinite { part: str, vertex: u64 }
+    NoSuchVertex { place: u64, index: i32, vertices: u64 }
+    /// `count` cannot be divided by three.
+    NotTriangles { part: str, count: u64 }
+}
+
+pub fn SurfaceError.message(error: SurfaceError) -> str {
+    match error {
+        .WrongLength { part, count, vertices } => "`$part` has $count items for $vertices positions"
+        .NotFinite { part, vertex } => "`$part[$vertex]` has a number that is infinite or not a number"
+        .NoSuchVertex { place, index, vertices } => "`indices[$place]` is $index, and there are $vertices positions"
+        .NotTriangles { part, count } => "`$part` has $count items, which are no whole triangles"
+    }
+}
+
+// Godot's `ARRAY_FORMAT_VERTEX` and so on.
+priv const HAS_POSITIONS: i64 = 1
+priv const HAS_NORMALS: i64 = 1 << 1
+priv const HAS_TANGENTS: i64 = 1 << 2
+priv const HAS_COLORS: i64 = 1 << 3
+priv const HAS_UV: i64 = 1 << 4
+priv const HAS_UV2: i64 = 1 << 5
+priv const HAS_CUSTOM0: i64 = 1 << 6
+priv const HAS_CUSTOM1: i64 = 1 << 7
+priv const HAS_INDICES: i64 = 1 << 12
+// `ARRAY_CUSTOM_RGBA_FLOAT` in the three bits of each.
+priv const CUSTOM0_IS_RGBA_FLOAT: i64 = 7 << 13
+priv const CUSTOM1_IS_RGBA_FLOAT: i64 = 7 << 16
+// `ARRAY_FLAG_FORMAT_VERSION_2`.
+priv const FORMAT_VERSION: i64 = 1 << 35
+
+priv const POSITION_BYTES: u64 = 12
+priv const NORMAL_BYTES: u64 = 8
+// Godot's `CMP_EPSILON`. A mesh must have a bit of size.
+priv const SMALLEST_SIZE: f32 = 0.00001
+
+/// Turns the parts of a surface into the bytes that Godot draws from. They are the same that `ArrayMesh.add_surface_from_arrays`
+/// makes, and so is the box around them.
+///
+/// It needs no engine, so a `@background` function, rules and tests can call it. Without positions or triangles, the surface
+/// is empty.
+pub fn pack_surface(parts: SurfaceParts) -> PackedSurface fails { SurfaceError } {
+    let count = parts.positions.len()
+    check_length("normals", parts.normals.len(), count)?
+    check_length("colors", parts.colors.len(), count)?
+    check_length("uv", parts.uv.len(), count)?
+    check_length("uv2", parts.uv2.len(), count)?
+    check_length("custom0", parts.custom0.len(), count)?
+    check_length("custom1", parts.custom1.len(), count)?
+    let surface = PackedSurface {}
+    if parts.indices is .Some(indices) {
+        check_triangles("indices", indices.len())?
+        check_indices(indices, count)?
+        if indices.is_empty() { return surface }
+        surface.index_data = pack_indices(indices, count)
+        surface.index_count = indices.len()
+        surface.format |= HAS_INDICES
+    } else {
+        check_triangles("positions", count)?
+    }
+    if count == 0 { return surface }
+    surface.vertex_count = count
+    surface.format |= HAS_POSITIONS | FORMAT_VERSION
+    let has_normals = !parts.normals.is_empty()
+    let vertex_data = Vec.filled(count * (POSITION_BYTES + if has_normals { NORMAL_BYTES } else { 0 }), 0u8)
+    let (position, size) = pack_positions(mut vertex_data, parts.positions)?
+    surface.position = position
+    surface.size = size
+    if has_normals {
+        pack_normals(mut vertex_data, count * POSITION_BYTES, parts.normals)?
+        surface.format |= HAS_NORMALS | HAS_TANGENTS
+    }
+    surface.vertex_data = move vertex_data
+
+    let has_colors = !parts.colors.is_empty()
+    let has_uv = !parts.uv.is_empty()
+    let has_uv2 = !parts.uv2.is_empty()
+    let has_custom0 = !parts.custom0.is_empty()
+    let has_custom1 = !parts.custom1.is_empty()
+    let uv_at: u64 = if has_colors { 4 } else { 0 }
+    let uv2_at = uv_at + if has_uv { 8 } else { 0 }
+    let custom0_at = uv2_at + if has_uv2 { 8 } else { 0 }
+    let custom1_at = custom0_at + if has_custom0 { 16 } else { 0 }
+    let stride = custom1_at + if has_custom1 { 16 } else { 0 }
+    let attribute_data = Vec.filled(count * stride, 0u8)
+    if has_colors {
+        pack_colors(mut attribute_data, stride, parts.colors)?
+        surface.format |= HAS_COLORS
+    }
+    if has_uv {
+        pack_pairs(mut attribute_data, uv_at, stride, "uv", parts.uv)?
+        surface.format |= HAS_UV
+    }
+    if has_uv2 {
+        pack_pairs(mut attribute_data, uv2_at, stride, "uv2", parts.uv2)?
+        surface.format |= HAS_UV2
+    }
+    if has_custom0 {
+        pack_fours(mut attribute_data, custom0_at, stride, "custom0", parts.custom0)?
+        surface.format |= HAS_CUSTOM0 | CUSTOM0_IS_RGBA_FLOAT
+    }
+    if has_custom1 {
+        pack_fours(mut attribute_data, custom1_at, stride, "custom1", parts.custom1)?
+        surface.format |= HAS_CUSTOM1 | CUSTOM1_IS_RGBA_FLOAT
+    }
+    surface.attribute_data = move attribute_data
+    surface
+}
+
+priv fn check_length(part: str, count: u64, vertices: u64) fails { SurfaceError } {
+    if count != 0 && count != vertices { fail SurfaceError.WrongLength { part: part.clone(), count, vertices } }
+}
+
+priv fn check_triangles(part: str, count: u64) fails { SurfaceError } {
+    if count % 3 != 0 { fail SurfaceError.NotTriangles { part: part.clone(), count } }
+}
+
+priv fn check_indices(indices: Vec<i32>, vertices: u64) fails { SurfaceError } {
+    for place in 0..indices.len() {
+        let index = indices[place]
+        // A negative one is larger than any count.
+        if index.to_i64().to_u64() >= vertices { fail SurfaceError.NoSuchVertex { place, index, vertices } }
+    }
+}
+
+priv fn pack_indices(indices: Vec<i32>, vertices: u64) -> Vec<u8> {
+    let is_short = vertices <= 65536
+    let bytes = Vec.filled(indices.len() * if is_short { 2 } else { 4 }, 0u8)
+    if is_short {
+        for i in 0..indices.len() { bytes.put_u16_le(i * 2, indices[i].to_u16()) }
+    } else {
+        for i in 0..indices.len() { bytes.put_u32_le(i * 4, indices[i].to_u32()) }
+    }
+    bytes
+}
+
+/// The answer is the box around them.
+priv fn pack_positions(mut bytes: Vec<u8>, positions: Vec<(f32, f32, f32)>) -> ((f32, f32, f32), (f32, f32, f32)) fails { SurfaceError } {
+    let (low_x, low_y, low_z) = positions[0]
+    let high_x = low_x
+    let high_y = low_y
+    let high_z = low_z
+    for i in 0..positions.len() {
+        let (x, y, z) = positions[i]
+        if !are_finite(x, y, z, 0.0) { fail SurfaceError.NotFinite { part: "positions", vertex: i } }
+        let at = i * POSITION_BYTES
+        bytes.put_u32_le(at, x.to_bits())
+        bytes.put_u32_le(at + 4, y.to_bits())
+        bytes.put_u32_le(at + 8, z.to_bits())
+        // Of 0.0 and -0.0, Godot takes the later one.
+        low_x = if low_x < x { low_x } else { x }
+        low_y = if low_y < y { low_y } else { y }
+        low_z = if low_z < z { low_z } else { z }
+        high_x = if high_x > x { high_x } else { x }
+        high_y = if high_y > y { high_y } else { y }
+        high_z = if high_z > z { high_z } else { z }
+    }
+    ((low_x, low_y, low_z), (size_between(low_x, high_x), size_between(low_y, high_y), size_between(low_z, high_z)))
+}
+
+priv fn size_between(low: f32, high: f32) -> f32 {
+    let size = high - low
+    if size > SMALLEST_SIZE { size } else { SMALLEST_SIZE }
+}
+
+/// Four numbers of 16 bits for each: the normal, and the tangent that Godot makes up for a mesh without tangents.
+priv fn pack_normals(mut bytes: Vec<u8>, start: u64, normals: Vec<(f32, f32, f32)>) fails { SurfaceError } {
+    for i in 0..normals.len() {
+        let normal = normals[i]
+        let (x, y, z) = normal
+        if !are_finite(x, y, z, 0.0) { fail SurfaceError.NotFinite { part: "normals", vertex: i } }
+        let at = start + i * NORMAL_BYTES
+        let (normal_x, normal_y) = fold_direction(normal)
+        bytes.put_u16_le(at, to_unorm16(normal_x))
+        bytes.put_u16_le(at + 2, to_unorm16(normal_y))
+        let (tangent_x, tangent_y) = fold_direction(tangent_of(normal))
+        let raised = if tangent_y > 1.0f32 / 32767.0 { tangent_y } else { 1.0f32 / 32767.0 }
+        let packed_x = to_unorm16(tangent_x)
+        let packed_y = to_unorm16(raised * 0.5 + 0.5)
+        // Both are the same direction. Godot takes the second, because the first is its mark of a compressed mesh.
+        bytes.put_u16_le(at + 4, if packed_x == 0 && packed_y == 65535 { 65535 } else { packed_x })
+        bytes.put_u16_le(at + 6, packed_y)
+    }
+}
+
+/// Godot's `Vector3.octahedron_encode`: a direction as a point in a square, from 0 to 1. A length of zero gives no number,
+/// which becomes 0.
+@inline
+priv fn fold_direction(direction: (f32, f32, f32)) -> (f32, f32) {
+    let sum = direction.0.abs() + direction.1.abs() + direction.2.abs()
+    let x = direction.0 / sum
+    let y = direction.1 / sum
+    let z = direction.2 / sum
+    let folded_x = if z >= 0.0 { x } else { (1.0 - y.abs()) * if x >= 0.0 { 1.0 } else { -1.0 } }
+    let folded_y = if z >= 0.0 { y } else { (1.0 - x.abs()) * if y >= 0.0 { 1.0 } else { -1.0 } }
+    (folded_x * 0.5 + 0.5, folded_y * 0.5 + 0.5)
+}
+
+@inline
+priv fn to_unorm16(value: f32) -> u16 { (value * 65535.0).to_u16() }
+
+@inline
+priv fn tangent_of(normal: (f32, f32, f32)) -> (f32, f32, f32) {
+    let (x, y, z) = normal
+    let (unit_x, unit_y, unit_z) = to_unit(normal)
+    to_unit((-x * unit_z - y * unit_y, y * unit_x - z * unit_z, z * unit_y + x * unit_x))
+}
+
+@inline
+priv fn to_unit(vector: (f32, f32, f32)) -> (f32, f32, f32) {
+    let (x, y, z) = vector
+    let squared = x * x + y * y + z * z
+    if squared == 0.0 || !are_finite(x, y, z, 0.0) { return (0.0, 0.0, 0.0) }
+    let length = squared.sqrt()
+    (x / length, y / length, z / length)
+}
+
+priv fn pack_colors(mut bytes: Vec<u8>, stride: u64, colors: Vec<(f32, f32, f32, f32)>) fails { SurfaceError } {
+    for i in 0..colors.len() {
+        let (red, green, blue, alpha) = colors[i]
+        if !are_finite(red, green, blue, alpha) { fail SurfaceError.NotFinite { part: "colors", vertex: i } }
+        bytes.put_u32_le(i * stride, to_unorm8(red) | to_unorm8(green) << 8 | to_unorm8(blue) << 16 | to_unorm8(alpha) << 24)
+    }
+}
+
+/// Below 0 and above 1 it is the nearest of the two.
+@inline
+priv fn to_unorm8(value: f32) -> u32 { (value.to_f64() * 255.0).to_u8().to_u32() }
+
+priv fn pack_pairs(mut bytes: Vec<u8>, start: u64, stride: u64, part: str, items: Vec<(f32, f32)>) fails { SurfaceError } {
+    for i in 0..items.len() {
+        let (x, y) = items[i]
+        if !are_finite(x, y, 0.0, 0.0) { fail SurfaceError.NotFinite { part: part.clone(), vertex: i } }
+        let at = start + i * stride
+        bytes.put_u32_le(at, x.to_bits())
+        bytes.put_u32_le(at + 4, y.to_bits())
+    }
+}
+
+priv fn pack_fours(mut bytes: Vec<u8>, start: u64, stride: u64, part: str, items: Vec<(f32, f32, f32, f32)>) fails { SurfaceError } {
+    for i in 0..items.len() {
+        let (x, y, z, w) = items[i]
+        if !are_finite(x, y, z, w) { fail SurfaceError.NotFinite { part: part.clone(), vertex: i } }
+        let at = start + i * stride
+        bytes.put_u32_le(at, x.to_bits())
+        bytes.put_u32_le(at + 4, y.to_bits())
+        bytes.put_u32_le(at + 8, z.to_bits())
+        bytes.put_u32_le(at + 12, w.to_bits())
+    }
+}
+
+@inline
+priv fn are_finite(x: f32, y: f32, z: f32, w: f32) -> bool {
+    x.is_finite() && y.is_finite() && z.is_finite() && w.is_finite()
+}

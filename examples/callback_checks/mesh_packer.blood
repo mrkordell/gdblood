@@ -1,0 +1,86 @@
+/// Meshes whose bytes are made without the engine, for the scene, which compares them with Godot's.
+namespace callback_checks
+
+@derive(gdblood.Class)
+pub struct MeshPacker.State {
+    pub node: gdblood.Node
+    pub packed: Vec<gdblood_state.PackedSurface> = []
+    /// What was wrong with the last one.
+    pub problem: str = ""
+}
+
+/// @background
+pub fn pack_in_job(parts: gdblood_state.SurfaceParts) -> Result<gdblood_state.PackedSurface, gdblood_state.SurfaceError> {
+    try gdblood_state.pack_surface(parts)
+}
+
+/// Packs one more surface. `arrays` is what `add_surface_from_arrays` takes.
+///
+/// @method
+pub fn MeshPacker.pack(me: MeshPacker, arrays: Vec<gdblood.Variant>) needs { gdblood.Godot } {
+    me.keep(try gdblood_state.pack_surface(read_parts(arrays)))
+}
+
+/// The same on another thread.
+///
+/// @method
+pub fn MeshPacker.start_packing(me: MeshPacker, arrays: Vec<gdblood.Variant>) needs { gdblood.Godot } {
+    let _ = me.start_job(PACK_IN_JOB, read_parts(arrays), MeshPacker.PACKED)
+}
+
+/// @handler
+pub fn MeshPacker.packed(
+    me: MeshPacker, move result: gdblood.JobResult<Result<gdblood_state.PackedSurface, gdblood_state.SurfaceError>>,
+) needs { gdblood.Godot } {
+    if move result is .Done(answer) { me.keep(move answer) }
+}
+
+fn MeshPacker.keep(me: MeshPacker, move answer: Result<gdblood_state.PackedSurface, gdblood_state.SurfaceError>) needs { gdblood.Godot } {
+    match move answer {
+        .Ok(surface) => {
+            me.set_problem("")
+            me.edit() { mut s => s.packed.push(move surface) }
+        }
+        .Err(error) => me.set_problem(error.message())
+    }
+}
+
+/// How many surfaces wait for `take_mesh`.
+///
+/// @method
+pub fn MeshPacker.count(me: MeshPacker) -> i64 needs { gdblood.Godot } { me.packed_len().to_i64() }
+
+/// @method
+pub fn MeshPacker.last_problem(me: MeshPacker) -> str needs { gdblood.Godot } { me.problem() }
+
+/// A mesh of all that was packed since the last one.
+///
+/// @method
+pub fn MeshPacker.take_mesh(me: MeshPacker, materials: Vec<gdblood.Material>) -> gdblood.Ref<gdblood.ArrayMesh> needs { gdblood.Godot } {
+    gdblood.ArrayMesh.from_surfaces(me.edit() { mut s => std.mem.take(mut s.packed) }, materials)
+}
+
+/// Puts all that was packed since the last mesh into this one. False if that ended with an error.
+///
+/// @method
+pub fn MeshPacker.fill_mesh(me: MeshPacker, mesh: gdblood.ArrayMesh, materials: Vec<gdblood.Material>) -> bool needs { gdblood.Godot } {
+    mesh.set_surfaces(me.edit() { mut s => std.mem.take(mut s.packed) }, materials)
+    true
+}
+
+fn read_parts(arrays: Vec<gdblood.Variant>) -> gdblood_state.SurfaceParts needs { gdblood.Godot } {
+    gdblood_state.SurfaceParts {
+        positions: [(v.x, v.y, v.z) for v in arrays[0].to<Vec<gdblood.Vector3>>() ?? []]
+        normals: [(v.x, v.y, v.z) for v in arrays[1].to<Vec<gdblood.Vector3>>() ?? []]
+        colors: [(c.r, c.g, c.b, c.a) for c in arrays[3].to<Vec<gdblood.Color>>() ?? []]
+        uv: [(v.x, v.y) for v in arrays[4].to<Vec<gdblood.Vector2>>() ?? []]
+        uv2: [(v.x, v.y) for v in arrays[5].to<Vec<gdblood.Vector2>>() ?? []]
+        custom0: read_fours(arrays[6].to<Vec<f32>>() ?? [])
+        custom1: read_fours(arrays[7].to<Vec<f32>>() ?? [])
+        indices: arrays[12].to<Vec<i32>>()
+    }
+}
+
+fn read_fours(numbers: Vec<f32>) -> Vec<(f32, f32, f32, f32)> {
+    [(numbers[i * 4], numbers[i * 4 + 1], numbers[i * 4 + 2], numbers[i * 4 + 3]) for i in 0..numbers.len() / 4]
+}
