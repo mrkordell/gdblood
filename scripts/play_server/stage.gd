@@ -169,7 +169,7 @@ func add_drawn() -> void:
 	var tools := HBoxContainer.new()
 	tools.position = Vector2(10, 590)
 	add_child(tools)
-	for text in ["Drinks", "Undo   Ctrl+Z", "Turn right", "Twice", "Twice"]:
+	for text in ["Lemons", "Undo   Ctrl+Z", "Turn right", "Twice", "Twice"]:
 		var tool := Button.new()
 		tool.custom_minimum_size = Vector2(60, 40)
 		if text.begins_with("Undo"):
@@ -182,7 +182,7 @@ func add_drawn() -> void:
 	card.custom_minimum_size = Vector2(100, 40)
 	card.pressed.connect(func(): done.append("card"))
 	tools.add_child(card)
-	for text in ["Stand", "40 seats"]:
+	for text in ["Lamp", "40 watts"]:
 		var line := Label.new()
 		line.text = text
 		card.add_child(line)

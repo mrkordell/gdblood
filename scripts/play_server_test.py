@@ -256,17 +256,17 @@ def check_dragging() -> None:
 
 def check_drawn_buttons() -> None:
     """A button without a text goes by what the game says of it elsewhere, in what is asked and in what is answered."""
-    says("its name for screen readers", "press", "Drinks", text="pressed @Button@")
-    expect("the answer names it", ask("press", "drinks").get("text", "").endswith(' "Drinks"'), True)
+    says("its name for screen readers", "press", "Lemons", text="pressed @Button@")
+    expect("the answer names it", ask("press", "lemons").get("text", "").endswith(' "Lemons"'), True)
     says("its tooltip", "press", "Undo Ctrl+Z", text="pressed @Button@")
     says("the first word of its tooltip", "press", "Undo", text="pressed @Button@")
-    says("the labels in it", "press", "Stand 40 seats", text="pressed @Button@")
-    says("one of them", "press", "40 seats", text="pressed @Button@")
+    says("the labels in it", "press", "Lamp 40 watts", text="pressed @Button@")
+    says("one of them", "press", "40 watts", text="pressed @Button@")
     says("a name that ends like an option", "click", "Turn right", text="clicked (")
     says("in quotes, with an option", "click", '"Turn right" right', text="right-clicked (")
-    expect("what they did", value("$Stage.done.slice(-7)"), ["Drinks", "Drinks", "Undo   Ctrl+Z", "Undo   Ctrl+Z", "card", "card", "Turn right"])
+    expect("what they did", value("$Stage.done.slice(-7)"), ["Lemons", "Lemons", "Undo   Ctrl+Z", "Undo   Ctrl+Z", "card", "card", "Turn right"])
     refuses('2 buttons match "Twice". Use a path: @Button@', "press", "Twice")
-    refuses('"Drinks", "Undo Ctrl+Z", "Turn right", "Twice", "Twice", "Stand 40 seats"', "press", "Sell")
+    refuses('"Lemons", "Undo Ctrl+Z", "Turn right", "Twice", "Twice", "Lamp 40 watts"', "press", "Sell")
     refuses('This has it as a part: @Control@', "press", "noon")
     refuses("from 500,590 to 600,630, which the game draws", "press", "noon")
     says("what is no button", "press", "The day: morning, noon", text="clicked (550.0, 610.0), on @Control@")
@@ -277,8 +277,8 @@ def check_drawn_buttons() -> None:
     refuses("it is covered by Tarp (ColorRect)", "press", "Roof")
     says("a label with a number", "click", "Cost: 1,000", text="clicked (")
     says("a visible button beside a hidden one with the exact name", "press", "Open", text="pressed OPEN")
-    expect("the tree names it", 'called "Drinks"' in ask("tree", "Stage")["text"], True)
-    refuses("Did you mean @Button@", "get", "Drinks")
+    expect("the tree names it", 'called "Lemons"' in ask("tree", "Stage")["text"], True)
+    refuses("Did you mean @Button@", "get", "Lemons")
 
 
 def check_mouse_buttons() -> None:
