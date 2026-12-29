@@ -1,0 +1,241 @@
+/// How many bytes a value takes with everything it owns, to know what a step of an undo costs, or which field makes a state large.
+///
+/// ```blood
+/// @derive(gdblood_state.MemoryByField)
+/// pub struct Town { pub houses: Vec<House> = [], pub plan: Plan = Plan {} }
+///
+/// std.sys.Stdio.eprintln(town.memory_use().text())
+/// // 58.1 KB, and 25.5 KB that its lists keep free
+/// //   plan.streets  40.0 KB  2500 items, and room for 1596 more: 25.5 KB
+/// //   houses        18.0 KB  120 items
+/// let one_step = gdblood_state.bytes_of(town)
+/// ```
+///
+/// Both copy the value and ask Blood how many bytes that took. So text that is part of the program counts as nothing, and a
+/// list without the room it keeps to grow, which is named beside it. Blood shares nothing by itself, so no part is in two
+/// values. Only the value in a `gdblood.Frozen` is, and it is not counted. Ask it: `me.league().read() { x => gdblood_state.bytes_of(x) }`.
+namespace gdblood_state
+
+/// The bytes that a copy of `x` takes, with everything it owns.
+pub fn bytes_of<T: Clone>(x: T) -> u64 { std.mem.size_of<T>() + owned_bytes(x) }
+
+priv fn owned_bytes<T: Clone>(x: T) -> u64 {
+    let before = std.perf.heap_bytes()
+    let copy = x.clone()
+    let taken = std.perf.heap_bytes() - before
+    let _ = move copy
+    taken
+}
+
+/// What one field takes.
+pub struct FieldMemory {
+    /// `houses`, or `plan.streets` for a field of a struct in a field.
+    pub path: str
+    pub bytes: u64
+    /// How many items it has, if it is a list, and the bytes it keeps free for more.
+    pub items: Option<u64> = .None
+    pub spare_items: u64 = 0
+    pub spare_bytes: u64 = 0
+    /// Whether it has a `gdblood.Frozen`, whose value is not counted.
+    pub is_shared: bool = false
+}
+
+pub struct MemoryUse {
+    /// Of the whole value, without `spare_bytes`.
+    pub bytes: u64
+    /// What its lists keep free, as far as they are fields themselves.
+    pub spare_bytes: u64 = 0
+    /// The largest first.
+    pub fields: Vec<FieldMemory> = []
+}
+
+/// Writes `memory_use(x)`, for a struct.
+@deriver(
+    gdblood_state.derive_memory_use,
+    uses: [
+        gdblood_state.MemoryUse,
+        gdblood_state.start_memory,
+        gdblood_state.add_field_memory,
+        gdblood_state.add_list_memory,
+        gdblood_state.mark_shared,
+        gdblood_state.end_memory,
+    ],
+    outputs: ["fn {T}.memory_use"],
+)
+pub trait MemoryByField {}
+
+@budget(max_steps: 4000000)
+pub fn derive_memory_use(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_memory_use(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn plan_memory_use(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("only a struct has fields. `gdblood_state.bytes_of(x)` measures any value") }
+    let b = std.meta.builder(s)
+    let whole = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let value = std.meta.param(mut b, 0)
+    let found = call_fn(s, mut b, "start_memory", [whole], [])?
+    let count: u64 = 0
+    found = add_fields(s, mut b, found, value, fields, "", mut count, StateWalk {}.inside(s, b, whole))?
+    let body = call_fn(s, mut b, "end_memory", [], [move_arg(found)])?
+    let answer = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "gdblood_state.MemoryUse")?, args: [] })
+    let name = std.meta.def_info(s, s.target).name
+    std.meta.items(b, [state_function("$name.memory_use", [parameter("x", whole, .Read)], answer, body)])
+}
+
+// Each is a call within the last one, and Blood takes only so many. A field with a `gdblood.Frozen` is two.
+priv const MOST_FIELDS: u64 = 250
+
+/// `add(add(found, "a", x.a), "b", x.b)`
+priv fn add_fields(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    found: std.meta.Expr,
+    value: std.meta.Expr,
+    fields: Vec<std.meta.Field>,
+    path: str,
+    mut count: u64,
+    within: StateWalk,
+) -> std.meta.Expr fails { std.meta.Refused } {
+    let all = found
+    for f in fields {
+        let name = "$path${f.name}"
+        let part = std.meta.field_expr(mut b, value, f.name)
+        if inner_fields(s, mut b, f.ty, within) is .Some(inner) {
+            all = add_fields(s, mut b, all, part, inner, "$name.", mut count, within.inside(s, b, f.ty))?
+            continue
+        }
+        let is_shared = has_frozen(s, mut b, f.ty, within)
+        count += if is_shared { 2 } else { 1 }
+        if count > MOST_FIELDS { fail refuse("with the structs in it, it has more than $MOST_FIELDS fields. Derive it for those structs instead; `gdblood_state.bytes_of(x)` measures any value") }
+        let (add, types): (str, Vec<std.meta.Ty>) = match type_node(b, f.ty) {
+            .Named { def, args } => match std.meta.def_info(s, def).path {
+                "std.Vec" => ("add_list_memory", args)
+                _ => ("add_field_memory", [f.ty])
+            }
+            _ => ("add_field_memory", [f.ty])
+        }
+        let label = text(mut b, name)
+        all = call_fn(s, mut b, add, types, [move_arg(all), label, std.meta.read_arg(part)])?
+        if is_shared { all = call_fn(s, mut b, "mark_shared", [], [move_arg(all)])? }
+    }
+    all
+}
+
+/// The fields of a struct in a field, if some of them own more than themselves and this code may read them.
+priv fn inner_fields(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> Option<Vec<std.meta.Field>> {
+    let .Named { def, args } = type_node(b, ty) else { return .None }
+    let path = std.meta.def_info(s, def).path
+    if path.starts_with("std.") || path.starts_with("gdblood.") || !owns_memory(s, mut b, ty, within) || within.is_endless(s, b, ty) { return .None }
+    let .Struct { fields, linear } = std.meta.instantiated_shape(mut b, s, def, args) else { return .None }
+    let is_own = package_of(path) == package_of(std.meta.def_info(s, s.target).path)
+    if linear || (!is_own && has_private_field(fields)) { .None } else { .Some(fields.clone()) }
+}
+
+priv fn owns_memory(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
+    match type_node(b, ty) {
+        .Bool | .Scalar { .. } => false
+        .Array { elem, .. } => owns_memory(s, mut b, elem, within)
+        .Tuple { items } => {
+            for item in items { if owns_memory(s, mut b, item, within) { return true } }
+            false
+        }
+        .Named { def, args } => {
+            let path = std.meta.def_info(s, def).path
+            if (path.starts_with("std.") && path != "std.Option") || within.is_endless(s, b, ty) { return true }
+            let inner = within.inside(s, b, ty)
+            for f in shape_fields(std.meta.instantiated_shape(mut b, s, def, args)) { if owns_memory(s, mut b, f.ty, inner) { return true } }
+            false
+        }
+        _ => true
+    }
+}
+
+/// Whether a `gdblood.Frozen` is somewhere in it, whose value is elsewhere.
+priv fn has_frozen(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
+    let inside: Vec<std.meta.Ty> = match type_node(b, ty) {
+        .Array { elem, .. } => [elem]
+        .Tuple { items } => items
+        .Named { def, args } => {
+            let path = std.meta.def_info(s, def).path
+            if path == "gdblood.Frozen" { return true }
+            if within.is_endless(s, b, ty) { return false }
+            if path.starts_with("std.") { args } else { [f.ty for f in shape_fields(std.meta.instantiated_shape(mut b, s, def, args))] }
+        }
+        _ => { return false }
+    }
+    let inner = within.inside(s, b, ty)
+    for part in inside { if has_frozen(s, mut b, part, inner) { return true } }
+    false
+}
+
+// What derived code calls.
+
+pub fn start_memory<T>() -> MemoryUse { MemoryUse { bytes: std.mem.size_of<T>() } }
+
+priv fn MemoryUse.add(mut found: MemoryUse, field: FieldMemory, owned: u64) {
+    found.bytes += owned
+    found.spare_bytes += field.spare_bytes
+    found.fields.push(field.clone())
+}
+
+pub fn add_field_memory<T: Clone>(move found: MemoryUse, path: str, x: T) -> MemoryUse {
+    let owned = owned_bytes(x)
+    found.add(FieldMemory { path: path.clone(), bytes: std.mem.size_of<T>() + owned }, owned)
+    found
+}
+
+pub fn add_list_memory<T: Clone>(move found: MemoryUse, path: str, x: Vec<T>) -> MemoryUse {
+    let owned = owned_bytes(x)
+    let spare = x.cap() - x.len()
+    let field = FieldMemory { path: path.clone(), bytes: std.mem.size_of<Vec<T>>() + owned, items: .Some(x.len()), spare_items: spare, spare_bytes: spare * std.mem.size_of<T>() }
+    found.add(field, owned)
+    found
+}
+
+pub fn mark_shared(move found: MemoryUse) -> MemoryUse {
+    let last = found.fields.len() - 1
+    found.fields[last].is_shared = true
+    found
+}
+
+pub fn end_memory(move found: MemoryUse) -> MemoryUse {
+    found.fields.sort_by({ a, b => b.bytes.cmp(a.bytes) })
+    found
+}
+
+/// A line for the whole, and one for each field that takes at least a hundredth of it.
+pub fn MemoryUse.text(use: MemoryUse) -> str {
+    let shown: Vec<FieldMemory> = []
+    let (rest, rest_bytes) = (0u64, 0u64)
+    for field in use.fields {
+        if field.is_shared || field.bytes * 100 >= use.bytes { shown.push(field.clone()) } else {
+            rest += 1
+            rest_bytes += field.bytes
+        }
+    }
+    if rest > 0 { shown.push(FieldMemory { path: if rest == 1 { "1 more field" } else { "$rest more fields" }, bytes: rest_bytes }) }
+    let (widest, largest) = (0u64, 0u64)
+    for field in shown {
+        widest = std.num.max(widest, field.path.len())
+        largest = std.num.max(largest, size_text(field.bytes).len())
+    }
+    let out = size_text(use.bytes)
+    if use.spare_bytes > 0 { out.push(", and ${size_text(use.spare_bytes)} that its lists keep free") }
+    for field in shown {
+        let size = size_text(field.bytes)
+        out.push("\n  ${field.path}${" ".repeat(widest - field.path.len())}  ${" ".repeat(largest - size.len())}$size")
+        if field.items is .Some(count) { out.push(if count == 1 { "  1 item" } else { "  $count items" }) }
+        if field.spare_bytes > 0 { out.push(", and room for ${field.spare_items} more: ${size_text(field.spare_bytes)}") }
+        if field.is_shared { out.push("  without what its `Frozen` has") }
+    }
+    out
+}
+
+/// `812 bytes`, `58.1 KB` or `3.4 MB`, of a thousand each.
+priv fn size_text(bytes: u64) -> str {
+    if bytes < 1000 { return "$bytes bytes" }
+    let (unit, name): (u64, str) = if bytes < 1000000 { (1000, "KB") } else { (1000000, "MB") }
+    let tenths = (bytes * 10 + unit / 2) / unit
+    "${tenths / 10}.${tenths % 10} $name"
+}
