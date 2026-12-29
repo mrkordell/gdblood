@@ -1180,18 +1180,27 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
 }
 ```
 
-`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`.
+`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`. It has room for one job: once it gets another, the one that was in it is
+asked to stop and its handler is never called.
 
 - **A job cannot touch the scene.** An engine call in it, or in anything it calls, does not compile. Give it
   the values it needs: an input or a result with a node, a resource or an object of a class anywhere in it does not compile
   either. The handler runs on the main thread, between two frames.
 - **It can use the rest of the system.** Name what it needs: `std.tasks.Tasks` for `par_map`, `std.sys.Fs` for files, or
   `gdblood.System` for everything.
+- **An old answer never comes after a new one**, so press the button as often as you like. The job in the field may have
+  ended already: if its handler has not run yet, it never will. `me.set_run(gdblood.Run.none())` lets go of a job without
+  another.
+- **To hear from every job**, as when each saves a file, keep them out of the field: `let _ = me.start_job(..)`. To watch
+  two at once, give each a field.
 - **Stopping is up to the job.** `cancel` only asks. `Progress.step()` and `Progress.is_cancelled()` tell the job, and
   then its result does not matter. The handler gets `.Cancelled`.
 - **`Progress.total` takes a `u64`**, which is what `len()` gives. For an `i64` write `count.to_u64()`.
 - **If something goes wrong in it**, the handler gets `.Failed`, and Godot's log says what. Endless recursion is the
   exception: it ends the game, in a job as in a method.
+- **It is the same if the job could not even start**, because there was no room for its input or no thread to have.
+  Two mistakes only show in the log, `start_job` returns `Run.none()`, and no handler is called: the handler is unknown to
+  Godot, or the extension is being unloaded.
 - **If the object is freed**, as when the scene changes, its jobs are asked to stop and no handler is called. If the
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the
