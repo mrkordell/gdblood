@@ -150,6 +150,7 @@ typedef struct {
     GDExtensionInterfaceGlobalGetSingleton global_get_singleton;
     GDExtensionInterfaceObjectGetInstanceFromId object_get_instance_from_id;
     GDExtensionInterfaceObjectGetInstanceId object_get_instance_id;
+    GDExtensionInterfaceObjectGetClassName object_get_class_name;
     GDExtensionInterfaceVariantGetObjectInstanceId variant_get_object_instance_id;
     GDExtensionInterfaceVariantCanConvertStrict variant_can_convert_strict;
     GDExtensionInterfaceRegisterMainLoopCallbacks register_main_loop_callbacks;
@@ -380,8 +381,11 @@ static _Thread_local gdblood_value_stack_t g_values;
 // What is wrong with a value on the stack, for the next call to refuse it, or NULL.
 static _Thread_local const char *g_bad_value;
 static const char GDBLOOD_FREED_VALUE[] = "holds a freed object";
-static const char GDBLOOD_LOST_LAMBDA[] = "is a lambda that no field keeps any more";
+static const char GDBLOOD_LOST_VALUE[] = "is a lambda or a `GodotValue` that no field keeps any more";
 static const char GDBLOOD_DEEP_VALUE[] = "is nested over 100 deep";
+static const char GDBLOOD_OBJECT_IN_JOB[] = "holds an object";
+// Set while this thread makes a value for Godot in a job. The scene may free any object meanwhile, so none is looked up.
+static _Thread_local uint8_t g_makes_job_value;
 static _Thread_local gdblood_pod_t g_staged_pod;
 static _Thread_local gdblood_pod_t g_last_pod;
 static _Atomic int64_t g_live_variant_boxes;
@@ -1176,6 +1180,7 @@ uint8_t gdblood_sys_init(
     gdblood_load_symbol((void **)&g_rt.global_get_singleton, "global_get_singleton");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_from_id, "object_get_instance_from_id");
     gdblood_load_symbol((void **)&g_rt.object_get_instance_id, "object_get_instance_id");
+    gdblood_load_symbol((void **)&g_rt.object_get_class_name, "object_get_class_name");
     gdblood_load_symbol((void **)&g_rt.variant_get_object_instance_id, "variant_get_object_instance_id");
 
     if (!g_rt.get_godot_version2 || !g_rt.mem_alloc2 || !g_rt.mem_free2 ||
@@ -1631,6 +1636,10 @@ static inline uint64_t gdblood_id_of(const void *object) {
 
 // The object to put on the value stack, which the next call refuses to pass on if it was freed.
 static void *gdblood_find_value_object(uint64_t object_id) {
+    if (g_makes_job_value) {
+        g_bad_value = object_id ? GDBLOOD_OBJECT_IN_JOB : g_bad_value;
+        return NULL;
+    }
     void *object = gdblood_find_object(object_id);
     if (object_id && !object) {
         g_bad_value = GDBLOOD_FREED_VALUE;
@@ -1825,9 +1834,9 @@ GDBLOOD_COLD void gdblood_report_refused_call(const void *method_bind, const cha
     gdblood_report_in_caller(text);
 }
 
-// A lost lambda may be what is called, and not an argument.
+// A lost value may be the lambda that is called, and not an argument.
 static const char *gdblood_bad_value_owner(const char *bad_value) {
-    return bad_value == GDBLOOD_LOST_LAMBDA ? "the Callable" : "an argument";
+    return bad_value == GDBLOOD_LOST_VALUE ? "the Callable" : "an argument";
 }
 
 static void gdblood_report_refused_argument(const void *method_bind, const char *bad_value) {
@@ -3016,6 +3025,13 @@ void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len) {
     gdblood_sys_string_set_variant(&g_method_stage.default_args[g_method_stage.default_arg_count++], utf8, len);
 }
 
+static uint8_t gdblood_can_inspect(void);
+
+// What a class says to `gdblood play` alone, such as `_play_load_save`. An exported game must not have a way to call it.
+static uint8_t gdblood_is_for_play(const gdblood_spec_stage_t *stage) {
+    return stage->member_len > 6 && memcmp(stage->member_name, "_play_", 6) == 0;
+}
+
 int32_t gdblood_sys_method_spec_commit(void) {
     if (!g_rt.classdb_register_method || !g_rt.string_name_new_utf8) {
         gdblood_clear_spec_stage(&g_method_stage);
@@ -3027,6 +3043,10 @@ int32_t gdblood_sys_method_spec_commit(void) {
             "gdblood_sys_method_spec_commit");
         gdblood_clear_spec_stage(&g_method_stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
+    }
+    if (gdblood_is_for_play(&g_method_stage) && !gdblood_can_inspect()) {
+        gdblood_clear_spec_stage(&g_method_stage);
+        return (int32_t)GDEXTENSION_CALL_OK;
     }
 
     gdblood_string_name_t cls_sn = {{0}};
@@ -3327,7 +3347,7 @@ void gdblood_sys_emit_signal_push_color(float r, float g, float b, float a) {
 
 static const char *gdblood_bad_value_in_signal(const char *bad_value) {
     return bad_value == GDBLOOD_FREED_VALUE ? "carries a freed object, which arrives as null"
-        : bad_value == GDBLOOD_LOST_LAMBDA ? "carries a lambda that no field keeps any more, which arrives as a null Callable"
+        : bad_value == GDBLOOD_LOST_VALUE ? "carries a lambda or a `GodotValue` that no field keeps any more, which arrives empty"
         : "carries a value nested over 100 deep, and what is deeper arrives as null";
 }
 
@@ -3885,7 +3905,7 @@ void gdblood_sys_value_bind_callable(void) {
 }
 
 // The metadata of the object that keeps a Callable for Blood.
-#define GDBLOOD_CALLABLE_META "gdblood_callable"
+#define GDBLOOD_KEPT_META "gdblood_kept"
 
 static int32_t gdblood_call_is_true(void *self, const char *method) {
     gdblood_variant_t answer = {{0}};
@@ -3920,20 +3940,23 @@ uint64_t gdblood_sys_value_keep_callable(const void *callable) {
 // Pushes the Callable that `keeper_id` keeps.
 void gdblood_sys_value_push_kept_callable(uint64_t keeper_id) {
     gdblood_variant_t callable = {{0}};
-    void *keeper = gdblood_find_object(keeper_id);
+    gdblood_variant_t self = {{0}};
+    void *keeper = g_makes_job_value ? NULL : gdblood_find_object(keeper_id);
     if (keeper) {
-        gdblood_variant_t self = {{0}};
-        gdblood_variant_t name = {{0}};
         gdblood_variant_from_object(&self, keeper);
+    }
+    // Null if another thread is just letting go of the last reference.
+    if (keeper && gdblood_sys_variant_to_object(&self) == keeper_id) {
+        gdblood_variant_t name = {{0}};
         gdblood_sys_variant_from_string_name_utf8(
-            &name, (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
+            &name, (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
         gdblood_variant_call(&self, "get_meta", &name, &callable);
         gdblood_destroy_variant_safe(&name);
-        gdblood_destroy_variant_safe(&self);
     } else {
-        g_bad_value = GDBLOOD_LOST_LAMBDA;
+        g_bad_value = g_makes_job_value ? GDBLOOD_OBJECT_IN_JOB : GDBLOOD_LOST_VALUE;
         gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_CALLABLE, &callable, NULL, 0);
     }
+    gdblood_destroy_variant_safe(&self);
     *gdblood_value_slot() = callable;
 }
 
@@ -4090,8 +4113,12 @@ void gdblood_sys_ptrcall_push_value(int32_t variant_type) {
 // return value. `variant_type` 0 means the slot is itself a Variant.
 void gdblood_sys_value_pop_into(void *slot, int32_t variant_type) {
     // A result may hold a freed object; the caller sees null.
-    if (gdblood_take_bad_value() == GDBLOOD_DEEP_VALUE) {
+    const char *bad = gdblood_take_bad_value();
+    if (bad == GDBLOOD_DEEP_VALUE) {
         gdblood_report_in_caller("a result is nested over 100 deep, and what is deeper arrives as null");
+    } else if (bad == GDBLOOD_LOST_VALUE) {
+        gdblood_report_in_caller("a result is a lambda or a `GodotValue` that no field keeps any more, and arrives empty. "
+            "Something that this method called made the field let go of it, or freed the object");
     }
     gdblood_variant_t value = gdblood_value_pop();
     if (slot && variant_type == 0) {
@@ -4794,9 +4821,59 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
     return atomic_exchange(counter, value);
 }
 
+// Whether `gdblood_keep_value` made it, which gave it the metadata. An author's object dies when the field lets go of it, and
+// a class that extends `RefCounted` in GDScript has that class name too.
+static uint8_t gdblood_is_keeper(const gdblood_reference_t *reference) {
+    const uint64_t object_id = reference->object_id;
+    void *object = gdblood_is_frozen(object_id) ? NULL : gdblood_find_object(object_id);
+    gdblood_string_name_t name = {{0}}, plain = {{0}};
+    if (!object || !g_rt.object_get_class_name || !g_rt.object_get_class_name(object, g_rt.library, &name)) {
+        return 0;
+    }
+    g_rt.string_name_new_utf8(&plain, "RefCounted", 10);
+    // Godot has one string for a name, however many have it.
+    uint8_t is_keeper = memcmp(&name, &plain, sizeof(name)) == 0;
+    gdblood_destroy_string_name_safe(&plain);
+    gdblood_destroy_string_name_safe(&name);
+    if (is_keeper) {
+        gdblood_variant_t self = {{0}}, key = {{0}}, answer = {{0}};
+        gdblood_variant_from_object(&self, object);
+        gdblood_sys_variant_from_string_name_utf8(&key, (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
+        gdblood_variant_call(&self, "has_meta", &key, &answer);
+        is_keeper = gdblood_sys_variant_to_bool(&answer) != 0;
+        gdblood_destroy_variant_safe(&answer);
+        gdblood_destroy_variant_safe(&key);
+        gdblood_destroy_variant_safe(&self);
+    }
+    return is_keeper;
+}
+
+// The running callback may still name the keepers that a field lets go of, as a method does that empties the field and
+// returns what was in it. So they live until it returns.
+static void gdblood_hold_keepers(gdblood_references_t *dropped) {
+    for (size_t i = 0; g_frame && i < dropped->count; ++i) {
+        if (gdblood_is_keeper(&dropped->items[i])) {
+            gdblood_references_add(&g_frame->held, dropped->items[i]);
+            memset(&dropped->items[i], 0, sizeof(dropped->items[i]));
+        }
+    }
+}
+
+// For `me.take_icons()`, whose caller gets what the object no longer keeps.
+void gdblood_sys_state_hold_dropped(void) {
+    if (!g_frame) {
+        return;
+    }
+    for (size_t i = 0; i < g_exchanged.count; ++i) {
+        gdblood_references_add(&g_frame->held, g_exchanged.items[i]);
+    }
+    g_exchanged.count = 0;
+}
+
 void gdblood_sys_state_release_dropped(void) {
     // If the object was freed meanwhile, or an error came before the exchange.
     g_kept_before = g_kept_after = 0;
+    gdblood_hold_keepers(&g_exchanged);
     gdblood_references_release(&g_exchanged);
 }
 
@@ -6937,12 +7014,15 @@ typedef struct gdblood_job {
     _Atomic uint64_t total;
     _Atomic uint64_t steps;
     _Atomic uint8_t is_cancelled;
+    _Atomic uint8_t is_left;       // Godot goes on without it, or is gone.
+    _Atomic uint8_t is_in_godot;   // Its thread calls Godot to make a value.
     uint8_t is_let_go;  // It was in a field of its object and is in none now. It is cancelled too.
     uint8_t is_in_field;
     // ---
     uint8_t has_run;  // Whether `box` is the result, and not the input any more.
     uint64_t box;
     char *problem;    // Why there is no result.
+    gdblood_references_t kept;  // The values that it made ready for Godot.
     gdblood_stack_t trap;  // Where that happened, in a debug build.
 } gdblood_job_t;
 
@@ -6988,6 +7068,7 @@ static int64_t gdblood_ask_for_jobs(int32_t event, uint64_t subject) {
 
 static void gdblood_free_job(gdblood_job_t *job) {
     gdblood_destroy_variant_safe(&job->handler);
+    gdblood_references_release(&job->kept);
     if (job->frozen) {
         gdblood_frozen_count(job->frozen, -1, 1);
     }
@@ -7120,6 +7201,24 @@ void gdblood_sys_job_cancel(uint64_t run) {
     gdblood_unlock(&g_jobs_lock);
 }
 
+// Between these two the job's thread may call Godot, whose other half waits for that in `gdblood_stop_jobs`: a thread that is
+// left behind must not get there any more. Each side writes its own flag first and then reads the other's.
+uint8_t gdblood_sys_job_enter_godot(uint64_t handle) {
+    gdblood_job_t *job = (gdblood_job_t *)(uintptr_t)handle;
+    atomic_store(&job->is_in_godot, 1);
+    if (atomic_load(&job->is_left)) {
+        atomic_store(&job->is_in_godot, 0);
+        return 0;
+    }
+    g_makes_job_value = 1;
+    return 1;
+}
+
+void gdblood_sys_job_leave_godot(uint64_t handle) {
+    g_makes_job_value = 0;
+    atomic_store(&((gdblood_job_t *)(uintptr_t)handle)->is_in_godot, 0);
+}
+
 void gdblood_sys_job_fields(uint64_t object_id, const uint64_t *runs, size_t count) {
     if (atomic_load_explicit(&g_jobs_and_threads, memory_order_relaxed) == 0) {
         return;
@@ -7155,7 +7254,15 @@ static void gdblood_run_job(gdblood_job_t *job) {
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
         frame.traps_before = traps_before;
         gdblood_stack_take_trap(&job->trap, &frame);
+        free(job->problem);
         job->problem = gdblood_trap_message(&frame, &job->trap);
+        // The error may have come from in there.
+        gdblood_sys_job_leave_godot((uint64_t)(uintptr_t)job);
+        if (gdblood_sys_job_enter_godot((uint64_t)(uintptr_t)job)) {
+            gdblood_clear_value_stack();
+            gdblood_sys_job_leave_godot((uint64_t)(uintptr_t)job);
+        }
+        g_bad_value = NULL;
         atomic_fetch_add(&g_errors, 1);
         result = 0;
     }
@@ -7538,7 +7645,12 @@ static void gdblood_stop_jobs(void) {
             "did not stop within 5 seconds. It is left to itself, and what it makes is lost. A long job should ask "
             "`gdblood.Progress` now and then whether to stop.");
         gdblood_take_job_off_list(job);
-        // Its thread still uses the job, which touches nothing of Godot's, so the memory stays.
+        // Its thread still uses the job, so the memory stays. It may be making a value for Godot, and no step of that is long.
+        atomic_store(&job->is_left, 1);
+        while (atomic_load(&job->is_in_godot)) {
+            gdblood_yield();
+        }
+        gdblood_references_release(&job->kept);
         gdblood_destroy_variant_safe(&job->handler);
     }
 }
@@ -8093,7 +8205,7 @@ static void gdblood_free_unused_blocks(void) {
 // `gdblood play` starts a game with GDBLOOD_INSPECT=1. Then `object.get("gdblood_fields")` is a dictionary
 // with every field of a Blood object, exported or not. `gdblood_run_7` is how far the job with the number 7 is, or null once
 // it has ended. `gdblood_called` names every member that Godot has called, of any class: "Boat._ready Boat.hit". Only a debug build, which Blood compiles without
-// optimization, has any of this: what an author exports has no way to read its fields.
+// optimization, has any of this: what an author exports has no way to read its fields, and no `_play_` methods.
 // ---------------------------------------------------------------------------
 
 #ifndef __OPTIMIZE__
@@ -8169,9 +8281,17 @@ static void gdblood_allow_inspection(void) {
     g_allows_inspection = asked && strcmp(asked, "1") == 0;
 }
 
+static uint8_t gdblood_can_inspect(void) {
+    return g_allows_inspection;
+}
+
 #else
 
 static void gdblood_allow_inspection(void) {}
+
+static uint8_t gdblood_can_inspect(void) {
+    return 0;
+}
 
 #endif
 
@@ -8350,6 +8470,7 @@ static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
         gdblood_return_cell(g_blocks[instance->cell >> GDBLOOD_CELL_INDEX_BITS], instance->cell);
         return;
     }
+    gdblood_hold_keepers(&kept);
     gdblood_references_release(&kept);
     // A method can free its own object; its frame must not touch the record afterwards.
     for (gdblood_frame_t *outer = g_frame; outer; outer = outer->prev) {
@@ -9240,18 +9361,19 @@ void gdblood_sys_frame_take_box(void *box) {
     gdblood_sys_variant_box_free(box);
 }
 
-static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
-    void *keeper = g_frame ? gdblood_construct_object((const uint8_t *)"RefCounted", 10) : NULL;
+// A new RefCounted object that has `value`, and lives as long as the reference.
+static gdblood_reference_t gdblood_keep_value(const gdblood_variant_t *value) {
+    void *keeper = gdblood_construct_object((const uint8_t *)"RefCounted", 10);
     if (!keeper) {
-        return 0;
+        return (gdblood_reference_t){0, {{0}}};
     }
     const uint64_t keeper_id = gdblood_id_of(keeper);
     gdblood_variant_t args[2];
     memset(args, 0, sizeof(args));
     gdblood_reference_t reference = gdblood_reference_to(keeper_id);
     gdblood_sys_variant_from_string_name_utf8(
-        &args[0], (const uint8_t *)GDBLOOD_CALLABLE_META, strlen(GDBLOOD_CALLABLE_META));
-    g_rt.variant_new_copy(&args[1], callable);
+        &args[0], (const uint8_t *)GDBLOOD_KEPT_META, strlen(GDBLOOD_KEPT_META));
+    g_rt.variant_new_copy(&args[1], value);
     const void *arg_ptrs[2] = {&args[0], &args[1]};
     gdblood_string_name_t method = {{0}};
     g_rt.string_name_new_utf8(&method, "set_meta", 8);
@@ -9263,10 +9385,52 @@ static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
     gdblood_destroy_string_name_safe(&method);
     gdblood_destroy_variant_safe(&args[1]);
     gdblood_destroy_variant_safe(&args[0]);
-    gdblood_references_add(&g_frame->held, reference);
     // The reference that the object was made with.
     GDExtensionBool last = 0;
     g_rt.object_ptrcall(g_rt.mb_refcounted_unreference, keeper, NULL, &last);
+    return reference;
+}
+
+static uint64_t gdblood_keep_callable(const gdblood_variant_t *callable) {
+    if (!g_frame) {
+        return 0;
+    }
+    const gdblood_reference_t reference = gdblood_keep_value(callable);
+    if (reference.object_id) {
+        gdblood_references_add(&g_frame->held, reference);
+    }
+    return reference.object_id;
+}
+
+// Its handler comes after the job, so nobody else has the list now.
+uint64_t gdblood_sys_job_keep_value(uint64_t handle) {
+    gdblood_job_t *job = (gdblood_job_t *)(uintptr_t)handle;
+    // The main thread says it when it answers the job, once however many values there are.
+    const char *bad = gdblood_take_bad_value();
+    if (bad && !job->problem) {
+        char text[GDBLOOD_MAX_NAME_BYTES + 256];
+        snprintf(text, sizeof(text), bad == GDBLOOD_DEEP_VALUE
+            ? "the job `%s` made a `GodotValue` that is nested over 100 deep, and what is deeper arrives as null"
+            : "the job `%s` put an object into a `GodotValue`, which arrives as null: the scene may free it while the job runs. "
+              "Give the handler what the job found out, and use the object there", job->name);
+        job->problem = gdblood_dup_cstr((const uint8_t *)text, strlen(text));
+        gdblood_stack_take(&job->trap);
+    }
+    if (!gdblood_sys_job_enter_godot(handle)) {
+        return 0;
+    }
+    uint64_t keeper_id = 0;
+    gdblood_variant_t value = gdblood_value_pop();
+    // Metadata cannot be null.
+    if (g_rt.variant_get_type(&value) != GDEXTENSION_VARIANT_TYPE_NIL) {
+        const gdblood_reference_t reference = gdblood_keep_value(&value);
+        if (reference.object_id) {
+            gdblood_references_add(&job->kept, reference);
+        }
+        keeper_id = reference.object_id;
+    }
+    gdblood_destroy_variant_safe(&value);
+    gdblood_sys_job_leave_godot(handle);
     return keeper_id;
 }
 

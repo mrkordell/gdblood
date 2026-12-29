@@ -1,0 +1,113 @@
+namespace gdblood_cli
+
+test "a number that is cut off in a key is named, and one that may be cut is not" {
+    let text = r"namespace farm
+
+fn key(at: Place, h: i32) -> u32 { (at.col.to_u32() << 6) | h.to_u32() }
+fn two(a: i32, b: i32) -> u32 { (a.to_u32() << 12) | (b.to_u32() << 6) }
+fn sum(a: i32, b: i32) -> u16 {
+    let c = (a + b).to_u16()
+    ((a + b).to_u16() << 4) | c
+}
+fn read(bytes: Vec<u8>) -> u32 { bytes[0].to_u32() | (bytes[1].to_u32() << 8) }
+fn wide(x: u32) -> u64 { x.to_u64() << 32 }
+@overflow(wrap)
+fn mixed(x: i64, then: fn(i64) -> i64) -> u32 { then(x).to_u32() << 5 }
+fn after(x: i64) -> u32 { x.to_u32() << 5 }
+struct Color { r: u8, g: u8, wide: i64 }
+struct Place { col: i32 }
+fn packed(c: Color) -> u32 { (c.r.to_u32() << 16) | (c.g.to_u32() << 8) }
+fn field(c: Color) -> u32 { c.wide.to_u32() << 16 }
+fn masked(x: i64) -> u32 { (x & 31).to_u32() << 5 }
+fn pair(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
+fn other(x: i32, z: i64) -> i64 { z.to_i64() | (x.to_i64() << 32) }
+fn clean(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | z.to_u32().to_u64() }
+fn flags(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | (z.to_u64() & 65535) }
+fn either(x: i32, z: u32) -> bool { x.to_u64() == 1 || z.to_u64() << 2 == 8 }
+fn one(z: i32) -> u64 { z.to_u64() << 32 }
+fn unknown(x: Bits) -> u32 { (other(x).to_u32() << 5) | (x.all.to_u32() << 9) }
+fn named(c: Color) -> u32 {
+    let wide = c.wide
+    let red = c.r
+    (red.to_u32() << 16) |
+        (wide.to_u32() << 8)
+}
+fn asked(x: i32, y: i32) -> u32 {
+    assert x >= 0 && x < 100
+    if y < 0 { return 0 }
+    (x.to_u32() << 6) |
+        (y.to_u32() << 3)
+}
+struct Grid { cells: Vec<Place>, bytes: Vec<u8> }
+fn all(g: Grid, places: Vec<Place>) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in g.cells { out.push(c.col.to_u32() << 6) }
+    for b in g.bytes { out.push(b.to_u32() << 6) }
+    for p in places {
+        out.push(p.col.to_u32() << 6)
+    }
+    out
+}
+fn long(x: i32, y: i32, z: i32) -> u64 {
+    (x.to_u64() << 40) |
+        (y.to_u32().to_u64() << 20) |
+        z.to_u64()
+}
+fn added(x: i32, z: i32) -> u64 { (x.to_u64() << 32) + z.to_u64() }
+fn mixed_in(x: i32, z: i32) -> u64 { (x.to_u64() << 32) ^ z.to_u64() }
+fn apart(x: i32, z: i32) -> u64 {
+    let high = x.to_u64() << 32
+    high + 1
+    z.to_u64() + 1
+}
+struct Flat { col: u32 }
+fn again(c: Flat, cells: Vec<Place>) -> u64 {
+    let sum = 0i32
+    for c in cells { { sum += c.col } }
+    (c.col.to_u64() << 32) | c.col.to_u64()
+}
+fn unsigned(x: u32, z: u32) -> u64 { (x.to_u64() << 32) | z.to_u64() }
+"
+    let files: Vec<SourceFile> = [SourceFile.read("farm/keys.blood", "farm", text), SourceFile.read("farm/keys_tests.blood", "farm", text)]
+    let found: Vec<str> = []
+    for problem in plan_generated(move files, Bindings.parse(""), []).problems {
+        assert !problem.is_error()
+        found.push("${problem.line} ${text_between(problem.message, "gdblood_state.", "`") ?? text_between(problem.message, "key. `", "`") ?? ""}")
+    }
+    assert std.text.join(found, "; ") == std.text.join(["3 must_fit_u32(at.col)", "4 must_fit_u32(a)", "7 must_fit_u16(..)", "13 must_fit_u32(x)", "17 must_fit_u32(c.wide)", "19 z.to_u32().to_u64()", "20 must_fit_u32(z).to_i64()", "30 must_fit_u32(wide)", "41 must_fit_u32(c.col)", "44 must_fit_u32(p.col)", "51 z.to_u32().to_u64()", "54 z.to_u32().to_u64()"], "; ")
+}
+
+/// The lines of `body` that `cut_keys` warns of, in a file that starts with `start`.
+priv fn warned_lines(start: str, body: str) -> str {
+    let files: Vec<SourceFile> = [SourceFile.read("farm/keys.blood", "farm", "$start$body")]
+    std.text.join(["${problem.line}" for problem in plan_generated(move files, Bindings.parse(""), []).problems], " ")
+}
+
+test "it does not matter in which order the parts of a key are" {
+    let clean = r"
+fn first(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | z.to_u32().to_u64() }
+fn turned(x: i32, z: i32) -> u64 { z.to_u32().to_u64() | (x.to_u64() << 32) }
+fn masked(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | ((z.to_u64()) & 0xffffffff) }
+fn masked_first(x: i32, z: i32) -> u64 { (0xffffffff & z.to_u64()) | (x.to_u64() << 32) }
+fn moved(x: i32, z: i32) -> u64 { ((z.to_u64() << 8) & 0xff00) | (x.to_u64() << 32) }
+fn highest(x: i16, z: u8) -> u64 { z.to_u64() | (x.to_u64() << 20) }
+fn whole(x: i64, z: u32) -> u64 { z.to_u64() | ((x.to_u64()) << 32) }
+fn named(x: i32, z: u8) -> u64 { z.to_u64() | (x.to_u64() << WIDTH) }
+"
+    assert warned_lines("namespace farm\n", clean) == ""
+    let hidden = r"
+fn first(x: i32, z: i32) -> u64 { z.to_u64() | (x.to_u64() << 32) }
+fn middle(x: u32, z: i32) -> u64 { (x.to_u64() << 40) | (z.to_u64() << 20) }
+fn turned(x: u32, z: i32) -> u64 { (z.to_u64() << 20) | (x.to_u64() << 40) }
+fn bare(x: i32, z: i32) -> u64 { (x.to_u64() << 32) | (z.to_u64()) }
+fn whole(x: i32, z: i32) -> u64 { ((x.to_u64() << 32) | z.to_u64()) & MASK }
+fn wide(x: u8, z: i64) -> u64 { (z.to_u64() << 8) | (x.to_u64() << 56) }
+"
+    assert warned_lines("namespace farm\n", hidden) == "3 4 5 6 7 8"
+}
+
+test "a file that is not finished stops nothing" {
+    for text in ["x.to_u64() | y << 3 fn f(x: i32) {}", "& x).to_u32() << 5", "x.to_u32() << 5", "x) .to_u32() << 5", ").to_u32() << 5", "( x.to_i64() | z << 4", "x", "x.to_u32()", "fn f(x: i32) { x.to_u64() | y <<", "fn f(x: i32) { x.to_u32() <<", "fn f(x: i32) { (x.to_u64() <<"] { assert warned_lines("", text).len() < 9 }
+    // The first word of a file may ask about it, or be it.
+    assert warned_lines("", "x.to_u32() << 5 fn f(x: i32) {}") == "1"
+}

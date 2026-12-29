@@ -4,10 +4,11 @@ habit from another language.
 
 Then does what the guides tell a reader to do: their names, links, tests, and how to play.
 
-Usage: check_docs_test.py GAME_FOLDER [all]
+Usage: check_docs_test.py GAME_FOLDER [all|page]
 
 GAME_FOLDER is a game that `gdblood new` made and that has one package. Without `all`, only the examples about some
 classes are compiled, picked so that each kind of example is among them. All of them take minutes.
+With `page`, only the length of the game's AGENTS.md is checked, at once.
 """
 
 import json
@@ -50,6 +51,7 @@ pub struct League.State {
     pub table: Table = Table {}
     pub run: gdblood.Run = gdblood.Run.none()
     pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()
+    pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()
     @gdblood.Class(node: "Bar") pub bar: gdblood.ProgressBar
 }
 """
@@ -65,6 +67,7 @@ pub struct Barrel.State {
     pub node: gdblood.Node2D
     pub strength: i64 = 2
 }
+pub fn Barrel.State._process(mut s: Barrel.State, delta: f64) { if delta > 1.0 { s.strength += 1 } }
 fn show_damage(node: gdblood.Node2D, whole: f32) needs { gdblood.Godot } { node.set_modulate(gdblood.Color.rgb(1.0, whole, whole)) }
 """
 
@@ -81,12 +84,19 @@ def names_of(api: dict) -> list[str]:
     return names
 
 
+def fault_of_page(page: str) -> str:
+    """Returns that the page is too long, or nothing."""
+    if len(page) <= MOST_OF_THE_PAGE:
+        return ""
+    return f"starter/AGENTS.md has {len(page)} characters in a game, and more than {MOST_OF_THE_PAGE} are too many to read before the first line of it: say it in the guides"
+
+
 def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) -> str:
     """Returns what a reader would stumble over, or nothing."""
     start = guides["GETTING_STARTED.md"]
     page = (game / "AGENTS.md").read_text()
-    if len(page) > MOST_OF_THE_PAGE:
-        return f"starter/AGENTS.md has {len(page)} characters, and more than {MOST_OF_THE_PAGE} are too many to read before the first line of a game: say it in the guides"
+    if fault := fault_of_page(page):
+        return fault
     # Not `gdblood.Tree.on_*`, which is for `blood map`.
     names = {name for text in [page, *guides.values()] for name in re.findall(r"\bgdblood\.(?:[A-Z]\w*(?:\.\w+)*\b(?!\*)|[a-z]\w*(?=\())", text)}
     denied = [answer["name"] for answer in map(json.loads, run("docs", "--json", *sorted(names)).stdout.splitlines()) if "error" in answer]
@@ -105,7 +115,7 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     call = re.search(r"`(provide \{[^`]*play_season\(season\) \})`", start)
     if not call:
         return "the guide does not say how to test a job"
-    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
+    season = f'{SEASON}\n{block("fn play_season(")}\n{block("fn find_paths(")}\n{block("fn League.play_pressed(")}\n{block("fn tell_game(")}\ntest "a season" {{\n    let season = Season {{}}\n    let table = {call[1]}\n    assert table.scores.len() == 2\n}}\n'
     pages = re.findall(r"```blood\n(.*?)```", page, re.S)
     examples = {"season": f"namespace {package.name}\n{season}", "barrel": f"namespace {package.name}\n{BARREL}\n{block('fn Barrel.State.hit(')}\n{block('pub struct Loot')}"}
     city = re.search(r"`(assert pass_days\([^`]*)`", start)
@@ -138,6 +148,8 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
 
 def main() -> int:
     game = Path(sys.argv[1]).resolve()
+    if sys.argv[2:] == ["page"]:
+        sys.exit(fault_of_page((game / "AGENTS.md").read_text()) or 0)
     package = next(path.parent for path in game.glob("*/main.blood"))
     command = game / "gdblood/gdblood"
 
@@ -174,6 +186,7 @@ def main() -> int:
                 sys.exit(f"`gdblood docs` denies names of Godot {dump.parent.name}: {denied[:40]}")
         print(f"{len(names)} names of Godot {dump.parent.name} are known", flush=True)
     for name, part in {"AcceptDialog.dialog_text": "set_text(text: str)", "Control.offset_left": "`gdblood.Side.LEFT`", "Vector2.x": "f32",
+                       "Engine.max_fps": "Engine.set_max_fps(max_fps: i64)\nEngine.get_max_fps() -> i64\nEngine.add_max_fps(step: i64)", "Engine.add_max_fps": "Engine.add_max_fps(step: i64)",
                        "KEY_MASK_SHIFT": "33554432", "Color.WHITE": "gdblood.Color.WHITE", "Side": "gdblood.Side.TOP = 1", "Control.set_h_size_flags": "flags: .SHRINK_BEGIN, .FILL",
                        "tuning": '`tuning = ExtResource("1")`'}.items():
         said = run("docs", name).stdout
