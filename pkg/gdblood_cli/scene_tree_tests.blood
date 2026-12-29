@@ -253,3 +253,34 @@ test "a node counts that a scene adds which inherits this one, however far" {
         assert scenes.check(classes).len() == 1
     }
 }
+
+test "of many instances the one that a scene changes counts" {
+    let scenes = SceneProject { files: [] }
+    let head = "[gd_scene format=3]\n\n[ext_resource type=\"PackedScene\" path=\"res://INNER.tscn\" id=\"1\"]\n\n[node name=\"Top\" type=\"Node\"]\n"
+    let level = head.replace("INNER", "0")
+    for i in 0..5 { level.push("\n[node name=\"Coin$i\" parent=\".\" instance=ExtResource(\"1\")]\n") }
+    let world = "${head.replace("INNER", "1")}\n[node name=\"Level\" parent=\".\" instance=ExtResource(\"1\")]\n"
+    for text in ["[gd_scene format=3]\n\n[node name=\"Coin\" type=\"Coin\"]\n", level.clone(), world.clone()] {
+        let scene = read_scene(text)
+        scene.path = "${scenes.files.len()}.tscn"
+        scene.resource = "res://${scenes.files.len()}.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Coin", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    for node_path in ["", "Lamp"] {
+        classes.fields.push(SceneFieldUse { package: "shop", path: "shop/coin.blood", line: 8, class_name: "Coin", name: "lamp", node_path: node_path.clone(), wanted: "Label" })
+    }
+    assert scenes.check(classes).len() == 2
+    let lamp = "\n[node name=\"Lamp\" type=\"Label\" parent=\"WHERE\"]\n"
+    // A node inside an instance of another scene has no name for a field, but a path reaches it.
+    for (file, place, left) in [(1u64, "Coin3", 0u64), (2, "Level/Coin3", 1), (2, "Level", 2)] {
+        let changed = read_scene("${if file == 1 { level.clone() } else { world.clone() }}${lamp.replace("WHERE", place)}")
+        changed.path = "$file.tscn"
+        changed.resource = "res://$file.tscn"
+        let before = scenes.files[file].clone()
+        scenes.files[file] = changed
+        assert scenes.check(classes).len() == left
+        scenes.files[file] = before
+    }
+}
