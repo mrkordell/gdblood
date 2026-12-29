@@ -27,6 +27,7 @@ namespace gdblood
         std.Map.values_view,
         gdblood.state_key,
         gdblood.drop_frozen,
+        gdblood.mend_frozen,
     ],
 )
 pub trait Class {
@@ -56,6 +57,8 @@ pub trait Class {
     fn resources(state: Self, mut out: Vec<u64>)
     /// Drops the value in `box` if a field can hold such a `Frozen`.
     fn drop_frozen(mut is_dropped: bool, box: u64)
+    /// Gives back what errors left of it. `counter` is the C layer's.
+    fn mend_frozen(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64)
     /// Hands the fields to the next build when the editor reloads the extension.
     fn save(state: Self, mut out: Vec<DictionaryEntry>)
     /// Fills a state that has its default values with what the last build saved.
@@ -345,6 +348,12 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             let is_dropped = false
             Class.drop_frozen<T>(mut is_dropped, ext.member.to_u64())
             ext.answer = if is_dropped { 1 } else { 0 }
+            .None
+        }
+        .MendFrozen => {
+            let is_right = false
+            Class.mend_frozen<T>(mut is_right, ext.member.to_u64()) { mark, align, value => gdblood_sys.GdExtensionDispatch.frozen_counter(mark, align, value) }
+            ext.answer = if is_right { 1 } else { 0 }
             .None
         }
         .FindVirtual => .Some(Members { pass: .FindVirtual })

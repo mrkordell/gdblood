@@ -168,6 +168,8 @@ func _run_rounds(rounds: int) -> void:
 	var saved := FileAccess.get_file_as_string(SCENE)
 	_expect(saved.contains("speed = 2.5"), "the scene has the exported value: " + saved)
 	_stage.call(&"fill")
+	# What the error leaves must not keep the value from the next build.
+	_stage.call(&"misread_league")
 	(_stage.get_child(1) as Timer).start()
 	# A handler in GDScript, on a signal whose arguments change in the next build.
 	_stage.connect(&"stage_moved", _on_stage_moved)
@@ -206,6 +208,8 @@ func _run_rounds(rounds: int) -> void:
 	await _check_stand_ins(old_panel, tool_panel)
 	await _check_plain_objects(loose)
 
+	# The value came with the reload.
+	_stage.call(&"misread_league")
 	_reload("before")
 	_log.take()
 	_check_returned_classes(old_panel, tool_panel)

@@ -179,13 +179,18 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let searched: Set<str> = Set.new()
     for f in fields { find_frozen_types(s, mut b, f.ty, 0, mut searched, mut frozen)? }
     let drops: Vec<std.meta.Expr> = []
+    let mends: Vec<std.meta.Expr> = []
     for ty in frozen {
         let drop_one = std.meta.declared_use(s, "gdblood.drop_frozen")?
         let is_dropped = std.meta.param(mut b, 0)
         let box = std.meta.param(mut b, 1)
         drops.push(generic_call(mut b, drop_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box)]))
+        let mend_one = std.meta.declared_use(s, "gdblood.mend_frozen")?
+        let counter = std.meta.read_arg(std.meta.param(mut b, 2))
+        mends.push(generic_call(mut b, mend_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box), counter]))
     }
     let drop_frozen = std.meta.block_stmts(mut b, drops)
+    let mend_frozen = std.meta.block_stmts(mut b, mends)
     let holds_resources = std.meta.bool_lit(mut b, holds)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
@@ -238,6 +243,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("holds_resources", holds_resources)
         member("resources", resources)
         member("drop_frozen", drop_frozen)
+        member("mend_frozen", mend_frozen)
         member("save", save)
         member("load", load)
     ])
