@@ -95,6 +95,15 @@ pub fn Team.State.cut_player(mut s: Team.State, number: i64) { s.players.retain(
     "pub fn play_season(": (SEASON, ""),
     "pub fn League.play_pressed(": (SEASON + "/// @background\npub fn play_season(season: Season) -> Table { Table {} }\n", ""),
     "pub fn tell_game(": (SEASON, ""),
+    "pub fn tell_length(": (SEASON + """
+pub struct Rules { pub minutes: i64 }
+
+@derive(gdblood.Class)
+pub struct Office.State { pub node: gdblood.Node, pub rules: gdblood.Frozen<Rules> = gdblood.Frozen.none() }
+
+/// @handler
+pub fn League.game_told(_me: League, _result: gdblood.JobResult<str>) {}
+""", ""),
     "me.after(1.5, Door.CLOSE)": (DOOR + "/// @handler\npub fn Door.close(me: Door) {}\n", STEPS.format("me: Door")),
     "pub fn Door.cycle": (DOOR, ""),
     "pub fn Roster.count(": (ROSTER, ""),

@@ -61,8 +61,9 @@ pub struct Background<A, R> {
     pub name: str
 }
 
-/// `Background` for a function with two parameters, of which the first is lent to it: see `start_job_sharing`.
-pub struct BackgroundSharing<F, A, R> {
+/// `Background` for a function that is lent frozen values before its input: see `start_job_sharing`. `L` is one `Frozen`, or
+/// a tuple of two or three.
+pub struct BackgroundSharing<L, A, R> {
     pub id: u64
     pub name: str
 }
@@ -123,48 +124,87 @@ pub fn start_job<T: ClassHandle, A: std.Storable + std.Portable, R>(
 ) -> Run needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), 0, handler.name, handler.bound)
+    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), [], handler.name, handler.bound)
 }
 
-/// `me.start_job_sharing()`: `start_job` for a job with two parameters. The first is what `frozen` holds, lent to the job without a copy. It stays
-/// alive until the job ends, also if every field has another by then.
-pub fn start_job_sharing<
-    T: ClassHandle,
-    F: std.Storable + std.Portable + std.Shareable,
-    A: std.Storable + std.Portable,
-    R,
->(
+/// `me.start_job_sharing()`: `start_job` for a job that is lent what each `Frozen` holds, without a copy. `lent` is one, or a
+/// tuple of two or three: `(me.base(), shop.goods())`. It does not matter which object has them in its fields. They stay alive
+/// until the job ends, also if every field has another by then.
+pub fn start_job_sharing<T: ClassHandle, L: Lent + std.Copy + std.Storable + std.Portable, A: std.Storable + std.Portable, R>(
     me: T,
-    job: BackgroundSharing<F, A, R>,
-    frozen: Frozen<F>,
+    job: BackgroundSharing<L, A, R>,
+    lent: L,
     move input: A,
     handler: Handler<T, JobResult<R>>,
 ) -> Run needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    let given = SharedInput { shared: share_frozen<F>(frozen), input: move input }
-    let box: Option<u64> = match std.hot.try_box_new_shared<SharedInput<F, A>>(move given) {
-        .Ok(box) => .Some(box)
-        .Err(refused) => {
-            let SharedInput { shared, .. } = move refused
-            Shared.release(move shared)
-            .None
-        }
+    let boxes: Vec<u64> = []
+    Lent.push_boxes(lent, mut boxes)
+    // The C layer keeps the boxes of `lent` until the job ends.
+    let given: (L, Option<A>) = (lent, .Some(move input))
+    start(object, job.id, job.name, std.hot.try_box_new_shared<(L, Option<A>)>(move given).ok(), boxes, handler.name, handler.bound)
+}
+
+/// What a job can be lent: a `Frozen`, or a tuple of two or three.
+pub trait Lent {
+    /// Ends the call with an error if one of them has no value.
+    fn push_boxes(lent: Self, mut out: Vec<u64>)
+    /// Drops the value in `box` if one of them has its type.
+    fn drop_box(mut is_dropped: bool, box: u64)
+    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64)
+}
+
+impl<F: std.Portable + std.Shareable + std.Storable> Lent for Frozen<F> {
+    fn push_boxes(lent: Frozen<F>, mut out: Vec<u64>) {
+        Shared.release(share_frozen<F>(lent))
+        push_frozen<F>(mut out, lent)
     }
-    start(object, job.id, job.name, box, frozen.box & ~HIGHEST_BIT, handler.name, handler.bound)
+    fn drop_box(mut is_dropped: bool, box: u64) { drop_frozen<F>(mut is_dropped, box) }
+    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+        mend_frozen<F>(mut is_right, box, counter)
+    }
 }
 
-/// A reference that the job has for itself, and its input.
-priv linear struct SharedInput<F, A> {
-    shared: Shared<CountedValue<F>>
-    input: A
+impl<A: Lent + std.Copy + std.Storable + std.Portable, B: Lent + std.Copy + std.Storable + std.Portable> Lent for (A, B) {
+    fn push_boxes(lent: (A, B), mut out: Vec<u64>) {
+        Lent.push_boxes(lent.0, mut out)
+        Lent.push_boxes(lent.1, mut out)
+    }
+    fn drop_box(mut is_dropped: bool, box: u64) {
+        Lent.drop_box<A>(mut is_dropped, box)
+        Lent.drop_box<B>(mut is_dropped, box)
+    }
+    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+        Lent.mend_box<A>(mut is_right, box, counter)
+        Lent.mend_box<B>(mut is_right, box, counter)
+    }
 }
 
-/// `input` is its box, if there was room for one, and `frozen` that of the value it shares, or 0.
-priv fn start(object: Object, id: u64, name: str, input: Option<u64>, frozen: u64, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
+impl<
+    A: Lent + std.Copy + std.Storable + std.Portable,
+    B: Lent + std.Copy + std.Storable + std.Portable,
+    C: Lent + std.Copy + std.Storable + std.Portable,
+> Lent for (A, B, C) {
+    fn push_boxes(lent: (A, B, C), mut out: Vec<u64>) {
+        Lent.push_boxes((lent.0, lent.1), mut out)
+        Lent.push_boxes(lent.2, mut out)
+    }
+    fn drop_box(mut is_dropped: bool, box: u64) {
+        Lent.drop_box<(A, B)>(mut is_dropped, box)
+        Lent.drop_box<C>(mut is_dropped, box)
+    }
+    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+        Lent.mend_box<(A, B)>(mut is_right, box, counter)
+        Lent.mend_box<C>(mut is_right, box, counter)
+    }
+}
+
+/// `input` is its box, if there was room for one, and `lent` those of the values it shares.
+priv fn start(object: Object, id: u64, name: str, input: Option<u64>, lent: Vec<u64>, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
     if input is .None { print_error("a job cannot start: there is no room for its input", name, "gdblood", 0) }
     push_value_callable(Callable { object, method: method.clone(), bound: bound.clone() })
-    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, input ?? 0, frozen, object.id, std.bytes.of_str(name).view_of()) }
+    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, input ?? 0, lent.view_of(), object.id, std.bytes.of_str(name).view_of()) }
 }
 
 // How the C layer passes an ended job to its handler: the box with the result, or one of these. No box has such a
@@ -228,23 +268,19 @@ pub fn JobCall.job<A: std.Storable + std.Portable, R: std.Storable + std.Portabl
     }
 }
 
-/// `job` for one with a frozen value.
-pub fn JobCall.job_sharing<
-    F: std.Storable + std.Portable + std.Shareable,
-    A: std.Storable + std.Portable,
-    R: std.Storable + std.Portable,
->(
+/// `job` for one that is lent frozen values, which `body` reads. The input is there once: see `take_input`.
+pub fn JobCall.job_sharing<L: Lent + std.Copy + std.Storable + std.Portable, A: std.Storable + std.Portable, R: std.Storable + std.Portable>(
     mut call: JobCall,
-    job: BackgroundSharing<F, A, R>,
-    body: (F, move A) -> R from {},
+    job: BackgroundSharing<L, A, R>,
+    body: (L, mut Option<A>) -> R from {},
 ) needs { gdblood_sys.Jobs } {
     // This may be the only place that knows the type of a value that no field ever had.
     if call.request is .DropFrozen || call.request is .MendFrozen {
         let is_done = call.answer != 0
         if call.request is .DropFrozen {
-            drop_frozen<F>(mut is_done, call.box)
+            Lent.drop_box<L>(mut is_done, call.box)
         } else {
-            mend_frozen<F>(mut is_done, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
+            Lent.mend_box<L>(mut is_done, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
         }
         call.answer = if is_done { 1 } else { 0 }
         return
@@ -254,17 +290,19 @@ pub fn JobCall.job_sharing<
         let _ = std.hot.try_box_drop<R>(call.box)
         return
     }
-    let .Some(given) = std.hot.try_box_into_inner<SharedInput<F, A>>(call.box) else { return }
-    let SharedInput { shared, input } = move given
+    let .Some(given) = std.hot.try_box_into_inner<(L, Option<A>)>(call.box) else { return }
     if call.request is .Run {
-        let waiting: Option<A> = .Some(move input)
-        let result: Option<R> = .None
-        Shared.with(shared) { frozen =>
-            if std.mem.take(mut waiting) is .Some(own) { result = .Some(body(frozen.value, move own)) }
-        }
-        if move result is .Some(made) { call.answer_with<R>(move made) }
+        let (lent, input) = move given
+        call.answer_with<R>(body(lent, mut input))
     }
-    Shared.release(move shared)
+}
+
+/// Called by generated code, once in each job: a closure cannot move what is outside it.
+pub fn take_input<A: std.Storable>(mut input: Option<A>) -> A {
+    loop {
+        if std.mem.take(mut input) is .Some(own) { return move own }
+        trap_with("a job has its input only once")
+    }
 }
 
 priv fn JobCall.answer_with<R: std.Storable + std.Portable>(mut call: JobCall, move result: R) {

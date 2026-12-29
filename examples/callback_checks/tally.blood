@@ -30,12 +30,12 @@ priv fn Page.verify(page: Page) -> i64 {
 /// Goes wrong with number 1. An error with any other is one that the test does not expect.
 ///
 /// @background
-pub fn check_page(page: Page, move rounds: i64) -> i64 needs { gdblood.Progress } {
+pub fn check_page(page: Page, other: Page, move rounds: i64) -> i64 needs { gdblood.Progress } {
     let sum: i64 = 0
     if page.number == 1 { sum = page.words[page.words.len()] }
     for _ in 0..rounds {
         let number = page.verify()
-        assert number > 0
+        assert number > 0 && other.verify() > 0
         sum += number
         if !gdblood.Progress.step() { break }
     }
@@ -195,7 +195,10 @@ pub fn Tally.page_op(me: Tally, kind: i64, value: i64, other: i64) -> i64 needs 
         // Goes wrong in a read that is in another.
         2 => me.page().read() { page => me.page().read() { same => same.words[page.words.len()] } }
         3 => {
-            let _ = me.start_job_sharing(CHECK_PAGE, me.page(), value, Tally.PAGE_CHECKED)
+            // That of another object, which may give it up or be freed meanwhile.
+            let theirs = if Tally.downcast(object(other)) is .Some(o) { o.page() } else { me.page() }
+            let lent = (me.page(), if theirs.is_none() { me.page() } else { theirs })
+            let _ = me.start_job_sharing(CHECK_PAGE, lent, value, Tally.PAGE_CHECKED)
             0
         }
         4 => {

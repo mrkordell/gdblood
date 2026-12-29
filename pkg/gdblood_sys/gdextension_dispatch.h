@@ -584,9 +584,9 @@ uint64_t gdblood_sys_state_counter(const uint64_t *mark, size_t mark_len, uint64
 uint8_t gdblood_sys_is_same_place(const uint64_t *a, size_t a_len, const uint64_t *b, size_t b_len);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
 // `input`, or 0 if there was no room for one: then its handler hears that the job failed. `name` is what errors call the
-// job. Returns the number of the run, or 0 after reporting an error.
+// job. `lent` are the boxes of frozen values that it reads. Returns the number of the run, or 0 after reporting an error.
 uint64_t gdblood_sys_job_start(
-    uint64_t function, uint64_t input, uint64_t frozen, uint64_t object_id, const uint8_t *name, size_t name_len);
+    uint64_t function, uint64_t input, const uint64_t *lent, size_t lent_count, uint64_t object_id, const uint8_t *name, size_t name_len);
 uint8_t gdblood_sys_job_is_running(uint64_t run);
 double gdblood_sys_job_progress(uint64_t run);
 void gdblood_sys_job_cancel(uint64_t run);

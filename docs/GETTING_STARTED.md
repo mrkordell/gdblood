@@ -1511,7 +1511,7 @@ does not keep a `GodotValue`, and says so.
 number of jobs then read the same one:
 
 ```blood
-/// The first parameter is lent to the job, and the second is its input.
+/// The last parameter is the job's input. What comes before it is lent to the job.
 ///
 /// @background
 pub fn tell_game(teams: Teams, move game: i64) -> str { "game $game of ${teams.names[0]}" }
@@ -1532,8 +1532,26 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 
 `teams` is a field: `pub teams: gdblood.Frozen<Teams> = gdblood.Frozen.none()`. `Teams` is a plain struct.
 
-To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
+A job can be lent up to three values. Write them as a tuple, in the order of the
+parameters: with two of the same type, nobody notices when they are swapped. Each may be in the fields of any object, also of another class:
+
+```blood
+/// @background
+pub fn tell_length(teams: Teams, rules: Rules, move game: i64) -> str { "game $game of ${teams.names[0]}: ${rules.minutes} minutes" }
+
+/// @method
+pub fn League.ask_office(me: League, office: Office) needs { gdblood.Godot } {
+    let _ = me.start_job_sharing(TELL_LENGTH, (me.teams(), office.rules()), 1, League.GAME_TOLD)
+}
+```
+
+To change a value, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
+
+**Do not give jobs many short texts or small lists as input, over and over.** Lend them, or let the job make them. With Blood
+0.0.26, about an eighth of the small pieces that the main thread made and a job drops stays taken until the game ends: 160 KiB each time for
+20,000 short texts. Long lists of numbers do not have this fault, nor does a job's result.
+The fault is [known](https://github.com/anomalyco/blood/issues/2670).
 
 ### A large state with undo
 

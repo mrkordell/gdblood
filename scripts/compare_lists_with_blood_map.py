@@ -302,8 +302,12 @@ def main() -> int:
     by_length = sorted(classes, key=len, reverse=True)
     for symbol in written:
         if symbol["kind"] == "const" and (found := re.search(r": gdblood\.Background(?:Sharing)?<(.+)>", symbol["sig"])):
-            # The result comes last.
-            written_jobs[symbol["name"]] = tuple(split_top_level(found[1])[:-1])
+            # The result comes last. What the job is lent comes first, one `Frozen` or a tuple of them.
+            *lent, given, _result = split_top_level(found[1])
+            if lent:
+                boxes = split_top_level(lent[0][1:-1]) if lent[0].startswith("(") else lent
+                lent = [box.removeprefix("gdblood.Frozen<").removesuffix(">") for box in boxes]
+            written_jobs[symbol["name"]] = (*lent, given)
         elif symbol["kind"] == "const":
             owner = next(c for c in by_length if symbol["name"].startswith(c + "."))
             actual[owner, squeeze(symbol["sig"])] += 1
@@ -321,7 +325,7 @@ def main() -> int:
                 place = in_library[int(number) - 1] if int(number) <= len(in_library) else "missing"
                 if place != name:
                     misnumbered.append(f"class {number} is {place}, but {name} is called")
-            entered_jobs.update(re.findall(r"^    (?:    )?call\.job(?:_sharing)?\(.+, \{ (?:frozen, )?move input => (.+?)\(.*\) \}\)", text, re.M))
+            entered_jobs.update(re.findall(r"^    (?:    )?call\.job(?:_sharing\(.+, \{ lent, mut input => (?:lent(?:\.\d)?\.read\(\) \{ lent\d => )+|\(.+, \{ move input => )(.+?)\(.*\) (?:\} ?)+\)", text, re.M))
             if path.name.endswith("_fields.blood"):
                 name = re.search(r"^pub struct (.+) \{ priv place: gdblood\.ObjectPlace \}$", text, re.M)[1]
                 owner = f"{namespace}.{name}"

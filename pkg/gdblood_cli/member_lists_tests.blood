@@ -214,6 +214,8 @@ test "a handler takes a job's result by `move`, and a job shares a frozen value"
         pub struct League { pub teams: Vec<str> }
         /// @background
         pub fn tell(league: League, move team: i64) -> str { "" }
+        /// @background
+        pub fn compare(a: League, b: League, team: i64) -> str { "" }
         /// @handler
         pub fn Counter.told(me: Counter, move result: gdblood.JobResult<str>) needs { gdblood.Godot } {}
         /// @handler with row
@@ -221,21 +223,39 @@ test "a handler takes a job's result by `move`, and a job shares a frozen value"
         """)
     assert problems_of(plan) == ""
     let list = list_named(plan, "shop_jobs.blood")
-    assert list.contains("\npub const TELL: gdblood.BackgroundSharing<League, i64, str> = gdblood.BackgroundSharing { id: ")
-    assert list.contains("pub struct TellJobValues { pub frozen: League, pub input: i64, pub result: str }")
+    assert list.contains("\npub const TELL: gdblood.BackgroundSharing<gdblood.Frozen<League>, i64, str> = gdblood.BackgroundSharing { id: ")
+    assert list.contains("\npub const COMPARE: gdblood.BackgroundSharing<(gdblood.Frozen<League>, gdblood.Frozen<League>), i64, str> = ")
+    assert list.contains("pub struct TellJobValues { pub lent1: League, pub input: i64, pub result: str }")
+    assert list.contains("pub struct CompareJobValues { pub lent1: League, pub lent2: League, pub input: i64, pub result: str }")
     let members = list_named(plan, "shop.Counter_members.blood")
     assert members.contains("m.job_handler(Counter.TOLD, Counter.told)") && members.contains("m.job_handler_with(Counter.TOLD_ROW, Counter.told_row)")
-    assert entry_of(plan, "shop").contains("call.job_sharing(shop.TELL, { frozen, move input => shop.tell(frozen, move input) })")
+    assert entry_of(plan, "shop").contains("call.job_sharing(shop.TELL, { lent, mut input => lent.read() { lent1 => shop.tell(lent1, gdblood.take_input(mut input)) } })")
+    assert entry_of(plan, "shop").contains("call.job_sharing(shop.COMPARE, { lent, mut input => lent.0.read() { lent1 => lent.1.read() { lent2 => shop.compare(lent1, lent2, gdblood.take_input(mut input)) } } })")
     assert only_says(plan_with("/// @method\npub fn Counter.told(me: Counter, move result: gdblood.JobResult<str>) {}"), "cannot be `move`")
 }
 
 test "a function that cannot run in the background is an error at its line" {
     assert only_says(plan_with("/// @background\npub fn work(me: Counter) {}"), "cannot have the object")
-    assert only_says(plan_with("/// @background\npub fn work(a: i64, b: i64, c: i64) {}"), "has one input")
+    assert only_says(plan_with("/// @background\npub fn work(a: i64, b: i64, c: i64, d: i64, e: i64) {}"), "3 frozen values at most")
+    assert only_says(plan_with("/// @background\npub fn work(a: i64, mut b: i64, c: i64) {}"), "is a frozen value")
     assert only_says(plan_with("/// @background\npub fn work(move a: i64, b: i64) {}"), "is a frozen value")
     assert only_says(plan_with("/// @background\npub fn work(mut a: i64) {}"), "nobody would see")
     assert only_says(plan_with("/// @background\npub fn work() fails { NotFound } {}"), "cannot have `fails`")
     assert only_says(plan_with("/// @background\npriv fn work() {}"), "cannot be `priv`")
+}
+
+test "a job that wants a `Frozen` itself hears how to be lent it" {
+    let types = "pub struct Map { pub tiles: Vec<i64> }\npub struct Ask { pub map: gdblood.Frozen<Map>, pub old: Shared<Map> }\npub struct More { pub map: gdblood.Frozen<Map>, pub n: i64 }\n"
+    assert only_says(plan_with("$types/// @background\npub fn walk(ask: Ask) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, nothing: ()) -> i64`. Start it with `me.start_job_sharing(WALK, (map, old), (), HANDLER)`")
+    assert only_says(plan_with("$types/// @background\npub fn walk(move more: More) needs { std.sys.Clock } {}"), "`pub fn walk(map: Map, move more: More) needs { std.sys.Clock }`. Start it with `me.start_job_sharing(WALK, map, more, HANDLER)`")
+    assert only_says(plan_with("$types/// @background\npub fn walk(map: gdblood.Frozen<Map>, old: Map, n: i64) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, n: i64) -> i64`")
+    assert only_says(plan_with("$types/// @background\npub fn walk(map: Map, move old: Map, n: i64) -> i64 { 0 }"), "`pub fn walk(map: Map, old: Map, n: i64) -> i64`")
+    let state = "@derive(gdblood.Class)\npub struct Desk.State { pub node: gdblood.Node, pub ask: gdblood.Frozen<Ask> = gdblood.Frozen.none() }"
+    assert only_says(plan_with("$types$state"), "`me.start_job_sharing(JOB, (me.map(), me.old()), input, HANDLER)`")
+    // A `Shared` of the author is a type like any other.
+    let own = "pub struct Shared<T> { pub it: T }\npub struct Ask { pub gate: Shared<i64> }\n"
+    assert problems_of(plan_with("$own/// @background\npub fn walk(move ask: Ask) -> i64 { 0 }")) == ""
+    assert problems_of(plan_with("$own$state")) == ""
 }
 
 test "a class or a marker needs a namespace above it" {

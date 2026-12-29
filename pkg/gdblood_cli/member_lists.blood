@@ -435,6 +435,7 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
             plan.report(file, declared.line, "Blood leaves test files out of a build, so `${declared.name}` would be missing from the game. Move it to another file.")
             continue
         }
+        source.report_nested_frozen(declared, mut plan)
         if declared.is_private {
             plan.report(file, declared.line, "`${state_type(declared.name)}` has to be `pub`, so that the list of classes can name it")
             continue
@@ -1092,10 +1093,12 @@ priv fn Source.refuses_job(source: Source, function: FunctionDeclaration, marker
         "`$name` cannot run in the background with type parameters: call it from a function without any"
     } else if function.can_fail {
         "`$name` cannot have `fails`. Return a `Result`, which its handler gets as it is."
-    } else if function.parameters.len() > 2 {
-        "a background job has one input, or a frozen value and an input. Put what `$name` needs in one struct."
-    } else if function.parameters.len() == 2 && function.parameters[0].convention != "" {
-        "the first of two parameters is a frozen value, which `$name` shares with others and cannot `${function.parameters[0].convention}`"
+    } else if function.parameters.len() > MOST_LENT + 1 {
+        "a background job is lent $MOST_LENT frozen values at most, and has one input after them. Put what `$name` needs in one struct."
+    } else if changed_loan(function) is .Some(parameter) {
+        "`${parameter.name}` is a frozen value, as all parameters but the last are. `$name` shares it with others and cannot `${parameter.convention}` it: `${lending_signature(function, loans_of(function), plain_input(function))}`"
+    } else if source.advise_lending(function) is .Some(advice) {
+        advice
     } else if source.names_object(function.namespace_name, input) {
         "`$name` runs beside the game, so it cannot have the object. Give it a copy of the values it needs."
     } else if !function.parameters.is_empty() && function.parameters[function.parameters.len() - 1].convention == "mut" {
@@ -1107,24 +1110,147 @@ priv fn Source.refuses_job(source: Source, function: FunctionDeclaration, marker
     problem != ""
 }
 
+/// As many as `gdblood.Lent` has tuples for.
+priv const MOST_LENT: u64 = 3
+
+/// A value that a job is lent: its name, and the type without `gdblood.Frozen<..>`.
+pub struct Loan { pub name: str, pub type_text: str }
+
+pub fn loans_of(function: FunctionDeclaration) -> Vec<Loan> {
+    let loans: Vec<Loan> = []
+    for i in 1..function.parameters.len() { loans.push(Loan { name: function.parameters[i - 1].name.clone(), type_text: function.parameters[i - 1].type_text.clone() }) }
+    loans
+}
+
+pub fn plain_input(function: FunctionDeclaration) -> str {
+    let last = function.parameters[function.parameters.len() - 1]
+    "${if last.convention == "" { "" } else { "${last.convention} " }}${last.name}: ${last.type_text}"
+}
+
+/// The first line of `function` as it is written, if it is lent `loans` and has `input`.
+pub fn lending_signature(function: FunctionDeclaration, loans: Vec<Loan>, input: str) -> str {
+    let parameters = ["${loan.name}: ${loan.type_text}" for loan in loans]
+    parameters.push(input.clone())
+    let result = if function.result == "()" { "" } else { " -> ${function.result}" }
+    let needs = if function.needs.is_empty() { "" } else { " needs { ${std.text.join(function.needs, ", ")} }" }
+    "pub fn ${own_name(function)}(${std.text.join(parameters, ", ")})$result$needs"
+}
+
+/// What a `Frozen` or Blood's `Shared` holds, or `.None` for another type. The author may have a `Shared` too.
+priv fn Source.shared_type(source: Source, namespace_name: str, type_text: str) -> Option<str> {
+    for container in ["gdblood.Frozen", "sync.Shared", "Shared"] {
+        if source.find_type(namespace_name, container) is .Some(_) { continue }
+        if type_arguments(type_text, container) is .Some(inner) { return .Some(inner[0].clone()) }
+    }
+    .None
+}
+
+/// The fields of a struct of the author that are a `Frozen` or a `Shared`, and how many fields it has.
+priv fn Source.shared_fields(source: Source, namespace_name: str, type_text: str) -> (Vec<Loan>, u64) {
+    let index = source.find_type(namespace_name, type_text) ?? return ([], 0)
+    let declared = source.declared.types[index]
+    let loans: Vec<Loan> = []
+    for field in declared.fields {
+        if source.shared_type(declared.namespace_name, field.type_text) is .Some(inner) { loans.push(Loan { name: field.name.clone(), type_text: inner }) }
+    }
+    (move loans, declared.fields.len())
+}
+
+/// For a job that gets a `Frozen` or a `Shared` as it is, or in a struct: how to be lent it. One that is deeper inside is for
+/// `gdblood.JobValues` to find.
+priv fn Source.advise_lending(source: Source, function: FunctionDeclaration) -> Option<str> {
+    let loans: Vec<Loan> = []
+    let input = "nothing: ()"
+    let given = "()"
+    let first = ""
+    let left_out: Vec<str> = []
+    for i in 0..function.parameters.len() {
+        let parameter = function.parameters[i]
+        let is_last = i + 1 == function.parameters.len()
+        let loan = Loan { name: parameter.name.clone(), type_text: parameter.type_text.clone() }
+        if source.shared_type(function.namespace_name, parameter.type_text) is .Some(inner) {
+            if first == "" { first = "`${parameter.name}` is a `${parameter.type_text}`" }
+            loans.push(Loan { name: parameter.name.clone(), type_text: inner })
+            continue
+        }
+        let (inside, count) = source.shared_fields(function.namespace_name, parameter.type_text)
+        if !inside.is_empty() {
+            if first == "" { first = "`${parameter.type_text}.${inside[0].name}` is a `Frozen` or a `Shared`" }
+            left_out.push(if inside.len() == count { "nothing else is in `${parameter.type_text}`, so it can go" } else { "leave what is lent out of `${parameter.type_text}`" })
+        }
+        let is_empty = !inside.is_empty() && inside.len() == count
+        for found in inside { loans.push(Loan { name: found.name.clone(), type_text: found.type_text.clone() }) }
+        if is_empty { continue }
+        if is_last {
+            input = plain_input(function)
+            given = parameter.name.clone()
+        } else { loans.push(move loan) }
+    }
+    if first == "" { return .None }
+    let why = "$first, which a job cannot get as it is: nothing would keep the value for it."
+    if loans.len() > MOST_LENT { return .Some("$why Lend it in front of the input, $MOST_LENT values at most. Freeze some of these together, in one struct.") }
+    let names = std.text.join([loan.name.clone() for loan in loans], ", ")
+    let lent = if loans.len() == 1 { names.clone() } else { "($names)" }
+    let rest = if left_out.is_empty() { "" } else { ". Then ${std.text.join(left_out, ", and ")}" }
+    .Some("$why Lend it in front of the input: `${lending_signature(function, loans, input)}`. Start it with `me.start_job_sharing(${job_constant(function)}, $lent, $given, HANDLER)`, where each name is a `gdblood.Frozen`, in the order of the parameters$rest")
+}
+
+/// Reports a `Frozen` of a struct that has a `Frozen` or a `Shared` in it.
+priv fn Source.report_nested_frozen(source: Source, declared: TypeDeclaration, mut plan: GeneratedPlan) {
+    for field in declared.fields {
+        let inner = (type_arguments(field.type_text, "gdblood.Frozen") ?? continue)[0].clone()
+        let loans = source.shared_fields(declared.namespace_name, inner).0
+        if loans.is_empty() { continue }
+        let fields = ["`pub ${loan.name}: gdblood.Frozen<${loan.type_text}> = gdblood.Frozen.none()`" for loan in loans]
+        let calls = std.text.join(["me.${loan.name}()" for loan in loans], ", ")
+        let lent = if loans.len() == 1 { calls } else { "($calls)" }
+        plan.report(source.files[declared.file], field.line, "`$inner.${loans[0].name}` is a `Frozen` or a `Shared`, and a `Frozen` cannot hold one: nothing would keep its value. Give each a field here: ${std.text.join(fields, ", ")}. A job can be lent up to $MOST_LENT together: `me.start_job_sharing(JOB, $lent, input, HANDLER)`")
+    }
+}
+
+/// The first lent parameter that the job wants to move or change.
+priv fn changed_loan(function: FunctionDeclaration) -> Option<Parameter> {
+    for i in 1..function.parameters.len() {
+        if function.parameters[i - 1].convention != "" { return .Some(function.parameters[i - 1].clone()) }
+    }
+    .None
+}
+
 priv fn own_name(function: FunctionDeclaration) -> str {
     if function.owner.is_empty() { function.name.clone() } else { "${function.owner}.${function.name}" }
+}
+
+/// `WALK` for `walk`: what a job is started with.
+pub fn job_constant(function: FunctionDeclaration) -> str {
+    let constant = constant_name(plain_name(function.name))
+    if function.owner.is_empty() { constant } else { "${function.owner}.$constant" }
 }
 
 priv fn Source.job_line(source: Source, index: u64) -> JobLine {
     let function = source.declared.functions[index]
     let file = source.files[function.file]
-    let plain = plain_name(function.name)
-    let constant = if function.owner.is_empty() { constant_name(plain) } else { "${function.owner}.${constant_name(plain)}" }
+    let constant = job_constant(function)
     let path = full_name(function.namespace_name, own_name(function))
     let count = function.parameters.len()
     let input = if count == 0 { "()" } else { function.parameters[count - 1].type_text.clone() }
     let argument = if count == 0 { "" } else if function.parameters[count - 1].convention == "move" { "move input" } else { "input" }
-    let shares = count == 2
-    let frozen = if shares { function.parameters[0].type_text.clone() } else { "" }
-    let kind = if shares { "gdblood.BackgroundSharing<$frozen, $input, ${function.result}>" } else { "gdblood.Background<$input, ${function.result}>" }
-    let frozen_field = if shares { "pub frozen: $frozen, " } else { "" }
-    let run = if shares { "{ frozen, move input => $path(frozen, $argument) }" } else { "{ move input => $path($argument) }" }
+    let shares = count > 1
+    let boxes: Vec<str> = []
+    let lent_fields = ""
+    let names = ""
+    let reads = ""
+    let ends = ""
+    for i in 1..count {
+        let type_text = function.parameters[i - 1].type_text
+        boxes.push("gdblood.Frozen<$type_text>")
+        lent_fields.push("pub lent$i: $type_text, ")
+        names.push("lent$i, ")
+        ends.push(" }")
+        reads.push(if count == 2 { "lent.read() { lent1 => " } else { "lent.${i - 1}.read() { lent$i => " })
+    }
+    let lent = if count == 2 { boxes[0].clone() } else { "(${std.text.join(boxes, ", ")})" }
+    let kind = if shares { "gdblood.BackgroundSharing<$lent, $input, ${function.result}>" } else { "gdblood.Background<$input, ${function.result}>" }
+    let run = if shares { "{ lent, mut input => $reads$path(${names}gdblood.take_input(mut input))$ends }" } else { "{ move input => $path($argument) }" }
     let call = if shares { "job_sharing" } else { "job" }
     JobLine {
         package: file.package.clone()
@@ -1136,7 +1262,7 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
         }
         values: ListLine {
             sort_key: constant.clone()
-            text: "@derive(gdblood.JobValues) pub struct ${values_name(function)} { ${frozen_field}pub input: $input, pub result: ${function.result} } // ${file_name(file.path)}"
+            text: "@derive(gdblood.JobValues) pub struct ${values_name(function)} { ${lent_fields}pub input: $input, pub result: ${function.result} } // ${file_name(file.path)}"
             function: .Some(index)
         }
         check: ListLine {

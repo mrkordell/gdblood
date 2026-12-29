@@ -26,6 +26,8 @@ func _initialize() -> void:
 		chronicle.misread_in_jobs(2)
 		while chronicle.heard < heard:
 			await process_frame)
+	# Last, because what it frees changes how much memory the C library keeps, which the others measure.
+	await _check_lent_by_others()
 	if _failures == 0:
 		print("GDBLOOD_FROZEN_PASS")
 	quit(1 if _failures else 0)
@@ -57,6 +59,62 @@ func _check_limit() -> void:
 	chronicle.fill(20000)
 	_expect(log.errors.is_empty() and chronicle.chapters() == 20000, "there is room again: %s" % log.errors)
 	OS.remove_logger(log)
+
+
+# A job reads values of two objects while one makes others, both let go of theirs, or the other is freed.
+func _check_lent_by_others() -> void:
+	var before := 0
+	for i in ROUNDS + 6:
+		if i == 6:
+			before = _resident_mib()
+		var chronicle := Chronicle.new()
+		var binder := Binder.new()
+		chronicle.write(WORDS)
+		binder.bind(WORDS, 3)
+		var sum := 13
+		if i % 6 == 4:
+			# It goes wrong with all of them lent. The next job gets the same values.
+			Engine.print_error_messages = false
+			chronicle.leaf_with(binder, 0)
+			await _until_heard(chronicle, -100)
+			Engine.print_error_messages = true
+			sum -= 100
+		chronicle.leaf_with(binder, 50)
+		await process_frame
+		match i % 6:
+			0:
+				binder.bind(WORDS, 4)
+				chronicle.write(WORDS)
+				chronicle.forget()
+			1:
+				binder = null
+			2:
+				binder = null
+				chronicle.write(WORDS)
+				chronicle.forget()
+			3:
+				# Nobody hears of the job, which stops, and lets go of both.
+				chronicle = null
+			5:
+				# Another job has the same value, and one more the next, while the other object replaces it twice.
+				chronicle.leaf_with(binder, 80)
+				binder.bind(WORDS, 4)
+				chronicle.leaf_with(binder, 20)
+				await process_frame
+				binder.bind(WORDS, 5)
+				sum += 13 + 15
+		if chronicle:
+			await _until_heard(chronicle, sum)
+	await _frames()
+	var more := _resident_mib() - before
+	_expect(more < ROUNDS * 2, "%d jobs with values of two objects keep %d MiB" % [ROUNDS, more])
+
+
+func _until_heard(chronicle: Chronicle, sum: int) -> void:
+	var give_up := Time.get_ticks_msec() + 20000
+	while chronicle.heard != sum and Time.get_ticks_msec() < give_up:
+		await process_frame
+	_expect(chronicle.heard == sum, "jobs that were lent values of two objects say %d, not %d" % [chronicle.heard, sum])
 
 
 func _check_history() -> void:

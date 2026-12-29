@@ -180,7 +180,9 @@ sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
 (cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm --command ./gd && gdblood/gdblood check --quick)
 if grep -q "gdblood/gdblood" "$folder/whole/BLOOD.md" || ! grep -qF '`./gd check --quick`' "$folder/whole/BLOOD.md"; then fail "BLOOD.md does not name the project's own command"; fi
 [[ "$(head -n 1 "$folder/whole/workspace.blood")" == "// @command ./gd" ]] || fail "workspace.blood does not name the project's own command"
-(cd "$folder/whole" && gdblood/gdblood docs zzqq || true) | grep -qF '`./gd docs --find' || fail "messages do not name the project's own command"
+# No pipe into `grep -q`: it leaves at the first hit, and a command that still writes then fails.
+(cd "$folder/whole" && gdblood/gdblood docs zzqq || true) >"$folder/log"
+grep -qF '`./gd docs --find' "$folder/log" || fail "messages do not name the project's own command"
 sed -i 1d "$folder/whole/workspace.blood"
 printf '#!/bin/sh\nexec gdblood/gdblood "$@"\n' >"$folder/whole/gd"
 (cd "$folder/whole" && gdblood/gdblood upgrade --dry-run) >"$folder/log"
@@ -232,10 +234,12 @@ echo "Rules without a game, and later in one"
   git init -q && commit "Rules"
   [[ -z "$(git status --porcelain --ignored | grep -v '\.blood/$')" ]] || fail "a test leaves files: $(git status --porcelain --ignored)"
   grep -q "picked=2 " "$folder/log" || fail "tests that are not the author's ran"
-  "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "a new project is not up to date"
+  "$ROOT/gdblood" --in . upgrade >"$folder/log"
+  grep -q "nothing to upgrade" "$folder/log" || fail "a new project is not up to date"
   # What Blood leaves in a folder is no difference.
   mkdir gdblood_state/.blood
-  "$ROOT/gdblood" --in . upgrade | grep -q "nothing to upgrade" || fail "took Blood's own folder for a change"
+  "$ROOT/gdblood" --in . upgrade >"$folder/log"
+  grep -q "nothing to upgrade" "$folder/log" || fail "took Blood's own folder for a change"
   rmdir gdblood_state/.blood
   echo "// older" >>gdblood_state/godot_hash.blood
   if "$ROOT/gdblood" --in . upgrade 2>/dev/null; then fail "threw away changes that are not in git"; fi

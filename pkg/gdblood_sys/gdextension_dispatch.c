@@ -7116,7 +7116,8 @@ typedef struct gdblood_job {
     uint64_t object_id;
     gdblood_variant_t handler;
     char *name;
-    uint64_t frozen;  // The box of the value that it shares, or 0.
+    uint64_t *lent;  // The boxes of the frozen values that it reads. One can be there twice.
+    size_t lent_count;
     uint8_t state;
     uint8_t is_answering;  // The handler runs. It can run frames of its own, in a modal dialog of the editor.
     _Atomic uint64_t total;
@@ -7177,9 +7178,10 @@ static int64_t gdblood_ask_for_jobs(int32_t event, uint64_t subject) {
 static void gdblood_free_job(gdblood_job_t *job) {
     gdblood_destroy_variant_safe(&job->handler);
     gdblood_references_release(&job->kept);
-    if (job->frozen) {
-        gdblood_frozen_count(job->frozen, -1, 1);
+    for (size_t i = 0; i < job->lent_count; ++i) {
+        gdblood_frozen_count(job->lent[i], -1, 1);
     }
+    free(job->lent);
     free(job->problem);
     free(job->name);
     free(job);
@@ -7226,9 +7228,10 @@ static void gdblood_start_job_thread(gdblood_job_t *job) {
 }
 
 uint64_t gdblood_sys_job_start(
-    uint64_t function, uint64_t input, uint64_t frozen, uint64_t object_id, const uint8_t *name, size_t name_len) {
+    uint64_t function, uint64_t input, const uint64_t *lent, size_t lent_count, uint64_t object_id, const uint8_t *name, size_t name_len) {
     gdblood_job_t *job = (gdblood_job_t *)calloc(1, sizeof(*job));
-    if (!job) {
+    uint64_t *boxes = lent_count ? (uint64_t *)malloc(lent_count * sizeof(*boxes)) : NULL;
+    if (!job || (lent_count && !boxes)) {
         abort();
     }
     job->function = function;
@@ -7236,9 +7239,11 @@ uint64_t gdblood_sys_job_start(
     job->handler = gdblood_value_pop();
     job->name = gdblood_dup_cstr(name, name_len);
     job->box = input;
-    job->frozen = frozen;
-    if (frozen) {
-        gdblood_frozen_count(frozen, 1, 1);
+    job->lent = boxes;
+    job->lent_count = lent_count;
+    for (size_t i = 0; i < lent_count; ++i) {
+        boxes[i] = lent[i];
+        gdblood_frozen_count(lent[i], 1, 1);
     }
     gdblood_lock(&g_jobs_lock);
     const uint8_t is_open = g_jobs_open;
