@@ -113,7 +113,7 @@ pub fn start_job<T: ClassHandle, A: std.Storable + std.Portable, R>(
 ) -> Run needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "start `${job.name}` with this handler") { return Run.none() }
-    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), handler.name, handler.bound)
+    start(object, job.id, job.name, std.hot.try_box_new_shared<A>(move input).ok(), 0, handler.name, handler.bound)
 }
 
 /// `me.start_job_sharing()`: `start_job` for a job with two parameters. The first is what `frozen` holds, lent to the job without a copy. It stays
@@ -141,23 +141,23 @@ pub fn start_job_sharing<
             .None
         }
     }
-    start(object, job.id, job.name, box, handler.name, handler.bound)
+    start(object, job.id, job.name, box, frozen.box & ~HIGHEST_BIT, handler.name, handler.bound)
 }
 
 /// A reference that the job has for itself, and its input.
 priv linear struct SharedInput<F, A> {
-    shared: Shared<F>
+    shared: Shared<FrozenValue<F>>
     input: A
 }
 
-/// `input` is its box, if there was room for one.
-priv fn start(object: Object, id: u64, name: str, input: Option<u64>, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
+/// `input` is its box, if there was room for one, and `frozen` that of the value it shares, or 0.
+priv fn start(object: Object, id: u64, name: str, input: Option<u64>, frozen: u64, method: str, bound: Vec<Variant>) -> Run needs { Godot } {
     let .Some(box) = input else {
         print_error("a job cannot start: there is no room for its input", name, "gdblood", 0)
         return Run.none()
     }
     push_value_callable(Callable { object, method: method.clone(), bound: bound.clone() })
-    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, box, object.id, std.bytes.of_str(name).view_of()) }
+    Run { number: gdblood_sys.GdExtensionDispatch.job_start(id, box, frozen, object.id, std.bytes.of_str(name).view_of()) }
 }
 
 // How the C layer passes an ended job to its handler: the box with the result, or one of these. No box has such a
@@ -246,7 +246,7 @@ pub fn JobCall.job_sharing<
         let waiting: Option<A> = .Some(move input)
         let result: Option<R> = .None
         Shared.with(shared) { frozen =>
-            if std.mem.take(mut waiting) is .Some(own) { result = .Some(body(frozen, move own)) }
+            if std.mem.take(mut waiting) is .Some(own) { result = .Some(body(frozen.value, move own)) }
         }
         if move result is .Some(made) { call.answer_with<R>(move made) }
     }

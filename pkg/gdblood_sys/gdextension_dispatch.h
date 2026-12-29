@@ -563,11 +563,12 @@ int64_t gdblood_sys_steps_run(uint64_t object_id, const uint8_t *name, size_t na
 void gdblood_sys_steps_set_run(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t run);
 int64_t gdblood_sys_steps_new_run(void);
 // Takes over the box of a frozen value until no state has it and no callback runs. state_keep counts it like a resource.
-void gdblood_sys_frozen_new(uint64_t box);
+// `mark` lies at the start of the value, which has this alignment, and `count` is how many references to it Blood has now.
+void gdblood_sys_frozen_new(uint64_t box, const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t count);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
 // `input`. `name` is what errors call the job. Returns the number of the run, or 0 after reporting an error.
 uint64_t gdblood_sys_job_start(
-    uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len);
+    uint64_t function, uint64_t input, uint64_t frozen, uint64_t object_id, const uint8_t *name, size_t name_len);
 uint8_t gdblood_sys_job_is_running(uint64_t run);
 double gdblood_sys_job_progress(uint64_t run);
 void gdblood_sys_job_cancel(uint64_t run);

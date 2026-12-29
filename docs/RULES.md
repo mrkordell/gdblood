@@ -110,8 +110,8 @@ It does not see everything. This is up to you:
 - **Ask `Progress` now and then** in a long job. One that never asks cannot be stopped. When the game quits, it is left
   behind with a warning after five seconds, and what it was writing to a file may be cut off.
 - **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
-  a job that shares it, costs its memory until the game quits. That happens once for each value, however many errors
-  follow.
+  a job that shares it, costs no memory for long. A thread of your own (`std.sys.Thread`) that goes on after the method must
+  not read one: nothing knows that it still does. Give a job the value instead.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and

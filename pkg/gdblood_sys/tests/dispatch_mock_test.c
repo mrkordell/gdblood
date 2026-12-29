@@ -1590,8 +1590,10 @@ static void test_kept_resources(void *class_tag) {
 }
 
 static uint64_t g_new_frozen = 0;
+// How often Blood holds the value, and the value itself.
+static _Atomic uint64_t g_frozen_memory[2];
 static void make_frozen(void) {
-    gdblood_sys_frozen_new(g_new_frozen);
+    gdblood_sys_frozen_new(g_new_frozen, (const uint64_t *)&g_frozen_memory[1], 1, 8, 2);
     // Such as a modal dialog that a callback opens.
     g_after_frame();
     assert(g_frozen_dropped == 0);
@@ -1605,6 +1607,35 @@ static void read_frozen(void) {
 static void *call_from_thread(void *instance) {
     g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, instance, NULL, NULL);
     return NULL;
+}
+
+static void make_frozen_and_trap(void) {
+    make_frozen();
+    g_trapped = 1;
+}
+static void make_frozen_with(uint64_t box, uint64_t count, uint8_t traps) {
+    g_new_frozen = box;
+    g_frozen_memory[0] = count;
+    g_frozen_dropped = 0;
+    g_in_call = traps ? make_frozen_and_trap : make_frozen;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+}
+
+// An error in a callback that read the value leaves its reference behind, which would keep the value forever.
+static void test_errors_with_frozen_values(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    make_frozen_with(1100, 2, 0);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_frozen_memory[0] == 2);
+    make_frozen_with(1101, 2, 1);
+    assert(g_frozen_memory[0] == 2);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_frozen_memory[0] == 1);
+    // Blood would count in another place.
+    make_frozen_with(1102, 7, 1);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_frozen_memory[0] == 7);
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
 }
 
 // A frozen value goes when no state has it, and never while a callback runs that may still name it.
@@ -2402,9 +2433,10 @@ static int64_t g_answers = 0;
 static int64_t g_last_answer = -1;
 static int64_t g_answer_sum = 0;
 static uint64_t g_start_in_answer = 0;
+static uint64_t g_shared_box = 0;
 static uint64_t start_job(uint64_t function, uint64_t input) {
     gdblood_sys_value_push_i64(0);  // In place of a Callable.
-    return gdblood_sys_job_start(function, input, MOCK_NODE, (const uint8_t *)"job", 3);
+    return gdblood_sys_job_start(function, input, g_shared_box, MOCK_NODE, (const uint8_t *)"job", 3);
 }
 static void mock_answered_job(int64_t result) {
     g_answers++;
@@ -2461,6 +2493,21 @@ static void test_jobs(void) {
     run_frames_until(4);
     g_no_thread = 0;
     assert(g_last_answer == 0 && g_error_reports == reports + 2 && g_inputs_dropped == 1);
+
+    // A value that jobs share stays until the last of them has ended.
+    g_frozen_dropped = 0;
+    g_shared_box = 1200;
+    run = start_job(JOB_WAITS, 21);
+    start_job(JOB_TRAPS, 21);
+    run_frames_until(5);
+    g_shared_box = 0;
+    g_after_frame();
+    assert(g_frozen_dropped == 0);
+    gdblood_sys_job_cancel(run);
+    run_frames_until(6);
+    g_after_frame();
+    assert(g_frozen_dropped == 1 && g_dropped_box == 1200);
+    g_answers -= 2;
 
     // Many, one of which starts another as it ends.
     g_start_in_answer = 100;
@@ -2949,7 +2996,8 @@ static void test_blood_classes(void) {
     test_calls_on_itself(class_tag);
     test_showing(class_tag);
     test_frozen_values(class_tag);
-    assert(g_free_events == 5 && gdblood_sys_live_instances() == 0);
+    test_errors_with_frozen_values(class_tag);
+    assert(g_free_events == 6 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();

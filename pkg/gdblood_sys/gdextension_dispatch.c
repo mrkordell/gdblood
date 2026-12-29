@@ -4516,7 +4516,10 @@ typedef struct gdblood_frozen {
     struct gdblood_frozen *next;       // In the same slot of the table.
     struct gdblood_frozen *next_idle;  // In `g_frozen_idle`.
     uint64_t box;
-    int64_t references;
+    int64_t references;   // Of fields, jobs and running callbacks.
+    _Atomic uint64_t *held;  // Where Blood counts who has the value, or NULL if that is not known.
+    uint64_t errors;      // `g_errors` when the value was made.
+    int32_t jobs;         // How many of the references are of jobs.
     uint8_t is_idle;  // Is in that list, perhaps with a new reference by now.
 } gdblood_frozen_t;
 
@@ -4527,6 +4530,8 @@ static size_t g_frozen_slots;
 static size_t g_frozen_values;
 static gdblood_frozen_t *g_frozen_idle;    // Those that lost their last reference.
 static _Atomic uint8_t g_frozen_may_go;  // There is one in that list.
+// Errors that ended a callback or a job. One that was reading a value never gave its reference back.
+static _Atomic uint64_t g_errors;
 // Callbacks that Godot runs on other threads than the main one, whose local variables may name a value too.
 static _Atomic int64_t g_callbacks_elsewhere;
 
@@ -4577,6 +4582,7 @@ static void gdblood_frozen_count(uint64_t box, int change) {
             abort();
         }
         (*link)->box = box;
+        (*link)->errors = atomic_load(&g_errors);
         ++g_frozen_values;
     }
     gdblood_frozen_t *frozen = *link;
@@ -4590,6 +4596,47 @@ static void gdblood_frozen_count(uint64_t box, int change) {
         }
     }
     gdblood_unlock(&g_frozen_lock);
+}
+
+// Gives back the references that errors left behind, so that the box has the only one and its value goes with it. Blood 0.0.26
+// ends an error with a jump, past the code that would do this, and nothing else can. For when no callback runs and no job
+// has the value. Needs the lock.
+static void gdblood_frozen_mend(gdblood_frozen_t *frozen) {
+    if (frozen->held && frozen->errors != atomic_load(&g_errors)) {
+        atomic_store(frozen->held, 1);
+    }
+}
+
+// A reload moves the values of an object out of their boxes and back, which gives them another place in memory.
+static void gdblood_frozen_before_saving(const gdblood_references_t *kept) {
+    gdblood_lock(&g_frozen_lock);
+    for (size_t i = 0; i < kept->count && g_frozen_values > 0; ++i) {
+        const uint64_t box = kept->items[i].object_id;
+        gdblood_frozen_t *frozen = gdblood_is_frozen(box) ? *gdblood_frozen_link(box) : NULL;
+        if (!frozen) {
+            continue;
+        }
+        if (!g_frame && atomic_load(&g_callbacks_elsewhere) == 0 && frozen->jobs == 0) {
+            gdblood_frozen_mend(frozen);
+        }
+        frozen->held = NULL;
+    }
+    gdblood_unlock(&g_frozen_lock);
+}
+
+static void gdblood_frozen_count_job(uint64_t box, int change) {
+    if (box == 0) {
+        return;
+    }
+    if (change > 0) {
+        gdblood_frozen_count(box, change);
+    }
+    gdblood_lock(&g_frozen_lock);
+    (*gdblood_frozen_link(box))->jobs += change;
+    gdblood_unlock(&g_frozen_lock);
+    if (change < 0) {
+        gdblood_frozen_count(box, change);
+    }
 }
 
 static gdblood_reference_t gdblood_reference_to(uint64_t object_id) {
@@ -4667,10 +4714,21 @@ void gdblood_sys_state_exchange(uint64_t cell) {
 }
 
 // The callback has the first reference, or the main thread could drop the box before a field of another thread's has it.
-void gdblood_sys_frozen_new(uint64_t box) {
-    if (g_frame) {
-        gdblood_references_add(&g_frame->held, gdblood_reference_to(box));
+void gdblood_sys_frozen_new(uint64_t box, const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t count) {
+    if (!g_frame) {
+        return;
     }
+    gdblood_references_add(&g_frame->held, gdblood_reference_to(box));
+    // Blood keeps the number in front of the value, as far away as the value's alignment asks for. Were that different in
+    // another Blood, the number would not be there, and an error would cost the value's memory.
+    const uint64_t distance = align > sizeof(uint64_t) ? align : sizeof(uint64_t);
+    _Atomic uint64_t *held = (_Atomic uint64_t *)((uintptr_t)mark - (uintptr_t)distance);
+    if (mark_len == 0 || atomic_load(held) != count) {
+        return;
+    }
+    gdblood_lock(&g_frozen_lock);
+    (*gdblood_frozen_link(box))->held = held;
+    gdblood_unlock(&g_frozen_lock);
 }
 
 void gdblood_sys_state_release_dropped(void) {
@@ -5058,6 +5116,7 @@ static int64_t gdblood_run_frame(
 
     if (blood_cdylib_last_trap && blood_last_trap_msg && blood_cdylib_last_trap()) {
         result = 0;
+        atomic_fetch_add(&g_errors, 1);
         gdblood_end_after_trap(frame, outer_base, outer_values);
     }
     g_held_base = outer_base;
@@ -6749,6 +6808,7 @@ typedef struct gdblood_job {
     uint64_t object_id;
     gdblood_variant_t handler;
     char *name;
+    uint64_t frozen;  // The box of the value that it shares, or 0.
     uint8_t state;
     uint8_t is_answering;  // The handler runs. It can run frames of its own, in a modal dialog of the editor.
     _Atomic uint64_t total;
@@ -6803,6 +6863,7 @@ static int64_t gdblood_ask_for_jobs(int32_t event, uint64_t subject) {
 
 static void gdblood_free_job(gdblood_job_t *job) {
     gdblood_destroy_variant_safe(&job->handler);
+    gdblood_frozen_count_job(job->frozen, -1);
     free(job->problem);
     free(job->name);
     free(job);
@@ -6849,7 +6910,7 @@ static void gdblood_start_job_thread(gdblood_job_t *job) {
 }
 
 uint64_t gdblood_sys_job_start(
-    uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len) {
+    uint64_t function, uint64_t input, uint64_t frozen, uint64_t object_id, const uint8_t *name, size_t name_len) {
     gdblood_job_t *job = (gdblood_job_t *)calloc(1, sizeof(*job));
     if (!job) {
         abort();
@@ -6859,6 +6920,8 @@ uint64_t gdblood_sys_job_start(
     job->handler = gdblood_value_pop();
     job->name = gdblood_dup_cstr(name, name_len);
     job->box = input;
+    job->frozen = frozen;
+    gdblood_frozen_count_job(frozen, 1);
     gdblood_lock(&g_jobs_lock);
     const uint8_t is_open = g_jobs_open;
     uint64_t run = 0;
@@ -6931,6 +6994,7 @@ static void gdblood_run_job(gdblood_job_t *job) {
         frame.class_id = GDBLOOD_JOBS_CLASS_ID;
         gdblood_stack_take_trap(&job->trap, &frame);
         job->problem = gdblood_trap_message(&frame);
+        atomic_fetch_add(&g_errors, 1);
         result = 0;
     }
     job->has_run = 1;
@@ -7180,6 +7244,7 @@ static void gdblood_drop_frozen(void) {
         g_frozen_idle = frozen->next_idle;
         frozen->is_idle = 0;
         if (frozen->references == 0) {
+            gdblood_frozen_mend(frozen);
             *gdblood_frozen_link(frozen->box) = frozen->next;
             --g_frozen_values;
             frozen->next = gone;
@@ -7894,6 +7959,7 @@ static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void 
     frame.instance = instance;
     frame.ret = ret;
     g_inspected = instance;
+    gdblood_frozen_before_saving(&instance->kept);
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, instance->class_id, 0);
     g_inspected = NULL;
     return 1;
@@ -8065,6 +8131,9 @@ static void gdblood_blood_free(int64_t class_id, void *instance_ptr) {
     atomic_store(&instance->live_id, 0);
     gdblood_frame_t frame = {0};
     frame.instance = instance;
+    if (atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES) {
+        gdblood_frozen_before_saving(&instance->kept);
+    }
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, class_id, 0);
     gdblood_free_steps(instance);
     gdblood_references_t kept = instance->kept;
