@@ -1,0 +1,28 @@
+namespace gdblood_cli
+
+test "the words of a launcher are one whole line without control characters" {
+    assert launcher_words("") == ""
+    assert launcher_words("number 4 in li") == ""
+    assert launcher_words("number 4 in line\nand more\n") == "number 4 in line"
+    assert launcher_words("\n") == ""
+    assert launcher_words("  a\u{1b}[2Jb\tc\r\n") == "a[2Jbc"
+    assert launcher_words("für Zoë\n") == "für Zoë"
+    assert launcher_words("a\u{2028}b\u{2029}c\u{202e}d\u{200f}e\u{61c}f\u{2067}\n") == "abcdef"
+    let long = ""
+    for _i in 0..500 { long.push("é") }
+    let shown = launcher_words("$long\n")
+    assert shown.ends_with("é..")
+    assert shown.len() < 400
+}
+
+test "a signal is named, also when a shell passed it on" {
+    assert how_it_ended(.Signal { number: 11 }) == "with signal 11"
+    assert how_it_ended(.Code { code: 139 }) == "with signal 11"
+    assert how_it_ended(.Code { code: 1 }) == "with code 1"
+}
+
+test "what a command left behind names its process" {
+    assert owner_of("step-123.errors") == .Some(123)
+    assert owner_of("check_report-7.jsonl") == .Some(7)
+    assert owner_of("import.lock") == .None
+}

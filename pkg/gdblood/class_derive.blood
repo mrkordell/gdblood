@@ -204,12 +204,33 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let save = std.meta.trait_call_typed(mut b, code, "save", [class_type], [std.meta.read_arg(whole), second])
     let load = std.meta.trait_call_typed(mut b, code, "load", [class_type], [std.meta.inout_arg(whole), second, third])
     let copy = std.meta.copy_expr(mut b, whole)
+    let time_copy = std.meta.declared_use(s, "gdblood.time_copy")?
+    let state_path = std.meta.def_info(s, s.target).path
+    let own_namespace = state_path[0..state_path.len() - "${class_of_state(s)?}.State".len()].clone()
+    let timed: Vec<std.meta.Expr> = []
+    for f in fields {
+        // A number is never what takes the time.
+        if gdblood_state.type_node(b, f.ty) is .Bool | .Scalar { .. } { continue }
+        // Godot cannot set a `Frozen`, and nothing in one would keep an object alive.
+        let can_freeze = f.name != "node" && !std.meta.attr_bool(f.attrs, "export")? && !can_hold_objects(s, mut b, f.ty)?
+        let one = std.meta.copy_expr(mut b, std.meta.field_expr(mut b, whole, f.name))
+        let words: Vec<std.meta.CallArg> = [
+            std.meta.inout_arg(std.meta.param(mut b, 1))
+            std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+            std.meta.read_arg(std.meta.str_lit(mut b, gdblood_state.type_in_source(s, b, f.ty, own_namespace)))
+            std.meta.read_arg(std.meta.bool_lit(mut b, can_freeze))
+            move_arg(one)
+        ]
+        timed.push(generic_call(mut b, time_copy, f.ty, words))
+    }
+    let time_copies = std.meta.block_stmts(mut b, timed)
     std.meta.emit(b, [
         member("class_name", class_name)
         member("box_key", box_key)
         member("base_name", base_name)
         member("create", create)
         member("duplicate", copy)
+        member("time_copies", time_copies)
         member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)
@@ -400,6 +421,7 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
     let fields = struct_fields(s, "a value for Godot")?
     if gdblood_state.holds_only_place(s, fields) { return plan_blood_object(s)? }
+    if std.meta.attr_bool(std.meta.def_attrs(s, s.target), "by_name")? { return plan_named(s, fields)? }
     let append = std.meta.declared_use(s, "gdblood.append_value")?
     let read = std.meta.declared_use(s, "gdblood.value_in_array")?
     let array_type = std.meta.declared_use(s, "gdblood.array_type")?
@@ -409,6 +431,8 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let values = quote { [] }
     let reads: Vec<std.meta.FieldInit> = []
     let finds: Vec<std.meta.FieldInit> = []
+    let explain = std.meta.declared_use(s, "gdblood.placed_misfit")?
+    let said = std.meta.str_lit(mut b, "")
     for f in fields {
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
@@ -420,6 +444,10 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         let part = std.meta.fn_call(mut b, read, [
             std.meta.inout_arg(received), std.meta.read_arg(count), std.meta.read_arg(position),
         ])
+        let whole = std.meta.read_arg(std.meta.param(mut b, 0))
+        let length = std.meta.read_arg(std.meta.uint_lit(mut b, fields.len()))
+        let place = std.meta.read_arg(std.meta.uint_lit(mut b, reads.len()))
+        said = generic_call(mut b, explain, f.ty, [move_arg(said), whole, length, place, std.meta.read_arg(std.meta.param(mut b, 1))])
         let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
         // The same with the objects in it checked.
@@ -434,12 +462,95 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let from_variant = generic_call(mut b, found, target_ty, [move_arg(record)])
     let checked = std.meta.quote_record(mut b, s.target, finds)
     let from_godot = generic_call(mut b, found, target_ty, [move_arg(checked)])
+    let value = std.meta.read_arg(std.meta.param(mut b, 0))
+    let name = std.meta.read_arg(std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name))
+    let length = std.meta.read_arg(std.meta.uint_lit(mut b, fields.len()))
+    said = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.placed_count")?, [move_arg(said), value, name, length])
     std.meta.emit(b, [
         member("variant_type", variant_type)
         member("to_variant", to_variant)
         member("from_variant", from_variant)
         member("from_godot", from_godot)
+        member("misfit", said)
     ])
+}
+
+/// A struct that Godot sees as a `Dictionary`.
+priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let append = std.meta.declared_use(s, "gdblood.append_named")?
+    let explain = std.meta.declared_use(s, "gdblood.named_misfit")?
+    let b = std.meta.builder(s)
+    let entries = quote { [] }
+    let names: Vec<str> = [std.meta.def_info(s, s.target).name.clone()]
+    for f in fields { names.push(f.name.clone()) }
+    let all_names = std.text.join(names, ",")
+    let said = std.meta.str_lit(mut b, "")
+    for f in fields {
+        let source = std.meta.param(mut b, 0)
+        let field = std.meta.field_expr(mut b, source, f.name)
+        let name = std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+        let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(field)])
+        entries = std.meta.fn_call(mut b, append, [move_arg(entries), name, move_arg(converted)])
+        let whole = std.meta.read_arg(std.meta.param(mut b, 0))
+        let others = std.meta.read_arg(std.meta.str_lit(mut b, all_names))
+        let has_default = std.meta.read_arg(std.meta.bool_lit(mut b, !(f.default is .Required)))
+        let find = std.meta.read_arg(std.meta.param(mut b, 1))
+        said = generic_call(mut b, explain, f.ty, [move_arg(said), whole, name, others, has_default, find])
+    }
+    let whole = std.meta.read_arg(std.meta.param(mut b, 0))
+    let others = std.meta.read_arg(std.meta.str_lit(mut b, all_names))
+    said = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.named_strangers")?, [move_arg(said), whole, others])
+    let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_type")?, [])
+    let to_variant = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_of")?, [move_arg(entries)])
+    let from_variant = read_fields_by_name(s, mut b, fields, false)?
+    let from_godot = read_fields_by_name(s, mut b, fields, true)?
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("to_variant", to_variant)
+        member("from_variant", from_variant)
+        member("from_godot", from_godot)
+        member("misfit", said)
+    ])
+}
+
+/// The struct made from a `Dictionary`: first with the fields that have no default, and then the others, where it has them.
+/// Both go from the last to the first, so that taking one out moves few of those left.
+priv fn read_fields_by_name(s: std.meta.Schema, mut b: std.meta.Builder, fields: Vec<std.meta.Field>, can_find: bool) -> std.meta.Expr fails { std.meta.Refused } {
+    let read = std.meta.declared_use(s, if can_find { "gdblood.read_named" } else { "gdblood.read_named_alone" })?
+    let read_or = std.meta.declared_use(s, if can_find { "gdblood.read_named_or" } else { "gdblood.read_named_or_alone" })?
+    let found = std.meta.declared_use(s, "gdblood.found_named")?
+    let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let made = std.meta.local(mut b, "made")
+    let given: Vec<std.meta.FieldInit> = []
+    let steps: Vec<std.meta.Expr> = []
+    for wants_default in [false, true] {
+        for back in 1..=fields.len() {
+            let i = fields.len() - back
+            let f = fields[i]
+            if f.default is .Required == wants_default { continue }
+            let position = i
+            if wants_default { for other in 0..i { if fields[other].default is .Required { position -= 1 } } }
+            let arguments: Vec<std.meta.CallArg> = [
+                std.meta.inout_arg(std.meta.param(mut b, 0))
+                std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+                std.meta.read_arg(std.meta.uint_lit(mut b, position))
+            ]
+            let place = std.meta.field_expr(mut b, made, f.name)
+            if wants_default { arguments.push(move_arg(std.meta.copy_expr(mut b, place))) }
+            if can_find { arguments.push(std.meta.read_arg(std.meta.param(mut b, 1))) }
+            let call = generic_call(mut b, if wants_default { read_or } else { read }, f.ty, arguments)
+            let value = quote { $call? }
+            if wants_default {
+                steps.push(std.meta.push_expr(mut b, .Assign { place, value }))
+            } else {
+                given.push(std.meta.FieldInit { name: f.name.clone(), value })
+            }
+        }
+    }
+    let start = std.meta.quote_record(mut b, s.target, given)
+    let rest = std.meta.read_arg(std.meta.param(mut b, 0))
+    let whole = generic_call(mut b, found, target_ty, [rest, move_arg(made)])
+    std.meta.let_expr(mut b, "made", target_ty, start, std.meta.block_tail(mut b, steps, whole))
 }
 
 priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> std.meta.DerivePlan fails { std.meta.Refused } {

@@ -65,6 +65,28 @@ impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> God
     }
     fn from_variant(move value: Variant) -> Option<Map<K, V>> { read_map<K, V>(move value, cannot_check) }
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Map<K, V>> { read_map<K, V>(move value, find) }
+    fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
+        if value is .Dictionary(entries) {
+            for i in 0..entries.len() {
+                let place = key_text(entries[i].key)
+                if read_key<K>(entries[i].key, find) is .None { return "[$place]: the key${GodotType.misfit<K>(entries[i].key.clone(), find)}" }
+                if GodotType.from_godot<V>(entries[i].value.clone(), find) is .None { return "[$place]${GodotType.misfit<V>(entries[i].value.clone(), find)}" }
+            }
+        }
+        ": expected ${GodotType.shape<Map<K, V>>().describe()}, got ${value.describe_part()}"
+    }
+}
+
+/// A key as an error shows it.
+@cold
+priv fn key_text(key: Variant) -> str {
+    match key {
+        .String(x) | .StringName(x) => "\"$x\""
+        .Int(x) => "$x"
+        .Vector2i(v) => "(${v.x}, ${v.y})"
+        .Vector3i(v) => "(${v.x}, ${v.y}, ${v.z})"
+        other => other.describe_kind()
+    }
 }
 
 priv fn read_map<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone>(
