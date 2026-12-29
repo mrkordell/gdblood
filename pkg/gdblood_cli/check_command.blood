@@ -9,7 +9,7 @@ pub const CHECK_USAGE: str = """
     Steps, each only if the one before found nothing:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
       rules    mistakes that compile and go wrong later
-      types    all of the game's Blood code, also functions that nothing uses
+      types    all of the game's Blood code, also functions that nothing uses, and that nothing in an `edit` calls Godot
       tests    the game's tests
       build    the library, and the C# project if there is one
       scenes   every script, scene and resource opens; every connection in a scene has its method
@@ -224,6 +224,12 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     state.done.push("rules")
     for problem in check_types(mut knowledge)? { found.push(problem.clone()) }
     if has_error(found) { return found }
+    for problem in knowledge.check_edits()? {
+        // The rules warn of some of them already.
+        found.retain() { known => known.is_error() || known.file != problem.file || known.line != problem.line || !known.message.contains("inside `edit`") }
+        found.push(problem.clone())
+    }
+    if has_error(found) { return found }
     state.done.push("types")
     for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return found }
@@ -349,7 +355,7 @@ priv fn refuse_other_folder(said: str) fails { Stopped } {
 }
 
 /// Adds a problem unless it is there already.
-priv fn add_once(mut list: Vec<Problem>, problem: Problem) {
+pub fn add_once(mut list: Vec<Problem>, problem: Problem) {
     for i in 0..list.len() {
         if list[i].file == problem.file && list[i].line == problem.line && list[i].kind == problem.kind && list[i].fix == problem.fix {
             list[i].count = .Some((list[i].count ?? 1) + (problem.count ?? 1))

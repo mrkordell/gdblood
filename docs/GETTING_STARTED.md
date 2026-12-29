@@ -610,7 +610,9 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
   Blood object is one.
 - **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
-  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces.
+  [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces, and do it after them.
+  `gdblood check` refuses such a call, also one that a function of yours makes. A plain `blood check`, `build`, `run` and `watch` do not, and
+  then it is an error when the game gets there. A field of another object counts too: write `let load = other.load()` before the `edit`.
   `print`, `print_godot` and `str_to_var` of gdblood count too, since they can run a script; `gdblood.lerp` and its like do not.
   The other rules are in [Rules and limits](RULES.md).
 
@@ -642,7 +644,8 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
   struct. You will not notice, except with thousands of rows of text or structs.
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
   log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
-  an error in it puts the object back to its default values.
+  an error in it puts the object back to its default values. `edit_with_engine` is an `edit` that `check` lets call the engine, for
+  the few calls that never come back to an object, such as `other.load()`.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`

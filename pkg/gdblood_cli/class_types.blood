@@ -39,8 +39,8 @@ pub fn Source.is_state(source: Source, namespace_name: str, type_text: str) -> b
 }
 
 /// For every class.
-priv const OBJECT_MEMBERS: [str; 17] = [
-    "read", "edit", "edit_in_place", "emit", "on", "as_object", "node",
+priv const OBJECT_MEMBERS: [str; 18] = [
+    "read", "edit", "edit_in_place", "edit_with_engine", "emit", "on", "as_object", "node",
     "new", "none", "downcast", "is_null", "is_alive", "at_place", "place_of",
     "after", "start_job", "start_job_sharing",
 ]
@@ -103,6 +103,17 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         /// back. If the closure traps, the object keeps the values it had.
         @inline(always)
         pub fn $name.edit<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
+            let (state, found) = gdblood.begin_edit<$state>(me.place, false)
+            let result = body(mut state)
+            gdblood.${end_edit}<$state>(me.place, move state, found)
+            result
+        }
+
+        /// `edit` for a closure that calls the engine, which `gdblood check` refuses in the others. It is right for a call
+        /// that never comes back to an object of a Blood class: a field of another object. Any other
+        /// is an error when the game runs, as in `edit`.
+        @inline(always)
+        pub fn $name.edit_with_engine<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
             let (state, found) = gdblood.begin_edit<$state>(me.place, false)
             let result = body(mut state)
             gdblood.${end_edit}<$state>(me.place, move state, found)

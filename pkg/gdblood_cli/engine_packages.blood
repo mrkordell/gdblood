@@ -81,7 +81,7 @@ pub fn update_engine(workspace: GameWorkspace, gdblood: str, is_clean: bool) nee
     }
     for file in own { files.push((file.0.clone(), file.1.clone())) }
     files.push((LEFT_OUT_FILE.clone(), names_left_out(classes.others(needed))))
-    write_engine(workspace.root, files)?
+    write_own_files(workspace.root, ENGINE_FOLDER, [(file.0.clone(), std.bytes.of_str(file.1)) for file in files])?
 }
 
 /// Declares what is left out, in a namespace whose name says what to do.
@@ -117,10 +117,10 @@ priv fn engine_files(from: str, name: str) -> Vec<str> needs { std.sys.Fs } fail
     paths
 }
 
-/// Makes the folder have these files and no others that gdblood wrote. The list of what it wrote is ahead of the files, so
+/// Makes `folder`, below `root`, have these files and no others that gdblood wrote. The list of what it wrote is ahead of the files, so
 /// that a command that is stopped leaves none that is not in it. A file that is not in it is the author's.
-priv fn write_engine(root: str, files: Vec<(str, str)>) needs { std.sys.Fs } fails { Stopped } {
-    let to = std.path.join(root, ENGINE_FOLDER)
+pub fn write_own_files(root: str, folder: str, files: Vec<(str, Vec<u8>)>) needs { std.sys.Fs } fails { Stopped } {
+    let to = std.path.join(root, folder)
     let written = read_own_list(to)?
     let current: Set<str> = Set.new()
     let all = written.clone()
@@ -133,17 +133,18 @@ priv fn write_engine(root: str, files: Vec<(str, str)>) needs { std.sys.Fs } fai
     write_own_list(to, all)?
     for file in files {
         let path = std.path.join(to, file.0)
-        if exists(path) && read_file(path)? == file.1 { continue }
-        let _ = own_folder(root, folder_in_engine(file.0))?
-        write_file(path, file.1)?
+        let there = (try std.sys.Fs.read(path)).ok()
+        if there is .Some(bytes) && bytes == file.1 { continue }
+        let _ = own_folder(root, folder_of(folder, file.0))?
+        std.sys.Fs.write_atomic(path, file.1.view_of()) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
     }
     for file in written.items_view() {
         let path = std.path.join(to, file)
         if current.contains(file) || !exists(path) { continue }
-        let _ = own_folder(root, folder_in_engine(file))?
+        let _ = own_folder(root, folder_of(folder, file))?
         std.sys.Fs.remove(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
     }
     write_own_list(to, current)?
 }
 
-priv fn folder_in_engine(file: str) -> str { std.path.join(ENGINE_FOLDER, std.path.parent(file) catch { NotFound { .. } => "." }) }
+priv fn folder_of(folder: str, file: str) -> str { std.path.join(folder, std.path.parent(file) catch { NotFound { .. } => "." }) }

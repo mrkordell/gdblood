@@ -1,0 +1,37 @@
+namespace gdblood_cli
+
+/// What `check` says about the call that begins with `call`, in a function with this body.
+priv fn cure_for(call: str, body: str) -> str {
+    let code = "namespace shop\n@derive(gdblood.Class)\npub struct Till.State { pub sign: gdblood.Label, pub load: i64 }\npub fn Till.f(me: Till, other: Till) needs { gdblood.Godot } {\n    $body\n}\n"
+    let file = SourceFile.read("shop/till.blood", "shop", code)
+    let line: str = code.lines()[4].clone()
+    let at = line.find(call) catch { NotFound { .. } => return "no such call" }
+    let source = AuthorSource.from_files([file.clone()])
+    let problem = source.explain_edit(file, Rejection { code: "service_wiring", message: "", path: "shop/till.blood", line: 5, column: at + 1 }) ?? return ""
+    problem.fix.split(". Only for")[0].clone()
+}
+
+test "each kind of call inside `edit` gets the line to write" {
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1; greet(s.sign) }") == "let the `edit` return what the call needs, and call after it: `let sign = me.edit() { mut s => ..; s.sign }`, then `greet(sign)`"
+    assert cure_for("greet", "me.edit() { mut s => greet(4); s.load += 1 }") == "write `greet(4)` after the `edit`"
+    assert cure_for("other", "me.edit() { mut s => s.load += other.load() }") == "write `let load = other.load()` before the `edit`, and `load` in it"
+    assert cure_for("price", "me.edit() { mut s => let n = 2; s.load += price(n) }").starts_with("get this before the `edit`")
+    assert cure_for("greet", "me.edit() { mut s => for n in 0..2 { greet(n) } }") == "let the `edit` return what the call needs, and call after it"
+    // Not inside.
+    assert cure_for("greet", "me.edit() { mut s => s.load += 1 }; greet(4)") == "" && cure_for("greet", "each(3) { n => greet(n) }") == ""
+}
+
+test "only functions that lend the engine's caller a closure are inlined in the copy" {
+    let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
+    assert inline_closures(SourceFile.read("a.blood", "a", code)) == code.replace("pub fn each", "@inline pub fn each")
+}
+
+test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
+    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub fn never_runs<T>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
+    provide { std.sys.Host } { assert ask_for_tasks(read_file("../gdblood/godot_type.blood")?).contains("pub bundle EngineAlone = {") }
+}
+
+test "Godot's functions of plain values ask for no engine in the copy" {
+    let print_it = "pub fn print(values: Vec<Variant>) needs { Godot } {\n    b()\n}\n"
+    assert free_plain_functions("// math\npub fn sin(x: f64) -> f64 needs { Godot } {\n    a(x)\n}\n$print_it") == "// math\npub fn sin(x: f64) -> f64 { never_runs<f64>() }\n$print_it"
+}

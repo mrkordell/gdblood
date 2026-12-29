@@ -77,7 +77,7 @@ test "a ship is sent" {
 - **`changed`** shows them. It runs after `_ready`, and before a frame whenever a field changed. Never call it.
   What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
 - **`me: Harbour` is the object,** for input, files and nodes: `me.speed()`, `me.set_speed(1.0)`, `me.add_sent(1)`,
-  `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong: return what it needs, and call after.
+  `me.edit() { mut s => s.send(3) }`. An engine call inside `edit` is wrong, and `check` refuses it: return what it needs, and call after.
 - `/// @handler` is for signals, `/// @method` for GDScript, C# and scenes. `_ready`, `_draw`, `_input` need nothing.
 
 ## How Blood writes it

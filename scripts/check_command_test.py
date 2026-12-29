@@ -227,11 +227,18 @@ FORMS = {"forms that Blood cannot read": {
     "struct that is saved": ("pub struct Spot { pub x: i64 }\npub fn f(a: Spot) -> str { std.json.encode(a) }", "`@derive(std.Json)`", "@derive(std.Json)\npub struct Spot { pub x: i64 }\npub fn f(a: Spot) -> str { std.json.encode(a) }"),
 }}
 
-# Calls inside `edit` that are right, though they look like calls into the engine. The first is wrong, and gets a warning.
+# Calls inside `edit`. Those in the first function reach the engine or name it in their `needs`, and those in the second only look like it.
+# The first of all is certain without types, so that `build` warns of it too.
 CALLS_IN_EDIT = """
 pub fn ClickCounter.slip(me: ClickCounter) needs { gdblood.Godot } {
     me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }
+    me.edit() { mut s => s.clicks += 1; tell_twice(s.button) }
+    let other = me
+    me.edit() { mut s => s.clicks += other.clicks() }
+    let _ = me.edit() { mut s => s.clicks += 1; me.handle() }
 }
+pub fn tell(button: gdblood.Button) needs { gdblood.Godot } { button.set_text("x") }
+pub fn tell_twice(button: gdblood.Button) needs { gdblood.Godot } { tell(button) }
 
 pub struct Tin { pub clicks: i64 = 0 }
 pub fn Tin.edit_all(mut t: Tin, body: |mut Tin|) { body(mut t) }
@@ -248,12 +255,21 @@ pub fn ClickCounter.fine(me: ClickCounter) needs { gdblood.Godot } {
     it.edit() { mut s => s.clicks = it.double(3) }
     me.edit() { mut s => s.clicks = me.title() }
     provide { Dice.Six } { me.edit() { mut s => s.clicks = me.rolled() } }
-    let _ = me.edit() { mut s => s.clicks += 1; me.handle() }
     let _ = me.edit() { mut s => s.clicks += 1; me.to_node() }
     let _ = me.edit() { mut s => s.button.to_node() }
-    let _ = me.edit() { mut s => s.clicks += 1; gdblood.Engine.singleton() }
+    each_click(2) { n => gdblood.print_godot("$n") }
+    me.edit() { mut s => for n in 0..2 { s.clicks += n.to_i64() } }
+    me.edit() { mut s => s.clicks += (gdblood_state.Libm.sin(1.0) + gdblood.sin(1.0) + gdblood.Vector2.ONE.angle().to_f64()).to_i64() + gdblood.randi() }
+    let other = me
+    me.edit_with_engine() { mut s => s.clicks += other.clicks() }
     let tin = Tin {}
     tin.edit_all() { mut t => t.clicks = me.clicks() }
+}
+
+/// A closure of the author's own may call the engine.
+pub fn each_click(count: u64, body: |u64| -> ()) needs { gdblood.Godot } {
+    gdblood.print_godot("clicks")
+    for n in 0..count { body(n) }
 }
 """
 
@@ -433,9 +449,12 @@ def try_unsure(game: Path, name: str) -> str:
 def try_calls_in_edit(game: Path, _name: str) -> str:
     append(game, COUNTER, CALLS_IN_EDIT)
     status, answer = check(game)
-    about = [found for found in answer["warnings"] if "runs inside `edit`" in found["message"]]
-    if status != 0 or len(about) != 1 or "`s.button.set_text(..)`" not in about[0]["message"]:
-        return f"not one warning, for the first call\n{json.dumps(answer, indent=2)}"
+    refused = [('s.button.set_text("x")', "then `button.set_text(\"x\")`"), ("tell_twice(s.button)", "then `tell_twice(button)`"),
+        ("other.clicks()", "`let clicks = other.clicks()` before the `edit`"), ("me.handle()", "`me.handle()` after the `edit`")]
+    said = answer.get("problems", [])
+    if status != 1 or len(said) != len(refused) or any("inside `edit`" in found["message"] for found in answer["warnings"]) or any(
+            f"`{call}`" not in found["message"] or cure not in found["fix"] for found, (call, cure) in zip(said, refused)):
+        return f"not one error for each call in `slip`\n{json.dumps(answer, indent=2)}"
     for command in ("build", "test"):
         said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
         if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
@@ -578,7 +597,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS)
+WITHOUT_GODOT = {"calls in edit"} | {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS)
 
 
 def make_game(work: Path) -> Path:
