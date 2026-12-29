@@ -977,7 +977,8 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
 
 ### Large results for GDScript
 
-A result that Blood uses is best as it is. One that goes on to GDScript is made into Godot's `Array` or packed array when a method
+A result that Blood uses is best as it is: with `move result` in the handler, and kept in a field or a [`Frozen`](#large-data-that-jobs-only-read),
+nothing large is copied. Keep it there if you can, and give scripts the few numbers they show. A large one that a script has to read is made into Godot's `Array` or packed array when a method
 returns it, on the main thread. The job can do that too:
 
 ```blood
@@ -1002,6 +1003,9 @@ pub fn League.take_paths(me: League) -> gdblood.GodotValue<Vec<Vec<gdblood.Vecto
 `paths` is a field: `pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector2i>>> = gdblood.GodotValue.none()`. `take_paths` takes microseconds,
 whatever the size, and so does a signal with such a value. Blood cannot look into it, so a job whose result both need returns a struct with
 both. In a test of the job, provide `gdblood.ForGodot.Quiet`.
+
+The field and every script that got the value have the same list, so a script that calls `clear()` on it empties the field too. A live reload
+does not keep a `GodotValue`, and says so.
 
 ### Large data that jobs only read
 

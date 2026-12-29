@@ -52,11 +52,16 @@ static _Atomic int *mock_references(const void *object) {
     uintptr_t index = ((uintptr_t)object - MOCK_RESOURCE) / 0x10;
     return (uintptr_t)object >= MOCK_RESOURCE && index < MOCK_RESOURCE_COUNT ? &g_resource_references[index] : NULL;
 }
+// What `set_meta` gave each resource. It goes with the last reference.
+static gdblood_variant_t g_resource_meta[MOCK_RESOURCE_COUNT];
+static void mock_variant_destroy(GDExtensionVariantPtr p_self);
 static void mock_reference(const void *object, int change) {
     _Atomic int *references = mock_references(object);
     if (references) {
         assert(*references > 0);
-        *references += change;
+        if (atomic_fetch_add(references, change) + change == 0) {
+            mock_variant_destroy(&g_resource_meta[references - g_resource_references]);
+        }
     }
 }
 static _Atomic int g_objects_looked_up;
@@ -452,8 +457,11 @@ static void mock_variant_construct(
     GDExtensionVariantType t, GDExtensionUninitializedVariantPtr r_base,
     const GDExtensionConstVariantPtr *args, int32_t argc, GDExtensionCallError *r_error) {
     (void)args;
-    assert(argc == 0 && mock_is_list(t));
-    mock_var_alloc(r_base, t)->data.list = mock_list_new();
+    assert(argc == 0 && (mock_is_list(t) || t == GDEXTENSION_VARIANT_TYPE_CALLABLE));
+    mock_variant_t *made = mock_var_alloc(r_base, t);
+    if (mock_is_list(t)) {
+        made->data.list = mock_list_new();
+    }
     r_error->error = GDEXTENSION_CALL_OK;
 }
 // What an extension keeps in the metadata of the `Engine` singleton.
@@ -496,6 +504,12 @@ static void mock_variant_call(
         assert(argc == 1);
         mock_answered_job(result->data.i64);
         mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "set_meta") == 0 && self && self->type == GDEXTENSION_VARIANT_TYPE_OBJECT && mock_references(self->data.obj)) {
+        assert(argc == 2);
+        mock_variant_new_copy(&g_resource_meta[mock_references(self->data.obj) - g_resource_references], args[1]);
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "get_meta") == 0 && self && self->type == GDEXTENSION_VARIANT_TYPE_OBJECT && mock_references(self->data.obj)) {
+        mock_variant_new_copy(r_return, &g_resource_meta[mock_references(self->data.obj) - g_resource_references]);
     } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
         g_has_engine_meta = 1;
@@ -1142,6 +1156,8 @@ void (*g_test_race)(int step);
 #define JOB_DOUBLES 1
 #define JOB_WAITS 2
 #define JOB_TRAPS 3
+#define JOB_KEEPS 4  // Makes a value for Godot, which is nested too deep.
+static uint64_t g_kept_by_job = 0;
 static _Thread_local int g_job_trapped = 0;
 static pthread_t g_main;
 static int g_results_dropped = 0;
@@ -1202,6 +1218,12 @@ uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, ui
     gdblood_sys_job_total(job, 1u << 20);
     while (function == JOB_WAITS && gdblood_sys_job_step(job)) {
         nanosleep(&(struct timespec){0, 1000000}, NULL);
+    }
+    if (function == JOB_KEEPS) {
+        gdblood_sys_value_push_i64(7);
+        gdblood_sys_value_push_too_deep();
+        gdblood_sys_value_push_array(2);
+        g_kept_by_job = gdblood_sys_job_keep_value(job);
     }
     g_jobs_running--;
     return box * 2;
@@ -2605,8 +2627,13 @@ static uint64_t start_job(uint64_t function, uint64_t input) {
     gdblood_sys_value_push_i64(0);  // In place of a Callable.
     return gdblood_sys_job_start(function, input, g_shared_box, MOCK_NODE, (const uint8_t *)"job", 3);
 }
+static gdblood_variant_t g_given_by_handler;
 static void mock_answered_job(int64_t result) {
     g_answers++;
+    if (g_kept_by_job) {
+        gdblood_sys_value_push_kept_callable(g_kept_by_job);
+        gdblood_sys_value_pop_into(&g_given_by_handler, 0);
+    }
     g_last_answer = result;
     g_answer_sum += result;
     if (g_start_in_answer) {
@@ -2675,6 +2702,29 @@ static void test_jobs(void) {
     g_after_frame();
     assert(g_frozen_dropped == 1 && g_dropped_box == 1200);
     g_answers -= 2;
+
+    // A value that a job made ready for Godot lives until the handler has returned, or as long as somebody has it.
+    reports = g_error_reports;
+    const uintptr_t next_object = g_next_object;
+    g_next_object = MOCK_RESOURCE + 0x30;
+    g_resource_references[3] = 1;
+    start_job(JOB_KEEPS, 21);
+    run_frames_until(5);
+    assert(g_kept_by_job == g_next_object && g_resource_references[3] == 0);
+    const mock_variant_t *given = NULL;
+    memcpy(&given, &g_given_by_handler, sizeof(given));
+    assert(given->type == GDEXTENSION_VARIANT_TYPE_ARRAY && given->data.list->count == 2);
+    mock_variant_destroy(&g_given_by_handler);
+    assert(g_error_reports == reports + 1);
+    expect_refused("a `GodotValue` is nested over 100 deep, and what is deeper arrives as null");
+    // Afterwards it is lost, and that is said.
+    gdblood_sys_value_push_kept_callable(g_kept_by_job);
+    gdblood_sys_value_pop_into(&g_given_by_handler, 0);
+    mock_variant_destroy(&g_given_by_handler);
+    assert(g_error_reports == reports + 2 && strstr(g_last_error, "`GodotValue` that no field keeps any more, and arrives empty"));
+    g_kept_by_job = 0;
+    g_next_object = next_object;
+    g_answers--;
 
     // Many, one of which starts another as it ends.
     g_start_in_answer = 100;
