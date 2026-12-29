@@ -232,6 +232,10 @@ starts the game, so this alone is enough to try somebody's branch: `gdblood/gdbl
   takes them. The library is up to date then.
 - **A Godot that has to be started in a special way,** as through a queue on a shared computer: name that program in `GODOT`. A
   small script in your repository that sets it and then starts `gdblood/gdblood "$@"` does so for everybody who uses the script.
+- **Several people or agents** each need a folder of their own, a clone or a worktree: in one folder, everybody's build has the
+  others' half-finished code. Let them write packages of rules, and one of them the package with the classes. Commands that meet in
+  one folder take turns. The second says for whom it waits, and gives up after 15 minutes, or after `GDBLOOD_WAIT` seconds. A
+  command that was killed holds up nobody. A plain `blood check` or `blood test` does not wait.
 - **Many builds at once:** each uses 4 threads. `BLOOD_JOBS` sets another number; more need more memory and are hardly faster.
 
 ## Giving functions to Godot
