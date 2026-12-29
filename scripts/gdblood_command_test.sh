@@ -4,7 +4,7 @@
 #
 #   gdblood_command_test.sh FOLDER [PART]    FOLDER is an empty one to work in
 #
-# The parts are build, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
+# The parts are build, commands, docs, libraries, rename, values and watch. Each starts with a new game, so they can run beside each other.
 # What is between `if is_part` and its `fi` is not indented.
 set -euo pipefail
 
@@ -20,7 +20,7 @@ trap '[[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true' EXIT
 
 wanted="${2:-}"
 case "$wanted" in
-  "" | build | docs | libraries | rename | values | watch) ;;
+  "" | build | commands | docs | libraries | rename | values | watch) ;;
   *) echo "gdblood_command_test.sh: there is no part \`$wanted\`" >&2 && exit 2 ;;
 esac
 is_part() { [[ -z "$wanted" || "$wanted" == "$1" ]]; }
@@ -868,6 +868,67 @@ expect_no_rename() {
   [[ "$(game_files)" == "$before" ]] || fail "a refused \`rename\` changed a file"
   [[ ! -e .gdblood/rename ]] || fail "a refused \`rename\` left the copy it tried in"
 }
+if is_part commands; then
+echo "A rule runs without Godot, and is compared with a commit and with results"
+cp "$ROOT/examples/town_rules/walking.blood" space_race_rules/walking.blood
+sed -i 's/^namespace .*/namespace space_race_rules/' space_race_rules/walking.blood
+cat > space_race_rules/shelf.blood <<'EOF'
+namespace space_race_rules
+
+pub enum Size { Round(f64), Square { side: f32 }, Flat }
+
+pub struct Shelf { pub size: Size, pub order: std.OrderedMap<str, i64>, pub big: u64 }
+
+/// What JSON or a float could lose.
+///
+/// @command
+pub fn shelf(which: i64 = 0) -> Shelf {
+    let shelf = Shelf { size: .Round(if which == 1 { std.f64.INFINITY } else { std.f64.NAN }), order: std.OrderedMap.new(), big: if which == 2 { 9007199254740992 } else { 9007199254740993 } }
+    for name in if which == 3 { ["b", "a"] } else { ["a", "b"] } { shelf.order.insert(name.clone(), 1) }
+    shelf
+}
+EOF
+git init -q
+git add -A
+git -c user.name=test -c user.email=test@example.com commit -qm "A town"
+# expect_status STATUS TEXT ARGUMENTS...
+expect_status() {
+  local status=0
+  gdblood/gdblood game "${@:3}" >"$work/log" 2>&1 </dev/null || status=$?
+  [[ "$status" == "$1" ]] || fail "\`gdblood game ${*:3}\` ended with $status, not $1"
+  grep -qF -- "$2" "$work/log" || fail "\`gdblood game ${*:3}\` did not say: $2"
+}
+expect_status 0 "homes 40 numbers" run found_town --people 40 --out towns
+town=towns/found_town.found_town.json
+expect_status 0 "arrived 40" run walk "$town" --out results
+expect_status 2 "nothing changed since" compare walk "$town"
+expect_status 1 "tiles are not 60 times 3" run walk "$town" --set height=3
+expect_status 2 "no field has that name" run walk "$town" --set hight=3
+expect_status 2 "Did you mean \`walk\`" run wall "$town"
+
+# The difference that happened first is named, wherever it is in the list.
+sed -i 's/pub gap: f64 = 0.4$/pub gap: f64 = 0.5/' space_race_rules/walking.blood
+expect_status 1 "the last commit (A town)" compare walk "$town"
+grep -qE '^towns/.*json: times\[[0-9]+\] \(person [0-9]+, step [0-9]+\): [0-9.]+ -> [0-9.]+, and ' "$work/log" || fail "did not name the difference"
+expect_status 1 "times[" compare walk "$town" --with results
+expect_status 0 "same in arrived, lost: 1 case; not compared: ends," compare walk "$town" --only arrived,lost
+expect_status 0 "numbers are not exact" compare walk "$town" --tolerance 1000
+expect_status 2 "NOT COMPARED: there is no" compare walk "$town" --with towns
+expect_status 2 "there is no \`arived\`" compare walk "$town" --only arived --only lost
+
+# Nothing that differs is the same.
+expect_status 0 "shelf: " run shelf --out results
+expect_status 0 "same: 1 case" compare shelf --with results
+expect_status 1 'size.Round.0: "nan" -> "inf"' compare shelf --with results --which 1
+expect_status 1 "big: 9007199254740993 -> 9007199254740992" compare shelf --with results --which 2 --tolerance 9
+expect_status 1 "order[0][0]: " compare shelf --with results --which 3
+printf '\0' | dd of=results/found_town.found_town.walk.bin bs=1 seek=9 conv=notrunc status=none
+printf 'x' | dd of=results/found_town.found_town.walk.bin bs=1 seek=8 conv=notrunc status=none
+expect_status 2 "the checksum of the list" compare walk "$town" --with results
+git diff --quiet HEAD -- space_race || fail "comparing changed the author's files"
+expect_status 0 "" clean
+
+fi
 if is_part rename; then
 echo "A class that is renamed names the scenes that still have the old one"
 printf '[gd_scene format=3]\n\n[node name="Old" type="Main"]\n' > godot/old.tscn

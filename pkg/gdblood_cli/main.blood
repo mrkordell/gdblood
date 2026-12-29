@@ -15,6 +15,7 @@ priv const USAGE: str = """
       test  [GAME] [-- BLOOD ARGS]    check all of the extension's code, and the scenes it names nodes of,
                                       and run its tests
       play  start | COMMAND ..        use the game with nobody at the screen: "press Start", "get Player"
+      game  [run | compare ..]        run a rule of the game by itself, without Godot, or compare it with a commit
       docs  NAME                      signature, description and an example: Button.pressed, _process, await
       source LOG                      say which source the game that wrote LOG was built from: what is there now,
                                       or which commit. Takes the build that the log names, too
@@ -42,6 +43,7 @@ pub fn usage_of(command: str) -> str {
         "add" => return ADD_USAGE.clone()
         "check" => return CHECK_USAGE.clone()
         "docs" => return DOCS_USAGE.clone()
+        "game" => return GAME_USAGE.clone()
         "rename" => return RENAME_USAGE.clone()
         "upgrade" => return UPGRADE_USAGE.clone()
         _ => {}
@@ -151,7 +153,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "play" || command == "rename" || command == "upgrade" }
+priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "game" || command == "play" || command == "rename" || command == "upgrade" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -200,6 +202,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         }
         "check" => check_game(here, arguments.gdblood, arguments.passed_on)?
         "play" => play_game(here, arguments.gdblood, arguments.passed_on)?
+        "game" => run_game_command(here, arguments.gdblood, arguments.passed_on)?
         "docs" => show_docs(here, arguments.gdblood, arguments.passed_on)?
         "rename" => run_rename(arguments.gdblood, here, arguments.passed_on)?
         "upgrade" => run_upgrade(arguments.gdblood, here, arguments.passed_on)?

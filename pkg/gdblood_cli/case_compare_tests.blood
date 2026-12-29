@@ -1,0 +1,237 @@
+namespace gdblood_cli
+
+/// Numbers for tests, from a seed.
+priv struct Dice { state: u64 }
+
+@overflow(wrap)
+priv fn Dice.next(mut dice: Dice, below: u64) -> u64 {
+    dice.state = dice.state * 6364136223846793005 + 1442695040888963407
+    (dice.state >> 33) % below
+}
+
+priv const TYPES: Vec<str> = ["u8", "i32", "u32", "f32", "i64", "u64", "f64"]
+
+/// A made-up result: what is in the JSON, and what is in its `.bin`.
+priv struct MadeUp { json: Node, lists: Vec<(str, str, Vec<str>)> }
+
+priv const FLOATS: Vec<str> = ["0.0", "-0.0", "0.1", "5.0", "9007199254740992.0", "1e+300", "5e-324", "0.10000000149011612"]
+priv const WHOLES: Vec<str> = ["0", "5", "-5", "9007199254740993", "9007199254740992", "9223372036854775807", "18446744073709551615"]
+priv const TEXTS: Vec<str> = ["", "nan", "inf", "-inf", "a", "0", "null", "\\u00e9", "[]"]
+
+priv fn made_value(mut dice: Dice, depth: u64) -> Node {
+    match dice.next(if depth == 0 { 5 } else { 7 }) {
+        0 => Node { kind: .Null }
+        1 => Node { kind: .Flag, text: if dice.next(2) == 0 { "true" } else { "false" } }
+        2 => Node { kind: .Number, text: FLOATS[dice.next(FLOATS.len())].clone() }
+        3 => Node { kind: .Number, text: WHOLES[dice.next(WHOLES.len())].clone() }
+        4 => Node { kind: .Text, text: TEXTS[dice.next(TEXTS.len())].clone() }
+        5 => {
+            let node = Node { kind: .List }
+            for _i in 0..dice.next(4) { node.items.push(made_value(mut dice, depth - 1)) }
+            node
+        }
+        _ => made_object(mut dice, depth - 1)
+    }
+}
+
+priv fn made_object(mut dice: Dice, depth: u64) -> Node {
+    let node = Node { kind: .Object }
+    for i in 0..dice.next(4) {
+        // Names that also mean something to a file with results.
+        node.names.push(["order", "at", "type", "time"][i].clone())
+        node.items.push(made_value(mut dice, depth))
+    }
+    node
+}
+
+priv fn made_number(mut dice: Dice, type_name: str) -> str {
+    match type_name {
+        "f64" => ["0.0", "-0.0", "0.1", "nan", "inf", "-inf", "1e+300"][dice.next(7)].clone()
+        "f32" => ["0.0", "-0.0", "0.10000000149011612", "nan", "inf", "-inf", "0.5"][dice.next(7)].clone()
+        "i32" => ["0", "-1", "2147483647"][dice.next(3)].clone()
+        "i64" => ["0", "-1", "9007199254740993", "9007199254740992"][dice.next(4)].clone()
+        "u64" => ["0", "1", "18446744073709551615", "9223372036854775808"][dice.next(4)].clone()
+        _ => ["0", "1", "255"][dice.next(3)].clone()
+    }
+}
+
+priv fn MadeUp.make(mut dice: Dice) -> MadeUp {
+    let made = MadeUp { json: made_object(mut dice, 3), lists: [] }
+    for i in 0..dice.next(4) {
+        let type_name = TYPES[dice.next(TYPES.len())].clone()
+        made.lists.push((["times", "walk.times", "walk.tiles"][i].clone(), type_name.clone(), [made_number(mut dice, type_name) for _n in 0..dice.next(5)]))
+    }
+    made
+}
+
+/// The result as a file. The lists are in the `.bin`, or in the JSON.
+priv fn MadeUp.read(made: MadeUp, is_inline: bool) -> CaseResult fails { Stopped } {
+    let bytes: Vec<u8> = []
+    let about: Vec<str> = []
+    let root = made.json.clone()
+    for (path, type_name, numbers) in made.lists {
+        if is_inline {
+            let node = Node { kind: .List, items: [Node { kind: if text.contains("n") { .Text } else { .Number }, text: text.clone() } for text in numbers] }
+            let _ = place_result_node(mut root, path.split("."), 0, node)
+            continue
+        }
+        let at = bytes.len()
+        for text in numbers { push_number(mut bytes, type_name, text) }
+        about.push("\"$path\":{\"at\":$at,\"type\":\"$type_name\",\"length\":${numbers.len()},\"sha256\":\"${sha256_bytes(bytes.view_of()[at..bytes.len()])}\"}")
+        while bytes.len() % 8 != 0 { bytes.push(0) }
+    }
+    let text = CaseResult { path: "", root: Node { kind: .Null } }.show_json(root)
+    if !is_inline { text = "${text[0..text.len() - 1]}${if root.names.is_empty() { "" } else { "," }}\"lists\":{${std.text.join(about, ",")}}}" }
+    CaseResult.from_text("made.json", text, bytes)?
+}
+
+priv fn push_number(mut bytes: Vec<u8>, type_name: str, text: str) {
+    let x = match text {
+        "nan" => std.f64.NAN
+        "inf" => std.f64.INFINITY
+        "-inf" => -std.f64.INFINITY
+        _ => (try std.num.parse_f64(text)).ok() ?? 0.0
+    }
+    let whole = (try std.num.parse_i64(text)).ok() ?? 0
+    match type_name {
+        "f64" => bytes.push_u64_le(x.to_bits())
+        "f32" => bytes.push_u32_le(x.to_f32().to_bits())
+        "i32" => bytes.push_u32_le(whole.to_i32().cast_unsigned())
+        "u32" => bytes.push_u32_le(whole.to_u32())
+        "u8" => bytes.push(whole.to_u8())
+        "i64" => bytes.push_u64_le(whole.cast_unsigned())
+        _ => bytes.push_u64_le((try std.num.parse_u64(text)).ok() ?? 0)
+    }
+}
+
+/// Changes one thing, and returns what.
+priv fn MadeUp.change(mut made: MadeUp, mut dice: Dice) -> str {
+    let place = dice.next(made.lists.len() + 1)
+    if place == made.lists.len() { return change_node(mut made.json, mut dice) }
+    let (path, type_name, numbers) = made.lists[place].clone()
+    let what = "a number of $path"
+    if numbers.is_empty() || dice.next(4) == 0 {
+        numbers.push(made_number(mut dice, type_name))
+        what = "one more in $path"
+    } else {
+        let at = dice.next(numbers.len())
+        let before = numbers[at].clone()
+        while numbers[at] == before { numbers[at] = made_number(mut dice, type_name) }
+    }
+    made.lists[place] = (path, type_name, numbers)
+    what
+}
+
+priv fn change_node(mut node: Node, mut dice: Dice) -> str {
+    if !node.items.is_empty() && dice.next(4) != 0 { return change_node(mut node.items[dice.next(node.items.len())], mut dice) }
+    let before = CaseResult { path: "", root: Node { kind: .Null } }.show_json(node)
+    if node.kind is .Object {
+        if dice.next(2) == 0 || node.names.is_empty() {
+            node.names.push("added")
+            node.items.push(Node { kind: .Null })
+        } else {
+            let at = dice.next(node.names.len())
+            if dice.next(2) == 0 { node.names[at] = "renamed" } else {
+                node.names = [node.names[i].clone() for i in 0..node.names.len() if i != at]
+                node.items = [node.items[i].clone() for i in 0..node.items.len() if i != at]
+            }
+        }
+        return "a field in $before"
+    }
+    if node.kind is .List {
+        if node.items.is_empty() || dice.next(2) == 0 { node.items.push(Node { kind: .Null }) } else { let _ = (try node.items.pop()).is_ok() }
+        return "an item in $before"
+    }
+    let other = node.clone()
+    while !is_changed(node, other) { other = made_value(mut dice, 1) }
+    node = other
+    "$before"
+}
+
+/// `5` and `5.0` are the same number.
+priv fn is_changed(a: Node, b: Node) -> bool {
+    let (x, y) = (a.text.replace(".0", ""), b.text.replace(".0", ""))
+    a.kind != b.kind || (if a.kind is .Number && !a.text.starts_with("-0") && !b.text.starts_with("-0") { x != y } else { a.text != b.text }) || !b.items.is_empty()
+}
+
+priv fn no_rules() -> CompareRules { CompareRules {} }
+
+test "whatever is changed in a result, it is not the same any more" {
+    let dice = Dice { state: 7 }
+    for round in 0..6000u64 {
+        let made = MadeUp.make(mut dice)
+        let old = made.read(round % 2 == 0)?
+        let again = compare_results(old, made.read(round % 3 == 0)?, no_rules())
+        if again.count() != 0 || again.same == 0 { assert "round $round: ${again.count()} differences in the same result, ${again.same} the same: ${old.show_json(old.root)}" == "" }
+        let what = made.change(mut dice)
+        let found = compare_results(old, made.read(round % 3 == 0)?, no_rules())
+        if found.count() == 0 { assert "round $round: no difference after a change of $what in ${old.show_json(old.root)}" == "" }
+        // Leaving one name out may hide the change, and has to say so.
+        if old.root.names.is_empty() { continue }
+        let name = old.root.names[dice.next(old.root.names.len())].clone()
+        let part = compare_results(old, made.read(false)?, CompareRules { skip: [name.clone()] })
+        assert part.count() > 0 || part.left_out == [name]
+    }
+}
+
+priv fn why_refused(text: str, bytes: Vec<u8>) -> str { match try CaseResult.from_text("a.json", text, bytes.clone()) { .Ok(_) => "", .Err(Stopped { reason }) => reason } }
+
+test "a file that is not understood is refused" {
+    let bytes: Vec<u8> = []
+    bytes.push_u64_le(1.0f64.to_bits())
+    let sum = sha256_bytes(bytes)
+    let entry = "{\"at\":0,\"type\":\"f64\",\"length\":1,\"sha256\":\"$sum\"}"
+    let good = "{\"a\":1,\"lists\":{\"times\":$entry}}"
+    assert why_refused(good, bytes) == ""
+    let bad: Vec<str> = [
+        "{\"a\":1,\"a\":2}", "{\"a\":1} {}", "{\"a\":\"\\ud800\"}", "{\"a\":1e400}", "{\"a\":1e-400}", "[1]", ""
+        "{\"lists\":3}", "{\"lists\":{\"times\":3}}", "{\"times\":[],\"lists\":{\"times\":$entry}}", "{\"walk\":{\"times\":[]},\"lists\":{\"walk.times\":$entry}}"
+        good.replace(sum, ""), good.replace("\"at\":0", "\"at\":8"), good.replace("\"at\"", "\"wide\":2,\"at\"")
+        good.replace("f64", "f16"), good.replace("\"length\":1", "\"length\":0")
+        good.replace("\"at\":0", "\"order\":\"nothing\",\"at\":0")
+    ]
+    for text in bad { if why_refused(text, if text.contains("$sum") || text.contains("sha256") { bytes } else { [] }) == "" { assert "was read: $text" == "" } }
+    assert why_refused("{\"a\":1}", bytes).contains("does not mention")
+    // Any bit of the `.bin`.
+    for i in 0..64u64 {
+        let other = bytes.clone()
+        other[i / 8] = other[i / 8] ^ (1u8 << (i % 8).to_u8())
+        assert why_refused(good, other).contains("checksum")
+    }
+}
+
+priv fn said(old: CaseResult, new: CaseResult, only: str, skip: str) -> str {
+    let rules = CompareRules { only: if only == "" { [] } else { only.split(",") }, skip: if skip == "" { [] } else { skip.split(",") } }
+    let found = compare_results(old, new, rules)
+    "${found.count()} ${std.text.join(found.left_out, ",")}; ${std.text.join(found.unfitting(rules), ",")}"
+}
+
+test "names in the rules" {
+    let old = CaseResult.from_text("a.json", "{\"steps\":[{\"t\":1,\"x\":1},{\"t\":2,\"x\":1}],\"times\":[1,2,3]}", [])?
+    let new = CaseResult.from_text("a.json", "{\"steps\":[{\"t\":1,\"x\":1},{\"t\":5,\"x\":1}],\"times\":[1,9]}", [])?
+    assert said(old, new, "steps", "steps[].t") == "0 steps[].t,times; "
+    assert said(old, new, "times[0]", "") == "0 steps,the length of times,times[]; "
+    assert said(old, new, "times[2]", "") == "1 steps,the length of times,times[]; "
+    assert said(old, new, "steps[1]", "") == "1 steps[],times; "
+    assert said(old, new, "steps[].x,tmes", "") == "0 steps[].t,times; tmes"
+    assert said(old, new, "", "times,stepz") == "1 times; stepz"
+}
+
+/// One entry of `lists`, for two numbers.
+priv fn list_entry(name: str, at: u64, bytes: Vec<u8>, order: str) -> str { "\"$name\":{\"at\":$at,\"type\":\"i32\",\"length\":2,\"sha256\":\"${sha256_bytes(bytes.view_of()[at..at + 8])}\"$order}" }
+
+priv fn ordered_text(at: u64, open: u64, bytes: Vec<u8>) -> str {
+    let steps = "\"steps\":[{\"t\":3.0,\"open\":$open},{\"t\":0.5,\"open\":$open}]"
+    "{$steps,\"lists\":{${list_entry("tiles", at, bytes, ",\"order\":\"times\"")},${list_entry("times", 8, bytes, "")},${list_entry("rest", 16 - at, bytes, "")}}}"
+}
+
+test "the first difference is the one that happened first" {
+    let bytes: Vec<u8> = []
+    for x in [9u32, 9, 5, 1, 8, 7] { bytes.push_u32_le(x) }
+    let old = CaseResult.from_text("old.json", ordered_text(0, 2, bytes), bytes.clone())?
+    let new = CaseResult.from_text("new.json", ordered_text(16, 3, bytes), bytes)?
+    let found = compare_results(old, new, no_rules())
+    let at: Vec<str> = []
+    for field in ["", "t"] { at.push(found.place_at(old, new, found.earliest(old, field) ?? 99).0.clone()) }
+    assert at == ["tiles[1]", "steps[1].open"]
+}
