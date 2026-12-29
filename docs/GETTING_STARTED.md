@@ -249,7 +249,8 @@ into them for assets. Without a name, the package is named after that folder.
 
 `--root` names the folder of your git repository. You can leave it out if you start `add` in that folder, or if it is the Godot project
 itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
-project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
+project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them. Where such a
+copy has no `.git` of its own, nothing tells how far it goes. Then everything goes into the Godot project, unless `--root` names the copy.
 
 If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md then calls it so.
 

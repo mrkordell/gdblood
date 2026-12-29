@@ -378,8 +378,12 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     lines = (game / file).read_text().split("\n")
     if first["line"] == 0 or part and part not in lines[first["line"] - 1]:
         return f"said to be in line {first['line']}, which does not contain `{part}`"
-    if stage == "types" and "] rejected " not in first["message"]:
+    if stage == "types" and "] rejected " not in first.get("blood_says", first["message"]):
         return "Blood's own text is gone"
+    if "blood_says" in first:
+        call = re.sub(r"^let _ = |^if | is \.Some\(it\).*|\.release\(\)$", "", first["fix"].split("`")[1])
+        if not lines[first["line"] - 1][first["column"] - 1:].startswith(call):
+            return f"said to be in column {first['column']}, where `{call}` does not begin"
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
     return ""
