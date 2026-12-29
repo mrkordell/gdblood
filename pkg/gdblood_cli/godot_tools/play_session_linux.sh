@@ -13,18 +13,28 @@ case "$1" in
     # Only this user can enter the folder, so only this user can give the game commands or see its screen. A path in
     # the game's own folder could be longer than the 107 bytes a socket may have.
     folder="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/gdblood-XXXXXX")"
-    list_own_files "$folder" pid screen play play.new waiting
+    list_own_files "$folder" pid screen play play.new waiting waiting.new
     log="$2"
     shift 2
     # The game and its screen come after everything else on the machine.
-    setsid nice -n 19 "$0" run "$folder" "$@" >"$log" 2>&1 </dev/null &
+    setsid nice -n 19 "$0" run "$folder" "$PPID" "$@" >"$log" 2>&1 </dev/null &
     echo "$folder"
     ;;
   run)
-    folder="$2" size="$3" screen="" game=""
-    shift 3
+    folder="$2" starter="$3" size="$4" screen="" game="" watcher=""
+    shift 4
     end() {
-      [[ -z "$game" ]] || kill -KILL "$game" 2>/dev/null || true
+      # Whoever asks twice must not break off the rest.
+      trap '' TERM INT HUP
+      [[ -z "$watcher" ]] || kill "$watcher" 2>/dev/null || true
+      if [[ -n "$game" ]] && kill "$game" 2>/dev/null; then
+        # A launcher in GODOT needs a moment to end its Godot.
+        for _ in $(seq 60); do
+          kill -0 "$game" 2>/dev/null || { game=""; break; }
+          sleep 0.05
+        done
+        [[ -z "$game" ]] || kill -KILL "$game" 2>/dev/null || true
+      fi
       [[ -z "$screen" ]] || kill "$screen" 2>/dev/null || true
       # `play` takes a folder without its list for a game that has ended.
       remove_own_folder "$folder" || true
@@ -68,10 +78,23 @@ case "$1" in
     fi
     "$@" &
     game=$!
+    # Until the game answers, only `play start` knows of it. If somebody ends that, nobody would look for the game.
+    # The list, because the folder stays if a launcher left something in it.
+    while [[ -f "$folder/$OWN_LIST" && ! -e "$folder/play" ]]; do
+      # Empty too for one that has ended and whose parent has not looked yet.
+      if [[ -z "$(tr -d '\0' <"/proc/$starter/cmdline" 2>/dev/null)" ]]; then
+        # `play start` ends well only after the game has answered, and that may have been just now.
+        [[ -e "$folder/play" ]] || kill $$ 2>/dev/null || true
+        break
+      fi
+      sleep 0.5
+    done &
+    watcher=$!
     code=0
     wait "$game" || code=$?
     game=""
-    echo "the game ended with exit code $code"
+    # Linux has 64 signals, and `quit(-1)` ends with 255.
+    if ((code > 128 && code < 160)); then echo "the game was ended by signal $((code - 128))"; else echo "the game ended with exit code $code"; fi
     ;;
   stop)
     pid="$(cat "$2/pid" 2>/dev/null || true)"

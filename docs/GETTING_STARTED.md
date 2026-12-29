@@ -41,12 +41,16 @@ default, because it can crash the editor when scripts call scene objects from th
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
 a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
-`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine. It
-gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the launcher
-is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it right before it
-starts Godot. The time until then counts against no limit of `check` and `play`. Without the file, `play` gives up after 120
-seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`, `build` and
-`test` do not.
+`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine.
+It gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the
+launcher is ended, so must its Godot be: gdblood sends it `SIGTERM`, also when somebody ends gdblood. While it waits, it
+makes the file that `GDBLOOD_WAITING` names, and removes it right before it starts Godot. One that gives up leaves the
+file there or ends with code 75, and gdblood says that no Godot started. The wait counts against no limit of
+`check` and `play`. The file may hold one
+line for the author, such as `number 4 in line`, with a line break at its end; gdblood shows it, and the newest one
+again every 30 seconds. Write each beside the file and rename it over the old one. Without the file, `play` gives up
+after 120 seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`,
+`build` and `test` do not.
 
 | | |
 |---|---|
@@ -121,10 +125,10 @@ Package {
 }
 ```
 
-`gdblood_state` saves its types when the editor reloads your code, and has GDScript's `pow` and `hash` without the engine:
-`gdblood_state.pow(x, 0.75)`, [`sin`, `cos` and `atan2`](#angles-in-rules), and [`hash_of`](#hashes-in-rules). Then add
-`"my_game_rules"` to the `members` in `workspace.blood`, and `Dep { name: "my_game_rules" }` to the `deps` in
-`my_game/package.blood`. The game writes `my_game_rules.Stock`.
+`gdblood_state` saves its types when the editor reloads your code. It also has GDScript's functions for numbers without the
+engine: `gdblood_state.move_toward(x, 1.0, 0.1)`, `gdblood_state.pow(x, 0.75)`, [`sin` and its like](#angles-in-rules), and
+[`hash_of`](#hashes-in-rules). Then add `"my_game_rules"` to the `members` in `workspace.blood`, and
+`Dep { name: "my_game_rules" }` to the `deps` in `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 `assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
 does, bit by bit and with the types inside it:
@@ -141,8 +145,8 @@ that it cannot read, such as a node, is named and never counts as the same.
 
 ### Angles in rules
 
-`gdblood_state.Libm` has GDScript's `sin`, `cos` and `atan2` without the engine, for rules and `@background` functions. They
-call the C library, as Godot does, and Blood wants a function to say so:
+`gdblood_state.Libm` has GDScript's `sin`, `atan2`, `exp`, `log` and their like without the engine, for rules and
+`@background` functions. They call the C library, as Godot does, and Blood wants a function to say so:
 
 ```blood
 pub fn height_at(angle: f64) -> f64 needs { gdblood_state.Libm } { gdblood_state.Libm.sin(angle) * 3.0 }
@@ -159,6 +163,24 @@ Once a test provides `Libm`, Blood also wants `allow_ffi: true` in two places, a
 the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The other is the way to it from the game:
 `Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
 `Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
+`gdblood/gdblood check` names a missing line. Plain `blood check` does not if the package has an `ffi`: then `blood test` ends
+with `undefined reference to gdblood_state_sin`.
+
+A test that provides a layer of your own over `Libm`, such as `layer LikeGodot: Trig needs { gdblood_state.Libm }`, needs one more
+line in the `package.blood` of that layer, after the `deps`: `ffi: Ffi { symbols: [] }`. `gdblood upgrade` writes this too. The
+empty list is enough, although Blood's error asks for symbols.
+
+A [`@background` function](#heavy-work-on-other-threads) that calls `height_at` says so among its own needs, and the package
+of the game lists `Dep { name: "gdblood_state" }` beside `my_game_rules`:
+
+```blood
+/// @background
+pub fn make_waves(count: u64) -> Vec<f64> needs { std.tasks.Tasks, gdblood.Progress, gdblood_state.Libm } {
+    [my_game_rules.height_at(i.to_f64() * 0.1) for i in 0..count]
+}
+```
+
+Nobody has to provide it: the job gets `Libm` from gdblood.
 
 On Linux the results are GDScript's to the last bit. Like GDScript's, they can differ between computers with different C
 libraries, so two players who must see the same cannot rely on them.
@@ -172,6 +194,7 @@ list:
 |---|---|
 | `hash(5)`, `hash("oak")` | `gdblood_state.hash_of(5i64)`, `gdblood_state.hash_of("oak")` |
 | `hash(Vector2i(1, 2))` | `gdblood_state.hash_of((1i32, 2i32))` |
+| `hash(Vector3(x, y, z))` | `gdblood_state.hash_of((x, y, z))`, with all three in `f32` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
 | `hash(points.to_byte_array())` | `gdblood_state.hash_of_bits(points)`, for a list of `f32`, `f64`, `i32`, `i64`, `Vector2`, `Vector3`, `Vector4` or `Color` |
@@ -252,6 +275,35 @@ itself. `add` says where it writes before it does, and stops before that if the 
 project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
+
+### Rewriting a script in Blood
+
+Compare the results with those of the script for the same input, to the last bit and not within a tolerance. These two are
+easy to miss:
+
+**A number in a vector is an `f32`.** A plain `float` of GDScript has 64 bits, but a number out of a `Vector2`, `Vector3`,
+`Color` or `PackedFloat32Array` has only 32, also when a script reads it back. So keep the pair as it is, and not the number alone:
+
+| GDScript | Blood |
+|---|---|
+| `const GATE = Vector2(0.3, 2.1)` | `const GATE: (f32, f32) = (0.3, 2.1)` |
+| `GATE.x * 0.5` | `GATE.0.to_f64() * 0.5` |
+
+With `const GATE_WIDE: f64 = 0.3` the result is a little off, and nothing tells you.
+
+**The files of a package share their names.** A `priv fn` belongs to the package: another file can call it, and two files
+cannot both have a `priv fn top_of`. The same goes for types and constants. So make one type for each script, and put its
+functions and constants on it. There `priv` means this file only:
+
+```blood
+pub struct Fence {}
+
+priv const Fence.HEIGHT: f64 = 1.2
+
+priv fn Fence.top_of(ground: f64) -> f64 { ground + Fence.HEIGHT }
+```
+
+A type needs a name of its own in the package.
 
 ## A fresh clone, a second worktree
 
@@ -364,6 +416,58 @@ main.counted.connect(func(count: int): print(count))
 main.reset()
 ```
 
+### Many values at once
+
+A function that gives or takes more than one value has a struct for them:
+
+```blood
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+pub struct Loot {
+    pub coins: Vec<i32>
+    pub gems: Vec<i32>
+    pub note: Option<str>
+    pub weight: f64 = 1.0
+}
+
+/// @static
+pub fn Barrel.loot() -> Loot { Loot { coins: [5, 5], gems: [1], note: .None } }
+
+/// @static
+pub fn Barrel.worth(loot: Loot) -> i64 { (loot.coins.len() * 5 + loot.gems.len() * 100).to_i64() }
+```
+
+GDScript and C# get a `Dictionary` with the names of the fields, and give one:
+
+```gdscript
+var loot := Barrel.loot()
+print(loot.coins, loot.gems)
+Barrel.worth({ "coins": [5, 5], "gems": loot.gems })
+```
+
+A list may be an ordinary `Array`, an `Array[int]` or a `PackedInt32Array`, as long as every item fits.
+
+Fields may change places and new ones may come, and scripts still read the right one. After you rename `gems`, `loot.gems` is an
+error on the line that says it. `loot.get("gems")` is not: it gives null, so write `loot.gems` or `loot["gems"]`.
+In the other direction a name that `Loot` does not have is an error, and so is a missing field, unless it is an `Option` or has a
+default. The error says where, and what is there: `[3].gems[0]: expected an int from -2147483648 to 2147483647, got String "ruby"` for the
+fourth of a list.
+
+Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. By name takes 3 to 5 times as long and twice the memory. That
+matters for thousands of structs in one frame, and not for the few that most calls hand over:
+
+| | by name | by place |
+|---|---|---|
+| one struct with 25 fields, to Godot | 8.5 µs | 2.4 µs |
+| the same, from Godot | 6.5 µs | 2.2 µs |
+| 3000 structs with 5 fields, to Godot | 4.2 ms | 0.8 ms |
+| the same, from Godot | 4.4 ms | 0.8 ms |
+
+Take names for a struct with three or more fields of one type. By place, `loot[0]` and `loot[1]` are both a list of numbers: if `gems`
+moves in front of `coins`, scripts go on with the wrong one, and nothing says so. By place is right for a pair whose order is
+clear, as `min` and `max`, and for thousands of structs at a time. For those, one struct with a list for each field is better still.
+
+### When you change something
+
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
 function that Godot cannot call, at a marker it does not know, and at a constant whose function is not marked. It warns about an
 unmarked function with the name of a Godot method, about one that nothing calls, and about a rule for a signal in a class without
@@ -467,7 +571,8 @@ gdblood/gdblood game compare walk towns/*.json --with results --only times,ends
 
 A struct is read from a file with its JSON, so it has `@derive(std.Json)`. Numbers, texts, enums without values and lists of them are written in the
 command. `mut` first arguments work too: their value afterwards is the result. The program is kept, and an unchanged game
-starts at once. `--out FOLDER` keeps results, which can be the input of the next command.
+starts at once. `--out FOLDER` keeps results, which can be the input of the next command. The memory is the peak of a
+process, so with more than 8 cases, which then share some, it is not measured, and is `null` in `--json`.
 
 `compare` names the first difference, and exits with 0 for the same, 1 for a difference and 2 if it could not compare:
 
@@ -519,6 +624,32 @@ func write_result(path: String, fields: Dictionary, lists: Dictionary) -> void:
 The last `true` of `stringify` keeps every digit. A list can also have `"order": "times"`, the list that says when each of its
 numbers happened. `gdblood` checks every checksum, and an `f32` list in a `.bin` is only equal to another `f32` list. No field can be called `lists`.
 An `OrderedMap`, and a map whose keys are neither texts nor whole numbers, is a list of pairs: `[[key, value], ..]`. What the outer of two `Option`s has is in a list: `[null]`.
+
+### Many cases in one file
+
+A `.jsonl` has a case in each line, with the arguments in `input` and the result in `want`:
+
+```json
+{"columns": {"house": {"names": ["cell.x", "cell.y", "kind"], "key": 2}}, "rows": {"want.built": "house"}, "values": {"kind": ["Farm", "Mill"]}, "none": {"*": -1}, "maps": []}
+{"case": 4812, "town": "towns/north", "input": {"day": 3}, "want": {"built": [[4, 2, 1], [5, 2, 0]], "cost": 12}}
+```
+
+```sh
+gdblood/gdblood game compare build cases.jsonl        # all cases against their `want`
+gdblood/gdblood game run build cases.jsonl:4812       # only this one
+```
+
+```
+cases.jsonl:4812: built[1].kind (cell.x 5, cell.y 2): "Farm" -> "Mill"
+```
+
+An argument with a text in the line itself, such as `town`, is a file that many cases can share. If a rule takes no such argument, gdblood says so and goes on. The first line is only needed for rows of numbers that are
+structs in Blood: `columns` names their fields, and the first `key` of them say which row it is. In `rows`, `[]` is any place in a list and `[1]` only that one. `values` has the names of the numbers from 0 up,
+and `none` the number for "there is none", by column or by path. For a `bool`, that number is `false`. A path begins with `want`, as in `want.weather`; rows in `input` are not read yet. A number without a name is an error, and so is a column without a field.
+
+A field that `want` lacks is named as not compared. With `maps`, the paths of all objects whose names are data, it is an error, unless its path is in `unrecorded`.
+Long lists can be in a `.bin` that all lines of a file share: `lists` is then in each line, its paths begin with `want.`, and `wide` says how many numbers make a row.
+`cases_2.jsonl` goes on where `cases.jsonl` ends, and each needs the other. A line can have 20 MB. With `"parts": 2` in each first line gdblood notices a lost file, with `"cases": 500` a lost line, and with `"recording": "May 3"` a part of another recording. A case with `"marks": {"order_may_differ": true}` is compared like any other, and a difference shows the mark.
 
 ## Finding the engine's methods
 
@@ -788,8 +919,9 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 - **If something in an `edit` goes wrong, none of it happened.** For that, `edit` works on a copy of the
   struct. You will not notice, except with thousands of rows of text or structs.
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
-  log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
-  an error in it puts the object back to its default values.
+  log warns about a class that spends 10 ms of a second on such copies, and names the field that takes the time. If you
+  mostly read it, [freeze it](#large-data-that-jobs-only-read): a `gdblood.Frozen` is not copied. `edit_in_place` makes no
+  copy either, but an error in it puts the object back to its default values.
 - **Your own `set_fill` replaces the written one.** With a marked rule `Meter.State.set_fill(mut s, fill)` that keeps to a limit, or
   a function `Meter.set_fill(me, fill)`, there is no `me.set_fill` or `me.add_fill` that would go around it.
 - **Threads.** `me.add_clicks(1)` counts right when several threads do it, `me.set_clicks(me.clicks() + 1)`
@@ -1052,18 +1184,27 @@ pub fn League.season_done(me: League, move result: gdblood.JobResult<Table>) nee
 }
 ```
 
-`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`.
+`run` is a field: `pub run: gdblood.Run = gdblood.Run.none()`. It has room for one job: once it gets another, the one that was in it is
+asked to stop and its handler is never called.
 
 - **A job cannot touch the scene.** An engine call in it, or in anything it calls, does not compile. Give it
   the values it needs: an input or a result with a node, a resource or an object of a class anywhere in it does not compile
   either. The handler runs on the main thread, between two frames.
 - **It can use the rest of the system.** Name what it needs: `std.tasks.Tasks` for `par_map`, `std.sys.Fs` for files, or
   `gdblood.System` for everything.
+- **An old answer never comes after a new one**, so press the button as often as you like. The job in the field may have
+  ended already: if its handler has not run yet, it never will. `me.set_run(gdblood.Run.none())` lets go of a job without
+  another.
+- **To hear from every job**, as when each saves a file, keep them out of the field: `let _ = me.start_job(..)`. To watch
+  two at once, give each a field.
 - **Stopping is up to the job.** `cancel` only asks. `Progress.step()` and `Progress.is_cancelled()` tell the job, and
   then its result does not matter. The handler gets `.Cancelled`.
 - **`Progress.total` takes a `u64`**, which is what `len()` gives. For an `i64` write `count.to_u64()`.
 - **If something goes wrong in it**, the handler gets `.Failed`, and Godot's log says what. Endless recursion is the
   exception: it ends the game, in a job as in a method.
+- **It is the same if the job could not even start**, because there was no room for its input or no thread to have.
+  Two mistakes only show in the log, `start_job` returns `Run.none()`, and no handler is called: the handler is unknown to
+  Godot, or the extension is being unloaded.
 - **If the object is freed**, as when the scene changes, its jobs are asked to stop and no handler is called. If the
   game quits, it waits for them, five seconds at most.
 - **The handler can keep the result.** With `move result` nothing is copied, however large it is. Without `move` the
@@ -1104,6 +1245,219 @@ pub fn League.game_told(me: League, move result: gdblood.JobResult<str>) needs {
 
 To change it, make another and keep that in the field. Jobs that still read the old one are not disturbed, and it
 goes when the last of them has ended.
+
+### A mesh from a job
+
+`add_surface_from_arrays` packs what it gets into other bytes, on the main thread, and with a large mesh the game waits for that.
+`gdblood_state.pack_surface` makes the same bytes in a job, and `ArrayMesh.from_surfaces` only hands them to Godot. This
+is `my_game/hills.blood`:
+
+```blood
+namespace my_game
+
+@derive(gdblood.Class)
+pub struct Hills.State {
+    pub node: gdblood.MeshInstance3D
+    /// Squares along each side.
+    @gdblood.Class(export) pub size: i64 = 200
+}
+
+/// @background
+pub fn make_hills(size: i64) -> Result<gdblood_state.PackedSurface, gdblood_state.SurfaceError> {
+    let parts = gdblood_state.SurfaceParts {}
+    let indices: Vec<i32> = []
+    let row = (size + 1).to_i32()
+    for z in 0..row {
+        for x in 0..row {
+            let height = std.f32.sin(x.to_f32() * 0.1) * std.f32.cos(z.to_f32() * 0.1)
+            parts.positions.push((x.to_f32() * 0.1, height, z.to_f32() * 0.1))
+            // The slope to both sides. The length does not matter.
+            parts.normals.push((
+                -std.f32.cos(x.to_f32() * 0.1) * std.f32.cos(z.to_f32() * 0.1), 1.0
+                std.f32.sin(x.to_f32() * 0.1) * std.f32.sin(z.to_f32() * 0.1)
+            ))
+            parts.colors.push((0.2, 0.6 + height * 0.3, 0.3, 1.0))
+            if x == 0 || z == 0 { continue }
+            let corner = z * row + x
+            for index in [corner - row - 1, corner - row, corner, corner - row - 1, corner, corner - 1] { indices.push(index) }
+        }
+    }
+    parts.indices = .Some(move indices)
+    try gdblood_state.pack_surface(parts)
+}
+
+pub fn Hills._ready(me: Hills) needs { gdblood.Godot } {
+    let _ = me.start_job(MAKE_HILLS, me.size(), Hills.HILLS_MADE)
+}
+
+/// @handler
+pub fn Hills.hills_made(
+    me: Hills, move result: gdblood.JobResult<Result<gdblood_state.PackedSurface, gdblood_state.SurfaceError>>,
+) needs { gdblood.Godot } {
+    let .Done(answer) = move result else { return }
+    match move answer {
+        .Ok(surface) => {
+            let material = gdblood.StandardMaterial3D.new().until_return()
+            material.set_flag(.ALBEDO_FROM_VERTEX_COLOR, true)
+            me.node().set_mesh(gdblood.ArrayMesh.from_surfaces([move surface], [material.as_material()]).until_return())
+        }
+        .Err(error) => gdblood.push_error([.String(error.message())])
+    }
+}
+```
+
+`package.blood` needs `Dep { name: "gdblood_state" }` for it. Add a `Hills` to a 3D scene with a camera and a light.
+
+- **The parts are lists**, with one item for each vertex: `positions`, `normals`, `colors`, `uv`, `uv2`, `custom0` and `custom1`. An
+  empty list leaves its part out. The surface is made of triangles, with `indices` or without.
+- **The mesh is like any other.** Every byte is the one that `add_surface_from_arrays` makes, so colors and normals are rounded the same.
+  As there, a mesh with normals gets tangents that Godot makes up. The custom parts are `ARRAY_CUSTOM_RGBA_FLOAT`. There are
+  no tangents of your own, bones, blend shapes or compression.
+- **`from_surfaces` takes all surfaces of a mesh**, 256 at most, and a material for each if you like. Without positions or triangles a
+  surface is empty, which is no error. The mesh leaves it out, and those after it move up. An empty list makes an empty mesh.
+- **`mesh.set_surfaces([surface], [material])` replaces all surfaces of a mesh** that is shown already, so its nodes stay as they are. No frame
+  shows an empty or a half mesh, and Godot frees the old surfaces at once. If the list is wrong, the callback ends with an error
+  and the old mesh stays whole. A box from `set_custom_aabb` stays too, and so does a `shadow_mesh`: set them again if they no longer fit. A mesh with blend shapes is an error.
+- **A wrong part is an error that names it**: ``"`uv` has 3 items for 4 positions"``, and the same for an index
+  without a vertex, and a number that is infinite or not a number.
+- **Nothing is copied on the way out of the job**, and once on the way into Godot. To use a surface for two meshes, `clone()` it.
+
+### Many copies of a mesh from a job
+
+A `MultiMesh` takes all its places in one list of numbers, and a job can make that list. This is `my_game/forest.blood`:
+
+```blood
+namespace my_game
+
+@derive(gdblood.Class)
+pub struct Forest.State {
+    pub node: gdblood.MultiMeshInstance3D
+    @gdblood.Class(export) pub trees: i64 = 5000
+}
+
+pub struct Trees { pub buffer: Vec<f32>, pub around: gdblood.AABB }
+
+/// @background
+pub fn plant(trees: i64) -> Trees {
+    let buffer: Vec<f32> = Vec.with_capacity(trees.to_u64() * 12)
+    for i in 0..trees {
+        let x = (i * 37 % 100).to_f32()
+        let z = (i * 91 % 103).to_f32()
+        // The three rows of a `Transform3D`: a row of the basis, and then x, y or z of the origin.
+        for number in [1.0f32, 0.0, 0.0, x, 0.0, 1.0, 0.0, 0.5, 0.0, 0.0, 1.0, z] { buffer.push(number) }
+    }
+    // All places, and half a tree more on each side.
+    Trees { buffer: move buffer, around: gdblood.AABB { position: gdblood.Vector3.new(-0.5, 0.0, -0.5), size: gdblood.Vector3.new(100.0, 1.0, 103.0) } }
+}
+
+pub fn Forest._ready(me: Forest) needs { gdblood.Godot } {
+    let _ = me.start_job(PLANT, me.trees(), Forest.PLANTED)
+}
+
+/// @handler
+pub fn Forest.planted(me: Forest, move result: gdblood.JobResult<Trees>) needs { gdblood.Godot } {
+    let .Done(trees) = move result else { return }
+    let multimesh = gdblood.MultiMesh.new().until_return()
+    multimesh.set_transform_format(.TRANSFORM_3D)
+    multimesh.set_custom_aabb(trees.around)
+    multimesh.set_mesh(gdblood.BoxMesh.new().until_return())
+    multimesh.set_instance_count((trees.buffer.len() / 12).to_i64())
+    multimesh.set_buffer(trees.buffer)
+    me.node().set_multimesh(multimesh)
+}
+```
+
+With `set_use_colors(true)` each copy has four numbers more, and with `set_use_custom_data(true)` another four after them. Both go before
+`set_instance_count`. The list leaves the job without a copy, and `set_buffer` makes one. Three things would make it slow:
+
+- **No box.** Without `set_custom_aabb` Godot goes through all copies on the main thread to find it. The job knows it. It has to
+  have the whole mesh of every copy in it, or Godot hides them all when the box is out of view. With colors or custom data Godot
+  goes through all copies anyway, to store those in half the bytes.
+- **The mesh after the buffer.** Godot may then read the buffer back from the graphics card, for the same box.
+- **Lists collected with `me.edit()`.** That copies the state of the object, with every list that is in it already. Use the list in the
+  handler as here, or keep it with `me.set_trees(move ..)`.
+
+### Many meshes from a job, without a long frame
+
+A few hundred meshes are too many for one frame, even when a job has packed them. So keep them, hand over a few in each frame, and show all of them
+at once. This is `my_game/town.blood`:
+
+```blood
+namespace my_game
+
+@derive(gdblood.Class)
+pub struct Town.State {
+    pub node: gdblood.Node3D
+    /// Counts the towns that were asked for. An older one that comes late is not wanted any more.
+    pub order: i64 = 0
+    pub waiting: Vec<gdblood_state.PackedSurface> = []
+    pub ready: Vec<gdblood.ArrayMesh> = []
+}
+
+pub struct Houses { pub order: i64, pub surfaces: Vec<gdblood_state.PackedSurface> }
+
+/// @background
+pub fn build_houses(order: i64) -> Result<Houses, gdblood_state.SurfaceError> {
+    try {
+        let surfaces: Vec<gdblood_state.PackedSurface> = []
+        for i in 0..300i64 {
+            let x = (i % 20).to_f32() * 2.0
+            let z = (i / 20).to_f32() * 2.0
+            let height = ((i + order) % 5).to_f32() + 1.0
+            let parts = gdblood_state.SurfaceParts { positions: [(x, 0.0, z), (x + 0.5, height, z), (x + 1.0, 0.0, z)] }
+            surfaces.push(gdblood_state.pack_surface(parts)?)
+        }
+        Houses { order, surfaces: move surfaces }
+    }
+}
+
+/// @method
+pub fn Town.build(me: Town) needs { gdblood.Godot } {
+    me.add_order(1)
+    let _ = me.start_job(BUILD_HOUSES, me.order(), Town.HOUSES_BUILT)
+}
+
+/// @handler
+pub fn Town.houses_built(me: Town, move result: gdblood.JobResult<Result<Houses, gdblood_state.SurfaceError>>) needs { gdblood.Godot } {
+    let .Done(.Ok(houses)) = move result else { return }
+    if houses.order != me.order() { return }
+    me.set_ready([])
+    let waiting = houses.surfaces
+    // `_process` takes them from the end.
+    waiting.reverse()
+    me.set_waiting(move waiting)
+}
+
+pub fn Town._process(me: Town, _delta: f64) needs { gdblood.Godot } {
+    if me.waiting_len() == 0 { return }
+    let start = std.perf.now_ns()
+    // One at least, and then until two milliseconds are over.
+    while std.perf.now_ns() - start < 2000000 {
+        let .Some(surface) = me.edit_in_place() { mut s => s.waiting.try_pop() } else { break }
+        me.push_ready(gdblood.ArrayMesh.from_surfaces([move surface]).until_return())
+    }
+    if me.waiting_len() > 0 { return }
+    // All are there: every house changes in this frame.
+    let meshes = me.ready_copy()
+    let node = me.node()
+    while node.get_child_count() < meshes.len().to_i64() { node.add_child(gdblood.MeshInstance3D.new()) }
+    for i in 0..meshes.len() {
+        let .Some(child) = node.get_child(i.to_i64()) else { return }
+        if gdblood.MeshInstance3D.downcast(child.as_object()) is .Some(house) { house.set_mesh(meshes[i]) }
+    }
+    // Only now: until a house has it, nothing else keeps a mesh alive.
+    me.set_ready([])
+}
+```
+
+- **One loop with a clock is all it takes.** The time counts the calls, and not what the graphics driver does at the first drawing, so leave room.
+  One surface cannot be divided: many small meshes spread better than one large.
+- **`edit_in_place` takes the surface out without a copy.** An `edit` would copy all that are waiting, for each one.
+- **To change a few of many meshes**, or if nobody minds seeing them come one by one, call `set_surfaces` in the loop on the mesh that is shown. Then
+  nothing has to wait in `ready`.
+- **The last frame costs too**: about 10 microseconds for each node, and as long as any other frame to draw. The old and the new meshes
+  are in memory together until then.
+- **For a `MultiMesh`** it is the same: keep the buffers, make new ones over several frames, and end with `set_multimesh` for all nodes.
 
 ### Threads in a method
 

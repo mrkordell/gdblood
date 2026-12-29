@@ -1,0 +1,271 @@
+namespace gdblood_cli
+
+// Whoever runs a command sees what it waits for or works on when that takes long. A silent command looks like one that hangs.
+
+priv const SECOND_NS: u64 = 1000000000
+priv const FIRST_WORD_NS: u64 = 5 * SECOND_NS
+pub const NEXT_WORD_NS: u64 = 30 * SECOND_NS
+
+/// A wait for somebody else, for the answers of `--json`.
+@derive(std.Json)
+pub struct Wait {
+    /// Whom the command waited for.
+    pub what: str
+    /// The last that a launcher said about it.
+    @std.Json(omit_empty) pub said: str = ""
+    pub seconds: u64
+    /// It ended in the line, without what it waited for.
+    @std.Json(omit_empty) pub gave_up: Option<bool> = .None
+}
+
+priv const LAUNCHER: str = "the launcher in GODOT"
+
+/// Tells the author something on the way. Work goes on when nobody reads it any more, as after `gdblood build 2>&1 | head -1`.
+pub fn tell(text: str) needs { std.sys.Stdio } {
+    let _ = try std.sys.Stdio.write_err_bytes_no_sigpipe(std.bytes.of_str("$text\n"))
+}
+
+/// A program that may take long.
+pub struct LongWork {
+    pub what: str
+    priv passed_ns: u64 = 0
+    priv next_ns: u64 = FIRST_WORD_NS
+}
+
+/// To call when another `step_ns` have passed. Says now and then that it still runs.
+pub fn LongWork.pass(mut work: LongWork, step_ns: u64) needs { std.sys.Stdio } {
+    work.passed_ns += step_ns
+    if work.passed_ns < work.next_ns { return }
+    tell("gdblood: `${work.what}` still runs, after ${work.passed_ns / SECOND_NS} seconds")
+    work.next_ns = work.passed_ns + NEXT_WORD_NS
+}
+
+/// A launcher in `GODOT` that may wait for its turn, which can take long and is no hang.
+pub struct LauncherLine {
+    /// The file that is there while it waits, with a line of its own words if it has any.
+    pub file: str
+    priv words: str = ""
+    priv waited_ns: u64 = 0
+    /// The last wait that is over, and since when.
+    priv last: Option<Wait> = .None
+    priv gone_ns: u64 = 0
+    priv next_ns: u64 = 0
+}
+
+// Time for the launcher to find out how long the line is.
+priv const WORDLESS_NS: u64 = 3 * SECOND_NS
+
+/// To ask again every `step_ns`. Says when the wait begins, now and then how it goes, and how long it was.
+pub fn LauncherLine.is_waiting(mut line: LauncherLine, step_ns: u64, mut waits: Vec<Wait>) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    if !exists(line.file) {
+        line.note_start(mut waits)
+        line.gone_ns += step_ns
+        return false
+    }
+    line.waited_ns += step_ns
+    let words = read_launcher_words(line.file)
+    if words != "" { line.words = words }
+    if line.waited_ns < line.next_ns || (line.next_ns == 0 && line.words == "" && line.waited_ns < WORDLESS_NS) { return true }
+    let said = if line.words == "" { "" } else { ": ${line.words}" }
+    tell(if line.next_ns == 0 {
+        "gdblood: the launcher in GODOT waits for its turn$said. That may take long and counts against no limit"
+    } else {
+        "gdblood: the launcher still waits, after ${line.waited_ns / SECOND_NS} seconds$said"
+    })
+    line.next_ns = line.waited_ns + NEXT_WORD_NS
+    true
+}
+
+/// For a launcher that no longer waits. Its Godot starts, or it gives up and says so with its code.
+pub fn LauncherLine.note_start(mut line: LauncherLine, mut waits: Vec<Wait>) needs { std.sys.Stdio } {
+    if line.next_ns != 0 { tell("gdblood: the launcher no longer waits, after about ${line.waited_ns / SECOND_NS} seconds in line") }
+    line.note_wait(mut waits)
+}
+
+// What a program says that could not do it now, but may later (`EX_TEMPFAIL`).
+priv const GAVE_UP: u8 = 75
+// A launcher may put its file away well before it ends. After this long, a game may have ended with that code.
+priv const LATEST_END_NS: u64 = 10 * SECOND_NS
+
+/// For a launcher that has ended. It gave up if its file is still there, or if it says so with its code.
+pub fn LauncherLine.note_end(mut line: LauncherLine, status: std.sys.Exit, mut waits: Vec<Wait>) needs { std.sys.Fs, std.sys.Stdio } {
+    let is_there = line.file != "" && exists(line.file)
+    let says_so = status is .Code { code: GAVE_UP }
+    if !is_there && !(says_so && line.gone_ns < LATEST_END_NS) { return line.note_start(mut waits) }
+    if is_there {
+        let words = read_launcher_words(line.file)
+        if words != "" { line.words = words }
+    }
+    line.note_wait(mut waits)
+    if is_there && line.last is .None { line.last = .Some(Wait { what: LAUNCHER.clone(), said: line.words.clone(), seconds: 0 }) }
+    let wait = line.last.clone() ?? return
+    // It is in the answer already, as one that is over.
+    if wait.seconds > 0 { let _ = try waits.pop() }
+    let said = if wait.said == "" { "" } else { ". It last said: ${wait.said}" }
+    tell("gdblood: Godot did not start: the launcher in GODOT gave up ${how_it_ended(status)}, after about ${wait.seconds} seconds in line$said")
+    wait.gave_up = .Some(true)
+    waits.push(wait)
+}
+
+/// The wait of a launcher that gave up, if there is one.
+pub fn given_up(waits: [Wait]) -> Option<Wait> {
+    for wait in waits { if wait.gave_up is .Some(true) { return .Some(wait.clone()) } }
+    .None
+}
+
+/// Keeps the wait for the answer, and begins anew.
+pub fn LauncherLine.note_wait(mut line: LauncherLine, mut waits: Vec<Wait>) {
+    if line.waited_ns == 0 { return }
+    let wait = Wait { what: LAUNCHER.clone(), said: line.words.clone(), seconds: line.waited_ns / SECOND_NS }
+    if wait.seconds > 0 { waits.push(wait.clone()) }
+    line.last = .Some(wait)
+    line.words = ""
+    line.waited_ns = 0
+    line.gone_ns = 0
+    line.next_ns = 0
+}
+
+priv const MOST_LAUNCHER_BYTES: u64 = 4096
+priv const MOST_LAUNCHER_LETTERS: u64 = 160
+
+priv fn read_launcher_words(path: str) -> str needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return ""
+    if !(found.kind is .File) || found.len > MOST_LAUNCHER_BYTES { return "" }
+    let bytes = (try std.sys.Fs.read(path)).ok() ?? return ""
+    launcher_words(std.text.from_utf8_lossy(bytes))
+}
+
+/// The first line, for a terminal. Nothing while the line has no end, since the launcher may still be writing it.
+pub fn launcher_words(text: str) -> str {
+    if !text.contains("\n") { return "" }
+    let out = ""
+    let count: u64 = 0
+    for letter: u32 in text.split("\n")[0].trim().chars() {
+        // They could move the cursor or change colours, begin another line, or turn the direction of a text around.
+        let is_control = letter < 32 || (letter >= 127 && letter < 160)
+        let is_break_or_mark = letter == 0x061c || letter == 0x200e || letter == 0x200f || (letter >= 0x2028 && letter <= 0x202e) || (letter >= 0x2066 && letter <= 0x2069)
+        if is_control || is_break_or_mark { continue }
+        if count == MOST_LAUNCHER_LETTERS { return "$out.." }
+        out.push_char(std.text.Char(letter))
+        count += 1
+    }
+    out
+}
+
+/// "with signal 11"
+pub fn how_it_ended(status: std.sys.Exit) -> str {
+    match status {
+        // What a shell or a launcher says of a program that a signal ended.
+        .Code { code } if code > 128 && code < 160 => "with signal ${code - 128}"
+        .Code { code } => "with code $code"
+        .Signal { number } => "with signal $number"
+        .Unknown => "without a word"
+    }
+}
+
+/// How a program that `run_long` runs is watched.
+pub struct Watched {
+    /// What to call it.
+    pub what: str
+    /// A folder of ours, for what it writes until it has ended.
+    pub folder: str
+    /// Its output goes to the author at once.
+    pub is_shown: bool = false
+    /// Not for the author's own tests or build, which may take as long as they like.
+    pub has_limit: bool = true
+    /// With a file if a launcher may wait before it starts.
+    pub line: LauncherLine = LauncherLine { file: "" }
+}
+
+/// Runs a program that ends by itself. The limit is one that only a program that hangs should reach.
+pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    clear_left_files(watched.folder)
+    // Another command may run something in the same folder.
+    let files = std.path.join(watched.folder, "step-${std.os.current_pid()}")
+    let out = "$files.output"
+    let errors = "$files.errors"
+    defer { for path in [out.clone(), errors.clone()] { let _ = try std.sys.Fs.remove(path) } }
+    try {
+        let options = std.sys.SpawnOptions { stdin: .Null, stdout: if watched.is_shown { .Inherit } else { .File { path: out.clone() } }, stderr: .File { path: errors.clone() }, own_group: false, reset_sigpipe: true }
+        let child = std.sys.spawn_io(tied_to_us(command), options)?
+        let ended = await_end(mut child, watched, mut waits)
+        if ended is .None { ask_to_end(mut child) }
+        child.abort()
+        let status = ended ?? fail Stopped { reason: took_too_long(watched.what) }
+        let stdout = if watched.is_shown { "" } else { std.text.from_utf8_lossy(std.sys.Fs.read(out)?) }
+        std.sys.Output { status, stdout, stderr: std.text.from_utf8_lossy(std.sys.Fs.read(errors)?) }
+    } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        Stopped { reason } => fail Stopped { reason }
+    }
+}
+
+/// How it ended, or nothing when the limit is reached.
+priv fn await_end(mut child: std.sys.IoChild, watched: Watched, mut waits: Vec<Wait>) -> Option<std.sys.Exit> needs { std.sys.Fs, std.sys.Stdio } {
+    let left = STEP_TIMEOUT_NS / SECOND_NS
+    let line = watched.line.clone()
+    let work = LongWork { what: watched.what.clone() }
+    while left > 0 {
+        let ended = child.wait_within(SECOND_NS) catch { std.sys.IoError { .. } => return .Some(.Unknown) }
+        if ended is .Some(status) {
+            line.note_end(status, mut waits)
+            return .Some(status)
+        }
+        if line.is_waiting(SECOND_NS, mut waits) { continue }
+        if watched.has_limit { left -= 1 }
+        work.pass(SECOND_NS)
+    }
+    .None
+}
+
+/// Deletes what commands left in `folder` that were ended from outside, such as with Ctrl+C.
+priv fn clear_left_files(folder: str) needs { std.sys.Fs, std.sys.Process } {
+    let names = (try std.sys.Fs.list(folder)).ok() ?? return
+    for entry in names {
+        let owner = owner_of(entry.name) ?? continue
+        if !is_running(owner) { let _ = try std.sys.Fs.remove(std.path.join(folder, entry.name)) }
+    }
+}
+
+/// The number of the process that wrote a file such as `step-123.errors` for itself.
+pub fn owner_of(name: str) -> Option<u64> {
+    for start in ["step-", "godot-", "check_report-"] {
+        if name.starts_with(start) { return number_in(text_between(name, start, ".") ?? "") }
+    }
+    .None
+}
+
+priv fn is_running(process: u64) -> bool needs { std.sys.Process } {
+    // Nothing is sent. One of another user's may not be asked, but it is there.
+    try { std.sys.Process.kill(process, 0)?; true } catch { errno => errno.code != std.os.ESRCH }
+}
+
+/// The same command, asked to end when this process does, also after a `kill -9`. Asked and not killed, because a launcher
+/// in `GODOT` has to end its Godot first. What the command itself starts is its own affair. Linux only.
+pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
+    // That of BusyBox and of older distributions does not know the option, and would not start the command at all.
+    let question = std.sys.command(program)
+    for word in ["--pdeathsig", "TERM", "true"] { std.sys.arg(mut question, word) }
+    let answer = (try std.sys.Process.run_status(question)).ok() ?? return command.clone()
+    if !(answer.status is .Code { code: 0 }) { return command.clone() }
+    let tied = command.clone()
+    tied.args = ["--pdeathsig", "TERM", command.program.clone()]
+    for argument in command.args { tied.args.push(argument.clone()) }
+    tied.program = program
+    tied
+}
+
+priv const SIGTERM: i32 = 15
+
+// A launcher may have to tell another program, and wait for that.
+priv const END_TIMEOUT_NS: u64 = 5 * SECOND_NS
+
+/// Gives a program that still runs the time to end itself and what it has started. `abort` ends the rest.
+pub fn ask_to_end(mut child: std.sys.IoChild) needs { std.sys.Process } {
+    let number = child.pid().to_u64()
+    // Of one that has ended. As a number for a signal, 0 means this command and all that belong to it.
+    if number == 0 { return }
+    let _ = (try std.sys.Process.kill(number, SIGTERM)).is_ok()
+    let _ = (try child.wait_within(END_TIMEOUT_NS)).is_ok()
+}

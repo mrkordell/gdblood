@@ -12,6 +12,8 @@ pub struct Package {
     pub allowed_c: Vec<str> = []
     /// The C symbols it may export, such as `gdblood_*`.
     pub symbols: Vec<str> = []
+    /// Whether it has a field `ffi`, with symbols or without.
+    pub has_ffi: bool = false
 }
 
 /// An extension and the Godot project that loads it.
@@ -171,6 +173,7 @@ pub fn package_in(manifest: SourceFile, folder: str) -> Package {
             i = end
             continue
         }
+        if manifest.token_is(i, "ffi") && manifest.token_is(i + 1, ":") { package.has_ffi = true }
         if manifest.token_is(i, "symbols") && manifest.token_is(i + 1, ":") { package.symbols = texts_in_brackets(manifest, i + 2) }
         if package.name == "" && manifest.token_is(i, "name") && manifest.kind_at(i + 2) is .Some(.Text) {
             package.name = unquoted(manifest.token_text(i + 2))

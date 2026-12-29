@@ -265,9 +265,13 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 	for i in 5000:
 		var angle := edges[i] if i < edges.size() else _random_float()
 		var other := _random_float()
-		_expect_same(checks, "Libm.sin", sin(angle), [angle])
-		_expect_same(checks, "Libm.cos", cos(angle), [angle])
+		for function: Callable in [sin, cos, tan, sinh, cosh, tanh, asin, acos, atan, asinh, acosh, atanh, exp, log]:
+			_expect_same(checks, "Libm." + function.get_method(), function.call(angle), [angle])
 		_expect_same(checks, "Libm.atan2", atan2(angle, other), [angle, other])
+		_expect_same(checks, "Libm.pow", pow(angle, other), [angle, other])
+		_expect_same(checks, "gdblood_state.ease", ease(angle, other), [angle, other])
+		_expect_same(checks, "gdblood_state.linear_to_db", linear_to_db(angle), [angle])
+		_expect_same(checks, "gdblood_state.db_to_linear", db_to_linear(angle), [angle])
 		# Any number at all, and a power of it that fits.
 		var bits := PackedInt64Array([(randi() << 31 | randi()) & 0x7fffffffffffffff]).to_byte_array()
 		var x := bits.decode_double(0)
@@ -286,6 +290,15 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 		_expect_same(checks, "gdblood_state.hash_of", hash(list), [list])
 		_expect_same(checks, "gdblood_state.hash_of_list", hash([Vector3i(a, i, b), b]), [Vector3i(a, i, b), b])
 		_expect_same(checks, "gdblood_state.hash_of_list", hash([a, "Größe %s 🌍" % i, a]), [a, "Größe %s 🌍" % i])
+		# Any bits at all: also those of very small numbers, and of many that are none.
+		var any := PackedInt64Array([randi() << 32 | randi(), randi() << 32 | randi()]).to_byte_array()
+		var point := Vector4(any.decode_float(0), any.decode_float(4), any.decode_float(8), any.decode_float(12))
+		for value: Variant in [any.decode_double(0), point, Vector2(point.x, point.y), Vector3(randf(), -randf() * 1e-40, i),
+				[Vector3(point.x, point.y, point.z), randf(), i]]:
+			_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
+	for x: float in edges + [0.0, -0.0, NAN, -NAN, INF, -INF, 5e-324, -5e-324, 2.2250738585072014e-308, 1.401298464324817e-45, 1e-39, 3.4e38, 1e39]:
+		for value: Variant in [x, Vector2(x, 1.0), Vector3(1.0, x, x), Vector4(x, x, x, x), [x, Vector3(x, 0.0, x)]]:
+			_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
 	for value: Variant in ["", [], [[]], [""], [0], [[], []]]:
 		_expect_same(checks, "gdblood_state.hash_of", hash(value), [value])
 	for i: int in 300:
@@ -297,21 +310,23 @@ func _verify_math_without_engine(checks: Object, edges: Array[float]) -> void:
 			_expect_same(checks, "gdblood_state.hash_of_bits", hash(list.to_byte_array()), [list])
 
 
-# Whole numbers, texts, integer vectors, and lists of them inside each other.
+# Numbers, texts, vectors, and lists of them inside each other.
 func _random_list(depth: int) -> Array:
 	var texts := ["", "a", "Größe", "東京の朝", "صباح الخير", "🌍️ e\u0301", "line\nline"]
 	var list := []
 	for i in randi() % 7:
 		var a := randi() - (1 << 31)
 		var b := randi_range(-3, 3)
-		match randi() % (7 if depth > 0 else 6):
+		match randi() % (9 if depth > 0 else 8):
 			0: list.append(b)
 			1: list.append(a << 31 ^ randi())
 			2: list.append(texts[randi() % texts.size()])
 			3: list.append(Vector2i(a, b))
 			4: list.append(Vector3i(b, a, b))
 			5: list.append(Vector4i(b, b, a, a))
-			6: list.append(_random_list(depth - 1))
+			6: list.append(randf_range(-10.0, 10.0))
+			7: list.append(Vector3(randf(), b, a))
+			8: list.append(_random_list(depth - 1))
 	return list
 
 
