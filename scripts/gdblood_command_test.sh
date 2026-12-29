@@ -217,6 +217,8 @@ echo "The page of a new game is short"
 python3 "$ROOT/scripts/check_docs_test.py" . page || fail "AGENTS.md is too long"
 
 echo "Each whole file in the docs builds by itself"
+package="$(cat space_race/package.blood)"
+grep -q '"gdblood_state"' space_race/package.blood || sed -i 's/^    deps: \[$/&\n        Dep { name: "gdblood_state" }/' space_race/package.blood
 python3 - "$ROOT" "$work/docs" <<'EOF'
 import pathlib, re, sys
 root, out = map(pathlib.Path, sys.argv[1:])
@@ -236,6 +238,7 @@ for example in "$work"/docs/*.blood; do
   if grep -q "^space_race/.*: warning:" "$work/log"; then fail "the example in the docs has a warning: $(basename "$example" .blood)"; fi
 done
 printf '%s\n' "$good" > "$source"
+printf '%s\n' "$package" > space_race/package.blood
 
 fi
 if is_part build; then
@@ -1190,7 +1193,9 @@ changed_scenes() { grep -rl 'type="PressCounter"' godot/many | wc -l; }
 setsid gdblood/gdblood rename Main PressCounter >"$work/log" 2>&1 &
 renaming=$!
 # Without a pause: a fast computer writes all 400 within a tenth of a second.
+begin=$SECONDS
 until [[ -e .gdblood/unfinished_rename.json && "$(changed_scenes)" -gt 20 ]]; do
+  ((SECONDS - begin < 60)) || fail "the rename did not begin to write"
   kill -0 "$renaming" 2>/dev/null || fail "the rename ended before it was seen to write"
 done
 kill -9 -- "-$renaming"

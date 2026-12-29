@@ -611,8 +611,7 @@ priv fn Source.is_scene_field(source: Source, class: TypeDeclaration, field: Fie
     if field.node_path != "" { return true }
     if field.has_default || field.is_exported || field.name == "node" { return false }
     let type_text = if type_arguments(field.type_text, "Option") is .Some(inner) { inner[0].clone() } else { field.type_text.clone() }
-    let wanted = source.node_class(class.namespace_name, type_text) ?? return false
-    source.is_node(class.namespace_name, wanted)
+    source.node_class(class.namespace_name, type_text) is .Some(_) && source.is_node(class.namespace_name, type_text)
 }
 
 /// Lists where each field for a node of the scene stands, for the errors about it, and notes what it needs.
@@ -628,7 +627,7 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
             let optional = type_arguments(field.type_text, "Option")
             let type_text = if optional is .Some(inner) { inner[0].clone() } else { field.type_text.clone() }
             let wanted = source.node_class(class.namespace_name, type_text) ?? continue
-            if !source.is_node(class.namespace_name, wanted) {
+            if !source.is_node(class.namespace_name, type_text) {
                 plan.report(file, field.line, "`${field.name}` cannot come from the scene, because `$wanted` is no node")
                 continue
             }
@@ -645,7 +644,7 @@ priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, m
             })
         }
         if places.is_empty() { continue }
-        if !source.is_node(class.namespace_name, class.name) {
+        if !source.extends_node(source.base_of(class)) {
             plan.report(file, class.line, "`${class.name}` has a field for a node of the scene, but it is no node itself")
         }
         lines.members.push(ListLine { sort_key: " ", text: "m.scene_places(\"${std.text.join(places, "\\n")}\")", is_callable: false })
@@ -675,10 +674,15 @@ pub fn Source.base_of(source: Source, class: TypeDeclaration) -> str {
     source.engine_class(class.fields[0].type_text) ?? ""
 }
 
-/// Whether the class is a node. True as well for one that is not known, whose error comes from elsewhere.
-priv fn Source.is_node(source: Source, namespace_name: str, class_name: str) -> bool {
-    let current = class_name.clone()
-    if source.find_type(namespace_name, class_name) is .Some(index) { current = source.base_of(source.declared.types[index]) }
+/// Whether the class that `type_text` names in this namespace is a node.
+priv fn Source.is_node(source: Source, namespace_name: str, type_text: str) -> bool {
+    if source.class_of_object(namespace_name, type_text) is .Some(index) { return source.extends_node(source.base_of(source.declared.types[index])) }
+    source.extends_node(source.engine_class(type_text) ?? "")
+}
+
+/// Whether the engine class is a node. True as well for one that is not known, whose error comes from elsewhere.
+priv fn Source.extends_node(source: Source, engine_class: str) -> bool {
+    let current = engine_class.clone()
     for _step in 0..64 {
         if current == "Node" { return true }
         if current == "Object" { return false }

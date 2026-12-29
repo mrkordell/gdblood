@@ -284,3 +284,59 @@ test "of many instances the one that a scene changes counts" {
         scenes.files = before.clone()
     }
 }
+
+/// What the scenes say of `lamp: Label` in the class `Row`, or of an `Option`. Each text may name the scene before it as INNER.
+priv fn lamp_faults(texts: Vec<str>, is_optional: bool = false) -> str {
+    let scenes = SceneProject { files: [] }
+    for i in 0..texts.len() {
+        let scene = read_scene("[gd_scene format=3]\n\n${if i == 0 { "" } else { "[ext_resource type=\"PackedScene\" path=\"res://${i - 1}.tscn\" id=\"1\"]\n\n" }}${texts[i]}")
+        scene.path = "$i.tscn"
+        scene.resource = "res://$i.tscn"
+        scenes.files.push(scene)
+    }
+    let classes = GameClasses {}
+    for pair in [("Object", ""), ("Node", "Object"), ("Label", "Node"), ("Button", "Node"), ("Row", "Node")] { classes.parents.insert(pair.0.clone(), pair.1.clone()) }
+    classes.fields.push(SceneFieldUse { package: "shop", path: "shop/row.blood", line: 8, class_name: "Row", name: "lamp", node_path: "", wanted: "Label", is_optional })
+    std.text.join([problem.message.clone() for problem in scenes.check(classes)], "\n")
+}
+
+priv fn node_text(name: str, kind: str, parent: str = ".") -> str { "\n[node name=\"$name\" type=\"$kind\" parent=\"$parent\"]\n" }
+
+priv const ROW: str = "[node name=\"Row\" type=\"Row\"]\n"
+priv const HEIR: str = "[node name=\"Row\" instance=ExtResource(\"1\")]\n"
+priv const AROUND: str = "[node name=\"Outer\" type=\"Node\"]\n\n[node name=\"In\" parent=\".\" instance=ExtResource(\"1\")]\n"
+
+test "a node that another scene adds has to have the right class" {
+    for is_optional in [false, true] {
+        for (outer, place) in [(HEIR, "."), (AROUND, "In")] {
+            assert lamp_faults([ROW, "$outer${node_text("Lamp", "Label", place)}"], is_optional) == ""
+            assert lamp_faults([ROW, "$outer${node_text("Lamp", "Button", place)}"], is_optional) == "`lamp` needs a Label, and `Lamp` in 1.tscn is a Button"
+            // Two scenes on.
+            assert lamp_faults([ROW, HEIR, "$outer${node_text("Lamp", "Button", place)}"], is_optional) == "`lamp` needs a Label, and `Lamp` in 2.tscn is a Button"
+        }
+    }
+    // The row is not the root of its scene.
+    let level = "[node name=\"Level\" type=\"Node\"]\n${node_text("Row", "Row")}"
+    assert lamp_faults([level.clone(), "$HEIR${node_text("Lamp", "Button", "Row")}"]).contains("`Lamp` in 1.tscn is a Button")
+    assert lamp_faults([level.clone(), "$HEIR${node_text("Lamp", "Button")}"]).contains("there is none")
+    // A class that is not known here.
+    assert lamp_faults([ROW, "$HEIR${node_text("Lamp", "Foreign")}"]) == ""
+}
+
+test "two nodes of one name count that two scenes add, one after the other" {
+    let box = node_text("Box", "Node")
+    let lamp = node_text("Lamp", "Label")
+    let boxed = node_text("Lamp", "Label", "Box")
+    let twice = "and 2 nodes have that name: `Lamp`, `Box/Lamp`"
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", "$HEIR$boxed"]).contains("in 2.tscn, $twice")
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", HEIR, "$HEIR$boxed"]).contains("in 3.tscn, $twice")
+    assert lamp_faults(["$ROW$box$lamp", HEIR, "$HEIR$boxed"]).contains("in 2.tscn, $twice")
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", "$AROUND${node_text("Lamp", "Label", "In/Box")}"]).contains("in 2.tscn, $twice")
+    // Each of two has one, but no scene has both.
+    let other = AROUND.replace("[node name=\"In", "[node name=\"Two\" parent=\".\" instance=ExtResource(\"1\")]\n\n[node name=\"In")
+    assert lamp_faults(["$ROW$box", "$other${node_text("Lamp", "Label", "In")}${node_text("Lamp", "Label", "Two/Box")}"]) == ""
+    // Godot renames the second node at one place.
+    assert lamp_faults(["$ROW$box", "$HEIR$lamp", "$HEIR$lamp"]) == ""
+    // What is around an instance around the row is not the row's.
+    assert lamp_faults(["$ROW$box", "$AROUND${node_text("Lamp", "Label", "In")}", "$AROUND${node_text("Lamp", "Label", "In/In/Box")}"]) == ""
+}
