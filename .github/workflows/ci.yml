@@ -1,16 +1,21 @@
 name: CI
 
-# `scripts/verify.py` says what is checked, in which jobs, and what a change can affect. Everything runs for a pull request
-# that is ready for review, and on the main lines. A draft, or a branch without a pull request, gets what its change can affect.
+# `scripts/verify.py` says what is checked, in which jobs, and what a change can affect. A draft gets what its change can
+# affect, and a pull request that is ready gets what has to be right before a merge. The main line gets the same, unless the
+# pull request had exactly these files. The rest waits for the night, or for a change to just that.
 
 on:
   push:
-    branches: ["**"]
+    branches: [dev]
     tags: ["v*"]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_call:
     inputs:
+      kind:
+        description: "`night` or `everything`"
+        type: string
+        required: true
       blood:
         description: "`newest` for the last release of Blood instead of ours"
         type: string
@@ -18,7 +23,7 @@ on:
 
 # A newer push ends the run of the one before it.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.ref }}-${{ inputs.kind }}
   cancel-in-progress: ${{ github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
@@ -31,10 +36,11 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
+      actions: read
     outputs:
       kind: ${{ steps.plan.outputs.kind }}
       jobs: ${{ steps.plan.outputs.jobs }}
+      tree: ${{ steps.plan.outputs.tree }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,44 +51,39 @@ jobs:
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ inputs.blood != '' && 'newest Blood' || github.event_name }}
+          EVENT: ${{ github.event_name }}
+          KIND: ${{ inputs.kind }}
+          BEFORE: ${{ github.event.before }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
-          BRANCH: ${{ github.ref_name }}
         run: |
-          kind=related
-          changed=(--changed)
-          case "$EVENT $BRANCH" in
-            pull_request\ *)
-              # The first parent of the merge that GitHub made is the main line.
-              changed=(--changed HEAD^1)
-              if [[ "$IS_DRAFT" == false ]]; then kind=full; fi
-              ;;
-            push\ dev | push\ next | push\ next-round | push\ v[0-9]* | "newest Blood "*) kind=full ;;
-            *)
-              # GitHub starts no run for a pull request with a conflict. Until it knows of one, it says `null`.
-              for number in $(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[].number'); do
-                for _ in $(seq 20); do
-                  can_merge="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq 'select(.head.sha == env.GITHUB_SHA) | .mergeable')"
-                  if [[ "$can_merge" == true || "$can_merge" == false ]]; then break; fi
-                  sleep 3
-                done
-                if [[ "$can_merge" == true ]]; then kind=none; else conflict="$number"; fi
-              done
-              if [[ "$kind" != none && -n "${conflict:-}" ]]; then
-                echo "::warning::GitHub cannot merge pull request #$conflict, so it does not check it. This run checks what the branch can affect."
-              fi
-              ;;
-          esac
-          if [[ "$kind" == full ]]; then changed=(); fi
-          source .github/toolchain.env
-          plan="$(scripts/verify.sh "${changed[@]}" --jobs "${GODOTS// /,}")"
-          if [[ "$kind" == none ]]; then
-            plan='{"areas": "", "jobs": []}'
-            echo "The run of the pull request checks this commit." >>"$GITHUB_STEP_SUMMARY"
+          kind=ready
+          changed=()
+          tree="$(git rev-parse 'HEAD^{tree}')"
+          if [[ -n "$KIND" ]]; then
+            kind="$KIND"
+          elif [[ "$EVENT" == pull_request ]]; then
+            # The first parent of the merge that GitHub made is the main line.
+            changed=(--changed HEAD^1)
+            if [[ "$IS_DRAFT" == true ]]; then kind=related; fi
+          elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            kind=everything
           else
-            jq -r --arg kind "$kind" '"**\(if $kind == "full" then "Everything" else "What the change can affect (\(.areas))" end)**, in \(.jobs | length) jobs:", "", (.jobs[] | "- \(.name): `scripts/verify.sh \(.parts)`")' <<<"$plan" >>"$GITHUB_STEP_SUMMARY"
+            # A pull request leaves a note with the files that it was right for. Only one from this repository counts.
+            notes="$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/artifacts" -f name="right-$tree" \
+              --jq '[.artifacts[] | select((.expired | not) and .workflow_run.head_repository_id == .workflow_run.repository_id)] | length')" || notes=0
+            if ((notes > 0)); then kind=none; fi
+            if git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then changed=(--changed "$BEFORE"); fi
+          fi
+          source .github/toolchain.env
+          plan='{"areas": "", "jobs": []}'
+          if [[ "$kind" == none ]]; then
+            echo "The pull request checked exactly these files." >>"$GITHUB_STEP_SUMMARY"
+          else
+            plan="$(scripts/verify.sh "${changed[@]}" --jobs "$kind" --godots "$MAIN_GODOT,${GODOTS// /,}")"
+            jq -r --arg kind "$kind" '"**\({related: "What the change can affect (\(.areas))", ready: "What a merge needs", night: "What waits for the night", everything: "Everything"}[$kind])**, in \(.jobs | length) jobs:", "", (.jobs[] | "- \(.name): `scripts/verify.sh \(.parts)`")' <<<"$plan" >>"$GITHUB_STEP_SUMMARY"
           fi
           echo "kind=$kind" >>"$GITHUB_OUTPUT"
+          echo "tree=$tree" >>"$GITHUB_OUTPUT"
           echo "jobs=$(jq -c .jobs <<<"$plan")" >>"$GITHUB_OUTPUT"
 
   check:
@@ -127,9 +128,10 @@ jobs:
 
   # The one to require before a merge. What a draft gets has another name, so that it cannot stand for the whole.
   passed:
-    name: ${{ needs.plan.outputs.kind == 'full' && 'All checks passed' || needs.plan.outputs.kind == 'none' && 'Checked in the pull request' || 'Checks for this change passed' }}
+    name: ${{ needs.plan.outputs.kind == 'related' && 'Checks for this change passed' || needs.plan.outputs.kind == 'none' && 'Checked in the pull request' || 'All checks passed' }}
     needs: [plan, check]
-    if: always()
+    # A run that somebody or a newer push ended has found nothing wrong, so it shows as cancelled and not as failed.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -142,11 +144,22 @@ jobs:
           echo "Plan: $PLAN. Checks: $CHECK."
           [[ "$PLAN" == success ]]
           [[ "$CHECK" == success || ( "$CHECK" == skipped && "$JOBS" == "[]" ) ]]
+      - name: Note what these files are
+        if: needs.plan.outputs.kind == 'ready' && github.base_ref == 'dev'
+        run: echo "All checks passed for these files." >note.txt
+      - name: Leave the note for the main line
+        if: needs.plan.outputs.kind == 'ready' && github.base_ref == 'dev'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: right-${{ needs.plan.outputs.tree }}
+          path: note.txt
+          retention-days: 7
+          overwrite: true
 
   # What Blood builds here is what the next runs need not build. Nobody waits for it.
   store:
     name: Keep Blood's store
-    if: github.event_name == 'push' && contains(fromJSON('["dev", "next", "next-round"]'), github.ref_name)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
