@@ -99,8 +99,33 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
 
 /// What to change: for something of gdblood's, or for a form that Blood refuses without naming its own.
 priv fn GameKnowledge.advise_any(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    let hidden = k.source.advise_private(r)
+    if hidden != "" { return hidden }
     let ours = k.advise(r)?
     if ours == "" { k.source.advise_blood(r) } else { ours }
+}
+
+/// A method that another file marks `priv`. For a method that means its file only, and Blood says that there is none.
+priv fn AuthorSource.advise_private(source: AuthorSource, r: Rejection) -> str {
+    if r.code != "dot_call" && r.code != "trait_impl" { return "" }
+    let name = text_between(r.message, "no method `.", "`") ?? text_between(r.message, "providing `", "`") ?? if r.message.contains(" ") { "" } else { r.message.clone() }
+    let receiver = text_between(r.message, "on `", "`") ?? text_between(r.message, "for `", "`") ?? ""
+    let here = source.find_file(r.path) ?? return ""
+    let found: Option<FunctionDeclaration> = .None
+    for f in source.declared.functions {
+        if f.name != name || f.owner == "" || (receiver != "" && !is_path_of(receiver.split("<")[0], f.owner)) { continue }
+        // One that can be called from here: then the mistake is another.
+        if f.file == here { return "" }
+        let is_hidden = f.is_private || (source.find_type(f.owner) is .Some(owner) && owner.is_private)
+        // Without a type it has to be the only one of that name.
+        if !is_hidden || !(found is .None) { return "" }
+        found = .Some(f.clone())
+    }
+    let f = found ?? return ""
+    let place = "${source.files[f.file].path}:${f.line}"
+    if f.is_private { return "`${f.owner}.$name` is there, in $place, but `priv`: on a method that means its own file only. Make it `pub`" }
+    let owner = source.find_type(f.owner) ?? return ""
+    "`${f.owner}.$name` is there, in $place, but `${f.owner}` is `priv` in ${source.files[owner.file].path}:${owner.line}, and so are its methods: they are for that file only. Make the type `pub`"
 }
 
 /// What to change, if the error is about something of gdblood's. Otherwise nothing.
@@ -124,7 +149,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
         "invalid_place" | "cannot_mutate_immutable_borrow" | "field" => k.advise_assignment(r, source)?
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
-            "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
+            k.source.advise_job(r) ?? "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
         "type_mismatch" => k.advise_type(r, source)?
         "unbound_name" => k.advise_name(r)
         "linear_not_consumed" => {
@@ -139,6 +164,13 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "derive_attr" if r.message.contains("default") => "for example `= 0` or `= gdblood.Label.none()` after its type"
         _ => ""
     }
+}
+
+/// An engine call in a function marked `@background`, which must not get the `needs` that Blood advises.
+priv fn AuthorSource.advise_job(source: AuthorSource, r: Rejection) -> Option<str> {
+    let f = source.function_at(r.path, r.line) ?? return .None
+    if !f.markers.any({ marker => marker.word == "background" }) { return .None }
+    .Some("`${f.name}` runs beside the game, where nobody may call the engine, so do not add `needs` as Blood says. Return a value, and call the engine in the handler that gets it. What the job needs from Godot goes into its input. For mathematics use Blood's own, such as `std.f64.sqrt(x)`")
 }
 
 /// The line of the field that "clicks: give this field a default value" is about.
@@ -167,6 +199,8 @@ priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str n
 priv fn GameKnowledge.advise_function(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
     let name = text_between(r.message, "providing `", "`") ?? return ""
     let full_owner = text_between(r.message, "for `", "`") ?? return ""
+    let class_name = k.source.class_of(full_owner)
+    if class_name != "" { return k.advise_missing_member(class_name, name)? }
     let owner = without_prefix(full_owner)
     if owner == full_owner || !k.api.has_name(owner) { return "" }
     let near = k.api.close_methods(k.workspace, owner, name)?

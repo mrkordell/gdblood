@@ -93,6 +93,8 @@ MISTAKES = {
         "types", COUNTER, "set_h_size_flags", "`[.EXPAND]`"),
     "get on a reference": ([(COUNTER, COUNT, COUNT + '    let .Some(file) = gdblood.FileAccess.open("user://a", .READ) else { return }\n    file.get().close()\n    file.release()\n')],
         "types", COUNTER, "file.get()", "`.object`"),
+    "engine in a job": ([(COUNTER, 'test "one', "/// @background\npub fn count(move n: i64) -> i64 {\n    gdblood.push_warning([.Int(n)])\n    n\n}\n\ntest \"one")],
+        "types", COUNTER, "push_warning", "do not add `needs`"),
     "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
         "types", COUNTER, "", "Export an `i64`, or keep the field without `export`"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
@@ -532,6 +534,40 @@ def try_other_languages(game: Path, name: str) -> str:
     return "\n".join(wrong)
 
 
+def try_all_at_once(game: Path, _name: str) -> str:
+    """Mistakes that Blood finds at different moments, in three files, and one of gdblood's own."""
+    box = "ball/box.blood"
+    (game / box).write_text("namespace ball\n\npub struct Box { pub size: i64 = 1 }\npriv fn Box.twice(b: Box) -> i64 { b.size * 2 }\n"
+        "pub fn Box.name(_b: Box) -> i64 { \"a box\" }\npub fn first_of(names: Vec<str>) -> str { names[0] }\n")
+    replace(game, WALKER, MOVE, "me.node().set_pos(position)")
+    append(game, WALKER, "\npub fn half(b: Box) -> i64 { b.twice() / 4 }\n")
+    append(game, COUNTER, "\npub fn unknown() -> i64 { mising(1) }\n\npub fn fits(b: Bocks) -> bool { b.size > 1 }\n\npub fn low(clicks: i64) -> bool { clicks }\n")
+    wanted = [(box, "a box", ""), (box, "names[0]", "`x.clone()`"), (WALKER, "set_pos(", "`set_position`"), (WALKER, "b.twice()", f"in {box}:4"),
+        (COUNTER, "mising(1)", ""), (COUNTER, "b: Bocks", ""), (COUNTER, "{ clicks }", "")]
+    wrong = []
+
+    def compare() -> None:
+        status, answer = check(game, "--quick")
+        said = [(found["file"], (game / found["file"]).read_text().split("\n")[found["line"] - 1], found["message"] + found["fix"]) for found in answer.get("problems", [])]
+        missing = [one for one in wanted if not any(one[0] == file and one[1] in line and one[2] in text for file, line, text in said)]
+        if status != 1 or missing or len(said) != len(wanted) or answer["may_be_more"]:
+            wrong.append(f"missing: {missing}\n{json.dumps(answer, indent=2)}")
+
+    compare()
+    replace(game, COUNTER, "/// @handler\n", "/// @hander\n")
+    wanted.append((COUNTER, "/// @hander", "`/// @handler`"))
+    compare()
+    # What Blood cannot read at all still hides the rest, and that has to be said.
+    append(game, COUNTER, "pub const = 3\n")
+    _, answer = check(game, "--quick")
+    if not answer.get("may_be_more"):
+        wrong.append(f"does not say that there may be more: {json.dumps(answer, indent=2)}")
+    if (game / ".gdblood/check").exists():
+        wrong.append("the copy is still there")
+    (game / box).unlink()
+    return "\n".join(wrong)
+
+
 def try_killed(game: Path, _name: str) -> str:
     return "Godot goes on" if leaves_godot(game) else ""
 
@@ -561,12 +597,12 @@ CASES = {
     "calls in edit": try_calls_in_edit, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
-    "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
+    "all mistakes at once": try_all_at_once, "killed check": try_killed, "deleted class": try_deleted_class, "rule that nobody calls": try_uncalled_rule,
 }
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS)
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"all mistakes at once"}
 
 
 def make_game(work: Path) -> Path:
