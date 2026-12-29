@@ -3,6 +3,7 @@
 // Godot 4.8 GDExtensionInterfaceGetProcAddress table.
 
 #define _POSIX_C_SOURCE 200809L  // For nanosleep and pthread_barrier_t.
+#define _DEFAULT_SOURCE  // For _longjmp.
 
 #include "author_lines.h"
 #include "gdextension_dispatch.h"
@@ -13,6 +14,7 @@
 #include <math.h>
 #include <pthread.h>
 #include <sched.h>
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,7 +32,7 @@ static void *g_last_instance = NULL;
 static int g_objects_destroyed = 0;
 static int g_signals_sent = 0;
 static int64_t g_last_notification = 0;
-static char g_last_error[256];
+static char g_last_error[2048];
 static char g_last_error_function[256];
 static GDExtensionClassMethodPtrCall g_last_method_ptrcall_fn = NULL;
 static uint32_t g_last_default_arg_count = 0;
@@ -52,11 +54,16 @@ static _Atomic int *mock_references(const void *object) {
     uintptr_t index = ((uintptr_t)object - MOCK_RESOURCE) / 0x10;
     return (uintptr_t)object >= MOCK_RESOURCE && index < MOCK_RESOURCE_COUNT ? &g_resource_references[index] : NULL;
 }
+// What `set_meta` gave each resource. It goes with the last reference.
+static gdblood_variant_t g_resource_meta[MOCK_RESOURCE_COUNT];
+static void mock_variant_destroy(GDExtensionVariantPtr p_self);
 static void mock_reference(const void *object, int change) {
     _Atomic int *references = mock_references(object);
     if (references) {
         assert(*references > 0);
-        *references += change;
+        if (atomic_fetch_add(references, change) + change == 0) {
+            mock_variant_destroy(&g_resource_meta[references - g_resource_references]);
+        }
     }
 }
 static _Atomic int g_objects_looked_up;
@@ -113,12 +120,18 @@ static void mock_get_godot_version2(GDExtensionGodotVersion2 *r_ver) {
 static char g_last_warning[1024];
 static _Atomic int g_warnings = 0;
 
+static void (*g_in_print)(void) = NULL;  // As a `Logger` of the game would do.
 static void mock_print_error(
     const char *p_desc, const char *p_func, const char *p_file, int32_t p_line, GDExtensionBool p_notify) {
     (void)p_file; (void)p_line; (void)p_notify;
     snprintf(g_last_error, sizeof(g_last_error), "%s", p_desc);
     snprintf(g_last_error_function, sizeof(g_last_error_function), "%s", p_func);
     g_error_reports++;
+    if (g_in_print) {
+        void (*in_print)(void) = g_in_print;
+        g_in_print = NULL;
+        in_print();
+    }
 }
 
 static void mock_print_warning(
@@ -452,8 +465,11 @@ static void mock_variant_construct(
     GDExtensionVariantType t, GDExtensionUninitializedVariantPtr r_base,
     const GDExtensionConstVariantPtr *args, int32_t argc, GDExtensionCallError *r_error) {
     (void)args;
-    assert(argc == 0 && mock_is_list(t));
-    mock_var_alloc(r_base, t)->data.list = mock_list_new();
+    assert(argc == 0 && (mock_is_list(t) || t == GDEXTENSION_VARIANT_TYPE_CALLABLE));
+    mock_variant_t *made = mock_var_alloc(r_base, t);
+    if (mock_is_list(t)) {
+        made->data.list = mock_list_new();
+    }
     r_error->error = GDEXTENSION_CALL_OK;
 }
 // What an extension keeps in the metadata of the `Engine` singleton.
@@ -496,6 +512,12 @@ static void mock_variant_call(
         assert(argc == 1);
         mock_answered_job(result->data.i64);
         mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "set_meta") == 0 && self && self->type == GDEXTENSION_VARIANT_TYPE_OBJECT && mock_references(self->data.obj)) {
+        assert(argc == 2);
+        mock_variant_new_copy(&g_resource_meta[mock_references(self->data.obj) - g_resource_references], args[1]);
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "get_meta") == 0 && self && self->type == GDEXTENSION_VARIANT_TYPE_OBJECT && mock_references(self->data.obj)) {
+        mock_variant_new_copy(r_return, &g_resource_meta[mock_references(self->data.obj) - g_resource_references]);
     } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
         g_has_engine_meta = 1;
@@ -1081,6 +1103,9 @@ static int g_boxes_made = 0;
 static int g_boxes_freed = 0;
 static const char *g_trap_message = "trap: mock";
 static uint64_t g_seen_handle = 0;
+// The box with the text of an error, which is there once.
+enum { REASON = 5001 };
+static int g_reason_taken = 0;
 static int64_t g_restored = 0;
 
 // In place of library_builds.c, which opens real files: every load is of the build that is running.
@@ -1142,6 +1167,21 @@ void (*g_test_race)(int step);
 #define JOB_DOUBLES 1
 #define JOB_WAITS 2
 #define JOB_TRAPS 3
+#define JOB_KEEPS 4  // Makes a value for Godot, which is nested too deep.
+#define JOB_HIDES 5  // Puts an object into its value.
+#define JOB_IS_LEFT 6  // Has made one value when Godot stops, and makes another long after.
+static uint64_t g_kept_by_job = 0;
+static _Atomic int g_left_step = 0;
+// Its memory is lost on purpose, so the leak check does not count what is allocated in between. NULL without that check.
+void __lsan_disable(void) __attribute__((weak));
+void __lsan_enable(void) __attribute__((weak));
+static void lose_memory(int is_lost) {
+    void (*say)(void) = is_lost ? __lsan_disable : __lsan_enable;
+    if (say) {
+        say();
+    }
+}
+static int64_t g_rest_milliseconds = 1;
 static _Thread_local int g_job_trapped = 0;
 static pthread_t g_main;
 static int g_results_dropped = 0;
@@ -1203,6 +1243,38 @@ uint64_t gdblood_background(int32_t request, uint64_t function, uint64_t job, ui
     while (function == JOB_WAITS && gdblood_sys_job_step(job)) {
         nanosleep(&(struct timespec){0, 1000000}, NULL);
     }
+    if (function == JOB_KEEPS || function == JOB_HIDES) {
+        assert(gdblood_sys_job_enter_godot(job));
+        gdblood_sys_value_push_i64(7);
+        if (function == JOB_KEEPS) {
+            gdblood_sys_value_push_too_deep();
+        } else {
+            gdblood_sys_value_push_object(MOCK_NODE);
+        }
+        gdblood_sys_value_push_array(2);
+        gdblood_sys_job_leave_godot(job);
+        g_kept_by_job = gdblood_sys_job_keep_value(job);
+    }
+    if (function == JOB_IS_LEFT) {
+        lose_memory(1);
+        assert(gdblood_sys_job_enter_godot(job));
+        gdblood_sys_value_push_i64(7);
+        gdblood_sys_job_leave_godot(job);
+        assert(gdblood_sys_job_keep_value(job) != 0);
+        // Godot stops in the middle of the second value.
+        assert(gdblood_sys_job_enter_godot(job));
+        gdblood_sys_value_push_i64(8);
+        gdblood_sys_job_leave_godot(job);
+        lose_memory(0);
+        g_left_step = 1;
+        while (g_left_step < 2) {
+            nanosleep(&(struct timespec){0, 1000000}, NULL);
+        }
+        const int variants = g_live_variants;
+        assert(!gdblood_sys_job_enter_godot(job) && gdblood_sys_job_keep_value(job) == 0);
+        assert(g_live_variants == variants);
+        g_left_step = 3;
+    }
     g_jobs_running--;
     return box * 2;
 }
@@ -1244,7 +1316,7 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             return g_milliseconds;
         case GDBLOOD_EVENT_REST_FOR_JOBS:
             assert(nanosleep(&(struct timespec){0, 1000000}, NULL) == 0);
-            return ++g_milliseconds;
+            return g_milliseconds += g_rest_milliseconds;
         case GDBLOOD_EVENT_LOAD:
             // Some runs only ask for the names.
             if (!gdblood_sys_register_blood_class(1, (const uint8_t *)"Adder", 5, (const uint8_t *)"Node", 4, 1)) {
@@ -1320,6 +1392,9 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             assert(class_id == 1);
             if (instance == UINT64_MAX) {
                 gdblood_sys_frame_explain((const uint8_t *)"too far", 7);
+            } else if (instance == REASON && !g_reason_taken) {
+                gdblood_sys_frame_explain((const uint8_t *)"the reason", 10);
+                g_reason_taken = member == 0;
             }
             return 0;
         case GDBLOOD_EVENT_RECOVER:
@@ -1689,6 +1764,12 @@ static void test_kept_resources(void *class_tag) {
     assert(keep(cell, (const uint64_t[]){c}, 1) == 1);
     gdblood_sys_state_release_dropped();
     assert(references[1] == 0 && !gdblood_sys_object_is_alive(b));
+    // Outside of a callback nothing can hold it for the caller.
+    assert(keep(cell, (const uint64_t[]){c, a}, 2) == 1 && references[0] == 2);
+    assert(keep(cell, (const uint64_t[]){c}, 1) == 1);
+    gdblood_sys_state_hold_dropped();
+    gdblood_sys_state_release_dropped();
+    assert(references[0] == 1);
     // A freed object in the state is no reason to fail.
     assert(keep(cell, (const uint64_t[]){c, b}, 2) == 1);
     gdblood_sys_state_release_dropped();
@@ -2596,6 +2677,110 @@ static void test_calls_on_itself(void *class_tag) {
     g_free_events = free_events;
 }
 
+// Ends as Blood does with an error on this thread.
+__attribute__((noinline)) static void raise_trap(const char *message) {
+    jmp_buf back;
+    g_trap_message = message;
+    if (_setjmp(back) == 0) {
+        _longjmp(back, 1);
+    }
+}
+static void *trap_on_thread(void *message) {
+    raise_trap((const char *)message);
+    return NULL;
+}
+static pthread_barrier_t g_all_trapped;
+static void *trap_and_wait(void *message) {
+    raise_trap((const char *)message);
+    pthread_barrier_wait(&g_all_trapped);
+    return NULL;
+}
+// The same from another function, so that not one step of the stack is the same.
+static void *trap_and_wait_elsewhere(void *message) {
+    jmp_buf back;
+    if (_setjmp(back) == 0) {
+        _longjmp(back, 1);
+    }
+    pthread_barrier_wait(&g_all_trapped);
+    return message;
+}
+static void trap_on(void *(*body)(void *), const char *message) {
+    pthread_t thread;
+    assert(pthread_create(&thread, NULL, body, (void *)(uintptr_t)message) == 0 && pthread_join(thread, NULL) == 0);
+}
+
+#define OUT_OF_BOUNDS "trap: index_out_of_bounds"
+static const char *const ANYWHERE = OUT_OF_BOUNDS " in <std.rt> (a closure ended)";
+static const char *const WITH_REASON = OUT_OF_BOUNDS " in game.a at game/a.blood:3:5: index 5001 out of bounds for len 0";
+static const char *const PLAIN = OUT_OF_BOUNDS " in game.b at game/a.blood:9:5: index 7 out of bounds for len 3";
+
+static void trap_in_two_closures(void) {
+    trap_on(trap_on_thread, WITH_REASON);
+    trap_on(trap_on_thread, PLAIN);
+    raise_trap(ANYWHERE);
+    g_trapped = 1;
+}
+static void trap_in_one_closure(void) {
+    trap_on(trap_on_thread, PLAIN);
+    raise_trap(ANYWHERE);
+    g_trapped = 1;
+}
+static void trap_after_another_callback(void) {
+    g_in_call = trap_in_one_closure;
+    g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+    trap_on(trap_on_thread, OUT_OF_BOUNDS " in game.c at game/a.blood:20:5: index 1 out of bounds for len 1");
+    raise_trap(ANYWHERE);
+    g_trapped = 1;
+}
+
+// Errors of closures on other threads: each is named once, with its reason, and in the callback that it ended.
+static void test_errors_in_closures(void *class_tag) {
+    g_last_class_info.create_instance_func(class_tag, 0);
+    const char *message = g_trap_message;
+    const int free_events = g_free_events;
+    const uint64_t before = gdblood_trap_count();
+    raise_trap(PLAIN);
+    // Not on every system.
+    if (gdblood_trap_count() > before) {
+        g_reason_taken = 0;
+        g_in_call = trap_in_two_closures;
+        g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+        assert(strstr(g_last_error, "several threads") && strstr(g_last_error, "a.blood:9:5: index 7"));
+        // It may be the reason of a job, which will ask for it.
+        assert(strstr(g_last_error, "the reason") && !strstr(g_last_error, "index 5001") && !g_reason_taken);
+
+        g_in_call = trap_after_another_callback;
+        g_last_method_ptrcall_fn((void *)(intptr_t)MEMBER_RUN, g_last_instance, NULL, NULL);
+        assert(strstr(g_last_error, "a.blood:20:5") && !strstr(g_last_error, "a.blood:9:5"));
+
+        // What the stacks of all threads have in common is nothing, also if the third is like the first.
+        const uint64_t since = gdblood_trap_count();
+        pthread_t threads[3];
+        g_trap_message = PLAIN;
+        assert(pthread_barrier_init(&g_all_trapped, NULL, 4) == 0);
+        for (uint64_t i = 0; i < 3; ++i) {
+            assert(pthread_create(&threads[i], NULL, i == 1 ? trap_and_wait_elsewhere : trap_and_wait, (void *)(uintptr_t)PLAIN) == 0);
+            while (gdblood_trap_count() < since + i + 1) {
+                sched_yield();
+            }
+        }
+        pthread_barrier_wait(&g_all_trapped);
+        for (int i = 0; i < 3; ++i) {
+            assert(pthread_join(threads[i], NULL) == 0);
+        }
+        assert(pthread_barrier_destroy(&g_all_trapped) == 0);
+        gdblood_stack_t two = {.count = 0};
+        char *better = gdblood_trap_elsewhere(ANYWHERE, since, &two);
+        assert(better && strcmp(better, PLAIN) == 0);
+        free(better);
+        assert(two.count == 0);
+    }
+    g_trap_message = message;
+    g_trapped = 0;
+    g_last_class_info.free_instance_func(class_tag, g_last_instance);
+    g_free_events = free_events;
+}
+
 static int64_t g_answers = 0;
 static int64_t g_last_answer = -1;
 static int64_t g_answer_sum = 0;
@@ -2605,8 +2790,13 @@ static uint64_t start_job(uint64_t function, uint64_t input) {
     gdblood_sys_value_push_i64(0);  // In place of a Callable.
     return gdblood_sys_job_start(function, input, g_shared_box, MOCK_NODE, (const uint8_t *)"job", 3);
 }
+static gdblood_variant_t g_given_by_handler;
 static void mock_answered_job(int64_t result) {
     g_answers++;
+    if (g_kept_by_job) {
+        gdblood_sys_value_push_kept_callable(g_kept_by_job);
+        gdblood_sys_value_pop_into(&g_given_by_handler, 0);
+    }
     g_last_answer = result;
     g_answer_sum += result;
     if (g_start_in_answer) {
@@ -2623,6 +2813,10 @@ static void run_frames_until(int64_t answers) {
         sched_yield();
     }
     assert(g_answers == answers);
+}
+
+static void let_go_of_jobs(void) {
+    gdblood_sys_job_fields(MOCK_NODE, NULL, 0);
 }
 
 static void test_jobs(void) {
@@ -2644,6 +2838,17 @@ static void test_jobs(void) {
     run_frames_until(2);
     assert(g_last_answer == 1);
 
+    // There was no room for the input. The handler hears of it, but not before the next frame.
+    const int run_before = g_jobs_run, dropped_before = g_inputs_dropped;
+    run = start_job(JOB_DOUBLES, 0);
+    start_job(JOB_DOUBLES, 21);
+    assert(run != 0 && gdblood_sys_job_is_running(run) && g_answers == 2);
+    run_frames_until(4);
+    assert(g_answer_sum >= 42 && !gdblood_sys_job_is_running(run));
+    assert(g_jobs_run == run_before + 1 && g_inputs_dropped == dropped_before);
+    g_answers = 2;
+    g_results_dropped = 1;
+
     // A trap, and no thread to have.
     int reports = g_error_reports;
     start_job(JOB_TRAPS, 21);
@@ -2661,6 +2866,46 @@ static void test_jobs(void) {
     g_no_thread = 0;
     assert(g_last_answer == 0 && g_error_reports == reports + 2 && g_inputs_dropped == 1);
 
+    // A field has room for one job. The one before is not heard, whether it runs, waits or has ended.
+    const int64_t before = g_answers;
+    for (int round = 0; round < 300; ++round) {
+        const uint64_t first = start_job(round % 2 ? JOB_WAITS : JOB_DOUBLES, 21);
+        gdblood_sys_job_fields(MOCK_NODE, (const uint64_t[]){0, first}, 2);
+        nanosleep(&(struct timespec){0, round % 7 * 20000}, NULL);
+        const uint64_t second = start_job(JOB_DOUBLES, 30);
+        // In the other field too it is the same job.
+        gdblood_sys_job_fields(MOCK_NODE, (const uint64_t[]){first, second}, 2);
+        assert(gdblood_sys_job_is_running(first));
+        gdblood_sys_job_fields(MOCK_NODE + 1, NULL, 0);
+        assert(gdblood_sys_job_is_running(first));
+        gdblood_sys_job_fields(MOCK_NODE, (const uint64_t[]){0, second}, 2);
+        assert(!gdblood_sys_job_is_running(first) && gdblood_sys_job_progress(first) == 1.0);
+        run_frames_until(before + round + 1);
+        assert(g_last_answer == 60);
+    }
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    // A trap in a job that nobody hears of is reported all the same.
+    run = start_job(JOB_TRAPS, 21);
+    gdblood_sys_job_fields(MOCK_NODE, &run, 1);
+    gdblood_sys_job_fields(MOCK_NODE, NULL, 0);
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    // Nor does anybody hear of it if the job is let go while its error is printed.
+    run = start_job(JOB_TRAPS, 21);
+    gdblood_sys_job_fields(MOCK_NODE, &run, 1);
+    g_in_print = let_go_of_jobs;
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    assert(!g_in_print && g_answers == before + 300);
+    g_answers = before;
+    g_inputs_dropped = 1;
     // A value that jobs share stays until the last of them has ended.
     g_frozen_dropped = 0;
     g_shared_box = 1200;
@@ -2674,6 +2919,37 @@ static void test_jobs(void) {
     run_frames_until(6);
     g_after_frame();
     assert(g_frozen_dropped == 1 && g_dropped_box == 1200);
+    g_answers -= 2;
+
+    // A value that a job made ready for Godot lives until the handler has returned, or as long as somebody has it.
+    reports = g_error_reports;
+    const uintptr_t next_object = g_next_object;
+    g_next_object = MOCK_RESOURCE + 0x30;
+    g_resource_references[3] = 1;
+    start_job(JOB_KEEPS, 21);
+    run_frames_until(5);
+    assert(g_kept_by_job == g_next_object && g_resource_references[3] == 0);
+    const mock_variant_t *given = NULL;
+    memcpy(&given, &g_given_by_handler, sizeof(given));
+    assert(given->type == GDEXTENSION_VARIANT_TYPE_ARRAY && given->data.list->count == 2);
+    mock_variant_destroy(&g_given_by_handler);
+    assert(g_error_reports == reports + 1);
+    expect_refused("the job `job` made a `GodotValue` that is nested over 100 deep, and what is deeper arrives as null");
+    // Afterwards it is lost, and that is said.
+    gdblood_sys_value_push_kept_callable(g_kept_by_job);
+    gdblood_sys_value_pop_into(&g_given_by_handler, 0);
+    mock_variant_destroy(&g_given_by_handler);
+    assert(g_error_reports == reports + 2 && strstr(g_last_error, "`GodotValue` that no field keeps any more, and arrives empty"));
+    // The scene may free any object while a job runs, so none gets into a value.
+    g_resource_references[3] = 1;
+    start_job(JOB_HIDES, 21);
+    run_frames_until(6);
+    memcpy(&given, &g_given_by_handler, sizeof(given));
+    assert(given->type == GDEXTENSION_VARIANT_TYPE_ARRAY && mock_of(&given->data.list->items[1])->data.obj == NULL);
+    mock_variant_destroy(&g_given_by_handler);
+    assert(g_error_reports == reports + 3 && strstr(g_last_error, "the job `job` put an object into a `GodotValue`"));
+    g_kept_by_job = 0;
+    g_next_object = next_object;
     g_answers -= 2;
 
     // Many, one of which starts another as it ends.
@@ -2813,6 +3089,39 @@ static void test_jobs(void) {
     run_frames_until(1013 + 984 + 17);
     assert(g_answer_sum == 1 + 8);
     assert(g_live_variants == variants && g_jobs_running == 0);
+}
+
+// A job that does not stop is left behind. It must not get at Godot, which may be gone, and what it made so far goes.
+static void test_job_that_is_left(GDExtensionInitialization *init) {
+    const uintptr_t next_object = g_next_object;
+    const int64_t answers = g_answers;
+    g_next_object = MOCK_RESOURCE + 0x30;
+    g_resource_references[3] = 1;
+    lose_memory(1);
+    start_job(JOB_IS_LEFT, 21);
+    lose_memory(0);
+    while (g_left_step < 1) {
+        sched_yield();
+    }
+    assert(g_resource_references[3] == 1);
+    g_rest_milliseconds = 1000;
+    init->deinitialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
+    g_rest_milliseconds = 1;
+    assert(g_resource_references[3] == 0 && strstr(g_last_warning, "did not stop within 5 seconds"));
+    // Not in a thread's stack of values, which is lost, but for the 8 that it has.
+    assert(g_live_variants == 1);
+    g_left_step = 2;
+    while (g_left_step < 3) {
+        sched_yield();
+    }
+    g_next_object = next_object;
+    start_next_build(init);
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    assert(g_answers == answers);
+    g_live_variants--;
 }
 
 static void run_member(int member) {
@@ -3167,10 +3476,12 @@ static void test_blood_classes(void) {
     test_showing(class_tag);
     test_frozen_values(class_tag);
     test_errors_with_frozen_values(class_tag);
+    test_errors_in_closures(class_tag);
     assert(g_free_events == 6 && gdblood_sys_live_instances() == 0);
     test_many_objects(class_tag);
     test_reload(&init);
     test_jobs();
+    test_job_that_is_left(&init);
     test_stand_ins(&init);
 
     // Unloading waits for the jobs, and lets the objects that are left hear of it.
@@ -3291,6 +3602,11 @@ int main(void) {
     assert(g_ptrcall_cb_invocations == 1);
     assert(g_last_default_arg_count == 1);
     assert(g_live_variants == 0);
+
+    // What only `gdblood play` may call is not there in any other game.
+    g_last_method_ptrcall_fn = NULL;
+    gdblood_sys_method_spec_begin((const uint8_t *)"Concrete", 8, (const uint8_t *)"_play_load_save", 15, 7, 1, 1, 3);
+    assert(gdblood_sys_method_spec_commit() == 0 && g_last_method_ptrcall_fn == NULL);
 
     // 8. Staged generic ptrcall returns Vector2, String, and multi-arg scalar.
     void *mb_v2 = gdblood_sys_get_method_bind((const uint8_t *)"Node2D", 6, (const uint8_t *)"get_pos", 7, 0x10);

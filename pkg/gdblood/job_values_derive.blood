@@ -44,11 +44,20 @@ priv fn refuse_objects(
         .Tuple { items } => for item in items { inside.push((within_place(place), item)) }
         .Named { def, args } => {
             let info = std.meta.def_info(s, def)
+            let is_for_godot = within.any({ outer => outer.starts_with("gdblood.GodotValue<") })
+            // It may have an object in it and may not, and only the running job knows: then the object arrives as null, with an error.
+            if is_for_godot && info.path == "gdblood.Variant" { return }
             if gdblood_state.engine_class(s, b, ty) is .Some(_) || gdblood_state.is_blood_object(s, b, ty) {
                 fail refuse(field, "$place is a `$name`, and a job cannot have objects: the scene may free them at any moment. Give it the values it needs, and use the object in the handler")
             }
             if info.path == "gdblood.Frozen" || info.generic_path == "gdblood.Frozen" {
                 fail refuse(field, "$place is a `$name`, which the job would not keep alive. Give the job two parameters: `start_job_sharing` lends the frozen value to the first")
+            }
+            if info.path == "gdblood.GodotValue" || info.generic_path == "gdblood.GodotValue" {
+                if field != "result" { fail refuse(field, "$place is a `$name`, which only Godot can read. Give the job the value itself") }
+                if is_for_godot { fail refuse(field, "$place is a `$name` inside another `GodotValue`. One is enough: write `GodotValue.new` around the whole, and the plain type inside") }
+                refuse_objects(s, mut b, field, args[0], within_place(place), [name])?
+                return
             }
             if within.contains(name) { return }
             if within.len() > MAX_SEARCH_DEPTH { fail refuse(field, "$place has types too deep to look into for objects") }

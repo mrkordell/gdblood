@@ -300,17 +300,48 @@ func _check_scene_fields() -> void:
 	var bar := ProgressBar.new()
 	bar.name = "Fuel"
 	panel.add_child(bar)
+	# A second one of that name, in another place. Nodes from a scene have an owner.
+	var other := ProgressBar.new()
+	other.name = "Fuel"
+	bar.add_child(other)
+	for node: Node in [panel, bar, other]:
+		node.owner = wreck
 	add_child(wreck)
 	_expect_errors([
 		"`typo` needs a ProgressBar at `Panel/Fual` of /root/Main/Wreck, but `Panel` has no `Fual`, only `Fuel`",
 		"`other_class` needs a Label at `Panel` of /root/Main/Wreck, but there is a Panel",
 		"`other_optional` needs a Gauge at `Panel` of /root/Main/Wreck, but there is a Panel",
 		"`unique` needs a Label at `%Radio` of /root/Main/Wreck, but no node has the unique name `%Radio` there",
+		"`lamp` needs a Label of that name below /root/Main/Wreck, and there is none, only `Panel`, `Fuel`",
+		"`panel` needs a Label, but there is a Panel of that name below /root/Main/Wreck",
+		"`fuel` needs one ProgressBar below /root/Main/Wreck, and 2 nodes have that name: `Panel/Fuel`, `Panel/Fuel/Fuel`. Say which: `@gdblood.Class(node: \"Panel/Fuel\")`",
 	], "nodes that are not there")
 	_expect(Array(_log.places).any(func(place: String) -> bool: return place.ends_with("scene_parts.blood:%d" % _line_of("Panel/Fual"))),
 			"the error names the line of the field: %s" % [_log.places])
 	_expect(wreck.goes_on(), "`_ready` runs in spite of the errors")
 	wreck.free()
+
+	# Below the copy of a part of a scene no node has an owner. What is inside an instance does not count there either.
+	var whole := Node2D.new()
+	var shelf := Shelf.new()
+	whole.add_child(shelf)
+	var lamp := Label.new()
+	lamp.name = "Lamp"
+	lamp.text = "on"
+	shelf.add_child(lamp)
+	var gauge: Node = load("res://gauge.tscn").instantiate()
+	shelf.add_child(gauge)
+	for node: Node in [shelf, lamp, gauge]:
+		node.owner = whole
+	var row: Shelf = shelf.duplicate()
+	_expect(row.get_node(^"Lamp").owner == null, "a copy without owners")
+	row.get_node(^"Lamp").text = "copied"
+	add_child(whole)
+	add_child(row)
+	_expect_errors([], "the copy of a part of a scene")
+	_expect_equal([shelf.describe(), row.describe()], ["on true", "copied true"], "the nodes of a part and of its copy")
+	whole.free()
+	row.free()
 
 
 # The line in the source that has `text`.

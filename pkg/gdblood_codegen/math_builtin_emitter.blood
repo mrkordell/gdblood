@@ -80,12 +80,13 @@ priv fn push_math_transfer_functions(
     let suffix = to_lower_snake_case(godot_type)
     let components = math_builtin_components(api, allowlist, godot_type)
     let needs = " needs { Godot } {\n"
+    let needs_values = " needs { ValueStack } {\n"
 
-    out.push_str("priv fn stage_${suffix}(v: ${godot_type})${needs}")
+    out.push_str("priv fn stage_${suffix}(v: ${godot_type})${needs_values}")
     let i: u64 = 0
     while i < components.len() {
         let kind = if components[i].is_float { "f32x4" } else { "i32x4" }
-        out.push_str("    gdblood_sys.GdExtensionDispatch.stage_${kind}(${i}")
+        out.push_str("    gdblood_sys.Values.stage_${kind}(${i}")
         for k in i..i + 4 {
             if k < components.len() {
                 out.push_str(", v.${components[k].path}")
@@ -107,9 +108,9 @@ priv fn push_math_transfer_functions(
     out.push_str(math_builtin_expression(api, allowlist, godot_type, scalars))
     out.push_str("\n}\n")
 
-    out.push_str("priv fn push_value_${suffix}(v: ${godot_type})${needs}")
+    out.push_str("priv fn push_value_${suffix}(v: ${godot_type})${needs_values}")
     out.push_str("    stage_${suffix}(v)\n")
-    out.push_str("    gdblood_sys.GdExtensionDispatch.value_push_staged_pod(${variant_tag})\n}\n")
+    out.push_str("    gdblood_sys.Values.value_push_staged_pod(${variant_tag})\n}\n")
 
     // variant.blood has these three readers already.
     if godot_type != "Vector2" && godot_type != "Vector3" && godot_type != "Color" {

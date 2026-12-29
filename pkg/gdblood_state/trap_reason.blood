@@ -1,0 +1,16 @@
+namespace gdblood_state
+
+/// Why a pure function ended the callback, on its way to Godot's log.
+pub struct TrapReason { pub text: str }
+
+/// Ends the callback with a trap, for which Godot logs `problem`. Works where `gdblood.stop` cannot, which
+/// needs the engine: the trap's own message can hold no text, only the numbers of a wrong index. So
+/// the text goes in a box, the index is the box's handle, and the C layer asks for it with `Explain`.
+pub fn trap_with(problem: str) {
+    let reason = TrapReason { text: problem.clone() }
+    let nothing: Vec<u8> = []
+    match std.hot.try_box_new_shared_with_key<TrapReason>(move reason, std.hot.box_key<TrapReason>()) {
+        .Ok(handle) => assert nothing[handle] == 0
+        .Err(_) => assert false
+    }
+}
