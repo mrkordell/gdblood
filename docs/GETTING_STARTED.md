@@ -469,7 +469,10 @@ gdblood/gdblood play "hold 700,450" "hover 900,450" look "key Escape" release
 ```
 
 Pressing is a real press, and in some games it already does something. Only your game knows whether Escape cancels, so
-`look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release` and `stop` let go, not a command that failed.
+`look` afterwards. `hold W` and `hold shift` keep keys down. Every answer says what is held. Only `release`
+and `stop` let go, not a command that failed. `Left` and `Right` are also arrow keys: `release mouse left` and `release key Left`.
+
+`play` turns vsync off, and the game reads it like that. A settings screen shows it as off, and may save that.
 
 What you played can stay as a check. Write the commands into a file, one a line, with what has to be true:
 
@@ -499,8 +502,8 @@ pub fn Shop.load_save(me: Shop, path: str) -> Result<str, str> needs { gdblood.G
 
 Let it be the whole way that your own Load button takes, with the screen and the tool in hand reset. Otherwise a check
 starts where no player ever is. In GDScript and C# it is `_play_load_save`, which returns the remark, or a dictionary
-with `remark` and `problem`. A game that you export has none of the three markers' methods in it; what you name `_play_..` yourself, in
-GDScript or C#, stays.
+with `remark` and `problem`. Godot cannot call the three markers' methods in a game that you export. Their names and texts
+may still be in the file, so write no secret there. What you name `_play_..` yourself, in GDScript or C#, stays.
 
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.

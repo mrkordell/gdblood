@@ -73,8 +73,8 @@ func seen_at(node: Node, at: Variant) -> Variant:
 
 
 # What the game calls that which is under a place in the window. `hit` is the Control there, if any.
-func at(place: Vector2, hit: Control) -> Dictionary:
-	for node in askers():
+func at(place: Vector2, hit: Control, nodes := askers()) -> Dictionary:
+	for node in nodes:
 		if (node == hit) if node is Control else not hit:
 			var thing := ask(node, place)
 			if thing:

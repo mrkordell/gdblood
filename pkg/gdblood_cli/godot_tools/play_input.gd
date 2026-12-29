@@ -134,17 +134,17 @@ func release_all() -> void:
 
 # What is down over several commands
 
-# `hold 700,450 right shift`, `hold W`, `hold shift`. A name that a key has is the key.
+# `hold 700,450 right shift`, `hold W`, `hold Ctrl+W`. A name that a key has is the key, and `hold "W"` is a thing.
 func hold(what: String) -> void:
-	var low := what.to_lower()
-	if MODIFIERS.has(low) or (what and key_called(what) & KEY_CODE_MASK):
-		var name: String = low if MODIFIERS.has(low) else OS.get_keycode_string(key_called(what))
-		if kept.has(name):
-			play.reply.error = "%s is held already" % name
+	var keys := keys_in(what)
+	if keys:
+		var free := keys.filter(func(name): return not kept.has(name))
+		if not free or kept.has(keys[-1]):
+			play.reply.error = "%s is held already" % label_of(keys[-1])
 			return
 		play.proofs.has_no_mouse = true
-		await with_changes(keep_key.bind(name, key_called(what)))
-		play.reply.text = "holds %s" % name
+		await with_changes(keep_keys.bind(free))
+		play.reply.text = "holds %s" % " and ".join(free.map(label_of))
 		return
 	var split := split_hands(what)
 	if not split[0]:
@@ -155,6 +155,35 @@ func hold(what: String) -> void:
 		await with_changes(keep_button.bind(place, split[1]))
 
 
+# The keys of `W`, `shift`, `Ctrl+W` or `key Left` by the names that `kept` has for them, the last one last.
+func keys_in(what: String) -> Array:
+	what = what.trim_prefix("key ").strip_edges()
+	var low := what.to_lower()
+	if MODIFIERS.has(low):
+		return [low]
+	var code := key_called(what)
+	if not code & KEY_CODE_MASK:
+		return []
+	var last := OS.get_keycode_string(code & KEY_CODE_MASK)
+	return MODIFIERS.keys().filter(func(name): return code & MODIFIERS[name][1]) + [last.to_lower() if MODIFIERS.has(last.to_lower()) else last]
+
+
+# `left` is the button of the mouse, and `Left` also a key.
+func label_of(name: String) -> String:
+	return "key " + name if not kept.get(name, {}).has("button") and MOUSE_BUTTONS.has(name.to_lower()) else name
+
+
+func keep_keys(names: Array) -> void:
+	for name in names:
+		await keep_key(name, 0 if MODIFIERS.has(name) else key_called(name))
+
+
+# What a key types. With Ctrl, Alt or Meta it is a command and no letter.
+func letter_of(code: int) -> int:
+	var letter := code & KEY_CODE_MASK
+	return letter if letter >= 32 and letter < 127 and not (code | modifiers) & (KEY_MASK_CTRL | KEY_MASK_ALT | KEY_MASK_META) else 0
+
+
 func keep_key(name: String, code: int) -> void:
 	if MODIFIERS.has(name):
 		kept[name] = {"modifier": true}
@@ -162,8 +191,7 @@ func keep_key(name: String, code: int) -> void:
 		send_key(MODIFIERS[name][0], true)
 	else:
 		kept[name] = {"key": code}
-		var letter := code & KEY_CODE_MASK
-		send_key(code, true, letter if letter >= 32 and letter < 127 else 0)
+		send_key(code, true, letter_of(code))
 	await play.frames(2)
 
 
@@ -187,13 +215,19 @@ func keep_button(place: Dictionary, hands: Dictionary) -> void:
 	play.reply.text = "holds %s%s at %d,%d%s" % [hands.button, with_keys(hands), place.at.x, place.at.y, on]
 
 
-# `release` for all, or `release right`, `release W`.
+# `release` for all, or `release right`, `release W`. If both the button and the arrow key are held, `release mouse right` or
+# `release key Right`.
 func release(what: String) -> void:
 	var names := kept.keys()
 	if what:
 		var low := what.to_lower()
-		names = [low if MODIFIERS.has(low) or MOUSE_BUTTONS.has(low) else OS.get_keycode_string(key_called(what))]
-	if not names or not kept.has(names[0]):
+		var button := [low.trim_prefix("mouse ")].filter(func(name): return MOUSE_BUTTONS.has(name) and kept.has(name))
+		var keys := keys_in(what).filter(func(name): return kept.has(name) and not name in button)
+		if button and keys:
+			play.reply.error = "the button %s of the mouse and the key %s are held. Say `release mouse %s` or `release key %s`" % [button[0], keys[0], button[0], keys[0]]
+			return
+		names = button + keys
+	if not names:
 		play.reply.error = "%s is not held" % what if what and kept else "nothing is held"
 		return
 	await with_changes(let_go_and_wait.bind(names))
@@ -207,8 +241,9 @@ func let_go_and_wait(names: Array) -> void:
 # Returns what was let go, and where: a button that goes up may well build something.
 func let_go(names: Array) -> String:
 	var said: PackedStringArray = []
-	# The mouse first, as a game reads the keys then.
-	names = names.filter(func(name): return kept[name].has("button")) + names.filter(func(name): return not kept[name].has("button"))
+	# The mouse first, as a game reads the keys then, and Ctrl and its like last.
+	var kinds := ["button", "key", "modifier"]
+	names.sort_custom(func(a, b): return kinds.find(kept[a].keys()[0]) < kinds.find(kept[b].keys()[0]))
 	for name in names:
 		var one: Dictionary = kept[name]
 		kept.erase(name)
@@ -217,7 +252,7 @@ func let_go(names: Array) -> String:
 			said.append("%s at %d,%d" % [name, mouse.x, mouse.y])
 		elif one.has("key"):
 			send_key(one.key, false)
-			said.append(name)
+			said.append("key " + name if MOUSE_BUTTONS.has(name.to_lower()) else name)
 		else:
 			modifiers &= ~MODIFIERS[name][1]
 			send_key(MODIFIERS[name][0], false)
@@ -226,25 +261,29 @@ func let_go(names: Array) -> String:
 
 
 func held_line() -> String:
-	return ", ".join(kept.keys().map(func(name): return "%s at %d,%d" % [name, mouse.x, mouse.y] if kept[name].has("button") else name))
+	return ", ".join(kept.keys().map(func(name): return "%s at %d,%d" % [name, mouse.x, mouse.y] if kept[name].has("button") else label_of(name)))
 
 
-# Whether a command would press what is held already.
+# Whether a command would press what is held already, or drag it about.
 func is_taken(verb: String, rest: String) -> bool:
 	var name := ""
 	match verb:
 		"press":
 			name = "left"
 		"click", "drag", "hold":
-			var hands: Dictionary = split_hands(rest)[1]
-			name = hands.get("button", "")
-			if verb == "hold" and (MODIFIERS.has(rest.to_lower()) or key_called(rest) & KEY_CODE_MASK):
-				return false
+			if verb != "hold" or not keys_in(rest):
+				name = split_hands(rest)[1].get("button", "")
 		"key":
-			name = OS.get_keycode_string(key_called(rest) & KEY_CODE_MASK)
+			var keys := keys_in(rest)
+			name = keys[-1] if keys else ""
+		"places":
+			var buttons := kept.keys().filter(func(one): return kept[one].has("button"))
+			if buttons and "hover" in rest.split(" "):
+				play.reply.error = "%s is held, and the mouse would drag over all points. `release` first, or use `places` without hover" % buttons[0].capitalize()
+				return true
 	if not kept.has(name):
 		return false
-	play.reply.error = "%s is held already, so `%s` cannot press it. `release` first" % [name, verb]
+	play.reply.error = "%s is held already, so `%s` cannot press it. `release` first" % [label_of(name), verb]
 	return true
 
 
@@ -632,10 +671,25 @@ func drawn_at(at: Vector2, parts := world_parts()) -> Node:
 # All that the 3D world draws: {"node", "box"}, for several questions about the same moment.
 func world_parts() -> Array:
 	var found := []
+	var camera: Camera3D = play.root.get_camera_3d()
+	if not camera:
+		return found
+	# What lies in the world of a SubViewport, or in a layer that the camera leaves out, is not in the window.
+	var world := camera.get_world_3d()
 	for part in play.root.find_children("*", "GeometryInstance3D", true, false):
-		if mesh_of(part) and part.is_visible_in_tree():
+		if mesh_of(part) and part.is_visible_in_tree() and part.layers & camera.cull_mask and part.get_world_3d() == world and not is_clear(part):
 			found.append({"node": part, "box": part.global_transform * part.get_aabb()})
 	return found
+
+
+# Whether nothing of it shows, as far as a plain material says.
+func is_clear(part: GeometryInstance3D) -> bool:
+	if part.transparency >= 1:
+		return true
+	var material: Material = part.material_override
+	if not material and part is MeshInstance3D and part.mesh.get_surface_count():
+		material = part.get_active_material(0)
+	return material is BaseMaterial3D and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED and material.albedo_color.a <= 0
 
 
 # A MultiMeshInstance3D draws its mesh in many places.
@@ -1412,8 +1466,7 @@ func near_keys(wanted: String) -> PackedStringArray:
 
 
 func hold_key(code: int, frames: int) -> void:
-	var letter := code & KEY_CODE_MASK
-	send_key(code, true, letter if letter >= 32 and letter < 127 else 0)
+	send_key(code, true, letter_of(code))
 	await play.frames(frames)
 	send_key(code, false)
 	await play.frames(1)

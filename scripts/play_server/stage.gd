@@ -334,6 +334,22 @@ func _gui_input(event: InputEvent) -> void:
 	add_child(day)
 
 
+# So many boxes with names in the 3D world, one behind the other, or none.
+func put_boxes(count: int) -> void:
+	if has_node("Boxes"):
+		$Boxes.free()
+	var boxes := Node3D.new()
+	boxes.name = "Boxes"
+	add_child(boxes)
+	var camera := get_viewport().get_camera_3d()
+	for i in count:
+		var box := MeshInstance3D.new()
+		box.name = "Box%d" % i
+		box.mesh = BoxMesh.new()
+		boxes.add_child(box)
+		box.global_position = camera.global_position - camera.global_basis.z * (20 + i * 0.01) + camera.global_basis.x * (i % 7 - 3)
+
+
 # Things of one name without a key, in a layer of its own that lies elsewhere. One of them flees from the mouse.
 func add_crates() -> void:
 	var rule := GDScript.new()

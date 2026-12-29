@@ -8,6 +8,8 @@ extends RefCounted
 # A map of the window in letters: what lies under a grid of points, and what a click would do there. An agent that sees
 # no picture, or cannot tell a gate from a wall in one, finds a place in the world by it.
 
+const UNSEEN := "not looked at"
+const PASSING := "texts that come and go"
 const LETTERS := "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"        # For the world, and small ones for what lies over it.
 const SMALL_LETTERS := "abcdefghijklmnopqrstuvwxyz"
 const MOST_POINTS := 1200
@@ -20,9 +22,13 @@ const MOST_MS := 8000            # And no longer than this, if its frames are sl
 # A game may leave out what the mouse does for a while after a slow frame, to stay smooth. So long nothing may change, in
 # lengths of the slowest frame since the mouse came.
 const QUIET := 4
+const MOST_US := 5000000          # So long the map may take, and then so long what is out of sight.
+const MOST_AWAY_US := 1000000
+const MOST_HOVER_MS := 60000     # So long the mouse goes over the points.
 const HOW := "write it as: places, places 24x16 for more points, places 400,300 800,600 for a part of the window, and `hover` at the end to read what the game says under the mouse"
 
 var play: SceneTree
+var is_late := false             # The time was over before all points were looked at.
 
 
 func tell(text: String) -> void:
@@ -36,6 +42,7 @@ func tell(text: String) -> void:
 	for y in size.y:
 		for x in size.x:
 			spots.append((area.position + area.size * Vector2((x + 0.5) / size.x, (y + 0.5) / size.y)).floor())
+	is_late = false
 	var points := look_at(spots)
 	var remark := ""
 	if asked.hovers:
@@ -43,6 +50,8 @@ func tell(text: String) -> void:
 	var groups := grouped(points)
 	var lines := drawn(points, groups, size)
 	lines.append_array(legend(groups))
+	if is_late:
+		lines.append("Stopped after %d s, with %d of %d points looked at. Fewer points or a part of the window take less" % [MOST_US / 1000000, points.filter(func(point): return point.what != UNSEEN).size(), points.size()])
 	if remark:
 		lines.append(remark)
 	lines.append_array(advice(points, asked.hovers))
@@ -88,9 +97,19 @@ func look_at(spots: PackedVector2Array) -> Array:
 	var covers: Array = play.player.things.covers(null)
 	var parts: Array = play.player.world_parts()
 	var exclusive: Window = play.player.taker()
+	var askers: Array = play.player.things.askers()
+	var flat := flat_parts()
+	var until := Time.get_ticks_usec() + MOST_US
 	for spot in spots:
+		# A large world takes long, and is no game that hangs.
+		play.watch.beat += 1
 		var point := {"at": spot, "what": "", "name": "", "does": "", "says": "", "node": null, "sort": "", "is_world": false}
 		points.append(point)
+		if Time.get_ticks_usec() > until:
+			is_late = true
+			point.what = UNSEEN
+			point.sort = UNSEEN
+			continue
 		var window := window_at(spot, exclusive)
 		if window:
 			point.node = window
@@ -101,7 +120,7 @@ func look_at(spots: PackedVector2Array) -> Array:
 		for cover in covers:
 			if cover.area.has_point(spot):
 				over = cover.node
-		var thing: Dictionary = play.player.things.at(spot, over)
+		var thing: Dictionary = play.player.things.at(spot, over, askers)
 		if thing:
 			point.name = thing.text
 			point.does = thing.does
@@ -120,7 +139,7 @@ func look_at(spots: PackedVector2Array) -> Array:
 		if not node:
 			node = play.player.body_at(spot)
 		if not node:
-			node = drawn_2d_at(spot)
+			node = drawn_2d_at(spot, flat)
 		point.is_world = true
 		if node:
 			point.node = node
@@ -157,23 +176,47 @@ func own_click(node: Node, spot: Vector2) -> String:
 	return ""
 
 
-# Of a 2D world: a cell of a map, a sprite, or a body, the one that is drawn last.
-func drawn_2d_at(spot: Vector2) -> Node:
-	var found: Node = null
+# Of a 2D world, what `play` can tell the shape of: {"node", "back", "order"}, the one that is drawn last at the end.
+func flat_parts() -> Array:
+	var found := []
 	for node in play.root.find_children("*", "Node2D", true, false):
-		if not node.is_visible_in_tree() or node.get_viewport() != play.root:
+		if not (node is TileMapLayer or node is Polygon2D or node.has_method("get_rect")) or not node.is_visible_in_tree() or node.get_viewport() != play.root:
 			continue
-		var inside: Vector2 = node.get_global_transform_with_canvas().affine_inverse() * spot
-		var is_there: bool = node.get_cell_source_id(node.local_to_map(inside)) >= 0 if node is TileMapLayer else node.has_method("get_rect") and node.get_rect().has_point(inside)
-		if is_there and (not found or node.z_index >= found.z_index):
-			found = node
-	if not found:
-		var query := PhysicsPointQueryParameters2D.new()
-		query.position = play.root.canvas_transform.affine_inverse() * spot
-		query.collide_with_areas = true
-		for hit in play.root.world_2d.direct_space_state.intersect_point(query, 1):
-			found = hit.collider
+		var layer: CanvasLayer = node.get_canvas_layer_node()
+		var depth: int = node.z_index
+		var alpha: float = node.modulate.a * node.self_modulate.a
+		var counts: bool = node.z_as_relative
+		var above: Node = node.get_parent()
+		while above is CanvasItem and not node.top_level:
+			alpha *= above.modulate.a
+			if counts and above is Node2D:
+				depth += above.z_index
+				counts = above.z_as_relative
+			above = above.get_parent()
+		if alpha > 0:
+			found.append({"node": node, "back": node.get_global_transform_with_canvas().affine_inverse(), "order": [layer.layer if layer else 0, depth, found.size()]})
+	found.sort_custom(func(a, b): return a.order < b.order)
 	return found
+
+
+func drawn_2d_at(spot: Vector2, parts: Array) -> Node:
+	for i in range(parts.size() - 1, -1, -1):
+		var node: Node2D = parts[i].node
+		var inside: Vector2 = parts[i].back * spot
+		if node is TileMapLayer:
+			if node.get_cell_source_id(node.local_to_map(inside)) >= 0:
+				return node
+		elif node is Polygon2D:
+			if Geometry2D.is_point_in_polygon(inside - node.offset, node.polygon):
+				return node
+		elif node.get_rect().has_point(inside):
+			return node
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = play.root.canvas_transform.affine_inverse() * spot
+	query.collide_with_areas = true
+	for hit in play.root.world_2d.direct_space_state.intersect_point(query, 1):
+		return hit.collider
+	return null
 
 
 # Moves the mouse from point to point as a player does who looks for a place, and reads which words of the game answer.
@@ -189,6 +232,9 @@ func listen(points: Array) -> String:
 	# What changes while the mouse rests is a clock.
 	var clocks := {}
 	var first := words()
+	var known := {}
+	for node in text_nodes():
+		known[node.get_instance_id()] = true
 	for id in first:
 		if play.player.changes.is_clock(instance_from_id(id)):
 			clocks[id] = true
@@ -201,22 +247,28 @@ func listen(points: Array) -> String:
 	var heard := []
 	var restless := clocks.duplicate()
 	var late: PackedStringArray = []
+	var names_things: bool = not player.things.askers().is_empty()
+	var began := Time.get_ticks_msec()
+	var began_frame: int = play.frame
 	for point in world:
+		if Time.get_ticks_msec() - began > MOST_HOVER_MS:
+			break
 		player.move(point.at)
-		if not await settle(point.at, restless):
+		if not await settle(point.at, restless, names_things):
 			late.append("%d,%d" % [point.at.x, point.at.y])
 		heard.append(words())
 	# One movement, so that what follows the mouse is where it was again.
 	player.move(back)
-	await settle(back, restless)
+	await settle(back, restless, names_things)
 	var answers := {}
 	for said in heard:
 		for id in said:
-			if not clocks.has(id) and answers_mouse(heard.map(func(other): return other.get(id, ""))):
+			# Where texts come and go all the time, a new one says nothing about the mouse.
+			if not clocks.has(id) and (known.has(id) or not restless.has(PASSING)) and answers_mouse(heard.map(func(other): return other.get(id, ""))):
 				answers[id] = true
 			else:
 				clocks[id] = true
-	for i in world.size():
+	for i in heard.size():
 		var said: PackedStringArray = []
 		for id in answers:
 			if heard[i].get(id, ""):
@@ -224,21 +276,25 @@ func listen(points: Array) -> String:
 		world[i].says = " / ".join(said)
 		if world[i].says:
 			world[i].sort = "%s %s" % [world[i].what if world[i].name else "", play.player.changes.digits.sub(world[i].says, "#", true)]
-	var remark := "" if answers else "nothing that the game says changed while the mouse went over these points. Take a tool in hand first, or the game shows it without words: `shot`"
+	var remark := "The game went on for %.1f s of its time meanwhile" % (float(play.frame - began_frame) / Engine.physics_ticks_per_second)
+	if heard.size() < world.size():
+		remark += "\nStopped after %d s: the mouse was at %d of %d points%s" % [MOST_HOVER_MS / 1000, heard.size(), world.size(), ", and the game never came to rest" if late else ""]
+	if not answers:
+		remark += "\nnothing that the game says changed while the mouse went over these points. %s" % ("The game is paused" if play.paused else "Take a tool in hand first, or the game shows it without words: `shot`")
 	if late:
-		var names := restless.keys().filter(func(id): return id is int and not clocks.has(id) and is_instance_id_valid(id)).map(func(id): return play.player.name_of(instance_from_id(id)))
-		remark += "%s%s had not come to rest in time at %s, so what the game says there may be of the point before. `hover X,Y` and `look` ask again" % ["\n" if remark else "", ", ".join(names.slice(0, 3)) if names else "What the game does there",
+		var names := restless.keys().filter(func(id): return not clocks.has(id) and (id is int and is_instance_id_valid(id) or id is String and id != "named")).map(func(id): return play.player.name_of(instance_from_id(id)) if id is int else id)
+		remark += "\n%s had not come to rest in time at %s, so what the game says there may be of the point before. `hover X,Y` and `look` ask again" % [", ".join(names.slice(0, 3)) if names else "What the game does there",
 			", ".join(late.slice(0, 5)) + (" and %d more" % (late.size() - 5) if late.size() > 5 else "")]
 	if not camera.is_equal_approx(camera_now()):
-		remark += "%sThe camera moved while the mouse went over the points, so look again" % ("\n" if remark else "")
+		remark += "\nThe camera moved while the mouse went over the points, so look again"
 	return remark
 
 
 # Waits until the game has answered the mouse: its words and what it names there stay as they are. False if they do not in
 # time. A text that kept it waiting is put into `restless`, so that it does so only once.
-func settle(at: Vector2, restless: Dictionary) -> bool:
+func settle(at: Vector2, restless: Dictionary, names_things: bool) -> bool:
 	var before := words()
-	var named: Dictionary = play.player.things.at(at, null)
+	var named: Dictionary = play.player.things.at(at, null) if names_things else {}
 	var began := Time.get_ticks_msec()
 	var quiet_since := Time.get_ticks_usec()
 	var slowest: int = 0
@@ -248,11 +304,13 @@ func settle(at: Vector2, restless: Dictionary) -> bool:
 		await play.frames(1)
 		count += 1
 		var now := words()
-		var name: Dictionary = play.player.things.at(at, null)
+		var name: Dictionary = play.player.things.at(at, null) if names_things else {}
 		changing = {}
 		for id in now.merged(before):
-			if now.get(id, "") != before.get(id, "") and not restless.has(id):
-				changing[id] = true
+			# Texts that come and go, such as numbers that float up, are new ones each time, and count as one.
+			var what: Variant = id if now.has(id) and before.has(id) else PASSING
+			if now.get(id, "") != before.get(id, "") and not restless.has(what):
+				changing[what] = true
 		if name != named and not restless.has("named"):
 			changing["named"] = true
 		if changing or play.work_us > slowest:
@@ -282,13 +340,16 @@ func camera_now() -> Transform3D:
 	return camera.global_transform if camera else Transform3D(play.root.canvas_transform)
 
 
+func text_nodes() -> Array:
+	return play.root.find_children("*", "Label", true, false) + play.root.find_children("*", "RichTextLabel", true, false) + play.root.find_children("*", "Label3D", true, false)
+
+
 # {id: text} of all texts in sight.
 func words() -> Dictionary:
 	var found := {}
-	for kind in ["Label", "RichTextLabel", "Label3D"]:
-		for node in play.root.find_children("*", kind, true, false):
-			if node.is_visible_in_tree():
-				found[node.get_instance_id()] = play.player.names.text_of(node)
+	for node in text_nodes():
+		if node.is_visible_in_tree():
+			found[node.get_instance_id()] = play.player.names.text_of(node)
 	return found
 
 
@@ -331,7 +392,7 @@ func legend(groups: Array) -> PackedStringArray:
 			lines.append("and %d more %s, each at %s. `places X,Y X,Y` looks at a part of the window%s" % [left.size() - MOST_LINES, "sorts" if of_world else "buttons and panels",
 				"one point" if count == 1 else "%d points or fewer" % count, "" if of_world else ", and `look` lists what can be pressed"])
 	if groups.any(func(group): return group.is_empty):
-		lines.append(".  nothing")
+		lines.append(".  nothing that `play` can name. What the game draws itself is only in a `shot`")
 	return lines
 
 
@@ -421,6 +482,9 @@ func nodes_away(points: Array) -> PackedStringArray:
 	var camera: Camera3D = play.root.get_camera_3d()
 	var lines: PackedStringArray = []
 	var between := 0
+	var behind: PackedStringArray = []
+	var unasked := 0
+	var until := Time.get_ticks_usec() + MOST_AWAY_US
 	for part in parts:
 		var node := owner_of(part.node)
 		if not node or seen.has(node):
@@ -439,12 +503,20 @@ func nodes_away(points: Array) -> PackedStringArray:
 				sides.append("above" if at.y < 0 else "below")
 			lines.append("%s is outside the window, %s" % [play.short_path(node), " and ".join(sides)])
 			continue
+		# This goes through the whole world once more, so not for thousands.
+		if behind.size() > MOST_AWAY or Time.get_ticks_usec() > until:
+			unasked += 1
+			continue
+		play.watch.beat += 1
 		var first: Node = play.player.drawn_at(at, parts)
 		if first and owner_of(first) != node:
-			lines.append("%s is behind %s at %d,%d" % [play.short_path(node), play.player.name_in_world(first), at.x, at.y])
+			behind.append("%s is behind %s at %d,%d" % [play.short_path(node), play.player.name_in_world(first), at.x, at.y])
 		elif first:
 			between += 1
 	var hidden := play.root.find_children("*", "Node3D", true, false).filter(func(node): return not node.visible and node.get_parent() is Node3D and node.get_parent().is_visible_in_tree() and not str(node.name).contains("@"))
+	lines = behind + lines
+	if unasked:
+		lines.insert(0, "%d more things are in the window, and may be behind something: to ask for all takes too long. `places X,Y X,Y` looks at a part" % unasked)
 	if between:
 		lines.append("%d more things are between the points, and `places 24x16` has more points" % between)
 	if hidden:

@@ -378,10 +378,39 @@ def check_hold() -> None:
     expect("only that one", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194325), Input.is_mouse_button_pressed(2)]"), [False, True, True])
     says("all", "release", text="released right at 720,40 and shift")
     refuses("nothing is held", "release")
+    ask("hold", "500,300")
+    refuses("Left is held, and the mouse would drag over all points", "places", "400,200 600,400 hover")
+    expect("the mouse stays", ask("status").get("held"), "left at 500,300")
+    ask("hold", "Left")
+    refuses("Say `release mouse left` or `release key Left`", "release", "Left")
+    expect("both stay down", value("[Input.is_mouse_button_pressed(1), Input.is_key_pressed(4194319)]"), [True, True])
+    says("the arrow", "release", "key Left", text="released key Left")
+    says("the only one that is left", "release", "Left", text="released left at 500,300")
+    ask("hold", "Left")
+    says("the arrow alone", "release", "Left", text="released key Left")
+    says("two keys at once", "hold", "Ctrl+W", text="holds ctrl and W")
+    refuses("W is held already", "key", "W")
+    refuses("W is held already", "key", "Ctrl+W")
+    refuses("W is held already", "hold", "W")
+    expect("the game sees both", value("[Input.is_key_pressed(87), Input.is_key_pressed(4194326)]"), [True, True])
+    says("both again", "release", "Ctrl+W", text="released W and ctrl")
     ask("hold", "700,30")
     expect("a failed command lets nothing go", ask("click", "No such thing").get("held"), "left at 700,30")
     expect("so it is still down", value("Input.is_mouse_button_pressed(1)"), True)
     ask("release")
+
+
+def check_large_world() -> None:
+    """Thousands of nodes with a name, and nothing in the game that says what is where."""
+    for node in ("Day", "Ground", "Yard"):
+        ask("set", f"{node}.visible = false")
+    ask("get", "$Stage.put_boxes(6000)")
+    seen = ask("places")
+    expect("an answer in time", "may be behind something: to ask for all takes too long" in seen.get("text", ""), True)
+    expect("the game goes on", ask("step", "2").get("error"), None)
+    ask("get", "$Stage.put_boxes(0)")
+    for node in ("Day", "Ground", "Yard"):
+        ask("set", f"{node}.visible = true")
 
 
 def check_crates() -> None:
@@ -567,7 +596,7 @@ def main() -> int:
         start(*([] if HAS_SCREEN else ["--headless"]))
         frames = value("$Stage.drawn"), ask("step", "4"), value("$Stage.drawn")
         expect("frames drawn for a game that waits for them", frames[2] - frames[0], 4)
-        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_crates, check_seeing, check_keys, check_looking,
+        for part in (check_time, check_shows_what_changed, lambda: check_pictures(str(picture)), check_buttons, check_what_a_click_did, check_menus_and_scrolling, check_choices, check_meanwhile, check_dragging, check_drawn_buttons, check_mouse_buttons, check_what_it_did_not_do, check_things, check_hold, check_large_world, check_crates, check_seeing, check_keys, check_looking,
                      check_errors, check_bad_company, check_end):
             part()
     finally:
