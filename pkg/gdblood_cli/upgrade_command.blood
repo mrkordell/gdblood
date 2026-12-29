@@ -12,6 +12,7 @@ pub const UPGRADE_USAGE: str = """
     Start it from the newer gdblood: `~/gdblood/gdblood --in my-game upgrade`. It puts a copy of itself in place of the
     folder `gdblood` in your game, once that is committed to git. Then it adds what the game needs to workspace.blood and to
     the package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
+    In a project of `new --rules` it replaces `gdblood_state`.
 
     It also lets the tests of your rules provide `gdblood_state.Libm`, so run it when `check` asks for that. The game's own
     `gdblood/gdblood upgrade` does that too.
@@ -20,7 +21,7 @@ pub const UPGRADE_USAGE: str = """
 priv const STATE_MEMBER: str = "\"$ENGINE_FOLDER/$STATE_PACKAGE\""
 priv const STATE_DEPENDENCY: str = "Dep { name: \"$STATE_PACKAGE\" }"
 
-priv struct Upgrade {
+pub struct Upgrade {
     files: Vec<ChangedFile> = []
     /// What only the author can do.
     by_hand: Vec<str> = []
@@ -41,6 +42,7 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         }
     }
     let root = find_workspace(here)?
+    if is_rules_project(members_in(SourceFile.read("workspace.blood", "", read_file(std.path.join(root, "workspace.blood"))?))) { return upgrade_rules(gdblood, root, is_dry_run)? }
     refuse_unfinished_rename(root)?
     // Everything that can refuse comes before the first change.
     let has_other = has_other_copy(gdblood, root, is_dry_run)?
@@ -162,7 +164,7 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
 }
 
 /// Lets the tests that provide `gdblood_state.Libm` do so.
-priv fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspace, sources: Vec<SourceFile>) needs { std.sys.Fs } fails { Stopped } {
+pub fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspace, sources: Vec<SourceFile>) needs { std.sys.Fs } fails { Stopped } {
     let done: Set<str> = Set.new()
     for source in sources {
         if !provides_libm(source) || !done.insert(source.package.clone()) { continue }
@@ -183,7 +185,7 @@ priv fn Upgrade.add_permissions(mut upgrade: Upgrade, mut workspace: GameWorkspa
     }
 }
 
-priv fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str) {
+pub fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str) {
     for file in mut upgrade.files {
         if file.path == path {
             file.after = after.clone()
@@ -194,7 +196,7 @@ priv fn Upgrade.change(mut upgrade: Upgrade, path: str, before: str, after: str)
 }
 
 /// Another game may use the file behind a link, so the author decides about it.
-priv fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+pub fn Upgrade.leave_links(mut upgrade: Upgrade, root: str) needs { std.sys.Fs } fails { std.sys.IoError } {
     let real_root = std.sys.Fs.resolve(root)?
     let own: Vec<ChangedFile> = []
     for file in upgrade.files {

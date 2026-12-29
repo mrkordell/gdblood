@@ -99,8 +99,33 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
 
 /// What to change: for something of gdblood's, or for a form that Blood refuses without naming its own.
 priv fn GameKnowledge.advise_any(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    let hidden = k.source.advise_private(r)
+    if hidden != "" { return hidden }
     let ours = k.advise(r)?
     if ours == "" { k.source.advise_blood(r) } else { ours }
+}
+
+/// A method that another file marks `priv`. For a method that means its file only, and Blood says that there is none.
+priv fn AuthorSource.advise_private(source: AuthorSource, r: Rejection) -> str {
+    if r.code != "dot_call" && r.code != "trait_impl" { return "" }
+    let name = text_between(r.message, "no method `.", "`") ?? text_between(r.message, "providing `", "`") ?? if r.message.contains(" ") { "" } else { r.message.clone() }
+    let receiver = text_between(r.message, "on `", "`") ?? text_between(r.message, "for `", "`") ?? ""
+    let here = source.find_file(r.path) ?? return ""
+    let found: Option<FunctionDeclaration> = .None
+    for f in source.declared.functions {
+        if f.name != name || f.owner == "" || (receiver != "" && !is_path_of(receiver.split("<")[0], f.owner)) { continue }
+        // One that can be called from here: then the mistake is another.
+        if f.file == here { return "" }
+        let is_hidden = f.is_private || (source.find_type(f.owner) is .Some(owner) && owner.is_private)
+        // Without a type it has to be the only one of that name.
+        if !is_hidden || !(found is .None) { return "" }
+        found = .Some(f.clone())
+    }
+    let f = found ?? return ""
+    let place = "${source.files[f.file].path}:${f.line}"
+    if f.is_private { return "`${f.owner}.$name` is there, in $place, but `priv`: on a method that means its own file only. Make it `pub`" }
+    let owner = source.find_type(f.owner) ?? return ""
+    "`${f.owner}.$name` is there, in $place, but `${f.owner}` is `priv` in ${source.files[owner.file].path}:${owner.line}, and so are its methods: they are for that file only. Make the type `pub`"
 }
 
 /// What to change, if the error is about something of gdblood's. Otherwise nothing.
@@ -113,8 +138,10 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     if k.plan.advise_one_of(r.message) is .Some(text) { return text }
     match r.code {
         "dot_call" => k.advise_method(r)?
+        "trait_impl" if r.message.contains("`gdblood_state.GodotHash` for `(") || r.message.contains("`gdblood_state.GodotHash` for `[") || r.message.contains("`gdblood_state.HashedTogether`") =>
+            "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`"
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash`") =>
-            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, or a tuple of two to four `i32`. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
+            "`hash_of` takes an `i64`, a `str`, a `Vector2i`, `Vector3i` or `Vector4i`, a tuple of two to four `i32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`. It takes no floats, nor a `Vector2`: two that look the same often differ in the last digit, and then their hashes have nothing in common. Round them first, for example to a `Vector2i`"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
@@ -130,7 +157,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
             "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
-            "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
+            k.source.advise_job(r) ?? "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
         "type_mismatch" => k.advise_type(r, source)?
         "unbound_name" => k.advise_name(r)
         "linear_not_consumed" => {
@@ -145,6 +172,13 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "derive_attr" if r.message.contains("default") => "for example `= 0` or `= gdblood.Label.none()` after its type"
         _ => ""
     }
+}
+
+/// An engine call in a function marked `@background`, which must not get the `needs` that Blood advises.
+priv fn AuthorSource.advise_job(source: AuthorSource, r: Rejection) -> Option<str> {
+    let f = source.function_at(r.path, r.line) ?? return .None
+    if !f.markers.any({ marker => marker.word == "background" }) { return .None }
+    .Some("`${f.name}` runs beside the game, where nobody may call the engine, so do not add `needs` as Blood says. Return a value, and call the engine in the handler that gets it. What the job needs from Godot goes into its input. For mathematics use Blood's own, such as `std.f64.sqrt(x)`")
 }
 
 /// The line of the field that "clicks: give this field a default value" is about.
@@ -390,7 +424,7 @@ pub fn split_rejections(output: str) -> Vec<str> {
     for line in output.lines() {
         if line.starts_with("[") && line.contains("] rejected ") {
             rejections.push(line.clone())
-        } else if !rejections.is_empty() {
+        } else if !rejections.is_empty() && !line.contains(" definition(s) refused") {
             let last = rejections.len() - 1
             rejections[last].push("\n$line")
         }
