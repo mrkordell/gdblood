@@ -127,6 +127,7 @@ kill -9 "$killed"
 wait "$killed" 2>/dev/null || true
 GDBLOOD_WAIT=1 gdblood/gdblood build 2>&1 | tee "$work/turn_after.log"
 grep -q "built godot/bin" "$work/turn_after.log" || fail "a killed build left a lock"
+! ls .gdblood | grep "^step-" || fail "what a killed build left is still there"
 
 setsid gdblood/gdblood watch --build-only > "$work/watch.log" 2>&1 &
 watcher=$!

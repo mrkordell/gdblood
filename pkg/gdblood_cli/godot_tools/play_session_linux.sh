@@ -71,7 +71,8 @@ case "$1" in
     code=0
     wait "$game" || code=$?
     game=""
-    if ((code > 128)); then echo "the game was ended by signal $((code - 128))"; else echo "the game ended with exit code $code"; fi
+    # Linux has 64 signals, and `quit(-1)` ends with 255.
+    if ((code > 128 && code < 160)); then echo "the game was ended by signal $((code - 128))"; else echo "the game ended with exit code $code"; fi
     ;;
   stop)
     pid="$(cat "$2/pid" 2>/dev/null || true)"

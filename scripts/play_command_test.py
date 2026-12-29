@@ -141,10 +141,15 @@ def try_launcher() -> None:
         works = launcher.read_text()
         launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\necho "the line is closed" >&2\nexit 1\n""")
         run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
-        expect("Godot starts" not in run.stderr and "started no Godot. It last said: number 4" in run.stderr, "`check` takes a launcher that ended in the line for a start", run.stderr)
+        expect("Godot did not start: the launcher in GODOT gave up with code 1" in run.stderr and "It last said: number 4" in run.stderr, "`check` takes a launcher that gave up for a start", run.stderr)
+        expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check --json` takes a launcher that gave up for a Godot that ended", run.stdout)
         expect(json.loads(run.stdout)["waits"][0]["said"] == "number 4 in line" and "the line is closed" in run.stdout, "`check` hides why the launcher ended", run.stdout)
         status, answers, said = play("start", "--headless", "step 1")
         expect(status != 0 and answers[0]["error"] and answers[0]["waits"][0]["said"] == "number 4 in line", "a `play start` that failed does not say in JSON whom it waited for", [answers, said])
+        # It may put its file away before it ends.
+        launcher.write_text("""#!/usr/bin/env bash\necho "number 4 in line" >"$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexit 75\n""")
+        run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
+        expect("Godot did not start" in json.loads(run.stdout)["problems"][0]["message"], "`check` does not know that code 75 means a launcher that gave up", run.stdout + run.stderr)
         launcher.write_text(works)
         # Two at once do not take each other's files.
         both = [subprocess.Popen([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]

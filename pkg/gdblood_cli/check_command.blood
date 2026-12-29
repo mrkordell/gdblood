@@ -679,6 +679,7 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
         ("GDBLOOD_PATIENCE", "${options.patience}"), ("GDBLOOD_CLASSES", std.text.join(k.source.classes_and_hooks(), " ")),
     ])
     remove_file(report)?
+    let earlier = state.waits.len()
     let output = run_godot(root, command, "godot", mut state.waits)?
     if hang_is_nowhere("${output.stdout}\n${output.stderr}") {
         remove_file(report)?
@@ -698,7 +699,7 @@ priv fn check_scenes(k: GameKnowledge, gdblood: str, options: CheckOptions, save
         }
     }
     if !is_done {
-        let crash = k.explain_hang(log, "run")? ?? describe_crash(output)
+        let crash = k.explain_hang(log, "run")? ?? describe_crash(output, state.waits[if has_begun { state.waits.len() } else { earlier }..state.waits.len()])
         // Not one scene was opened then.
         if !has_begun { crash.stage = "scenes" }
         found.push(crash)
@@ -771,9 +772,16 @@ priv fn follows_from(problem: Problem, earlier: Vec<Problem>) -> bool {
     has_unknown_class && ((says.contains("Object of type 'Node'") && says.contains("nonexistent signal")) || says.contains("callable is not valid: 'Node::"))
 }
 
-pub fn describe_crash(output: std.sys.Output) -> Problem {
+/// `waits` are those of a launcher after which no Godot was heard of.
+pub fn describe_crash(output: std.sys.Output, waits: [Wait]) -> Problem {
     let lines = "${output.stdout}\n${output.stderr}".trim().lines()
     let first: u64 = if lines.len() > 15 { lines.len() - 15 } else { 0 }
-    Problem { message: "Godot ended early, ${how_it_ended(output.status)}. Its last lines:\n${std.text.join(lines.slice(first, lines.len()), "\n")}", kind: "crash", stage: "run" }
+    let what = match given_up(waits) {
+        .Some(wait) => "Godot did not start: the launcher in `GODOT` gave up ${how_it_ended(output.status)}, after about ${wait.seconds} seconds in line"
+        // Nobody can tell which of the two it was.
+        .None if !waits.is_empty() => "Godot, or the launcher in `GODOT` that waited for its turn, ended early, ${how_it_ended(output.status)}"
+        .None => "Godot ended early, ${how_it_ended(output.status)}"
+    }
+    Problem { message: "$what. Its last lines:\n${std.text.join(lines.slice(first, lines.len()), "\n")}", kind: "crash", stage: "run" }
 }
 
