@@ -22,6 +22,7 @@ pub fn JavaClassWrapper.is_alive(obj: JavaClassWrapper) -> bool needs { Godot } 
 }
 pub fn JavaClassWrapper.as_gd(obj: JavaClassWrapper) -> Gd<JavaClassWrapper> { Gd.from_id(obj.id) }
 pub fn JavaClassWrapper.from_gd(handle: Gd<JavaClassWrapper>) -> JavaClassWrapper { JavaClassWrapper { id: handle.id } }
+/// The object itself, for its signals and to pass it on. Its methods need none: `JavaClassWrapper.method(..)`.
 pub fn JavaClassWrapper.singleton() -> JavaClassWrapper needs { Godot } {
     JavaClassWrapper.from_id(GodotCalls.singleton(28, "JavaClassWrapper"))
 }
@@ -45,17 +46,20 @@ impl GodotType for JavaClassWrapper {
     }
 }
 
-pub fn JavaClassWrapper.wrap(obj: JavaClassWrapper, name: str) -> Option<Ref<JavaClass>> needs { Godot } {
+pub fn JavaClassWrapper.wrap(name: str) -> Option<Ref<JavaClass>> needs { Godot } {
+    let obj = JavaClassWrapper.singleton()
     GodotCalls.begin(6758, "JavaClassWrapper.wrap", 1124367868, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(JavaClass.from_id(_id), _id)) }
 }
-pub fn JavaClassWrapper.get_exception(obj: JavaClassWrapper) -> Option<Ref<JavaObject>> needs { Godot } {
+pub fn JavaClassWrapper.get_exception() -> Option<Ref<JavaObject>> needs { Godot } {
+    let obj = JavaClassWrapper.singleton()
     let _id = GodotCalls.call0_object(6759, "JavaClassWrapper.get_exception", 3277089691, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(JavaObject.from_id(_id), _id)) }
 }
-pub fn JavaClassWrapper.create_sam_callback(obj: JavaClassWrapper, sam_interface: str, callable: Callable) -> Option<Ref<JavaObject>> needs { Godot } {
+pub fn JavaClassWrapper.create_sam_callback(sam_interface: str, callable: Callable) -> Option<Ref<JavaObject>> needs { Godot } {
+    let obj = JavaClassWrapper.singleton()
     GodotCalls.begin(6760, "JavaClassWrapper.create_sam_callback", 2479014754, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(sam_interface)
     push_value_callable(callable)
@@ -63,7 +67,8 @@ pub fn JavaClassWrapper.create_sam_callback(obj: JavaClassWrapper, sam_interface
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(JavaObject.from_id(_id), _id)) }
 }
-pub fn JavaClassWrapper.create_proxy<A0: IsObject>(obj: JavaClassWrapper, object: A0, interfaces: Vec<str>) -> Option<Ref<JavaObject>> needs { Godot } {
+pub fn JavaClassWrapper.create_proxy<A0: IsObject>(object: A0, interfaces: Vec<str>) -> Option<Ref<JavaObject>> needs { Godot } {
+    let obj = JavaClassWrapper.singleton()
     let _object = IsObject.to_object(object)
     GodotCalls.begin(6761, "JavaClassWrapper.create_proxy", 2694931752, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)

@@ -1,0 +1,225 @@
+// `gdblood play run`: plays sessions that are written down, and proves that they show something.
+namespace gdblood_cli
+
+priv struct RunOptions {
+    pub files: Vec<str> = []
+    /// Where a picture goes when a session fails.
+    pub shots: str = ""
+    pub max_fps: Option<u64> = .None
+}
+
+/// What came of a session.
+@derive(std.Json)
+pub struct ScriptResult {
+    pub file: str
+    pub is_passed: bool = false
+    /// `4 checks, 1 of them `still`, 4 inputs, all did something`, or why it failed.
+    pub text: str = ""
+    /// The line it failed at.
+    @std.Json(omit_empty) pub line: Option<u64> = .None
+    /// What the game said on the way: about the save, and what a `wait` waited for.
+    @std.Json(omit_empty) pub notes: Vec<str> = []
+    /// Whom the start of the game waited for.
+    @std.Json(omit_empty) pub waits: Vec<Wait> = []
+    /// What the last input did.
+    @std.Json(omit_empty) pub input: str = ""
+    @std.Json(omit_empty) pub did: Vec<str> = []
+    @std.Json(omit_empty) pub problems: Vec<Problem> = []
+    @std.Json(omit_empty) pub shot: str = ""
+}
+
+priv fn ScriptResult.show(result: ScriptResult) -> str {
+    let out = "${if result.is_passed { "ok" } else { "FAILED" }}  ${result.file}${if result.line is .Some(line) { ":$line" } else { "" }}  ${result.text}\n"
+    for note in result.notes { out.push("    $note\n") }
+    if result.is_passed { return out }
+    if result.input != "" { out.push("    the last input was `${result.input}`. It ${if result.did.is_empty() { "did nothing that `play` can see" } else { "did this:" }}\n") }
+    for line in result.did { out.push("      $line\n") }
+    for problem in result.problems { out.push("    ${problem.show().replace("\n", "\n    ")}\n") }
+    if result.shot != "" { out.push("    picture: ${result.shot}\n") }
+    out
+}
+
+priv fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
+    let options = RunOptions {}
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
+        if !word.starts_with("--") {
+            options.files.push(word)
+            continue
+        }
+        if i == words.len() { fail Stopped { reason: "$word needs a value" } }
+        match word {
+            "--shot-on-fail" => { options.shots = words[i].clone() }
+            "--max-fps" => { options.max_fps = .Some(std.num.max(number_in(words[i]) ?? fail Stopped { reason: "--max-fps needs a number" }, 1)) }
+            _ => fail Stopped { reason: "`play run` has no option $word. What a session needs stands in its first line, after `start`" }
+        }
+        i += 1
+    }
+    if options.files.is_empty() { fail Stopped { reason: "`play run` needs a file with a session in it. See `gdblood play help`" } }
+    options
+}
+
+/// The options of a session's first line. A save lies beside the file.
+priv fn session_of(script: PlayScript, options: RunOptions) -> PlaySession needs { std.sys.Fs } fails { Stopped } {
+    let words = script.options.clone()
+    let scene = ""
+    if !words.is_empty() && words[0].starts_with("res://") {
+        scene = words[0].clone()
+        words = words.slice(1, words.len())
+    }
+    let (session, rest) = read_start_options(words) catch { Stopped { reason } => fail Stopped { reason: "${script.path}: $reason" } }
+    if !rest.is_empty() { fail Stopped { reason: "${script.path}: `${rest[0]}` is no option of `start`. Each command has a line of its own" } }
+    if scene != "" { session.scene = scene }
+    if options.max_fps is .Some(most) { session.max_fps = most }
+    if session.save != "" {
+        if !session.save.starts_with("/") { session.save = std.path.join(std.path.parent(script.path) catch { NotFound { .. } => "." }, session.save) }
+        if !exists(session.save) { fail Stopped { reason: "${script.path}: there is no save ${session.save}" } }
+    }
+    // Only a picture needs a screen.
+    session.is_headless = options.shots == "" && !script.lines.any({ line => line.verb == "shot" })
+    session
+}
+
+/// Returns the exit status: 0 if every session passed.
+pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+    let options = read_run_options(words)?
+    if options.shots != "" {
+        std.sys.Fs.make_dir_all(options.shots)?
+        options.shots = std.sys.Fs.resolve(options.shots)?
+    }
+    // A mistake in the last file should not wait for the games before it.
+    let scripts: Vec<PlayScript> = []
+    for path in options.files {
+        let script = read_script(path, read_file(path)?)?
+        for line in script.lines { check_command(line.command) catch { Stopped { reason } => fail Stopped { reason: "$path:${line.number}: $reason" } } }
+        let _ = session_of(script, options)?
+        scripts.push(script)
+    }
+    let _ = own_folder(workspace.root, RUN)?
+    let turn = std.path.join(workspace.root, "$RUN/turn")
+    let lock = std.sys.Fs.lock_path_within(turn, std.time.Duration { ns: MILLISECOND.to_i64() }) catch {
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("gdblood: another `play run` plays this game. This one waits for it")
+            std.sys.Fs.lock_path_within(turn, std.time.Duration { ns: (TURN_TIMEOUT_MS * MILLISECOND).to_i64() }) catch { std.sys.IoError { .. } => fail Stopped { reason: "the other `play run` does not get done" } }
+        }
+    }
+    defer lock.release()
+    let failed: u64 = 0
+    for i in 0..scripts.len() {
+        let player = open_player(workspace, plain, here, gdblood, is_json, session_of(scripts[i], options)?, RUN)?
+        let result = player.play_script(scripts[i], options.shots) catch {
+            Stopped { reason } => {
+                player.stop()?
+                fail Stopped { reason }
+            }
+            std.sys.IoError { kind, path } => {
+                player.stop()?
+                fail std.sys.IoError { kind, path }
+            }
+        }
+        player.stop()?
+        if !result.is_passed { failed += 1 }
+        std.sys.Stdio.write_out(if is_json { "${std.json.encode<ScriptResult>(result)}\n" } else { result.show() })?
+    }
+    if failed == 0 { return 0 }
+    if scripts.len() > 1 { std.sys.Stdio.eprintln("gdblood: $failed of ${scripts.len()} sessions failed") }
+    1
+}
+
+priv const TURN_TIMEOUT_MS: u64 = 600000
+
+priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+    let result = ScriptResult { file: script.path.clone() }
+    let first = p.start(mut result.waits)?
+    if first.text != "" && p.session.save != "" { result.notes.push(first.text.clone()) }
+    let why = first.error.clone()
+    if why == "" && has_fault(first.problems) { why = "the game has an error while it starts" }
+    result.problems = first.problems.clone()
+    let score = ScriptScore {}
+    // The line of the last input, and whether it has shown that it did something.
+    let input: Option<u64> = .None
+    let has_done = true
+    let before: Map<u64, bool> = Map.new()
+    let at: u64 = 0
+    while why == "" && at < script.lines.len() {
+        let line = script.lines[at]
+        result.line = .Some(line.number)
+        // What it set going may have shown up to here.
+        if !has_done && (line.is_input() || line.verb == "expect") {
+            why = did_nothing(script, input, mut result)
+            break
+        }
+        let asked = if line.is_input() { script.expected_after(at) } else { [] }
+        let conditions: Vec<str> = []
+        for i in asked { conditions.push(script.lines[i].command["expect ".len()..script.lines[i].command.len()].trim().clone()) }
+        let asking = Proving { input_line: if line.is_input() { line.number } else if input is .Some(last) { script.lines[last].number } else { 0 }, is_anywhere: line.is_anywhere, expects: conditions }
+        let answer = p.ask_proving(line.command, .Some(asking))?
+        if line.is_input() {
+            input = .Some(at)
+            score.inputs += 1
+            if line.is_quiet { score.quiet += 1 }
+            has_done = line.is_quiet
+            before = Map.new()
+            for i in 0..std.num.min(asked.len(), answer.before.len()) { before.insert(asked[i], answer.before[i]) }
+            result.input = line.command.clone()
+            result.did = []
+        }
+        for did in answer.did { if !result.did.contains(did) { result.did.push(did.clone()) } }
+        if !answer.did.is_empty() { has_done = true }
+        if line.verb == "wait" && answer.error == "" && answer.text != "" { result.notes.push("${line.number}: ${answer.text}, after ${answer.waited ?? 0} frames") }
+        result.problems = answer.problems.clone()
+        if answer.error != "" {
+            why = answer.error.clone()
+            // An input that was never given has done nothing, and its error says why.
+            if line.is_input() { result.input = "" }
+        } else if has_fault(answer.problems) {
+            why = "the game has an error during `${line.command}`"
+        } else if answer.ended == .Some(true) {
+            why = "the game ended"
+        } else if answer.before.len() < asked.len() {
+            why = "`play` itself has a mistake: it did not look at what the next lines expect before `${line.command}`"
+        } else if line.verb == "expect" {
+            score.checks += 1
+            if line.is_still { score.still += 1 }
+            why = line.doubt(before.lookup(at), result.input)
+        }
+        at += 1
+    }
+    if why == "" && !has_done { why = did_nothing(script, input, mut result) }
+    if why == "" {
+        // `quiet` never claimed to have done anything.
+        for clock in p.ask("clocks")?.clocks {
+            let line = [line.clone() for line in script.lines if line.number == clock.line]
+            if why != "" || line.is_empty() || line[0].is_quiet { continue }
+            result.line = .Some(clock.line)
+            result.input = ""
+            why = "`${line[0].command}` did nothing. Only this changed, and it moves by itself too: ${clock.text}. If that is meant, end the line with `quiet`"
+        }
+    }
+    if why != "" {
+        result.text = why
+        if result.line is .None { result.line = .Some(1) }
+        if shots != "" && p.is_running() {
+            // Two folders may have a file of the same name.
+            let name = std.path.join(shots, "${std.text.join([part.clone() for part in script.path.split("/") if part != "" && part != "." && part != ".."], "_").replace(".", "_")}.png")
+            // A game that crashed gives none, and the files after this one are still played.
+            let picture: Option<PlayAnswer> = try p.ask("shot $name")
+            if picture is .Some(answer) { if answer.error == "" { result.shot = name } }
+        }
+        return result
+    }
+    result.line = .None
+    result.is_passed = true
+    result.text = score.show()
+    result
+}
+
+priv fn did_nothing(script: PlayScript, input: Option<u64>, mut result: ScriptResult) -> str {
+    let line = script.lines[input ?? 0]
+    result.line = .Some(line.number)
+    "`${line.command}` did nothing. If that is meant, end the line with `quiet`"
+}
+
+priv fn has_fault(problems: Vec<Problem>) -> bool { problems.any({ problem => problem.kind != "warning" && problem.kind != "note" }) }
