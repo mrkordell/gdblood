@@ -259,21 +259,20 @@ blood run gdblood_codegen.main -- \
    godot --headless --dump-gdextension-interface \
      --dump-extension-api --dump-gdextension-interface-json
    ```
-2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py` and to the
-   two matrices in `.github/workflows/ci.yml`. The second one runs Godot, and wants the newest patch release
-   with its sum from the release's `SHA512-SUMS.txt`.
+2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py`, and its newest patch release to
+   `.github/toolchain.env`, with the sums from the release's `SHA512-SUMS.txt`.
 3. Run `scripts/made_up_properties.sh /path/to/godot`, which adds the version to
    `pkg/gdblood_codegen/made_up_properties.tsv`, and codegen again.
 4. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
 
 ### Raising the minimum version
 
-1. Remove the older dumps and their `SUPPORTED_GODOT` entries, and those in both CI matrices.
+1. Remove the older dumps and their `SUPPORTED_GODOT` entries, and those in `.github/toolchain.env`.
 2. Copy the new minimum's `gdextension_interface.h` into
    `pkg/gdblood_sys/godot_headers/`.
 3. Update `compatibility_minimum` in `examples/`, the default path in
    `pkg/gdblood_codegen/codegen_main.blood`, and the paths in
-   `scripts/verify.sh` and the docs.
+   `scripts/verify.py` and the docs.
 4. Re-run codegen and verification:
    ```sh
    blood run gdblood_codegen.main -- \

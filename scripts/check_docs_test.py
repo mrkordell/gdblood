@@ -81,7 +81,9 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
     names = {name for text in [page, *guides.values()] for name in re.findall(r"\bgdblood\.(?:[A-Z]\w*(?:\.\w+)*\b(?!\*)|[a-z]\w*(?=\())", text)}
     denied = [answer["name"] for answer in map(json.loads, run("docs", "--json", *sorted(names)).stdout.splitlines()) if "error" in answer]
     if len(names) < 50 or denied:
-        return f"`gdblood docs` denies names from the guides: {denied}, of {len(names)}"
+        said = [f"{file}:{number}: error: `gdblood docs` does not know `{name}`" for name in denied for file, text in {"starter/AGENTS.md": page, **guides}.items()
+                for number, line in enumerate(text.split("\n"), 1) if name in line]
+        return "\n".join([*said, f"`gdblood docs` denies names from the guides: {denied}, of {len(names)}"])
     for name, text in guides.items():
         for link in re.findall(r"\]\((\.\./[^)#]+)", text):
             if not (game / "gdblood/docs" / link).exists():

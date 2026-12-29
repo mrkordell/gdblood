@@ -4,11 +4,16 @@
 Blood's own text always has to be there. What gdblood adds needs its words, which have no promise to stay. If a new
 Blood changes them, this fails and names the mistake. Then change `pkg/gdblood_cli/blood_errors.blood`.
 
-Usage: check_command_test.py EMPTY_FOLDER ["PART OF A NAME|ANOTHER"]
+Usage: check_command_test.py EMPTY_FOLDER ["PART OF A NAME|ANOTHER"] [--slice 2/6] [--[no-]without-godot] [--only-make] [--list]
+
+CASES can name the mistakes too, and AT_ONCE says how many games are checked beside each other. With MAX_FPS the games run faster than they should beside somebody's work.
 """
 
+import argparse
+import concurrent.futures
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
@@ -19,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 WALKER, COUNTER = "ball/walker.blood", "ball/click_counter.blood"
 HUD, SCENE = "godot/hud.gd", "godot/main.tscn"
+GOOD = {WALKER: "walker.blood", COUNTER: "click_counter.blood", HUD: "hud.gd", SCENE: "main.tscn"}
 MOVE = "me.node().set_position(position)"
 COUNT = "    me.set_clicks(me.clicks() + 1)\n"
 KEEP_LABEL = "is .Some(label) { me.set_label(label) }"
@@ -166,8 +172,8 @@ UNSURE = {
 }
 
 
-def check(game: Path, *arguments: str) -> tuple[int, dict]:
-    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *arguments], cwd=game, capture_output=True, text=True, timeout=1800)
+def check(game: Path, *options: str) -> tuple[int, dict]:
+    run = subprocess.run([game / "gdblood/gdblood", "check", "--json", *options, "--max-fps", os.environ.get("MAX_FPS", "10")], cwd=game, capture_output=True, text=True, timeout=1800)
     try:
         return run.returncode, json.loads(run.stdout)
     except json.JSONDecodeError:
@@ -176,7 +182,7 @@ def check(game: Path, *arguments: str) -> tuple[int, dict]:
 
 def repeated(game: Path) -> str:
     """A problem that is told twice to somebody who reads the text."""
-    run = subprocess.run([game / "gdblood/gdblood", "check"], cwd=game, capture_output=True, text=True, timeout=1800)
+    run = subprocess.run([game / "gdblood/gdblood", "check", "--max-fps", os.environ.get("MAX_FPS", "10")], cwd=game, capture_output=True, text=True, timeout=1800)
     said = run.stdout + run.stderr
     for found in check(game)[1]["warnings"]:
         if said.count(found["message"]) != 1:
@@ -228,129 +234,194 @@ def leaves_godot(game: Path) -> bool:
     return bool(godots(game))
 
 
-def main() -> int:
-    work = Path(sys.argv[1]).resolve()
-    game = work / "ball"
-    subprocess.run([ROOT / "gdblood", "new", game], check=True)
-    source = ROOT / "scripts/check_command"
-    good = {WALKER: "walker.blood", COUNTER: "click_counter.blood", HUD: "hud.gd", SCENE: "main.tscn"}
-    (game / "ball/main.blood").unlink()
-    for path, name in good.items():
-        shutil.copy(source / name, game / path)
+def set_back(game: Path) -> None:
+    for path, name in GOOD.items():
+        shutil.copy(ROOT / "scripts/check_command" / name, game / path)
+
+
+def replace(game: Path, path: str, old: str, new: str) -> None:
+    text = (game / path).read_text()
+    assert old in text, f"{path} has no `{old}`"
+    (game / path).write_text(text.replace(old, new, 1))
+
+
+def append(game: Path, path: str, text: str) -> None:
+    with (game / path).open("a") as file:
+        file.write(text)
+
+
+# Each of these makes one mistake and returns what is wrong with the answer, or nothing.
+
+def try_mistake(game: Path, name: str) -> str:
+    for path, old, new in MISTAKES[name][0]:
+        replace(game, path, old, new)
+    # Nothing else is slow enough for the limit to matter, and these two only wait for it.
+    status, answer = check(game, *(["--patience", "3"] if name.startswith("loop without an end") else []))
+    wrong = judge(game, MISTAKES[name], status, answer)
+    if name == "value of a short enum" and answer["problems"][0]["fix"]:
+        wrong = "Blood names every value, and gdblood repeats them"
+    return f"{wrong}\n{json.dumps(answer, indent=2)}" if wrong else ""
+
+
+def try_not_ours(game: Path, name: str) -> str:
+    append(game, COUNTER, f"\n{NOT_OURS[name]}\n")
     status, answer = check(game)
-    if status != 0 or not answer["ok"] or answer["tests_passed"] != 3 or answer["frames"] != 120:
-        print(f"the game without a mistake is not good: {answer}")
-        return 1
-    if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
-        print(f"does not say that nobody pressed the button: {answer['not_checked']}")
-        return 1
-    failures = 0
-    wanted = sys.argv[2] if len(sys.argv) > 2 else ""
-    for name, mistake in MISTAKES.items():
-        if not any(part in name for part in wanted.split("|")):
-            continue
-        for path, old, new in mistake[0]:
-            text = (game / path).read_text()
-            assert old in text, f"{name}: {path} has no `{old}`"
-            (game / path).write_text(text.replace(old, new, 1))
-        status, answer = check(game)
-        wrong = judge(game, mistake, status, answer)
-        if name == "value of a short enum" and answer["problems"][0]["fix"]:
-            wrong = "Blood names every value, and gdblood repeats them"
-        if wrong:
-            failures += 1
-            print(f"FAILED {name}: {wrong}\n{json.dumps(answer, indent=2)}")
-        for path, name in good.items():
-            shutil.copy(source / name, game / path)
-    for name, code in NOT_OURS.items():
-        if not any(part in name for part in wanted.split("|")):
-            continue
-        with (game / COUNTER).open("a") as file:
-            file.write(f"\n{code}\n")
-        status, answer = check(game)
-        own = subprocess.run([os.environ.get("BLOOD", "blood"), "check", "ball"], cwd=game, capture_output=True, text=True, timeout=600)
-        said = own.stdout + own.stderr
-        if status != 1 or not all("] rejected " in found["message"] and found["message"] in said for found in answer["problems"]) or any(found["fix"] for found in answer["problems"]):
-            failures += 1
-            print(f"FAILED {name}: not Blood's words alone\n{json.dumps(answer, indent=2)}\n{said}")
-        shutil.copy(source / good[COUNTER], game / COUNTER)
-    for name, (path, code, header, reason) in UNSURE.items():
-        if not any(part in name for part in wanted.split("|")):
-            continue
-        with (game / path).open("a") as file:
-            file.write(code)
-        scene = (game / SCENE).read_text()
-        (game / SCENE).write_text(scene.replace(header, header + "\nmana = 3"))
-        status, answer = check(game)
-        said = [found for found in answer["warnings"] if "no property `mana`" in found["message"]]
-        if status != 0 or len(said) != 1 or said[0]["file"] != SCENE or reason not in said[0]["message"]:
-            failures += 1
-            print(f"FAILED {name}: not a warning with its reason\n{json.dumps(answer, indent=2)}")
-        if told := repeated(game):
-            failures += 1
-            print(f"FAILED {name}: not told once\n{told}")
-        for changed, original in good.items():
-            shutil.copy(source / original, game / changed)
-    if not wanted or wanted in "calls in edit":
-        with (game / COUNTER).open("a") as file:
-            file.write(CALLS_IN_EDIT)
-        status, answer = check(game)
-        about = [found for found in answer["warnings"] if "runs inside `edit`" in found["message"]]
-        if status != 0 or len(about) != 1 or "`s.button.set_text(..)`" not in about[0]["message"]:
-            failures += 1
-            print(f"FAILED calls in edit: not one warning, for the first call\n{json.dumps(answer, indent=2)}")
-        for command in ("build", "test"):
-            said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
-            if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
-                failures += 1
-                print(f"FAILED calls in edit: `{command}` says something else than `check`\n{said.stdout}\n{said.stderr}")
-        shutil.copy(source / good[COUNTER], game / COUNTER)
-    # The game has no binding for a class, a property or a signal that only a scene names, and needs none.
-    if not wanted or "only a scene" in wanted:
-        with (game / WALKER).open("a") as file:
-            file.write('\n/// @method\npub fn Walker.bell(_me: Walker) needs { gdblood.Godot } { gdblood.push_warning([.String("the bell rang")]) }\n')
-        with (game / SCENE).open("a") as file:
-            file.write('\n[node name="Bell" type="Timer" parent="."]\nwait_time = 0.1\none_shot = true\nautostart = true\n'
-                '\n[connection signal="timeout" from="Bell" to="Walker" method="bell"]\n')
-        status, answer = check(game)
-        engine = game / ".gdblood/engine/gdblood/generated/classes"
-        if status != 0 or [found["message"] for found in answer["warnings"]] != ["the bell rang"] or (engine / "timer.blood").exists():
-            failures += 1
-            print(f"FAILED a class that only a scene names: {json.dumps(answer, indent=2)}")
-        for changed, original in good.items():
-            shutil.copy(source / original, game / changed)
-    # What the build finds in the files and what Godot finds when it opens them are one problem, with the cure.
-    if not wanted or "renamed field" in wanted:
-        for path, old, new in [(WALKER, "pub steps", "@gdblood.Class(export) pub steps"), (SCENE, "position = Vector2(100, 100)", "position = Vector2(100, 100)\nsteps = 3")]:
-            text = (game / path).read_text()
-            assert old in text, f"{path} has no `{old}`"
-            (game / path).write_text(text.replace(old, new, 1))
-        status, answer = check(game)
-        if status != 0 or answer["warnings"]:
-            failures += 1
-            print(f"FAILED an exported field with a value: {json.dumps(answer, indent=2)}")
-        (game / WALKER).write_text(re.sub(r"\b(set_|add_)?steps\b", r"\1paces", (game / WALKER).read_text()))
-        status, answer = check(game)
-        about = [found for found in answer.get("problems", []) + answer["warnings"] if "steps" in found["message"]]
-        if status != 1 or len(about) != 1 or about[0]["line"] == 0 or "gdblood rename Walker.steps Walker.paces" not in about[0]["fix"]:
-            failures += 1
-            print(f"FAILED renamed field: {json.dumps(answer, indent=2)}")
-        for changed, original in good.items():
-            shutil.copy(source / original, game / changed)
-    if leaves_godot(game):
-        failures += 1
-        print("FAILED killed `check`: Godot goes on")
-    # What was generated for a class that is gone must not be the error: the scene is.
+    own = subprocess.run([os.environ.get("BLOOD", "blood"), "check", "ball"], cwd=game, capture_output=True, text=True, timeout=600)
+    said = own.stdout + own.stderr
+    if status != 1 or not all("] rejected " in found["message"] and found["message"] in said for found in answer["problems"]) or any(found["fix"] for found in answer["problems"]):
+        return f"not Blood's words alone\n{json.dumps(answer, indent=2)}\n{said}"
+    return ""
+
+
+def try_unsure(game: Path, name: str) -> str:
+    path, code, header, reason = UNSURE[name]
+    append(game, path, code)
+    replace(game, SCENE, header, header + "\nmana = 3")
+    status, answer = check(game)
+    said = [found for found in answer["warnings"] if "no property `mana`" in found["message"]]
+    if status != 0 or len(said) != 1 or said[0]["file"] != SCENE or reason not in said[0]["message"]:
+        return f"not a warning with its reason\n{json.dumps(answer, indent=2)}"
+    told = repeated(game)
+    return f"not told once\n{told}" if told else ""
+
+
+def try_calls_in_edit(game: Path, _name: str) -> str:
+    append(game, COUNTER, CALLS_IN_EDIT)
+    status, answer = check(game)
+    about = [found for found in answer["warnings"] if "runs inside `edit`" in found["message"]]
+    if status != 0 or len(about) != 1 or "`s.button.set_text(..)`" not in about[0]["message"]:
+        return f"not one warning, for the first call\n{json.dumps(answer, indent=2)}"
+    for command in ("build", "test"):
+        said = subprocess.run([game / "gdblood/gdblood", command], cwd=game, capture_output=True, text=True, timeout=1800)
+        if said.returncode != 0 or (said.stdout + said.stderr).count("runs inside `edit`") != 1:
+            return f"`{command}` says something else than `check`\n{said.stdout}\n{said.stderr}"
+    return ""
+
+
+def try_class_of_a_scene(game: Path, _name: str) -> str:
+    """The game has no binding for a class, a property or a signal that only a scene names, and needs none."""
+    append(game, WALKER, '\n/// @method\npub fn Walker.bell(_me: Walker) needs { gdblood.Godot } { gdblood.push_warning([.String("the bell rang")]) }\n')
+    append(game, SCENE, '\n[node name="Bell" type="Timer" parent="."]\nwait_time = 0.1\none_shot = true\nautostart = true\n'
+        '\n[connection signal="timeout" from="Bell" to="Walker" method="bell"]\n')
+    status, answer = check(game)
+    # Other mistakes may have brought the binding already, and a class stays while the author works.
+    if status != 0 or [found["message"] for found in answer["warnings"]] != ["the bell rang"] or (game / ".gdblood/engine/gdblood/generated/classes/timer.blood").exists():
+        return json.dumps(answer, indent=2)
+    return ""
+
+
+def try_renamed_field(game: Path, _name: str) -> str:
+    """What the build finds in the files and what Godot finds when it opens them are one problem, with the cure."""
+    replace(game, WALKER, "pub steps", "@gdblood.Class(export) pub steps")
+    replace(game, SCENE, "position = Vector2(100, 100)", "position = Vector2(100, 100)\nsteps = 3")
+    status, answer = check(game)
+    if status != 0 or answer["warnings"]:
+        return f"an exported field with a value: {json.dumps(answer, indent=2)}"
+    (game / WALKER).write_text(re.sub(r"\b(set_|add_)?steps\b", r"\1paces", (game / WALKER).read_text()))
+    status, answer = check(game)
+    about = [found for found in answer.get("problems", []) + answer["warnings"] if "steps" in found["message"]]
+    if status != 1 or len(about) != 1 or about[0]["line"] == 0 or "gdblood rename Walker.steps Walker.paces" not in about[0]["fix"]:
+        return json.dumps(answer, indent=2)
+    return ""
+
+
+def try_killed(game: Path, _name: str) -> str:
+    return "Godot goes on" if leaves_godot(game) else ""
+
+
+def try_deleted_class(game: Path, _name: str) -> str:
+    """What was generated for a class that is gone must not be the error: the scene is."""
     (game / WALKER).unlink()
     status, answer = check(game)
     if status != 1 or answer["problems"][0]["file"] != SCENE or "`Walker`, and that class is gone" not in answer["problems"][0]["message"]:
-        failures += 1
-        print(f"FAILED deleted class: {json.dumps(answer, indent=2)}")
-    shutil.copy(source / good[WALKER], game / WALKER)
+        return json.dumps(answer, indent=2)
+    return ""
+
+
+CASES = {
+    **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
+    "calls in edit": try_calls_in_edit, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field,
+    "killed check": try_killed, "deleted class": try_deleted_class,
+}
+
+
+# These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS)
+
+
+def make_game(work: Path) -> Path:
+    game = work / "ball"
+    work.mkdir(exist_ok=True)
+    subprocess.run([ROOT / "gdblood", "new", game], check=True, capture_output=True)
+    (game / "ball/main.blood").unlink()
+    set_back(game)
+    return game
+
+
+def line_of(name: str) -> int:
+    """Where this file has the mistake."""
+    lines = Path(__file__).read_text().split("\n")
+    return next((i for i, line in enumerate(lines, 1) if line.startswith(f'    "{name}":') or f'"{name}": try_' in line), 0)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("folder", nargs="?")
+    parser.add_argument("names", nargs="?", default=os.environ.get("CASES", ""))
+    parser.add_argument("--slice", default="1/1")
+    parser.add_argument("--without-godot", action=argparse.BooleanOptionalAction, help="only the mistakes that need no Godot, or only the others")
+    parser.add_argument("--only-make", action="store_true")
+    parser.add_argument("--list", action="store_true")
+    options = parser.parse_args()
+    number, count = map(int, options.slice.split("/"))
+    names = [name for name in CASES if any(part in name for part in options.names.split("|")) and options.without_godot in (None, name in WITHOUT_GODOT)]
+    names = names[number - 1::count]
+    if options.list:
+        print("\n".join(names))
+        return 0
+    if not names:
+        sys.exit(f"no mistake is called {options.names}")
+    game = make_game(Path(options.folder).resolve())
+    if options.only_make:
+        return 0
+    if options.without_godot:
+        os.environ["GODOT"] = "/bin/false"
+    else:
+        status, answer = check(game)
+        if status != 0 or not answer["ok"] or answer["tests_passed"] != 3 or answer["frames"] != 120:
+            print(f"the game without a mistake is not good: {json.dumps(answer, indent=2)}")
+            return 1
+        if not any("Godot did not call ClickCounter.clicked" in line for line in answer["not_checked"]):
+            print(f"does not say that nobody pressed the button: {answer['not_checked']}")
+            return 1
+    failures = []
+    games = queue.SimpleQueue()
+    games.put(game)
+    at_once = min(int(os.environ.get("AT_ONCE", "1")), len(names))
+    for number in range(1, at_once):
+        games.put(make_game(game.parent / f"beside{number}"))
+
+    def attempt(name: str) -> None:
+        game = games.get()
+        begin = time.monotonic()
+        try:
+            wrong = CASES[name](game, name)
+        except Exception as error:  # Whatever a test asserts belongs to its mistake.
+            wrong = f"{type(error).__name__}: {error}"
+        set_back(game)
+        games.put(game)
+        if wrong:
+            failures.append(name)
+            print(f"FAILED {name}: {wrong}\nscripts/check_command_test.py:{line_of(name)}: failed: {name}", flush=True)
+        else:
+            print(f"ok {time.monotonic() - begin:5.1f} s  {name}", flush=True)
+
+    with concurrent.futures.ThreadPoolExecutor(at_once) as pool:
+        list(pool.map(attempt, names))
     if failures:
-        print(f"{failures} mistakes are not explained as they should be")
+        print("\n".join(f"scripts/check_command_test.py:{line_of(name)}: failed: {name}" for name in failures))
         return 1
-    print(f"ok: `gdblood check` explains {len(MISTAKES) + len(NOT_OURS) + len(UNSURE) if not wanted else 'the chosen'} mistakes")
+    print(f"ok: `gdblood check` explains {len(names)} of {len(CASES)} mistakes")
     return 0
 
 

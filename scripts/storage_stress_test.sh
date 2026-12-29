@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # Runs pkg/gdblood_sys/tests/storage_stress_test.c with libraries built for TSan, for AddressSanitizer and for games.
 #
-#   scripts/storage_stress_test.sh <empty directory> [<seeds>]
+#   scripts/storage_stress_test.sh <empty directory> [<seeds>] [tsan|asan|apart] [<first seed>]
 #
+# Without a kind it runs all three. `apart` counts how often threads wait for each other, and has no seeds. When a seed
+# fails, the last line `mixed SEED` says which, and that number as the first seed with 1 seed repeats it.
 # Linux only, because of how it builds and how it gives each program the sanitizer's own library.
 set -euo pipefail
 
 work="$1"
 seeds="${2:-2}"
+kinds="${3:-tsan asan apart}"
+first="${4:-1}"
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 (cd examples && ../gdblood generate >/dev/null)
 runtime="$(clang -print-runtime-dir)"
 
-for kind in tsan asan; do
+for kind in $kinds; do
+  if [[ "$kind" == apart ]]; then continue; fi
   flag=$([[ $kind == tsan ]] && echo thread || echo address)
   library="$work/callback_checks_$kind.so"
   (cd examples && "${BLOOD:-blood}" build callback_checks --emit cdylib "--$kind" -o "$library" >/dev/null)
@@ -29,7 +34,8 @@ for kind in tsan asan; do
     LD_LIBRARY_PATH="$runtime" ASAN_OPTIONS=detect_leaks=0 timeout 600 "$work/stress_$kind" "$library" "$@"
   }
   echo "$kind"
-  for seed in $(seq "$seeds"); do
+  for ((seed = first; seed < first + seeds; seed++)); do
+    echo "mixed $seed"
     run mixed "$seed" 4 20 6000
     run mixed "$seed" 8 1500 3000
     run mixed "$seed" 3 9000 9000
@@ -39,6 +45,10 @@ for kind in tsan asan; do
   run reload 4 400 "$work/callback_checks_${kind}_again.so"
 done
 
+if [[ " $kinds " != *" apart "* ]]; then
+  echo "ok: storage stress tests passed ($kinds, $seeds seeds from $first)"
+  exit
+fi
 # How often threads wait for each other is counted without a sanitizer, which has locks of its own.
 (cd examples && ../gdblood build callback_checks 2>/dev/null)
 clang -std=c11 -Wall -Wextra -Werror -O1 -DGDBLOOD_MOCK_TEST \

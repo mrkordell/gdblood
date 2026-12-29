@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Changes `.tres` files and then code under a running headless game, as `gdblood watch` does.
 #
-#   live_resources_test.sh FOLDER GODOT    FOLDER is where `live_reload_test.sh` has built its game
+#   live_resources_test.sh FOLDER GODOT [TEST]...    FOLDER is where `live_reload_test.sh` has built its game
+#
+# The tests are `resources` and the functions below whose names start with `watch_`.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +20,8 @@ watch_a_game() {
   start_watching resources
   wait_for "group-a StyleBoxFlat 3"
   change "$box" "= 3" "= 4" "group-a StyleBoxFlat 4"
-  expect "the running game took res://box.tres. What code has copied out of it stays old"
+  # `watch` says so after the game has shown it.
+  wait_for "the running game took res://box.tres. What code has copied out of it stays old"
   # Half a file, which Godot would take: 1 for 12.
   printf '[gd_resource type="StyleBoxFlat" format=3]\n[resource]\ncorner_detail = 1' >"$box"
   wait_for "res://box.tres does not end with a line break"
@@ -118,18 +121,19 @@ watch_endless_restarts() {
   echo "ok: gdblood watch stops an endless restart"
 }
 
-cp "$game/godot/bin/before.so" "$library.next"
-mv "$library.next" "$library"
-"$godot" --headless --import --path "$game/godot"
-if ! GDBLOOD_LIVE="$game/live" GDBLOOD_LIVE_LIBRARY="$library" GDBLOOD_ANSWERS="$game/live" timeout 400 \
-  "$godot" --headless --path "$game/godot" --script resource_checks.gd >"$game/resources.log" 2>&1; then
-  grep -a GDBLOOD_RESOURCES_ "$game/resources.log" || tail -n 40 "$game/resources.log"
-  exit 1
-fi
-grep -a GDBLOOD_RESOURCES_OK "$game/resources.log"
-if grep -a "leaked at exit" "$game/resources.log"; then exit 1; fi
-watch_a_game
-watch_changed_code
-watch_two_games
-watch_steady_saves
-watch_endless_restarts
+resources() {
+  cp "$game/godot/bin/before.so" "$library.next"
+  mv "$library.next" "$library"
+  "$godot" --headless --import --path "$game/godot"
+  if ! GDBLOOD_LIVE="$game/live" GDBLOOD_LIVE_LIBRARY="$library" GDBLOOD_ANSWERS="$game/live" timeout 400 \
+    "$godot" --headless --path "$game/godot" --script resource_checks.gd >"$game/resources.log" 2>&1; then
+    grep -a GDBLOOD_RESOURCES_ "$game/resources.log" || tail -n 40 "$game/resources.log"
+    exit 1
+  fi
+  grep -a GDBLOOD_RESOURCES_OK "$game/resources.log"
+  if grep -a "leaked at exit" "$game/resources.log"; then exit 1; fi
+}
+
+tests=("${@:3}")
+if ((${#tests[@]} == 0)); then tests=(resources watch_a_game watch_changed_code watch_two_games watch_steady_saves watch_endless_restarts); fi
+for test in "${tests[@]}"; do "$test"; done

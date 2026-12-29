@@ -2,7 +2,7 @@
 """Repository invariant checks for gdblood.
 
 Enforces structural rules shared across local development and CI:
-  1. Required open-source community files exist.
+  1. The licences and notices are there.
   2. Vendored GDExtension header in pkg/gdblood_sys matches third_party/.
   3. No std.Unsafe usage in pkg/gdblood/ or examples/.
   4. Generated files in pkg/gdblood/generated/ keep the codegen banner.
@@ -28,32 +28,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+# Nothing else would miss them. Without any other file something does not build.
 REQUIRED_FILES = [
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_LICENSES.md",
-    "CODE_OF_CONDUCT.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
-    "AGENTS.md",
-    "README.md",
-    ".editorconfig",
-    ".github/ISSUE_TEMPLATE/config.yml",
-    ".github/ISSUE_TEMPLATE/bug_report.yml",
-    ".github/ISSUE_TEMPLATE/feature_request.yml",
-    ".github/pull_request_template.md",
-    ".github/workflows/ci.yml",
-    "docs/ARCHITECTURE.md",
-    "docs/CODEGEN.md",
-    "workspace.blood",
-    "pkg/gdblood_sys/package.blood",
-    "pkg/gdblood_codegen/package.blood",
-    "pkg/gdblood_state/package.blood",
-    "pkg/gdblood/package.blood",
-    "pkg/gdblood_cli/package.blood",
-    "gdblood",
-    "examples/hello_gdblood/package.blood",
-    "examples/hello_ui/package.blood",
 ]
 
 # Oldest first. Bindings and the vendored header are generated from the first

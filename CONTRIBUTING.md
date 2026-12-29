@@ -49,30 +49,19 @@ blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.jso
 ## Checks to run before opening a PR
 
 ```sh
-python3 scripts/check_invariants.py
-clang -std=c11 -Wall -Wextra -Werror -fPIC \
-  -Ipkg/gdblood_sys \
-  -Ipkg/gdblood_sys/godot_headers \
-  -c pkg/gdblood_sys/gdextension_dispatch.c \
-  -o /tmp/gdextension_dispatch.o
-
-blood check
-blood lint pkg/gdblood{,_state,_sys,_codegen}/*.blood
-blood test
-(cd examples && ../gdblood generate && blood check && blood lint ./*/*.blood && blood test && ../gdblood build hello_gdblood)
-(cd pkg/gdblood_cli && blood check && blood lint && blood test)
-
-# Repeat with a Godot 4.8 binary. The empty cache keeps this import from finding the
-# editor help cache of another 4.7 build, which also crashes Godot on exit.
-GODOT=/path/to/Godot_v4.7-stable_linux.x86_64
-XDG_CACHE_HOME="$(mktemp -d)" "$GODOT" --headless --import --path examples/hello_gdblood/godot_project
-"$GODOT" --headless --path examples/hello_gdblood/godot_project --quit-after 30
+export GODOT=/path/to/godot-4.7:/path/to/godot-4.8
+scripts/verify.sh --changed           # what your changes can affect
+scripts/verify.sh                     # everything
+scripts/verify.sh --list              # every part and check
+scripts/verify.sh scenes -k "leak"    # one check of a part
 ```
 
-`GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh` runs all of
-this, plus the C and codegen checks against both Godot versions. CI runs the same script on Godot 4.7.2 and
-4.8, scenes, leak test and 100 live reloads included. It skips `examples/csharp_interop`, which
-`verify.sh` runs when `GODOT` names a .NET build of Godot. That needs the .NET 10 SDK.
+A draft pull request gets what its change can affect, and one that is ready for review gets everything on both Godots.
+The page of a failed run says what failed, in which file and line, and the command that repeats it here. What takes too
+long or depends on luck runs at night, against the newest Blood too: `scripts/verify.sh --nightly`.
+
+The C# example needs a .NET build of Godot in `GODOT` and the .NET 10 SDK, starting an exported game needs `TEMPLATE`,
+and Blood's values in gdb need gdb. Without them `verify.sh` says what it skipped. In CI a skipped check fails.
 
 ## Project boundaries to protect
 

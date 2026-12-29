@@ -8,6 +8,7 @@ GAME_FOLDER is the game `ball` that `check_command_test.py` made. `play_command_
 """
 
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -30,7 +31,7 @@ def play(*words: str) -> subprocess.CompletedProcess:
 
 def start(*options: str) -> None:
     global folder
-    run = play("start", *options, "--scene", "res://stage.tscn")
+    run = play("start", "--max-fps", os.environ.get("MAX_FPS", "10"), *options, "--scene", "res://stage.tscn")
     if run.returncode:
         sys.exit(f"the game does not start:\n{run.stdout}\n{run.stderr}")
     folder = Path(json.loads((GAME / ".gdblood/play/session.json").read_text())["folder"])
@@ -51,6 +52,12 @@ def answer_on(line: socket.socket) -> dict:
     return json.loads(received) if received else {}
 
 
+def fails(what: str) -> None:
+    """Remembers a failure, with the line of the check outside of the functions that all of them use."""
+    frame = sys._getframe(2)
+    failures.append(f"scripts/play_server_test.py:{frame.f_lineno}: failed: {what}")
+
+
 def send(raw: bytes) -> dict:
     line = connect()
     line.sendall(raw)
@@ -69,13 +76,13 @@ def value(expression: str) -> object:
 
 def expect(what: str, got: object, wanted: object) -> None:
     if got != wanted:
-        failures.append(f"{what}: {got!r} instead of {wanted!r}")
+        fails(f"{what}: {got!r} instead of {wanted!r}")
 
 
 def refuses(part: str, *words: str, frames: int = 0) -> None:
     answer = ask(*words, frames=frames)
     if part not in answer.get("error", ""):
-        failures.append(f"`{' '.join(words)}` does not say `{part}`: {answer}")
+        fails(f"`{' '.join(words)}` does not say `{part}`: {answer}")
 
 
 def frames_of(*words: str, frames: int = 0) -> int:
@@ -88,7 +95,7 @@ def says(what: str, *words: str, text: str = "", changed: list[str] | None = Non
     """A command that works: how its text begins, and what it says has changed."""
     answer = ask(*words)
     if "error" in answer or not answer.get("text", "").startswith(text) or (changed is not None and answer.get("changed") != changed):
-        failures.append(f"{what}: {answer}")
+        fails(f"{what}: {answer}")
 
 
 def check_time() -> None:
@@ -372,9 +379,11 @@ def main() -> int:
         for name in FILES + ["stage.gd.uid"]:
             (GAME / "godot" / name).unlink(missing_ok=True)
     if failures:
-        print("\n".join(f"FAILED {failure}" for failure in failures))
+        print("\n".join(failures))
         return 1
-    print("ok: the game answers `gdblood play`" + ("" if HAS_SCREEN else ", without pictures, because Xvfb is missing"))
+    if not HAS_SCREEN:
+        print("Skipped: pictures of the game, because Xvfb is missing")
+    print("ok: the game answers `gdblood play`")
     return 0
 
 

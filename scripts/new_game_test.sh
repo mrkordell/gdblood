@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Runs a game that `gdblood new` has just made: as it is, beside a C# class of the same name, and with a mistake.
+#
+#   scripts/new_game_test.sh FOLDER GODOT    makes its game in FOLDER, unless one is there
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+folder="$(cd "$1" && pwd)"
+godot="$(realpath "$(command -v "$2")")"
+export GODOT="$godot"
+game="$folder/space-race"
+[[ -e "$game" ]] || "$ROOT/gdblood" new "$game"
+cd "$game"
+gdblood/gdblood build
+gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
+  tee "$folder/log"
+if grep -q ERROR "$folder/log"; then exit 1; fi
+# What an import writes about a script, which Godot itself says nothing of when it is C#.
+scripts="godot/.godot/global_script_class_cache.cfg"
+mkdir -p godot/.godot
+printf 'list=[{\n"base": &"Node",\n"class": &"Main",\n"icon": "",\n"is_abstract": false,\n"is_tool": false,\n"language": &"C#",\n"path": "res://Twin.cs"\n}]\n' >"$scripts"
+gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
+  tee "$folder/log"
+grep -qF 'WARNING: res://Twin.cs has a global class `Main`, and so has the Blood code.' "$folder/log"
+rm "$scripts"
+# A mistake is reported with its line.
+sed -i 's/^    me.set_button(button)$/&\n    gdblood.Label.none().set_text("nobody") \/\/ mistake/' space_race/main.blood
+line="$(grep -n '// mistake$' space_race/main.blood | cut -d: -f1 | head -n 1)"
+gdblood/gdblood run -- --headless --quit-after 10 2>&1 |
+  tee "$folder/log"
+grep -qF "(space_race/main.blood:$line)" "$folder/log"
+sed -i '/\/\/ mistake$/d' space_race/main.blood
+echo "ok: a new game"

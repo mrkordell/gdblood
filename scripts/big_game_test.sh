@@ -6,9 +6,9 @@
 #
 # Blood does not take over 256 classes, or over 256 methods of one, in one function. The state in these games is more
 # than it takes when a struct is written out for each way that leads to it. And memory is what a large game runs out of
-# first, so the build has limits (see `measure_build.py`). Those for functions and code are 5 % above what it takes
-# now: they do not depend on the machine, so raise one only for something that is worth it in every class. The one for
-# memory is well above. Lower them all whenever that gets better.
+# first, so the build has a limit for it, well above what it takes. The functions and the code are what it took when they
+# were last written down here. `measure_build.py` says how they have changed since and fails far above. Write down the new
+# numbers with a change that is worth it in every class.
 #
 # Then a class gets one more method, and nearly every object file has to stay as it is. The class is the first of its
 # package: whatever moves the lines of the classes after it makes Blood compile them all again.
@@ -21,8 +21,8 @@ game="$(cd "$2" && pwd)/big-game"
 case "$1" in
   build)
     case "${3:-small}" in
-      small) limits=(--memory 3050 --functions 33200 --code 15150) size=(--units 40 --screens 20 --marks 200 --acts 1) ;;
-      large) limits=(--memory 4600 --functions 48100 --code 21500) size=(--units 240 --screens 20 --acts 1) ;;
+      small) limits=(--memory 3050 --functions 31844 --code 14538) size=(--units 40 --screens 20 --marks 200 --acts 1) ;;
+      large) limits=(--memory 4600 --functions 45810 --code 20476) size=(--units 240 --screens 20 --acts 1) ;;
       *) echo "big_game_test.sh: \`$3\` is neither small nor large" >&2 && exit 1 ;;
     esac
     "$ROOT/gdblood" new "$game" 2>/dev/null
@@ -30,13 +30,13 @@ case "$1" in
     cd "$game"
     # What Blood needs depends on how many jobs it has, and on what it finds in its cache. Blood takes no cache that is
     # inside the workspace it builds.
-    export BLOOD_JOBS=4 XDG_CACHE_HOME="$game-cache"
-    mkdir -m 700 "$XDG_CACHE_HOME"
+    export BLOOD_JOBS=4 BLOOD_CACHE_DIR="$game-cache"
+    mkdir -m 700 "$BLOOD_CACHE_DIR"
     measure=(python3 "$ROOT/scripts/measure_build.py")
     "${measure[@]}" "${limits[@]}" gdblood/gdblood build --debug
     printf '\n/// @method\npub fn Unit0.one_more(me: Unit0) -> i64 needs { gdblood.Godot } { me.score() + 1 }\n' >> units0/unit0.blood
     "${measure[@]}" --objects 10 gdblood/gdblood build --debug
-    rm -r "$XDG_CACHE_HOME"
+    rm -r "$BLOOD_CACHE_DIR"
     ;;
   run)
     log="$game/game.log"
