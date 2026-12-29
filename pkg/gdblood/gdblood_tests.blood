@@ -583,3 +583,85 @@ test "a struct by name refuses what was written for other fields, and says where
     let number = Variant.Dictionary([DictionaryEntry { key: .String("ways"), value: .Int(3) }])
     assert misfit_of<WayPlan>(number).starts_with(".ways:")
 }
+
+/// Every kind of field: needed, one that may be missing, and one with a default.
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Mixed { load: Vec<i32>, pace: f64, rate: Option<f64>, limit: i64 = 8, plan: Relaxed = Relaxed {} }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Relaxed { speed: f64 = 1.5, retries: i64 = 3 }
+
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+priv struct Bare {}
+
+/// The next of a row of numbers that looks random and is the same in every run.
+priv fn draw(mut seed: u64, below: u64) -> u64 {
+    seed = (seed * 48271) % 2147483647
+    seed % below
+}
+
+priv fn drawn_value(mut seed: u64, depth: u64) -> Variant {
+    match draw(mut seed, 8) {
+        0 => .Nil
+        1 => .Int(4)
+        2 => .Float(0.5)
+        3 => .String("load")
+        4 => .PackedInt32Array([1, 2])
+        5 => .Array([.Int(1)])
+        _ => if depth == 0 { .Dictionary([]) } else { drawn_dictionary(mut seed, depth - 1) }
+    }
+}
+
+/// Mostly with the names of the fields, and often with one too many, the name of a struct, or null.
+priv fn drawn_dictionary(mut seed: u64, depth: u64) -> Variant {
+    let names = ["load", "pace", "rate", "limit", "plan", "speed", "retries", "Mixed", "Relaxed", "Bare", "laod"]
+    let entries: Vec<DictionaryEntry> = []
+    let first = draw(mut seed, 3) * 5 % 7
+    for i in 0..draw(mut seed, 7) {
+        let name = if draw(mut seed, 5) == 0 { names[draw(mut seed, names.len())].clone() } else { names[(first + i) % names.len()].clone() }
+        let key: Variant = match draw(mut seed, 12) { 0 => .Nil, 1 => .Int(1), 2 | 3 => .StringName(move name), _ => .String(move name) }
+        // As in Godot, a key is there once.
+        if entries.any({ entry => same_variant(entry.key, key) }) { continue }
+        let right: Variant = match key {
+            .String(text) | .StringName(text) => match text {
+                "load" => .PackedInt32Array([1])
+                "pace" | "rate" | "speed" => if draw(mut seed, 2) == 0 { .Int(2) } else { .Float(2.0) }
+                "limit" | "retries" => .Int(2)
+                _ => drawn_dictionary(mut seed, 0)
+            }
+            _ => .Int(1)
+        }
+        entries.push(DictionaryEntry { key: move key, value: if draw(mut seed, 8) == 0 { drawn_value(mut seed, depth) } else { move right } })
+    }
+    .Dictionary(move entries)
+}
+
+priv fn refused_with_a_reason<T: GodotType>(value: Variant, mut accepted: u64) needs { std.r#test.Asserts } {
+    let fits = GodotType.from_variant<T>(value.clone()) is .Some(_)
+    let said = misfit_of<T>(value)
+    if fits { accepted += 1 }
+    std.r#test.assert_eq("$fits, and the reason is \"$said\"", fits == (said == ""), true)
+}
+
+test "a struct by name is refused exactly when there is something to say about it" {
+    let mixed: u64 = 0
+    let relaxed: u64 = 0
+    let bare: u64 = 0
+    let lists: u64 = 0
+    let seed: u64 = 7
+    for _ in 0..6000 {
+        let value = if draw(mut seed, 20) == 0 { drawn_value(mut seed, 1) } else { drawn_dictionary(mut seed, 1) }
+        refused_with_a_reason<Mixed>(value, mut mixed)
+        refused_with_a_reason<Relaxed>(value, mut relaxed)
+        refused_with_a_reason<Bare>(value, mut bare)
+        let list = Variant.Array([.Dictionary([]), move value])
+        if GodotType.from_variant<Vec<Relaxed>>(list.clone()) is .Some(_) { lists += 1 } else { assert misfit_of<Vec<Relaxed>>(list).starts_with("[1]") }
+    }
+    // Some of each fit, or it would show nothing.
+    assert mixed > 50 && relaxed > 50 && bare > 50 && lists > 50
+    assert GodotType.from_variant<Relaxed>(.Int(42)) is .None && GodotType.from_variant<Bare>(.Nil) is .None
+    let twice: Vec<DictionaryEntry> = [DictionaryEntry { key: .String("speed"), value: .Int(1) }, DictionaryEntry { key: .StringName("speed"), value: .Int(2) }]
+    assert GodotType.from_variant<Relaxed>(.Dictionary(move twice)) is .None
+    let whole: Vec<DictionaryEntry> = [DictionaryEntry { key: .String("load"), value: .PackedInt32Array([]) }, DictionaryEntry { key: .String("pace"), value: .Int(1) }, DictionaryEntry { key: .String("rate"), value: .Int(2) }]
+    assert GodotType.from_variant<Mixed>(.Dictionary(move whole)) is .Some(found) && found.rate == .Some(2.0)
+}

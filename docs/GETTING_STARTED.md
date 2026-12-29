@@ -368,8 +368,8 @@ Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. That is f
 | the same, from Godot | 4.4 ms | 0.8 ms |
 
 Take names for a few structs at a time, and for thousands go by place, or better have one struct with a list for each field, as `Loot` is.
-By place, scripts go on with the wrong fields after two change places, and nothing says so. `gdblood check` warns of two neighbours of
-one type. Write `(by_name: false)` if their order never changes.
+By place, scripts go on with the wrong fields after two change places, and nothing says so. `gdblood check` warns of three
+neighbours of one type. Write `@gdblood.GodotType(by_name: false)` above the struct if their order never changes.
 
 ### When you change something
 

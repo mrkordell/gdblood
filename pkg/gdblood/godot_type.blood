@@ -44,6 +44,8 @@ pub bundle System = {
         gdblood.read_named_or,
         gdblood.read_named_or_alone,
         gdblood.named_misfit,
+        gdblood.named_strangers,
+        gdblood.found_named,
         gdblood.array_type,
         gdblood.append_value,
         gdblood.array_of,
@@ -80,6 +82,8 @@ pub trait GodotType {
     fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
     /// Whether a struct that Godot sees by its names may come without this field.
     fn may_be_missing() -> bool { false }
+    /// Whether it is a `float`, for which GDScript also writes a whole number.
+    fn is_float() -> bool { GodotType.variant_type<Self>() is .Some(.Float) }
     /// Where in `value` the first thing is that `from_godot` refused, and what is wrong with it: `[3].turn: ..`.
     fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
         ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_kind()}"
@@ -540,6 +544,7 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
         }
     }
     fn may_be_missing() -> bool { true }
+    fn is_float() -> bool { GodotType.is_float<T>() }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
     fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
 }

@@ -298,22 +298,23 @@ priv fn SourceFile.is_asked(file: SourceFile, control: TextControl) -> bool {
     false
 }
 
-/// Warns of a struct that Godot gets as an `Array` and that has two fields of one type beside each other. If they change places,
-/// GDScript goes on with the wrong one, and nothing notices.
+/// Warns of a struct that Godot gets as an `Array` and that has three fields of one type or more beside each other. If two of them
+/// change places, GDScript goes on with the wrong one, and nothing notices. Two are often a pair with an order of its own, as `min`
+/// and `max`.
 pub fn find_fields_told_by_place(files: Vec<SourceFile>, all: Declarations) -> Vec<Problem> {
     let found: Vec<Problem> = []
     for declared in all.types {
         if !declared.is_struct || declared.chooses_names || !declared.derives.contains("gdblood.GodotType") { continue }
-        for i in 1..declared.fields.len() {
+        for i in 2..declared.fields.len() {
             let first = declared.fields[i - 1]
             let second = declared.fields[i]
-            if first.type_text != second.type_text { continue }
+            if first.type_text != second.type_text || declared.fields[i - 2].type_text != first.type_text { continue }
             let file = files[declared.file]
             found.push(Problem {
                 file: file.path.clone()
                 line: declared.line
                 message: "GDScript gets `${declared.name}` as an Array, and reads the wrong field without an error if `${first.name}` and `${second.name}` change places"
-                fix: "write `@gdblood.GodotType(by_name)` above it for a Dictionary, `found.${first.name}`, or `(by_name: false)` if the order never changes"
+                fix: "write `@gdblood.GodotType(by_name)` above it for a Dictionary, `found.${first.name}`, or `@gdblood.GodotType(by_name: false)` if the order never changes"
                 kind: "warning"
                 stage: "rules"
                 source: file.text.lines()[declared.line - 1].trim()

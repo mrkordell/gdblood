@@ -454,6 +454,9 @@ priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
         let find = std.meta.read_arg(std.meta.param(mut b, 1))
         said = generic_call(mut b, explain, f.ty, [move_arg(said), whole, name, others, has_default, find])
     }
+    let whole = std.meta.read_arg(std.meta.param(mut b, 0))
+    let others = std.meta.read_arg(std.meta.str_lit(mut b, all_names))
+    said = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.named_strangers")?, [move_arg(said), whole, others])
     let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_type")?, [])
     let to_variant = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.dictionary_of")?, [move_arg(entries)])
     let from_variant = read_fields_by_name(s, mut b, fields, false)?
@@ -468,25 +471,26 @@ priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
 }
 
 /// The struct made from a `Dictionary`: first with the fields that have no default, and then the others, where it has them.
+/// Both go from the last to the first, so that taking one out moves few of those left.
 priv fn read_fields_by_name(s: std.meta.Schema, mut b: std.meta.Builder, fields: Vec<std.meta.Field>, can_find: bool) -> std.meta.Expr fails { std.meta.Refused } {
     let read = std.meta.declared_use(s, if can_find { "gdblood.read_named" } else { "gdblood.read_named_alone" })?
     let read_or = std.meta.declared_use(s, if can_find { "gdblood.read_named_or" } else { "gdblood.read_named_or_alone" })?
-    let found = std.meta.declared_use(s, "gdblood.found_value")?
+    let found = std.meta.declared_use(s, "gdblood.found_named")?
     let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let made = std.meta.local(mut b, "made")
     let given: Vec<std.meta.FieldInit> = []
     let steps: Vec<std.meta.Expr> = []
-    let read_count: u64 = 0
     for wants_default in [false, true] {
-        for i in 0..fields.len() {
+        for back in 1..=fields.len() {
+            let i = fields.len() - back
             let f = fields[i]
             if f.default is .Required == wants_default { continue }
-            read_count += 1
+            let position = i
+            if wants_default { for other in 0..i { if fields[other].default is .Required { position -= 1 } } }
             let arguments: Vec<std.meta.CallArg> = [
                 std.meta.inout_arg(std.meta.param(mut b, 0))
                 std.meta.read_arg(std.meta.str_lit(mut b, f.name))
-                std.meta.read_arg(std.meta.uint_lit(mut b, i))
-                std.meta.read_arg(std.meta.bool_lit(mut b, read_count == fields.len()))
+                std.meta.read_arg(std.meta.uint_lit(mut b, position))
             ]
             let place = std.meta.field_expr(mut b, made, f.name)
             if wants_default { arguments.push(move_arg(std.meta.copy_expr(mut b, place))) }
@@ -501,8 +505,9 @@ priv fn read_fields_by_name(s: std.meta.Schema, mut b: std.meta.Builder, fields:
         }
     }
     let start = std.meta.quote_record(mut b, s.target, given)
-    let some = generic_call(mut b, found, target_ty, [move_arg(made)])
-    std.meta.let_expr(mut b, "made", target_ty, start, std.meta.block_tail(mut b, steps, some))
+    let rest = std.meta.read_arg(std.meta.param(mut b, 0))
+    let whole = generic_call(mut b, found, target_ty, [rest, move_arg(made)])
+    std.meta.let_expr(mut b, "made", target_ty, start, std.meta.block_tail(mut b, steps, whole))
 }
 
 priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> std.meta.DerivePlan fails { std.meta.Refused } {
