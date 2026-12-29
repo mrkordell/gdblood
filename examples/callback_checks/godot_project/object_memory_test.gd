@@ -9,8 +9,6 @@ var _failures := 0
 
 
 func _initialize() -> void:
-	# The errors are meant to be.
-	Engine.print_error_messages = false
 	var book := VisitorBook.new()
 	await _check("a read", book, func() -> void: book.misread(3))
 	await _check("a read on another thread", book, func() -> void:
