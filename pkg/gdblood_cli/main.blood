@@ -94,7 +94,20 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         let word = words[i].clone()
         i += 1
         if reads_own_options(read.command) {
-            read.passed_on = words.slice(i - 1, words.len())
+            i -= 1
+            while i < words.len() {
+                if words[i] == "--" {
+                    for rest in words.slice(i, words.len()) { read.passed_on.push(rest.clone()) }
+                    break
+                }
+                if words[i] == "--in" && i + 1 < words.len() {
+                    read.folder = words[i + 1].clone()
+                    i += 2
+                    continue
+                }
+                read.passed_on.push(words[i].clone())
+                i += 1
+            }
             break
         } else if word == "--" {
             read.passed_on = words.slice(i, words.len())

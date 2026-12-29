@@ -3,43 +3,69 @@ namespace gdblood_cli
 // Godot's import, which a fresh clone lacks and which the editor does again when files change. Without the editor nobody
 // does it, and scripts then fail over fonts and classes that are there.
 
-/// Holds what was missing after an import, so that a file Godot cannot import is not tried at each start.
+/// Holds what was missing after an import, so that a file Godot cannot import is not tried at each start. With the
+/// project's folder after it, because a workspace may have several.
 priv const LEFT_FILE: str = ".gdblood/left-by-import"
+
+/// What an import has to make, and the file it makes it from.
+priv struct MissingImport {
+    made: str
+    source: str
+}
 
 /// Lets Godot import the project if something that its scripts and scenes need is not there.
 pub fn import_if_needed(root: str, project: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    if missing_imports(root, project)?.is_empty() { return }
+    let left = std.path.join(root, "$LEFT_FILE-${project.replace("_", "__").replace("/", "_")}")
+    if missing_imports(root, project)?.is_empty() {
+        forget(left) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        return
+    }
     let lock = std.path.join(own_folder(root, ".gdblood")?, "import.lock")
     try { std.sys.Fs.with_lock(lock, .Exclusive) {
         // Another command may have done it meanwhile.
         let missing = missing_imports(root, project)?
-        let left = std.path.join(root, LEFT_FILE)
-        let is_known = exists(left) && read_file(left)? == "$OWN_MARK\n${std.text.join(missing, "\n")}"
+        let is_known = exists(left) && read_file(left)? == tried(root, missing)
         if missing.is_empty() || is_known { return }
-        std.sys.Stdio.eprintln("gdblood: Godot imports the project first, because ${missing[0]} is missing${if missing.len() > 1 { ", and ${missing.len() - 1} more" } else { "" }}")
+        std.sys.Stdio.eprintln("gdblood: Godot imports the project first, because ${missing[0].made} is missing${if missing.len() > 1 { ", and ${missing.len() - 1} more" } else { "" }}")
         let output = run_step(quiet_godot(root, find_godot()?, ["--headless", "--path", std.path.join(root, project), "--import"], []), "godot --import")?
         let still = missing_imports(root, project)?
-        if still.is_empty() { return }
+        if still.is_empty() {
+            forget(left)?
+            return
+        }
         // A Godot that could not start has not tried them.
-        if output.status is .Code { code: 0 } { write_file(left, "$OWN_MARK\n${std.text.join(still, "\n")}")? }
-        std.sys.Stdio.eprintln("gdblood: warning: after the import ${still[0]} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}. Godot said last:\n${last_lines("${output.stdout}\n${output.stderr}", 8)}")
+        if output.status is .Code { code: 0 } { write_file(left, tried(root, still))? }
+        std.sys.Stdio.eprintln("gdblood: warning: after the import ${still[0].made} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}. Godot said last:\n${last_lines("${output.stdout}\n${output.stderr}", 8)}")
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
+/// Otherwise the same thing missing again, for another reason, would count as tried.
+priv fn forget(left: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.remove_tree(left)? }
+
+/// Another text once one of the files has changed, which may have been the cure.
+priv fn tried(root: str, missing: Vec<MissingImport>) -> str needs { std.sys.Fs } {
+    let out = "$OWN_MARK\n"
+    for item in missing {
+        let state = if (try std.sys.Fs.stat(std.path.join(root, item.source))) is .Ok(found) { "${found.len} ${found.modified.ns}" } else { "gone" }
+        out.push("${item.made} $state\n")
+    }
+    out
+}
+
 /// What an import would make: files in `.godot/imported`, and the names of the classes that scripts declare.
-priv fn missing_imports(root: str, project: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+priv fn missing_imports(root: str, project: str) -> Vec<MissingImport> needs { std.sys.Fs } fails { Stopped } {
     let at = std.path.join(root, project)
-    let missing: Vec<str> = []
+    let missing: Vec<MissingImport> = []
     for file in project_files(root, project, [".import"])? {
         for made in made_by_import(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) {
-            if !exists(std.path.join(at, made)) { missing.push(made.clone()) }
+            if !exists(std.path.join(at, made)) { missing.push(MissingImport { made: made.clone(), source: file[0..file.len() - ".import".len()].clone() }) }
         }
     }
     let cache = std.path.join(at, ".godot/global_script_class_cache.cfg")
     let known = if exists(cache) { read_file(cache)? } else { "" }
     for file in project_files(root, project, [".gd"])? {
         let name = declared_class(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) ?? continue
-        if !known.contains("&\"$name\"") { missing.push("the class $name of $file") }
+        if !known.contains("&\"$name\"") { missing.push(MissingImport { made: "the class $name of $file", source: file.clone() }) }
     }
     missing
 }
@@ -61,7 +87,7 @@ pub fn declared_class(text: str) -> Option<str> {
         let rest: str = line["class_name ".len()..line.len()].trim()
         let end: u64 = 0
         while end < rest.len() && (is_name_start(rest.byte(end)) || is_digit(rest.byte(end))) { end += 1 }
-        return .Some(rest[0..end].clone())
+        return if end == 0 { .None } else { .Some(rest[0..end].clone()) }
     }
     .None
 }

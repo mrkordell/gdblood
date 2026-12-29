@@ -16,7 +16,8 @@ pub const ADD_USAGE: str = """
       BLOOD.md                 how to work with it, on one page
       PROJECT/NAME.gdextension, and in PROJECT/addons/gdblood the plugin that builds the library of an exported game
 
-    NAME is that of the folder if you leave it out. No file that exists is replaced.
+    NAME is that of the folder if you leave it out. No file that exists is replaced, and if a step fails, what the others
+    made is removed again.
     """
 
 /// Where the author's packages go.
@@ -40,38 +41,63 @@ pub fn run_add(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.F
     let extension = std.path.join(project_folder, "$name.gdextension")
     // Before anything is written.
     if (try find_workspace(project)) is .Ok(other) { fail Stopped { reason: "$other has a workspace.blood, so this project has Blood already. `gdblood upgrade` gives it a newer gdblood" } }
-    for path in ["gdblood", "BLOOD.md", code.clone(), "${code}_rules", extension.clone()] {
-        if exists(std.path.join(root, path)) { fail Stopped { reason: "${std.path.join(root, path)} exists already, and `add` replaces nothing" } }
-    }
+    let plugin = std.path.join(project_folder, PLUGIN_FOLDER)
+    let made: Vec<str> = ["gdblood", "workspace.blood", "BLOOD.md", code.clone(), "${code}_rules", extension.clone(), plugin.clone()]
+    let hidden = "$CODE_FOLDER/.gdignore"
+    if project == root { made.push(hidden.clone()) }
+    for path in made { if kind_at(std.path.join(root, path)) is .Some(_) { fail Stopped { reason: "${std.path.join(root, path)} exists already, and `add` replaces nothing. Nothing was changed" } } }
+    let lints = std.path.join(root, "blood-lint.json")
+    if kind_at(lints) is .None { made.push("blood-lint.json") }
     let settings = std.path.join(project, "project.godot")
+    let ignored = std.path.join(root, ".gitignore")
+    for path in [settings.clone(), ignored.clone(), std.path.join(root, CODE_FOLDER), std.path.join(project, "addons")] {
+        if kind_at(path) is .Some(.Symlink) { fail Stopped { reason: "$path is a link, and `add` would change what it leads to. Nothing was changed" } }
+    }
     let with_plugin = enable_plugin(read_file(settings)?)
 
+    let with_rules = with_ignored(if exists(ignored) { read_file(ignored)? } else { "" }, name, project_folder)
+    let before = read_file(settings)?
+    let new_paths: Vec<str> = []
+    for folder in [std.path.join(root, CODE_FOLDER), std.path.join(project, "addons")] { if kind_at(folder) is .None { new_paths.push(folder.clone()) } }
+    for path in made { new_paths.push(std.path.join(root, path)) }
+
+    errdefer {
+        // None of these was there before.
+        for path in new_paths.clone() { let _ = try std.sys.Fs.remove_tree(path) }
+        if with_plugin is .Some(_) { let _ = try write_file(settings, before) }
+    }
     copy_gdblood(gdblood, std.path.join(root, "gdblood"))?
     copy_starter(std.path.join(gdblood, EXISTING_STARTER), root, name)?
     let workspace = std.path.join(root, "workspace.blood")
     write_file(workspace, read_file(workspace)?.replace("BLOOD_VERSION", wanted_blood(gdblood)?))?
-    let lints = std.path.join(root, "blood-lint.json")
-    if !exists(lints) { write_file(lints, "{ \"allow\": [\"bool_param_flag\"] }\n")? }
+    if made.contains("blood-lint.json") { write_file(lints, "{ \"allow\": [\"bool_param_flag\"] }\n")? }
     write_file(std.path.join(root, extension), read_file(std.path.join(gdblood, "starter/godot/$STARTER_NAME.gdextension"))?.replace(STARTER_NAME, name))?
-    std.sys.Fs.make_dir_all(std.path.join(project, PLUGIN_FOLDER))?
-    copy_tree(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER"), std.path.join(project, PLUGIN_FOLDER))?
+    std.sys.Fs.make_dir_all(std.path.join(root, plugin))?
+    copy_tree(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER"), std.path.join(root, plugin))?
     write_file(std.path.join(root, "BLOOD.md"), guide_for(read_file(std.path.join(gdblood, "starter/AGENTS.md"))?, name, project_folder))?
-    if project == root { for folder in ["gdblood", CODE_FOLDER] { write_file(std.path.join(root, "$folder/.gdignore"), "")? } }
+    if project == root { for path in ["gdblood/.gdignore", hidden.clone()] { write_file(std.path.join(root, path), "")? } }
     if with_plugin is .Some(text) { write_file(settings, text)? }
-    let ignored = std.path.join(root, ".gitignore")
-    write_file(ignored, with_ignored(if exists(ignored) { read_file(ignored)? } else { "" }, name, project_folder))?
+    // The last one: nothing after it can fail.
+    write_file(ignored, with_rules)?
 
-    let into = if root == here { "" } else { "  cd $root\n" }
+    let into = if root == here { "" } else if root.contains(" ") { "  cd \"$root\"\n" } else { "  cd $root\n" }
     std.sys.Stdio.eprintln("gdblood: $root has Blood now. Next:\n${into}  gdblood/gdblood check\nThen commit it all: `gdblood/gdblood setup` makes a fresh clone or worktree ready.\nTell agents of it with a line in AGENTS.md: \"Blood code is in `blood/`. Read BLOOD.md before you change it.\"")
     0
+}
+
+/// What is at the path, which may be a link to nothing.
+priv fn kind_at(path: str) -> Option<std.sys.FileKind> needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return .None
+    .Some(found.kind)
 }
 
 /// The folder of the git repository around a project, or the project itself if there is none.
 priv fn repository_of(project: str) -> str needs { std.sys.Fs } {
     let folder = project.clone()
     loop {
-        // A file in a worktree.
-        if exists(std.path.join(folder, ".git")) { return folder }
+        // A file in a worktree. A folder without HEAD is none of git's, and whatever is above the project is not the author's game.
+        let git = std.path.join(folder, ".git")
+        if kind_at(git) is .Some(.File) || exists(std.path.join(git, "HEAD")) { return folder }
         folder = std.path.parent(folder) catch { NotFound { .. } => return project.clone() }
     }
 }
@@ -84,15 +110,20 @@ pub fn enable_plugin(text: str) -> Option<str> {
     let is_inside = false
     let header: Option<u64> = .None
     for i in 0..lines.len() {
-        let line = lines[i].trim()
+        let line: str = lines[i].trim().clone()
         if line.starts_with("[") {
             is_inside = line == "[editor_plugins]"
             if is_inside { header = .Some(i) }
         }
-        let start = "enabled=PackedStringArray("
-        if !is_inside || !line.starts_with(start) { continue }
-        let rest = line[start.len()..line.len()].clone()
-        lines[i] = "$start\"$PLUGIN_PATH\"${if rest.starts_with(")") { "" } else { ", " }}$rest${if lines[i].ends_with("\r") { "\r" } else { "" }}"
+        let start = "PackedStringArray("
+        let at = (try line.find(start)).ok() ?? continue
+        let key: str = line[0..at].clone()
+        if !is_inside || key.replace(" ", "") != "enabled=" { continue }
+        let place = at + start.len()
+        let rest: str = line[place..line.len()].trim()
+        // The list may go on in the next line.
+        let next: str = if rest == "" && i + 1 < lines.len() { lines[i + 1].trim() } else { rest }
+        lines[i] = "${line[0..place]}\"$PLUGIN_PATH\"${if next.starts_with(")") { "" } else { ", " }}$rest${if lines[i].ends_with("\r") { "\r" } else { "" }}"
         return .Some(std.text.join(lines, "\n"))
     }
     let enabled = "enabled=PackedStringArray(\"$PLUGIN_PATH\")"
