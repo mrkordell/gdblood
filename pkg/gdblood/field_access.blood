@@ -132,6 +132,22 @@ pub fn push_element<T: Class + std.Storable + std.Portable + std.Shareable, E: s
     }
 }
 
+/// `push_element` for a list that may hold a resource, which the object then keeps alive.
+pub fn push_kept<T: Class + std.Storable + std.Portable + std.Shareable, E: std.Storable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    field: str,
+    move element: E,
+    push: |mut T, move NewElement<E>| -> Option<RefusedElement<E>>,
+) needs { Godot } {
+    let given = NewElement { element: move element, room: Vec.new() }
+    loop {
+        let .Some(refused) = change_kept<T, NewElement<E>, Option<RefusedElement<E>>>(me, key, field, move given, push) else { return }
+        let RefusedElement { element: returned, capacity } = move refused
+        given = NewElement { element: move returned, room: Vec.with_capacity(capacity) }
+    }
+}
+
 /// What `push_element` does with the list of the field. Never allocates.
 pub fn push_if_room<E: std.Storable>(mut list: Vec<E>, move given: NewElement<E>) -> Option<RefusedElement<E>> {
     let NewElement { element, room } = move given
@@ -205,24 +221,12 @@ pub fn check_sum(fits: bool, field: str) {
     if !fits { trap_with("adding to `$field` gives more than its type can hold") }
 }
 
-/// Why a pure function ended the callback, on its way to Godot's log.
-priv struct TrapReason { text: str }
-
-/// Ends the callback with a trap, for which Godot logs `problem`. Works where `stop` cannot, which
-/// needs the engine: the trap's own message can hold no text, only the numbers of a wrong index. So
-/// the text goes in a box, the index is the box's handle, and the C layer asks for it with `Explain`.
-priv fn trap_with(problem: str) {
-    let reason = TrapReason { text: problem.clone() }
-    let nothing: Vec<u8> = []
-    match std.hot.try_box_new_shared_with_key<TrapReason>(move reason, std.hot.box_key<TrapReason>()) {
-        .Ok(handle) => assert nothing[handle] == 0
-        .Err(_) => assert false
-    }
-}
+/// Ends the callback with a trap, for which Godot logs `problem`. It reaches the log through `explain_trap`.
+priv fn trap_with(problem: str) { gdblood_state.trap_with(problem) }
 
 priv fn explain_trap(handle: u64) needs { Godot } {
-    let .Claimed(ticket) = std.hot.try_box_ticket<TrapReason>(handle, std.hot.box_key<TrapReason>()) else { return }
-    let (lease, reason) = std.hot.box_open<TrapReason>(move ticket)
-    std.hot.box_retire<TrapReason>(move lease)
+    let .Claimed(ticket) = std.hot.try_box_ticket<gdblood_state.TrapReason>(handle, std.hot.box_key<gdblood_state.TrapReason>()) else { return }
+    let (lease, reason) = std.hot.box_open<gdblood_state.TrapReason>(move ticket)
+    std.hot.box_retire<gdblood_state.TrapReason>(move lease)
     explain(reason.text)
 }

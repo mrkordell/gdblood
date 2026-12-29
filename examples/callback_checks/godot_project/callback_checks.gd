@@ -472,6 +472,9 @@ func _check_jobs() -> void:
 	runner.trap(3)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap")
 	_expect_errors(["index 3"], "a trap in a job")
+	runner.trap(-2)
+	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a number that does not fit")
+	_expect_errors(["-2 does not fit, only whole numbers from 0 to 4294967295 do"], "a number that does not fit in a job")
 	runner.trap(9)
 	_expect(await _hear(runner, 1) == PackedStringArray(["trap failed"]), "the handler hears of a trap in par_map")
 	_expect(_log.take().size() == 1, "a trap in par_map in a job is reported once")
@@ -881,12 +884,26 @@ func _check_row_handlers() -> void:
 	await get_tree().process_frame
 	_expect(list.get_child_count() == 4 and rows == PackedInt64Array([1, 2, 3]), "%d rows from %s" % [list.get_child_count(), rows])
 	_expect(RowList.add_lists(rows, rows) == PackedInt64Array([2, 4, 6]) and rows == PackedInt64Array([1, 2, 3]), "one list twice: %s" % [rows])
+	for shapes: Array in [
+		[PackedVector3Array([Vector3(1, 2, 3)]), PackedVector4Array([Vector4(1, 2, 3, 4)]), PackedColorArray([Color.RED, Color.BLUE])],
+		[PackedVector3Array(), PackedVector4Array(), PackedColorArray()],
+	]:
+		_expect(RowList.same_shapes(shapes) == shapes, "%s came back as something else" % [shapes])
+	var many := {}
+	for i in 5000:
+		many[Vector3i(i, 0, 1)] = [i, "text %d" % i, {}]
+	for value: Variant in [[], {}, many, many.values()]:
+		_expect(RowList.same_value(value) == value, "%d values came back as others" % value.size())
 	RowList.add_lists(PackedInt64Array([1]), rows)
 	_expect_errors(["out of bounds"], "an error in a function that was given its list")
 	list.keep_rows(rows)
 	list.callv("keep_rows", ["no list"])
 	_expect_errors(["Cannot convert argument 1"], "a text for a list")
 	_expect(rows == PackedInt64Array([1, 2, 3]), "the list is %s" % [rows])
+
+	var typed: Array[Vector2] = [Vector2(1, 2), Vector2(3, 4)]
+	var spots: Variant = list.shift_spots(typed, Vector2.ONE)
+	_expect(spots is PackedVector2Array and spots == PackedVector2Array([Vector2(2, 3), Vector2(4, 5)]), "shifted to %s" % [spots])
 
 	# The same handler with another value on each button, and one of them taken off.
 	var buttons: Array[Button] = []
@@ -1263,6 +1280,8 @@ func _check_fields() -> void:
 	_expect(inventory.callv("count_too_far", []) == 0, "a number that Godot does not have")
 	_expect_errors(["18446744073709551615 is too large for Godot, whose numbers end at 9223372036854775807"], "a result too large for Godot")
 	_expect(inventory.bump() == count + 2 and inventory.row_at(2) == 2, "the object after a result too large for Godot: %d" % inventory.bump())
+	_expect(inventory.key_of(7) == 7 and inventory.key_of(-2) == 0, "a key that does not fit")
+	_expect_errors(["-2 does not fit, only whole numbers from 0 to 4294967295 do"], "a key that does not fit")
 	inventory.change_row_at(3, 5)
 	_expect_errors(["index 3 is outside `Inventory.rows`, which has 3"], "writing outside a list")
 	_expect(inventory.get_rows() == PackedInt64Array([0, 1, 2]), "the rows are %s" % [inventory.get_rows()])

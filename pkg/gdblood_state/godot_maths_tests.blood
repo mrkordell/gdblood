@@ -15,3 +15,14 @@ test "rules hash a place as GDScript does" {
     assert hash_of("ab") == (5381 * 33 + 97) * 33 + 98
     assert hash_of((1i32, 2i32)) != hash_of((2i32, 1i32))
 }
+
+test "a list has one hash, however it is put together" {
+    let list = ListHash.new()
+    list.add((1i32, 2i32, 3i32))
+    list.add(7i64)
+    assert hash_of_list(((1i32, 2i32, 3i32), 7i64)) == hash_of(list)
+    let names: Vec<str> = ["a", "b"]
+    assert hash_of(names) == hash_of_list(("a", "b")) && hash_of(names) != hash_of_list(("b", "a"))
+    // Two whole numbers are no `Vector2i`.
+    assert hash_of_list((1i64, 2i64)) != hash_of((1i32, 2i32))
+}

@@ -1,7 +1,8 @@
 namespace gdblood_cli
 
-// What the bindings do not say about Godot's classes: their descriptions, and the numbers of its constants. It
-// comes from the author's own Godot, so the text fits that version and gdblood carries no copy of it.
+// What the bindings do not say about Godot's classes: their descriptions, and the numbers of its constants. It comes from
+// the supported versions of Godot and is part of gdblood. Asking the author's own Godot would start it before the first
+// answer.
 
 pub struct EditorIndex {
     /// By class and member: `Node.add_child`, `BaseButton.@pressed` for a signal, and `Node` for the class.
@@ -133,6 +134,50 @@ pub fn write_index(json: str, bound: Set<str>) -> str fails { std.json.Bad } {
         }
     }
     out.into_str_lossy()
+}
+
+/// What `write_index` wrote for one Godot, with what only the newer Godot `version` has. The older one's words stay, as
+/// they are true for both.
+pub fn add_newer(index: str, newer: str, version: str) -> str {
+    let places: Map<str, u64> = Map.new()
+    let lines: Vec<str> = []
+    for line in index.lines() {
+        places.insert(line_key(line), lines.len())
+        lines.push(line.clone())
+    }
+    for line in newer.lines() {
+        let key = line_key(line)
+        if places.get_cloned(key) is .Some(place) {
+            if line.starts_with("enum\t") { lines[place] = line.clone() }
+            // The older one may have members that are gone since.
+            if line.starts_with("unbound\t") { lines[place] = with_members(lines[place], line) }
+        } else {
+            lines.push(if line.starts_with("doc\t") { "$key\tSince Godot $version. ${line[key.len() + 1..line.len()]}" } else { line.clone() })
+        }
+    }
+    "${std.text.join(lines, "\n")}\n"
+}
+
+/// The line for an unbound type with the members of another line for it.
+priv fn with_members(older: str, newer: str) -> str {
+    let columns = older.split("\t")
+    let members = columns[4].split(",")
+    for member in newer.split("\t")[4].split(",") { if !members.contains(member) { members.push(member.clone()) } }
+    columns[4] = std.text.join(members, ",")
+    std.text.join(columns, "\t")
+}
+
+/// What a line is about: its first two columns.
+priv fn line_key(line: str) -> str {
+    let columns = line.split("\t")
+    if columns.len() < 2 { line.clone() } else { "${columns[0]}\t${columns[1]}" }
+}
+
+/// "4.8" for what Godot 4.8 wrote.
+pub fn version_of(json: str) -> str fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json)
+    let header = std.json.Cursor.new(bytes.view_of()).field("header")?
+    "${header.field("version_major")?.as_i64()?}.${header.field("version_minor")?.as_i64()?}"
 }
 
 /// The names of everything that a class or another type has.

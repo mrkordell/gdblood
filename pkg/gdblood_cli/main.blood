@@ -4,6 +4,7 @@ priv const USAGE: str = """
     Usage: gdblood COMMAND
 
       new FOLDER                      make a game in a new folder
+      new --rules FOLDER              make a project of rules without Godot, whose packages can move into a game later
       add PROJECT [NAME]              give Blood to a Godot project that is there already, whatever its folders
       setup [GAME]                    make a fresh clone or worktree ready: build the library, let Godot import
       build [GAME]                    build the extension for the editor
@@ -32,6 +33,7 @@ priv const USAGE: str = """
     beforehand, together with the editor's, to export where Blood is not installed. Without the plugin every `build` does.
     `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`.
     `--in FOLDER` before or after any command works as if it was started in FOLDER.
+    `--root FOLDER` names the folder to write to, from where you are, if a command stops because it found another than you started it in.
     GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
     Each Godot gets a cache folder of its own; GODOT_CACHE names another, or none if it is empty.
     """
@@ -79,10 +81,16 @@ priv struct Arguments {
     name: str = ""
     gdblood: str = ""
     folder: str = "."
+    /// Where to write, if the author names it.
+    root: str = ""
     /// Where to write the library for an export, if this is for one.
     output: str = ""
     is_build_only: bool = false
     is_clean: bool = false
+    /// Whether `new` makes a project without a game.
+    is_rules: bool = false
+    /// Whether to say how the command is used, and do nothing.
+    is_question: bool = false
     /// Unless the author said otherwise, each command decides.
     wanted: Option<WantedBuilds> = .None
     /// What follows `--`.
@@ -107,6 +115,11 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
                     i += 2
                     continue
                 }
+                if words[i] == "--root" && i + 1 < words.len() {
+                    read.root = words[i + 1].clone()
+                    i += 2
+                    continue
+                }
                 read.passed_on.push(words[i].clone())
                 i += 1
             }
@@ -120,18 +133,25 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
         } else if word == "--in" && i < words.len() {
             read.folder = words[i].clone()
             i += 1
+        } else if word == "--root" && i < words.len() {
+            read.root = words[i].clone()
+            i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
         } else if word == "--to" && i < words.len() {
             read.output = words[i].clone()
             i += 1
+        } else if word == "--rules" {
+            read.is_rules = true
         } else if word == "--clean" {
             read.is_clean = true
         } else if word == "--debug" || word == "--release" {
             read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
         } else if word == "--exports" {
             read.wanted = .Some(.Every)
-        } else if word.starts_with("-") && word != "--help" && word != "-h" {
+        } else if word == "--help" || word == "-h" {
+            read.is_question = true
+        } else if word.starts_with("-") {
             fail Stopped { reason: "unknown option $word\n$USAGE" }
         } else if read.command == "" {
             read.command = word
@@ -147,6 +167,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
     if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
+    if read.is_rules && read.command != "new" { fail Stopped { reason: "only `new` takes --rules" } }
     if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
     read
@@ -166,7 +187,14 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Unix
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
+    if arguments.is_question || arguments.command == "help" {
+        let usage = usage_of(if arguments.command == "help" { arguments.name.clone() } else { arguments.command.clone() })
+        std.sys.Stdio.write_out("${if usage == "" { USAGE.clone() } else { usage }}\n")?
+        return 0
+    }
     let here = std.sys.Fs.resolve(arguments.folder)?
+    here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
+    if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = std.path.join(here, arguments.name) }
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
@@ -181,10 +209,10 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     match arguments.command {
         "new" => {
             if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
-            new_game(arguments.gdblood, arguments.name)?
+            if arguments.is_rules { new_rules(arguments.gdblood, arguments.name)? } else { new_game(arguments.gdblood, arguments.name)? }
             0
         }
-        "add" => run_add(arguments.gdblood, here, arguments.passed_on)?
+        "add" => run_add(arguments.gdblood, here, arguments.root, arguments.passed_on)?
         "setup" => {
             let built = build_and_say(wanted)?
             import_if_needed(built.root, built.game.project_folder)?
@@ -220,7 +248,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
             if answer.status is .Code { code } { code } else { 1 }
         }
         "test" => test_game(arguments, here)?
-        "" | "help" | "--help" | "-h" => {
+        "" => {
             std.sys.Stdio.write_out("$USAGE\n")?
             0
         }
@@ -288,7 +316,7 @@ pub fn run_blood(
     let command = command_in(workspace.root, blood_program()?, blood_arguments)
     command.stdout = .Inherit
     let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    let errors = with_real_names(output.stderr)
+    let errors = plan.explain_unfit(workspace.root, with_real_names(output.stderr))
     explain_first(plan, errors, mut said)
     if errors != "" { said.push(errors.trim_end()) }
     if output.status is .Code { code: 0 } { return 0 }

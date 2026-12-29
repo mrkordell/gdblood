@@ -41,7 +41,7 @@ pub struct DocsValues {
     pub constants: Vec<str>
 }
 
-/// Reads the bindings, and Godot's descriptions if there is a Godot.
+/// Reads the bindings, and Godot's descriptions when a name may need them.
 priv struct DocsReader {
     workspace: GameWorkspace
     api: ApiLookup
@@ -73,14 +73,8 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let docs = DocsReader { workspace: workspace.clone(), api: ApiLookup.open(workspace, gdblood)? }
     let library = StdNames.ask()?
     let guides = read_guides(gdblood)?
-    let needs_godot = false
-    for name in names { if !name.starts_with("std.") && !is_guide_topic(name) { needs_godot = true } }
-    if needs_godot || mode != "" {
-        docs.api.learn_descriptions(workspace) catch {
-            // Signatures and examples need no Godot.
-            Stopped { reason } => std.sys.Stdio.eprintln("gdblood: there are no descriptions. $reason")
-        }
-    }
+    let needs_descriptions = mode != "" || names.any({ name => !name.starts_with("std.") && !is_guide_topic(name) })
+    if needs_descriptions { docs.api.learn_descriptions(gdblood)? }
     if mode == "--find" {
         let found = topics_with(guides, names[0])
         for name in docs.find_names(names[0].lower()) { found.push(name.clone()) }
@@ -140,7 +134,7 @@ pub fn show_docs(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
 priv fn without_engine(name: str) -> str {
     let call = match name {
         "pow" => "gdblood_state.pow(x, y)"
-        "hash" => "gdblood_state.hash_of(value)"
+        "hash" => "gdblood_state.hash_of(value)`, or `gdblood_state.hash_of_list((a, b))` for `hash([a, b])"
         "sin" | "cos" => "gdblood_state.Libm.$name(angle)` in a function that `needs { gdblood_state.Libm }"
         "atan2" => "gdblood_state.Libm.atan2(y, x)` in a function that `needs { gdblood_state.Libm }"
         _ => return ""
@@ -368,7 +362,7 @@ priv fn DocsReader.describe_member(mut docs: DocsReader, name: str, owner: str, 
             name: name.clone()
             signature: "$owner.$member${signature_of(change, 1)}"
             from: if from == owner { "" } else { from.clone() }
-            about: "gdblood's own, for what `+=` or `=` does to a property or to one part of it in GDScript. Every property with a number, a vector or a color has such."
+            about: "gdblood's own. Every property with a number, a vector or a color has `add_NAME(..)` for `+=`, and for one part of it, such as x, `get_NAME_x()`, `set_NAME_x(..)` and `add_NAME_x(..)`."
             example: example_of_method(owner, change, [])
         })
     }

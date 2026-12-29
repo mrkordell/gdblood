@@ -25,3 +25,10 @@ test "a constant is found under each name that somebody may know" {
     assert bindings.constant_paths("Button.NOTIFICATION_READY") == ["Control.NOTIFICATION_READY"]
     assert bindings.constant_paths("Side.RIGHT").is_empty()
 }
+
+test "the descriptions have what only a newer Godot has, and say so" {
+    let index = EditorIndex.parse(add_newer("doc\tNode.old\tAs before.\nenum\tSide\tLEFT\t0\n", "doc\tNode.old\tIn other words.\ndoc\tNode.fresh\tIs new.\nenum\tSide\tLEFT,TOP\t0,1\n", "4.8"))
+    assert index.docs.get_cloned("Node.old") == .Some("As before.")
+    assert index.docs.get_cloned("Node.fresh") == .Some("Since Godot 4.8. Is new.")
+    assert index.enums.get_cloned("Side") == .Some(["LEFT", "TOP"])
+}

@@ -74,7 +74,7 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 5. Do not add `godot-cpp` or C++ sources, or any C to an extension.
 6. Before committing, run `GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh --changed`, which runs what
    your changes can affect. `--list` names every part and check, and `verify.sh PART -k "NAME"` repeats one. When a pull
-   request is ready for review, CI runs everything on both Godots; for a draft it runs what the change can affect.
+   request is ready for review, CI runs `JOBS` of `verify.py` on Godot 4.7.2; for a draft it runs what the change can affect. `NIGHT_JOBS` and Godot 4.8 wait for the night.
    A new check belongs in the table in `scripts/verify.py`, with the files that can break it.
    Run the large game too after a change to what gdblood writes for each class or field: `verify.sh big-game --nightly`.
 7. This repository is a fork. `origin` is `github.com/mrkordell/gdblood`, and work lands on `dev`.

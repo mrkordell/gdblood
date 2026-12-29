@@ -28,12 +28,13 @@ class Reports extends Logger:
 
 
 const SOURCE := "callback_checks/mishaps.blood"
-# What each mistake is reported as. The first four end the call with a trap.
+# What each mistake is reported as. The first five end the call with a trap.
 const MESSAGES := {
 	"assert": "trap: assertion_failed",
 	"index": "trap: bounds_check",
 	"field index": "index 9 is outside `Mishaps.names`, which has 2",
 	"overflow": "adding to `Mishaps.small` gives more than its type can hold",
+	"must fit": "-2 does not fit, only whole numbers from 0 to 4294967295 do",
 	"no object": "`Mishaps.small` used through `none()`, which is no object",
 	"call in edit": "engine call inside `edit`",
 	"null": "`Label.set_text` called on a null object",
