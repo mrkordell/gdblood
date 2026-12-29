@@ -28,6 +28,12 @@ test "what the first line does not explain is no result" {
     // No name for the number, a column too few, a field that nobody listed, and one entry too many in a map.
     for (want, own, start) in [
         ("{\"houses\":[[3,4,2,0]]}", "{\"houses\":[$HOUSE]}", "problem"),
+        // Nobody recorded the goods, and none of them is no reason to pass over that.
+        ("{\"houses\":[[3,4,1,0]]}", "{\"houses\":[{\"goods\":{\"wool\":1},${HOUSE[1..]}]}", "problem"),
+        ("{\"houses\":[[3,4,1,0]]}", "{\"houses\":[{\"goods\":{},${HOUSE[1..]}]}", "problem"),
+        // A text is no number.
+        ("{\"houses\":[[3,4,\"1\",0]]}", "{\"houses\":[$HOUSE]}", "problem"),
+        ("{\"houses\":[[3,4,1,\"0\"]]}", "{\"houses\":[$HOUSE]}", "houses[0].empty"),
         ("{\"houses\":[[3,4,1]]}", "{\"houses\":[$HOUSE]}", "problem"),
         ("{\"weather\":2}", "{\"weather\":\"Rain\"}", "problem"),
         ("{\"weather\":1}", "{\"weather\":\"Rain\",\"wind\":3}", "problem"),
@@ -48,6 +54,12 @@ test "each line has its own lists of the .bin they share" {
     }
     let line = lists.replace("AT", "16").replace("SUM", sha256_bytes(bytes[16..32]))
     let file = CaseLines { path: "towns.jsonl", lines: [line.clone(), line.replace(":16,", ":0,"), line.replace(":16,", ":24,")], names: ["1", "2", "3"], bytes, rows: RowNames.new() }
+    file.check_bytes()?
+    // The second line got lost, or one says something that no file can have.
+    let short = CaseLines { path: "towns.jsonl", lines: [line.replace(":16,", ":0,")], names: ["1"], bytes: file.bytes.clone(), rows: RowNames.new() }
+    assert (try short.check_bytes()).is_err()
+    short.lines[0] = line.replace("\"length\":4", "\"length\":4611686018427387904")
+    assert (try short.wanted(0, false)).is_err() && (try short.check_bytes()).is_err()
     let wanted = file.wanted(0, false)?
     assert wanted.show_json(wanted.root) == "{\"houses\":[[4,5],[6,7]]}"
     // Another place has other numbers, and the last one ends after the file.

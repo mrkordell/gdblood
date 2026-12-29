@@ -136,7 +136,7 @@ pub fn Columns.to_struct(columns: Columns, row: Node, input: RowInput) -> Node f
 }
 
 priv fn Columns.to_field(columns: Columns, number: Node, field: RowField) -> Node fails { Stopped } {
-    let whole: Option<i64> = whole_number(number.text)
+    let whole: Option<i64> = whole_number(number)
     if whole is .Some(_) && whole == columns.none_of(field.path) {
         if field.is_optional { return Node { kind: .Null } }
         if field.kind is .Flag { return Node { kind: .Flag, text: "false" } }
@@ -145,7 +145,7 @@ priv fn Columns.to_field(columns: Columns, number: Node, field: RowField) -> Nod
     match field.kind {
         .Number if number.kind is .Number => number.clone()
         .Text if number.kind is .Text => number.clone()
-        .Flag => match number.text {
+        .Flag if !(number.kind is .Text) => match number.text {
             "0" | "false" => Node { kind: .Flag, text: "false" }
             "1" | "true" => Node { kind: .Flag, text: "true" }
             _ => fail Stopped { reason: "and a `bool` is 0 or 1" }
