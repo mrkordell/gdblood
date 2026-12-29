@@ -79,7 +79,11 @@ pub fn split_outside_brackets(text: str) -> Vec<str> {
 
 /// One error of Blood's, with its text as it is.
 pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
-    let .Some(r) = Rejection.read(text) else { return Problem { message: text.trim(), stage: stage.clone() } }
+    let .Some(r) = Rejection.read(text) else {
+        // The linker names no place in the code.
+        let fix = if text.contains("link exit") && text.contains("${STATE_PACKAGE}_") { k.missing_lines("") } else { "" }
+        return Problem { message: text.trim(), stage: stage.clone(), fix }
+    }
     let problem = Problem {
         file: r.path.clone()
         line: r.line
@@ -99,8 +103,33 @@ pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: s
 
 /// What to change: for something of gdblood's, or for a form that Blood refuses without naming its own.
 priv fn GameKnowledge.advise_any(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
+    let hidden = k.source.advise_private(r)
+    if hidden != "" { return hidden }
     let ours = k.advise(r)?
     if ours == "" { k.source.advise_blood(r) } else { ours }
+}
+
+/// A method that another file marks `priv`. For a method that means its file only, and Blood says that there is none.
+priv fn AuthorSource.advise_private(source: AuthorSource, r: Rejection) -> str {
+    if r.code != "dot_call" && r.code != "trait_impl" { return "" }
+    let name = text_between(r.message, "no method `.", "`") ?? text_between(r.message, "providing `", "`") ?? if r.message.contains(" ") { "" } else { r.message.clone() }
+    let receiver = text_between(r.message, "on `", "`") ?? text_between(r.message, "for `", "`") ?? ""
+    let here = source.find_file(r.path) ?? return ""
+    let found: Option<FunctionDeclaration> = .None
+    for f in source.declared.functions {
+        if f.name != name || f.owner == "" || (receiver != "" && !is_path_of(receiver.split("<")[0], f.owner)) { continue }
+        // One that can be called from here: then the mistake is another.
+        if f.file == here { return "" }
+        let is_hidden = f.is_private || (source.find_type(f.owner) is .Some(owner) && owner.is_private)
+        // Without a type it has to be the only one of that name.
+        if !is_hidden || !(found is .None) { return "" }
+        found = .Some(f.clone())
+    }
+    let f = found ?? return ""
+    let place = "${source.files[f.file].path}:${f.line}"
+    if f.is_private { return "`${f.owner}.$name` is there, in $place, but `priv`: on a method that means its own file only. Make it `pub`" }
+    let owner = source.find_type(f.owner) ?? return ""
+    "`${f.owner}.$name` is there, in $place, but `${f.owner}` is `priv` in ${source.files[owner.file].path}:${owner.line}, and so are its methods: they are for that file only. Make the type `pub`"
 }
 
 /// What to change, if the error is about something of gdblood's. Otherwise nothing.
@@ -132,7 +161,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         "service_wiring" if r.message.contains("`gdblood_state.Libm`") =>
             "put `needs { gdblood_state.Libm }` before the `{` of this function, after its result type. In a test, put the call inside `provide { gdblood_state.Libm } { .. }`"
         "service_wiring" if r.message.contains("gdblood") || r.message.contains("GdExtensionDispatch") =>
-            "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
+            k.source.advise_job(r) ?? "this function calls the engine and does not say so: put `$ENGINE_NEEDS` before its `{`, after the result type. If it is a rule that should run without the engine, move the engine call to its caller"
         "type_mismatch" => k.advise_type(r, source)?
         "unbound_name" => k.advise_name(r)
         "linear_not_consumed" => {
@@ -149,6 +178,13 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
     }
 }
 
+/// An engine call in a function marked `@background`, which must not get the `needs` that Blood advises.
+priv fn AuthorSource.advise_job(source: AuthorSource, r: Rejection) -> Option<str> {
+    let f = source.function_at(r.path, r.line) ?? return .None
+    if !f.markers.any({ marker => marker.word == "background" }) { return .None }
+    .Some("`${f.name}` runs beside the game, where nobody may call the engine, so do not add `needs` as Blood says. Return a value, and call the engine in the handler that gets it. What the job needs from Godot goes into its input. For mathematics use Blood's own, such as `std.f64.sqrt(x)`")
+}
+
 /// The line of the field that "clicks: give this field a default value" is about.
 priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u64> {
     let name: str = r.message.split(":")[0].clone()
@@ -162,16 +198,23 @@ priv fn AuthorSource.find_field(source: AuthorSource, r: Rejection) -> Option<u6
 
 /// Which `Dep` lacks its `allow_ffi: true`.
 priv fn GameKnowledge.advise_permission(k: GameKnowledge, r: Rejection) -> str {
+    let missing = k.missing_lines(r.path)
+    if missing != "" || !r.message.contains("`gdblood_state.Libm`") { return missing }
+    "a function cannot provide this. Write `needs { gdblood_state.Libm }`, and let a test or a method of a class provide it"
+}
+
+/// What the manifests lack before the tests can provide `gdblood_state.Libm`: those in the package of the file at `path`, or
+/// in the first package that lacks something.
+priv fn GameKnowledge.missing_lines(k: GameKnowledge, path: str) -> str {
     for package in k.workspace.packages {
-        if !r.path.starts_with("${package.folder}/") { continue }
+        if path != "" && !path.starts_with("${package.folder}/") { continue }
         let missing = k.workspace.missing_for_libm(package.name, k.source.files)
         let places = ["${one.manifest}: `Dep { name: \"${one.dependency}\", allow_ffi: true }`" for one in missing.permissions]
         for manifest in missing.manifests { places.push("$manifest, after its `deps`: `$EMPTY_FFI`") }
         if places.is_empty() { continue }
         return "a test may provide a function of C only if the packages allow it. `gdblood upgrade` adds what is missing, or write in ${std.text.join(places, ", and in ")}"
     }
-    if !r.message.contains("`gdblood_state.Libm`") { return "" }
-    "a function cannot provide this. Write `needs { gdblood_state.Libm }`, and let a test or a method of a class provide it"
+    ""
 }
 
 priv fn GameKnowledge.advise_method(mut k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } fails { Stopped } {
@@ -395,7 +438,7 @@ pub fn split_rejections(output: str) -> Vec<str> {
     for line in output.lines() {
         if line.starts_with("[") && line.contains("] rejected ") {
             rejections.push(line.clone())
-        } else if !rejections.is_empty() {
+        } else if !rejections.is_empty() && !line.contains(" definition(s) refused") {
             let last = rejections.len() - 1
             rejections[last].push("\n$line")
         }

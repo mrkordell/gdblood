@@ -106,9 +106,9 @@ pub fn GameWorkspace.missing_for_libm(workspace: GameWorkspace, name: str, files
 /// What is missing before the tests of `name` can provide a function of C: as few lines as there can be.
 pub fn GameWorkspace.missing_permissions(workspace: GameWorkspace, name: str) -> Vec<MissingPermission> {
     let package = workspace.find_package(name) ?? return []
-    // A package that lists symbols of C may provide them.
-    if !package.symbols.is_empty() { return [] }
-    let start = missing_in(package, STATE_PACKAGE)
+    // Without this line `blood check` says nothing in a package with an `ffi`, and only the linker of its tests fails.
+    // gdblood brings the C along.
+    let start = if package.allowed_c.contains("gdblood") { [] } else { missing_in(package, STATE_PACKAGE) }
     let ways: Vec<(str, Vec<MissingPermission>)> = [(name.clone(), start)]
     let seen: Set<str> = Set.new()
     while !ways.is_empty() {

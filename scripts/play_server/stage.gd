@@ -9,6 +9,7 @@ var drawn := 0
 var deep := 0
 var done: Array = []             # What the nodes of `add_more` were made to do.
 var ticks := 0
+var is_ticking := false
 var many: Array = range(2000)
 var gone: Node = Node.new()
 var odd := {"place": Vector2(1, 2), "color": Color.RED, "none": null, "nan": NAN, "box": Rect2(1, 2, 3, 4), "bytes": PackedByteArray([1, 2])}
@@ -31,6 +32,7 @@ func _ready() -> void:
 	add_more()
 	add_choices()
 	add_drawn()
+	add_world()
 	while true:
 		await RenderingServer.frame_post_draw
 		drawn += 1
@@ -221,6 +223,62 @@ func add_drawn() -> void:
 	pad.gui_input.connect(func(event):
 		if event is InputEventMouseMotion and event.button_mask:
 			done.append([event.button_mask, event.shift_pressed, Input.is_key_pressed(KEY_SHIFT)]))
+
+
+# A world in which a node draws elsewhere than it lies, as when a game builds all its parts around 0,0,0.
+func add_world() -> void:
+	var camera := Camera3D.new()
+	camera.position = Vector3(0, 0, 10)
+	add_child(camera)
+	camera.make_current()
+	for part in [["Shed", Vector3(5, 2, 0)], ["Rock", Vector3(-3, 2, 0)], ["Beyond", Vector3(90, 0, 0)]]:
+		var holder := Node3D.new()
+		holder.name = part[0]
+		add_child(holder)
+		var drawn_part := MeshInstance3D.new()
+		drawn_part.mesh = BoxMesh.new()
+		drawn_part.position = part[1]
+		holder.add_child(drawn_part)
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.position = Vector3(-3, 2, 0)
+	$Rock.add_child(body)
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	body.add_child(shape)
+	var maker := button("Build", Vector2(995, 590))
+	maker.tooltip_text = "Puts six stones there"
+	maker.pressed.connect(func():
+		for i in 6:
+			var holder := Node3D.new()
+			$Shed.add_child(holder)
+			holder.add_child(Node3D.new())
+			$Rock.add_child(MeshInstance3D.new())
+		$Rock/Body.hide()
+		$Beyond.hide()
+		done.append("build")
+		is_ticking = false
+		$Sign.text = "6 stones")
+	var sign_text := Label.new()
+	sign_text.name = "Sign"
+	sign_text.position = Vector2(740, 620)
+	add_child(sign_text)
+	var drawer := PanelContainer.new()
+	drawer.name = "Drawer"
+	drawer.position = Vector2(950, 590)
+	var inside := Label.new()
+	inside.text = "Spoons"
+	drawer.add_child(inside)
+	drawer.hide()
+	add_child(drawer)
+
+
+# A clock that says the time by itself, and something else when it is pressed.
+func start_clock() -> void:
+	is_ticking = true
+	while is_ticking:
+		$Sign.text = "%d min to go" % ticks
+		await get_tree().process_frame
 
 
 func halt(is_halted: bool) -> void:

@@ -72,33 +72,17 @@ pub fn ApiLookup.open(workspace: GameWorkspace, gdblood: str) -> ApiLookup needs
     lookup
 }
 
-/// Asks the author's Godot for its descriptions, unless an earlier command did.
-pub fn ApiLookup.learn_descriptions(mut lookup: ApiLookup, workspace: GameWorkspace) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let folder = own_folder(workspace.root, ".gdblood/godot_api")?
-    try {
-        let godot = find_godot()?
-        // "4.8.stable.official.6b1d9928d". Another Godot has other descriptions.
-        let version = std.sys.Process.run_status(quiet_godot(folder, godot, ["--version"], []))?.stdout.trim().split("\n")
-        // The number is raised when `write_index` writes something else.
-        let cache = "$folder/${version[version.len() - 1].trim().replace("/", "_")}.3.tsv"
-        if exists(cache) {
-            lookup.index = EditorIndex.parse(read_file(cache)?)
-            return
-        }
-        let output = std.sys.Process.run_status(quiet_godot(folder, godot, ["--headless", "--dump-extension-api-with-docs"], []))?
-        if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "Godot could not write its descriptions" } }
-        let dump = "$folder/extension_api.json"
-        let bound: Set<str> = Set.new()
-        for name in lookup.class_files.keys_view() { bound.insert(name.clone()) }
-        let text = write_index(read_file(dump)?, bound)?
-        std.sys.Fs.write_atomic(cache, std.bytes.of_str(text).view_of())?
-        std.sys.Fs.remove(dump)?
-        lookup.index = EditorIndex.parse(text)
-    } catch {
-        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
-        std.json.Bad { .. } => fail Stopped { reason: "Godot's descriptions are not in a form gdblood knows" }
-        _ => ?
-    }
+/// What `write_godot_descriptions.main` made. It is part of gdblood, so nobody needs a Godot to look something up.
+pub const DESCRIPTIONS_FILE: str = "pkg/gdblood_cli/godot_descriptions.tsv.gz"
+
+/// Far more than there is, so that a broken file does not fill the memory.
+priv const MOST_DESCRIPTIONS: u64 = 64000000
+
+pub fn ApiLookup.learn_descriptions(mut lookup: ApiLookup, gdblood: str) needs { std.sys.Fs } fails { Stopped } {
+    let path = std.path.join(gdblood, DESCRIPTIONS_FILE)
+    let packed = std.sys.Fs.read(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    let text = std.compress.gzip.decompress(packed, MOST_DESCRIPTIONS) catch { _ => fail Stopped { reason: "$path is damaged. Copy it from gdblood again" } }
+    lookup.index = EditorIndex.parse(std.text.from_utf8_lossy(text))
 }
 
 /// Reads the functions of an engine class or of an enum of one, once.

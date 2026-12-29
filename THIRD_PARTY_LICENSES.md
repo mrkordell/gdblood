@@ -22,7 +22,12 @@ These files are distributed by the Godot Engine project under the **MIT License*
 Copyright (c) 2014-present Godot Engine contributors (see `AUTHORS.md` in Godot);
 Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
 
-The arithmetic in `pkg/gdblood_state/plain_arithmetic.blood`, in `pkg/gdblood/utility_values.blood` and in the files of `pkg/gdblood` whose names end in
+`pkg/gdblood_cli/godot_descriptions.tsv.gz` has the texts of Godot's class reference, as
+`godot --dump-extension-api-with-docs` of both versions writes them, in another form. The class reference is under the same
+license and copyright.
+
+The arithmetic in `pkg/gdblood_state/plain_arithmetic.blood`, in `pkg/gdblood/utility_values.blood` and in the files of
+`pkg/gdblood` whose names end in
 `_math.blood` (vectors, rectangles, transforms, colors and the utility functions) is ported from
 Godot's `core/math` and `core/variant/variant_utility.cpp`, under the same license and copyright.
 

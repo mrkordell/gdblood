@@ -56,7 +56,8 @@ scripts/verify.sh --list              # every part and check
 scripts/verify.sh scenes -k "leak"    # one check of a part
 ```
 
-A draft pull request gets what its change can affect, and one that is ready for review gets everything on both Godots.
+A draft pull request gets what its change can affect. One that is ready for review gets what has to be right before a merge,
+on Godot 4.7.2. The rest, and Godot 4.8, run at night, or at once when the change is about just that.
 The page of a failed run says what failed, in which file and line, and the command that repeats it here. What takes too
 long or depends on luck runs at night, against the newest Blood too: `scripts/verify.sh --nightly`.
 

@@ -146,6 +146,8 @@ Once a test provides `Libm`, Blood also wants `allow_ffi: true` in two places, a
 the package with the test: `Dep { name: "gdblood_state", allow_ffi: true }`. The other is the way to it from the game:
 `Dep { name: "my_game_rules", allow_ffi: true }` in `my_game/package.blood`. If the game does not list the package itself, each
 `Dep` on one way to it needs the word. Packages whose tests do not provide `Libm` need nothing.
+`gdblood/gdblood check` names a missing line. Plain `blood check` does not if the package has an `ffi`: then `blood test` ends
+with `undefined reference to gdblood_state_sin`.
 
 A test that provides a layer of your own over `Libm`, such as `layer LikeGodot: Trig needs { gdblood_state.Libm }`, needs one more
 line in the `package.blood` of that layer, after the `deps`: `ffi: Ffi { symbols: [] }`. `gdblood upgrade` writes this too. The
@@ -410,8 +412,11 @@ of your code before it runs the tests. With arguments after `--`, such as `-- -k
 ## Is it good?
 
 `gdblood/gdblood check` looks at everything it can without a player: the markers, the types, your tests, the build,
-whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It stops at the
-first step that finds something, and names the line and what to change.
+whether each scene and script opens and has the methods it connects, and 2 seconds of the main scene. It names the
+mistakes in the code together, each with its line and what to change. Blood itself does not look at types while it misses
+a name, so there `check` looks further with a declaration in place of that name, for a moment and in a file of its own.
+It then says that there may be more, because what depends on a missing name cannot be judged. After the code it stops at
+the first step that finds something.
 
 A good result lists what was *not* checked, such as handlers that nothing called. `--json` is for programs and has one
 form for every problem: `file`, `line`, `message`, `fix`, `kind`, `stage`. An error that Blood found has Blood's own text
@@ -427,7 +432,7 @@ The run never opens a window, and makes a debug build. If your `.gdextension` na
 between commands:
 
 ```sh
-gdblood/gdblood play start "tree" "press Click me" "get Main"
+gdblood/gdblood play start "look" "press Click me" "get Main"
 gdblood/gdblood play "action ui_right --frames 30" 'wait $Player.score >= 3' "shot now.png"
 gdblood/gdblood play again            # build, start over, and repeat all of that
 gdblood/gdblood play stop
@@ -435,8 +440,9 @@ gdblood/gdblood play stop
 
 `press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
 would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
-input is answered with the texts, nodes and scenes that `changed` during it. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `again` goes on after a command that failed.
+input is answered with what `changed` during it, words first, or that nothing did. What also changes without input, such as a
+clock, is listed apart, under `meanwhile`. `look` lists what is on the screen, a line for each thing to read or press, and
+`tree` every node. `hover` says a tooltip. `again` goes on after a command that failed.
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -463,8 +469,9 @@ gdblood/gdblood docs await            # how to do here what GDScript or C# does 
 gdblood/gdblood docs --find timer     # every name with that in it
 ```
 
-The descriptions come from your own Godot, which writes them once. Blood can search the signatures too, more slowly. Your
-workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`, which has all of them:
+The descriptions are Godot's own and part of gdblood, so `docs` starts no Godot. Blood can search the signatures
+too, more slowly. Your workspace has only the classes and inherited methods your code uses, so ask in the folder `gdblood`,
+which has all of them:
 
 ```sh
 cd gdblood
