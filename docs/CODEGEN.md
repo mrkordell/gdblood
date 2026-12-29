@@ -205,6 +205,10 @@ bit; `examples/hello_ui` compares every one with Godot's own on thousands of val
 - **`sin`, `pow`, `log` and their like call Godot**, and so do `ease`, `linear_to_db` and `db_to_linear`. Blood's own
   can differ in the last digit, which matters to a replay or a lockstep game. Where it does not matter to
   you, `std.f64.sin` saves the call.
+- **Without the engine** there are `gdblood_state.pow` and `gdblood_state.hash_of`, for rules, `@background` functions and
+  tests. Your `package.blood` needs `Dep { name: "gdblood_state" }` for them. `pow` gives the same bits on every computer, which are GDScript's on Linux with an x86-64 processor that has fused
+  multiplication (FMA). GDScript's own can differ from them on other systems and processors. `hash_of` is GDScript's `hash`
+  everywhere, for an `i64`, a `str`, a `Vector2i` and its like, and tuples of two to four `i32`.
 - **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
 - **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
   32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
