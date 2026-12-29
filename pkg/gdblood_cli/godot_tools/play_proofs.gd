@@ -297,8 +297,7 @@ func expect(condition: String) -> void:
 	if play.reply.has("error"):
 		return
 	if changer:
-		play.reply.error = "`expect` only looks, and `%s` may change the game" % changer.get_slice(".", 1)
-		play.reply.refused = changer
+		refuse("expect", changer)
 		return
 	var found := truth(condition)
 	if found.has("error"):
@@ -326,10 +325,17 @@ func forbids(verb: String, text: String) -> bool:
 	var changer := changer_in(text.substr(text.find("=") + 1) if verb == "keep" else text)
 	if play.reply.has("error"):
 		return true
-	if changer:
-		play.reply.error = "`%s` may change the game, and then the next checks would show that and not what the last input did. %s" % [changer.get_slice(".", 1),
-			"Call it before the first input" if verb == "get" else "`%s` only looks: read a field" % verb]
+	if changer and verb == "get":
+		play.reply.error = "`%s` may change the game, and then the next checks would show that and not what the last input did. Call it before the first input" % changer.get_slice(".", 1)
+	elif changer:
+		refuse(verb, changer)
 	return changer != ""
+
+
+# The command adds how to write it instead.
+func refuse(verb: String, changer: String) -> void:
+	play.reply.error = "`%s` only looks, and `%s` may change the game" % [verb, changer.get_slice(".", 1)]
+	play.reply.refused = changer
 
 
 # `look "Go"` or `"Buy" enabled`, which is no expression.
