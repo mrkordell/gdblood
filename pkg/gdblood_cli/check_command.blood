@@ -305,13 +305,12 @@ priv fn unexpected(what: str, text: str) -> Stopped {
 }
 
 priv fn check_types(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let words: Vec<str> = ["check"]
-    for package in k.workspace.packages_of(k.game) { words.push(package.clone()) }
-    // Not `--json`: only the text leaves out what follows from a file that cannot be read.
-    let output = run_step(command_in(k.workspace.root, blood_program()?, words), "blood check")?
-    let text = with_real_names("${output.stdout}${output.stderr}")
-    refuse_other_folder(text)?
-    if output.status is .Code { code: 0 } { return [] }
+    // Everything, and not only the packages of the game: after a new field Blood then looks at what uses the class. A check
+    // that names packages may start from the beginning, or do that work again after each later change. So they are named
+    // only when something is wrong, since that may be in a package the game does not use.
+    if blood_check(k, [])?.0 { return [] }
+    let (is_right, text) = blood_check(k, k.workspace.packages_of(k.game))?
+    if is_right { return [] }
     let own: Vec<Problem> = []
     let others: Vec<Problem> = []
     for rejection in split_rejections(text) {
@@ -325,6 +324,17 @@ priv fn check_types(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, s
     // One field can cause many.
     for problem in others { add_once(mut own, problem) }
     own
+}
+
+/// Whether `packages` are right, or everything if none is named, and what Blood said.
+priv fn blood_check(k: GameKnowledge, packages: Vec<str>) -> (bool, str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let words: Vec<str> = ["check"]
+    for package in packages { words.push(package.clone()) }
+    // Not `--json`: only the text leaves out what follows from a file that cannot be read.
+    let output = run_step(command_in(k.workspace.root, blood_program()?, words), "blood check")?
+    let text = with_real_names("${output.stdout}${output.stderr}")
+    refuse_other_folder(text)?
+    (output.status is .Code { code: 0 }, text)
 }
 
 /// Fails if Blood looked at another tree. It may still say `ok`.

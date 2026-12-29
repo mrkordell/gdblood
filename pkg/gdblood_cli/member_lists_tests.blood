@@ -499,16 +499,16 @@ test "a class with more members than Blood takes in one function has its list in
     }
 }
 
-test "a game with more classes than Blood takes in one function has its library in parts" {
+test "a game with many classes has its library in short parts" {
     let source: Vec<str> = ["namespace shop"]
     for i in 0..450 { source.push("@derive(gdblood.Class)\npub struct Item$i.State { pub node: gdblood.Node }\n/// @method\npub fn Item$i.go(me: Item$i) {}") }
     let entry = entry_of(plan_files([("shop/items.blood", "shop", std.text.join(source, "\n"))]), "shop")
     let parts = entry.split("priv fn classes")
-    assert parts.len() == 4 && !parts[0].contains("ext.class<")
+    assert !parts[0].contains("ext.class<")
     let listed: Vec<str> = []
-    for part in parts[1..4] {
+    for part in parts[1..parts.len()] {
         let lines = part.split("    ext.class<")
-        assert lines.len() <= MAX_LISTED + 1
+        assert lines.len() <= MAX_CLASSES_LISTED + 1
         for line in lines[1..lines.len()] { listed.push(line.split(",")[0].clone()) }
     }
     assert listed.len() == 450
