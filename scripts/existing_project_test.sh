@@ -373,7 +373,13 @@ build_in shared_4
 is_shared || fail "built the same source again with the same linker, or a broken library stays broken"
 for file in "$XDG_CACHE_HOME"/gdblood/commands/*.sha256; do sha256sum <"${file%.sha256}" | cmp - "$file" || fail "a broken command stays broken"; done
 # A release library without optimization at link time is slow for whoever takes it too. Without a linker that is so already.
-if linker="$(command -v ld.lld)"; then
+# Blood also finds one that only has a version in its name, or that lies beside Clang.
+find_linker() {
+  local clang name
+  clang="$(compgen -c clang- | grep -x 'clang-[0-9]*' | sort -V | tail -n 1)"
+  for name in ld.lld-{23..16} "$("${clang:-clang}" -print-prog-name=ld.lld)"; do command -v "$name" && return; done
+}
+if linker="$(find_linker)"; then
   printf '#!/bin/sh\nif [ "$1" = --version ]; then echo "LLD 9.0.0 (compatible with GNU linkers)"; else exec "%s" "$@"; fi\n' "$linker" >"$folder/linker/ld.lld-23"
   export PATH="$folder/linker:$PATH"
 fi
