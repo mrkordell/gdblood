@@ -13,7 +13,7 @@ case "$1" in
     # Only this user can enter the folder, so only this user can give the game commands or see its screen. A path in
     # the game's own folder could be longer than the 107 bytes a socket may have.
     folder="$(mktemp -d "${XDG_RUNTIME_DIR:-/tmp}/gdblood-XXXXXX")"
-    list_own_files "$folder" pid screen play
+    list_own_files "$folder" pid screen play play.new
     log="$2"
     shift 2
     # The game and its screen come after everything else on the machine.

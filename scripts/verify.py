@@ -12,7 +12,8 @@
 
 GODOT names the Godot programs, divided by `:`. What needs Godot is skipped without it, and fails in CI. The C# example
 needs one with .NET, and TEMPLATE names `linux_release.x86_64` of the newest one, to start an exported game.
-BLOOD and GDB name those programs if they are not on the PATH. LOGS is a folder for the output of every check.
+BLOOD and GDB name those programs if they are not on the PATH. LOGS is a folder for the output of every check. The exit code
+is 1 if a check failed, and 3 if none did and those in Godot were skipped.
 """
 
 from __future__ import annotations
@@ -122,6 +123,9 @@ class Part:
     checks: list[Check]
     # Whether NAME=2/6 means something. Its commands then have `$slice`.
     is_divisible: bool = False
+    # Whether it builds in `examples`. Those never run beside each other: a debug build and a release build of an example
+    # write the same library, and two builds in one workspace end each other.
+    uses_examples: bool = False
 
 
 HEADERS = "for headers in third_party/godot/*/; do"
@@ -221,7 +225,7 @@ PARTS = [
         Check("examples: tests", 'cd examples && "$BLOOD" test'),
         Check("examples: lint", 'cd examples && "$BLOOD" lint ./*/*.blood'),
         Check("lists of members agree with Blood", "python3 scripts/compare_lists_with_blood_map.py examples hello_gdblood hello_ui callback_checks csharp_interop inspector"),
-    ]),
+    ], uses_examples=True),
     Part("command", "The command: build, and files of the author", [
         Check("gdblood command, building", command_test("build"), timeout=900),
     ]),
@@ -250,13 +254,13 @@ PARTS = [
         Check("build of a large game", 'mkdir -p "$work/large" && scripts/big_game_test.sh build "$work/large" large', timeout=1800, is_nightly=True, makes=True),
         Check("large game", 'scripts/big_game_test.sh run "$work/large" "$GODOT"', godot="each", is_nightly=True),
     ]),
-    Part("stress-tsan", "Objects under stress, ThreadSanitizer", [stress("tsan")]),
-    Part("stress-asan", "Objects under stress, AddressSanitizer", [stress("asan")]),
+    Part("stress-tsan", "Objects under stress, ThreadSanitizer", [stress("tsan")], uses_examples=True),
+    Part("stress-asan", "Objects under stress, AddressSanitizer", [stress("asan")], uses_examples=True),
     Part("stress-more", "Objects under stress, new seeds", [
         Check("threads hardly wait for each other", 'mkdir -p "$work/apart" && scripts/storage_stress_test.sh "$work/apart" 0 apart', is_nightly=True, timeout=1200),
         # A seed that failed is in the output, with the command that repeats it.
         Check("storage stress with new seeds", 'for kind in tsan asan; do mkdir -p "$work/new_$kind"; scripts/storage_stress_test.sh "$work/new_$kind" 6 "$kind" "${SEED:-$(date +%Y%m%d)}"; done', is_nightly=True, timeout=5000),
-    ]),
+    ], uses_examples=True),
     Part("scenes", "Scenes in Godot", [
         *[Check(f"build of {example}", f"cd examples && ../gdblood build {example}", GAME, 600, makes=True) for example in EXAMPLES.split()],
         # What a build leaves out must not change what it keeps.
@@ -276,7 +280,7 @@ PARTS = [
         callbacks("lines of errors, release", "author_lines_test.gd -- release", timeout=300),
         Check("log of a crash", 'scripts/crash_log_test.sh "$(mktemp -d "$work/crash_log.XXXXXX")" "$GODOT"', GAME, 400, godot="one"),
         Check("inspector in the editor", 'GDBLOOD_INSPECTOR=1 "$GODOT" --headless --editor --path examples/inspector/godot_project', GAME, godot="each"),
-    ]),
+    ], uses_examples=True),
     Part("debug", "Scenes in Godot, debug build", [
         # A debug build finds the author's lines by other means.
         Check("debug build of callback_checks", "cd examples && ../gdblood build callback_checks --debug", GAME, 600, makes=True),
@@ -290,7 +294,7 @@ PARTS = [
         Check("Blood values in gdb", """if ! command -v "${GDB:-gdb}" >/dev/null; then echo "Skipped: gdb is not installed (or set GDB=/path/to/gdb)"; exit; fi
             scripts/gdb_blood_values_test.sh "$GODOT" "${GDB:-gdb}" """, ("runtime", "c", "examples", "scripts/gdb_blood_values.py"), 200, godot="one"),
         Check("scene callback_checks, debug", f"{CALLBACKS} --quit-after 100000", GAME, 120, godot="each"),
-    ]),
+    ], uses_examples=True),
     Part("game", "A new game: run, mistakes, exports", [
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
@@ -309,7 +313,7 @@ PARTS = [
             "$GODOT" --headless --import --path "$project"
             "$GODOT" --headless --path "$project" --quit-after 1000 2>&1 | tee "$work/csharp.log"
             grep -q "^INTEROP_PASS" "$work/csharp.log" """, GAME, 600, godot=".NET"),
-    ]),
+    ], uses_examples=True),
     Part("reload", "Live reload in the editor", [
         build_reload("reload_debug", "--debug"),
         Check("100 reloads, debug", 'scripts/live_reload_test.sh run "$work/reload_debug" "$GODOT" 100', GAME, 500, godot="each"),
@@ -330,7 +334,7 @@ PARTS = [
         Check("mistakes before Godot starts", mistakes("--without-godot"), ("cli", "bindings", "runtime"), 900),
     ], is_divisible=True),
     Part("mistakes-godot", "gdblood check explains mistakes that Godot or the running game finds", [
-        Check("mistakes in Godot", mistakes("--no-without-godot"), ("cli", "bindings", "runtime"), 1500, godot="one"),
+        Check("mistakes in Godot", mistakes("--no-without-godot"), ("cli", "bindings", "runtime", "c"), 1500, godot="one"),
     ], is_divisible=True),
     Part("play", "gdblood play", [
         Check("the game to play", 'folder="$(mktemp -d "$work/play.XXXXXX")"; echo "$folder" >"$work/played"; python3 scripts/check_command_test.py "$folder" --only-make', ("cli", "c"), 300, godot="one", makes=True),
@@ -369,6 +373,14 @@ JOBS: list[tuple[str, str]] = [
     ("gdblood docs", "docs"),
     ("gdblood watch and play", "watch play &2 *2"),
 ]
+
+
+def forgotten_by_ci() -> list[str]:
+    """The parts with checks that no job of CI runs."""
+    in_jobs = {word for _, words in JOBS for word in words.split()}
+    nightly = set(re.findall(r"\bpart: ([\w-]+)", (ROOT / ".github/workflows/nightly.yml").read_text()))
+    return [f"{part.name} ({where})" for part in PARTS for is_nightly, names, where in ((False, in_jobs, "JOBS in scripts/verify.py"), (True, nightly, ".github/workflows/nightly.yml"))
+            if part.name not in names and any(check.is_nightly == is_nightly for check in part.checks)]
 
 
 def ci_jobs(areas: set[str], godots: list[str]) -> list[dict]:
@@ -469,18 +481,59 @@ class Result:
     places: list[str] = dataclasses.field(default_factory=list)
 
 
-def stop(process: subprocess.Popen) -> None:
-    """Ends a check with all that it started. The scripts clean up after a SIGTERM."""
-    for number, patience in ((signal.SIGTERM, 10), (signal.SIGKILL, 10)):
+class Stopped(Exception):
+    """Somebody wants `verify` to end."""
+
+
+# The signal that ends `verify`, once there was one. Every thread looks at it, and ends its own check.
+stopped_by: list[int] = []
+
+
+def end_by_signals() -> None:
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        # `nohup` ignores SIGHUP.
+        if number != signal.SIGHUP or signal.getsignal(number) != signal.SIG_IGN:
+            signal.signal(number, lambda number, _: stopped_by.append(number))
+
+
+def left_of(mark: str) -> list[int]:
+    """The processes that have this mark in their environment. Some leave the group of their check, with `setsid`."""
+    found = []
+    for folder in pathlib.Path("/proc").glob("[0-9]*"):
         try:
-            os.killpg(process.pid, number)
-            process.wait(patience)
-        except (ProcessLookupError, subprocess.TimeoutExpired):
+            if f"GDBLOOD_CHECK={mark}".encode() in (folder / "environ").read_bytes().split(b"\0"):
+                found.append(int(folder.name))
+        except OSError:
             continue
-    try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+    return found
+
+
+def stop(process: subprocess.Popen, mark: str) -> None:
+    """Ends a check with all that it started. The scripts clean up after a SIGTERM."""
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        end = time.monotonic() + 4
+        told: set[int] = set()
+        # Again and again, because they may start others while they end.
+        while time.monotonic() < end and (process.poll() is None or left_of(mark)):
+            for pid in {process.pid, *left_of(mark)} - told:
+                try:
+                    os.kill(pid, number)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                told.add(pid)
+            time.sleep(0.1)
+
+
+def wait_for(process: subprocess.Popen, limit: float) -> int:
+    end = time.monotonic() + limit
+    while True:
+        if stopped_by:
+            raise Stopped
+        try:
+            return process.wait(min(0.2, max(0.0, end - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            if time.monotonic() >= end:
+                raise
 
 
 def processes_of(group: int) -> str:
@@ -492,6 +545,7 @@ def run_check(part: Part, check: Check, godot: str, work: pathlib.Path, piece: s
     failed_at = work / "failed_at"
     failed_at.unlink(missing_ok=True)
     environment = os.environ | {"work": str(work), "slice": piece, "BASH_ENV": str(ROOT / "scripts/verify_failed_line.sh"), "GDBLOOD_FAILED_AT": str(failed_at)}
+    mark = environment["GDBLOOD_CHECK"] = f"{os.getpid()}-{time.monotonic_ns()}"
     if godot:
         environment["GODOT"] = godot
         # Another Godot's cache can crash an import, and parts that run beside each other have games of the same name.
@@ -506,17 +560,19 @@ def run_check(part: Part, check: Check, godot: str, work: pathlib.Path, piece: s
         process = subprocess.Popen(["bash", "-euo", "pipefail", "-c", check.run], cwd=ROOT, env=environment, stdin=subprocess.DEVNULL,
                                    stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         try:
-            code = process.wait(limit)
+            code = wait_for(process, limit)
             if code != 0:
                 problem = f"exit code {code}" if code > 0 else f"ended by signal {signal.Signals(-code).name}"
         except subprocess.TimeoutExpired:
             running = processes_of(process.pid)
-            stop(process)
+            stop(process, mark)
             problem = f"stopped: it still ran after {limit:.0f} seconds"
             output.write(f"\nverify: {problem}. These were running, with their seconds:\n{running}\n".encode())
-        except KeyboardInterrupt:
-            stop(process)
+        except Stopped:
+            stop(process, mark)
             raise
+        if left_of(mark):
+            stop(process, mark)
     text = COLORS.sub("", log.read_text(errors="replace"))
     lines = [line.rstrip() for line in text.splitlines() if line.strip()]
     result = Result(part, check, godot, time.monotonic() - begin, problem, lines)
@@ -619,6 +675,8 @@ def main() -> int:
     parser.add_argument("--at-once", type=int, default=1, metavar="PARTS")
     parser.add_argument("--jobs", help=argparse.SUPPRESS)
     options = parser.parse_args()
+    if forgotten := forgotten_by_ci():
+        sys.exit(f"verify: no job of CI runs these parts. Name them there: {', '.join(forgotten)}")
 
     if options.changed is not None:
         files = changed_files(options.changed or nearest_main_line())
@@ -647,10 +705,14 @@ def main() -> int:
         return 1 if options.words or IS_CI else 0
 
     godots = find_programs(checks)
-    if not godots and any(check.godot for check in checks):
-        print("Skipped: everything in Godot (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)")
+    skipped: list[str] = []
+    in_godot = sum(bool(check.godot) for check in checks)
+    if not godots and in_godot:
+        skipped.append(f"{'the only check' if in_godot == 1 else f'all {in_godot} checks'} in Godot (set GODOT=/path/to/godot-4.7:/path/to/godot-4.8)")
+        print(f"Skipped: {skipped[0]}", flush=True)
         if IS_CI:
             return 1
+    end_by_signals()
     is_related = "all" not in areas
     results: list[Result] = []
     begin = time.monotonic()
@@ -663,13 +725,16 @@ def main() -> int:
             work.mkdir(exist_ok=True)
             rounds = [("", [check for check in some if not check.godot])]
             rounds += [(godot, [check for check in some if check.godot and takes(check, godot, godots, is_related)]) for godot in godots]
-            if any(check.godot == ".NET" for check in some) and not any(".mono" in version_of(godot) for godot in godots):
-                print("Skipped: the C# example, because GODOT names no .NET build of Godot")
+            if godots and any(check.godot == ".NET" for check in some) and not any(".mono" in version_of(godot) for godot in godots):
+                skipped.append("the C# example (GODOT names no .NET build of Godot)")
+                print(f"Skipped: {skipped[-1]}")
                 if IS_CI:
                     results.append(Result(part, some[0], "", 0, "it was skipped, which nobody would see in CI"))
             is_broken = is_unbuilt = False
             for godot, those in rounds:
                 for check in those:
+                    if stopped_by:
+                        raise Stopped
                     label = f"{part.name}: {check.name}" + (f" [{short_version(godot)}]" if godot else "") + (f" {piece}" if piece else "")
                     if is_broken:
                         print(f"not run  {label}")
@@ -686,24 +751,58 @@ def main() -> int:
                             print(f"ok {result.seconds:6.1f} s  {label}", flush=True)
                         if shown := [line for line in result.lines if line.startswith(("measured: ", "Skipped:"))]:
                             report_measures(shown)
+                            skipped.extend(line.removeprefix("Skipped: ") for line in shown if line.startswith("Skipped:"))
                 # What another Godot lacked may work in this one. A library that did not build is missing for all.
                 is_unbuilt = is_unbuilt or (is_broken and not godot)
                 is_broken = is_unbuilt
 
-        if options.at_once > 1:
-            # Two commands that both have to build the command first get into each other's way.
-            subprocess.run([ROOT / "gdblood", "help"], stdout=subprocess.DEVNULL, check=False)
-        with concurrent.futures.ThreadPoolExecutor(options.at_once) as pool:
-            list(pool.map(run_part, *zip(*chosen)))
+        waiting = [some for some in chosen if some[2]]
+        free = threading.Condition()
+        is_in_examples = False
+
+        def run_parts() -> None:
+            nonlocal is_in_examples
+            while True:
+                with free:
+                    while (found := next((some for some in waiting if not (is_in_examples and some[0].uses_examples)), None)) is None:
+                        if not waiting:
+                            return
+                        free.wait()
+                    waiting.remove(found)
+                    is_in_examples = is_in_examples or found[0].uses_examples
+                try:
+                    run_part(*found)
+                finally:
+                    with free:
+                        if found[0].uses_examples:
+                            is_in_examples = False
+                        free.notify_all()
+
+        try:
+            if options.at_once > 1:
+                # Two commands that both have to build the command first get into each other's way.
+                first = Check("build of the command", "./gdblood help")
+                run_check(PARTS[0], first, "", pathlib.Path(temporary), "", logs / "build_of_the_command.log")
+            with concurrent.futures.ThreadPoolExecutor(options.at_once) as pool:
+                for worker in [pool.submit(run_parts) for _ in range(options.at_once)]:
+                    worker.result()
+        except Stopped:
+            pass
     failed = [result for result in results if result.problem]
     print(f"\n{len(results) - len(failed)} checks passed and {len(failed)} failed in {time.monotonic() - begin:.0f} seconds" + (f". Logs: {logs}" if failed else ""))
     for result in failed:
         print(f"FAILED   {result.part.name}: {result.check.name}: {result.problem}")
+    if stopped_by:
+        print(f"verify: stopped by {signal.Signals(stopped_by[0]).name}, with everything that ran. This says nothing about the rest")
+        return 128 + stopped_by[0]
     if not failed and not os.environ.get("LOGS"):
         shutil.rmtree(logs, ignore_errors=True)
-    if not failed and not options.parts and not options.words:
-        print("ok: gdblood verification gate passed")
-    return 1 if failed else 0
+    if skipped:
+        print(f"verify: not everything has run. Skipped: {'; '.join(dict.fromkeys(skipped))}")
+    elif not failed and not options.parts and not options.words:
+        print(f"ok: gdblood verification gate passed{', for what the changes can affect' if is_related else ''}")
+    # Without Godot, most of what a change can break has not run.
+    return 1 if failed else 3 if in_godot and not godots else 0
 
 
 def takes(check: Check, godot: str, godots: list[str], is_related: bool) -> bool:

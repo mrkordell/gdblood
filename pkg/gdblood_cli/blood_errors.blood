@@ -213,6 +213,8 @@ priv fn GameKnowledge.advise_missing_method(mut k: GameKnowledge, receiver: str,
         for class_name in below { if k.source.mentions("gdblood.$class_name.") { likely = class_name.clone() } }
         return "only ${one_of(below)} $have it. If this is one: `if gdblood.$likely.downcast(x.as_object()) is .Some(it) { it.$name(..) }`"
     }
+    // Classes inherit in Blood what Godot's have, but not from `Object`.
+    if owner != "Object" && !(k.api.method(k.workspace, "Object", name)? is .None) { return "`$name` is a method of `gdblood.Object`: write `x.as_object().$name(..)`" }
     let near = k.api.close_methods(k.workspace, owner, name)?
     if near.is_empty() { "`gdblood docs $owner --all` lists what it has" } else { "did you mean ${one_of(near)}? `gdblood docs $owner` lists all" }
 }
