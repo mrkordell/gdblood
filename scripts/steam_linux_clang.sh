@@ -1,16 +1,14 @@
 #!/usr/bin/env bash
 # Clang stand-in for Linux builds that players will run. Point BLOOD_CC at it:
 #
-#   GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/scripts/steam_linux_clang.sh" \
-#     blood build hello_gdblood --emit cdylib -o libhello_gdblood.so
+#   GDBLOOD_LINUX_SYSROOT=/path/to/sysroot BLOOD_CC="$PWD/gdblood/scripts/steam_linux_clang.sh" \
+#     gdblood/gdblood build --exports
 #
 # Linking against the build machine's glibc makes a library that refuses to load on any older one,
-# and Blood 0.0.19 has no setting for that: its manifest rejects these linker flags. The sysroot
-# supplies an old glibc, and three flags change:
+# and Blood has no setting for that: a manifest may not name these linker flags. The sysroot
+# supplies an old glibc, and two things change for it:
 #   - packed relative relocations need glibc 2.36, so they are turned off;
-#   - libpthread and libdl are separate libraries before glibc 2.34, so they are linked;
-#   - the gnu2 TLS dialect is dropped, because older glibc loses float arguments on each thread's
-#     first call into the library (anomalyco/blood#327).
+#   - libpthread and libdl are separate libraries before glibc 2.34, so they are linked.
 set -euo pipefail
 
 if [[ ! -d "${GDBLOOD_LINUX_SYSROOT:-}" ]]; then
@@ -22,7 +20,6 @@ args=()
 linking=1
 for arg in "$@"; do
   case "$arg" in
-    -mtls-dialect=gnu2) continue ;;
     -c | -E | -S | --version | -v | -dump* | -print-*) linking=0 ;;
   esac
   args+=("$arg")

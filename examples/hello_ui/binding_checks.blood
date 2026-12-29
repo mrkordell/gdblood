@@ -3,16 +3,190 @@ namespace hello_ui
 /// Calls into the bindings that the verifier scene can't make from GDScript itself:
 /// ownership of references, held values, and every Variant type in both directions.
 @derive(gdblood.Class)
-pub struct BindingChecks {
+pub struct BindingChecks.State {
     pub node: gdblood.Object
 }
 
-pub fn BindingChecks.members(mut m: gdblood.Members<BindingChecks>) needs { gdblood.Godot } {
-    m.method1("echo", "value") { _me, value: gdblood.Variant => value }
-    m.method0("run") { _me => run_binding_checks() }
-    m.method0("released_style_box_id") { _me => released_style_box_id() }
-    m.method1("basis_row_x", "node") { _me, node: gdblood.Node3D => node.get_basis().row_x }
-    m.method0("live_held_values") { _me => gdblood.live_held_values() }
+/// @method
+pub fn BindingChecks.echo(_me: BindingChecks, value: gdblood.Variant) -> gdblood.Variant needs { gdblood.Godot } {
+    value.clone()
+}
+
+/// @method
+pub fn BindingChecks.run(_me: BindingChecks) -> str needs { gdblood.Godot } {
+    run_binding_checks()
+}
+
+/// Any function of Godot's `math` group, for the scene to compare with Godot's own answer.
+///
+/// @method
+pub fn BindingChecks.math(
+    _me: BindingChecks,
+    function: str,
+    args: Vec<gdblood.Variant>,
+) -> gdblood.Variant needs { gdblood.Godot } {
+    match function {
+        "floor" | "ceil" | "round" | "abs" | "sign" | "snapped" => return match args[0] {
+            .Int(_) => math_on_parts<i64>(function, args)
+            .Float(_) => math_on_parts<f64>(function, args)
+            .Vector2(_) => math_on_parts<gdblood.Vector2>(function, args)
+            .Vector2i(_) => math_on_parts<gdblood.Vector2i>(function, args)
+            .Vector3(_) => math_on_parts<gdblood.Vector3>(function, args)
+            .Vector3i(_) => math_on_parts<gdblood.Vector3i>(function, args)
+            .Vector4(_) => math_on_parts<gdblood.Vector4>(function, args)
+            .Vector4i(_) => math_on_parts<gdblood.Vector4i>(function, args)
+            _ => .Nil
+        }
+        "min" | "max" | "clamp" | "wrap" => return match args[0] {
+            .Int(_) => math_on_numbers<i64>(function, args)
+            .Float(_) => math_on_numbers<f64>(function, args)
+            _ => .Nil
+        }
+        "lerp" => return match args[0] {
+            .Float(_) => math_blend<f64>(args)
+            .Vector2(_) => math_blend<gdblood.Vector2>(args)
+            .Vector3(_) => math_blend<gdblood.Vector3>(args)
+            .Vector4(_) => math_blend<gdblood.Vector4>(args)
+            .Color(_) => math_blend<gdblood.Color>(args)
+            .Quaternion(_) => math_blend<gdblood.Quaternion>(args)
+            .Basis(_) => math_blend<gdblood.Basis>(args)
+            .Transform2D(_) => math_blend<gdblood.Transform2D>(args)
+            .Transform3D(_) => math_blend<gdblood.Transform3D>(args)
+            _ => .Nil
+        }
+        _ => {}
+    }
+    math_on_floats(function, args)
+}
+
+priv fn math_on_parts<T: gdblood.NumberOrVector + gdblood.GodotType + std.Copy + std.Storable>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+    let .Some(x) = args[0].to<T>() else { return .Nil }
+    gdblood.GodotType.to_variant(match function {
+        "floor" => gdblood.floor(x)
+        "ceil" => gdblood.ceil(x)
+        "round" => gdblood.round(x)
+        "abs" => gdblood.abs(x)
+        "sign" => gdblood.sign(x)
+        _ => gdblood.snapped(x, args[1].to<T>() ?? x)
+    })
+}
+
+priv fn math_on_numbers<T: gdblood.Number + gdblood.GodotType + std.Copy + std.Storable>(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+    let .Some(a) = args[0].to<T>() else { return .Nil }
+    let .Some(b) = args[1].to<T>() else { return .Nil }
+    let c = if args.len() > 2 { args[2].to<T>() ?? b } else { b }
+    gdblood.GodotType.to_variant(match function {
+        "min" => gdblood.min(a, b)
+        "max" => gdblood.max(a, b)
+        "clamp" => gdblood.clamp(a, b, c)
+        _ => gdblood.wrap(a, b, c)
+    })
+}
+
+priv fn math_blend<T: gdblood.Blendable + gdblood.GodotType + std.Copy + std.Storable>(args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+    let .Some(from) = args[0].to<T>() else { return .Nil }
+    let .Some(to) = args[1].to<T>() else { return .Nil }
+    gdblood.GodotType.to_variant(gdblood.lerp(from, to, float_at(args, 2)))
+}
+
+priv fn float_at(args: Vec<gdblood.Variant>, index: u64) -> f64 needs { gdblood.Godot } { args[index].to<f64>() ?? 0.0 }
+priv fn int_at(args: Vec<gdblood.Variant>, index: u64) -> i64 needs { gdblood.Godot } { args[index].to<i64>() ?? 0 }
+
+priv fn math_on_floats(function: str, args: Vec<gdblood.Variant>) -> gdblood.Variant needs { gdblood.Godot } {
+    match function {
+        "sin" => .Float(gdblood.sin(float_at(args, 0)))
+        "cos" => .Float(gdblood.cos(float_at(args, 0)))
+        "tan" => .Float(gdblood.tan(float_at(args, 0)))
+        "sinh" => .Float(gdblood.sinh(float_at(args, 0)))
+        "cosh" => .Float(gdblood.cosh(float_at(args, 0)))
+        "tanh" => .Float(gdblood.tanh(float_at(args, 0)))
+        "asin" => .Float(gdblood.asin(float_at(args, 0)))
+        "acos" => .Float(gdblood.acos(float_at(args, 0)))
+        "atan" => .Float(gdblood.atan(float_at(args, 0)))
+        "atan2" => .Float(gdblood.atan2(float_at(args, 0), float_at(args, 1)))
+        "asinh" => .Float(gdblood.asinh(float_at(args, 0)))
+        "acosh" => .Float(gdblood.acosh(float_at(args, 0)))
+        "atanh" => .Float(gdblood.atanh(float_at(args, 0)))
+        "sqrt" => .Float(gdblood.sqrt(float_at(args, 0)))
+        "fmod" => .Float(gdblood.fmod(float_at(args, 0), float_at(args, 1)))
+        "fposmod" => .Float(gdblood.fposmod(float_at(args, 0), float_at(args, 1)))
+        "posmod" => .Int(gdblood.posmod(int_at(args, 0), int_at(args, 1)))
+        "floorf" => .Float(gdblood.floorf(float_at(args, 0)))
+        "floori" => .Int(gdblood.floori(float_at(args, 0)))
+        "ceilf" => .Float(gdblood.ceilf(float_at(args, 0)))
+        "ceili" => .Int(gdblood.ceili(float_at(args, 0)))
+        "roundf" => .Float(gdblood.roundf(float_at(args, 0)))
+        "roundi" => .Int(gdblood.roundi(float_at(args, 0)))
+        "absf" => .Float(gdblood.absf(float_at(args, 0)))
+        "absi" => .Int(gdblood.absi(int_at(args, 0)))
+        "signf" => .Float(gdblood.signf(float_at(args, 0)))
+        "signi" => .Int(gdblood.signi(int_at(args, 0)))
+        "snappedf" => .Float(gdblood.snappedf(float_at(args, 0), float_at(args, 1)))
+        "snappedi" => .Int(gdblood.snappedi(float_at(args, 0), int_at(args, 1)))
+        "pow" => .Float(gdblood.pow(float_at(args, 0), float_at(args, 1)))
+        "log" => .Float(gdblood.log(float_at(args, 0)))
+        "exp" => .Float(gdblood.exp(float_at(args, 0)))
+        "is_nan" => .Bool(gdblood.is_nan(float_at(args, 0)))
+        "is_inf" => .Bool(gdblood.is_inf(float_at(args, 0)))
+        "is_equal_approx" => .Bool(gdblood.is_equal_approx(float_at(args, 0), float_at(args, 1)))
+        "is_zero_approx" => .Bool(gdblood.is_zero_approx(float_at(args, 0)))
+        "is_finite" => .Bool(gdblood.is_finite(float_at(args, 0)))
+        "ease" => .Float(gdblood.ease(float_at(args, 0), float_at(args, 1)))
+        "step_decimals" => .Int(gdblood.step_decimals(float_at(args, 0)))
+        "lerpf" => .Float(gdblood.lerpf(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "cubic_interpolate" => .Float(gdblood.cubic_interpolate(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4)))
+        "cubic_interpolate_angle" => .Float(gdblood.cubic_interpolate_angle(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4)))
+        "cubic_interpolate_in_time" => .Float(gdblood.cubic_interpolate_in_time(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4), float_at(args, 5), float_at(args, 6), float_at(args, 7)))
+        "cubic_interpolate_angle_in_time" => .Float(gdblood.cubic_interpolate_angle_in_time(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4), float_at(args, 5), float_at(args, 6), float_at(args, 7)))
+        "bezier_interpolate" => .Float(gdblood.bezier_interpolate(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4)))
+        "bezier_derivative" => .Float(gdblood.bezier_derivative(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4)))
+        "angle_difference" => .Float(gdblood.angle_difference(float_at(args, 0), float_at(args, 1)))
+        "lerp_angle" => .Float(gdblood.lerp_angle(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "inverse_lerp" => .Float(gdblood.inverse_lerp(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "remap" => .Float(gdblood.remap(float_at(args, 0), float_at(args, 1), float_at(args, 2), float_at(args, 3), float_at(args, 4)))
+        "smoothstep" => .Float(gdblood.smoothstep(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "move_toward" => .Float(gdblood.move_toward(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "rotate_toward" => .Float(gdblood.rotate_toward(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "deg_to_rad" => .Float(gdblood.deg_to_rad(float_at(args, 0)))
+        "rad_to_deg" => .Float(gdblood.rad_to_deg(float_at(args, 0)))
+        "linear_to_db" => .Float(gdblood.linear_to_db(float_at(args, 0)))
+        "db_to_linear" => .Float(gdblood.db_to_linear(float_at(args, 0)))
+        "wrapi" => .Int(gdblood.wrapi(int_at(args, 0), int_at(args, 1), int_at(args, 2)))
+        "wrapf" => .Float(gdblood.wrapf(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "maxi" => .Int(gdblood.maxi(int_at(args, 0), int_at(args, 1)))
+        "maxf" => .Float(gdblood.maxf(float_at(args, 0), float_at(args, 1)))
+        "mini" => .Int(gdblood.mini(int_at(args, 0), int_at(args, 1)))
+        "minf" => .Float(gdblood.minf(float_at(args, 0), float_at(args, 1)))
+        "clampi" => .Int(gdblood.clampi(int_at(args, 0), int_at(args, 1), int_at(args, 2)))
+        "clampf" => .Float(gdblood.clampf(float_at(args, 0), float_at(args, 1), float_at(args, 2)))
+        "nearest_po2" => .Int(gdblood.nearest_po2(int_at(args, 0)))
+        "pingpong" => .Float(gdblood.pingpong(float_at(args, 0), float_at(args, 1)))
+        _ => .Nil
+    }
+}
+
+/// One number from each random function, in the order the scene asks Godot for them.
+///
+/// @method
+pub fn BindingChecks.random(_me: BindingChecks) -> Vec<gdblood.Variant> needs { gdblood.Godot } {
+    [
+        .Int(gdblood.randi())
+        .Float(gdblood.randf())
+        .Int(gdblood.randi_range(-5, 1000000))
+        .Float(gdblood.randf_range(-1.0, 1.0))
+        .Float(gdblood.randfn(10.0, 2.0))
+        .PackedInt64Array(gdblood.rand_from_seed(7))
+    ]
+}
+
+/// @method
+pub fn BindingChecks.basis_row_x(_me: BindingChecks, node: gdblood.Node3D) -> gdblood.Vector3 needs { gdblood.Godot } {
+    node.get_basis().row_x
+}
+
+/// @method
+pub fn BindingChecks.live_held_values(_me: BindingChecks) -> i64 needs { gdblood.Godot } {
+    gdblood.live_held_values()
 }
 
 priv fn reference_count(obj: gdblood.RefCounted) -> i64 needs { gdblood.Godot } {
@@ -116,7 +290,7 @@ priv fn check_held_objects() -> str needs { gdblood.Godot } {
 /// Packed arrays, typed arrays, static methods and vararg calls.
 priv fn check_arrays_and_calls() -> str needs { gdblood.Godot } {
     let pixels: Vec<u8> = [255, 0, 0, 255, 0, 128, 0, 255]
-    let .Some(image) = gdblood.Image.create_from_data(2, 1, false, gdblood.IMAGE_FORMAT_RGBA8, pixels) else {
+    let .Some(image) = gdblood.Image.create_from_data(2, 1, false, .RGBA8, pixels) else {
         return "no image from valid pixels"
     }
     defer image.release()
@@ -158,6 +332,94 @@ priv fn check_arrays_and_calls() -> str needs { gdblood.Godot } {
     if answer == 42 { "" } else { "a vararg call returned ${answer}" }
 }
 
+/// Utility functions with every shape of argument and result. The scene compares the mathematical ones.
+priv fn check_utility_functions() -> str needs { gdblood.Godot } {
+    gdblood.seed(42)
+    let first = gdblood.randi()
+    gdblood.seed(42)
+    if gdblood.randi() != first { return "a seed did not repeat its number" }
+    gdblood.randomize()
+
+    let numbers: Vec<gdblood.Variant> = []
+    for i in 0..20 { numbers.push(.Int(i.to_i64())) }
+    if gdblood.str(numbers) != "012345678910111213141516171819" { return "str gave ${gdblood.str(numbers)}" }
+    gdblood.print_verbose([.String("printed by "), .StringName("Blood")])
+    if gdblood.error_string(.ERR_FILE_NOT_FOUND) != "File not found" { return "error_string is wrong" }
+    let parsed = gdblood.str_to_var("{\"a\": [1, 2]}")
+    let text = gdblood.var_to_str(parsed.value)
+    parsed.release()
+    if !text.contains("[1, 2]") { return "str_to_var and var_to_str gave ${text}" }
+
+    let converted = gdblood.type_convert(.String("12"), .INT)
+    let whole = converted.value.to<i64>() ?? 0
+    converted.release()
+    if whole != 12 || gdblood.typeof(.Float(1.0)) != .FLOAT || gdblood.type_string(.RID) != "RID" {
+        return "type_convert gave ${whole}"
+    }
+    let bytes = gdblood.var_to_bytes(.String("a"))
+    let unpacked = gdblood.bytes_to_var(bytes)
+    let same_text = unpacked.value.to<str>() == .Some("a")
+    unpacked.release()
+    if !same_text || gdblood.hash(.Int(1)) == gdblood.hash(.Int(2)) { return "bytes_to_var or hash is wrong" }
+    if gdblood.rid_from_int64(9).id != 9 || gdblood.rid_allocate_id() == 0 { return "rid_from_int64 or rid_allocate_id is wrong" }
+
+    let object = gdblood.Object.new()
+    let id = object.get_instance_id()
+    let found = if gdblood.instance_from_id(id) is .Some(same) { same.get_instance_id() == id } else { false }
+    let weak = gdblood.weakref(.Object(object))
+    let is_reference = weak.value is .Object(_)
+    weak.release()
+    gdblood.destroy_object(object)
+    if !found || !is_reference || gdblood.is_instance_id_valid(id) { return "an object was not found by its id" }
+    ""
+}
+
+/// Changes of a held container reach the one Godot has.
+priv fn check_changes_in_place() -> str needs { gdblood.Godot } {
+    let holder = gdblood.Object.new()
+    defer gdblood.destroy_object(holder)
+    let stock: Map<str, i64> = Map.new()
+    stock.insert("rope", 2)
+    stock.insert("lamp", 1)
+    holder.set_meta("stock", gdblood.GodotType.to_variant(move stock))
+    holder.set_meta("list", .Array([.Int(1), .Int(2)]))
+
+    let held = holder.get_meta("stock")
+    held.set("rope", 5i64)
+    held.set("nail", 40i64)
+    held.erase("lamp")
+    held.release()
+    let changed = holder.get_meta("stock")
+    let counts = changed.value.to<Map<str, i64>>() ?? Map.new()
+    changed.clear()
+    changed.release()
+    if counts.len() != 2 || (counts.lookup("rope") ?? 0) != 5 || (counts.lookup("nail") ?? 0) != 40 {
+        return "a held Dictionary did not change"
+    }
+    let emptied = holder.get_meta("stock")
+    let left = (emptied.value.to<Vec<gdblood.DictionaryEntry>>() ?? []).len()
+    emptied.release()
+    if left != 0 { return "a held Dictionary was not emptied" }
+
+    let list = holder.get_meta("list")
+    list.set(0i64, "one")
+    let style = gdblood.StyleBoxFlat.new()
+    let counted = style.object.as_ref_counted()
+    list.push(style.object)
+    list.release()
+    let while_listed = reference_count(counted)
+    let grown = holder.get_meta("list")
+    let items = grown.value.to<Vec<gdblood.Variant>>() ?? []
+    let fits = items.len() == 3 && items[0].to<str>() == .Some("one") && items[2] is .Object(_)
+    grown.release()
+    holder.remove_meta("list")
+    let after = reference_count(counted)
+    style.release()
+    if !fits { return "a held Array did not change" }
+    if while_listed != 2 || after != 1 { return "references of a pushed object: ${while_listed}, ${after}" }
+    ""
+}
+
 /// Runs the ownership and conversion checks; an empty result means they all passed.
 pub fn run_binding_checks() -> str needs { gdblood.Godot } {
     let failure = check_style_box_ownership()
@@ -170,11 +432,19 @@ pub fn run_binding_checks() -> str needs { gdblood.Godot } {
     if failure.is_empty() {
         failure = check_arrays_and_calls()
     }
+    if failure.is_empty() {
+        failure = check_utility_functions()
+    }
+    if failure.is_empty() {
+        failure = check_changes_in_place()
+    }
     failure
 }
 
 /// Creates and releases a style box; its id must no longer be valid afterwards.
-pub fn released_style_box_id() -> i64 needs { gdblood.Godot } {
+///
+/// @method
+pub fn BindingChecks.released_style_box_id(_me: BindingChecks) -> i64 needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new()
     let id = style.object.as_object().get_instance_id()
     style.release()

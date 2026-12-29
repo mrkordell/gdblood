@@ -1,0 +1,186 @@
+/// How an author writes the two types of a class: its object, and the state of the object. Nothing else in the
+/// command knows it.
+namespace gdblood_cli
+
+priv const STATE_ENDING: str = ".State"
+
+/// What `me` is.
+pub fn object_type(class_name: str) -> str { class_name.clone() }
+
+/// The struct with the fields, which the author writes.
+pub fn state_type(class_name: str) -> str { "$class_name$STATE_ENDING" }
+
+/// `ClickCounter` for the struct `ClickCounter.State`.
+pub fn class_of_state(type_name: str) -> Option<str> {
+    if type_name.ends_with(STATE_ENDING) && type_name.len() > STATE_ENDING.len() { .Some(type_name[0..type_name.len() - STATE_ENDING.len()].clone()) } else { .None }
+}
+
+/// The class of which `type_text` is an object, as a place in `declared.types`.
+pub fn Source.class_of_object(source: Source, namespace_name: str, type_text: str) -> Option<u64> {
+    if class_of_state(type_text) is .Some(_) { return .None }
+    let found = source.find_type(namespace_name, type_text) ?? return .None
+    if has_derive(source.declared.types[found], "Class") { .Some(found) } else { .None }
+}
+
+/// Whether an object of a class is anywhere in `type_text`, such as `Vec<Player>`.
+pub fn Source.names_object(source: Source, namespace_name: str, type_text: str) -> bool {
+    for part in names_in_type(type_text) { if source.class_of_object(namespace_name, part) is .Some(_) { return true } }
+    false
+}
+
+/// Whether `type_text` is the state of a class.
+pub fn Source.is_state(source: Source, namespace_name: str, type_text: str) -> bool {
+    if class_of_state(type_text) is .None { return false }
+    let found = source.find_type(namespace_name, type_text) ?? return false
+    has_derive(source.declared.types[found], "Class")
+}
+
+/// For every class.
+priv const OBJECT_MEMBERS: [str; 17] = [
+    "read", "edit", "edit_in_place", "emit", "on", "as_object", "node",
+    "new", "none", "downcast", "is_null", "is_alive", "at_place", "place_of",
+    "after", "start_job", "start_job_sharing",
+]
+
+/// Only for a class with a function marked `@steps`: `is_waiting` is a name that others may want.
+priv const STEPS_MEMBERS: [str; 3] = ["start_steps", "stop_steps", "is_waiting"]
+
+/// What gdblood writes for the objects of this class, besides the methods for its fields.
+pub fn ClassLines.object_members(class: ClassLines) -> Vec<str> {
+    let names = [name.clone() for name in OBJECT_MEMBERS]
+    if class.has_steps { for name in STEPS_MEMBERS { names.push(name.clone()) } }
+    names
+}
+
+/// The function of the state that gdblood writes, unless the author has one of that name.
+priv const BLANK: str = "blank"
+
+priv fn Source.has_function(source: Source, namespace_name: str, owner: str, name: str) -> bool {
+    let wanted = full_name(namespace_name, "$owner.$name")
+    for found in source.declared.functions {
+        if found.namespace_name == namespace_name && full_name(namespace_name, "${found.owner}.${found.name}") == wanted { return true }
+    }
+    false
+}
+
+/// The type for the objects of a class, and what each object has whatever its fields are.
+///
+/// `edit` calls its closure itself and is always inlined, which keeps builds small. ARCHITECTURE.md says why, in
+/// "Functions that take a closure".
+pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: GeneratedFile) {
+    let declared = source.declared.types[class.class]
+    let name = declared.name.clone()
+    let state = state_type(name)
+    let base = source.engine_base(class)
+    let is_counted = base != "Object" && source.bindings.is_counted(base)
+    let created = if is_counted { "gdblood.Ref<$name>" } else { name.clone() }
+    let create = if is_counted { "new_counted_object" } else { "new_object" }
+    file.push_line("""
+
+        /// An object of the class `$name`. Its fields are in `$state`.
+        @derive(Copy, Eq, gdblood.GodotType)
+        pub struct $name { priv place: gdblood.ObjectPlace }
+
+        impl gdblood.ClassHandle for $name {
+            fn class_name() -> str { gdblood.Class.class_name<$state>() }
+            fn base_name() -> str { gdblood.Class.base_name<$state>() }
+            fn at_place(place: gdblood.ObjectPlace) -> $name { $name { place } }
+            fn place_of(me: $name) -> gdblood.ObjectPlace { me.place }
+        }
+
+        /// Looks at the state, without copying it. The engine may be called inside.
+        pub fn $name.read<R>(me: $name, body: |$state| -> R) -> R needs { gdblood.Godot } {
+            gdblood.read_state<$state, R>(me.place, body)
+        }
+
+        /// Changes the state. Call the engine and emit signals after the closure, not in it: Godot may call this object
+        /// back. If the closure traps, the object keeps the values it had.
+        @inline(always)
+        pub fn $name.edit<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
+            let (state, found) = gdblood.begin_edit<$state>(me.place, false)
+            let result = body(mut state)
+            gdblood.end_edit<$state>(me.place, move state, found)
+            result
+        }
+
+        /// `edit` without a copy, for a large state. If the closure traps, the object goes back to its defaults.
+        @inline(always)
+        pub fn $name.edit_in_place<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
+            let (state, found) = gdblood.begin_edit<$state>(me.place, true)
+            let result = body(mut state)
+            gdblood.end_edit<$state>(me.place, move state, found)
+            result
+        }
+
+        /// Emits `signal` from the object. Every handler has run when this returns.
+        pub fn $name.emit<S: gdblood.Signal>(me: $name, signal: S) needs { gdblood.Godot } { me.place.object.emit(signal) }
+
+        /// Runs `handler` of `me` on every signal `S` of this object.
+        pub fn $name.on<S: gdblood.Signal, U: gdblood.ClassHandle>(source: $name, me: U, handler: gdblood.Handler<U, S>, flags: [gdblood.Object.ConnectFlags] = []) needs { gdblood.Godot } {
+            gdblood.connect_signal<$name, S, U>(source, me, handler, flags)
+        }
+
+        /// Runs `handler` once, in `seconds`. The time also passes while the scene is paused, unless `while_paused` is false.
+        pub fn $name.after(me: $name, seconds: f64, handler: gdblood.Handler<$name, ()>, while_paused: bool = true) needs { gdblood.Godot } {
+            gdblood.call_after<$name>(me, seconds, handler, while_paused)
+        }
+
+        /// Runs a function marked `@background` on another thread. `handler` gets its result on the main thread. Sixteen
+        /// jobs run at once and the others wait, but jobs that never end do not block them.
+        pub fn $name.start_job<A: std.Storable + std.Portable, R>(
+            me: $name, job: gdblood.Background<A, R>, move input: A, handler: gdblood.Handler<$name, gdblood.JobResult<R>>,
+        ) -> gdblood.Run needs { gdblood.Godot } { gdblood.start_job<$name, A, R>(me, job, move input, handler) }
+
+        /// `start_job` for a job with two parameters, of which the first is what `frozen` holds.
+        pub fn $name.start_job_sharing<F: std.Storable + std.Portable + std.Shareable, A: std.Storable + std.Portable, R>(
+            me: $name, job: gdblood.BackgroundSharing<F, A, R>, frozen: gdblood.Frozen<F>, move input: A,
+            handler: gdblood.Handler<$name, gdblood.JobResult<R>>,
+        ) -> gdblood.Run needs { gdblood.Godot } { gdblood.start_job_sharing<$name, F, A, R>(me, job, frozen, move input, handler) }
+
+        /// Creates an object, with the default value in every field.
+        pub fn $name.new() -> $created needs { gdblood.Godot } { gdblood.$create<$name>() }
+        /// No object, for a field that is filled in later.
+        pub fn $name.none() -> $name { $name { place: gdblood.ObjectPlace.none() } }
+        /// The object as this class, if it has it.
+        pub fn $name.downcast(object: gdblood.Object) -> Option<$name> needs { gdblood.Godot } { gdblood.downcast_object<$name>(object) }
+        pub fn $name.is_null(me: $name) -> bool { me.place.object.is_null() }
+        /// Whether the object still exists: false for `none()` and after it has been freed.
+        pub fn $name.is_alive(me: $name) -> bool needs { gdblood.Godot } { me.place.object.is_alive() }
+        pub fn $name.as_object(me: $name) -> gdblood.Object { me.place.object }
+        """)
+    if class.has_steps {
+        file.push_line("""
+
+            /// Runs a function marked `@steps` from its first step, before this returns. A run that was waiting is over.
+            pub fn $name.start_steps(me: $name, steps: gdblood.Steps<$name>, first: i64 = 0) needs { gdblood.Godot } { gdblood.start_steps<$name>(me, steps, first) }
+            /// Ends the run. No further step comes, and a step that is running is the last.
+            pub fn $name.stop_steps(me: $name, steps: gdblood.Steps<$name>) needs { gdblood.Godot } { gdblood.stop_steps<$name>(me, steps) }
+            /// Whether a step is still to come. Inside a step it is false, unless that step has started a new run.
+            pub fn $name.is_waiting(me: $name, steps: gdblood.Steps<$name>) -> bool needs { gdblood.Godot } { gdblood.is_waiting<$name>(me, steps) }
+            """)
+    }
+    if !source.has_function(declared.namespace_name, state, BLANK) {
+        file.push_line("/// The fields as they are in a new object, and no node. For a test of a function that takes the state.")
+        file.push_line("pub fn $state.$BLANK() -> $state { gdblood.Class.create<$state>(gdblood.Object.none()) }")
+    }
+    if base == "" { return }
+    file.push_line("/// The object as the engine class it extends.")
+    file.push_line("pub fn $name.node(me: $name) -> gdblood.$base { gdblood.$base.from_id(me.place.object.id) }")
+    // So that `panel.add_child(counter)` takes it.
+    for ancestor in source.bindings.taken_ancestors(base) {
+        let method = "to_${snake_case_of_class(ancestor)}"
+        file.push_line("impl gdblood.Is$ancestor for $name { fn $method(x: $name) -> gdblood.$ancestor { gdblood.$ancestor.from_id(x.place.object.id) } }")
+    }
+}
+
+/// `button` for `Button` and `node2d` for `Node2D`, as `gdblood_codegen` writes a class in a function's name.
+priv fn snake_case_of_class(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let is_upper = c >= 'A' && c <= 'Z'
+        if is_upper && i > 0 && name.byte(i - 1) >= 'a' && name.byte(i - 1) <= 'z' { out.push_byte('_') }
+        out.push_byte(if is_upper { c + 32 } else { c })
+    }
+    out.into_str_lossy()
+}

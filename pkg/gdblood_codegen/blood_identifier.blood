@@ -103,29 +103,6 @@ pub fn to_lower_snake_case(input: str) -> str {
     out.into_str_lossy()
 }
 
-/// Formats an enum constant without repeating a prefix already on the value name.
-pub fn format_enum_constant_name(enum_name: str, value_name: str) -> str {
-    let prefix = to_upper_snake_case(sanitize_enum_type_name(enum_name))
-    let expected_prefix = "${prefix}_"
-    if value_name.starts_with(expected_prefix) {
-        value_name.clone()
-    } else if enum_name == "Error" {
-        if value_name.starts_with("ERR_") {
-            "GODOT_${value_name}"
-        } else {
-            "GODOT_ERROR_${value_name}"
-        }
-    } else if enum_name == "PropertyUsageFlags" && value_name.starts_with("PROPERTY_USAGE_") {
-        value_name.clone()
-    } else if enum_name == "PropertyHint" && value_name.starts_with("PROPERTY_HINT_") {
-        value_name.clone()
-    } else if enum_name == "MethodFlags" && value_name.starts_with("METHOD_FLAG") {
-        value_name.clone()
-    } else {
-        "${prefix}_${value_name}"
-    }
-}
-
 /// Strips leading underscores so generated `VIRTUAL_HASH_<CLASS>_<METHOD>` names stay clean.
 pub fn strip_leading_underscores(name: str) -> str {
     let idx: u64 = 0
@@ -134,9 +111,4 @@ pub fn strip_leading_underscores(name: str) -> str {
     }
     let tail: view str = name[idx..]
     tail.to_owned()
-}
-
-/// Maps a Godot API enum name (`Variant.Type`, `Side`) to a valid Blood identifier.
-pub fn sanitize_enum_type_name(name: str) -> str {
-    name.replace(".", "_")
 }

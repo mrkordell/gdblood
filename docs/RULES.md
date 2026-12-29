@@ -1,0 +1,170 @@
+# Rules and limits
+
+What to watch for when you write a class in Blood, and what happens when something goes wrong.
+[Getting started](GETTING_STARTED.md) comes first; this page has the details behind it.
+
+## Changing your object
+
+`me` is your object. `me.edit() { mut s => .. }` changes several of its fields in one step: inside the braces, `s`
+is the struct with all fields. `me.read() { s => .. }` only looks at them. For one field, `me.set_clicks(5)` is enough.
+
+- **Keep engine calls out of `edit`.** Copy what you need out of it, then call the engine:
+  ```blood
+  let (button, clicks) = me.edit() { mut s => s.clicks += 1; (s.button, s.clicks) }
+  button.set_text("$clicks")
+  ```
+  Godot may call your object back during an engine call, while the `edit` is not finished. Blood's compiler
+  cannot see this. So Godot's log gets an error each time, which names the class, method and line.
+  Every `gdblood` command also warns of the plainest cases before the game runs. The engine call still runs, but a call
+  back into the object fails. Engine calls inside `read` are fine: it keeps the values it began with.
+- **At most 256 calls of `edit` and `edit_in_place` in one function.** With more, Blood says that `edit` "takes a block and
+  reaches itself". Change several fields in one `edit`, or use a loop.
+- **Every field needs a default value**, because Godot creates objects without arguments. Only a field with
+  `node: ".."` takes its value from the scene. The compiler tells you
+  when one is missing.
+- **Threads take turns on one object.** Do not open one object's `edit` inside another's if two threads might do
+  it in opposite order. One of them then gives up with an error after five seconds.
+
+## Background jobs
+
+[Heavy work on other threads](GETTING_STARTED.md#heavy-work-on-other-threads) shows how to write one. The compiler
+makes sure that:
+
+- no engine call can be reached from a `@background` function, nor from a `par_map` closure anywhere;
+- several threads do not write to one variable;
+- the handler is one of the class, and takes what the job returns;
+- no node, resource, object of a class, `Callable` or other engine object is in a job's input or result, however deep. This is
+  `gdblood`'s own check, with the name of the field. A type that it cannot look into, such as a pointer, is refused too;
+- nobody changes a `Frozen` value, and it is there as long as a field, a job or a running method has it.
+
+It does not see everything. This is up to you:
+
+- **Ask `Progress` now and then** in a long job. One that never asks cannot be stopped. When the game quits, it is left
+  behind with a warning after five seconds, and what it was writing to a file may be cut off.
+- **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
+  a job that shares it, costs its memory until the game quits. That happens once for each value, however many errors
+  follow.
+- **C functions of your own** and an `@export` that provides the engine itself go around all of this.
+
+An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and
+their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job must have ended before something else.
+
+## Names
+
+- **A class needs a name that is free in Godot,** which knows no namespaces. The build refuses a second `Box` in one game,
+  and a class named like one of Godot 4.7's. A newer Godot, its editor and other extensions can have more
+  names. If one is taken, an error at the start of the game says by whom, and your class is missing. A script
+  whose `class_name` repeats yours is what Godot refuses: `hides a native class`. Of a C# class with
+  `[GlobalClass]` it says nothing, and GDScript then gets yours, so gdblood warns when the game starts. It knows the scripts
+  of the last import.
+- **A method, property or signal needs a name its base class does not use.** Godot 4.8 refuses it with
+  `already has member`, and has new names, such as `BaseButton.press`. Godot 4.7 refuses only the signal: your
+  `hide` on a `Button` then answers some callers, and the engine's own answers others. `gdblood` refuses a property
+  such as `name` on a `Node`, as GDScript does. An exported `index` or `path` is fine, and `get_index` stays the
+  engine's: scripts read and set `counter.index`, and no `set_index` is added. Only names you give to Godot
+  matter: a function without a marker, such as `Roster.hide`, is free.
+- **Only whole numbers can be constants for Godot.** It has no others for an extension's class. Give it a `@method`
+  that returns the text or the colour.
+
+## Traits
+
+- **Write a trait for the states**: `impl Hittable for Barrel.State`. A method of a trait cannot call the engine or use
+  the fields of an object, because Blood does not let it declare `needs`. A function of the class does that, such as
+  `Barrel.hit`, and can have a marker. A method in an `impl` cannot.
+- **Give the trait's method another name than your functions have**: `weaken` in the trait, `hit` in the class. If
+  `Barrel.State` had a function and a trait's method both called `hit`, Blood would take the function for every `s.hit(..)`
+  without a word. In that function itself the call would never end. gdblood refuses such a pair.
+- **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
+  my_game.Barrel.State`. Otherwise Blood 0.0.26 says that the second `impl` is a duplicate definition.
+- **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
+
+## Exported fields
+
+- **A value of the wrong kind changes nothing.** The Inspector does not offer one. When code sets one, Godot's log says
+  what the field takes.
+- **An exported enum is saved as a number**, counted from 0. Add new variants at the end, or old scenes change their
+  meaning.
+- **An object of another Blood class needs `/// @tool` on both**, if a `@tool` class is to use it in the editor.
+  The build refuses a `@tool` class that exports an object of a class without it: the editor could not
+  keep the object, and saving the scene would delete it. Or export the engine class it extends, such as
+  `gdblood.Resource`.
+
+## Freed objects and resources
+
+- **A call on a freed engine object** does nothing, returns zero or `.None`, and logs an error under your method.
+  A call with a freed object as an argument is not made either. A signal is still sent, with null in its place.
+  Ask with `is_alive()`.
+- **Your own objects can be freed too**, `me` included. A field method such as `me.clicks()` then ends the call
+  with an error. `read` and `edit` log one and go on with the default values.
+- **Nothing protects a call from another thread that frees the object at that moment.** Godot can crash, as it
+  can with GDScript.
+- **A resource in a field stays alive**, and so does a lambda. Taken out of the field, it is gone at once: call it or use
+  it first, then clear the field. This also holds inside an `Option`, `Vec`, `Map` value, `Variant`, or a struct or enum
+  of your own. It is let go when the field changes or the object is freed. A type gdblood cannot look into,
+  such as a tuple with a resource in it, does not compile.
+- **Two objects that keep each other are never freed.** On one side, keep `get_instance_id()` instead.
+- **To keep or return a resource you just made**, call `until_return()` on it:
+  `let style = gdblood.StyleBoxFlat.new().until_return()`. A method can also return the `Ref` that `new` gives.
+
+## Overrides
+
+- **Nothing runs in the editor**, unless the struct is marked `/// @tool`, as in GDScript. The editor still shows
+  and saves the exported fields. In a `@tool` class, `gdblood.Engine.singleton().is_editor_hint()` tells the two
+  apart, and an object of a class without the marker cannot be created or called there.
+- **`_notification` also hears the object being created and freed**, so it runs before `_ready`. An object that
+  frees itself inside `edit` misses the last one, with an error.
+
+## When something goes wrong
+
+Blood stops a function at a mistake such as a bad list index, a failed `assert`, or a sum that does not fit its
+type. It calls this a trap.
+
+- **A trap ends one call, not the game.** Godot's log gets the Blood file and line. The call returns zero, and
+  the object goes on working.
+- **After a trap inside `edit`**, the object has the values from before that `edit`. Inside `edit_in_place`, all its
+  values go back to their defaults, engine objects too. The log says which happened. The memory that the
+  `edit` was using is lost.
+- **After a trap in a conversion you wrote**, the `from_variant` of your own `GodotType`, an exported property keeps its
+  value, and so do the others.
+- **When there is no memory** for a change of a field, the object keeps its values if the change was a `push` to a
+  list or happened while the object was read. After others, such as adding to a map, all its values go back to their
+  defaults. The log names the object that lost them. Other objects keep theirs.
+- **A trap ends everything up to the call from Godot.** If one Blood object calls another and an `assert`
+  fails in the second, both stop.
+- **Endless recursion inside Blood does end the game**, also in a background job. Running out of stack is not a trap. If
+  the calls go through Godot, as in a `_set` that sets its own property by name, only the innermost one fails, with
+  "Stack overflow" in the log.
+
+## Limits
+
+- **A Blood class cannot extend another Blood class.** Share plain structs and functions instead. GDScript can extend a
+  Blood class. [C# cannot](CSHARP.md#calling-blood).
+- **Godot ends the game at 16,777,216 objects**, counting its own nodes and resources too. gdblood has no lower
+  limit for yours. A small one that extends `RefCounted` takes 650 to 850 bytes, 430 of which are Godot's in any language. So
+  hundreds of thousands of bullets or particles still fit better as plain data inside one object. Freed ones
+  leave their memory to later objects, so the game does not shrink when they are gone.
+- **An extension can have 65,535 classes.** Hundreds of them take minutes to build.
+- **A new field or function takes longer to build** than a change inside a function, because Blood then reads every
+  file again.
+- **The editor's own classes are left out** by default, so editor plugins need
+  [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
+- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.26 has fibers, but in a built library
+  one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
+
+## When Godot's import crashes
+
+`godot --headless --import` can crash as it exits, on Godot 4.7 and 4.8. The cause is one of two bugs in Godot, both
+[fixed for 4.9](https://github.com/godotengine/godot/pull/126531). The import itself is complete by then, and playing the
+game is not affected.
+
+- **The first import of a project with a new extension**
+  ([godotengine/godot#111645](https://github.com/godotengine/godot/issues/111645)), whoever made the extension.
+  `gdblood build` avoids it: it adds every extension in the project to `.godot/extension_list.cfg`. So build before you
+  import, also in a fresh clone, after you delete `.godot`, and after you add someone else's extension. If it has crashed
+  already, import again.
+- **On 4.7, every import of a project with an extension that cannot load here**, such as one for Windows only or one whose
+  library is missing. Nothing in `gdblood` prevents that, but `gdblood build` names the extension. It is the same bug.
+- **The first import after another Godot build with the same minor version**, such as 4.7.0 and then 4.7.2. It
+  happens without any extension too. The commands of `gdblood` avoid it: they give each Godot build a cache folder of its
+  own. If you start Godot yourself, run the import again, or set `XDG_CACHE_HOME` for that one command. Never set it for
+  the whole shell: Blood keeps its packages there too, and a build would stop with `is not cached`.

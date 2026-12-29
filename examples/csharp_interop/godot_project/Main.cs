@@ -6,6 +6,8 @@ using Godot;
 /// <summary>Uses a Blood class from C# in every supported way and exits 0 when all of them work.</summary>
 public partial class Main : Node
 {
+    [Signal] public delegate void EarnedEventHandler(long points);
+
     private int _failures;
 
     private void Check(string name, bool ok)
@@ -27,7 +29,7 @@ public partial class Main : Node
         var keeper = (Node)ClassDB.Instantiate("ScoreKeeper").AsGodotObject();
         AddChild(keeper);
         Check("instantiate a Blood class", keeper.GetClass() == "ScoreKeeper");
-        Check("Blood _ready ran", keeper.Call("ready_count").AsInt64() == 1);
+        Check("Blood _ready ran", keeper.Call("get_ready_count").AsInt64() == 1);
         Check("call a method", keeper.Call("add", 2, 40).AsInt64() == 42);
         keeper.Set("score", 5);
         keeper.Set("label", "Zürich 東京");
@@ -47,6 +49,14 @@ public partial class Main : Node
         var scripted = GetNode<KeeperScript>("ScriptedKeeper");
         Check("C# script on a Blood node", scripted.ScoreWithBonus() == 15 && scripted.GetClass() == "ScoreKeeper");
 
+        keeper.Set("score", 0);
+        Check("leave out an argument with a default", keeper.Call("add_scaled", 3).AsInt64() == 6 && keeper.Call("add_scaled", 3, 5).AsInt64() == 21);
+        Connect(SignalName.Earned, new Callable(keeper, "add_scaled"));
+        EmitSignal(SignalName.Earned, 4);
+        Check("a C# signal without that argument", keeper.Get("score").AsInt64() == 29);
+        Check("an object from C#", keeper.Call("describe_icon_of", this, true).AsString() == "7 wide");
+        Check("an object of another class from C#", keeper.Call("describe_icon_of", this, false).AsString() == "no icon");
+
         var rows = new StandingRow[50];
         await Task.Run(() => BloodInterop.FillStandings(rows));
         Check("fill an array directly, on a worker thread", rows[49].TeamId == 49 && rows[49].Rating == 1549);
@@ -61,6 +71,8 @@ public partial class Main : Node
         Bench.Run(unobserved);
         unobserved.Free();
     }
+
+    public Resource GiveIcon(bool wantsIcon) => wantsIcon ? new GradientTexture1D { Width = 7 } : new Gradient();
 
     private static bool Throws(Action action)
     {

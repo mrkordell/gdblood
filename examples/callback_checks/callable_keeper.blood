@@ -1,0 +1,109 @@
+/// Callables that come from GDScript, lambdas among them.
+namespace callback_checks
+
+@derive(gdblood.Class)
+pub struct CallableKeeper.State {
+    pub node: gdblood.Node
+    pub kept: gdblood.Callable = gdblood.Callable.none()
+    pub waiting: Vec<gdblood.Callable> = []
+}
+
+/// Sent with nothing of its own, to four bound values.
+@derive(gdblood.Signal)
+pub struct CallableKeeper.Asked { pub what: str }
+
+/// @method
+pub fn CallableKeeper.call_now(_me: CallableKeeper, target: gdblood.Callable, value: i64) -> gdblood.Variant needs { gdblood.Godot } {
+    target.call([.Int(value)]).until_return()
+}
+
+/// @method
+pub fn CallableKeeper.give_back(_me: CallableKeeper, target: gdblood.Callable) -> gdblood.Callable needs { gdblood.Godot } { target.clone() }
+
+/// Calls what it kept after the field has let go of it.
+///
+/// @method
+pub fn CallableKeeper.call_too_late(me: CallableKeeper) needs { gdblood.Godot } {
+    let late = me.kept_copy()
+    me.set_kept(gdblood.Callable.none())
+    late.call([.Int(1)]).release()
+}
+
+/// @method
+pub fn CallableKeeper.bind_more(_me: CallableKeeper, target: gdblood.Callable) -> gdblood.Callable needs { gdblood.Godot } {
+    target.bind([.Int(1), .String("two")])
+}
+
+/// @method
+pub fn CallableKeeper.keep(me: CallableKeeper, target: gdblood.Callable) needs { gdblood.Godot } { me.set_kept(target.clone()) }
+
+/// @method
+pub fn CallableKeeper.wait_for(me: CallableKeeper, target: gdblood.Callable) needs { gdblood.Godot } { me.edit() { mut s => s.waiting.push(target.clone()) } }
+
+/// @method
+pub fn CallableKeeper.call_kept(me: CallableKeeper, value: i64) -> gdblood.Variant needs { gdblood.Godot } {
+    // Called while the field still has them, since it is what keeps them alive.
+    for target in me.waiting_copy() { target.call([.Int(value)]).release() }
+    me.edit() { mut s => s.waiting.clear() }
+    me.kept_copy().call([.Int(value)]).until_return()
+}
+
+/// @method
+pub fn CallableKeeper.is_kept_valid(me: CallableKeeper) -> bool needs { gdblood.Godot } { me.kept_copy().is_valid() }
+
+/// @method
+pub fn CallableKeeper.call_kept_later(me: CallableKeeper, value: i64) needs { gdblood.Godot } { me.kept_copy().call_deferred([.Int(value)]) }
+
+/// @method
+pub fn CallableKeeper.connect_to(me: CallableKeeper, target: gdblood.Callable) needs { gdblood.Godot } {
+    let object = me.as_object()
+    let _ = object.connect("renamed", target)
+}
+
+/// @method
+pub fn CallableKeeper.describe(_me: CallableKeeper, target: gdblood.Callable) -> str needs { gdblood.Godot } {
+    "${target.method} ${target.bound.len()} ${target.keeper.is_null()}"
+}
+
+/// @method
+pub fn CallableKeeper.ask(me: CallableKeeper) needs { gdblood.Godot } {
+    me.on(me, CallableKeeper.ANSWERED.with4(1i64, "b", 2.5, true))
+    me.on(me, CallableKeeper.PARTLY_ANSWERED.with3(1i64, "b", 2.5))
+    me.node().on_renamed(me, CallableKeeper.FOUR_CAME.with4(7i64, 8i64, 9i64, "ten"))
+    me.emit(CallableKeeper.Asked { what: "why" })
+    me.node().set_name("Renamed")
+}
+
+/// @handler with a, b, c, d
+pub fn CallableKeeper.answered(me: CallableKeeper, signal: CallableKeeper.Asked, a: i64, b: str, c: f64, d: bool) needs { gdblood.Godot } {
+    me.as_object().set_meta("answered", .String("${signal.what} $a $b $c $d"))
+}
+
+/// @handler with a, b, c
+pub fn CallableKeeper.partly_answered(me: CallableKeeper, signal: CallableKeeper.Asked, a: i64, b: str, c: f64) needs { gdblood.Godot } {
+    me.as_object().set_meta("partly", .String("${signal.what} $a $b $c"))
+}
+
+/// @handler with a, b, c, d
+pub fn CallableKeeper.four_came(me: CallableKeeper, a: i64, b: i64, c: i64, d: str) needs { gdblood.Godot } {
+    me.as_object().set_meta("four", .String("$a $b $c $d"))
+}
+
+/// @handler with number
+pub fn CallableKeeper.renamed_one(me: CallableKeeper, number: i64) needs { gdblood.Godot } {
+    me.as_object().set_meta("renamed_one", .Int(number))
+}
+
+/// @handler with numbers
+pub fn CallableKeeper.renamed_all(me: CallableKeeper, numbers: Vec<i64>) needs { gdblood.Godot } {
+    me.as_object().set_meta("renamed_all", .Int(numbers.len().to_i64() * 100 + numbers[0] + numbers[1]))
+}
+
+/// One signal of one object: twice to one handler, which is refused, and once with both values.
+///
+/// @method
+pub fn CallableKeeper.hear_renamed(me: CallableKeeper) needs { gdblood.Godot } {
+    me.node().on_renamed(me, CallableKeeper.RENAMED_ONE.with(7))
+    me.node().on_renamed(me, CallableKeeper.RENAMED_ONE.with(9))
+    me.node().on_renamed(me, CallableKeeper.RENAMED_ALL.with([7, 9]))
+}

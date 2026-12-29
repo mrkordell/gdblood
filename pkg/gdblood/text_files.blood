@@ -1,0 +1,111 @@
+namespace gdblood
+
+// Godot can do all of this, but not safely in one call: `store_string` says true for text that is still in memory, and
+// closing a file on a full disk reports nothing. So the size on disk is compared before the new file is used.
+
+/// Writes a whole file, as for a saved game: `write_text("user://save.json", std.json.encode(save))`. The old file is
+/// replaced only when the new one is complete, so it is still there after a full disk or a crash of the game.
+///
+/// False means that nothing changed, and the reason is in Godot's log. The folder has to exist:
+/// `DirAccess.make_dir_recursive_absolute("user://saves")` makes it.
+pub fn write_text(path: str, text: str) -> bool needs { Godot } {
+    // Beside the old file, because only then can it take its place in one step. The numbers keep two threads, or two
+    // running copies of the game, from writing into the same one.
+    let process = std.os.current_pid().to_i64()
+    let new_path = "$path.$process-${std.perf.thread_id()}.new"
+    let .Some(file) = FileAccess.open(new_path, .WRITE) else {
+        let reason = if DirAccess.dir_exists_absolute(folder_of(path)) {
+            error_string(FileAccess.get_open_error())
+        } else {
+            "there is no folder `${folder_of(path)}`"
+        }
+        report_file("write", path, reason)
+        return false
+    }
+    remove_left_over(path, process)
+    let is_stored = file.object.store_buffer(std.bytes.of_str(text))
+    file.object.close()
+    file.release()
+    let reason = ""
+    if !is_stored || FileAccess.get_size(new_path) != text.len().to_i64() {
+        reason = "not all of it could be stored, as on a full disk"
+    } else {
+        let error = DirAccess.rename_absolute(new_path, path)
+        if error == Error.OK { return true }
+        reason = error_string(error)
+    }
+    let _ = DirAccess.remove_absolute(new_path)
+    report_file("write", path, reason)
+    false
+}
+
+/// Removes what a game that was killed while it wrote this file has left beside it.
+priv fn remove_left_over(path: str, own_process: i64) needs { Godot } {
+    let folder = folder_of(path)
+    for name in DirAccess.get_files_at(folder) {
+        let file = if folder.ends_with("/") { "$folder$name" } else { "$folder/$name" }
+        let process = process_that_wrote(path, file) ?? continue
+        if process != own_process && has_ended(process) { let _ = DirAccess.remove_absolute(file) }
+    }
+}
+
+/// 12 for `save.json.12-1.new`, when `path` is `save.json`.
+priv fn process_that_wrote(path: str, file: str) -> Option<i64> {
+    if !file.starts_with("$path.") || !file.ends_with(".new") || file.len() < path.len() + 6 { return .None }
+    let middle: str = file[path.len() + 1..file.len() - 4].clone()
+    let numbers = middle.split("-")
+    if numbers.len() != 2 { return .None }
+    let thread: Option<u64> = try std.num.parse_u64(numbers[1])
+    let process: Option<i64> = try std.text.parse_i64(numbers[0])
+    if thread is .None { .None } else { process }
+}
+
+/// Godot only knows this of processes it started, so it is Linux that answers. Elsewhere the file stays.
+priv fn has_ended(process: i64) -> bool needs { Godot } {
+    DirAccess.dir_exists_absolute("/proc/self") && !DirAccess.dir_exists_absolute("/proc/$process")
+}
+
+/// What `read_text` found. Only `.Missing` is a new player: a game that starts anew on `.Unreadable` too will save over what
+/// the player still has.
+pub enum FileText {
+    Text(str)
+    /// There is no such file.
+    Missing
+    /// It is there, but cannot be read or is not text in UTF-8, for this reason.
+    Unreadable(str)
+}
+
+/// Reads a whole file, as for a saved game. If it is there but cannot be read, the reason is in Godot's log too.
+pub fn read_text(path: str) -> FileText needs { Godot } {
+    let .Some(file) = FileAccess.open(path, .READ) else {
+        let error = FileAccess.get_open_error()
+        return if error == Error.ERR_FILE_NOT_FOUND { .Missing } else { unreadable(path, error_string(error)) }
+    }
+    let length = file.object.get_length()
+    let bytes = file.object.get_buffer(length)
+    file.object.close()
+    file.release()
+    if bytes.len().to_i64() != length { return unreadable(path, "only ${bytes.len()} of $length bytes could be read") }
+    // Some editors put this mark at the start of a text file. Godot leaves it out too.
+    let start: u64 = if bytes.len() >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF { 3 } else { 0 }
+    let text: Option<str> = try std.text.from_utf8_slice(bytes[start..bytes.len()])
+    if text is .Some(found) { .Text(found) } else { unreadable(path, "it is not text in UTF-8") }
+}
+
+priv fn unreadable(path: str, reason: str) -> FileText needs { Godot } {
+    report_file("read", path, reason)
+    .Unreadable(reason.clone())
+}
+
+/// `user://saves` for `user://saves/one.json`, and `user://` for `user://one.json`.
+priv fn folder_of(path: str) -> str {
+    let end = path.len()
+    while end > 0 && path.byte(end - 1) != '/' { end -= 1 }
+    if end == 0 { return "." }
+    if end > 1 && !path[0..end].ends_with("//") { end -= 1 }
+    path[0..end].clone()
+}
+
+priv fn report_file(what: str, path: str, reason: str) needs { Godot } {
+    print_error("cannot $what `$path`: $reason", "${what}_text", "gdblood", 0)
+}

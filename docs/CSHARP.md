@@ -1,6 +1,6 @@
 # Using a Blood extension from C#
 
-A Godot .NET project can load a gdblood extension beside its C# code. `examples/csharp_interop`
+A Godot .NET project can load a gdblood extension beside its C# code. [`examples/csharp_interop`](https://github.com/mrkordell/gdblood/tree/main/examples/csharp_interop)
 runs everything on this page; it was tested on Godot 4.7.2 (.NET, Linux x86_64), in the editor build
 and in an exported release.
 
@@ -36,48 +36,40 @@ The extension is an ordinary shared library, so C# can also call its `@export` f
 thread as long as the Blood function does not use the engine. If nothing in the library needs Godot,
 it does not need gdblood either.
 
+Such a function stands in the game's own package, next to its Godot classes, as `standings.blood` shows. List
+its name in the `ffi` block of `package.blood`, beside `gdblood_*`. Blood leaves an export of any other
+package out of the library; `gdblood` warns about it.
+
 A Blood export that traps returns zero. Check `blood_cdylib_last_trap` when a result is zero, as
 `BloodInterop.Checked` does. An `@repr(C)` struct and a C# struct with the same fields share memory,
 so one call can fill a `Span<T>`; nothing checks that the two declarations match.
 
 ## What a call costs
 
-Medians on a busy Ryzen 7 7700, rounded. Compare them with each other; do not read them as limits.
+From fastest to slowest:
 
-| | Editor build | Exported release |
-|---|---|---|
-| C# to C#, not inlined | 1 ns | 1 ns |
-| C# to Blood, direct | 13 ns | 13 ns |
-| C# to an engine method | 35 ns | 11 ns |
-| C# to Blood through Godot, `Get` | 240 ns | 140 ns |
-| C# to Blood through Godot, `Call` with two arguments | 520 ns | 230 ns |
-| the same with an uncached name | 1,900 ns | 1,600 ns |
-| 40 rows of 6 numbers, one direct call | 0.11 µs | 0.15 µs |
-| 40 rows, one direct call per number | 6 µs | 6 µs |
-| 40 rows, one Godot call returning text to parse | 35 µs | 38 µs |
-| 40 rows, one Godot call per number | 130 µs | 57 µs |
-| 2,000 rows, one direct call | 5 µs | 5 µs |
-| 2,000 rows, one Godot call per number | 6,600 µs | 2,900 µs |
-
-From GDScript in the editor build, a typed call of the same method took about 170 ns and an
-untyped one 200 ns.
+1. A direct call of an export, as above.
+2. A call through Godot, such as `Get` or `Call` with a cached `StringName`. It costs many times more.
+3. The same with the name as text, which makes Godot look the name up on every call.
 
 Use Godot calls for actions, properties and signals, where there are a few per frame. Hand over
-tables and simulation results in one direct call.
+tables and simulation results in one direct call that fills an array, not in one call for each number.
 
 ## Running the example
 
-Needs the .NET build of Godot and the .NET 10 SDK.
+Needs a clone of gdblood, the .NET build of Godot and the .NET 10 SDK.
 
 ```bash
 P=examples/csharp_interop/godot_project
-mkdir -p $P/bin $P/.godot
-echo 'res://csharp_interop.gdextension' > $P/.godot/extension_list.cfg
-blood build csharp_interop --emit cdylib -o $P/bin/libcsharp_interop.so
+(cd examples && ../gdblood build csharp_interop)
 dotnet build $P/CSharpInterop.csproj
 godot --headless --import --path $P
 godot --headless --path $P                # INTEROP_PASS failures=0
-godot --headless --path $P -- --bench     # the C# rows of the table
+godot --headless --path $P -- --bench     # times each kind of call
 ```
+
+If the import ends with signal 11, the `.godot` folder was deleted after the build. `gdblood build` lists the extension in
+there, and Godot can crash when it first meets one that is not listed. Run `gdblood build` again, or only the
+import. [More here](RULES.md#when-godots-import-crashes).
 
 Exporting needs a solution file next to the project, which is why `CSharpInterop.sln` is committed.

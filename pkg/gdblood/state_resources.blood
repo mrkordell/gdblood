@@ -1,6 +1,6 @@
 /// Finds the `RefCounted` objects in a class's state, so that the object can keep them alive.
 ///
-/// A handle in the state does not hold a reference by itself, and Blood 0.0.19 has no destructor to
+/// A handle in the state does not hold a reference by itself, and Blood 0.0.26 has no destructor to
 /// give one back. So after every change the object's resources are listed here and compared with the
 /// references the C layer holds for the object.
 namespace gdblood
@@ -26,34 +26,32 @@ pub fn push_variant_resources(mut out: Vec<u64>, value: Variant) {
 
 /// Called by derived code. As in Godot, a callable keeps its bound values alive but not its object.
 pub fn push_callable_resources(mut out: Vec<u64>, callable: Callable) {
+    push_resource(mut out, callable.keeper.id)
     for value in callable.bound { push_variant_resources(mut out, value) }
 }
+
+/// Called by derived code.
+pub fn push_object_resource<T: ClassHandle>(mut out: Vec<u64>, value: T) { push_resource(mut out, ClassHandle.place_of<T>(value).object.id) }
 
 /// What the deriver has to know about a type to find the objects in it.
 priv enum ObjectHolder {
     /// The handle of an engine class.
     Handle
+    /// The object of a Blood class.
+    BloodObject
     /// Read by a function of this package.
     Known(std.meta.Def)
     Vec(std.meta.Ty)
-    MapValues(std.meta.Def, std.meta.Ty)
+    /// `std.Map.values_view`, and the types of the key and the value.
+    Map(std.meta.Def, std.meta.Ty, std.meta.Ty)
+    /// A `Frozen` of this type, which the object keeps alive like a resource.
+    Frozen(std.meta.Ty)
     /// A struct or enum, to look into.
-    Shape(std.meta.Def, std.meta.DefShape)
+    Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Not something the derived code can walk through.
     Opaque(Vec<std.meta.Ty>)
-}
-
-/// Whether `ty` is the handle of an engine class, such as `gdblood.Node2D`.
-priv fn engine_class(s: std.meta.Schema, ty: std.meta.Ty) -> Option<std.meta.Def> {
-    let .Named { def, .. } = std.meta.ty_node(s, ty) else { return .None }
-    let info = std.meta.def_info(s, def)
-    let .Struct { fields, .. } = info.shape else { return .None }
-    if info.path.starts_with("gdblood.") && fields.len() == 1 && fields[0].name == "id"
-        && std.meta.is_u64(s, fields[0].ty) {
-        .Some(def)
-    } else {
-        .None
-    }
+    /// A type that might hold an object without a way to tell.
+    Unknown
 }
 
 priv fn object_holder(
@@ -61,96 +59,145 @@ priv fn object_holder(
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
 ) -> ObjectHolder fails { std.meta.Refused } {
-    if engine_class(s, ty) is .Some(_) { return .Handle }
-    let (def, args) = match std.meta.ty_node(s, ty) {
+    if gdblood_state.engine_class(s, b, ty) is .Some(_) { return .Handle }
+    if gdblood_state.is_blood_object(s, b, ty) { return .BloodObject }
+    let (def, args) = match gdblood_state.type_node(b, ty) {
         .Named { def, args } => (def, args)
         .Tuple { items } => { return .Opaque(items) }
-        .Array { elem, .. } => { return .Opaque([elem]) }
-        _ => { return .Opaque([]) }
+        .Array { elem, .. } | .Slice { elem } | .Buf { elem } | .View { elem } | .Mut { elem } => { return .Opaque([elem]) }
+        .Unit | .Bool | .Scalar { .. } | .Str | .Text { .. } | .Simd { .. } => { return .Opaque([]) }
+        // A function that a field can hold captures nothing.
+        .Fn { .. } => { return .Opaque([]) }
+        _ => { return .Unknown }
     }
     let path = std.meta.def_info(s, def).path
     match path {
         "gdblood.Variant" => .Known(std.meta.declared_use(s, "gdblood.push_variant_resources")?)
         "gdblood.Callable" => .Known(std.meta.declared_use(s, "gdblood.push_callable_resources")?)
         "gdblood.BoundSignal" => .Opaque([])
+        "gdblood.Frozen" => .Frozen(args[0])
         "std.Vec" => .Vec(args[0])
-        "std.Map" => .MapValues(std.meta.declared_use(s, "std.Map.values_view")?, args[1])
+        "std.Map" => .Map(std.meta.declared_use(s, "std.Map.values_view")?, args[0], args[1])
         _ => if path.starts_with("std.") && path != "std.Option" {
             .Opaque(args)
         } else {
-            .Shape(def, std.meta.instantiated_shape(mut b, s, def, args))
+            match std.meta.instantiated_shape(mut b, s, def, args) {
+                .Refined { refined } => .Opaque([refined.base])
+                .Struct { linear, fields } => .Shape(def, args.clone(), .Struct { linear, fields })
+                .Enum { linear, variants } => .Shape(def, args.clone(), .Enum { linear, variants })
+                _ => .Unknown
+            }
         }
     }
 }
 
-/// Whether a value of type `ty` can contain an object. `seen` holds the types being looked into.
+/// Whether a value of type `ty` can contain an object. `seen` holds the types looked into already: one that is
+/// used in many places is only looked at once. `depth` counts the types around `ty`.
 priv fn holds_objects(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     ty: std.meta.Ty,
-    seen: Vec<std.meta.Def>,
+    depth: u64,
+    mut seen: Set<str>,
 ) -> bool fails { std.meta.Refused } {
     match object_holder(s, mut b, ty)? {
-        .Handle | .Known(_) => true
-        .Vec(element) => holds_objects(s, mut b, element, seen)?
-        .MapValues(_, value) => holds_objects(s, mut b, value, seen)?
+        // `check_resources` refuses an unknown type.
+        .Handle | .BloodObject | .Known(_) | .Frozen(_) | .Unknown => true
+        .Vec(element) => holds_objects(s, mut b, element, depth + 1, mut seen)?
+        .Map(_, key, value) => holds_objects(s, mut b, key, depth + 1, mut seen)? || holds_objects(s, mut b, value, depth + 1, mut seen)?
         .Opaque(inside) => {
             for part in inside {
-                if holds_objects(s, mut b, part, seen)? { return true }
+                if holds_objects(s, mut b, part, depth + 1, mut seen)? { return true }
             }
             false
         }
-        .Shape(def, shape) => {
-            for other in seen {
-                if other.id == def.id { return false }
-            }
-            let inner = seen.clone()
-            inner.push(def)
-            for field in shape_fields(shape) {
-                if holds_objects(s, mut b, field.ty, inner)? { return true }
+        .Shape(_, _, shape) => {
+            if depth >= gdblood_state.MAX_TYPE_DEPTH { return true }
+            if !seen.insert(gdblood_state.type_text(s, b, ty)) { return false }
+            for field in gdblood_state.shape_fields(shape) {
+                if holds_objects(s, mut b, field.ty, depth + 1, mut seen)? { return true }
             }
             false
         }
     }
 }
 
-priv fn shape_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
-    match shape {
-        .Struct { fields, .. } => fields.clone()
-        .Enum { variants, .. } => {
-            let all: Vec<std.meta.Field> = []
-            for variant in variants {
-                for field in variant.fields { all.push(field.clone()) }
-            }
-            all
-        }
-        _ => []
-    }
+priv fn can_hold_objects(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty) -> bool fails { std.meta.Refused } {
+    let seen: Set<str> = Set.new()
+    holds_objects(s, mut b, ty, 0, mut seen)?
 }
 
-/// The statement that lists the resources in `value`, or `.None` if its type cannot hold any.
-/// `within` holds the types already being walked and numbers the names it binds.
-priv fn list_resources(
+/// Refuses a field whose objects would not be kept alive. `within` holds the types around `ty`, and `seen` those that
+/// were looked into already.
+priv fn check_resources(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
     field: str,
+    ty: std.meta.Ty,
+    within: gdblood_state.StateWalk,
+    mut seen: Set<str>,
+) fails { std.meta.Refused } {
+    if !can_hold_objects(s, mut b, ty)? { return }
+    match object_holder(s, mut b, ty)? {
+        .Handle | .BloodObject | .Known(_) => {}
+        .Frozen(inner) => {
+            if can_hold_objects(s, mut b, inner)? {
+                fail refuse(field, "a `Frozen` value cannot hold objects: nothing would keep them alive, and jobs on other threads read it")
+            }
+        }
+        .Vec(element) => check_resources(s, mut b, field, element, within, mut seen)?
+        .Map(_, key, element) => {
+            if can_hold_objects(s, mut b, key)? {
+                fail refuse(field, "an object in the key of a Map would not be kept alive; keep it in the value")
+            }
+            check_resources(s, mut b, field, element, within, mut seen)?
+        }
+        .Opaque(_) => fail refuse(
+            field,
+            "objects in this type would not be kept alive; keep them in a field, struct, enum, Option, Vec or Map value",
+        )
+        // Blood does not say which enum a type such as `Prize.Named` belongs to.
+        .Unknown => fail refuse(
+            field,
+            "gdblood cannot tell whether this type holds objects, which it would have to keep alive. For one variant of an enum, use the enum itself",
+        )
+        .Shape(_, _, shape) => {
+            if within.is_endless(s, b, ty) { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
+            if !seen.insert(gdblood_state.type_text(s, b, ty)) { return }
+            for f in gdblood_state.shape_fields(shape) { check_resources(s, mut b, field, f.ty, within.inside(s, b, ty), mut seen)? }
+        }
+    }
+}
+
+/// The statement that lists the resources in `value`, or `.None` if its type cannot hold any. `check_resources` has
+/// said what it refuses.
+priv fn list_resources(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
     value: std.meta.Expr,
     ty: std.meta.Ty,
-    within: Vec<std.meta.Def>,
+    within: gdblood_state.StateWalk,
 ) -> Option<std.meta.Expr> fails { std.meta.Refused } {
-    if !holds_objects(s, mut b, ty, [])? { return .None }
+    if !can_hold_objects(s, mut b, ty)? { return .None }
     let out = std.meta.param(mut b, 1)
-    let depth = within.len()
     match object_holder(s, mut b, ty)? {
         .Handle => {
             let push = std.meta.declared_use(s, "gdblood.push_resource")?
             let id = std.meta.field_expr(mut b, value, "id")
             .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(id)]))
         }
+        .BloodObject => {
+            let push = std.meta.declared_use(s, "gdblood.push_object_resource")?
+            .Some(generic_call(mut b, push, ty, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
+        }
         .Known(push) => .Some(std.meta.fn_call(mut b, push, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
-        .Vec(element) => .Some(for_each(s, mut b, field, value, element, within)?)
-        .MapValues(values_view, element) => {
-            let .Named { args, .. } = std.meta.ty_node(s, ty) else { return .None }
+        .Vec(element) => .Some(for_each(s, mut b, value, element, within)?)
+        .Frozen(inner) => {
+            let push = std.meta.declared_use(s, "gdblood.push_frozen")?
+            .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
+        }
+        .Map(values_view, _, element) => {
+            let .Named { args, .. } = gdblood_state.type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
                 callee: values_view
                 type_args: args
@@ -158,67 +205,95 @@ priv fn list_resources(
                 member: ""
                 args: [std.meta.read_arg(value)]
             })
-            .Some(for_each(s, mut b, field, values, element, within)?)
+            .Some(for_each(s, mut b, values, element, within)?)
         }
-        .Opaque(_) => fail refuse(
-            field,
-            "objects in this type would not be kept alive; keep them in a field, struct, enum, Option, Vec or Map value",
-        )
-        .Shape(def, shape) => {
-            for other in within {
-                if other.id == def.id { fail refuse(field, "a type that contains itself cannot hold objects in the state") }
+        .Opaque(_) | .Unknown => .None
+        .Shape(def, args, shape) => {
+            if within.has_part(def, args) {
+                let part = std.meta.declared_use(s, "gdblood.StatePart")?
+                return .Some(std.meta.trait_call_typed(mut b, part, "resources", [ty], [std.meta.read_arg(value), std.meta.inout_arg(out)]))
             }
-            let inner = within.clone()
-            inner.push(def)
-            match shape {
-                .Struct { fields, .. } => {
-                    let statements: Vec<std.meta.Expr> = []
-                    for f in fields {
-                        let part = std.meta.field_expr(mut b, value, f.name)
-                        if list_resources(s, mut b, field, part, f.ty, inner)? is .Some(x) { statements.push(x) }
-                    }
-                    .Some(std.meta.block_stmts(mut b, statements))
-                }
-                .Enum { variants, .. } => {
-                    let arms: Vec<std.meta.MatchArm> = []
-                    for v in variants {
-                        let statements: Vec<std.meta.Expr> = []
-                        let side = "held${depth}_"
-                        for f in v.fields {
-                            let part = std.meta.local(mut b, "$side${f.name}")
-                            if list_resources(s, mut b, field, part, f.ty, inner)? is .Some(x) { statements.push(x) }
-                        }
-                        if statements.is_empty() { continue }
-                        let pattern = std.meta.variant_bind_pat(mut b, def, v.name, side, v.fields)
-                        let body = std.meta.block_stmts(mut b, statements)
-                        arms.push(std.meta.arm(mut b, pattern, body))
-                    }
-                    let nothing = std.meta.unit(mut b)
-                    let rest = std.meta.wild_pat(mut b)
-                    if arms.len() < variants.len() { arms.push(std.meta.arm(mut b, rest, nothing)) }
-                    .Some(std.meta.match_expr(mut b, value, arms))
-                }
-                _ => .None
-            }
+            if within.is_endless(s, b, ty) { return .None }
+            .Some(list_shape_resources(s, mut b, value, def, shape, within.inside(s, b, ty))?)
         }
+    }
+}
+
+/// Adds each `T` for which `ty` can contain a `Frozen<T>`. `seen` and `depth` are as in `holds_objects`.
+priv fn find_frozen_types(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    ty: std.meta.Ty,
+    depth: u64,
+    mut seen: Set<str>,
+    mut found: Vec<std.meta.Ty>,
+) fails { std.meta.Refused } {
+    if depth > MAX_SEARCH_DEPTH || !seen.insert(gdblood_state.type_text(s, b, ty)) { return }
+    match object_holder(s, mut b, ty)? {
+        .Handle | .BloodObject | .Known(_) | .Opaque(_) | .Unknown => {}
+        .Frozen(inner) => {
+            for other in found { if gdblood_state.type_text(s, b, other) == gdblood_state.type_text(s, b, inner) { return } }
+            found.push(inner)
+        }
+        .Vec(element) => find_frozen_types(s, mut b, element, depth + 1, mut seen, mut found)?
+        .Map(_, _, value) => find_frozen_types(s, mut b, value, depth + 1, mut seen, mut found)?
+        .Shape(_, _, shape) => for field in gdblood_state.shape_fields(shape) { find_frozen_types(s, mut b, field.ty, depth + 1, mut seen, mut found)? }
+    }
+}
+
+/// The statement that lists the resources in a struct or an enum. `within` holds that too.
+priv fn list_shape_resources(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    value: std.meta.Expr,
+    def: std.meta.Def,
+    shape: std.meta.DefShape,
+    within: gdblood_state.StateWalk,
+) -> std.meta.Expr fails { std.meta.Refused } {
+    let depth = within.depth
+    match shape {
+        .Struct { fields, .. } => {
+            let statements: Vec<std.meta.Expr> = []
+            for f in fields {
+                let part = std.meta.field_expr(mut b, value, f.name)
+                if list_resources(s, mut b, part, f.ty, within)? is .Some(x) { statements.push(x) }
+            }
+            std.meta.block_stmts(mut b, statements)
+        }
+        .Enum { variants, .. } => {
+            let arms: Vec<std.meta.MatchArm> = []
+            for v in variants {
+                let statements: Vec<std.meta.Expr> = []
+                let side = "held${depth}_"
+                for f in v.fields {
+                    let part = std.meta.local(mut b, "$side${f.name}")
+                    if list_resources(s, mut b, part, f.ty, within)? is .Some(x) { statements.push(x) }
+                }
+                if statements.is_empty() { continue }
+                let pattern = std.meta.variant_bind_pat(mut b, def, v.name, side, v.fields)
+                let body = std.meta.block_stmts(mut b, statements)
+                arms.push(std.meta.arm(mut b, pattern, body))
+            }
+            let nothing = std.meta.unit(mut b)
+            let rest = std.meta.wild_pat(mut b)
+            if arms.len() < variants.len() { arms.push(std.meta.arm(mut b, rest, nothing)) }
+            std.meta.match_expr(mut b, value, arms)
+        }
+        _ => std.meta.unit(mut b)
     }
 }
 
 priv fn for_each(
     s: std.meta.Schema,
     mut b: std.meta.Builder,
-    field: str,
     items: std.meta.Expr,
     element: std.meta.Ty,
-    within: Vec<std.meta.Def>,
+    within: gdblood_state.StateWalk,
 ) -> std.meta.Expr fails { std.meta.Refused } {
-    // One more entry, so that names bound inside differ from the ones out here.
-    let inner = within.clone()
-    inner.push(s.trait_def)
-    let name = "item${within.len()}"
+    let name = "item${within.depth}"
     let item = std.meta.local(mut b, name)
     let nothing = std.meta.unit(mut b)
-    let body = list_resources(s, mut b, field, item, element, inner)? ?? nothing
+    let body = list_resources(s, mut b, item, element, within.deeper())? ?? nothing
     let binder = std.meta.bind_pat(mut b, name)
     std.meta.push_expr(mut b, .For { each: std.meta.ForExpr {
         ty: element

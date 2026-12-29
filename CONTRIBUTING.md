@@ -32,8 +32,8 @@ The only requirement is honesty:
 
 ### Requirements
 
-- **Blood** `0.0.19`+ (with precompiled `std-store`)
-- **Clang** 16 to 18 (tested with 18.1.3); [newer versions can corrupt float arguments](docs/PLATFORMS.md#clang-19-and-newer-can-corrupt-float-arguments)
+- **Blood** `0.0.26`+ (with precompiled `std-store`)
+- **Clang** 16 or newer (tested with 18.1.3)
 - **Python 3** for `scripts/check_invariants.py`
 - **Godot** `4.7.stable` and `4.8.stable` (`linux.x86_64`) for running the end-to-end verification scene
 
@@ -49,35 +49,19 @@ blood run gdblood_codegen.main -- third_party/godot/4.7-stable/extension_api.jso
 ## Checks to run before opening a PR
 
 ```sh
-python3 scripts/check_invariants.py
-clang -std=c11 -Wall -Wextra -Werror -fPIC \
-  -Ipkg/gdblood_sys \
-  -Ipkg/gdblood_sys/godot_headers \
-  -c pkg/gdblood_sys/gdextension_dispatch.c \
-  -o /tmp/gdextension_dispatch.o
-
-blood check
-blood lint pkg/*/*.blood examples/*/*.blood
-blood test --release
-
-mkdir -p examples/hello_gdblood/godot_project/bin
-# List the extension first, or Godot crashes on exit from the first headless import.
-mkdir -p examples/hello_gdblood/godot_project/.godot
-echo "res://hello_gdblood.gdextension" > examples/hello_gdblood/godot_project/.godot/extension_list.cfg
-blood build hello_gdblood \
-  --emit cdylib \
-  --emit-header examples/hello_gdblood/godot_project/bin/hello_gdblood.h \
-  -o examples/hello_gdblood/godot_project/bin/libhello_gdblood.so
-
-# Repeat with a Godot 4.8 binary. The empty cache keeps this import from finding the
-# editor help cache of another 4.7 build, which also crashes Godot on exit.
-GODOT=/path/to/Godot_v4.7-stable_linux.x86_64
-XDG_CACHE_HOME="$(mktemp -d)" "$GODOT" --headless --import --path examples/hello_gdblood/godot_project
-"$GODOT" --headless --path examples/hello_gdblood/godot_project --quit-after 30
+export GODOT=/path/to/godot-4.7:/path/to/godot-4.8
+scripts/verify.sh --changed           # what your changes can affect
+scripts/verify.sh                     # everything
+scripts/verify.sh --list              # every part and check
+scripts/verify.sh scenes -k "leak"    # one check of a part
 ```
 
-`GODOT=/path/to/godot-4.7:/path/to/godot-4.8 ./scripts/verify.sh` runs all of
-this, plus the C and codegen checks against both Godot versions.
+A draft pull request gets what its change can affect, and one that is ready for review gets everything on both Godots.
+The page of a failed run says what failed, in which file and line, and the command that repeats it here. What takes too
+long or depends on luck runs at night, against the newest Blood too: `scripts/verify.sh --nightly`.
+
+The C# example needs a .NET build of Godot in `GODOT` and the .NET 10 SDK, starting an exported game needs `TEMPLATE`,
+and Blood's values in gdb need gdb. Without them `verify.sh` says what it skipped. In CI a skipped check fails.
 
 ## Project boundaries to protect
 
@@ -95,7 +79,7 @@ this, plus the C and codegen checks against both Godot versions.
 4. **Specific file and function names.** Avoid vague catch-all names (`utils`,
    `helpers`, `common`, `misc`, `manager`). Name each file and function after
    the concrete Godot or Blood responsibility it owns.
-5. **No committed build artifacts or editor caches.** Keep `.blood/`, `.godot/`,
+5. **No committed build artifacts or editor caches.** Keep `.blood/`, `.gdblood/`, `.godot/`,
    `bin/`, `.so`, `.dylib`, `.dll`, and `.o` files out of git.
 
 ## Pull request process

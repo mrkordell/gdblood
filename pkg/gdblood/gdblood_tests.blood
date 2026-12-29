@@ -57,7 +57,7 @@ priv struct DoorOpened {
 }
 
 @derive(Class)
-priv struct TestDoor {
+priv struct TestDoor.State {
     pub node: Node2D
     @Class(export, range: "0,10,0.5") pub width: f64 = 2.0
     pub times_opened: i64 = 0
@@ -66,17 +66,28 @@ priv struct TestDoor {
     pub visitors: Vec<str> = []
 }
 
+@derive(StateCode)
+priv struct TestDoor.GdbloodStateCode {
+    @StateCode(class: true, exported: "width,material,label") pub whole: TestDoor.State
+}
+
+impl ClassState for TestDoor.State {
+    fn save(state: TestDoor.State, mut out: Vec<DictionaryEntry>) { TestDoor.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestDoor.State, mut saved: SavedFields, mut objects: SavedObjects) { TestDoor.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestDoor.State, mut out: Vec<u64>) { TestDoor.GdbloodStateCode.resources(state, mut out) }
+}
+
 test "a derived class knows its names, defaults and exported fields" {
-    assert Class.class_name<TestDoor>() == "TestDoor"
-    assert Class.base_name<TestDoor>() == "Node2D"
-    let door: TestDoor = Class.create<TestDoor>(Object.none())
+    assert Class.class_name<TestDoor.State>() == "TestDoor"
+    assert Class.base_name<TestDoor.State>() == "Node2D"
+    let door: TestDoor.State = Class.create<TestDoor.State>(Object.none())
     assert door.width == 2.0 && door.times_opened == 0 && door.visitors.len() == 0
     let properties: Vec<Property> = []
-    Class.properties<TestDoor>(mut properties)
+    Class.properties<TestDoor.State>(mut properties)
     assert properties.len() == 3
-    assert properties[0].name == "width" && properties[0].hint_string == "0,10,0.5"
-    assert properties[1].name == "material" && properties[1].hint.to_i64() == PROPERTY_HINT_ENUM
-    assert properties[2].name == "label" && properties[2].variant_type is .Some(.String)
+    assert properties[0].name == "width" && properties[0].hint.text == "0,10,0.5"
+    assert properties[1].name == "material" && properties[1].hint.kind == .ENUM
+    assert properties[2].name == "label" && properties[2].shape.variant_type is .Some(.String)
 }
 
 priv enum Finish {
@@ -89,18 +100,39 @@ priv struct Shelf {
     pub icon: Option<Texture2D> = .None
 }
 
+@derive(StateCode)
+priv struct Shelf.GdbloodStateCode { pub whole: Shelf }
+
+impl StatePart for Shelf {
+    fn save(part: Shelf, depth: u64) -> Variant { Shelf.GdbloodStateCode.save(part, depth + 1) }
+    fn load(value: Variant, mut outer: SavedFields, mut objects: SavedObjects) -> Option<Shelf> { Shelf.GdbloodStateCode.load(value, mut outer, mut objects) }
+    fn resources(part: Shelf, mut out: Vec<u64>) { Shelf.GdbloodStateCode.resources(part, mut out) }
+}
+
 @derive(Class)
-priv struct TestShop {
+priv struct TestShop.State {
     pub node: Node
     pub owner: Node = Node.none()
     pub shelves: Map<str, Shelf> = Map.new()
     pub anything: Variant = .Nil
 }
 
+@derive(StateCode)
+priv struct TestShop.GdbloodStateCode {
+    @StateCode(class: true, exported: "") pub whole: TestShop.State
+    pub part0: Shelf
+}
+
+impl ClassState for TestShop.State {
+    fn save(state: TestShop.State, mut out: Vec<DictionaryEntry>) { TestShop.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestShop.State, mut saved: SavedFields, mut objects: SavedObjects) { TestShop.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestShop.State, mut out: Vec<u64>) { TestShop.GdbloodStateCode.resources(state, mut out) }
+}
+
 test "a derived class lists the resources in its state, but no nodes" {
     // Godot sets the highest bit in the id of a RefCounted object.
     let resource: u64 = 1 << 63
-    let shop: TestShop = Class.create<TestShop>(Object.none())
+    let shop: TestShop.State = Class.create<TestShop.State>(Object.none())
     shop.node = Node.from_id(resource + 9)
     shop.owner = Node.from_id(5)
     shop.shelves.insert("a", Shelf {
@@ -110,29 +142,384 @@ test "a derived class lists the resources in its state, but no nodes" {
     shop.shelves.insert("b", Shelf {})
     shop.anything = .Array([.Int(1), .Object(Object.from_id(resource + 4)), .Object(Object.from_id(6))])
     let ids: Vec<u64> = []
-    Class.resources<TestShop>(shop, mut ids)
+    Class.resources<TestShop.State>(shop, mut ids)
     assert ids == [resource + 1, resource + 2, resource + 3, resource + 4]
-    assert Class.holds_resources<TestShop>() && !Class.holds_resources<TestDoor>()
+    assert Class.holds_resources<TestShop.State>() && !Class.holds_resources<TestDoor.State>()
+}
+
+priv struct Pool<T> {
+    pub first: Option<T> = .None
+    pub spares: Vec<T> = []
+}
+
+priv fn Pool.new<T>() -> Pool<T> { Pool { first: .None, spares: [] } }
+
+@derive(Copy)
+priv struct Kit {
+    pub icon: Option<Texture2D> = .None
+}
+
+@derive(Class)
+priv struct TestStore.State {
+    pub node: Node
+    pub styles: Pool<StyleBox> = Pool.new()
+    pub racks: Pool<Pool<StyleBox>> = Pool.new()
+    pub kit: Option<Kit> = .None
+    pub names: Pool<str> = Pool.new()
+}
+
+@derive(StateCode)
+priv struct TestStore.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestStore.State }
+
+impl ClassState for TestStore.State {
+    fn save(state: TestStore.State, mut out: Vec<DictionaryEntry>) { TestStore.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestStore.State, mut saved: SavedFields, mut objects: SavedObjects) { TestStore.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestStore.State, mut out: Vec<u64>) { TestStore.GdbloodStateCode.resources(state, mut out) }
+}
+
+@derive(Class)
+priv struct TestRegister.State {
+    pub node: Node
+    pub names: Pool<Pool<str>> = Pool.new()
+}
+
+@derive(StateCode)
+priv struct TestRegister.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestRegister.State }
+
+impl ClassState for TestRegister.State {
+    fn save(state: TestRegister.State, mut out: Vec<DictionaryEntry>) { TestRegister.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestRegister.State, mut saved: SavedFields, mut objects: SavedObjects) { TestRegister.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestRegister.State, mut out: Vec<u64>) { TestRegister.GdbloodStateCode.resources(state, mut out) }
+}
+
+test "a derived class lists the resources in generic types, also in one inside another" {
+    let resource: u64 = 1 << 63
+    let store: TestStore.State = Class.create<TestStore.State>(Object.none())
+    store.styles = Pool { first: .Some(StyleBox.from_id(resource + 1)), spares: [StyleBox.from_id(resource + 2)] }
+    store.racks.spares.push(Pool { spares: [StyleBox.from_id(resource + 3)] })
+    store.kit = .Some(Kit { icon: .Some(Texture2D.from_id(resource + 4)) })
+    let ids: Vec<u64> = []
+    Class.resources<TestStore.State>(store, mut ids)
+    assert ids == [resource + 1, resource + 2, resource + 3, resource + 4]
+    assert !Class.holds_resources<TestRegister.State>()
+}
+
+@derive(Class)
+priv struct TestArchive.State {
+    pub node: Node
+    pub seasons: Pool<Frozen<i64>> = Pool.new()
+}
+
+@derive(StateCode)
+priv struct TestArchive.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestArchive.State }
+
+impl ClassState for TestArchive.State {
+    fn save(state: TestArchive.State, mut out: Vec<DictionaryEntry>) { TestArchive.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: TestArchive.State, mut saved: SavedFields, mut objects: SavedObjects) { TestArchive.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: TestArchive.State, mut out: Vec<u64>) { TestArchive.GdbloodStateCode.resources(state, mut out) }
+}
+
+@derive(JobValues)
+priv struct TestSorting {
+    pub input: Pool<Pool<str>>
+    pub result: Option<Pool<i64>>
+}
+
+test "frozen values are found in generic types, and a job can have such types" {
+    let archive: TestArchive.State = Class.create<TestArchive.State>(Object.none())
+    archive.seasons.spares.push(freeze_again([7]))
+    let ids: Vec<u64> = []
+    Class.resources<TestArchive.State>(archive, mut ids)
+    assert ids.len() == 1
+    let is_dropped = false
+    Class.drop_frozen<TestArchive.State>(mut is_dropped, ids[0])
+    assert is_dropped
+    refuse_objects_in<TestSorting>()
+}
+
+test "the next build takes the saved values of generic types" {
+    let old: TestStore.State = Class.create<TestStore.State>(Object.none())
+    old.styles.spares.push(StyleBox.from_id(8))
+    old.racks.spares.push(Pool { first: .Some(StyleBox.from_id(9)) })
+    old.kit = .Some(Kit { icon: .Some(Texture2D.from_id(10)) })
+    old.names.first = .Some("Ada")
+    let entries: Vec<DictionaryEntry> = []
+    Class.save<TestStore.State>(old, mut entries)
+
+    let new: TestStore.State = Class.create<TestStore.State>(Object.none())
+    let fields = SavedFields { type_name: "Store", entries }
+    let objects = SavedObjects {}
+    Class.load<TestStore.State>(mut new, mut fields, mut objects)
+    assert new.styles.spares.len() == 1 && new.styles.spares[0].id == 8
+    assert new.racks.spares.len() == 1 && new.racks.spares[0].first is .Some(style) && style.id == 9
+    assert new.kit is .Some(kit) && kit.icon is .Some(icon) && icon.id == 10
+    assert new.names.first == .Some("Ada")
+    assert fields.notes.is_empty()
+}
+
+priv fn set_door(mut door: TestDoor.State, index: u64, move value: Variant) -> bool {
+    Class.set_property<TestDoor.State>(mut door, index, move value) { _object, _class_name, _kind => 0 }
 }
 
 test "a derived class reads and writes exported fields by number and refuses the wrong type" {
-    let door: TestDoor = Class.create<TestDoor>(Object.none())
-    assert Class.set_property<TestDoor>(mut door, 0, .Float(4.5)) && door.width == 4.5
-    assert Class.set_property<TestDoor>(mut door, 2, .String("gate")) && door.label == "gate"
-    assert !Class.set_property<TestDoor>(mut door, 0, .String("wide")) && door.width == 4.5
-    assert !Class.set_property<TestDoor>(mut door, 1, .Int(5000000000)) && door.material == 1
-    assert !Class.set_property<TestDoor>(mut door, 3, .Nil)
-    assert Class.get_property<TestDoor>(door, 0) is .Float(value) && value == 4.5
-    assert Class.get_property<TestDoor>(door, 9) is .Nil
+    let door: TestDoor.State = Class.create<TestDoor.State>(Object.none())
+    assert set_door(mut door, 0, .Float(4.5)) && door.width == 4.5
+    assert set_door(mut door, 2, .String("gate")) && door.label == "gate"
+    assert !set_door(mut door, 0, .String("wide")) && door.width == 4.5
+    assert !set_door(mut door, 1, .Int(5000000000)) && door.material == 1
+    assert !set_door(mut door, 3, .Nil)
+    assert Class.get_property<TestDoor.State>(door, 0) is .Float(value) && value == 4.5
+    assert Class.get_property<TestDoor.State>(door, 9) is .Nil
 }
 
 test "a derived signal takes its name and arguments from the struct" {
     assert Signal.signal_name<DoorOpened>() == "door_opened"
     let arguments: Vec<SignalArgument> = []
     Signal.arguments<DoorOpened>(mut arguments)
-    assert arguments.len() == 2 && arguments[0].name == "by" && arguments[1].variant_type is .Some(.Int)
+    assert arguments.len() == 2 && arguments[0].name == "by" && arguments[1].shape.variant_type is .Some(.Int)
     let values: Vec<Variant> = []
     Signal.values<DoorOpened>(DoorOpened { by: "Ada", count: 3 }, mut values)
     assert values.len() == 2
     assert values[1] is .Int(value) && value == 3
+}
+
+priv enum OldLatch {
+    Open
+    Locked { turns: u8, key: str }
+    Rusty(i64)
+}
+
+priv enum NewLatch {
+    Locked { key: str, turns: u8 }
+    Open
+}
+
+@derive(Class)
+priv struct OldGate.State {
+    pub node: Node2D
+    @Class(export) pub width: f64 = 2.0
+    @Class(export) pub height: f64 = 1.0
+    pub times_opened: i64 = 0
+    pub front: OldLatch = .Open
+    pub back: OldLatch = .Open
+    pub paint: Option<Color> = .None
+    pub guards: Vec<(str, u64)> = []
+    pub doors: Map<str, Shelf> = Map.new()
+    pub name: str = ""
+    pub tag: str = ""
+}
+
+@derive(StateCode)
+priv struct OldGate.GdbloodStateCode {
+    @StateCode(class: true, exported: "width,height") pub whole: OldGate.State
+    pub part0: Shelf
+}
+
+impl ClassState for OldGate.State {
+    fn save(state: OldGate.State, mut out: Vec<DictionaryEntry>) { OldGate.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: OldGate.State, mut saved: SavedFields, mut objects: SavedObjects) { OldGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: OldGate.State, mut out: Vec<u64>) { OldGate.GdbloodStateCode.resources(state, mut out) }
+}
+
+@derive(Class)
+priv struct NewGate.State {
+    pub node: Node2D
+    pub added: str = "new"
+    pub guards: Vec<(str, u64)> = []
+    pub paint: Option<Color> = .None
+    pub doors: Map<str, Shelf> = Map.new()
+    pub front: NewLatch = .Open
+    pub back: NewLatch = .Open
+    pub times_opened: i64 = 0
+    pub height: f64 = 1.0
+    @Class(export) pub width: f64 = 3.0
+    pub name: i64 = 7
+}
+
+@derive(StateCode)
+priv struct NewGate.GdbloodStateCode {
+    @StateCode(class: true, exported: "width") pub whole: NewGate.State
+}
+
+impl ClassState for NewGate.State {
+    fn save(state: NewGate.State, mut out: Vec<DictionaryEntry>) { NewGate.GdbloodStateCode.save(state, mut out, 1) }
+    fn load(mut state: NewGate.State, mut saved: SavedFields, mut objects: SavedObjects) { NewGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
+    fn resources(state: NewGate.State, mut out: Vec<u64>) { NewGate.GdbloodStateCode.resources(state, mut out) }
+}
+
+test "the next build takes the saved fields it still has a place for and notes the others" {
+    let old: OldGate.State = Class.create<OldGate.State>(Object.none())
+    old.width = 9.0
+    old.height = 4.0
+    old.times_opened = 5
+    old.front = .Locked { turns: 200, key: "brass" }
+    old.back = .Rusty(3)
+    old.paint = .Some(Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 })
+    old.guards = [("Ada", std.u64.MAX)]
+    old.doors.insert("oak", Shelf { icon: .Some(Texture2D.from_id(8)) })
+    old.name = "north"
+    old.tag = "x"
+    let entries: Vec<DictionaryEntry> = []
+    Class.save<OldGate.State>(old, mut entries)
+
+    let new: NewGate.State = Class.create<NewGate.State>(Object.none())
+    let fields = SavedFields { type_name: "Gate", entries }
+    let objects = SavedObjects {}
+    Class.load<NewGate.State>(mut new, mut fields, mut objects)
+    assert new.added == "new" && new.times_opened == 5 && new.height == 4.0
+    // Godot restores what was exported before too, and gives the new default to what nobody set.
+    assert new.width == 3.0
+    assert new.front is .Locked { key, turns } && key == "brass" && turns == 200
+    assert new.back is .Open && new.name == 7
+    assert new.paint is .Some(color) && color.g == 0.5
+    assert new.guards.len() == 1 && new.guards[0].0 == "Ada" && new.guards[0].1 == std.u64.MAX
+    assert new.doors.get_view("oak") is .Some(shelf) && shelf.icon is .Some(icon) && icon.id == 8
+    let all = SavedFields { type_name: "", entries: [] }
+    close_saved(mut all, fields)
+    assert all.notes.len() == 3
+    assert all.notes[0].contains("no field `tag`")
+}
+
+test "a Map crosses as a Dictionary with one type of key and one type of value" {
+    let ages: Map<str, i64> = Map.new()
+    ages.insert("Ada", 36)
+    ages.insert("Bo", 7)
+    let value = GodotType.to_variant(move ages)
+    let back = GodotType.from_variant<Map<str, i64>>(value.clone()) ?? Map.new()
+    assert back.len() == 2
+    assert back.lookup("Ada") is .Some(36)
+    assert GodotType.from_variant<Map<str, str>>(value.clone()) is .None
+    assert GodotType.from_variant<Map<i64, i64>>(value.clone()) is .None
+    assert GodotType.from_variant<Vec<Variant>>(value.clone()) is .None
+}
+
+test "entries are found by name, and a missing one reads as Nil" {
+    let entries: Vec<DictionaryEntry> = [entry("hp", 12i64), entry(3i64, 1i64), entry("nobody", Object.none())]
+    entries.push(DictionaryEntry { key: .StringName("speed"), value: .Float(2.5) })
+    assert GodotType.from_variant<i64>(entries.value_of("hp").clone()) is .Some(12)
+    assert GodotType.from_variant<str>(entries.value_of("hp").clone()) is .None
+    assert GodotType.from_variant<f64>(entries.value_of("speed").clone()) == .Some(2.5)
+    assert entries.has_key("nobody")
+    assert !entries.has_key("mana")
+    assert entries.value_of("mana") is .Nil
+}
+
+// Every other answer is compared with Godot's own in `examples/hello_ui`. These are the ones for which Godot
+// logs an error or a narrower type has to be right as well.
+test "math in Blood does not trap at the ends of its types" {
+    assert posmod(7, 0) == 0
+    assert posmod(std.i64.MIN, -1) == 0
+    assert wrapi(std.i64.MIN, std.i64.MAX, std.i64.MAX) == std.i64.MAX
+    assert absi(std.i64.MIN) == std.i64.MIN
+    assert abs(std.i32.MIN) == std.i32.MIN
+    assert nearest_po2(0) == 0 && nearest_po2(std.i64.MAX) == std.i64.MIN
+    let small: f32 = 2.75
+    let step: f32 = 0.5
+    assert floor(small) == 2.0 && snapped(small, step) == 3.0 && sign(small) == 1.0
+    assert min(3i32, 2) == 2 && max(3i32, 2) == 3 && clamp(12i32, 0, 10) == 10 && wrap(11i32, 0, 10) == 1
+}
+
+test "whole vectors wrap around at the ends of their type" {
+    let ends = Vector2i.new(std.i32.MIN, 7)
+    assert ends.neg().add(Vector2i.new(-1, 0)) == Vector2i.new(std.i32.MAX, -7)
+    assert Vector2i.new(std.i32.MAX, 0).snappedi(1000).y == 0
+    assert Vector2.new(std.f32.NAN, 3.9).to_vector2i().y == 3
+}
+
+@derive(GodotType, Copy, Eq)
+priv enum Rarity { Common, VeryRare }
+
+test "an enum is a number to Godot, and only the numbers of its variants fit" {
+    assert GodotType.shape<Rarity>().choices == "Common,Very Rare"
+    assert GodotType.to_variant<Rarity>(.VeryRare) is .Int(1)
+    assert GodotType.from_variant<Rarity>(.Int(1)) == .Some(.VeryRare)
+    assert GodotType.from_variant<Rarity>(.Int(2)) is .None
+    assert GodotType.from_variant<Rarity>(.String("Common")) is .None
+}
+
+test "a list is packed where Godot packs it, and otherwise knows its items" {
+    assert GodotType.variant_type<Vec<str>>() is .Some(.PackedStringArray)
+    assert GodotType.to_variant<Vec<u8>>([1, 2]) is .PackedByteArray(_)
+    let grid: Vec<Vec<Rarity>> = [[.Common], [.VeryRare, .Common]]
+    let value = GodotType.to_variant<Vec<Vec<Rarity>>>(grid.clone())
+    assert GodotType.from_variant<Vec<Vec<Rarity>>>(value.clone()) == .Some(grid)
+    assert GodotType.shape<Vec<Vec<Rarity>>>().describe() == "Array[Array[one of Common, Very Rare]]"
+    assert GodotType.from_variant<Vec<u16>>(Variant.Array([.Int(300)])) == .Some([300u16])
+    assert GodotType.from_variant<Vec<u16>>(Variant.Array([.Int(300), .Int(-1)])) is .None
+}
+
+test "every object in a list from Godot has to be of the class" {
+    let nodes: Vec<Variant> = [.Object(Object.from_id(1)), .Object(Object.none()), .Object(Object.from_id(2))]
+    let all: Option<Vec<Node2D>> = GodotType.from_godot<Vec<Node2D>>(.Array(nodes.clone())) { _object, name, _kind =>
+        if name == "Node2D" { 1 } else { 0 }
+    }
+    assert all is .Some(found) && found.len() == 3 && found[2].id == 2
+    let some: Option<Vec<Node2D>> = GodotType.from_godot<Vec<Node2D>>(.Array(move nodes)) { object, _name, _kind => object.id - 1 }
+    assert some is .None
+}
+
+test "an Option is null or a value" {
+    assert GodotType.variant_type<Option<Node2D>>() is .Some(.Object) && GodotType.object_class<Option<Node2D>>() == "Node2D"
+    assert GodotType.variant_type<Option<i64>>() is .None
+    assert GodotType.from_variant<Option<i64>>(Variant.Nil) is .Some(.None)
+    assert GodotType.from_variant<Option<i64>>(Variant.Int(3)) is .Some(.Some(3))
+    assert GodotType.from_variant<Option<i64>>(Variant.String("3")) is .None
+    assert GodotType.to_variant<Option<str>>(.None) is .Nil
+}
+
+test "a value of Godot's enums that gdblood does not know keeps its number" {
+    assert Control.FocusMode.from_i64(2) == .ALL && Control.FocusMode.ALL.to_i64() == 2
+    let unknown = Control.FocusMode.from_i64(99)
+    assert unknown is .Other(value) && value.to_i64() == 99
+    assert unknown.to_i64() == 99 && unknown == Control.FocusMode.from_i64(99)
+    assert GodotType.from_variant<Control.FocusMode>(.Int(-7)) == .Some(Control.FocusMode.from_i64(-7))
+    assert GodotType.from_variant<Control.FocusMode>(.Bool(true)) == .None
+    // Two names for one value are the same variant.
+    assert ColorPicker.ColorModeType.LINEAR == .RAW
+    // The number after the last one is a format in a newer Godot.
+    assert Image.Format.from_i64(Image.Format.MAX) is .Other(_)
+}
+
+priv fn sizes(mask: i64) -> Flags<Control.SizeFlags> { Flags.from_mask(mask) }
+
+test "flags are a set" {
+    let both: Flags<Control.SizeFlags> = Flags.of([.EXPAND, .FILL])
+    assert both.is([.FILL, .EXPAND]) && both.is([.EXPAND_FILL]) && !both.is([.FILL]) && both == sizes(3)
+    assert both.contains(.EXPAND) && both.contains(.EXPAND_FILL) && !sizes(1).contains(.EXPAND_FILL)
+    assert !both.contains(.SHRINK_BEGIN) && sizes(0).contains(.SHRINK_BEGIN) && sizes(0).is_empty()
+    assert both.without(.EXPAND).mask == 1 && both.without(.EXPAND_FILL).is_empty() && both.with(.SHRINK_END).mask == 11
+}
+
+test "a list of flags has every bit once" {
+    assert sizes(3).list() == [.FILL, .EXPAND] && sizes(0).list().is_empty()
+    // Leaving one out of the list leaves it out for Godot.
+    let kept: Vec<Control.SizeFlags> = []
+    for flag in sizes(11).list() { if flag != .EXPAND { kept.push(flag) } }
+    assert mask_of(kept) == 9
+    assert sizes(1 | 1024 | 2048).list() == [.FILL, Control.SizeFlags.from_i64(3072)]
+    for mask in [std.i64.MIN, std.i64.MAX, -1, 5, 7] { assert mask_of(sizes(mask).list()) == mask }
+    let format: Flags<Mesh.ArrayFormat> = Flags.from_mask(7 | (13 << 13))
+    assert mask_of(format.list()) == format.mask
+}
+
+@budget(max_heap_allocs: 0)
+priv fn asks_twice(flags: Flags<Control.SizeFlags>) -> bool { flags.contains(.EXPAND) && !flags.without(.EXPAND).contains(.EXPAND) }
+
+test "asking a set of flags takes no memory" { assert asks_twice(sizes(3)) }
+
+test "the inspector knows the values of Godot's enums" {
+    let mode = GodotType.shape<Control.FocusMode>()
+    assert mode.engine_enum == "Control.FocusMode" && !mode.is_flags
+    let flags = GodotType.shape<Flags<Control.SizeFlags>>()
+    assert flags.engine_enum == "Control.SizeFlags" && flags.is_flags && flags.variant_type == .Some(.Int)
+}
+
+test "VariantType raw tags round-trip across all 39 Godot 4.8 variants" {
+    for i in 0..39 {
+        let tag = i.to_i32()
+        let vt = VariantType.from_raw_tag(tag)
+        assert vt is .Some(parsed) && parsed.to_raw_tag() == tag
+    }
+    assert VariantType.from_raw_tag(-1) is .None
+    assert VariantType.from_raw_tag(39) is .None
 }

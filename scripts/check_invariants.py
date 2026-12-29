@@ -2,7 +2,7 @@
 """Repository invariant checks for gdblood.
 
 Enforces structural rules shared across local development and CI:
-  1. Required open-source community files exist.
+  1. The licences and notices are there.
   2. Vendored GDExtension header in pkg/gdblood_sys matches third_party/.
   3. No std.Unsafe usage in pkg/gdblood/ or examples/.
   4. Generated files in pkg/gdblood/generated/ keep the codegen banner.
@@ -12,7 +12,9 @@ Enforces structural rules shared across local development and CI:
   7. Everything built against the minimum Godot version (generated method
      hashes, C dispatch hashes and procs, builtin layouts) still resolves in
      every newer supported version.
-  8. Extensions contain no C, and their gdblood_entry.blood differs only in its namespace.
+  8. The generated bindings call methods by number, each number is one method,
+     and only values that need it take the longer way through the stage.
+  9. Extensions contain no C, and the lists the `gdblood` command writes are not tracked.
 """
 
 from __future__ import annotations
@@ -26,29 +28,11 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
+# Nothing else would miss them. Without any other file something does not build.
 REQUIRED_FILES = [
     "LICENSE",
     "NOTICE",
     "THIRD_PARTY_LICENSES.md",
-    "CODE_OF_CONDUCT.md",
-    "CONTRIBUTING.md",
-    "SECURITY.md",
-    "AGENTS.md",
-    "README.md",
-    ".editorconfig",
-    ".github/ISSUE_TEMPLATE/config.yml",
-    ".github/ISSUE_TEMPLATE/bug_report.yml",
-    ".github/ISSUE_TEMPLATE/feature_request.yml",
-    ".github/pull_request_template.md",
-    ".github/workflows/ci.yml",
-    "docs/ARCHITECTURE.md",
-    "docs/CODEGEN.md",
-    "workspace.blood",
-    "pkg/gdblood_sys/package.blood",
-    "pkg/gdblood_codegen/package.blood",
-    "pkg/gdblood/package.blood",
-    "examples/hello_gdblood/package.blood",
-    "examples/hello_ui/package.blood",
 ]
 
 # Oldest first. Bindings and the vendored header are generated from the first
@@ -71,7 +55,7 @@ EXPECTED_API_SECTIONS = {
 }
 
 FORBIDDEN_TRACKED_SUFFIXES = (".so", ".dylib", ".dll", ".a", ".o")
-FORBIDDEN_TRACKED_SEGMENTS = ("/.godot/", "/.blood/", "/bin/")
+FORBIDDEN_TRACKED_SEGMENTS = ("/.godot/", "/.blood/", "/.gdblood/", "/bin/", "/gdblood_generated/")
 
 
 def sha256(path: pathlib.Path) -> str:
@@ -98,7 +82,7 @@ def check_vendored_header(errors: list[str]) -> None:
 
 
 def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
-    for folder in ("pkg/gdblood", "examples", "starter"):
+    for folder in ("pkg/gdblood", "pkg/gdblood_state", "examples", "starter"):
         for blood_file in sorted((ROOT / folder).rglob("*.blood")):
             text = blood_file.read_text(encoding="utf-8")
             if "std.Unsafe" in text:
@@ -163,6 +147,66 @@ def check_built_for_minimum(errors: list[str], dumps: dict[str, tuple[dict, dict
             errors.append(f"{path.relative_to(ROOT)} must set compatibility_minimum to {minimum}")
 
 
+# The form, number, class, method and hash of a call in the generated bindings.
+NUMBERED_CALL = re.compile(r'GodotCalls\.(find|begin|call[0148]_\w+)\((\d+), "(\w+)\.(\w+)", (\d+)[,)]')
+SINGLETON_CALL = re.compile(r'GodotCalls\.singleton\((\d+), "(\w+)"\)')
+MATH_TYPES_IN_CELLS = {
+    "Vector2", "Vector2i", "Vector3", "Vector3i", "Vector4", "Vector4i", "Rect2", "Rect2i", "Plane", "Quaternion", "Color",
+}
+LARGE_MATH_TYPES = {"Transform2D", "AABB", "Basis", "Transform3D", "Projection"}
+
+
+def check_numbered_calls(errors: list[str], api: dict) -> None:
+    """Checks that a number stands for one method, and that nothing went back to a slower way.
+
+    Godot is given whatever the table holds for a number, so two methods with one number would be
+    called with each other's arguments.
+    """
+    generated = "".join(path.read_text(encoding="utf-8") for path in generated_files())
+    dispatch = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.c").read_text(encoding="utf-8")
+    for slow in ("of_str(", ".get_method_bind("):
+        if slow in generated:
+            errors.append(f"the generated bindings use `{slow}`, which converts or looks up names on every call")
+
+    calls = NUMBERED_CALL.findall(generated)
+    singletons = SINGLETON_CALL.findall(generated)
+    if not calls or len(singletons) != generated.count("GodotCalls.singleton("):
+        errors.append("check_numbered_calls no longer recognizes the generated calls")
+    for what, slots, found in (
+        ("method", "GDBLOOD_METHOD_SLOTS", {(int(number), (cls, name, value)) for _, number, cls, name, value in calls}),
+        ("singleton", "GDBLOOD_SINGLETON_SLOTS", {(int(number), name) for number, name in singletons}),
+    ):
+        numbers = [number for number, _ in found]
+        if len(numbers) != len(set(numbers)):
+            errors.append(f"two generated {what}s have the same number")
+        if len(numbers) != len({of for _, of in found}):
+            errors.append(f"a generated {what} has two numbers")
+        size = re.search(rf"#define {slots} (\d+)", dispatch)
+        if not size or max(numbers, default=0) >= int(size[1]):
+            errors.append(f"{slots} is too small for the generated {what}s")
+
+    classes = {cls["name"] for cls in api["classes"]}
+
+    def is_plain(kind: str) -> bool:
+        return kind in ("int", "float", "bool", "RID") or kind in classes or kind.startswith(("enum::", "bitfield::"))
+
+    def cells(kind: str) -> int:
+        if kind in MATH_TYPES_IN_CELLS:
+            return 2 if kind not in ("Vector2", "Vector2i") else 1
+        return 1 if is_plain(kind) else 99
+
+    methods = {(cls["name"], method["name"]): method for cls in api["classes"] for method in cls.get("methods", [])}
+    for form, _, cls, name, _ in calls:
+        method = methods.get((cls, name))
+        if form != "begin" or not method or method["is_static"] or method["is_vararg"]:
+            continue
+        result = method.get("return_value", {}).get("type", "")
+        arguments = [argument["type"] for argument in method.get("arguments", [])]
+        in_cells = sum(map(cells, arguments)) <= 8 or (not result and arguments in [[large] for large in LARGE_MATH_TYPES])
+        if in_cells and (not result or is_plain(result) or result in MATH_TYPES_IN_CELLS | LARGE_MATH_TYPES):
+            errors.append(f"{cls}.{name} takes the longer way through the stage, although its values are plain")
+
+
 def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, dict]]) -> None:
     """Checks each hash, proc and layout the build relies on in every version.
 
@@ -172,24 +216,42 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
     generated = "".join(path.read_text(encoding="utf-8") for path in generated_files())
     dispatch = (ROOT / "pkg/gdblood_sys/gdextension_dispatch.c").read_text(encoding="utf-8")
 
-    bind_re = re.compile(
-        r'\.get_method_bind\(std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), '
-        r'std\.bytes\.of_str\("(\w+)"\)\.view_of\(\), (\d+)\)'
-    )
-    binds = {(cls, name, int(value)) for cls, name, value in bind_re.findall(generated)}
+    numbered = NUMBERED_CALL.findall(generated)
+    binds = {(cls, name, int(value)) for _, _, cls, name, value in numbered}
     virtuals = re.findall(r"const VIRTUAL_HASH_(\w+): u32 = (\d+)", generated)
     procs = set(re.findall(r'gdblood_load_symbol\(.*?, "(\w+)"\)', dispatch))
+    # The arrays' procs are in a table, and each has a second one for reading.
+    in_table = re.findall(r'"(packed_\w+_operator_index)"\}', dispatch)
+    procs.update(in_table, (f"{name}_const" for name in in_table))
+    if len(in_table) != 9:
+        errors.append("check_forward_compatibility no longer recognizes the procs for packed arrays")
     c_hashes = dict(re.findall(r"#define GDBLOOD_HASH_(\w+) (\d+)LL", dispatch))
-    if len(bind_re.findall(generated)) != generated.count(".get_method_bind("):
-        errors.append("check_forward_compatibility no longer recognizes every generated get_method_bind call")
-    if not binds or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_IS_PARENT_CLASS", "REFCOUNTED_UNREFERENCE"}:
+    utility_re = re.compile(r'\.get_utility_function\("(\w+)", (\d+)\)')
+    used_utilities = {(name, int(value)) for name, value in utility_re.findall(generated)}
+    if len(utility_re.findall(generated)) != generated.count(".get_utility_function("):
+        errors.append("check_forward_compatibility no longer recognizes every generated get_utility_function call")
+    value_type = re.compile(r'\.get_value_method\((\d+), "(\w+)", "(\w+)", (\d+)\)')
+    value_methods = {(int(tag), name, method, int(value)) for tag, name, method, value in value_type.findall(generated)}
+    constructors = {(int(tag), int(index)) for tag, index in re.findall(r"\.get_value_constructor\((\d+), (\d+)\)", generated)}
+    if len(value_type.findall(generated)) != generated.count(".get_value_method(") or not value_methods or not constructors:
+        errors.append("check_forward_compatibility no longer recognizes every generated call on a value type")
+    if len(numbered) != len(re.findall(r"GodotCalls\.(?:find|begin|call)", generated)):
+        errors.append("check_forward_compatibility no longer recognizes every generated call of a method")
+    if not binds or not used_utilities or not virtuals or not procs or set(c_hashes) != {"UTILITY_PRINT", "OBJECT_EMIT_SIGNAL", "OBJECT_NOTIFICATION", "CLASSDB_CLASS_EXISTS", "CLASSDB_CLASS_GET_API_TYPE", "CLASSDB_IS_PARENT_CLASS", "PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST", "OBJECT_IS_CLASS", "ENGINE_IS_EDITOR_HINT", "NODE_GET_NAME", "REFCOUNTED_UNREFERENCE", "PACKED_SIZE", "PACKED_RESIZE", "FILE_ACCESS_FILE_EXISTS"}:
         errors.append("check_forward_compatibility no longer recognizes the hashes and procs in use")
         return
+    used_utilities.add(("print", int(c_hashes["UTILITY_PRINT"])))
     binds.add(("Object", "emit_signal", int(c_hashes["OBJECT_EMIT_SIGNAL"])))
     binds.add(("Object", "notification", int(c_hashes["OBJECT_NOTIFICATION"])))
+    binds.add(("Node", "get_name", int(c_hashes["NODE_GET_NAME"])))
     binds.add(("ClassDB", "class_exists", int(c_hashes["CLASSDB_CLASS_EXISTS"])))
+    binds.add(("ClassDB", "class_get_api_type", int(c_hashes["CLASSDB_CLASS_GET_API_TYPE"])))
+    binds.add(("ProjectSettings", "get_global_class_list", int(c_hashes["PROJECT_SETTINGS_GET_GLOBAL_CLASS_LIST"])))
     binds.add(("ClassDB", "is_parent_class", int(c_hashes["CLASSDB_IS_PARENT_CLASS"])))
+    binds.add(("Object", "is_class", int(c_hashes["OBJECT_IS_CLASS"])))
+    binds.add(("Engine", "is_editor_hint", int(c_hashes["ENGINE_IS_EDITOR_HINT"])))
     binds.add(("RefCounted", "unreference", int(c_hashes["REFCOUNTED_UNREFERENCE"])))
+    binds.add(("FileAccess", "file_exists", int(c_hashes["FILE_ACCESS_FILE_EXISTS"])))
 
     for version, (api, interface) in dumps.items():
         accepted = {}
@@ -210,8 +272,26 @@ def check_forward_compatibility(errors: list[str], dumps: dict[str, tuple[dict, 
                 errors.append(f"Godot {version} calls virtual {name} with a hash other than {value}")
 
         utilities = {f["name"]: f["hash"] for f in api["utility_functions"]}
-        if utilities.get("print") != int(c_hashes["UTILITY_PRINT"]):
-            errors.append(f"Godot {version} does not accept print with hash {c_hashes['UTILITY_PRINT']}")
+        for name, value in sorted(used_utilities):
+            if utilities.get(name) != value:
+                errors.append(f"Godot {version} does not accept {name} with hash {value}")
+
+        types = {c["name"]: c for c in api["builtin_classes"]}
+        for _, name, method, value in sorted(value_methods):
+            if value not in {m["hash"] for m in types[name].get("methods", []) if m["name"] == method}:
+                errors.append(f"Godot {version} does not accept {name}.{method} with hash {value}")
+        # A constructor has no hash, only its place in the list.
+        built_for = {c["name"]: c for c in dumps[MINIMUM_GODOT][0]["builtin_classes"]}
+        names = {tag: name for tag, name, _, _ in value_methods}
+        for tag, index in sorted(constructors):
+            if tag not in names or types[names[tag]]["constructors"][index] != built_for[names[tag]]["constructors"][index]:
+                errors.append(f"Godot {version} changes constructor {index} of {names.get(tag, tag)}")
+        for array in api["builtin_classes"]:
+            hashes = {method["name"]: method["hash"] for method in array.get("methods", [])}
+            for name in ("size", "resize"):
+                value = int(c_hashes[f"PACKED_{name.upper()}"])
+                if array["name"].startswith("Packed") and hashes.get(name) != value:
+                    errors.append(f"Godot {version} does not accept {array['name']}.{name} with hash {value}")
 
         missing_procs = procs - {proc["name"] for proc in interface["interface"]}
         if missing_procs:
@@ -233,22 +313,9 @@ def builtin_layouts(api: dict, section: str) -> dict[str, str]:
 
 def check_extensions_are_blood_only(errors: list[str]) -> None:
     for source in sorted([*(ROOT / "examples").rglob("*.[ch]"), *(ROOT / "starter").rglob("*.[ch]")]):
-        if ".blood" not in source.parts:
+        # `.blood` and `.gdblood` hold what Blood and the `gdblood` command wrote.
+        if not {".blood", ".gdblood"} & set(source.parts):
             errors.append(f"extensions must not need C: {source.relative_to(ROOT)}")
-    entry = ROOT / "examples/hello_gdblood/gdblood_entry.blood"
-    if not entry.is_file():
-        errors.append("missing examples/hello_gdblood/gdblood_entry.blood")
-        return
-    # Members of one Blood workspace share namespaces, so each entry file needs its own.
-    expected = without_namespace(entry)
-    for other in sorted([*(ROOT / "examples").glob("*/gdblood_entry.blood"), *(ROOT / "starter").glob("*/gdblood_entry.blood")]):
-        if without_namespace(other) != expected:
-            errors.append(f"{other.relative_to(ROOT)} differs from {entry.relative_to(ROOT)}")
-
-
-def without_namespace(source: pathlib.Path) -> list[str]:
-    lines = source.read_text(encoding="utf-8").splitlines()
-    return [line for line in lines if not line.startswith("namespace ")]
 
 
 def check_tracked_artifacts(errors: list[str]) -> None:
@@ -279,6 +346,7 @@ def main() -> int:
     check_built_for_minimum(errors, dumps)
     if MINIMUM_GODOT in dumps:
         check_forward_compatibility(errors, dumps)
+        check_numbered_calls(errors, dumps[MINIMUM_GODOT][0])
     check_tracked_artifacts(errors)
 
     if errors:

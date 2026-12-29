@@ -2,7 +2,7 @@ namespace callback_checks
 
 /// Sent by a `Lamp` in Blood and received in Blood. More fields than any engine signal has.
 @derive(gdblood.Signal)
-pub struct LampSwitched {
+pub struct Lamp.Switched {
     pub lamp: gdblood.Node
     pub on: bool
     pub times: i64
@@ -12,27 +12,24 @@ pub struct LampSwitched {
 }
 
 @derive(gdblood.Class)
-pub struct Lamp {
+pub struct Lamp.State {
     pub node: gdblood.Node2D
-    pub on: bool = false
+    pub lit: bool = false
     pub times: i64 = 0
-    pub board: gdblood.Instance<Switchboard> = gdblood.Instance.none()
-}
-
-pub fn Lamp.members(mut m: gdblood.Members<Lamp>) needs { gdblood.Godot } {
-    m.method0("toggle", Lamp.toggle)
-    m.signals.add<LampSwitched>()
+    pub board: Switchboard = Switchboard.none()
 }
 
 /// Switches the lamp, tells the board directly, and then everyone else by signal.
-pub fn Lamp.toggle(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
+///
+/// @method
+pub fn Lamp.toggle(me: Lamp) -> i64 needs { gdblood.Godot } {
     let (node, board, on, times) = me.edit() { mut s =>
-        s.on = !s.on
+        s.lit = !s.lit
         s.times += 1
-        (s.node, s.board, s.on, s.times)
+        (s.node, s.board, s.lit, s.times)
     }
-    if !board.is_null() { Switchboard.lamp_called(board, me) }
-    me.emit(LampSwitched {
+    if !board.is_null() { board.lamp_called(me) }
+    me.emit(Lamp.Switched {
         lamp: node.as_node()
         on
         times
@@ -43,147 +40,191 @@ pub fn Lamp.toggle(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
     times
 }
 
-pub fn Lamp.times(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } { me.read() { s => s.times } }
-
-pub fn Lamp.fail(me: gdblood.Instance<Lamp>) -> i64 needs { gdblood.Godot } {
-    let times = me.read() { s => s.times }
+pub fn Lamp.fail(me: Lamp) -> i64 needs { gdblood.Godot } {
+    let times = me.times()
     assert times < 0
     times
 }
 
 /// Counted by Godot, so whoever creates it owns a reference.
 @derive(gdblood.Class)
-pub struct Recipe {
+pub struct Recipe.State {
     pub node: gdblood.RefCounted
     pub servings: i64 = 4
 }
 
-pub fn Recipe.members(mut m: gdblood.Members<Recipe>) needs { gdblood.Godot } {
-    m.method0("servings") { me => me.read() { s => s.servings } }
+/// @method
+pub fn Recipe.get_servings(me: Recipe) -> i64 needs { gdblood.Godot } {
+    me.servings()
 }
 
-const PRESSED: gdblood.Handler<Switchboard, ()> = gdblood.Handler { name: "pressed" }
-const TYPED: gdblood.Handler<Switchboard, str> = gdblood.Handler { name: "typed" }
-const CELL_CLICKED: gdblood.Handler<Switchboard, (gdblood.TreeItem, i64, i64, i64)> = gdblood.Handler { name: "cell_clicked" }
-const LAMP_SWITCHED: gdblood.Handler<Switchboard, LampSwitched> = gdblood.Handler { name: "lamp_switched" }
+// Names a function that does not exist, to check what connecting it says.
 const NEVER_LISTED: gdblood.Handler<Switchboard, ()> = gdblood.Handler { name: "never_listed" }
 
 /// Builds engine and Blood objects, connects them to itself and calls them by type.
 @derive(gdblood.Class)
-pub struct Switchboard {
+pub struct Switchboard.State {
     pub node: gdblood.VBoxContainer
     @gdblood.Class(export) pub partner: gdblood.Node2D = gdblood.Node2D.none()
     pub button: gdblood.Button = gdblood.Button.none()
-    pub lamp: gdblood.Instance<Lamp> = gdblood.Instance.none()
-    pub recipe: gdblood.Instance<Recipe> = gdblood.Instance.none()
+    pub lamp: Lamp = Lamp.none()
+    pub recipe: Recipe = Recipe.none()
     pub seen: Vec<str> = []
 }
 
-pub fn Switchboard.members(mut m: gdblood.Members<Switchboard>) needs { gdblood.Godot } {
-    m.ready(Switchboard.build)
-    m.handler0(PRESSED, Switchboard.pressed)
-    m.handler1(TYPED, Switchboard.typed)
-    m.handler4(CELL_CLICKED, Switchboard.cell_clicked)
-    m.signal_handler(LAMP_SWITCHED, Switchboard.lamp_switched)
+/// @method
+pub fn Switchboard.take_seen(me: Switchboard) -> Vec<str> needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.take(mut s.seen) }
+}
 
-    m.method0("take_seen") { me => me.edit() { mut s => std.mem.take(mut s.seen) } }
-    m.method0("toggle_lamp") { me => Lamp.toggle(me.read() { s => s.lamp }) }
-    m.method0("toggle_lamp_in_edit") { me => me.edit() { mut s => Lamp.toggle(s.lamp) } }
-    m.method0("read_lamp_in_edit") { me => me.edit() { mut s => Lamp.times(s.lamp) } }
-    m.method0("fail_in_lamp") { me => Lamp.fail(me.read() { s => s.lamp }) }
-    m.method0("free_lamp") { me => {
-        let lamp = me.read() { s => s.lamp }
-        gdblood.destroy_object(lamp.object)
-        Lamp.times(lamp)
-    } }
-    m.method0("use_no_lamp") { _me => Lamp.times(gdblood.Instance.none()) }
-    m.method1("lamp_times", "object") { _me, object: gdblood.Object =>
-        match gdblood.Instance.downcast<Lamp>(object) {
-            .Some(lamp) => Lamp.times(lamp)
-            .None => -1
-        }
+/// @method
+pub fn Switchboard.toggle_lamp(me: Switchboard) -> i64 needs { gdblood.Godot } {
+    me.lamp().toggle()
+}
+
+/// @method
+pub fn Switchboard.toggle_lamp_in_edit(me: Switchboard) -> i64 needs { gdblood.Godot } {
+    me.edit() { mut s => s.lamp.toggle() }
+}
+
+/// @method
+pub fn Switchboard.read_lamp_in_edit(me: Switchboard) -> i64 needs { gdblood.Godot } {
+    me.edit() { mut s => s.lamp.times() }
+}
+
+/// @method
+pub fn Switchboard.fail_in_lamp(me: Switchboard) -> i64 needs { gdblood.Godot } {
+    me.lamp().fail()
+}
+
+/// @method
+pub fn Switchboard.free_lamp(me: Switchboard) -> i64 needs { gdblood.Godot } {
+    let lamp = me.lamp()
+    gdblood.destroy_object(lamp.as_object())
+    lamp.times()
+}
+
+/// @method
+pub fn Switchboard.use_no_lamp(_me: Switchboard) -> i64 needs { gdblood.Godot } {
+    Lamp.none().times()
+}
+
+/// @method
+pub fn Switchboard.lamp_times(_me: Switchboard, object: gdblood.Object) -> i64 needs { gdblood.Godot } {
+    match Lamp.downcast(object) {
+        .Some(lamp) => lamp.times()
+        .None => -1
     }
-    m.method0("connect_unlisted") { me => me.read() { s => s.button }.on_pressed(me, NEVER_LISTED) }
-    m.method0("connect_freed") { me => {
-        let gone = gdblood.Instance.new<Switchboard>()
-        gdblood.destroy_object(gone.object)
-        me.read() { s => s.button }.on_pressed(gone, PRESSED)
-    } }
-    m.method0("connect_pressed_once") { me =>
-        me.read() { s => s.button }.on_pressed(me, PRESSED, gdblood.OBJECT_CONNECT_ONE_SHOT)
-    }
-    m.method0("connect_misspelled") { me => {
-        let button = me.read() { s => s.button }.as_object()
-        button.connect("pressed", gdblood.Callable.new(me.object, "presed"))
-    } }
-    m.method0("cook") { _me => cook() }
-    m.method0("keep_recipe") { me => {
-        let recipe = gdblood.Instance.new_counted<Recipe>().until_return()
-        me.edit() { mut s => s.recipe = recipe }
-    } }
-    m.method0("kept_servings") { me => me.read() { s => s.recipe }.read() { r => r.servings } }
-    m.method0("recipe_references") { _me => recipe_references() }
-    m.method0("cook_by_name") { _me => gdblood.construct_by_name("Recipe") is .Some(_) }
-    m.method0("cook_uncounted") { _me => gdblood.Instance.new<Recipe>().read() { s => s.servings } }
-    m.method8("sum", "a", "b", "c", "d", "e", "f", "g", "h") {
-        _me, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64 => a + b + c + d + e + f + g + h
-    }
-    m.method1("text_of", "button") { _me, button: gdblood.Button => if button.is_null() { "none" } else { button.get_text() } }
+}
+
+/// @method
+pub fn Switchboard.connect_unlisted(me: Switchboard) needs { gdblood.Godot } {
+    me.button().on_pressed(me, NEVER_LISTED)
+}
+
+/// @method
+pub fn Switchboard.connect_freed(me: Switchboard) needs { gdblood.Godot } {
+    let gone = Switchboard.new()
+    gdblood.destroy_object(gone.as_object())
+    me.button().on_pressed(gone, Switchboard.PRESSED)
+}
+
+/// @method
+pub fn Switchboard.connect_pressed_once(me: Switchboard) needs { gdblood.Godot } {
+    me.button().on_pressed(me, Switchboard.PRESSED, [.ONE_SHOT])
+}
+
+/// @method
+pub fn Switchboard.connect_misspelled(me: Switchboard) -> gdblood.Error needs { gdblood.Godot } {
+    let button = me.button().as_object()
+    button.connect("pressed", gdblood.Callable.new(me.as_object(), "presed"))
+}
+
+/// @method
+pub fn Switchboard.keep_recipe(me: Switchboard) needs { gdblood.Godot } {
+    let recipe = Recipe.new().until_return()
+    me.edit() { mut s => s.recipe = recipe }
+}
+
+/// @method
+pub fn Switchboard.kept_servings(me: Switchboard) -> i64 needs { gdblood.Godot } {
+    me.recipe().servings()
+}
+
+/// @method
+pub fn Switchboard.cook_by_name(_me: Switchboard) -> bool needs { gdblood.Godot } {
+    gdblood.construct_by_name("Recipe") is .Some(_)
+}
+
+/// @method
+pub fn Switchboard.sum(_me: Switchboard, a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64) -> i64 needs { gdblood.Godot } {
+    a + b + c + d + e + f + g + h
+}
+
+/// @method
+pub fn Switchboard.text_of(_me: Switchboard, button: gdblood.Button) -> str needs { gdblood.Godot } {
+    if button.is_null() { "none" } else { button.get_text() }
 }
 
 /// Inherited methods, and children of any class that extends `Node`.
-pub fn Switchboard.build(me: gdblood.Instance<Switchboard>) needs { gdblood.Godot } {
-    let board = me.read() { s => s.node }
+pub fn Switchboard._ready(me: Switchboard) needs { gdblood.Godot } {
+    let board = me.node()
     let button = gdblood.Button.new()
     button.set_name("Press")
-    button.on_pressed(me, PRESSED)
+    button.on_pressed(me, Switchboard.PRESSED)
     let field = gdblood.LineEdit.new()
     field.set_name("Field")
-    field.on_text_changed(me, TYPED)
+    field.on_text_changed(me, Switchboard.TYPED)
     let tree = gdblood.Tree.new()
     tree.set_name("Table")
-    tree.on_button_clicked(me, CELL_CLICKED)
-    let lamp = gdblood.Instance.new<Lamp>()
-    lamp.edit() { mut s => s.board = me }
-    lamp.on(me, LAMP_SWITCHED)
+    tree.on_button_clicked(me, Switchboard.CELL_CLICKED)
+    let lamp = Lamp.new()
+    lamp.set_board(me)
+    lamp.on(me, Switchboard.LAMP_SWITCHED)
     board.add_child(button)
     board.add_child(field)
     board.add_child(tree)
-    board.add_child(lamp.read() { s => s.node })
-    me.edit() { mut s =>
-        s.button = button
-        s.lamp = lamp
-    }
+    board.add_child(lamp.node())
+    me.set_button(button)
+    me.set_lamp(lamp)
 }
 
-priv fn note(me: gdblood.Instance<Switchboard>, what: str) needs { gdblood.Godot } {
-    me.edit() { mut s => s.seen.push(what.clone()) }
+priv fn note(me: Switchboard, what: str) needs { gdblood.Godot } {
+    me.push_seen(what)
 }
 
-pub fn Switchboard.pressed(me: gdblood.Instance<Switchboard>) needs { gdblood.Godot } { note(me, "pressed") }
+/// @handler
+pub fn Switchboard.pressed(me: Switchboard) needs { gdblood.Godot } { note(me, "pressed") }
 
-pub fn Switchboard.typed(me: gdblood.Instance<Switchboard>, text: str) needs { gdblood.Godot } { note(me, "typed $text") }
+/// @handler
+pub fn Switchboard.typed(me: Switchboard, text: str) needs { gdblood.Godot } {
+    note(me, "typed $text")
+}
 
+/// @handler
 pub fn Switchboard.cell_clicked(
-    me: gdblood.Instance<Switchboard>, item: gdblood.TreeItem, column: i64, id: i64, mouse_button: i64,
+    me: Switchboard, item: gdblood.TreeItem, column: i64, id: i64, mouse_button: i64,
 ) needs { gdblood.Godot } {
     note(me, "cell ${item.get_text(column)} $id $mouse_button")
 }
 
-pub fn Switchboard.lamp_switched(me: gdblood.Instance<Switchboard>, signal: LampSwitched) needs { gdblood.Godot } {
+/// @handler
+pub fn Switchboard.lamp_switched(me: Switchboard, signal: Lamp.Switched) needs { gdblood.Godot } {
     note(me, "signal ${signal.on} ${signal.times} ${signal.level} ${signal.label} ${signal.at.y} ${signal.lamp.as_object().get_class()}")
 }
 
 /// Called by the lamp, which the board itself may have called: both states are in their boxes.
-pub fn Switchboard.lamp_called(me: gdblood.Instance<Switchboard>, lamp: gdblood.Instance<Lamp>) needs { gdblood.Godot } {
-    note(me, "called ${Lamp.times(lamp)}")
+pub fn Switchboard.lamp_called(me: Switchboard, lamp: Lamp) needs { gdblood.Godot } {
+    note(me, "called ${lamp.times()}")
 }
 
 /// The references to a counted Blood object: new, shared, back to one owner, held by the engine too,
 /// and by the engine alone. Last, whether it outlived them all.
-priv fn recipe_references() -> Vec<i64> needs { gdblood.Godot } {
-    let recipe = gdblood.Instance.new_counted<Recipe>()
-    let counted = recipe.object.read() { s => s.node }
+///
+/// @method
+pub fn Switchboard.recipe_references(_me: Switchboard) -> Vec<i64> needs { gdblood.Godot } {
+    let recipe = Recipe.new()
+    let counted = recipe.object.node()
     let counts: Vec<i64> = [counted.get_reference_count()]
     let second = recipe.share()
     counts.push(counted.get_reference_count())
@@ -199,8 +240,9 @@ priv fn recipe_references() -> Vec<i64> needs { gdblood.Godot } {
     counts
 }
 
-priv fn cook() -> i64 needs { gdblood.Godot } {
-    let recipe = gdblood.Instance.new_counted<Recipe>()
+/// @method
+pub fn Switchboard.cook(_me: Switchboard) -> i64 needs { gdblood.Godot } {
+    let recipe = Recipe.new()
     let servings = recipe.object.edit() { mut s =>
         s.servings *= 2
         s.servings

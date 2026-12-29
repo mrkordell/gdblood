@@ -1,59 +1,46 @@
 namespace gdblood
 
-/// Creates an object of the Blood class `T`, as `Button.new()` does for an engine class.
+/// `RatingsChart.new()`: creates an object of a Blood class, as `Button.new()` does for an engine class.
 ///
-/// The functions of `T` can then be called directly, without going through Godot:
+/// Its functions can then be called directly, without going through Godot:
 ///
 /// ```blood
-/// let chart = gdblood.Instance.new<RatingsChart>()
-/// panel.add_child(chart.read() { c => c.node })
-/// RatingsChart.show_ratings(chart, ratings)
+/// let chart = RatingsChart.new()
+/// panel.add_child(chart.node())
+/// chart.show_ratings(ratings)
 /// ```
 ///
 /// Such a call is part of the callback that makes it: a failed assert in `show_ratings` ends both.
-/// A class that extends `RefCounted` needs `new_counted`, because someone has to own the reference.
-pub fn Instance.new<T: Class + std.Storable + std.Portable>() -> Instance<T> needs { Godot } {
+pub fn new_object<T: ClassHandle>() -> T needs { Godot } { object_as<T>(construct_blood_object<T>()) }
+
+/// `Loot.new()` of a class that extends `RefCounted`, with the reference that keeps the object. Kept in the
+/// state, it stays alive like any other resource.
+pub fn new_counted_object<T: ClassHandle>() -> Ref<T> needs { Godot } {
     let object = construct_blood_object<T>()
-    if !object.is_null() && object.is_class("RefCounted") {
-        release_refcounted(object.id)
-        stop("`${Class.class_name<T>()}` extends RefCounted: create it with `Instance.new_counted`")
+    adopt_ref(object_as<T>(object), object.id)
+}
+
+/// `RatingsChart.downcast(node.as_object())`: the Blood object behind an engine object, if it has the class.
+pub fn downcast_object<T: ClassHandle>(object: Object) -> Option<T> needs { Godot } {
+    let place = find_place(object, ClassHandle.class_name<T>())
+    if place.object.is_null() { .None } else { .Some(ClassHandle.at_place<T>(place)) }
+}
+
+priv fn object_as<T: ClassHandle>(object: Object) -> T needs { Godot } {
+    ClassHandle.at_place<T>(find_place(object, ClassHandle.class_name<T>()))
+}
+
+priv fn construct_blood_object<T: ClassHandle>() -> Object needs { Godot } {
+    let class_name = ClassHandle.class_name<T>()
+    if gdblood_sys.GdExtensionDispatch.class_is_dormant(class_name) != 0 {
+        // Godot would make a placeholder, whose calls all fail.
+        stop("`$class_name` does not run in the editor. Mark it `/// @tool` to use it from another tool class.")
     }
-    instance_of<T>(object)
-}
-
-/// Creates an object of a Blood class that extends `RefCounted`, with the reference that keeps it.
-/// Kept in the state, it stays alive like any other resource.
-pub fn Instance.new_counted<T: Class + std.Storable + std.Portable>() -> Ref<Instance<T>> needs { Godot } {
-    let object = construct_blood_object<T>()
-    if !object.is_null() && !object.is_class("RefCounted") {
-        destroy_object(object)
-        stop("`${Class.class_name<T>()}` does not extend RefCounted: create it with `Instance.new`")
-    }
-    adopt_ref(instance_of<T>(object), object.id)
-}
-
-/// No object, for a field that is filled in later.
-pub fn Instance.none<T>() -> Instance<T> { Instance { handle: 0, object: Object.none() } }
-
-pub fn Instance.is_null<T>(me: Instance<T>) -> bool { me.object.is_null() }
-
-/// Whether the object still exists: false for `Instance.none()` and after it has been freed.
-pub fn Instance.is_alive<T>(me: Instance<T>) -> bool needs { Godot } { me.object.is_alive() }
-
-/// The Blood object behind an engine object, if it has the class `T`:
-/// `Instance.downcast<PlayerDetail>(node.as_object())`.
-pub fn Instance.downcast<T: Class + std.Storable + std.Portable>(object: Object) -> Option<Instance<T>> needs { Godot } {
-    let found = instance_of<T>(object)
-    if found.is_null() { .None } else { .Some(found) }
-}
-
-priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
-    let class_name = Class.class_name<T>()
     let object = Object.from_id(construct_id(class_name))
     if object.is_null() && !class_inherits(class_name, "Object") {
         print_error(
-            "Godot does not know the class `$class_name`. Add `ext.class($class_name.members)` to `classes` in extension.blood.",
-            "gdblood.Instance.new",
+            "Godot does not know the class `$class_name`. Look for an error at startup, and build with `gdblood`, which writes the list of classes.",
+            "new",
             "gdblood",
             0,
         )
@@ -61,8 +48,27 @@ priv fn construct_blood_object<T: Class>() -> Object needs { Godot } {
     object
 }
 
-priv fn instance_of<T: Class>(object: Object) -> Instance<T> needs { Godot } {
-    let class_name = std.bytes.of_str(Class.class_name<T>())
-    let handle = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name.view_of())
-    if handle == 0 { Instance.none() } else { Instance { handle, object } }
+priv fn find_place(object: Object, class_name: str) -> ObjectPlace needs { Godot } {
+    let block = gdblood_sys.GdExtensionDispatch.object_state(object.id, class_name)
+    if block == 0 { ObjectPlace.none() } else { ObjectPlace { block, cell: gdblood_sys.GdExtensionDispatch.object_cell(), object } }
 }
+
+/// Called by derived code.
+pub fn object_type() -> Option<VariantType> { .Some(.Object) }
+
+/// Called by derived code.
+pub fn object_to_godot<T: ClassHandle>(move value: T) -> Variant { .Object(ClassHandle.place_of<T>(value).object) }
+
+/// Reads an object of a Blood class that comes from Godot: a property, an argument of a method or a signal.
+/// Null is `none()`.
+pub fn object_from_godot<T: ClassHandle>(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<T> {
+    if is_nothing(value) { return .Some(ClassHandle.at_place<T>(ObjectPlace.none())) }
+    let .Object(object) = value else { return .None }
+    let class_name = ClassHandle.class_name<T>()
+    let block = find(object, class_name, .Blood)
+    if block == 0 { return .None }
+    .Some(ClassHandle.at_place<T>(ObjectPlace { block, cell: find(object, class_name, .Cell) - 1, object }))
+}
+
+/// `object_from_godot` without the engine, which only knows null.
+pub fn object_from_variant<T: ClassHandle>(move value: Variant) -> Option<T> { object_from_godot<T>(move value, cannot_check) }

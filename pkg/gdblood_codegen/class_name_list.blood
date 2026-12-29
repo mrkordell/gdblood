@@ -1,0 +1,28 @@
+namespace gdblood_codegen
+
+/// One line of `class_names.tsv`: the class, its file, and the names in that file that belong to no type, such as
+/// `IsButton` and `SIGNAL_NODE_READY`. The `gdblood` command finds the class that code needs by any of them, without
+/// reading 31 MB of bindings.
+pub fn emit_class_names(class_name: str, file_name: str, source: str) -> str {
+    let names: Vec<str> = []
+    for line in source.lines() {
+        for start in ["pub const ", "pub trait "] {
+            if !line.starts_with(start) { continue }
+            let name = leading_name(line[start.len()..line.len()])
+            // `Node.NOTIFICATION_READY` is found by its class.
+            if name != class_name { names.push(name) }
+        }
+    }
+    "$class_name\t$file_name\t${std.text.join(names, " ")}\n"
+}
+
+priv fn leading_name(text: str) -> str {
+    let end: u64 = 0
+    while end < text.len() {
+        let c = text.byte(end)
+        let is_name = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'
+        if !is_name { break }
+        end += 1
+    }
+    text[0..end].clone()
+}

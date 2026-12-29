@@ -17,18 +17,18 @@ pub fn JavaScriptObject.from_id(id: u64) -> JavaScriptObject { JavaScriptObject 
 pub fn JavaScriptObject.none() -> JavaScriptObject { JavaScriptObject { id: 0 } }
 pub fn JavaScriptObject.is_null(obj: JavaScriptObject) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn JavaScriptObject.is_alive(obj: JavaScriptObject) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JavaScriptObject.is_alive(obj: JavaScriptObject) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn JavaScriptObject.as_gd(obj: JavaScriptObject) -> Gd<JavaScriptObject> { Gd.from_id(obj.id) }
 pub fn JavaScriptObject.from_gd(handle: Gd<JavaScriptObject>) -> JavaScriptObject { JavaScriptObject { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn JavaScriptObject.retain(obj: JavaScriptObject) -> Ref<JavaScriptObject> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JavaScriptObject.retain(obj: JavaScriptObject) -> Ref<JavaScriptObject> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `JavaScriptObject` if it is one.
-pub fn JavaScriptObject.downcast(obj: Object) -> Option<JavaScriptObject> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JavaScriptObject.downcast(obj: Object) -> Option<JavaScriptObject> needs { Godot } {
     if !obj.is_null() && obj.is_class("JavaScriptObject") { .Some(JavaScriptObject { id: obj.id }) } else { .None }
 }
 pub fn JavaScriptObject.as_ref_counted(obj: JavaScriptObject) -> RefCounted { RefCounted { id: obj.id } }
@@ -39,17 +39,21 @@ pub trait IsJavaScriptObject { fn to_java_script_object(x: Self) -> JavaScriptOb
 impl IsJavaScriptObject for JavaScriptObject { fn to_java_script_object(x: JavaScriptObject) -> JavaScriptObject { x } }
 impl IsObject for JavaScriptObject { fn to_object(x: JavaScriptObject) -> Object { JavaScriptObject.as_object(x) } }
 impl GodotType for JavaScriptObject {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "JavaScriptObject" }
     fn to_variant(move x: JavaScriptObject) -> Variant { .Object(JavaScriptObject.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JavaScriptObject> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JavaScriptObject.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JavaScriptObject>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JavaScriptObject> {
+        let .Some(_id) = checked_object(value, "JavaScriptObject", find) else { return .None }
+        .Some(JavaScriptObject.from_id(_id))
     }
 }
 
 
 // Inherited from RefCounted.
-pub fn JavaScriptObject.init_ref(obj: JavaScriptObject) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn JavaScriptObject.reference(obj: JavaScriptObject) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn JavaScriptObject.unreference(obj: JavaScriptObject) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn JavaScriptObject.get_reference_count(obj: JavaScriptObject) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn JavaScriptObject.init_ref(obj: JavaScriptObject) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn JavaScriptObject.reference(obj: JavaScriptObject) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn JavaScriptObject.unreference(obj: JavaScriptObject) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn JavaScriptObject.get_reference_count(obj: JavaScriptObject) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

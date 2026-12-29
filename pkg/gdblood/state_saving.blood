@@ -1,0 +1,419 @@
+/// Carries the state of the open objects from one build of an extension to the next, when the
+/// editor reloads it.
+///
+/// The old build and the new one share no code and no memory, and a struct may have changed between
+/// them. So a state crosses as engine values under the names of its fields: a struct is a
+/// dictionary, a list is an array, an enum is a dictionary with the name of the variant in it. The
+/// new build takes what it still has a place for and reports the rest.
+namespace gdblood
+
+/// What the last build saved of one struct, as the new build reads it. Used by derived code.
+pub struct SavedFields {
+    /// The struct or enum, for the notes.
+    priv type_name: str
+    priv entries: Vec<DictionaryEntry>
+    /// Whether the last field asked for was not there, which is no loss.
+    priv is_new: bool = false
+    priv notes: Vec<str> = []
+    /// Fields whose saved value does not fit.
+    priv not_kept: Vec<str> = []
+    /// The value that was asked for last.
+    priv taken: Variant = .Nil
+    /// Every value without a place in this build, also inside other values.
+    priv dropped: Vec<DroppedValue> = []
+}
+
+priv struct DroppedValue {
+    /// `Hero.things`
+    field: str
+    value: Variant
+}
+
+/// The objects a saved state refers to. Only Godot knows whether one still has the class its field
+/// needs, and a trait function cannot ask. So a state is loaded twice: the first time collects the
+/// questions here, and the second time finds the answers.
+pub struct SavedObjects {
+    priv by_id: Map<u64, Vec<SavedObject>> = Map.new()
+    /// Whether Godot's limit cut something off the state. See `start_empty`.
+    priv is_cut: bool = false
+}
+
+priv struct SavedObject {
+    /// An engine class, or a Blood class if `is_blood`.
+    class_name: str
+    is_blood: bool
+    fits: bool = true
+    /// Of the struct of a Blood object.
+    block: u64 = 0
+    cell: u64 = 0
+}
+
+/// What is known about an object. Until Godot has been asked, it fits.
+priv fn SavedObjects.find(mut objects: SavedObjects, id: u64, class_name: str, is_blood: bool) -> SavedObject {
+    let known = objects.by_id.lookup(id) ?? []
+    for object in known {
+        if object.class_name == class_name && object.is_blood == is_blood { return object.clone() }
+    }
+    let new = SavedObject { class_name: class_name.clone(), is_blood }
+    known.push(new.clone())
+    objects.by_id.insert(id, known)
+    new
+}
+
+priv fn SavedObjects.ask_godot(mut objects: SavedObjects) needs { Godot } {
+    let ids = objects.by_id.keys()
+    for id in ids {
+        let known = objects.by_id.lookup(id) ?? []
+        for object in mut known {
+            if object.is_blood {
+                object.block = gdblood_sys.GdExtensionDispatch.object_state(id, object.class_name)
+                object.cell = gdblood_sys.GdExtensionDispatch.object_cell()
+                object.fits = object.block != 0
+            } else {
+                object.fits = find_object(Object { id }, object.class_name, .Engine) != 0
+            }
+        }
+        objects.by_id.insert(id, known)
+    }
+}
+
+/// These objects have no struct in this build. A stand-in still is of the engine's class.
+priv fn SavedObjects.lose(mut objects: SavedObjects, ids: Vec<u64>) {
+    for id in ids {
+        let known = objects.by_id.lookup(id) ?? continue
+        for object in mut known { if object.is_blood { object.fits = false } }
+        objects.by_id.insert(id, known)
+    }
+}
+
+// Saving. Everything from here to `save_state` is called by derived code.
+
+@cold
+pub fn save_field(mut out: Vec<DictionaryEntry>, name: str, move value: Variant) {
+    out.push(DictionaryEntry { key: .String(name.clone()), value: move value })
+}
+
+/// Godot keeps exported fields itself, so these are marked, by the type of the key.
+@cold
+pub fn save_exported_field(mut out: Vec<DictionaryEntry>, name: str, move value: Variant) {
+    out.push(DictionaryEntry { key: .StringName(name.clone()), value: move value })
+}
+
+/// The next build has none of the jobs of this one. `gdblood play` shows how far this one is, and finds it by its number.
+@cold
+pub fn save_run(mut out: Vec<DictionaryEntry>, name: str, run: Run) {
+    out.push(DictionaryEntry { key: .StringName(name.clone()), value: .Dictionary([DictionaryEntry { key: .String("gdblood.Run"), value: .Int(run.number.to_i64()) }]) })
+}
+
+/// Takes what `save_run` left, about which there is nothing to say.
+@cold
+pub fn drop_saved_run(mut fields: SavedFields, name: str) {
+    let _ = take_saved(mut fields, name) catch { gdblood_state.NotKept {} => .Nil }
+}
+
+/// Stands for a value whose type cannot be kept. It fits no type, so the next build reports it.
+@cold
+pub fn save_nothing() -> Variant { .StringName("not kept") }
+
+@cold
+pub fn save_number<T: gdblood_state.SavedNumber>(value: T) -> Variant { .Int(gdblood_state.SavedNumber.save<T>(value)) }
+
+@cold
+pub fn save_value<T: GodotType>(move value: T) -> Variant { GodotType.to_variant<T>(move value) }
+
+/// A field whose type Godot has too, in one call: most fields are, and every class has them.
+@cold
+pub fn save_known_field<T: GodotType>(mut out: Vec<DictionaryEntry>, name: str, move value: T) {
+    out.push(DictionaryEntry { key: .String(name.clone()), value: GodotType.to_variant<T>(move value) })
+}
+
+@cold
+pub fn save_object<T: ClassHandle>(value: T) -> Variant { .Object(ClassHandle.place_of<T>(value).object) }
+
+@cold
+pub fn save_list(move items: Vec<Variant>) -> Variant { .Array(move items) }
+
+@cold
+pub fn save_struct(move fields: Vec<DictionaryEntry>) -> Variant { .Dictionary(move fields) }
+
+@cold
+pub fn save_variant(name: str, move fields: Vec<DictionaryEntry>) -> Variant {
+    fields.push(DictionaryEntry { key: .Nil, value: .String(name.clone()) })
+    .Dictionary(move fields)
+}
+
+/// Stands for a part that has as many others around it as Godot takes. It is not empty, so Godot's limit refuses the whole.
+@cold
+pub fn save_too_deep() -> Variant { .Array([.Nil]) }
+
+/// Leaves the state with the C layer, which passes it on.
+@cold
+pub fn save_state<T: Class>(state: T) needs { Godot } {
+    let fields: Vec<DictionaryEntry> = []
+    Class.save<T>(state, mut fields)
+    let too_deep = ""
+    for field in fields {
+        if too_deep != "" || !is_too_deep(field.value, 1) { continue }
+        match field.key {
+            .String(name) => too_deep = name.clone()
+            .StringName(name) => too_deep = name.clone()
+            _ => {}
+        }
+    }
+    if too_deep != "" { fields.push(DictionaryEntry { key: .Nil, value: .Bool(true) }) }
+    push_value_dictionary(fields)
+    gdblood_sys.GdExtensionDispatch.state_save(too_deep)
+}
+
+/// Whether Godot's limit cuts something off a value that has `depth` containers around it.
+priv fn is_too_deep(value: Variant, depth: u64) -> bool {
+    match value {
+        .Array(items) => {
+            if depth >= DEEPEST_NESTING { return !items.is_empty() }
+            for item in items { if is_too_deep(item, depth + 1) { return true } }
+        }
+        .Dictionary(entries) => {
+            if depth >= DEEPEST_NESTING { return !entries.is_empty() }
+            for entry in entries { if is_too_deep(entry.key, depth + 1) || is_too_deep(entry.value, depth + 1) { return true } }
+        }
+        _ => {}
+    }
+    false
+}
+
+// Loading. Everything from here to `restore_state` is called by derived code.
+
+/// Takes the value of a field out of `fields`.
+@cold
+pub fn take_saved(mut fields: SavedFields, name: str) -> Variant fails { gdblood_state.NotKept } {
+    fields.is_new = false
+    for i in 0..fields.entries.len() {
+        let found = match fields.entries[i].key {
+            .String(key) => key == name
+            .StringName(key) => key == name
+            _ => false
+        }
+        if found {
+            let entry = fields.entries.swap_remove(i) catch { NotFound => fail gdblood_state.NotKept {} }
+            fields.taken = entry.value.clone()
+            return entry.value
+        }
+    }
+    fields.is_new = true
+    fail gdblood_state.NotKept {}
+}
+
+/// Reports a field that starts from its default although the last build had a value for it.
+@cold
+pub fn note_not_kept(mut fields: SavedFields, name: str) {
+    if !fields.is_new {
+        fields.not_kept.push(name.clone())
+        fields.dropped.push(DroppedValue { field: "${fields.type_name}.$name", value: fields.taken.clone() })
+        fields.notes.push("the saved value of `${fields.type_name}.$name` does not fit the field, which starts from its default")
+    }
+}
+
+@cold
+pub fn note_cannot_keep(mut fields: SavedFields, name: str) {
+    if (try { take_saved(mut fields, name)?; true } catch { gdblood_state.NotKept {} => false }) {
+        fields.notes.push("`${fields.type_name}.$name` starts from its default: a value of its type cannot be saved")
+    }
+}
+
+/// For a list, a map or an option that has to have a value, as in a variant of an enum. If it does not fit because
+/// Godot's limit cut something off, it is empty. Otherwise a tree would be lost whole for what is too deep in it.
+@cold
+pub fn start_empty(mut fields: SavedFields, name: str, objects: SavedObjects) fails { gdblood_state.NotKept } {
+    if !objects.is_cut || fields.is_new { fail gdblood_state.NotKept {} }
+    fields.notes.push("`${fields.type_name}.$name` starts empty: it was nested too deep to be saved")
+}
+
+/// The counterpart of `save_known_field`.
+@cold
+pub fn load_known_field<T: GodotType>(mut slot: T, mut fields: SavedFields, name: str, mut objects: SavedObjects) {
+    try { slot = load_value<T>(take_saved(mut fields, name)?, mut objects)? } catch { gdblood_state.NotKept {} => note_not_kept(mut fields, name) }
+}
+
+/// Godot restores a field that was exported before too. It says nothing if the value does not fit.
+@cold
+pub fn load_exported<T: GodotType>(
+    mut slot: T,
+    mut fields: SavedFields,
+    name: str,
+    mut objects: SavedObjects,
+) {
+    let was_exported = false
+    for entry in fields.entries {
+        if entry.key is .StringName(key) && key == name { was_exported = true }
+    }
+    try {
+        let value: T = load_value<T>(take_saved(mut fields, name)?, mut objects)?
+        if !was_exported { slot = value }
+    } catch { gdblood_state.NotKept {} => note_not_kept(mut fields, name) }
+}
+
+@cold
+pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T fails { gdblood_state.NotKept } {
+    let found: Option<T> = GodotType.from_godot<T>(value.clone()) { object, class_name, kind =>
+        let known = objects.find(object.id, class_name, !(kind is .Engine))
+        // The first time no box is known yet, and what is loaded then is thrown away.
+        if !known.fits { 0 } else if kind is .Cell { known.cell + 1 } else { std.num.max(known.block, 1) }
+    }
+    found ?? fail gdblood_state.NotKept {}
+}
+
+@cold
+pub fn load_number<T: gdblood_state.SavedNumber>(value: Variant) -> T fails { gdblood_state.NotKept } {
+    let .Int(number) = value else { fail gdblood_state.NotKept {} }
+    gdblood_state.SavedNumber.load<T>(number) ?? fail gdblood_state.NotKept {}
+}
+
+/// Every object has its new struct by now, so this is the cell the new build has it in.
+@cold
+pub fn load_object<T: ClassHandle>(value: Variant, mut objects: SavedObjects) -> T fails { gdblood_state.NotKept } {
+    match value {
+        .Nil => ClassHandle.at_place<T>(ObjectPlace.none())
+        .Object(object) => {
+            let found = objects.find(object.id, ClassHandle.class_name<T>(), true)
+            if !found.fits { fail gdblood_state.NotKept {} }
+            ClassHandle.at_place<T>(ObjectPlace { block: found.block, cell: found.cell, object })
+        }
+        _ => fail gdblood_state.NotKept {}
+    }
+}
+
+@cold
+pub fn load_list(value: Variant) -> Vec<Variant> fails { gdblood_state.NotKept } {
+    let .Array(items) = value else { fail gdblood_state.NotKept {} }
+    items.clone()
+}
+
+/// The parts of a tuple, an array or a map.
+@cold
+pub fn load_parts(value: Variant, count: u64) -> Vec<Variant> fails { gdblood_state.NotKept } {
+    let items = load_list(value)?
+    if items.len() != count { fail gdblood_state.NotKept {} }
+    items
+}
+
+@cold
+pub fn open_saved(value: Variant, type_name: str) -> SavedFields fails { gdblood_state.NotKept } {
+    let .Dictionary(entries) = value else { fail gdblood_state.NotKept {} }
+    SavedFields { type_name: type_name.clone(), entries: entries.clone() }
+}
+
+/// Whether the saved value of an enum is this variant.
+@cold
+pub fn is_variant(fields: SavedFields, name: str) -> bool {
+    for entry in fields.entries {
+        if entry.key is .Nil { return entry.value is .String(saved) && saved == name }
+    }
+    false
+}
+
+/// Reports what is left in `inner`, and passes its notes on to the struct around it.
+@cold
+pub fn close_saved(mut outer: SavedFields, inner: SavedFields) {
+    for entry in inner.entries {
+        let name = match entry.key {
+            .String(key) => key.clone()
+            .StringName(key) => key.clone()
+            _ => continue
+        }
+        outer.notes.push("`${inner.type_name}` has no field `$name` any more, and its value is dropped")
+        outer.dropped.push(DroppedValue { field: "${inner.type_name}.$name", value: entry.value.clone() })
+    }
+    for dropped in inner.dropped { outer.dropped.push(dropped.clone()) }
+    for note in inner.notes { outer.notes.push(note.clone()) }
+}
+
+/// Fills a new struct with what the last build saved for this object. Returns the names of the fields that it filled.
+@cold
+pub fn restore_state<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Vec<str> needs { Godot } {
+    let class_name = Class.class_name<T>()
+    let box = gdblood_sys.GdExtensionDispatch.state_saved_box()
+    let saved = read_variant(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    let .Dictionary(entries) = saved else {
+        reload_note("the state of a `$class_name` was not saved, and starts from its defaults")
+        return []
+    }
+    let fields = SavedFields { type_name: class_name.clone(), entries: entries.clone() }
+    let objects = SavedObjects {}
+    for entry in entries { if entry.key is .Nil { objects.is_cut = true } }
+    let trial = Class.create<T>(Object.none())
+    let trial_fields = fields.clone()
+    Class.load<T>(mut trial, mut trial_fields, mut objects)
+    objects.ask_godot()
+    let key = Class.box_key<T>()
+    let (state, found) = take_state<T>(me, key, true)
+    Class.load<T>(mut state, mut fields, mut objects)
+    if found { return_state<T>(me, key, move state) }
+    let kept: Vec<str> = []
+    for entry in entries { if entry.key is .String(name) && !fields.not_kept.contains(name) { kept.push(name.clone()) } }
+    let all = SavedFields { type_name: "", entries: [] }
+    close_saved(mut all, fields)
+    for note in all.notes { reload_note(note) }
+    kept
+}
+
+/// Refuses this build if it has no place for an object whose class is gone. A stand-in keeps that object, but not the
+/// fields that held it: their type names a class of this build. Nothing has been changed yet.
+@cold
+pub fn try_state<T: Class + std.Storable>() needs { Godot } {
+    let class_name = Class.class_name<T>()
+    let box = gdblood_sys.GdExtensionDispatch.state_saved_box()
+    let saved = read_variant(std.ffi.Ptr.as_const(box))
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    let .Dictionary(entries) = saved else { return }
+    let fields = SavedFields { type_name: class_name.clone(), entries: entries.clone() }
+    let objects = SavedObjects {}
+    let trial = Class.create<T>(Object.none())
+    let trial_fields = fields.clone()
+    Class.load<T>(mut trial, mut trial_fields, mut objects)
+    let lost: Vec<u64> = []
+    for id in ids_in(.Dictionary(entries.clone())) { if gdblood_sys.GdExtensionDispatch.state_object_is_lost(id) != 0 { lost.push(id) } }
+    if lost.is_empty() { return }
+    objects.lose(lost)
+    Class.load<T>(mut trial, mut fields, mut objects)
+    let all = SavedFields { type_name: "", entries: [] }
+    close_saved(mut all, fields)
+    for dropped in all.dropped {
+        for id in lost { if holds_object(dropped.value, id) { gdblood_sys.GdExtensionDispatch.state_refuse(id, dropped.field) } }
+    }
+}
+
+/// Every object in a value, each once.
+priv fn ids_in(value: Variant) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    let values: Vec<Variant> = [value.clone()]
+    while !values.is_empty() {
+        let next = values.pop() catch { NotFound => break }
+        match next {
+            .Object(object) => { if object.id != 0 && !ids.contains(object.id) { ids.push(object.id) } }
+            .Array(items) => { for item in items { values.push(item.clone()) } }
+            .Dictionary(entries) => {
+                for entry in entries {
+                    values.push(entry.key.clone())
+                    values.push(entry.value.clone())
+                }
+            }
+            _ => {}
+        }
+    }
+    ids
+}
+
+priv fn holds_object(value: Variant, id: u64) -> bool {
+    match value {
+        .Object(object) => object.id == id
+        .Array(items) => items.any({ item => holds_object(item, id) })
+        .Dictionary(entries) => entries.any({ entry => holds_object(entry.key, id) || holds_object(entry.value, id) })
+        _ => false
+    }
+}
+
+@cold
+pub fn reload_note(text: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.reload_note(text)
+}

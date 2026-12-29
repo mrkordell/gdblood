@@ -4,6 +4,7 @@ extends Control
 # `-- --screenshot=<path.png>` saves the finished panel instead of quitting straight away.
 
 const LEAK_ROUNDS := 2000
+const PANEL := preload("res://counter_panel.tscn")
 
 var _counts: Array[int] = []
 var _failures := 0
@@ -18,6 +19,7 @@ func _expect(condition: bool, message: String) -> void:
 func _ready() -> void:
 	await _verify_panel()
 	_verify_variants()
+	_verify_math()
 	await _verify_ownership()
 	if _failures == 0:
 		print("GDBLOOD_VERIFY_PASS: counts=%s" % [_counts])
@@ -137,6 +139,120 @@ func _verify_variants() -> void:
 	checks.free()
 
 
+# Compared as bytes, because `==` takes -0.0 for 0.0. Any NaN is as good as another.
+func _expect_same(checks: Object, function: String, answer: Variant, args: Array) -> void:
+	var ours: Variant = checks.call("math", function, args)
+	var both_nan: bool = ours is float and answer is float and is_nan(ours) and is_nan(answer)
+	_expect(both_nan or var_to_bytes(ours) == var_to_bytes(answer),
+		"%s%s is %s in Blood and %s in Godot" % [function, args, var_to_str(ours), var_to_str(answer)])
+
+
+func _random_float() -> float:
+	match randi() % 4:
+		0: return randf_range(-1.0, 1.0)
+		1: return randf_range(-10.0, 10.0)
+		2: return snappedf(randf_range(-20.0, 20.0), 0.25)
+	return randf_range(-1e6, 1e6)
+
+
+func _random_values(type: int) -> Array:
+	var a: Array = range(4).map(func(_i: int) -> float: return _random_float())
+	var turn := Basis.from_euler(Vector3(a[0], a[1], a[2]))
+	match type:
+		TYPE_INT: return [int(a[0]), int(a[1]), int(a[2])]
+		TYPE_FLOAT: return [a[0], a[1], a[2]]
+		TYPE_VECTOR2: return [Vector2(a[0], a[1]), Vector2(a[2], a[3])]
+		TYPE_VECTOR2I: return [Vector2i(a[0], a[1]), Vector2i(a[2], a[3])]
+		TYPE_VECTOR3: return [Vector3(a[0], a[1], a[2]), Vector3(a[3], a[2], a[0])]
+		TYPE_VECTOR3I: return [Vector3i(a[0], a[1], a[2]), Vector3i(a[3], a[2], a[0])]
+		TYPE_VECTOR4: return [Vector4(a[0], a[1], a[2], a[3]), Vector4(a[3], a[2], a[1], a[0])]
+		TYPE_VECTOR4I: return [Vector4i(a[0], a[1], a[2], a[3]), Vector4i(a[3], a[2], a[1], a[0])]
+		TYPE_COLOR: return [Color(a[0], a[1], a[2], a[3]), Color(a[3], a[2], a[1], a[0])]
+		TYPE_QUATERNION: return [turn.get_rotation_quaternion(), Quaternion.IDENTITY]
+		TYPE_BASIS: return [turn, Basis.IDENTITY]
+		TYPE_TRANSFORM2D: return [Transform2D(a[0], Vector2(a[1], a[2])), Transform2D(a[3], Vector2(a[2], a[0]))]
+	return [Transform3D(turn, Vector3(a[0], a[1], a[2])), Transform3D(Basis.IDENTITY, Vector3(a[3], a[2], a[1]))]
+
+
+# Every mathematical function has to give Godot's own answer, to the last bit.
+func _verify_math() -> void:
+	var checks: Object = ClassDB.instantiate("BindingChecks")
+	var on_floats := {
+		"sin": sin, "cos": cos, "tan": tan, "sinh": sinh, "cosh": cosh, "tanh": tanh, "asin": asin, "acos": acos,
+		"atan": atan, "atan2": atan2, "asinh": asinh, "acosh": acosh, "atanh": atanh, "sqrt": sqrt, "fmod": fmod,
+		"fposmod": fposmod, "floorf": floorf, "floori": floori, "ceilf": ceilf, "ceili": ceili, "roundf": roundf,
+		"roundi": roundi, "absf": absf, "signf": signf, "snappedf": snappedf, "pow": pow, "log": log, "exp": exp,
+		"is_nan": is_nan, "is_inf": is_inf, "is_equal_approx": is_equal_approx, "is_zero_approx": is_zero_approx,
+		"is_finite": is_finite, "ease": ease, "step_decimals": step_decimals, "lerpf": lerpf,
+		"cubic_interpolate": cubic_interpolate, "cubic_interpolate_angle": cubic_interpolate_angle,
+		"cubic_interpolate_in_time": cubic_interpolate_in_time,
+		"cubic_interpolate_angle_in_time": cubic_interpolate_angle_in_time, "bezier_interpolate": bezier_interpolate,
+		"bezier_derivative": bezier_derivative, "angle_difference": angle_difference, "lerp_angle": lerp_angle,
+		"inverse_lerp": inverse_lerp, "remap": remap, "smoothstep": smoothstep, "move_toward": move_toward,
+		"rotate_toward": rotate_toward, "deg_to_rad": deg_to_rad, "rad_to_deg": rad_to_deg,
+		"linear_to_db": linear_to_db, "db_to_linear": db_to_linear, "wrapf": wrapf, "maxf": maxf, "minf": minf,
+		"clampf": clampf, "pingpong": pingpong,
+	}
+	var on_ints := {
+		"posmod": posmod, "absi": absi, "signi": signi, "wrapi": wrapi, "maxi": maxi, "mini": mini, "clampi": clampi,
+		"nearest_po2": nearest_po2,
+	}
+	var edges: Array[float] = [0.0, -0.0, 0.5, -0.5, 0.49999999999999994, 1.0, -1.0, 1.5, 2.5, -2.5, 0.1, 0.01, 0.000001,
+		PI, -PI, TAU, 180.0, 0.99999, 2147483648.25, 3000000000.25, 10000000000.01, 4503599627370497.5, 1e-310,
+		INF, -INF, NAN]
+	# What becomes of a float that no int can hold depends on the processor.
+	var to_int := ["floori", "ceili", "roundi"]
+	seed(1)
+	for function: String in on_floats:
+		var callable: Callable = on_floats[function]
+		for i in 1500:
+			var args := []
+			for n in callable.get_argument_count():
+				var edge: float = edges[(i if n == 0 else randi()) % edges.size()]
+				args.append(edge if i < 500 and (is_finite(edge) or function not in to_int) else _random_float())
+			_expect_same(checks, function, callable.callv(args), args)
+	for function: String in on_ints:
+		var callable: Callable = on_ints[function]
+		for i in 1000:
+			var args := range(callable.get_argument_count()).map(
+				func(n: int) -> int: return randi_range(-20, 20) if i % 2 else ((randi() << 31 | randi()) >> n) - (1 << 61))
+			if function == "posmod" and args[1] == 0:
+				args[1] = 3
+			_expect_same(checks, function, callable.callv(args), args)
+	for i in 500:
+		var value := _random_float()
+		var step := randi_range(-9, 9)
+		_expect_same(checks, "snappedi", snappedi(value, step), [value, step])
+		var large := randi_range(-(1 << 62), 1 << 62)
+		_expect_same(checks, "snapped", snapped(large, 1 << (i % 50)), [large, 1 << (i % 50)])
+		for type: int in [TYPE_INT, TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR2I, TYPE_VECTOR3, TYPE_VECTOR3I, TYPE_VECTOR4, TYPE_VECTOR4I]:
+			var pair := _random_values(type)
+			for function: Callable in [floor, ceil, round, abs, sign]:
+				_expect_same(checks, function.get_method(), function.call(pair[0]), [pair[0]])
+			_expect_same(checks, "snapped", snapped(pair[0], pair[1]), [pair[0], pair[1]])
+		for type: int in [TYPE_INT, TYPE_FLOAT]:
+			var three := _random_values(type)
+			if type == TYPE_INT:
+				three[0] += randi() << 20
+			elif i < edges.size():
+				three[i % 3] = edges[i]
+			_expect_same(checks, "min", min(three[0], three[1]), three)
+			_expect_same(checks, "max", max(three[0], three[1]), three)
+			_expect_same(checks, "clamp", clamp(three[0], three[1], three[2]), three)
+			_expect_same(checks, "wrap", wrap(three[0], three[1], three[2]), three)
+		for type: int in [TYPE_FLOAT, TYPE_VECTOR2, TYPE_VECTOR3, TYPE_VECTOR4, TYPE_COLOR, TYPE_QUATERNION, TYPE_BASIS,
+				TYPE_TRANSFORM2D, TYPE_TRANSFORM3D]:
+			var pair := _random_values(type)
+			var weight := randf()
+			_expect_same(checks, "lerp", lerp(pair[0], pair[1], weight), [pair[0], pair[1], weight])
+	seed(5)
+	var random: Array = checks.call("random")
+	seed(5)
+	var expected := [randi(), randf(), randi_range(-5, 1000000), randf_range(-1.0, 1.0), randfn(10.0, 2.0), rand_from_seed(7)]
+	_expect(random == expected, "after seed(5) Blood drew %s and Godot %s" % [random, expected])
+	checks.free()
+
+
 func _verify_ownership() -> void:
 	var checks: Object = ClassDB.instantiate("BindingChecks")
 	_expect(not is_instance_id_valid(checks.call("released_style_box_id")), "a released object is still alive")
@@ -177,7 +293,7 @@ func _run_binding_round(checks: Object) -> void:
 
 
 func _run_panel_round() -> void:
-	var panel: Control = ClassDB.instantiate("CounterPanel")
+	var panel: Control = PANEL.instantiate()
 	add_child(panel)
 	panel.call("add_one")
 	remove_child(panel)

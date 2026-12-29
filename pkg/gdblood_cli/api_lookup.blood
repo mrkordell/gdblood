@@ -1,0 +1,223 @@
+namespace gdblood_cli
+
+// Every name an author can use from Godot and gdblood, with its signature, its place and its description. The language
+// server and the command line both answer from here, so they cannot tell an author two different things.
+
+/// The functions and types of gdblood that an author can name, by their owner.
+pub struct EngineApi {
+    pub functions: Map<str, Vec<FunctionDeclaration>> = Map.new()
+    pub types: Map<str, TypeDeclaration> = Map.new()
+    /// The constants that belong to no engine class: `Vector2.UP`.
+    pub constants: Vec<str> = []
+    pub constant_values: Map<str, str> = Map.new()
+}
+
+pub fn EngineApi.add(mut api: EngineApi, file: SourceFile) {
+    let declared = Declarations {}
+    declared.add_file(file, 0)
+    for found in declared.types { if !found.is_private { api.types.insert(found.name.clone(), found.clone()) } }
+    for constant in declared.constants {
+        api.constants.push(constant.name.clone())
+        api.constant_values.insert(constant.name.clone(), constant.value.clone())
+    }
+    for function in declared.functions {
+        if function.is_private || function.name.starts_with("_") { continue }
+        let list = api.functions.remove(function.owner) ?? []
+        list.push(function.clone())
+        api.functions.insert(function.owner.clone(), move list)
+    }
+}
+
+pub fn EngineApi.functions_of(api: EngineApi, owner: str) -> Vec<FunctionDeclaration> { api.functions.get_cloned(owner) ?? [] }
+
+/// All of the bindings, from the folder of gdblood: a workspace has only the classes that its code can reach. A class is only read when someone asks about it: all 954 are 31 MB.
+pub struct ApiLookup {
+    pub bindings: Bindings
+    pub api: EngineApi
+    pub index: EditorIndex
+    /// File of each engine class and of each enum of one, by its name in small letters.
+    class_files: Map<str, str>
+}
+
+/// The answer about one name.
+pub struct ApiEntry {
+    /// `Button.set_text`, or `Button`.
+    pub name: str
+    /// As Blood writes it: `(obj: Button, text: str)`. For a class, what it extends.
+    pub signature: str
+    pub description: str
+    /// `gdblood/pkg/gdblood/generated/classes/button.blood`, from the workspace's folder if it is in there, with the line.
+    pub path: str
+    pub line: u64
+    /// For each parameter that takes one of Godot's enums, its name and what to write: `.LEFT`, also where it takes a list.
+    pub values: Vec<(str, Vec<str>)> = []
+}
+
+pub fn ApiLookup.open(workspace: GameWorkspace, gdblood: str) -> ApiLookup needs { std.sys.Fs } fails { Stopped } {
+    let whole = std.path.join(gdblood, "pkg/gdblood")
+    // Joining the whole path of a gdblood elsewhere to the workspace's gives that path again.
+    let package = if whole.starts_with("${workspace.root}/") { whole[workspace.root.len() + 1..whole.len()].clone() } else { whole }
+    let lookup = ApiLookup { bindings: read_bindings(gdblood)?, api: EngineApi {}, index: EditorIndex {}, class_files: Map.new() }
+    for part in [package.clone(), "$package/generated"] {
+        for entry in list_folder(std.path.join(workspace.root, part))? {
+            if !entry.name.ends_with(".blood") || entry.name.ends_with("_tests.blood") { continue }
+            let path = "$part/${entry.name}"
+            lookup.api.add(SourceFile.read(path, "gdblood", read_file(std.path.join(workspace.root, path))?))
+        }
+    }
+    let classes = "$package/generated/classes"
+    for entry in list_folder(std.path.join(workspace.root, classes))? {
+        lookup.class_files.insert(entry.name.replace("_", "").replace(".enum.blood", "").replace(".blood", ""), "$classes/${entry.name}")
+    }
+    lookup
+}
+
+/// Asks the author's Godot for its descriptions, unless an earlier command did.
+pub fn ApiLookup.learn_descriptions(mut lookup: ApiLookup, workspace: GameWorkspace) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let folder = own_folder(workspace.root, ".gdblood/godot_api")?
+    try {
+        let godot = find_godot()?
+        // "4.8.stable.official.6b1d9928d". Another Godot has other descriptions.
+        let version = std.sys.Process.run_status(quiet_godot(folder, godot, ["--version"], []))?.stdout.trim().split("\n")
+        // The number is raised when `write_index` writes something else.
+        let cache = "$folder/${version[version.len() - 1].trim().replace("/", "_")}.3.tsv"
+        if exists(cache) {
+            lookup.index = EditorIndex.parse(read_file(cache)?)
+            return
+        }
+        let output = std.sys.Process.run_status(quiet_godot(folder, godot, ["--headless", "--dump-extension-api-with-docs"], []))?
+        if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "Godot could not write its descriptions" } }
+        let dump = "$folder/extension_api.json"
+        let bound: Set<str> = Set.new()
+        for name in lookup.class_files.keys_view() { bound.insert(name.clone()) }
+        let text = write_index(read_file(dump)?, bound)?
+        std.sys.Fs.write_atomic(cache, std.bytes.of_str(text).view_of())?
+        std.sys.Fs.remove(dump)?
+        lookup.index = EditorIndex.parse(text)
+    } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        std.json.Bad { .. } => fail Stopped { reason: "Godot's descriptions are not in a form gdblood knows" }
+        _ => ?
+    }
+}
+
+/// Reads the functions of an engine class or of an enum of one, once.
+pub fn ApiLookup.learn_class(mut lookup: ApiLookup, workspace: GameWorkspace, name: str) -> bool needs { std.sys.Fs } fails { Stopped } {
+    if lookup.api.types.contains(name) { return true }
+    let path = lookup.class_files.get_cloned(name.lower()) ?? return false
+    lookup.api.add(SourceFile.read(path, "gdblood", read_file(std.path.join(workspace.root, path))?))
+    true
+}
+
+/// Everything called `name`: a class, `Button.set_text`, `lerp`, or part of a member's name, as in `Button.*font*`.
+pub fn ApiLookup.find(mut lookup: ApiLookup, workspace: GameWorkspace, name: str) -> Vec<ApiEntry> needs { std.sys.Fs } fails { Stopped } {
+    let wanted = name.replace("gdblood.", "")
+    let out: Vec<ApiEntry> = []
+    let is_class = lookup.learn_class(workspace, wanted)?
+    if is_class && lookup.api.types.get_view(wanted) is .Some(class) {
+        let parent = lookup.bindings.parents.get_cloned(wanted) ?? ""
+        out.push(ApiEntry {
+            name: wanted.clone()
+            signature: if parent == "" { "" } else { " extends $parent" }
+            description: lookup.index.description(lookup.bindings, wanted)
+            path: lookup.class_files.get_cloned(wanted.lower()) ?? ""
+            line: class.line
+        })
+        return out
+    }
+    let (owner, member) = split_owner(wanted)
+    if owner != "" { let _ = lookup.learn_class(workspace, owner)? }
+    let pieces = member.split("*")
+    for function in lookup.api.functions_of(owner) {
+        if !fits(function.name, pieces) { continue }
+        let key = "$owner.${function.name}"
+        let entry = ApiEntry {
+            name: if owner == "" { function.name.clone() } else { key.clone() }
+            signature: signature_of(function, 0)
+            description: lookup.index.description(lookup.bindings, key)
+            path: lookup.class_files.get_cloned(owner.lower()) ?? ""
+            line: function.line
+        }
+        for p in function.parameters {
+            let names = lookup.variants_of(workspace, p.type_text)?
+            if !names.is_empty() { entry.values.push((p.name.clone(), names)) }
+        }
+        out.push(entry)
+    }
+    out
+}
+
+/// Whether `name` has the pieces in their order, with anything where a `*` was.
+priv fn fits(name: str, pieces: Vec<str>) -> bool {
+    if pieces.len() == 1 { return name == pieces[0] }
+    if !name.starts_with(pieces[0]) || !name.ends_with(pieces[pieces.len() - 1]) { return false }
+    let at: u64 = 0
+    for piece in pieces {
+        if piece == "" { continue }
+        at = ((try name.find_from(piece, at)).ok() ?? return false) + piece.len()
+    }
+    true
+}
+
+/// "(text: str, side: i64 = 0) -> bool", without the first `skipped` parameters.
+pub fn signature_of(function: FunctionDeclaration, skipped: u64) -> str {
+    let parts: Vec<str> = []
+    for i in skipped..function.parameters.len() {
+        let p = function.parameters[i]
+        let shown = show_parameter(p)
+        // `A0` says nothing, and `IsNode` says which objects it takes.
+        for bound in function.bounds { if p.type_text == bound.name { shown = "${p.name}: ${taken_by(bound.type_text)}" } }
+        parts.push(shown)
+    }
+    "(${std.text.join(parts, ", ")})${if function.result == "()" { "" } else { " -> ${function.result}" }}"
+}
+
+/// `.LEFT` and the others for a parameter of the type `Side`, or `[Control.SizeFlags]`. Nothing for a type that is no enum.
+pub fn ApiLookup.variants_of(mut lookup: ApiLookup, workspace: GameWorkspace, type_text: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let kind = type_text.replace("[", "").replace("]", "")
+    let out: Vec<str> = []
+    if !lookup.bindings.enums.has(kind) || !lookup.learn_class(workspace, kind)? { return out }
+    let declared = lookup.api.types.get_cloned(kind) ?? return out
+    for name in declared.variants { if name != "Other" { out.push(".$name") } }
+    out
+}
+
+/// The number of `Side.LEFT` or `Node.NOTIFICATION_READY`, or nothing if Godot told none.
+pub fn ApiLookup.number_of(lookup: ApiLookup, path: str) -> str {
+    let (kind, name) = split_owner(path)
+    if lookup.index.enums.get_view(kind) is .Some(given) {
+        let numbers = lookup.index.enum_values.get_cloned(kind) ?? []
+        for i in 0..std.num.min(given.len(), numbers.len()) { if lookup.bindings.enums.path_in(kind, given[i]) == .Some(path.clone()) { return numbers[i].clone() } }
+    }
+    let number = lookup.index.bare.get_cloned("$kind.$name") ?? ""
+    if number == "" { lookup.api.constant_values.get_cloned(path) ?? "" } else { number }
+}
+
+/// `Side.LEFT` for the number 0 of `Side`.
+pub fn ApiLookup.path_with_number(lookup: ApiLookup, kind: str, number: str) -> Option<str> {
+    let given = lookup.index.enums.get_cloned(kind) ?? return .None
+    let numbers = lookup.index.enum_values.get_cloned(kind) ?? return .None
+    for i in 0..std.num.min(given.len(), numbers.len()) { if numbers[i] == number { return lookup.bindings.enums.path_in(kind, given[i]) } }
+    .None
+}
+
+/// The number of a constant that Godot's class has, whether gdblood has it or not.
+pub fn ApiLookup.godots_number(lookup: ApiLookup, owner: str, name: str) -> Option<str> {
+    if lookup.index.bare.get_cloned("$owner.$name") is .Some(number) && number != "" { return .Some(number) }
+    for kind in lookup.index.enums.keys() {
+        if !kind.starts_with("$owner.") { continue }
+        let given = lookup.index.enums.get_cloned(kind) ?? continue
+        let numbers = lookup.index.enum_values.get_cloned(kind) ?? continue
+        for i in 0..std.num.min(given.len(), numbers.len()) { if given[i] == name { return .Some(numbers[i].clone()) } }
+    }
+    .None
+}
+
+priv fn show_parameter(p: Parameter) -> str {
+    let convention = if p.convention == "" { "" } else { "${p.convention} " }
+    let fallback = if p.default_text == "" { "" } else { " = ${p.default_text}" }
+    "$convention${p.name}: ${p.type_text}$fallback"
+}
+
+/// `Node` for `IsNode`, which every class below `Node` has.
+pub fn taken_by(bound: str) -> str { if bound.starts_with("Is") { bound[2..bound.len()].clone() } else { bound.clone() } }

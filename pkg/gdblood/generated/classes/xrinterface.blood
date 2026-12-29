@@ -17,18 +17,18 @@ pub fn XRInterface.from_id(id: u64) -> XRInterface { XRInterface { id } }
 pub fn XRInterface.none() -> XRInterface { XRInterface { id: 0 } }
 pub fn XRInterface.is_null(obj: XRInterface) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn XRInterface.is_alive(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn XRInterface.is_alive(obj: XRInterface) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn XRInterface.as_gd(obj: XRInterface) -> Gd<XRInterface> { Gd.from_id(obj.id) }
 pub fn XRInterface.from_gd(handle: Gd<XRInterface>) -> XRInterface { XRInterface { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn XRInterface.retain(obj: XRInterface) -> Ref<XRInterface> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn XRInterface.retain(obj: XRInterface) -> Ref<XRInterface> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `XRInterface` if it is one.
-pub fn XRInterface.downcast(obj: Object) -> Option<XRInterface> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn XRInterface.downcast(obj: Object) -> Option<XRInterface> needs { Godot } {
     if !obj.is_null() && obj.is_class("XRInterface") { .Some(XRInterface { id: obj.id }) } else { .None }
 }
 pub fn XRInterface.as_ref_counted(obj: XRInterface) -> RefCounted { RefCounted { id: obj.id } }
@@ -39,192 +39,129 @@ pub trait IsXRInterface { fn to_xrinterface(x: Self) -> XRInterface }
 impl IsXRInterface for XRInterface { fn to_xrinterface(x: XRInterface) -> XRInterface { x } }
 impl IsObject for XRInterface { fn to_object(x: XRInterface) -> Object { XRInterface.as_object(x) } }
 impl GodotType for XRInterface {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "XRInterface" }
     fn to_variant(move x: XRInterface) -> Variant { .Object(XRInterface.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<XRInterface> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(XRInterface.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<XRInterface>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<XRInterface> {
+        let .Some(_id) = checked_object(value, "XRInterface", find) else { return .None }
+        .Some(XRInterface.from_id(_id))
     }
 }
 
-pub const XRINTERFACE_XR_NONE: i64 = 0
-pub const XRINTERFACE_XR_MONO: i64 = 1
-pub const XRINTERFACE_XR_STEREO: i64 = 2
-pub const XRINTERFACE_XR_QUAD: i64 = 4
-pub const XRINTERFACE_XR_VR: i64 = 8
-pub const XRINTERFACE_XR_AR: i64 = 16
-pub const XRINTERFACE_XR_EXTERNAL: i64 = 32
-pub const XRINTERFACE_XR_NORMAL_TRACKING: i64 = 0
-pub const XRINTERFACE_XR_EXCESSIVE_MOTION: i64 = 1
-pub const XRINTERFACE_XR_INSUFFICIENT_FEATURES: i64 = 2
-pub const XRINTERFACE_XR_UNKNOWN_TRACKING: i64 = 3
-pub const XRINTERFACE_XR_NOT_TRACKING: i64 = 4
-pub const XRINTERFACE_XR_PLAY_AREA_UNKNOWN: i64 = 0
-pub const XRINTERFACE_XR_PLAY_AREA_3DOF: i64 = 1
-pub const XRINTERFACE_XR_PLAY_AREA_SITTING: i64 = 2
-pub const XRINTERFACE_XR_PLAY_AREA_ROOMSCALE: i64 = 3
-pub const XRINTERFACE_XR_PLAY_AREA_STAGE: i64 = 4
-pub const XRINTERFACE_XR_PLAY_AREA_CUSTOM: i64 = 2147483647
-pub const XRINTERFACE_XR_ENV_BLEND_MODE_OPAQUE: i64 = 0
-pub const XRINTERFACE_XR_ENV_BLEND_MODE_ADDITIVE: i64 = 1
-pub const XRINTERFACE_XR_ENV_BLEND_MODE_ALPHA_BLEND: i64 = 2
-pub const XRINTERFACE_XR_VRS_TEXTURE_FORMAT_UNIFIED: i64 = 0
-pub const XRINTERFACE_XR_VRS_TEXTURE_FORMAT_FRAGMENT_SHADING_RATE: i64 = 1
-pub const XRINTERFACE_XR_VRS_TEXTURE_FORMAT_FRAGMENT_DENSITY_MAP: i64 = 2
 pub const SIGNAL_XRINTERFACE_PLAY_AREA_CHANGED: str = "play_area_changed"
-pub fn XRInterface.get_name(obj: XRInterface) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_name").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn XRInterface.get_name(obj: XRInterface) -> str needs { Godot } {
+    GodotCalls.begin(7439, "XRInterface.get_name", 2002593661, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
-pub fn XRInterface.get_capabilities(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_capabilities").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn XRInterface.get_capabilities(obj: XRInterface) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(7440, "XRInterface.get_capabilities", 3905245786, obj.id)
 }
-pub fn XRInterface.is_primary(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("is_primary").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.is_primary(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7441, "XRInterface.is_primary", 2240911060, obj.id) != 0
 }
-pub fn XRInterface.set_primary(obj: XRInterface, primary: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("set_primary").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if primary { 1 } else { 0 })
+pub fn XRInterface.set_primary(obj: XRInterface, primary: bool) needs { Godot } {
+    GodotCalls.call4_void(7442, "XRInterface.set_primary", 2586408642, obj.id, 1, cell_bool(primary), 0, 0, 0)
 }
-pub fn XRInterface.is_initialized(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("is_initialized").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.is_initialized(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7443, "XRInterface.is_initialized", 36873697, obj.id) != 0
 }
-pub fn XRInterface.initialize(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("initialize").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.initialize(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7444, "XRInterface.initialize", 2240911060, obj.id) != 0
 }
-pub fn XRInterface.uninitialize(obj: XRInterface) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("uninitialize").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn XRInterface.uninitialize(obj: XRInterface) needs { Godot } {
+    GodotCalls.call0_void(7445, "XRInterface.uninitialize", 3218959716, obj.id)
 }
-pub fn XRInterface.get_system_info(obj: XRInterface) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_system_info").view_of(), 2382534195)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn XRInterface.get_system_info(obj: XRInterface) -> Held<Vec<DictionaryEntry>> needs { Godot } {
+    GodotCalls.begin(7446, "XRInterface.get_system_info", 2382534195, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn XRInterface.get_tracking_status(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_tracking_status").view_of(), 167423259)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn XRInterface.get_tracking_status(obj: XRInterface) -> XRInterface.TrackingStatus needs { Godot } {
+    XRInterface.TrackingStatus.from_i64(GodotCalls.call0_i64(7447, "XRInterface.get_tracking_status", 167423259, obj.id))
 }
-pub fn XRInterface.get_render_target_size(obj: XRInterface) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_render_target_size").view_of(), 1497962370)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector2()
+pub fn XRInterface.get_render_target_size(obj: XRInterface) -> Vector2 needs { Godot } {
+    GodotCalls.call0_vector2(7448, "XRInterface.get_render_target_size", 1497962370, obj.id)
 }
-pub fn XRInterface.get_view_count(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_view_count").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn XRInterface.get_view_count(obj: XRInterface) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(7449, "XRInterface.get_view_count", 2455072627, obj.id)
 }
-pub fn XRInterface.trigger_haptic_pulse(obj: XRInterface, action_name: str, tracker_name: str, frequency: f64, amplitude: f64, duration_sec: f64, delay_sec: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("trigger_haptic_pulse").view_of(), 3752640163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(action_name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(tracker_name).view_of())
+pub fn XRInterface.trigger_haptic_pulse(obj: XRInterface, action_name: str, tracker_name: str, frequency: f64, amplitude: f64, duration_sec: f64, delay_sec: f64) needs { Godot } {
+    GodotCalls.begin(7450, "XRInterface.trigger_haptic_pulse", 3752640163, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(action_name)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(tracker_name)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(frequency)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(amplitude)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(duration_sec)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(delay_sec)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn XRInterface.supports_play_area_mode(obj: XRInterface, mode: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("supports_play_area_mode").view_of(), 3429955281)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn XRInterface.supports_play_area_mode(obj: XRInterface, mode: XRInterface.PlayAreaMode) -> bool needs { Godot } {
+    GodotCalls.call4_i64(7451, "XRInterface.supports_play_area_mode", 3429955281, obj.id, 1, cell_i64(mode.to_i64()), 0, 0, 0) != 0
 }
-pub fn XRInterface.get_play_area_mode(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_play_area_mode").view_of(), 1615132885)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn XRInterface.get_play_area_mode(obj: XRInterface) -> XRInterface.PlayAreaMode needs { Godot } {
+    XRInterface.PlayAreaMode.from_i64(GodotCalls.call0_i64(7452, "XRInterface.get_play_area_mode", 1615132885, obj.id))
 }
-pub fn XRInterface.set_play_area_mode(obj: XRInterface, mode: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("set_play_area_mode").view_of(), 3429955281)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn XRInterface.set_play_area_mode(obj: XRInterface, mode: XRInterface.PlayAreaMode) -> bool needs { Godot } {
+    GodotCalls.call4_i64(7453, "XRInterface.set_play_area_mode", 3429955281, obj.id, 1, cell_i64(mode.to_i64()), 0, 0, 0) != 0
 }
-pub fn XRInterface.get_play_area(obj: XRInterface) -> Vec<Vector3> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_play_area").view_of(), 497664490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn XRInterface.get_play_area(obj: XRInterface) -> Vec<Vector3> needs { Godot } {
+    GodotCalls.begin(7454, "XRInterface.get_play_area", 497664490, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(36)
     let _value = read_variant_packed_vector3_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn XRInterface.get_anchor_detection_is_enabled(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_anchor_detection_is_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.get_anchor_detection_is_enabled(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7455, "XRInterface.get_anchor_detection_is_enabled", 36873697, obj.id) != 0
 }
-pub fn XRInterface.set_anchor_detection_is_enabled(obj: XRInterface, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("set_anchor_detection_is_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn XRInterface.set_anchor_detection_is_enabled(obj: XRInterface, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(7456, "XRInterface.set_anchor_detection_is_enabled", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn XRInterface.get_camera_feed_id(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_camera_feed_id").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn XRInterface.get_camera_feed_id(obj: XRInterface) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(7457, "XRInterface.get_camera_feed_id", 2455072627, obj.id)
 }
-pub fn XRInterface.is_passthrough_supported(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("is_passthrough_supported").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.is_passthrough_supported(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7458, "XRInterface.is_passthrough_supported", 2240911060, obj.id) != 0
 }
-pub fn XRInterface.is_passthrough_enabled(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("is_passthrough_enabled").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.is_passthrough_enabled(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7459, "XRInterface.is_passthrough_enabled", 2240911060, obj.id) != 0
 }
-pub fn XRInterface.start_passthrough(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("start_passthrough").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn XRInterface.start_passthrough(obj: XRInterface) -> bool needs { Godot } {
+    GodotCalls.call0_i64(7460, "XRInterface.start_passthrough", 2240911060, obj.id) != 0
 }
-pub fn XRInterface.stop_passthrough(obj: XRInterface) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("stop_passthrough").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn XRInterface.stop_passthrough(obj: XRInterface) needs { Godot } {
+    GodotCalls.call0_void(7461, "XRInterface.stop_passthrough", 3218959716, obj.id)
 }
-pub fn XRInterface.get_transform_for_view(obj: XRInterface, r#view: i64, cam_transform: Transform3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_transform_for_view").view_of(), 518934792)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn XRInterface.get_transform_for_view(obj: XRInterface, r#view: i64, cam_transform: Transform3D) -> Transform3D needs { Godot } {
+    GodotCalls.begin(7462, "XRInterface.get_transform_for_view", 518934792, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#view)
-    stage_transform3d(cam_transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(cam_transform, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
     last_transform3d()
 }
-pub fn XRInterface.get_projection_for_view(obj: XRInterface, r#view: i64, aspect: f64, near: f64, far: f64) -> Projection needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_projection_for_view").view_of(), 3766090294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#view)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(aspect)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(near)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(far)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_projection()
+pub fn XRInterface.get_projection_for_view(obj: XRInterface, r#view: i64, aspect: f64, near: f64, far: f64) -> Projection needs { Godot } {
+    GodotCalls.call4_projection(7463, "XRInterface.get_projection_for_view", 3766090294, obj.id, 85, cell_i64(r#view), cell_f64(aspect), cell_f64(near), cell_f64(far))
 }
-pub fn XRInterface.get_supported_environment_blend_modes(obj: XRInterface) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_supported_environment_blend_modes").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn XRInterface.get_supported_environment_blend_modes(obj: XRInterface) -> Held<Vec<Variant>> needs { Godot } {
+    GodotCalls.begin(7464, "XRInterface.get_supported_environment_blend_modes", 2915620761, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn XRInterface.set_environment_blend_mode(obj: XRInterface, mode: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("set_environment_blend_mode").view_of(), 551152418)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn XRInterface.set_environment_blend_mode(obj: XRInterface, mode: XRInterface.EnvironmentBlendMode) -> bool needs { Godot } {
+    GodotCalls.call4_i64(7465, "XRInterface.set_environment_blend_mode", 551152418, obj.id, 1, cell_i64(mode.to_i64()), 0, 0, 0) != 0
 }
-pub fn XRInterface.get_environment_blend_mode(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("XRInterface").view_of(), std.bytes.of_str("get_environment_blend_mode").view_of(), 1984334071)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn XRInterface.get_environment_blend_mode(obj: XRInterface) -> XRInterface.EnvironmentBlendMode needs { Godot } {
+    XRInterface.EnvironmentBlendMode.from_i64(GodotCalls.call0_i64(7466, "XRInterface.get_environment_blend_mode", 1984334071, obj.id))
 }
 /// Runs `handler` of `me` on every `play_area_changed(mode)`.
-pub fn XRInterface.on_play_area_changed<T: Class + std.Storable + std.Portable>(obj: XRInterface, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, i64>(XRInterface.as_object(obj), "XRInterface", "play_area_changed", me, handler, flags) }
+pub fn XRInterface.on_play_area_changed<T: ClassHandle>(obj: XRInterface, me: T, handler: Handler<T, i64>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, i64>(XRInterface.as_object(obj), "XRInterface", "play_area_changed", me, handler, flags) }
 
 // Inherited from RefCounted.
-pub fn XRInterface.init_ref(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn XRInterface.reference(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn XRInterface.unreference(obj: XRInterface) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn XRInterface.get_reference_count(obj: XRInterface) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn XRInterface.init_ref(obj: XRInterface) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn XRInterface.reference(obj: XRInterface) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn XRInterface.unreference(obj: XRInterface) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn XRInterface.get_reference_count(obj: XRInterface) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

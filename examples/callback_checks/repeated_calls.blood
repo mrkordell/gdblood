@@ -1,0 +1,42 @@
+namespace callback_checks
+
+/// Makes the same calls again and again.
+@derive(gdblood.Class)
+pub struct RepeatedCalls.State {
+    pub node: gdblood.Node2D
+}
+
+@derive(gdblood.Signal)
+pub struct RepeatedCalls.Repeated { pub times: i64 }
+
+/// How often a name was looked up or made into a StringName after the first round, where each is new.
+///
+/// @method
+pub fn RepeatedCalls.count_name_lookups(me: RepeatedCalls) -> i64 needs { gdblood.Godot } {
+    let node = me.node()
+    let child = gdblood.Node2D.new()
+    let label = gdblood.Label.new()
+    let line = gdblood.Line2D.new()
+    let before: u64 = 0
+    for round in 0..10 {
+        if round == 1 { before = gdblood_sys.GdExtensionDispatch.name_lookups() }
+        node.set_position(gdblood.Vector2.new(1.0, 2.0))
+        child.set_transform(node.get_transform())
+        child.move_local_x(node.get_rotation(), true)
+        node.add_child(child)
+        node.move_child(child, 0)
+        node.remove_child(child)
+        label.set_text("round")
+        label.add_theme_font_size_override("font_size", 12)
+        let _ = label.get_text()
+        line.set_points([gdblood.Vector2.new(0.0, 1.0)])
+        let _ = line.get_points()
+        let _ = gdblood.Input.singleton().is_action_pressed("ui_accept")
+        me.emit(RepeatedCalls.Repeated { times: 1 })
+    }
+    let after = gdblood_sys.GdExtensionDispatch.name_lookups()
+    gdblood.destroy_object(child.as_object())
+    gdblood.destroy_object(label.as_object())
+    gdblood.destroy_object(line.as_object())
+    (after - before).to_i64()
+}

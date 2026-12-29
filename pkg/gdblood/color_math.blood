@@ -1,0 +1,86 @@
+namespace gdblood
+
+// The methods and arithmetic of `Color` that Blood works out by itself. Godot answers for the ones that
+// convert between colour spaces, make a number or read text.
+//
+// As in `vector_math.blood`, the order of the operations and the way comparisons are written are Godot's.
+
+pub fn Color.rgba(r: f32, g: f32, b: f32, a: f32) -> Color { Color { r, g, b, a } }
+pub fn Color.rgb(r: f32, g: f32, b: f32) -> Color { Color { r, g, b, a: 1.0 } }
+/// The same colour with another opacity: Godot's `Color(color, alpha)`.
+pub fn Color.with_alpha(color: Color, alpha: f32) -> Color {
+    Color { r: color.r, g: color.g, b: color.b, a: alpha }
+}
+pub fn Color.add(a: Color, b: Color) -> Color { Color { r: a.r + b.r, g: a.g + b.g, b: a.b + b.b, a: a.a + b.a } }
+pub fn Color.sub(a: Color, b: Color) -> Color { Color { r: a.r - b.r, g: a.g - b.g, b: a.b - b.b, a: a.a - b.a } }
+/// Each component by itself, as when one colour tints another.
+pub fn Color.mul_each(a: Color, b: Color) -> Color { Color { r: a.r * b.r, g: a.g * b.g, b: a.b * b.b, a: a.a * b.a } }
+/// Each component by itself.
+pub fn Color.div_each(a: Color, b: Color) -> Color { Color { r: a.r / b.r, g: a.g / b.g, b: a.b / b.b, a: a.a / b.a } }
+/// The opacity too.
+pub fn Color.scale(a: Color, s: f32) -> Color { Color { r: a.r * s, g: a.g * s, b: a.b * s, a: a.a * s } }
+/// The opacity too.
+pub fn Color.div(a: Color, s: f32) -> Color { Color { r: a.r / s, g: a.g / s, b: a.b / s, a: a.a / s } }
+
+pub fn Color.clamp(
+    color: Color, min: Color = Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 }, max: Color = Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 },
+) -> Color {
+    Color {
+        r: between(color.r, min.r, max.r)
+        g: between(color.g, min.g, max.g)
+        b: between(color.b, min.b, max.b)
+        a: between(color.a, min.a, max.a)
+    }
+}
+pub fn Color.inverted(color: Color) -> Color {
+    Color { r: 1.0 - color.r, g: 1.0 - color.g, b: 1.0 - color.b, a: color.a }
+}
+pub fn Color.lerp(color: Color, to: Color, weight: f32) -> Color {
+    Color {
+        r: mix(color.r, to.r, weight)
+        g: mix(color.g, to.g, weight)
+        b: mix(color.b, to.b, weight)
+        a: mix(color.a, to.a, weight)
+    }
+}
+pub fn Color.lightened(color: Color, amount: f32) -> Color {
+    Color { r: mix(color.r, 1.0, amount), g: mix(color.g, 1.0, amount), b: mix(color.b, 1.0, amount), a: color.a }
+}
+pub fn Color.darkened(color: Color, amount: f32) -> Color {
+    let kept = 1.0 - amount
+    Color { r: color.r * kept, g: color.g * kept, b: color.b * kept, a: color.a }
+}
+/// `over` laid on top of `color`.
+pub fn Color.blend(color: Color, over: Color) -> Color {
+    let shows = 1.0 - over.a
+    let alpha = color.a * shows + over.a
+    if alpha == 0.0 { return Color { r: 0.0, g: 0.0, b: 0.0, a: 0.0 } }
+    Color {
+        r: (color.r * color.a * shows + over.r * over.a) / alpha
+        g: (color.g * color.a * shows + over.g * over.a) / alpha
+        b: (color.b * color.a * shows + over.b * over.a) / alpha
+        a: alpha
+    }
+}
+pub fn Color.get_luminance(color: Color) -> f32 { 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b }
+pub fn Color.is_equal_approx(color: Color, to: Color) -> bool {
+    is_near(color.r, to.r) && is_near(color.g, to.g) && is_near(color.b, to.b) && is_near(color.a, to.a)
+}
+
+/// From a number such as `0xff8000ff`, two digits each for red, green, blue and opacity.
+pub fn Color.hex(hex: i64) -> Color { color_of_digits(hex, 8, 255.0) }
+/// Like `hex` with four digits for each.
+pub fn Color.hex64(hex: i64) -> Color { color_of_digits(hex, 16, 65535.0) }
+priv fn color_of_digits(hex: i64, bits: i64, full: f32) -> Color {
+    let mask: i64 = (1 << bits) - 1
+    Color {
+        r: ((hex >> (3 * bits)) & mask).to_f32() / full
+        g: ((hex >> (2 * bits)) & mask).to_f32() / full
+        b: ((hex >> bits) & mask).to_f32() / full
+        a: (hex & mask).to_f32() / full
+    }
+}
+/// From numbers that go up to 255.
+pub fn Color.from_rgba8(r8: i64, g8: i64, b8: i64, a8: i64 = 255) -> Color {
+    Color { r: r8.to_f32() / 255.0, g: g8.to_f32() / 255.0, b: b8.to_f32() / 255.0, a: a8.to_f32() / 255.0 }
+}

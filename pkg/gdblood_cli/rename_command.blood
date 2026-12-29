@@ -1,0 +1,721 @@
+namespace gdblood_cli
+
+// `gdblood rename Old New`: a class or a field, in the code, the scenes, the resources and the scripts, or nowhere. In
+// Blood code the compiler says what is meant. Everywhere else a word is changed only where nothing else can be meant.
+
+priv const RENAME_USAGE: str = """
+    Usage: gdblood rename OLD NEW [--dry-run]
+
+      OLD NEW    a class: Hero Knight. With its namespace if two games have one: race.Hero
+                 or a field: Hero.health Hero.life
+      --dry-run  show every line that would change, and write nothing
+
+    It changes the Blood code, the text scenes and resources, and the scripts together, or nothing at all. It lists the
+    lines that may mean it and may not. If the code already has the new name, it changes the rest. If it was interrupted,
+    the same command finishes it, and keeps what you have changed since.
+    """
+
+priv struct RenameOptions {
+    /// Empty unless the author named it.
+    namespace_name: str = ""
+    old: str = ""
+    new: str = ""
+    /// The field to rename and its new name, or empty. Then `old` and `new` are the same class.
+    old_field: str = ""
+    new_field: str = ""
+    is_dry_run: bool = false
+    /// The command that finishes the rename if some files have the new name already, or empty.
+    finishing: str = ""
+}
+
+/// What to say when the rename cannot go on. Once it has begun, that includes how to go on.
+priv fn RenameOptions.refusal(options: RenameOptions, reason: str) -> Stopped {
+    if options.finishing == "" { return Stopped { reason: "nothing was renamed: $reason" } }
+    Stopped { reason: "the rename is still not finished: $reason\nOnce that is solved, run `${options.finishing}` again. It keeps what you have changed since" }
+}
+
+/// A line for the author to look at.
+priv struct LeftLine {
+    path: str
+    word: LeftWord
+}
+
+priv struct RenamePlan {
+    files: Vec<ChangedFile> = []
+    left: Vec<LeftLine> = []
+}
+
+priv fn read_rename_options(words: Vec<str>) -> RenameOptions fails { Stopped } {
+    let options = RenameOptions {}
+    let names: Vec<str> = []
+    for word in words {
+        if word == "--dry-run" {
+            options.is_dry_run = true
+        } else if word.starts_with("-") {
+            fail Stopped { reason: "`rename` does not know `$word`\n$RENAME_USAGE" }
+        } else {
+            names.push(word.clone())
+        }
+    }
+    if names.len() != 2 { fail Stopped { reason: "name what to rename, and the new name\n$RENAME_USAGE" } }
+    let old = names[0].clone()
+    let new = names[1].clone()
+    let (old_class, old_field) = split_owner(old)
+    if is_field_name(old_field) {
+        let (new_class, new_field) = split_owner(new)
+        if new_class != old_class || !is_field_name(new_field) { fail Stopped { reason: "a field stays in its class. Write the new name as `$old_class.NEW_NAME`, in small letters, digits and `_`" } }
+        options.old_field = old_field
+        options.new_field = new_field
+        old = old_class.clone()
+        new = split_owner(new_class).1
+    }
+    let (namespace_name, class_name) = split_owner(old)
+    options.namespace_name = namespace_name
+    options.old = class_name
+    options.new = new
+    if !is_class_name(options.new) { fail Stopped { reason: "`${options.new}` cannot be the name of a class: it needs a capital letter first, then only letters, digits and `_`" } }
+    if options.old == options.new && options.old_field == options.new_field { fail Stopped { reason: "that is its name already" } }
+    options
+}
+
+priv fn is_field_name(name: str) -> bool { name != "" && ((name.byte(0) >= 'a' && name.byte(0) <= 'z') || name.byte(0) == '_') && after_word(name, 0) == name.len() }
+
+priv fn is_class_name(name: str) -> bool { name != "" && name.byte(0) >= 'A' && name.byte(0) <= 'Z' && after_word(name, 0) == name.len() }
+
+/// What a rename has to do with.
+priv struct Renaming {
+    gdblood: str
+    workspace: GameWorkspace
+    /// One that has the class.
+    game: Game
+    bindings: Bindings
+    generated: GeneratedPlan
+    options: RenameOptions
+    sources: Vec<SourceFile>
+    declared: Declarations
+    class: TypeDeclaration
+    /// Whether the code has the class under its new name already.
+    is_renamed: bool
+    /// The projects and packages of the games that have the class. Godot knows it by its bare name.
+    projects: Vec<str> = []
+    packages: Vec<str> = []
+}
+
+pub fn run_rename(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    if words.contains("--help") || words.contains("-h") {
+        std.sys.Stdio.write_out("$RENAME_USAGE\n")?
+        return 0
+    }
+    let options = read_rename_options(words)?
+    let is_dry_run = options.is_dry_run
+    let names: Vec<str> = [word.clone() for word in words if !word.starts_with("-")]
+    if read_unfinished_rename(find_workspace(here)?)? is .Some(unfinished) {
+        if unfinished.old != names[0] || unfinished.new != names[1] { fail Stopped { reason: "another `rename` was interrupted. Finish it first with `${unfinished.command()}`. It keeps what you have changed since" } }
+        return finish_rename(gdblood, here, move options, unfinished)?
+    }
+    let renaming = Renaming.find(gdblood, here, move options)?
+    let root = renaming.workspace.root.clone()
+    let what = if renaming.options.old_field == "" { "class `${renaming.options.old}`" } else { "field `${renaming.options.old}.${renaming.options.old_field}`" }
+    let new_name = if renaming.options.old_field == "" { renaming.options.new.clone() } else { "${renaming.options.old}.${renaming.options.new_field}" }
+    let planned = try renaming.plan()
+    renaming.workspace.remove_rename_copy()?
+    let plan = planned?
+    plan.files = without_links(root, renaming.options, plan.files)?
+
+    show_plan(plan, what, is_dry_run)?
+    if plan.files.is_empty() {
+        std.sys.Stdio.write_out("There is nothing to change.\n")?
+        return 0
+    }
+    let paths: Vec<str> = [file.path.clone() for file in plan.files]
+    let unsaved = files_not_in_git(root, paths)?
+    if is_dry_run {
+        std.sys.Stdio.write_out("Nothing was written.${if unsaved == "" { "" } else { " Before you rename: $unsaved" }}\n")?
+        return 0
+    }
+    if unsaved != "" { fail Stopped { reason: "nothing was renamed: $unsaved" } }
+    let unfinished = UnfinishedRename { old: names[0].clone(), new: names[1].clone(), code: [], projects: if renaming.is_in_scenes() { renaming.projects.clone() } else { [] } }
+    for file in plan.files { if file.path.ends_with(".blood") { unfinished.code.push(file.clone()) } }
+    unfinished.begin(root)?
+    if write_all(root, plan.files)? is .Some(failure) {
+        if !failure.kept.is_empty() { fail Stopped { reason: "${failure.reason}. These files have the new name already and could not be put back: ${std.text.join(failure.kept, ", ")}. Once that is solved, finish it with `${unfinished.command()}`" } }
+        unfinished.end(root)?
+        fail Stopped { reason: "nothing was renamed: ${failure.reason}" }
+    }
+    unfinished.end(root)?
+    // So that gdblood has seen the new name, should the author change it by hand before the next build.
+    let _ = generate_and_say(gdblood, here)?
+    std.sys.Stdio.write_out("Renamed the $what to `$new_name`. $AFTER_RENAME\n")?
+    0
+}
+
+priv const AFTER_RENAME: str = "Now run `gdblood build`. If the Godot editor is open, choose Project > Reload Current Project before you save anything there: it still has the old scenes."
+
+/// Changes what an interrupted run has not. The files need not be in git: the author could only commit them half done.
+priv fn finish_rename(gdblood: str, here: str, move options: RenameOptions, move unfinished: UnfinishedRename) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let workspace = GameWorkspace.open(find_workspace(here)?)?
+    let root = workspace.root.clone()
+    options.finishing = unfinished.command()
+    unfinished.projects = workspace.present_projects(options, unfinished.projects)?
+    let word = if options.old_field == "" { options.old.clone() } else { options.old_field.clone() }
+    let plan = RenamePlan {}
+    for file in unfinished.code {
+        let path = std.path.join(root, file.path)
+        // The author has moved or deleted it since.
+        if !exists(path) {
+            std.sys.Stdio.eprintln("gdblood: ${file.path} is gone. If it has another place now, look for `$word` there")
+            continue
+        }
+        let now = read_file(path)?
+        let done = carry_over(file, now)
+        for left in lines_with_word(done.text, word) { if done.added.contains(left.line) { plan.left.push(LeftLine { path: file.path.clone(), word: left.clone() }) } }
+        if done.text != now { plan.files.push(ChangedFile { path: file.path.clone(), before: now, after: done.text.clone() }) }
+    }
+    for project in unfinished.projects {
+        if options.old_field == "" { workspace.plan_project(project, options, mut plan)? } else { workspace.plan_project_field(project, options, mut plan)? }
+    }
+    plan.files = without_links(root, options, plan.files)?
+    show_plan(plan, "old name `${unfinished.old}`", options.is_dry_run)?
+    if options.is_dry_run {
+        std.sys.Stdio.write_out("Nothing was written. This is what an interrupted `rename` has left to do.\n")?
+        return 0
+    }
+    unfinished.remove_leftovers(workspace)?
+    unfinished.begin(root)?
+    if write_all(root, plan.files)? is .Some(failure) { fail Stopped { reason: "the rename is still not finished: ${failure.reason}. Once that is solved, run `${unfinished.command()}` again" } }
+    unfinished.end(root)?
+    std.sys.Stdio.write_out("Finished the interrupted rename of `${unfinished.old}` to `${unfinished.new}`. $AFTER_RENAME\n")?
+    // What the author has written since may have mistakes, which the build shows as well.
+    let _ = generate_and_say(gdblood, here) catch { Stopped { reason } => { std.sys.Stdio.eprintln("gdblood: $reason"); return 0 } }
+    0
+}
+
+/// The Godot projects of the interrupted rename that are still there. If one is not, those of the games that have the
+/// class now, which it may be under another name.
+priv fn GameWorkspace.present_projects(workspace: GameWorkspace, options: RenameOptions, projects: Vec<str>) -> Vec<str> needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let gone: Vec<str> = []
+    let present: Vec<str> = []
+    for project in projects { if exists(std.path.join(workspace.root, std.path.join(project, "project.godot"))) { present.push(project.clone()) } else { gone.push(project.clone()) } }
+    if gone.is_empty() { return present }
+    let packages: Set<str> = Set.new()
+    let sources = workspace.read_sources()?
+    // The code may still have the old name in one file and the new one in another.
+    for found in read_declarations(sources).types { if has_derive(found, "Class") && (found.name == options.old || found.name == options.new) { packages.insert(sources[found.file].package.clone()) } }
+    let others: Vec<str> = []
+    for game in workspace.games {
+        let project = game.project_folder.clone()
+        if present.contains(project) || !workspace.packages_of(game).any({ package => packages.contains(package) }) { continue }
+        present.push(project.clone())
+        others.push(project)
+    }
+    let place = if others.is_empty() { "If you deleted it, that is fine. If you bring it back, run `${options.finishing}` once more for its scenes" } else { "Going on in ${std.text.join(others, " and ")}, where the class is now" }
+    for project in gone { std.sys.Stdio.eprintln("gdblood: the Godot project in ${if project == "" { "the workspace's folder" } else { project.clone() }} is gone. $place") }
+    present
+}
+
+priv fn Renaming.find(gdblood: str, here: str, move options: RenameOptions) -> Renaming needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let (workspace, generated) = generate_and_say(gdblood, here)?
+    let bindings = read_bindings(gdblood)?
+    for name in [options.old.clone(), options.new.clone()] {
+        if bindings.refuse_class_name(name) is .Some(why) { fail Stopped { reason: "nothing was renamed: $why" } }
+    }
+    let sources = workspace.read_sources()?
+    let declared = read_declarations(sources)
+    let (class, is_renamed) = find_class(declared, options)?
+    let package = sources[class.file].package.clone()
+    let projects: Vec<str> = []
+    let packages: Vec<str> = [package.clone()]
+    let users: Vec<Game> = [game.clone() for game in workspace.games if workspace.packages_of(game).contains(package)]
+    if users.is_empty() { fail Stopped { reason: "nothing was renamed: no game uses $package, where `${options.old}` is" } }
+    let game = users[0].clone()
+    for game in workspace.games {
+        let used = workspace.packages_of(game)
+        if !used.contains(package) { continue }
+        if !projects.contains(game.project_folder) { projects.push(game.project_folder.clone()) }
+        for name in used { if !packages.contains(name) { packages.push(name.clone()) } }
+    }
+    Renaming { gdblood: gdblood.clone(), workspace: move workspace, game: move game, bindings: move bindings, generated: move generated, options: move options, sources: move sources, declared: move declared, class: move class, is_renamed, projects: move projects, packages: move packages }
+}
+
+/// Leaves the copy it worked in, whether it fails or not.
+priv fn Renaming.plan(renaming: Renaming) -> RenamePlan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    try { if renaming.options.old_field == "" { renaming.plan_class()? } else { renaming.plan_field()? } } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        _ => ?
+    }
+}
+
+/// Blood has to know every use of the old name before anything is changed.
+priv fn Renaming.refuse_mistakes(renaming: Renaming) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let said: Vec<str> = []
+    let status = run_blood(renaming.workspace, renaming.gdblood, renaming.game, renaming.generated, "check", [], [], mut said)?
+    for text in said { std.sys.Stdio.eprintln(text) }
+    if status != 0 { fail Stopped { reason: "nothing was renamed. The code needs to be without errors first, so that Blood knows every use of the old name" } }
+    renaming.workspace.make_rename_copy()?
+}
+
+priv fn Renaming.plan_class(renaming: Renaming) -> RenamePlan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let options = renaming.options
+    let class = renaming.class
+    let plan = RenamePlan {}
+    if !renaming.is_renamed {
+        for other in renaming.declared.types {
+            let source = renaming.sources[other.file]
+            let is_near = other.namespace_name == class.namespace_name || (has_derive(other, "Class") && renaming.packages.contains(source.package))
+            if other.name == options.new && is_near { fail Stopped { reason: "there is a `${options.new}` already, at ${source.path}:${other.line}" } }
+        }
+        renaming.refuse_mistakes()?
+        plan.files = rename_in_code(renaming.workspace, renaming.sources, class, options)?
+        renaming.check_renamed_class(plan.files)?
+    }
+    for source in renaming.sources { if renaming.packages.contains(source.package) { plan.leave_words(changed_text(plan, source), options.old) } }
+    for project in renaming.projects { renaming.workspace.plan_project(project, options, mut plan)? }
+    plan
+}
+
+/// Checks the copy with the new name in it as a build would.
+priv fn Renaming.check_renamed_class(renaming: Renaming, files: Vec<ChangedFile>) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let folder = std.path.join(renaming.workspace.root, RENAME_COPY)
+    let changed: Map<str, str> = Map.new()
+    for file in files { changed.insert(file.path.clone(), file.after.clone()) }
+    let _ = renaming.write_copy(changed)?
+    let output = std.sys.Process.run_status(command_in(folder, blood_program()?, ["check"]))?
+    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "nothing was renamed, because the code would have errors then:\n${"${output.stdout}${output.stderr}".trim()}" } }
+}
+
+/// How often Blood is asked again. It names one mistake in each function at a time.
+priv const MOST_CHECKS: u64 = 60
+
+priv fn Renaming.plan_field(renaming: Renaming) -> RenamePlan needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let options = renaming.options
+    let (old, new) = (options.old_field.clone(), options.new_field.clone())
+    let class = renaming.class
+    let home = renaming.sources[class.file]
+    let plan = RenamePlan {}
+    let is_there = if class.field_named(new) is .Some(renamed) { renamed.is_exported } else { renaming.has_property(new) }
+    if renaming.has_property(old) { fail Stopped { reason: "`$old` is a property with functions of yours. Rename `get_$old` and `set_$old` in the code, then run this again for the scenes" } }
+    if class.field_named(old) is .None && is_there {
+        // The code has the new name already.
+        for source in renaming.sources { if renaming.packages.contains(source.package) { plan.leave_words(source, old) } }
+        for project in renaming.projects { renaming.workspace.plan_project_field(project, options, mut plan)? }
+        return plan
+    }
+    let field = class.field_named(old) ?? fail Stopped { reason: "`${options.old}` has no field `$old`" }
+    if class.field_named(new) is .Some(other) { fail Stopped { reason: "`${options.old}` has a field `$new` already, at ${home.path}:${other.line}" } }
+    if old == "node" { fail Stopped { reason: "every class has the field `node`, which is its object in the scene" } }
+    renaming.refuse_mistakes()?
+
+    let changed: Map<str, str> = Map.new()
+    changed.insert(home.path.clone(), rename_declared_field(home, field.line, old, new) ?? fail Stopped { reason: "gdblood did not find `$old` at ${home.path}:${field.line}" })
+    let before = renaming.write_copy(Map.new())?
+    let after = renaming.write_copy(changed)?
+    let names = renaming.names_of_field(before, after)?
+    let folder = std.path.join(renaming.workspace.root, RENAME_COPY)
+    let checks: u64 = 0
+    while true {
+        let output = std.sys.Process.run_status(command_in(folder, blood_program()?, ["check", "--all-errors"]))?
+        if output.status is .Code { code: 0 } { break }
+        let text = "${output.stdout}${output.stderr}"
+        let changes: Map<str, Vec<NameChange>> = Map.new()
+        for place in read_refusals(text) {
+            let source = renaming.source_at(place.path) ?? continue
+            let now = changed.lookup(source.path) ?? source.text.clone()
+            let change = find_refused_name(now, place, full_name(class.namespace_name, class.name), names) ?? continue
+            let here = changes.get_cloned(source.path) ?? []
+            here.push(change)
+            changes.insert(source.path.clone(), move here)
+        }
+        checks += 1
+        if changes.is_empty() || checks == MOST_CHECKS { fail Stopped { reason: "nothing was renamed, because gdblood cannot tell what to write here:\n${text.trim()}" } }
+        for source in renaming.sources {
+            let here = changes.get_cloned(source.path) ?? continue
+            changed.insert(source.path.clone(), change_names(changed.lookup(source.path) ?? source.text.clone(), move here))
+        }
+        let _ = renaming.write_copy(changed)?
+    }
+
+    for source in renaming.sources {
+        let text = changed.lookup(source.path) ?? continue
+        plan.files.push(ChangedFile { path: source.path.clone(), before: source.text.clone(), after: text.clone() })
+        plan.leave_words(SourceFile.read(source.path, source.package, text), old)
+    }
+    if !field.is_exported { return plan }
+    for project in renaming.projects { renaming.workspace.plan_project_field(project, options, mut plan)? }
+    plan
+}
+
+/// Writes the files with these changes, and what gdblood generates from them, into the copy that Blood reads.
+priv fn Renaming.write_copy(renaming: Renaming, changed: Map<str, str>) -> GeneratedPlan needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let folder = std.path.join(renaming.workspace.root, RENAME_COPY)
+    let files: Vec<SourceFile> = []
+    for source in renaming.sources {
+        let text = changed.lookup(source.path) ?? source.text.clone()
+        std.sys.Fs.write_atomic(std.path.join(folder, source.path), std.bytes.of_str(text).view_of())?
+        files.push(SourceFile.read(source.path, source.package, text))
+    }
+    let games: Vec<GamePackages> = [GamePackages { packages: renaming.workspace.packages_of(game) } for game in renaming.workspace.games]
+    let plan = plan_generated(move files, renaming.bindings.clone(), games, renaming.workspace.plain_packages())
+    for problem in plan.problems { if problem.is_error() { fail Stopped { reason: "nothing was renamed, because of what the new name would do:\n${problem.show()}" } } }
+    let current: Set<str> = Set.new()
+    for file in plan.files {
+        let package = renaming.workspace.find_package(file.package) ?? continue
+        let generated = std.path.join(folder, std.path.join(package.folder, GENERATED_FOLDER))
+        std.sys.Fs.make_dir_all(generated)?
+        let path = std.path.join(generated, file.file_name)
+        std.sys.Fs.write_atomic(path, std.bytes.of_str(file.text).view_of())?
+        current.insert(path)
+    }
+    // Those for the old name.
+    for package in renaming.workspace.packages {
+        let generated = std.path.join(folder, std.path.join(package.folder, GENERATED_FOLDER))
+        if !exists(generated) { continue }
+        for entry in list_folder(generated)? {
+            let path = std.path.join(generated, entry.name)
+            if entry.name.ends_with(".blood") && !current.contains(path) { std.sys.Fs.remove(path)? }
+        }
+    }
+    plan
+}
+
+/// The old and new names of the field and of its methods: `bag` and `items`, `set_bag` and `set_items`.
+priv fn Renaming.names_of_field(renaming: Renaming, before: GeneratedPlan, after: GeneratedPlan) -> Vec<(str, str)> fails { Stopped } {
+    let options = renaming.options
+    let names: Vec<(str, str)> = [(options.old_field.clone(), options.new_field.clone())]
+    let path = full_name(renaming.class.namespace_name, renaming.class.name)
+    let old = methods_of_field(before, path, options.old_field)
+    let new = methods_of_field(after, path, options.new_field)
+    if old.len() != new.len() { fail Stopped { reason: "nothing was renamed: `${options.new_field}` would not get the methods that `${options.old_field}` has, because the class has a function with such a name" } }
+    for i in 0..old.len() { if old[i] != options.old_field { names.push((old[i].clone(), new[i].clone())) } }
+    names
+}
+
+/// Whether a scene may have the name. Only a field that is not exported stays in the code.
+priv fn Renaming.is_in_scenes(renaming: Renaming) -> bool {
+    if renaming.class.field_named(renaming.options.old_field) is .Some(field) { field.is_exported } else { true }
+}
+
+/// Whether the class has functions marked `@property` for this name.
+priv fn Renaming.has_property(renaming: Renaming, name: str) -> bool {
+    let class = renaming.class
+    renaming.declared.functions.any({ function =>
+        function.name == "get_$name" && function.owner == class.name && function.namespace_name == class.namespace_name && function.markers.any({ marker => marker.word == "property" })
+    })
+}
+
+priv fn methods_of_field(plan: GeneratedPlan, path: str, field: str) -> Vec<str> {
+    for class in plan.offers {
+        if class.path != path { continue }
+        for offer in class.fields { if offer.name == field { return offer.methods.clone() } }
+    }
+    []
+}
+
+priv fn Renaming.source_at(renaming: Renaming, path: str) -> Option<SourceFile> {
+    for i in 0..renaming.sources.len() { if renaming.sources[i].path == path { return .Some(SourceFile.read(path, renaming.sources[i].package, renaming.sources[i].text)) } }
+    .None
+}
+
+priv fn TypeDeclaration.field_named(class: TypeDeclaration, name: str) -> Option<FieldDeclaration> {
+    for field in class.fields { if field.name == name { return .Some(field.clone()) } }
+    .None
+}
+
+/// Plans the changes to an exported field in the files of a Godot project.
+priv fn GameWorkspace.plan_project_field(workspace: GameWorkspace, project: str, options: RenameOptions, mut plan: RenamePlan) needs { std.sys.Fs } fails { Stopped } {
+    let class = options.old.clone()
+    let (old, new) = (options.old_field.clone(), options.new_field.clone())
+    workspace.refuse_binary_files(project, options, [class.clone(), old.clone()])?
+    let scenes = workspace.read_project(project, GameClasses {})?
+    for path in workspace.text_files(project, [".gd", ".cs"])? {
+        let text = read_file(std.path.join(workspace.root, path))?
+        if !text.contains(old) { continue }
+        if path.lower().ends_with(".gd") || path.lower().ends_with(".cs") {
+            for word in script_lines_with_field(text, extended_class(text) == class, old) { plan.left.push(LeftLine { path: path.clone(), word: word.clone() }) }
+            continue
+        }
+        let objects = scenes.objects_of(path, text, class)
+        if line_with_both(text, objects.sure, old, new) is .Some(line) { fail options.refusal("$path:$line has a value for `$new`, and the same object has one for `$old`. Take out the one that you do not want") }
+        let renamed = rename_property(text, objects, old, new)
+        for word in renamed.left { plan.left.push(LeftLine { path: path.clone(), word: word.clone() }) }
+        if renamed.changes > 0 { plan.files.push(ChangedFile { path: path.clone(), before: text, after: renamed.text.clone() }) }
+    }
+}
+
+/// The class to rename, and whether the code already has it under the new name.
+priv fn find_class(declared: Declarations, options: RenameOptions) -> (TypeDeclaration, bool) fails { Stopped } {
+    let old: Vec<TypeDeclaration> = []
+    let new: Vec<TypeDeclaration> = []
+    let names: Vec<str> = []
+    for found in declared.types {
+        if !has_derive(found, "Class") { continue }
+        names.push(found.name.clone())
+        if options.namespace_name != "" && found.namespace_name != options.namespace_name { continue }
+        if found.name == options.old { old.push(found.clone()) }
+        if found.name == options.new { new.push(found.clone()) }
+    }
+    if old.len() == 1 { return (old[0].clone(), false) }
+    if old.is_empty() && new.len() == 1 { return (new[0].clone(), true) }
+    let several = if old.is_empty() { new.clone() } else { old.clone() }
+    if several.is_empty() { fail Stopped { reason: "there is no class `${options.old}` here, only: ${std.text.join(names, ", ")}" } }
+    let places: Vec<str> = ["`${full_name(found.namespace_name, found.name)}`" for found in several]
+    fail Stopped { reason: "there are several: ${std.text.join(places, " and ")}. Put the namespace before the old name" }
+}
+
+/// Lets Blood rename the class in the copy. The author's files stay as they are.
+priv fn rename_in_code(workspace: GameWorkspace, sources: Vec<SourceFile>, class: TypeDeclaration, options: RenameOptions) -> Vec<ChangedFile> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let folder = std.path.join(workspace.root, RENAME_COPY)
+    // Blood wants a rule for each thing whose name begins with the class's, also for those that gdblood wrote.
+    let names: Set<str> = Set.new()
+    names.insert(class.name.clone())
+    // Blood 0.0.26 has no rule for one that is `priv`, so the copy has them all `pub` for a moment.
+    let opened: Map<str, Vec<u64>> = Map.new()
+    for path in workspace.copied_sources(sources, folder)? {
+        let written = SourceFile.read(path, "", read_file(std.path.join(folder, path))?)
+        let file = SourceFile.read(path, "", set_state_code_apart(written, class.name))
+        let private = add_names_under(file, class, mut names)
+        if private.is_empty() && file.text == written.text { continue }
+        std.sys.Fs.write_atomic(std.path.join(folder, path), std.bytes.of_str(replace_tokens(file, private, "pub")).view_of())?
+        opened.insert(path.clone(), move private)
+    }
+    let sorted: Vec<str> = [name.clone() for name in names.items_view()]
+    sorted.sort()
+    let rules = "Migration { rules: [\n"
+    for name in sorted {
+        let from = full_name(class.namespace_name, name)
+        let to = full_name(class.namespace_name, "${options.new}${name[options.old.len()..name.len()]}")
+        rules.push("    .Rename { from: \"$from\", to: \"$to\", origin: .Workspace }\n")
+    }
+    rules.push("] }\n")
+    let rules_path = std.path.join(workspace.root, ".gdblood/rename.blood")
+    std.sys.Fs.write_atomic(rules_path, std.bytes.of_str(rules).view_of())?
+    let output = std.sys.Process.run_status(command_in(folder, blood_program()?, ["rewrite", rules_path, "--apply", "--allow-dirty"]))?
+    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "nothing was renamed, because Blood cannot do it:\n${"${output.stdout}${output.stderr}".trim()}" } }
+
+    let changed: Vec<ChangedFile> = []
+    for source in sources {
+        let after = read_file(std.path.join(folder, source.path))?
+        if opened.get_cloned(source.path) is .Some(private) { after = replace_tokens(SourceFile.read(source.path, "", after), private, "priv") }
+        if after != source.text { changed.push(ChangedFile { path: source.path.clone(), before: source.text.clone(), after }) }
+    }
+    changed
+}
+
+/// The author's files and the generated ones, which are all in the copy.
+priv fn GameWorkspace.copied_sources(workspace: GameWorkspace, sources: Vec<SourceFile>, folder: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let paths: Vec<str> = [source.path.clone() for source in sources]
+    for package in workspace.packages {
+        let generated = std.path.join(package.folder, GENERATED_FOLDER)
+        if !exists(std.path.join(folder, generated)) { continue }
+        for entry in list_folder(std.path.join(folder, generated))? { if entry.name.ends_with(".blood") { paths.push(std.path.join(generated, entry.name)) } }
+    }
+    paths
+}
+
+/// The file with `Hero.Wound.GdbloodStateCode` as `HeroWoundGdbloodStateCode`. Blood 0.0.26 does not rename what a deriver added to a
+/// type. Only generated files have that name, and gdblood writes those again for the new one.
+pub fn set_state_code_apart(file: SourceFile, class_name: str) -> str {
+    let dots: Vec<u64> = []
+    for i in 2..file.tokens.len() {
+        if !file.token_is(i, STATE_CODE) || !file.token_is(i - 1, ".") { continue }
+        let start = i - 2
+        while start >= 2 && file.token_is(start - 1, ".") { start -= 2 }
+        if !file.token_is(start, class_name) { continue }
+        while start + 1 < i {
+            dots.push(start + 1)
+            start += 2
+        }
+    }
+    replace_tokens(file, dots, "")
+}
+
+/// Adds everything in the file that is declared as a part of the class, such as `Hero.Hurt` and `Hero.heal`. Returns
+/// the places of the `priv` before those that have one, among the file's tokens.
+pub fn add_names_under(file: SourceFile, class: TypeDeclaration, mut names: Set<str>) -> Vec<u64> {
+    let private: Vec<u64> = []
+    let namespace_name = ""
+    for i in 0..file.tokens.len() {
+        if !(file.tokens[i].kind is .Name) || !(file.kind_at(i + 1) is .Some(.Name)) { continue }
+        let word = file.token_text(i)
+        if word == "namespace" { namespace_name = read_path(file, i + 1).0 }
+        if namespace_name != class.namespace_name || !DECLARATION_WORDS.contains(word) { continue }
+        let name = read_path(file, i + 1).0
+        if !name.starts_with("${class.name}.") { continue }
+        names.insert(name)
+        let before = if i > 0 && file.token_is(i - 1, "linear") { i - 1 } else { i }
+        if before > 0 && file.token_is(before - 1, "priv") { private.push(before - 1) }
+    }
+    private
+}
+
+priv const DECLARATION_WORDS: Vec<str> = ["struct", "enum", "type", "fn", "const", "trait"]
+
+/// The file with these tokens, which are in order, replaced.
+pub fn replace_tokens(file: SourceFile, indexes: Vec<u64>, by: str) -> str {
+    let text = ""
+    let from: u64 = 0
+    for index in indexes {
+        text.push(file.text[from..file.tokens[index].start])
+        text.push(by)
+        from = file.tokens[index].end
+    }
+    text.push(file.text[from..file.text.len()])
+    text
+}
+
+/// The file as it will be.
+priv fn changed_text(plan: RenamePlan, source: SourceFile) -> SourceFile {
+    for file in plan.files { if file.path == source.path { return SourceFile.read(source.path, source.package, file.after) } }
+    SourceFile { path: source.path.clone(), package: source.package.clone(), text: source.text.clone(), tokens: source.tokens.clone() }
+}
+
+/// Lists the lines of a Blood file with the word in a text or a comment. Blood has seen to the rest.
+priv fn RenamePlan.leave_words(mut plan: RenamePlan, file: SourceFile, word: str) {
+    let is_code: Set<u64> = Set.new()
+    for token in file.tokens { if token.kind is .Name { is_code.insert(token.start) } }
+    let places: Vec<u64> = []
+    for place in words_between(file.text, word, 0, file.text.len()) { if !is_code.contains(place) { places.push(place) } }
+    for found in lines_at(file.text, places) { plan.left.push(LeftLine { path: file.path.clone(), word: found.clone() }) }
+}
+
+/// The scenes and resources that are text, and the files with one of these endings.
+priv fn GameWorkspace.text_files(workspace: GameWorkspace, project: str, endings: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let files = project_files(workspace.root, project, endings, true)?
+    for (path, kind) in workspace.saved_files(project, true)? { if kind == .Text && !files.contains(path) { files.push(path.clone()) } }
+    files.sort()
+    files
+}
+
+priv const AS_TEXT: str = "In Godot, save it as .tscn or .tres and use that instead. If it only has another thing of that name, take it out of the project's folder until the rename is done"
+
+/// Names the binary scenes and resources that have all these words, and stops.
+priv fn GameWorkspace.refuse_binary_files(workspace: GameWorkspace, project: str, options: RenameOptions, words: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
+    let binary: Vec<str> = []
+    for (path, kind) in workspace.saved_files(project, true)? {
+        if kind != .Binary { continue }
+        let has_all = binary_has_words(std.path.join(workspace.root, path), words) catch {
+            std.Malformed { .. } => fail options.refusal("gdblood cannot read $path, which may have a `${words[0]}`. $AS_TEXT")
+            _ => ?
+        }
+        if has_all { binary.push(path.clone()) }
+    }
+    if !binary.is_empty() { fail options.refusal("these binary files have the name `${words[words.len() - 1]}`, and gdblood only changes text. $AS_TEXT:\n  ${std.text.join(binary, "\n  ")}") }
+}
+
+/// Plans the changes to the files of a Godot project.
+priv fn GameWorkspace.plan_project(workspace: GameWorkspace, project: str, options: RenameOptions, mut plan: RenamePlan) needs { std.sys.Fs } fails { Stopped } {
+    workspace.refuse_binary_files(project, options, [options.old.clone()])?
+    for path in workspace.text_files(project, [".gd", ".gdextension", ".cs", "project.godot"])? {
+        let text = read_file(std.path.join(workspace.root, path))?
+        if !text.contains(options.old) && !text.contains(options.new) { continue }
+        for name in [options.old.clone(), options.new.clone()] {
+            if declares_script_class(path, text, name) { fail options.refusal("$path declares a class `$name` too. Give one of them another name") }
+        }
+        let renamed = if path.lower().ends_with(".gd") {
+            rename_in_gdscript(text, options.old, options.new)
+        } else if path.lower().ends_with(".gdextension") {
+            rename_in_extension_file(text, options.old, options.new)
+        } else if saved_as(path, text) is .Some(_) {
+            rename_in_scene(text, options.old, options.new)
+        } else {
+            // C# has no type for a class of an extension, so there it can only be in a text.
+            RenamedText { text: text.clone(), left: lines_with_word(text, options.old) }
+        }
+        for word in renamed.left { plan.left.push(LeftLine { path: path.clone(), word: word.clone() }) }
+        if renamed.changes > 0 { plan.files.push(ChangedFile { path: path.clone(), before: text, after: renamed.text.clone() }) }
+    }
+}
+
+/// Whether a script gives Godot a class of this name.
+priv fn declares_script_class(path: str, text: str, name: str) -> bool {
+    for line in text.lines() {
+        if path.lower().ends_with(".gd") && line.trim().starts_with("class_name $name") && is_word_at(line, name, line.len() - line.trim_start().len() + 11) { return true }
+        if path.lower().ends_with(".cs") && text.contains("[GlobalClass]") && "$line ".contains(" class $name ") { return true }
+    }
+    false
+}
+
+priv fn show_plan(plan: RenamePlan, what: str, is_dry_run: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let out = ""
+    for file in plan.files {
+        let before = file.before.split("\n")
+        let after = file.after.split("\n")
+        let count: u64 = 0
+        let lines = ""
+        for i in 0..before.len() {
+            if before[i] == after[i] { continue }
+            count += 1
+            lines.push("  ${i + 1} - ${before[i].trim()}\n  ${i + 1} + ${after[i].trim()}\n")
+        }
+        out.push("${file.path}: $count ${if count == 1 { "line" } else { "lines" }}\n")
+        if is_dry_run { out.push(lines) }
+    }
+    if !plan.left.is_empty() { out.push("Not changed. Look whether these mean the $what:\n") }
+    for line in plan.left { out.push("  ${line.path}:${line.word.line}: ${line.word.text}\n") }
+    std.sys.Stdio.write_out(out)?
+}
+
+/// What keeps git from bringing these files back as they are; empty if it can.
+priv fn files_not_in_git(root: str, paths: Vec<str>) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let git = std.sys.which("git", .AllowScripts) ?? return "commit your files to git first. It is the way back, and git is not installed"
+    let known: Vec<str> = ["ls-files", "--error-unmatch", "--"]
+    let state: Vec<str> = ["status", "--porcelain", "--"]
+    for path in paths {
+        known.push(path.clone())
+        state.push(path.clone())
+    }
+    if !(std.sys.Process.run_status(command_in(root, git, known))?.status is .Code { code: 0 }) { return "commit your files to git first. It is the way back, and it does not know all of them" }
+    let changed = std.sys.Process.run_status(command_in(root, git, state))?
+    if !(changed.status is .Code { code: 0 }) { return "git cannot say whether your files are committed: ${changed.stderr.trim()}" }
+    if changed.stdout.trim() == "" { "" } else { "commit these files to git first, which is the way back:\n${changed.stdout.trim_end()}" }
+}
+
+/// The files under their real paths, each once. Writing to a link would put a file in its place.
+priv fn without_links(root: str, options: RenameOptions, files: Vec<ChangedFile>) -> Vec<ChangedFile> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let real_root = std.sys.Fs.resolve(root)?
+    let found: Vec<ChangedFile> = []
+    let outside: Vec<str> = []
+    for file in files {
+        let real = std.sys.Fs.resolve(std.path.join(root, file.path))?
+        if !real.starts_with("$real_root/") {
+            outside.push("${file.path} is $real")
+            continue
+        }
+        let path: str = real[real_root.len() + 1..real.len()].clone()
+        let is_new = true
+        for other in found {
+            if other.path != path { continue }
+            if other.after != file.after { fail options.refusal("two links lead to $path, and it would change in two ways") }
+            is_new = false
+        }
+        if is_new { found.push(ChangedFile { path, before: file.before.clone(), after: file.after.clone() }) }
+    }
+    if !outside.is_empty() { fail options.refusal("these are links out of your game's folder, where another game may use the file and git cannot bring it back:\n  ${std.text.join(outside, "\n  ")}") }
+    found
+}
+
+priv struct FailedWrite {
+    reason: str
+    /// The files that could not be put back.
+    kept: Vec<str> = []
+}
+
+/// Writes all files, or puts back those that it wrote.
+priv fn write_all(root: str, files: Vec<ChangedFile>) -> Option<FailedWrite> needs { std.sys.Fs } fails { Stopped } {
+    for file in files { if read_file(std.path.join(root, file.path))? != file.before { return .Some(FailedWrite { reason: "${file.path} has just changed. Run this again" }) } }
+    for i in 0..files.len() {
+        let failure = ""
+        // Unlike `write_atomic`, this keeps the file's mode.
+        std.sys.Fs.write(std.path.join(root, files[i].path), std.bytes.of_str(files[i].after)) catch {
+            std.sys.IoError { kind, path } => { failure = stop_on_io(std.sys.IoError { kind, path }).reason }
+        }
+        if failure == "" { continue }
+        let failed = FailedWrite { reason: failure }
+        for file in files.slice(0, i) {
+            std.sys.Fs.write(std.path.join(root, file.path), std.bytes.of_str(file.before)) catch {
+                std.sys.IoError { .. } => { failed.kept.push(file.path.clone()) }
+            }
+        }
+        return .Some(failed)
+    }
+    .None
+}

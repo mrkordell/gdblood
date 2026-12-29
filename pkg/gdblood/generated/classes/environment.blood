@@ -17,22 +17,22 @@ pub fn Environment.from_id(id: u64) -> Environment { Environment { id } }
 pub fn Environment.none() -> Environment { Environment { id: 0 } }
 pub fn Environment.is_null(obj: Environment) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn Environment.is_alive(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.is_alive(obj: Environment) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn Environment.as_gd(obj: Environment) -> Gd<Environment> { Gd.from_id(obj.id) }
 pub fn Environment.from_gd(handle: Gd<Environment>) -> Environment { Environment { id: handle.id } }
-pub fn Environment.new() -> Ref<Environment> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.new() -> Ref<Environment> needs { Godot } {
     let _id = construct_id("Environment")
     adopt_ref(Environment.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn Environment.retain(obj: Environment) -> Ref<Environment> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.retain(obj: Environment) -> Ref<Environment> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `Environment` if it is one.
-pub fn Environment.downcast(obj: Object) -> Option<Environment> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.downcast(obj: Object) -> Option<Environment> needs { Godot } {
     if !obj.is_null() && obj.is_class("Environment") { .Some(Environment { id: obj.id }) } else { .None }
 }
 pub fn Environment.as_resource(obj: Environment) -> Resource { Resource { id: obj.id } }
@@ -45,846 +45,616 @@ impl IsEnvironment for Environment { fn to_environment(x: Environment) -> Enviro
 impl IsResource for Environment { fn to_resource(x: Environment) -> Resource { Environment.as_resource(x) } }
 impl IsObject for Environment { fn to_object(x: Environment) -> Object { Environment.as_object(x) } }
 impl GodotType for Environment {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Environment" }
     fn to_variant(move x: Environment) -> Variant { .Object(Environment.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Environment> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Environment.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Environment>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Environment> {
+        let .Some(_id) = checked_object(value, "Environment", find) else { return .None }
+        .Some(Environment.from_id(_id))
     }
 }
 
-pub const ENVIRONMENT_BG_CLEAR_COLOR: i64 = 0
-pub const ENVIRONMENT_BG_COLOR: i64 = 1
-pub const ENVIRONMENT_BG_SKY: i64 = 2
-pub const ENVIRONMENT_BG_CANVAS: i64 = 3
-pub const ENVIRONMENT_BG_KEEP: i64 = 4
-pub const ENVIRONMENT_BG_CAMERA_FEED: i64 = 5
-pub const ENVIRONMENT_BG_MAX: i64 = 6
-pub const ENVIRONMENT_AMBIENT_SOURCE_BG: i64 = 0
-pub const ENVIRONMENT_AMBIENT_SOURCE_DISABLED: i64 = 1
-pub const ENVIRONMENT_AMBIENT_SOURCE_COLOR: i64 = 2
-pub const ENVIRONMENT_AMBIENT_SOURCE_SKY: i64 = 3
-pub const ENVIRONMENT_REFLECTION_SOURCE_BG: i64 = 0
-pub const ENVIRONMENT_REFLECTION_SOURCE_DISABLED: i64 = 1
-pub const ENVIRONMENT_REFLECTION_SOURCE_SKY: i64 = 2
-pub const ENVIRONMENT_TONE_MAPPER_LINEAR: i64 = 0
-pub const ENVIRONMENT_TONE_MAPPER_REINHARDT: i64 = 1
-pub const ENVIRONMENT_TONE_MAPPER_FILMIC: i64 = 2
-pub const ENVIRONMENT_TONE_MAPPER_ACES: i64 = 3
-pub const ENVIRONMENT_TONE_MAPPER_AGX: i64 = 4
-pub const ENVIRONMENT_GLOW_BLEND_MODE_ADDITIVE: i64 = 0
-pub const ENVIRONMENT_GLOW_BLEND_MODE_SCREEN: i64 = 1
-pub const ENVIRONMENT_GLOW_BLEND_MODE_SOFTLIGHT: i64 = 2
-pub const ENVIRONMENT_GLOW_BLEND_MODE_REPLACE: i64 = 3
-pub const ENVIRONMENT_GLOW_BLEND_MODE_MIX: i64 = 4
-pub const ENVIRONMENT_FOG_MODE_EXPONENTIAL: i64 = 0
-pub const ENVIRONMENT_FOG_MODE_DEPTH: i64 = 1
-pub const ENVIRONMENT_SDFGI_Y_SCALE_50_PERCENT: i64 = 0
-pub const ENVIRONMENT_SDFGI_Y_SCALE_75_PERCENT: i64 = 1
-pub const ENVIRONMENT_SDFGI_Y_SCALE_100_PERCENT: i64 = 2
-pub fn Environment.set_background(obj: Environment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_background").view_of(), 4071623990)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
+pub fn Environment.set_background(obj: Environment, mode: Environment.BGMode) needs { Godot } {
+    GodotCalls.call1_i64(4734, "Environment.set_background", 4071623990, obj.id, mode.to_i64())
 }
-pub fn Environment.get_background(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_background").view_of(), 1843210413)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Environment.get_background(obj: Environment) -> Environment.BGMode needs { Godot } {
+    Environment.BGMode.from_i64(GodotCalls.call0_i64(4735, "Environment.get_background", 1843210413, obj.id))
 }
-pub fn Environment.set_sky<A0: IsSky>(obj: Environment, sky: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.set_sky<A0: IsSky>(obj: Environment, sky: A0) needs { Godot } {
     let _sky = IsSky.to_sky(sky)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sky").view_of(), 3336722921)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _sky.id)
+    GodotCalls.call4_void(4736, "Environment.set_sky", 3336722921, obj.id, 2, _sky.id, 0, 0, 0)
 }
-pub fn Environment.get_sky(obj: Environment) -> Option<Ref<Sky>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sky").view_of(), 1177136966)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Environment.get_sky(obj: Environment) -> Option<Ref<Sky>> needs { Godot } {
+    let _id = GodotCalls.call0_object(4737, "Environment.get_sky", 1177136966, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(Sky.from_id(_id), _id)) }
 }
-pub fn Environment.set_sky_custom_fov(obj: Environment, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sky_custom_fov").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
-}
-pub fn Environment.get_sky_custom_fov(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sky_custom_fov").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sky_rotation(obj: Environment, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sky_rotation").view_of(), 3460891852)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec3(_mb, obj.id, euler_radians.x, euler_radians.y, euler_radians.z)
-}
-pub fn Environment.get_sky_rotation(obj: Environment) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sky_rotation").view_of(), 3360562783)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector3()
-}
-pub fn Environment.set_bg_color(obj: Environment, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_bg_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
-}
-pub fn Environment.get_bg_color(obj: Environment) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_bg_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
-}
-pub fn Environment.set_bg_energy_multiplier(obj: Environment, energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_bg_energy_multiplier").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, energy)
-}
-pub fn Environment.get_bg_energy_multiplier(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_bg_energy_multiplier").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_bg_intensity(obj: Environment, energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_bg_intensity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, energy)
-}
-pub fn Environment.get_bg_intensity(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_bg_intensity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_canvas_max_layer(obj: Environment, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_canvas_max_layer").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, r#layer)
-}
-pub fn Environment.get_canvas_max_layer(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_canvas_max_layer").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_camera_feed_id(obj: Environment, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_camera_feed_id").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, id)
-}
-pub fn Environment.get_camera_feed_id(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_camera_feed_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_ambient_light_color(obj: Environment, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ambient_light_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
-}
-pub fn Environment.get_ambient_light_color(obj: Environment) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ambient_light_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
-}
-pub fn Environment.set_ambient_source(obj: Environment, source: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ambient_source").view_of(), 2607780160)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, source)
-}
-pub fn Environment.get_ambient_source(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ambient_source").view_of(), 67453933)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_ambient_light_energy(obj: Environment, energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ambient_light_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, energy)
-}
-pub fn Environment.get_ambient_light_energy(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ambient_light_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ambient_light_sky_contribution(obj: Environment, ratio: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ambient_light_sky_contribution").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, ratio)
-}
-pub fn Environment.get_ambient_light_sky_contribution(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ambient_light_sky_contribution").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_reflection_source(obj: Environment, source: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_reflection_source").view_of(), 299673197)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, source)
-}
-pub fn Environment.get_reflection_source(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_reflection_source").view_of(), 777700713)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_tonemapper(obj: Environment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_tonemapper").view_of(), 1509116664)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
-}
-pub fn Environment.get_tonemapper(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_tonemapper").view_of(), 2908408137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_tonemap_exposure(obj: Environment, exposure: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_tonemap_exposure").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, exposure)
-}
-pub fn Environment.get_tonemap_exposure(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_tonemap_exposure").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_tonemap_white(obj: Environment, white: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_tonemap_white").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, white)
-}
-pub fn Environment.get_tonemap_white(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_tonemap_white").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_tonemap_agx_white(obj: Environment, white: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_tonemap_agx_white").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, white)
-}
-pub fn Environment.get_tonemap_agx_white(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_tonemap_agx_white").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_tonemap_agx_contrast(obj: Environment, contrast: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_tonemap_agx_contrast").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, contrast)
-}
-pub fn Environment.get_tonemap_agx_contrast(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_tonemap_agx_contrast").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssr_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssr_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
-}
-pub fn Environment.is_ssr_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_ssr_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_ssr_max_steps(obj: Environment, max_steps: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssr_max_steps").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, max_steps)
-}
-pub fn Environment.get_ssr_max_steps(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssr_max_steps").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssr_fade_in(obj: Environment, fade_in: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssr_fade_in").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, fade_in)
-}
-pub fn Environment.get_ssr_fade_in(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssr_fade_in").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssr_fade_out(obj: Environment, fade_out: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssr_fade_out").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, fade_out)
-}
-pub fn Environment.get_ssr_fade_out(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssr_fade_out").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssr_depth_tolerance(obj: Environment, depth_tolerance: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssr_depth_tolerance").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, depth_tolerance)
-}
-pub fn Environment.get_ssr_depth_tolerance(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssr_depth_tolerance").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
-}
-pub fn Environment.is_ssao_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_ssao_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_ssao_radius(obj: Environment, radius: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_radius").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, radius)
-}
-pub fn Environment.get_ssao_radius(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_radius").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_intensity(obj: Environment, intensity: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_intensity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, intensity)
-}
-pub fn Environment.get_ssao_intensity(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_intensity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_power(obj: Environment, power: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_power").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, power)
-}
-pub fn Environment.get_ssao_power(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_power").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_detail(obj: Environment, detail: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_detail").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, detail)
-}
-pub fn Environment.get_ssao_detail(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_detail").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_horizon(obj: Environment, horizon: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_horizon").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, horizon)
-}
-pub fn Environment.get_ssao_horizon(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_horizon").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_sharpness(obj: Environment, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_sharpness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sharpness)
-}
-pub fn Environment.get_ssao_sharpness(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_sharpness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_direct_light_affect(obj: Environment, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_direct_light_affect").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
-}
-pub fn Environment.get_ssao_direct_light_affect(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_direct_light_affect").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssao_ao_channel_affect(obj: Environment, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssao_ao_channel_affect").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
-}
-pub fn Environment.get_ssao_ao_channel_affect(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssao_ao_channel_affect").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssil_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssil_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
-}
-pub fn Environment.is_ssil_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_ssil_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_ssil_radius(obj: Environment, radius: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssil_radius").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, radius)
-}
-pub fn Environment.get_ssil_radius(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssil_radius").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssil_intensity(obj: Environment, intensity: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssil_intensity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, intensity)
-}
-pub fn Environment.get_ssil_intensity(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssil_intensity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssil_sharpness(obj: Environment, sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssil_sharpness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sharpness)
-}
-pub fn Environment.get_ssil_sharpness(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssil_sharpness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_ssil_normal_rejection(obj: Environment, normal_rejection: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_ssil_normal_rejection").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, normal_rejection)
-}
-pub fn Environment.get_ssil_normal_rejection(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_ssil_normal_rejection").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
-}
-pub fn Environment.is_sdfgi_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_sdfgi_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_sdfgi_cascades(obj: Environment, amount: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_cascades").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, amount)
-}
-pub fn Environment.get_sdfgi_cascades(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_cascades").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_min_cell_size(obj: Environment, size: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_min_cell_size").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, size)
-}
-pub fn Environment.get_sdfgi_min_cell_size(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_min_cell_size").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_max_distance(obj: Environment, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_max_distance").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
-}
-pub fn Environment.get_sdfgi_max_distance(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_max_distance").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_cascade0_distance(obj: Environment, distance: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_cascade0_distance").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, distance)
-}
-pub fn Environment.get_sdfgi_cascade0_distance(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_cascade0_distance").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_y_scale(obj: Environment, scale: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_y_scale").view_of(), 3608608372)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, scale)
-}
-pub fn Environment.get_sdfgi_y_scale(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_y_scale").view_of(), 2568002245)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_use_occlusion(obj: Environment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_use_occlusion").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
-}
-pub fn Environment.is_sdfgi_using_occlusion(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_sdfgi_using_occlusion").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_sdfgi_bounce_feedback(obj: Environment, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_bounce_feedback").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
-}
-pub fn Environment.get_sdfgi_bounce_feedback(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_bounce_feedback").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_read_sky_light(obj: Environment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_read_sky_light").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
-}
-pub fn Environment.is_sdfgi_reading_sky_light(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_sdfgi_reading_sky_light").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_sdfgi_energy(obj: Environment, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
-}
-pub fn Environment.get_sdfgi_energy(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_normal_bias(obj: Environment, bias: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_normal_bias").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, bias)
-}
-pub fn Environment.get_sdfgi_normal_bias(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_normal_bias").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_sdfgi_probe_bias(obj: Environment, bias: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_sdfgi_probe_bias").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, bias)
-}
-pub fn Environment.get_sdfgi_probe_bias(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_sdfgi_probe_bias").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
-}
-pub fn Environment.is_glow_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_glow_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_glow_level(obj: Environment, idx: i64, intensity: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_level").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(intensity)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn Environment.get_glow_level(obj: Environment, idx: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_level").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
-}
-pub fn Environment.set_glow_normalized(obj: Environment, normalize: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_normalized").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if normalize { 1 } else { 0 })
-}
-pub fn Environment.is_glow_normalized(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_glow_normalized").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn Environment.set_glow_intensity(obj: Environment, intensity: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_intensity").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, intensity)
-}
-pub fn Environment.get_glow_intensity(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_intensity").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_strength(obj: Environment, strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, strength)
-}
-pub fn Environment.get_glow_strength(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_mix(obj: Environment, mix: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_mix").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, mix)
-}
-pub fn Environment.get_glow_mix(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_mix").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_bloom(obj: Environment, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_bloom").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
-}
-pub fn Environment.get_glow_bloom(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_bloom").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_blend_mode(obj: Environment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_blend_mode").view_of(), 2561587761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
-}
-pub fn Environment.get_glow_blend_mode(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_blend_mode").view_of(), 1529667332)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_hdr_bleed_threshold(obj: Environment, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_hdr_bleed_threshold").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, threshold)
-}
-pub fn Environment.get_glow_hdr_bleed_threshold(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_hdr_bleed_threshold").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_hdr_bleed_scale(obj: Environment, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_hdr_bleed_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
-}
-pub fn Environment.get_glow_hdr_bleed_scale(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_hdr_bleed_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_hdr_luminance_cap(obj: Environment, amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_hdr_luminance_cap").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, amount)
-}
-pub fn Environment.get_glow_hdr_luminance_cap(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_hdr_luminance_cap").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_map_strength(obj: Environment, strength: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_map_strength").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, strength)
-}
-pub fn Environment.get_glow_map_strength(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_map_strength").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
-}
-pub fn Environment.set_glow_map<A0: IsTexture>(obj: Environment, mode: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.set_sky_custom_fov(obj: Environment, scale: f64) needs { Godot } {
+    GodotCalls.call1_f64(4738, "Environment.set_sky_custom_fov", 373806689, obj.id, scale)
+}
+pub fn Environment.get_sky_custom_fov(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4739, "Environment.get_sky_custom_fov", 1740695150, obj.id)
+}
+pub fn Environment.set_sky_rotation(obj: Environment, euler_radians: Vector3) needs { Godot } {
+    GodotCalls.call1_vector3(4740, "Environment.set_sky_rotation", 3460891852, obj.id, euler_radians)
+}
+pub fn Environment.get_sky_rotation(obj: Environment) -> Vector3 needs { Godot } {
+    GodotCalls.call0_vector3(4741, "Environment.get_sky_rotation", 3360562783, obj.id)
+}
+pub fn Environment.set_bg_color(obj: Environment, color: Color) needs { Godot } {
+    GodotCalls.call1_color(4742, "Environment.set_bg_color", 2920490490, obj.id, color)
+}
+pub fn Environment.get_bg_color(obj: Environment) -> Color needs { Godot } {
+    GodotCalls.call0_color(4743, "Environment.get_bg_color", 3444240500, obj.id)
+}
+pub fn Environment.set_bg_energy_multiplier(obj: Environment, energy: f64) needs { Godot } {
+    GodotCalls.call1_f64(4744, "Environment.set_bg_energy_multiplier", 373806689, obj.id, energy)
+}
+pub fn Environment.get_bg_energy_multiplier(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4745, "Environment.get_bg_energy_multiplier", 1740695150, obj.id)
+}
+pub fn Environment.set_bg_intensity(obj: Environment, energy: f64) needs { Godot } {
+    GodotCalls.call1_f64(4746, "Environment.set_bg_intensity", 373806689, obj.id, energy)
+}
+pub fn Environment.get_bg_intensity(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4747, "Environment.get_bg_intensity", 1740695150, obj.id)
+}
+pub fn Environment.set_canvas_max_layer(obj: Environment, r#layer: i64) needs { Godot } {
+    GodotCalls.call1_i64(4748, "Environment.set_canvas_max_layer", 1286410249, obj.id, r#layer)
+}
+pub fn Environment.get_canvas_max_layer(obj: Environment) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(4749, "Environment.get_canvas_max_layer", 3905245786, obj.id)
+}
+pub fn Environment.set_camera_feed_id(obj: Environment, id: i64) needs { Godot } {
+    GodotCalls.call1_i64(4750, "Environment.set_camera_feed_id", 1286410249, obj.id, id)
+}
+pub fn Environment.get_camera_feed_id(obj: Environment) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(4751, "Environment.get_camera_feed_id", 3905245786, obj.id)
+}
+pub fn Environment.set_ambient_light_color(obj: Environment, color: Color) needs { Godot } {
+    GodotCalls.call1_color(4752, "Environment.set_ambient_light_color", 2920490490, obj.id, color)
+}
+pub fn Environment.get_ambient_light_color(obj: Environment) -> Color needs { Godot } {
+    GodotCalls.call0_color(4753, "Environment.get_ambient_light_color", 3444240500, obj.id)
+}
+pub fn Environment.set_ambient_source(obj: Environment, source: Environment.AmbientSource) needs { Godot } {
+    GodotCalls.call1_i64(4754, "Environment.set_ambient_source", 2607780160, obj.id, source.to_i64())
+}
+pub fn Environment.get_ambient_source(obj: Environment) -> Environment.AmbientSource needs { Godot } {
+    Environment.AmbientSource.from_i64(GodotCalls.call0_i64(4755, "Environment.get_ambient_source", 67453933, obj.id))
+}
+pub fn Environment.set_ambient_light_energy(obj: Environment, energy: f64) needs { Godot } {
+    GodotCalls.call1_f64(4756, "Environment.set_ambient_light_energy", 373806689, obj.id, energy)
+}
+pub fn Environment.get_ambient_light_energy(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4757, "Environment.get_ambient_light_energy", 1740695150, obj.id)
+}
+pub fn Environment.set_ambient_light_sky_contribution(obj: Environment, ratio: f64) needs { Godot } {
+    GodotCalls.call1_f64(4758, "Environment.set_ambient_light_sky_contribution", 373806689, obj.id, ratio)
+}
+pub fn Environment.get_ambient_light_sky_contribution(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4759, "Environment.get_ambient_light_sky_contribution", 1740695150, obj.id)
+}
+pub fn Environment.set_reflection_source(obj: Environment, source: Environment.ReflectionSource) needs { Godot } {
+    GodotCalls.call1_i64(4760, "Environment.set_reflection_source", 299673197, obj.id, source.to_i64())
+}
+pub fn Environment.get_reflection_source(obj: Environment) -> Environment.ReflectionSource needs { Godot } {
+    Environment.ReflectionSource.from_i64(GodotCalls.call0_i64(4761, "Environment.get_reflection_source", 777700713, obj.id))
+}
+pub fn Environment.set_tonemapper(obj: Environment, mode: Environment.ToneMapper) needs { Godot } {
+    GodotCalls.call1_i64(4762, "Environment.set_tonemapper", 1509116664, obj.id, mode.to_i64())
+}
+pub fn Environment.get_tonemapper(obj: Environment) -> Environment.ToneMapper needs { Godot } {
+    Environment.ToneMapper.from_i64(GodotCalls.call0_i64(4763, "Environment.get_tonemapper", 2908408137, obj.id))
+}
+pub fn Environment.set_tonemap_exposure(obj: Environment, exposure: f64) needs { Godot } {
+    GodotCalls.call1_f64(4764, "Environment.set_tonemap_exposure", 373806689, obj.id, exposure)
+}
+pub fn Environment.get_tonemap_exposure(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4765, "Environment.get_tonemap_exposure", 1740695150, obj.id)
+}
+pub fn Environment.set_tonemap_white(obj: Environment, white: f64) needs { Godot } {
+    GodotCalls.call1_f64(4766, "Environment.set_tonemap_white", 373806689, obj.id, white)
+}
+pub fn Environment.get_tonemap_white(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4767, "Environment.get_tonemap_white", 1740695150, obj.id)
+}
+pub fn Environment.set_tonemap_agx_white(obj: Environment, white: f64) needs { Godot } {
+    GodotCalls.call1_f64(4768, "Environment.set_tonemap_agx_white", 373806689, obj.id, white)
+}
+pub fn Environment.get_tonemap_agx_white(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4769, "Environment.get_tonemap_agx_white", 1740695150, obj.id)
+}
+pub fn Environment.set_tonemap_agx_contrast(obj: Environment, contrast: f64) needs { Godot } {
+    GodotCalls.call1_f64(4770, "Environment.set_tonemap_agx_contrast", 373806689, obj.id, contrast)
+}
+pub fn Environment.get_tonemap_agx_contrast(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4771, "Environment.get_tonemap_agx_contrast", 1740695150, obj.id)
+}
+pub fn Environment.set_ssr_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4772, "Environment.set_ssr_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
+}
+pub fn Environment.is_ssr_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4773, "Environment.is_ssr_enabled", 36873697, obj.id) != 0
+}
+pub fn Environment.set_ssr_max_steps(obj: Environment, max_steps: i64) needs { Godot } {
+    GodotCalls.call1_i64(4774, "Environment.set_ssr_max_steps", 1286410249, obj.id, max_steps)
+}
+pub fn Environment.get_ssr_max_steps(obj: Environment) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(4775, "Environment.get_ssr_max_steps", 3905245786, obj.id)
+}
+pub fn Environment.set_ssr_fade_in(obj: Environment, fade_in: f64) needs { Godot } {
+    GodotCalls.call1_f64(4776, "Environment.set_ssr_fade_in", 373806689, obj.id, fade_in)
+}
+pub fn Environment.get_ssr_fade_in(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4777, "Environment.get_ssr_fade_in", 1740695150, obj.id)
+}
+pub fn Environment.set_ssr_fade_out(obj: Environment, fade_out: f64) needs { Godot } {
+    GodotCalls.call1_f64(4778, "Environment.set_ssr_fade_out", 373806689, obj.id, fade_out)
+}
+pub fn Environment.get_ssr_fade_out(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4779, "Environment.get_ssr_fade_out", 1740695150, obj.id)
+}
+pub fn Environment.set_ssr_depth_tolerance(obj: Environment, depth_tolerance: f64) needs { Godot } {
+    GodotCalls.call1_f64(4780, "Environment.set_ssr_depth_tolerance", 373806689, obj.id, depth_tolerance)
+}
+pub fn Environment.get_ssr_depth_tolerance(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4781, "Environment.get_ssr_depth_tolerance", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4782, "Environment.set_ssao_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
+}
+pub fn Environment.is_ssao_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4783, "Environment.is_ssao_enabled", 36873697, obj.id) != 0
+}
+pub fn Environment.set_ssao_radius(obj: Environment, radius: f64) needs { Godot } {
+    GodotCalls.call1_f64(4784, "Environment.set_ssao_radius", 373806689, obj.id, radius)
+}
+pub fn Environment.get_ssao_radius(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4785, "Environment.get_ssao_radius", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_intensity(obj: Environment, intensity: f64) needs { Godot } {
+    GodotCalls.call1_f64(4786, "Environment.set_ssao_intensity", 373806689, obj.id, intensity)
+}
+pub fn Environment.get_ssao_intensity(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4787, "Environment.get_ssao_intensity", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_power(obj: Environment, power: f64) needs { Godot } {
+    GodotCalls.call1_f64(4788, "Environment.set_ssao_power", 373806689, obj.id, power)
+}
+pub fn Environment.get_ssao_power(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4789, "Environment.get_ssao_power", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_detail(obj: Environment, detail: f64) needs { Godot } {
+    GodotCalls.call1_f64(4790, "Environment.set_ssao_detail", 373806689, obj.id, detail)
+}
+pub fn Environment.get_ssao_detail(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4791, "Environment.get_ssao_detail", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_horizon(obj: Environment, horizon: f64) needs { Godot } {
+    GodotCalls.call1_f64(4792, "Environment.set_ssao_horizon", 373806689, obj.id, horizon)
+}
+pub fn Environment.get_ssao_horizon(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4793, "Environment.get_ssao_horizon", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_sharpness(obj: Environment, sharpness: f64) needs { Godot } {
+    GodotCalls.call1_f64(4794, "Environment.set_ssao_sharpness", 373806689, obj.id, sharpness)
+}
+pub fn Environment.get_ssao_sharpness(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4795, "Environment.get_ssao_sharpness", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_direct_light_affect(obj: Environment, amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4796, "Environment.set_ssao_direct_light_affect", 373806689, obj.id, amount)
+}
+pub fn Environment.get_ssao_direct_light_affect(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4797, "Environment.get_ssao_direct_light_affect", 1740695150, obj.id)
+}
+pub fn Environment.set_ssao_ao_channel_affect(obj: Environment, amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4798, "Environment.set_ssao_ao_channel_affect", 373806689, obj.id, amount)
+}
+pub fn Environment.get_ssao_ao_channel_affect(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4799, "Environment.get_ssao_ao_channel_affect", 1740695150, obj.id)
+}
+pub fn Environment.set_ssil_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4800, "Environment.set_ssil_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
+}
+pub fn Environment.is_ssil_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4801, "Environment.is_ssil_enabled", 36873697, obj.id) != 0
+}
+pub fn Environment.set_ssil_radius(obj: Environment, radius: f64) needs { Godot } {
+    GodotCalls.call1_f64(4802, "Environment.set_ssil_radius", 373806689, obj.id, radius)
+}
+pub fn Environment.get_ssil_radius(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4803, "Environment.get_ssil_radius", 1740695150, obj.id)
+}
+pub fn Environment.set_ssil_intensity(obj: Environment, intensity: f64) needs { Godot } {
+    GodotCalls.call1_f64(4804, "Environment.set_ssil_intensity", 373806689, obj.id, intensity)
+}
+pub fn Environment.get_ssil_intensity(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4805, "Environment.get_ssil_intensity", 1740695150, obj.id)
+}
+pub fn Environment.set_ssil_sharpness(obj: Environment, sharpness: f64) needs { Godot } {
+    GodotCalls.call1_f64(4806, "Environment.set_ssil_sharpness", 373806689, obj.id, sharpness)
+}
+pub fn Environment.get_ssil_sharpness(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4807, "Environment.get_ssil_sharpness", 1740695150, obj.id)
+}
+pub fn Environment.set_ssil_normal_rejection(obj: Environment, normal_rejection: f64) needs { Godot } {
+    GodotCalls.call1_f64(4808, "Environment.set_ssil_normal_rejection", 373806689, obj.id, normal_rejection)
+}
+pub fn Environment.get_ssil_normal_rejection(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4809, "Environment.get_ssil_normal_rejection", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4810, "Environment.set_sdfgi_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
+}
+pub fn Environment.is_sdfgi_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4811, "Environment.is_sdfgi_enabled", 36873697, obj.id) != 0
+}
+pub fn Environment.set_sdfgi_cascades(obj: Environment, amount: i64) needs { Godot } {
+    GodotCalls.call1_i64(4812, "Environment.set_sdfgi_cascades", 1286410249, obj.id, amount)
+}
+pub fn Environment.get_sdfgi_cascades(obj: Environment) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(4813, "Environment.get_sdfgi_cascades", 3905245786, obj.id)
+}
+pub fn Environment.set_sdfgi_min_cell_size(obj: Environment, size: f64) needs { Godot } {
+    GodotCalls.call1_f64(4814, "Environment.set_sdfgi_min_cell_size", 373806689, obj.id, size)
+}
+pub fn Environment.get_sdfgi_min_cell_size(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4815, "Environment.get_sdfgi_min_cell_size", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_max_distance(obj: Environment, distance: f64) needs { Godot } {
+    GodotCalls.call1_f64(4816, "Environment.set_sdfgi_max_distance", 373806689, obj.id, distance)
+}
+pub fn Environment.get_sdfgi_max_distance(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4817, "Environment.get_sdfgi_max_distance", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_cascade0_distance(obj: Environment, distance: f64) needs { Godot } {
+    GodotCalls.call1_f64(4818, "Environment.set_sdfgi_cascade0_distance", 373806689, obj.id, distance)
+}
+pub fn Environment.get_sdfgi_cascade0_distance(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4819, "Environment.get_sdfgi_cascade0_distance", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_y_scale(obj: Environment, scale: Environment.SDFGIYScale) needs { Godot } {
+    GodotCalls.call1_i64(4820, "Environment.set_sdfgi_y_scale", 3608608372, obj.id, scale.to_i64())
+}
+pub fn Environment.get_sdfgi_y_scale(obj: Environment) -> Environment.SDFGIYScale needs { Godot } {
+    Environment.SDFGIYScale.from_i64(GodotCalls.call0_i64(4821, "Environment.get_sdfgi_y_scale", 2568002245, obj.id))
+}
+pub fn Environment.set_sdfgi_use_occlusion(obj: Environment, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(4822, "Environment.set_sdfgi_use_occlusion", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
+}
+pub fn Environment.is_sdfgi_using_occlusion(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4823, "Environment.is_sdfgi_using_occlusion", 36873697, obj.id) != 0
+}
+pub fn Environment.set_sdfgi_bounce_feedback(obj: Environment, amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4824, "Environment.set_sdfgi_bounce_feedback", 373806689, obj.id, amount)
+}
+pub fn Environment.get_sdfgi_bounce_feedback(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4825, "Environment.get_sdfgi_bounce_feedback", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_read_sky_light(obj: Environment, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(4826, "Environment.set_sdfgi_read_sky_light", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
+}
+pub fn Environment.is_sdfgi_reading_sky_light(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4827, "Environment.is_sdfgi_reading_sky_light", 36873697, obj.id) != 0
+}
+pub fn Environment.set_sdfgi_energy(obj: Environment, amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4828, "Environment.set_sdfgi_energy", 373806689, obj.id, amount)
+}
+pub fn Environment.get_sdfgi_energy(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4829, "Environment.get_sdfgi_energy", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_normal_bias(obj: Environment, bias: f64) needs { Godot } {
+    GodotCalls.call1_f64(4830, "Environment.set_sdfgi_normal_bias", 373806689, obj.id, bias)
+}
+pub fn Environment.get_sdfgi_normal_bias(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4831, "Environment.get_sdfgi_normal_bias", 1740695150, obj.id)
+}
+pub fn Environment.set_sdfgi_probe_bias(obj: Environment, bias: f64) needs { Godot } {
+    GodotCalls.call1_f64(4832, "Environment.set_sdfgi_probe_bias", 373806689, obj.id, bias)
+}
+pub fn Environment.get_sdfgi_probe_bias(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4833, "Environment.get_sdfgi_probe_bias", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4834, "Environment.set_glow_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
+}
+pub fn Environment.is_glow_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4835, "Environment.is_glow_enabled", 36873697, obj.id) != 0
+}
+pub fn Environment.set_glow_level(obj: Environment, idx: i64, intensity: f64) needs { Godot } {
+    GodotCalls.call4_void(4836, "Environment.set_glow_level", 1602489585, obj.id, 5, cell_i64(idx), cell_f64(intensity), 0, 0)
+}
+pub fn Environment.get_glow_level(obj: Environment, idx: i64) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(4837, "Environment.get_glow_level", 2339986948, obj.id, 1, cell_i64(idx), 0, 0, 0)
+}
+pub fn Environment.set_glow_normalized(obj: Environment, normalize: bool) needs { Godot } {
+    GodotCalls.call4_void(4838, "Environment.set_glow_normalized", 2586408642, obj.id, 1, cell_bool(normalize), 0, 0, 0)
+}
+pub fn Environment.is_glow_normalized(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4839, "Environment.is_glow_normalized", 36873697, obj.id) != 0
+}
+pub fn Environment.set_glow_intensity(obj: Environment, intensity: f64) needs { Godot } {
+    GodotCalls.call1_f64(4840, "Environment.set_glow_intensity", 373806689, obj.id, intensity)
+}
+pub fn Environment.get_glow_intensity(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4841, "Environment.get_glow_intensity", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_strength(obj: Environment, strength: f64) needs { Godot } {
+    GodotCalls.call1_f64(4842, "Environment.set_glow_strength", 373806689, obj.id, strength)
+}
+pub fn Environment.get_glow_strength(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4843, "Environment.get_glow_strength", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_mix(obj: Environment, mix: f64) needs { Godot } {
+    GodotCalls.call1_f64(4844, "Environment.set_glow_mix", 373806689, obj.id, mix)
+}
+pub fn Environment.get_glow_mix(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4845, "Environment.get_glow_mix", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_bloom(obj: Environment, amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4846, "Environment.set_glow_bloom", 373806689, obj.id, amount)
+}
+pub fn Environment.get_glow_bloom(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4847, "Environment.get_glow_bloom", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_blend_mode(obj: Environment, mode: Environment.GlowBlendMode) needs { Godot } {
+    GodotCalls.call1_i64(4848, "Environment.set_glow_blend_mode", 2561587761, obj.id, mode.to_i64())
+}
+pub fn Environment.get_glow_blend_mode(obj: Environment) -> Environment.GlowBlendMode needs { Godot } {
+    Environment.GlowBlendMode.from_i64(GodotCalls.call0_i64(4849, "Environment.get_glow_blend_mode", 1529667332, obj.id))
+}
+pub fn Environment.set_glow_hdr_bleed_threshold(obj: Environment, threshold: f64) needs { Godot } {
+    GodotCalls.call1_f64(4850, "Environment.set_glow_hdr_bleed_threshold", 373806689, obj.id, threshold)
+}
+pub fn Environment.get_glow_hdr_bleed_threshold(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4851, "Environment.get_glow_hdr_bleed_threshold", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_hdr_bleed_scale(obj: Environment, scale: f64) needs { Godot } {
+    GodotCalls.call1_f64(4852, "Environment.set_glow_hdr_bleed_scale", 373806689, obj.id, scale)
+}
+pub fn Environment.get_glow_hdr_bleed_scale(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4853, "Environment.get_glow_hdr_bleed_scale", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_hdr_luminance_cap(obj: Environment, amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4854, "Environment.set_glow_hdr_luminance_cap", 373806689, obj.id, amount)
+}
+pub fn Environment.get_glow_hdr_luminance_cap(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4855, "Environment.get_glow_hdr_luminance_cap", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_map_strength(obj: Environment, strength: f64) needs { Godot } {
+    GodotCalls.call1_f64(4856, "Environment.set_glow_map_strength", 373806689, obj.id, strength)
+}
+pub fn Environment.get_glow_map_strength(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4857, "Environment.get_glow_map_strength", 1740695150, obj.id)
+}
+pub fn Environment.set_glow_map<A0: IsTexture>(obj: Environment, mode: A0) needs { Godot } {
     let _mode = IsTexture.to_texture(mode)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_glow_map").view_of(), 1790811099)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _mode.id)
+    GodotCalls.call4_void(4858, "Environment.set_glow_map", 1790811099, obj.id, 2, _mode.id, 0, 0, 0)
 }
-pub fn Environment.get_glow_map(obj: Environment) -> Option<Ref<Texture>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_glow_map").view_of(), 4037048985)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Environment.get_glow_map(obj: Environment) -> Option<Ref<Texture>> needs { Godot } {
+    let _id = GodotCalls.call0_object(4859, "Environment.get_glow_map", 4037048985, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(Texture.from_id(_id), _id)) }
 }
-pub fn Environment.set_fog_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Environment.set_fog_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4860, "Environment.set_fog_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Environment.is_fog_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_fog_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Environment.is_fog_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4861, "Environment.is_fog_enabled", 36873697, obj.id) != 0
 }
-pub fn Environment.set_fog_mode(obj: Environment, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_mode").view_of(), 3059806579)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
+pub fn Environment.set_fog_mode(obj: Environment, mode: Environment.FogMode) needs { Godot } {
+    GodotCalls.call1_i64(4862, "Environment.set_fog_mode", 3059806579, obj.id, mode.to_i64())
 }
-pub fn Environment.get_fog_mode(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_mode").view_of(), 2456062483)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Environment.get_fog_mode(obj: Environment) -> Environment.FogMode needs { Godot } {
+    Environment.FogMode.from_i64(GodotCalls.call0_i64(4863, "Environment.get_fog_mode", 2456062483, obj.id))
 }
-pub fn Environment.set_fog_light_color(obj: Environment, light_color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_light_color").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, light_color.r, light_color.g, light_color.b, light_color.a)
+pub fn Environment.set_fog_light_color(obj: Environment, light_color: Color) needs { Godot } {
+    GodotCalls.call1_color(4864, "Environment.set_fog_light_color", 2920490490, obj.id, light_color)
 }
-pub fn Environment.get_fog_light_color(obj: Environment) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_light_color").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn Environment.get_fog_light_color(obj: Environment) -> Color needs { Godot } {
+    GodotCalls.call0_color(4865, "Environment.get_fog_light_color", 3444240500, obj.id)
 }
-pub fn Environment.set_fog_light_energy(obj: Environment, light_energy: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_light_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, light_energy)
+pub fn Environment.set_fog_light_energy(obj: Environment, light_energy: f64) needs { Godot } {
+    GodotCalls.call1_f64(4866, "Environment.set_fog_light_energy", 373806689, obj.id, light_energy)
 }
-pub fn Environment.get_fog_light_energy(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_light_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_light_energy(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4867, "Environment.get_fog_light_energy", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_sun_scatter(obj: Environment, sun_scatter: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_sun_scatter").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sun_scatter)
+pub fn Environment.set_fog_sun_scatter(obj: Environment, sun_scatter: f64) needs { Godot } {
+    GodotCalls.call1_f64(4868, "Environment.set_fog_sun_scatter", 373806689, obj.id, sun_scatter)
 }
-pub fn Environment.get_fog_sun_scatter(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_sun_scatter").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_sun_scatter(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4869, "Environment.get_fog_sun_scatter", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_density(obj: Environment, density: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_density").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, density)
+pub fn Environment.set_fog_density(obj: Environment, density: f64) needs { Godot } {
+    GodotCalls.call1_f64(4870, "Environment.set_fog_density", 373806689, obj.id, density)
 }
-pub fn Environment.get_fog_density(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_density").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_density(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4871, "Environment.get_fog_density", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_height(obj: Environment, height: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_height").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, height)
+pub fn Environment.set_fog_height(obj: Environment, height: f64) needs { Godot } {
+    GodotCalls.call1_f64(4872, "Environment.set_fog_height", 373806689, obj.id, height)
 }
-pub fn Environment.get_fog_height(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_height").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_height(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4873, "Environment.get_fog_height", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_height_density(obj: Environment, height_density: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_height_density").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, height_density)
+pub fn Environment.set_fog_height_density(obj: Environment, height_density: f64) needs { Godot } {
+    GodotCalls.call1_f64(4874, "Environment.set_fog_height_density", 373806689, obj.id, height_density)
 }
-pub fn Environment.get_fog_height_density(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_height_density").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_height_density(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4875, "Environment.get_fog_height_density", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_aerial_perspective(obj: Environment, aerial_perspective: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_aerial_perspective").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, aerial_perspective)
+pub fn Environment.set_fog_aerial_perspective(obj: Environment, aerial_perspective: f64) needs { Godot } {
+    GodotCalls.call1_f64(4876, "Environment.set_fog_aerial_perspective", 373806689, obj.id, aerial_perspective)
 }
-pub fn Environment.get_fog_aerial_perspective(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_aerial_perspective").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_aerial_perspective(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4877, "Environment.get_fog_aerial_perspective", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_sky_affect(obj: Environment, sky_affect: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_sky_affect").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sky_affect)
+pub fn Environment.set_fog_sky_affect(obj: Environment, sky_affect: f64) needs { Godot } {
+    GodotCalls.call1_f64(4878, "Environment.set_fog_sky_affect", 373806689, obj.id, sky_affect)
 }
-pub fn Environment.get_fog_sky_affect(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_sky_affect").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_sky_affect(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4879, "Environment.get_fog_sky_affect", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_depth_curve(obj: Environment, curve: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_depth_curve").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, curve)
+pub fn Environment.set_fog_depth_curve(obj: Environment, curve: f64) needs { Godot } {
+    GodotCalls.call1_f64(4880, "Environment.set_fog_depth_curve", 373806689, obj.id, curve)
 }
-pub fn Environment.get_fog_depth_curve(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_depth_curve").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_depth_curve(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4881, "Environment.get_fog_depth_curve", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_depth_begin(obj: Environment, begin: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_depth_begin").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, begin)
+pub fn Environment.set_fog_depth_begin(obj: Environment, begin: f64) needs { Godot } {
+    GodotCalls.call1_f64(4882, "Environment.set_fog_depth_begin", 373806689, obj.id, begin)
 }
-pub fn Environment.get_fog_depth_begin(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_depth_begin").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_depth_begin(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4883, "Environment.get_fog_depth_begin", 1740695150, obj.id)
 }
-pub fn Environment.set_fog_depth_end(obj: Environment, end: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_fog_depth_end").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, end)
+pub fn Environment.set_fog_depth_end(obj: Environment, end: f64) needs { Godot } {
+    GodotCalls.call1_f64(4884, "Environment.set_fog_depth_end", 373806689, obj.id, end)
 }
-pub fn Environment.get_fog_depth_end(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_fog_depth_end").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_fog_depth_end(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4885, "Environment.get_fog_depth_end", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Environment.set_volumetric_fog_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4886, "Environment.set_volumetric_fog_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Environment.is_volumetric_fog_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_volumetric_fog_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Environment.is_volumetric_fog_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4887, "Environment.is_volumetric_fog_enabled", 36873697, obj.id) != 0
 }
-pub fn Environment.set_volumetric_fog_emission(obj: Environment, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_emission").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
+pub fn Environment.set_volumetric_fog_emission(obj: Environment, color: Color) needs { Godot } {
+    GodotCalls.call1_color(4888, "Environment.set_volumetric_fog_emission", 2920490490, obj.id, color)
 }
-pub fn Environment.get_volumetric_fog_emission(obj: Environment) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_emission").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn Environment.get_volumetric_fog_emission(obj: Environment) -> Color needs { Godot } {
+    GodotCalls.call0_color(4889, "Environment.get_volumetric_fog_emission", 3444240500, obj.id)
 }
-pub fn Environment.set_volumetric_fog_albedo(obj: Environment, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_albedo").view_of(), 2920490490)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_color(_mb, obj.id, color.r, color.g, color.b, color.a)
+pub fn Environment.set_volumetric_fog_albedo(obj: Environment, color: Color) needs { Godot } {
+    GodotCalls.call1_color(4890, "Environment.set_volumetric_fog_albedo", 2920490490, obj.id, color)
 }
-pub fn Environment.get_volumetric_fog_albedo(obj: Environment) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_albedo").view_of(), 3444240500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn Environment.get_volumetric_fog_albedo(obj: Environment) -> Color needs { Godot } {
+    GodotCalls.call0_color(4891, "Environment.get_volumetric_fog_albedo", 3444240500, obj.id)
 }
-pub fn Environment.set_volumetric_fog_density(obj: Environment, density: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_density").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, density)
+pub fn Environment.set_volumetric_fog_density(obj: Environment, density: f64) needs { Godot } {
+    GodotCalls.call1_f64(4892, "Environment.set_volumetric_fog_density", 373806689, obj.id, density)
 }
-pub fn Environment.get_volumetric_fog_density(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_density").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_density(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4893, "Environment.get_volumetric_fog_density", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_emission_energy(obj: Environment, begin: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_emission_energy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, begin)
+pub fn Environment.set_volumetric_fog_emission_energy(obj: Environment, begin: f64) needs { Godot } {
+    GodotCalls.call1_f64(4894, "Environment.set_volumetric_fog_emission_energy", 373806689, obj.id, begin)
 }
-pub fn Environment.get_volumetric_fog_emission_energy(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_emission_energy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_emission_energy(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4895, "Environment.get_volumetric_fog_emission_energy", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_anisotropy(obj: Environment, anisotropy: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_anisotropy").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, anisotropy)
+pub fn Environment.set_volumetric_fog_anisotropy(obj: Environment, anisotropy: f64) needs { Godot } {
+    GodotCalls.call1_f64(4896, "Environment.set_volumetric_fog_anisotropy", 373806689, obj.id, anisotropy)
 }
-pub fn Environment.get_volumetric_fog_anisotropy(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_anisotropy").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_anisotropy(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4897, "Environment.get_volumetric_fog_anisotropy", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_length(obj: Environment, length: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_length").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, length)
+pub fn Environment.set_volumetric_fog_length(obj: Environment, length: f64) needs { Godot } {
+    GodotCalls.call1_f64(4898, "Environment.set_volumetric_fog_length", 373806689, obj.id, length)
 }
-pub fn Environment.get_volumetric_fog_length(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_length").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_length(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4899, "Environment.get_volumetric_fog_length", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_detail_spread(obj: Environment, detail_spread: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_detail_spread").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, detail_spread)
+pub fn Environment.set_volumetric_fog_detail_spread(obj: Environment, detail_spread: f64) needs { Godot } {
+    GodotCalls.call1_f64(4900, "Environment.set_volumetric_fog_detail_spread", 373806689, obj.id, detail_spread)
 }
-pub fn Environment.get_volumetric_fog_detail_spread(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_detail_spread").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_detail_spread(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4901, "Environment.get_volumetric_fog_detail_spread", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_gi_inject(obj: Environment, gi_inject: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_gi_inject").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, gi_inject)
+pub fn Environment.set_volumetric_fog_gi_inject(obj: Environment, gi_inject: f64) needs { Godot } {
+    GodotCalls.call1_f64(4902, "Environment.set_volumetric_fog_gi_inject", 373806689, obj.id, gi_inject)
 }
-pub fn Environment.get_volumetric_fog_gi_inject(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_gi_inject").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_gi_inject(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4903, "Environment.get_volumetric_fog_gi_inject", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_ambient_inject(obj: Environment, enabled: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_ambient_inject").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, enabled)
+pub fn Environment.set_volumetric_fog_ambient_inject(obj: Environment, enabled: f64) needs { Godot } {
+    GodotCalls.call1_f64(4904, "Environment.set_volumetric_fog_ambient_inject", 373806689, obj.id, enabled)
 }
-pub fn Environment.get_volumetric_fog_ambient_inject(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_ambient_inject").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_ambient_inject(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4905, "Environment.get_volumetric_fog_ambient_inject", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_sky_affect(obj: Environment, sky_affect: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_sky_affect").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, sky_affect)
+pub fn Environment.set_volumetric_fog_sky_affect(obj: Environment, sky_affect: f64) needs { Godot } {
+    GodotCalls.call1_f64(4906, "Environment.set_volumetric_fog_sky_affect", 373806689, obj.id, sky_affect)
 }
-pub fn Environment.get_volumetric_fog_sky_affect(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_sky_affect").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_sky_affect(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4907, "Environment.get_volumetric_fog_sky_affect", 1740695150, obj.id)
 }
-pub fn Environment.set_volumetric_fog_temporal_reprojection_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_temporal_reprojection_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Environment.set_volumetric_fog_temporal_reprojection_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4908, "Environment.set_volumetric_fog_temporal_reprojection_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Environment.is_volumetric_fog_temporal_reprojection_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_volumetric_fog_temporal_reprojection_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Environment.is_volumetric_fog_temporal_reprojection_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4909, "Environment.is_volumetric_fog_temporal_reprojection_enabled", 36873697, obj.id) != 0
 }
-pub fn Environment.set_volumetric_fog_temporal_reprojection_amount(obj: Environment, temporal_reprojection_amount: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_volumetric_fog_temporal_reprojection_amount").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, temporal_reprojection_amount)
+pub fn Environment.set_volumetric_fog_temporal_reprojection_amount(obj: Environment, temporal_reprojection_amount: f64) needs { Godot } {
+    GodotCalls.call1_f64(4910, "Environment.set_volumetric_fog_temporal_reprojection_amount", 373806689, obj.id, temporal_reprojection_amount)
 }
-pub fn Environment.get_volumetric_fog_temporal_reprojection_amount(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_volumetric_fog_temporal_reprojection_amount").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_volumetric_fog_temporal_reprojection_amount(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4911, "Environment.get_volumetric_fog_temporal_reprojection_amount", 1740695150, obj.id)
 }
-pub fn Environment.set_adjustment_enabled(obj: Environment, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_adjustment_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Environment.set_adjustment_enabled(obj: Environment, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(4912, "Environment.set_adjustment_enabled", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Environment.is_adjustment_enabled(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("is_adjustment_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Environment.is_adjustment_enabled(obj: Environment) -> bool needs { Godot } {
+    GodotCalls.call0_i64(4913, "Environment.is_adjustment_enabled", 36873697, obj.id) != 0
 }
-pub fn Environment.set_adjustment_brightness(obj: Environment, brightness: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_adjustment_brightness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, brightness)
+pub fn Environment.set_adjustment_brightness(obj: Environment, brightness: f64) needs { Godot } {
+    GodotCalls.call1_f64(4914, "Environment.set_adjustment_brightness", 373806689, obj.id, brightness)
 }
-pub fn Environment.get_adjustment_brightness(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_adjustment_brightness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_adjustment_brightness(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4915, "Environment.get_adjustment_brightness", 1740695150, obj.id)
 }
-pub fn Environment.set_adjustment_contrast(obj: Environment, contrast: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_adjustment_contrast").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, contrast)
+pub fn Environment.set_adjustment_contrast(obj: Environment, contrast: f64) needs { Godot } {
+    GodotCalls.call1_f64(4916, "Environment.set_adjustment_contrast", 373806689, obj.id, contrast)
 }
-pub fn Environment.get_adjustment_contrast(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_adjustment_contrast").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_adjustment_contrast(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4917, "Environment.get_adjustment_contrast", 1740695150, obj.id)
 }
-pub fn Environment.set_adjustment_saturation(obj: Environment, saturation: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_adjustment_saturation").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, saturation)
+pub fn Environment.set_adjustment_saturation(obj: Environment, saturation: f64) needs { Godot } {
+    GodotCalls.call1_f64(4918, "Environment.set_adjustment_saturation", 373806689, obj.id, saturation)
 }
-pub fn Environment.get_adjustment_saturation(obj: Environment) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_adjustment_saturation").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Environment.get_adjustment_saturation(obj: Environment) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(4919, "Environment.get_adjustment_saturation", 1740695150, obj.id)
 }
-pub fn Environment.set_adjustment_color_correction<A0: IsTexture>(obj: Environment, color_correction: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Environment.set_adjustment_color_correction<A0: IsTexture>(obj: Environment, color_correction: A0) needs { Godot } {
     let _color_correction = IsTexture.to_texture(color_correction)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("set_adjustment_color_correction").view_of(), 1790811099)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _color_correction.id)
+    GodotCalls.call4_void(4920, "Environment.set_adjustment_color_correction", 1790811099, obj.id, 2, _color_correction.id, 0, 0, 0)
 }
-pub fn Environment.get_adjustment_color_correction(obj: Environment) -> Option<Ref<Texture>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Environment").view_of(), std.bytes.of_str("get_adjustment_color_correction").view_of(), 4037048985)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Environment.get_adjustment_color_correction(obj: Environment) -> Option<Ref<Texture>> needs { Godot } {
+    let _id = GodotCalls.call0_object(4921, "Environment.get_adjustment_color_correction", 4037048985, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(Texture.from_id(_id), _id)) }
 }
-pub fn Environment.on_changed<T: Class + std.Storable + std.Portable>(obj: Environment, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Environment.as_object(obj), "Environment", "changed", me, handler, flags) }
-pub fn Environment.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: Environment, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Environment.as_object(obj), "Environment", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Resource.
-pub fn Environment.set_path(obj: Environment, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
-pub fn Environment.take_over_path(obj: Environment, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
-pub fn Environment.get_path(obj: Environment) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
-pub fn Environment.set_path_cache(obj: Environment, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
-pub fn Environment.set_name(obj: Environment, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
-pub fn Environment.get_name(obj: Environment) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
-pub fn Environment.get_rid(obj: Environment) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
-pub fn Environment.set_local_to_scene(obj: Environment, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
-pub fn Environment.is_local_to_scene(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
-pub fn Environment.get_local_scene(obj: Environment) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
-pub fn Environment.setup_local_to_scene(obj: Environment) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
-pub fn Environment.reset_state(obj: Environment) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
-pub fn Environment.set_id_for_path(obj: Environment, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
-pub fn Environment.get_id_for_path(obj: Environment, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
-pub fn Environment.is_built_in(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
-pub fn Environment.set_scene_unique_id(obj: Environment, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
-pub fn Environment.get_scene_unique_id(obj: Environment) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
-pub fn Environment.emit_changed(obj: Environment) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
-pub fn Environment.duplicate(obj: Environment, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn Environment.duplicate_deep(obj: Environment, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn Environment.copy_from_resource<A0: IsResource>(obj: Environment, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn Environment.on_changed<T: ClassHandle>(obj: Environment, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Environment.as_object(obj), "Environment", "changed", me, handler, flags) }
+pub fn Environment.on_setup_local_to_scene_requested<T: ClassHandle>(obj: Environment, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Environment.as_object(obj), "Environment", "setup_local_to_scene_requested", me, handler, flags) }
+pub fn Environment.set_path(obj: Environment, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn Environment.take_over_path(obj: Environment, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn Environment.get_path(obj: Environment) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn Environment.set_path_cache(obj: Environment, path: str) needs { Godot } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn Environment.set_name(obj: Environment, name: str) needs { Godot } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn Environment.get_name(obj: Environment) -> str needs { Godot } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn Environment.get_rid(obj: Environment) -> RID needs { Godot } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn Environment.set_local_to_scene(obj: Environment, enable: bool) needs { Godot } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn Environment.is_local_to_scene(obj: Environment) -> bool needs { Godot } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Environment.get_local_scene(obj: Environment) -> Option<Node> needs { Godot } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn Environment.setup_local_to_scene(obj: Environment) needs { Godot } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn Environment.reset_state(obj: Environment) needs { Godot } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn Environment.set_id_for_path(obj: Environment, path: str, id: str) needs { Godot } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn Environment.get_id_for_path(obj: Environment, path: str) -> str needs { Godot } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn Environment.is_built_in(obj: Environment) -> bool needs { Godot } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn Environment.set_scene_unique_id(obj: Environment, id: str) needs { Godot } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn Environment.get_scene_unique_id(obj: Environment) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn Environment.emit_changed(obj: Environment) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn Environment.duplicate(obj: Environment, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn Environment.duplicate_deep(obj: Environment, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn Environment.copy_from_resource<A0: IsResource>(obj: Environment, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn Environment.init_ref(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn Environment.reference(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn Environment.unreference(obj: Environment) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn Environment.get_reference_count(obj: Environment) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn Environment.init_ref(obj: Environment) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn Environment.reference(obj: Environment) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn Environment.unreference(obj: Environment) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn Environment.get_reference_count(obj: Environment) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

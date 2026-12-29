@@ -1,0 +1,97 @@
+namespace gdblood_cli
+
+test "a folder's name becomes a package's" {
+    assert package_name("Space Race-2")? == "space_race_2"
+    assert (try package_name("2048")).is_err()
+    assert (try package_name("gdblood")).is_err()
+    assert title_of("space_race_2") == "Space Race 2"
+}
+
+/// The paths a release build for x86_64 writes, of an extension in `addons/x`.
+priv fn written(libraries: str) -> Vec<str> fails { Stopped } { planned(libraries, .Release)?[0].paths.clone() }
+
+priv fn planned(libraries: str, wanted: WantedBuilds) -> Vec<PlannedBuild> fails { Stopped } {
+    choose_libraries(read_libraries("[libraries]\n$libraries")?, "x86_64", "", "addons/x/a.gdextension")?.plan(wanted)
+}
+
+test "the editor gets a debug build, and an exported game a release build" {
+    let two = "linux.debug = \"res://a.so\"\nlinux.release = \"res://b.so\""
+    let every = planned(two, .Every)?
+    assert every.len() == 2 && every[0].kind is .Debug && every[0].paths == ["a.so"]
+    assert every[1].kind is .Release && every[1].paths == ["b.so"]
+    let debug = planned(two, .Debug)?
+    assert debug.len() == 1 && debug[0].kind is .Debug && debug[0].paths == ["a.so"]
+    let editor = planned(two, .Editor)?
+    assert editor.len() == 1 && editor[0].kind is .Debug && editor[0].paths == ["a.so"]
+    for wanted in [WantedBuilds.Every, WantedBuilds.Editor] {
+        let one = planned("linux.debug = \"res://a.so\"\nlinux.release = \"res://a.so\"", wanted)?
+        assert one.len() == 1 && one[0].kind is .Release && one[0].paths == ["a.so"]
+    }
+}
+
+test "a build writes the editor's library, then those of exported games for the same machine" {
+    let debug = "linux.debug.x86_64 = \"res://b.so\"\n"
+    assert written("linux.release.x86_64 = \"res://a.so\"\n$debug")? == ["b.so", "a.so"]
+    assert written("linux.debug = \"res://b.so\"\nlinux.release.x86_64 = \"res://a.so\"")? == ["b.so", "a.so"]
+    assert written("${debug}linux.release.x86_64 = \"res://b.so\"\n")? == ["b.so"]
+    assert written("${debug}linuxbsd.template_release.x86_64.single = \"a.so\"\n")? == ["b.so", "addons/x/a.so"]
+    assert written("linux.debug.arm64 = \"res://arm.so\"\n$debug")? == ["b.so"]
+    assert (try written("linux.release.x86_64 = \"res://a.so\"\n")).is_err()
+}
+
+test "a build names the lines for Linux whose library it is not" {
+    for key in ["linux.release.arm64", "linux.release.x86_64.double", "linux.release.demo", "release.x86_64", "Linux.release"] {
+        let file = "[libraries]\nlinux.debug = \"res://b.so\"\n$key = \"res://a.so\"\nwindows.release = \"res://a.dll\"\n"
+        let chosen = choose_libraries(read_libraries(file)?, "x86_64", "game", "game/a.gdextension")?
+        assert chosen.for_editor == ["game/b.so"] && chosen.for_exports.is_empty()
+        assert chosen.left_alone.len() == 1 && chosen.left_alone[0].starts_with("game/a.gdextension:3: ") && chosen.left_alone[0].contains("`$key`")
+    }
+}
+
+test "a .gdextension file is read as Godot reads it" {
+    assert written("linux.debug = \"res://my rel/a=b;c.so\" ; for x = \"y\"\r\n")? == ["my rel/a=b;c.so"]
+    assert written(" \"linux.debug\" = \"res://ü.so\" linux.release = \"res://a.so\"")? == ["ü.so", "a.so"]
+    assert written("linux.debug = \"res://old.so\"\n;linux.debug = \"x\"\nlinux . debug=\n\"res://new.so\"")? == ["new.so"]
+    let others = "[dependencies]\nlinux.debug = { \"res://[libraries]\": \"a\", ; note }\n \"b\": \"\" }\n[icons]\nlinux.debug = \"i\"\n"
+    assert written("linux.debug = \"res://b.so\"\n$others")? == ["b.so"]
+    for bad in ["linux.debug = res://b.so", "linux.debug = \"res://b.so", "linux.debug = \"res://a\\\\b.so\"", "linux.debug", "linux.debug = {"] {
+        assert (try read_libraries("[libraries]\n$bad")).is_err()
+    }
+}
+
+test "a package allows a symbol by name or by its start" {
+    assert admits(["gdblood_*"], "gdblood_dispatch")
+    assert admits(["mine", "gdblood_dispatch"], "gdblood_dispatch")
+    assert !admits(["gdblood_interop_*"], "gdblood_dispatch")
+}
+
+test "arguments after -- belong to Godot" {
+    let read = read_arguments(["--gdblood", "/g", "run", "shop", "--", "--headless", "build"])?
+    assert read.command == "run" && read.name == "shop" && read.gdblood == "/g"
+    assert read.passed_on.len() == 2
+    assert (try read_arguments(["build", "--", "x"])).is_err()
+    assert (try read_arguments(["run", "--build-only"])).is_err()
+}
+
+test "a scene names the line of an object whose class is gone" {
+    let scene = "[gd_scene format=3]\n[sub_resource type=\"Item\" id=\"a\"]\ntitle = \"a type=\\\"Hero\\\" of\"\n[node name=\"H\" type=\"Hero\" parent=\".\"]\n"
+    assert uses_of(scene, "Item") == [2]
+    assert uses_of(scene, "Hero") == [4]
+    assert uses_of(scene, "Her").is_empty()
+}
+
+test "a scene or resource is known by how it starts" {
+    assert saved_as("a/skin.material", "RSRC\x00\x00") == .Some(.Binary)
+    assert saved_as("a/look.theme", "RSCC\x02") == .Some(.Binary)
+    assert saved_as("a/walk.anim", "\n[gd_resource type=\"Animation\"") == .Some(.Text)
+    assert saved_as("a/old.tscn", "") == .Some(.Text) && saved_as("a/new.res", "RSRC") == .Some(.Binary)
+    assert saved_as("a/icon.png", "\u{89}PNG") is .None && saved_as("a/x.cfg", "[gd]") is .None
+}
+
+test "a workspace lists the gdblood that this command writes, and no other" {
+    let engine: Vec<str> = [".gdblood/engine/gdblood_sys", ".gdblood/engine/gdblood_state", ".gdblood/engine/gdblood"]
+    assert (try check_engine_members([engine[0].clone(), engine[1].clone(), engine[2].clone(), "my_game"])).is_ok()
+    assert (try check_engine_members([engine[0].clone(), "my_game"])).is_err()
+    let old = try check_engine_members(["gdblood/pkg/gdblood_sys", "gdblood/pkg/gdblood", "my_game"])
+    assert old is .Err(stopped) && stopped.reason.contains("instead of \"gdblood/pkg/gdblood_sys\" and \"gdblood/pkg/gdblood\"")
+}

@@ -1,0 +1,224 @@
+/// Work on other threads: background jobs, and `par_map` in a method.
+namespace callback_checks
+
+/// What a job gets and makes: plain Blood values that Godot has no type for.
+@derive(Eq)
+pub struct Matchday { pub number: u64, pub goals: Vec<u64>, pub venue: Option<str> }
+
+pub struct Season { pub days: u64, pub venue: str }
+
+/// Large, and read by many.
+pub struct Fixtures { pub venues: Vec<str>, pub capacity: Map<str, i64> }
+
+@derive(gdblood.Class)
+pub struct JobRunner.State {
+    pub node: gdblood.Node
+    pub run: gdblood.Run = gdblood.Run.none()
+    /// What the handlers heard, in order.
+    pub heard: Vec<str> = []
+    pub days: Vec<Matchday> = []
+    pub fixtures: gdblood.Frozen<Fixtures> = gdblood.Frozen.none()
+}
+
+/// Knows nothing of Godot, so a test can call it too.
+///
+/// @background
+pub fn play_season(season: Season) -> Vec<Matchday> needs { std.tasks.Tasks, gdblood.Progress } {
+    let days: Vec<Matchday> = []
+    gdblood.Progress.total(season.days)
+    for number in 0..season.days {
+        let goals = std.tasks.par_map([1u64, 2, 3, 4, 5, 6, 7, 8], { game => (number * 31 + game * 17) % 5 })
+        days.push(Matchday { number, goals: move goals, venue: .Some(season.venue.clone()) })
+        if !gdblood.Progress.step() { break }
+    }
+    days
+}
+
+/// Goes wrong in the job itself, or in a thread that the job started.
+///
+/// @background
+pub fn go_wrong(index: i64) -> i64 needs { std.tasks.Tasks } {
+    let short: Vec<i64> = [1]
+    if index > 5 { std.tasks.par_map([1u64, 2, 3, 4], { i => short[i] })[0] } else { short[index.to_u64()] }
+}
+
+/// @background
+pub fn square(number: i64) -> i64 { number * number }
+
+/// @background
+pub fn write_and_read(path: str) -> str needs { std.sys.Fs } {
+    try {
+        std.sys.write_text(path, "written by a job")?
+        std.sys.Fs.read_text(path)?
+    } catch {
+        std.sys.IoError { .. } => "the file cannot be written or read"
+        std.Malformed { .. } => "the file has no text"
+    }
+}
+
+/// Does not ask whether it should stop.
+///
+/// @background
+pub fn sleep(milliseconds: i64) -> i64 {
+    rest(milliseconds)
+    1
+}
+
+/// Waits without work for the processor: a semaphore that nobody releases.
+priv fn rest(milliseconds: i64) {
+    let _ = std.sync.Semaphore.new(0).acquire_timeout(1, std.time.Duration { ns: milliseconds * 1000000 })
+}
+
+/// Reads a value that other jobs read at the same time.
+///
+/// @background
+pub fn count_seats(fixtures: Fixtures, move first: i64) -> i64 needs { gdblood.Progress } {
+    // The object lets go of the value meanwhile.
+    if first == 0 { while !gdblood.Progress.is_cancelled() { rest(5) } }
+    let seats: i64 = 0
+    for venue in fixtures.venues { seats += fixtures.capacity.get(venue) ?? 0 }
+    seats + first
+}
+
+/// Goes on until it is told to stop.
+///
+/// @background
+pub fn wait_for_cancel() -> i64 needs { gdblood.Progress } {
+    while !gdblood.Progress.is_cancelled() { rest(5) }
+    1
+}
+
+/// @method
+pub fn JobRunner.play(me: JobRunner, days: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job(PLAY_SEASON, Season { days: days.to_u64(), venue: "the old ground by the river" }, JobRunner.SEASON_DONE))
+}
+
+/// @handler
+pub fn JobRunner.season_done(me: JobRunner, move result: gdblood.JobResult<Vec<Matchday>>) needs { gdblood.Godot } {
+    match move result {
+        .Done(days) => {
+            let goals: u64 = 0
+            for day in days { for scored in day.goals { goals += scored } }
+            me.push_heard("${days.len()} days, $goals goals, ${me.run().progress()}, ${me.run().is_running()}, ${me.node().get_name()}")
+            // The very list that the job made.
+            me.set_days(move days)
+        }
+        .Cancelled => me.push_heard("season cancelled")
+        .Failed => me.push_heard("season failed")
+    }
+}
+
+/// @method
+pub fn JobRunner.progress(me: JobRunner) -> f64 needs { gdblood.Godot } { me.run().progress() }
+
+/// @method
+pub fn JobRunner.is_running(me: JobRunner) -> bool needs { gdblood.Godot } { me.run().is_running() }
+
+/// @method
+pub fn JobRunner.cancel(me: JobRunner) needs { gdblood.Godot } { me.run().cancel() }
+
+/// @method
+pub fn JobRunner.take_heard(me: JobRunner) -> Vec<str> needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.take(mut s.heard) }
+}
+
+/// @method
+pub fn JobRunner.trap(me: JobRunner, index: i64) needs { gdblood.Godot } {
+    let _ = me.start_job(GO_WRONG, index, JobRunner.NUMBER_DONE.with("trap"))
+}
+
+/// @method
+pub fn JobRunner.freeze(me: JobRunner, venues: i64) needs { gdblood.Godot } {
+    let fixtures = Fixtures { venues: ["venue $i" for i in 0..venues], capacity: [] }
+    for i in 0..venues { fixtures.capacity.insert("venue $i", i) }
+    me.set_fixtures(gdblood.Frozen.new(move fixtures))
+}
+
+/// @method
+pub fn JobRunner.thaw(me: JobRunner) needs { gdblood.Godot } { me.set_fixtures(gdblood.Frozen.none()) }
+
+/// Counts on the main thread.
+///
+/// @method
+pub fn JobRunner.venues(me: JobRunner) -> i64 needs { gdblood.Godot } {
+    let fixtures = me.fixtures()
+    // The local variable is good until this call returns, whatever happens to the field.
+    me.thaw()
+    let count = fixtures.read() { all => all.venues.len().to_i64() }
+    me.set_fixtures(fixtures)
+    count
+}
+
+/// Starts jobs that share the value. The first waits to be cancelled.
+///
+/// @method
+pub fn JobRunner.count_seats(me: JobRunner, jobs: i64) needs { gdblood.Godot } {
+    for i in 0..jobs {
+        let run = me.start_job_sharing(COUNT_SEATS, me.fixtures(), i, JobRunner.SEATS_DONE.with("seats $i"))
+        if i == 0 { me.set_run(run) }
+    }
+}
+
+/// @handler with label
+pub fn JobRunner.seats_done(me: JobRunner, move result: gdblood.JobResult<i64>, label: str) needs { gdblood.Godot } {
+    me.push_heard(if move result is .Done(seats) { "$label: $seats" } else { "$label: nothing" })
+}
+
+/// How many days the runner keeps.
+///
+/// @method
+pub fn JobRunner.kept_days(me: JobRunner) -> i64 needs { gdblood.Godot } { me.days_len().to_i64() }
+
+/// Starts many at once, each with a value of its own.
+///
+/// @method
+pub fn JobRunner.count_many(me: JobRunner, jobs: i64) needs { gdblood.Godot } {
+    for i in 0..jobs { let _ = me.start_job(SQUARE, i, JobRunner.NUMBER_DONE.with("job $i")) }
+}
+
+/// @handler with label
+pub fn JobRunner.number_done(me: JobRunner, result: gdblood.JobResult<i64>, label: str) needs { gdblood.Godot } {
+    match result {
+        .Done(number) => me.push_heard("$label: $number")
+        .Cancelled => me.push_heard("$label cancelled")
+        .Failed => me.push_heard("$label failed")
+    }
+    // A handler can start the next job.
+    if label == "job 3" { let _ = me.start_job(SQUARE, 100i64, JobRunner.NUMBER_DONE.with("next")) }
+}
+
+/// @method
+pub fn JobRunner.write_and_read(me: JobRunner, path: str) needs { gdblood.Godot } {
+    let _ = me.start_job(WRITE_AND_READ, path.clone(), JobRunner.TEXT_DONE)
+}
+
+/// @handler
+pub fn JobRunner.text_done(me: JobRunner, result: gdblood.JobResult<str>) needs { gdblood.Godot } {
+    me.push_heard(if result is .Done(text) { text.clone() } else { "nothing" })
+}
+
+/// @method
+pub fn JobRunner.sleep(me: JobRunner, milliseconds: i64) needs { gdblood.Godot } {
+    me.set_run(me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with("sleeper")))
+}
+
+/// @method
+pub fn JobRunner.wait_for_cancel(me: JobRunner) needs { gdblood.Godot } {
+    me.set_run(me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter")))
+}
+
+/// Several threads in a method that waits for them.
+///
+/// @method
+pub fn JobRunner.squares(_me: JobRunner, count: i64) -> i64 needs { gdblood.Godot, std.tasks.Tasks } {
+    let numbers: Vec<i64> = [i for i in 0..count]
+    let sum: i64 = 0
+    for square in std.tasks.par_map(numbers, { n => n * n }) { sum += square }
+    sum
+}
+
+/// @method
+pub fn JobRunner.trap_in_par_map(_me: JobRunner) -> i64 needs { gdblood.Godot, std.tasks.Tasks } {
+    let short: Vec<i64> = [1]
+    std.tasks.par_map([1u64, 2, 3, 4], { i => short[i] })[0]
+}

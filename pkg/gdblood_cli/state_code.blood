@@ -1,0 +1,143 @@
+namespace gdblood_cli
+
+/// The struct that tells gdblood's deriver what a type is made of. See `state_parts.blood` in gdblood.
+///
+/// A package without gdblood gets the code of gdblood_state instead, which has no engine in it either.
+///
+/// An `impl` for it names the type in full. Blood 0.0.26 puts one for `Hero.State` in the first namespace that has a
+/// `Hero.State`, so those of two games in one workspace would be in each other's way.
+pub const STATE_CODE: str = "GdbloodStateCode"
+
+pub const STATE_PACKAGE: str = "gdblood_state"
+
+/// Writes the code for the state of each class, and a file for each struct and enum in one. In place, a type
+/// would be written out again for each way that leads to it, which Blood refuses for a few thousand of them.
+pub fn Source.write_state_parts(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let parts: Vec<u64> = []
+    for i in source.order_classes(classes) { source.find_parts(source.declared.types[classes[i].class], mut parts) }
+    let next: u64 = 0
+    let told: Set<str> = Set.new()
+    while next < parts.len() {
+        let part = source.declared.types[parts[next]]
+        next += 1
+        let plain = source.plain_package(part)
+        if plain is .Some(package) && !package.can_save {
+            if told.insert(package.name.clone()) {
+                plan.unsaved_packages.push(package.name.clone())
+                plan.report(source.files[part.file], part.line, "`${part.name}` is in the state of a class, and its package has no way to save it. So fields with types of this package start fresh after a live reload. To keep them, run `gdblood upgrade`, or add this to the `deps` of ${package.manifest}. There is no engine in it:\n\n        Dep { name: \"$STATE_PACKAGE\" }\n", true)
+            }
+            continue
+        }
+        let file = begin_file(source.files[part.file].package, "${full_name(part.namespace_name, part.name)}_state.blood", part.namespace_name)
+        let own: Vec<u64> = []
+        source.find_parts(part, mut own)
+        for found in own { if !parts.contains(found) { parts.push(found) } }
+        source.write_state_type(part, "", own, mut file)
+        let name = part.name.clone()
+        // Blood takes the whole name of a `priv` type only in the file that declares it.
+        let whole = if part.is_private { name.clone() } else { full_name(part.namespace_name, name) }
+        if plain is .Some(_) {
+            file.push_line("impl gdblood_state.StatePart for $whole {")
+            file.push_line("    fn save(part: $name, depth: u64) -> gdblood_state.SavedValue {")
+            file.push_line("        if depth > gdblood_state.DEEPEST_NESTING { gdblood_state.save_too_deep() } else { $name.$STATE_CODE.save(part, depth + 1) }")
+            file.push_line("    }")
+            file.push_line("    fn load(value: gdblood_state.SavedValue, mut outer: gdblood_state.SavedFields, mut limits: gdblood_state.SavedLimits) -> Option<$name> { $name.$STATE_CODE.load(value, mut outer, mut limits) }")
+            file.push_line("}")
+            plan.files.push(file)
+            continue
+        }
+        let saved = "mut outer: gdblood.SavedFields, mut objects: gdblood.SavedObjects"
+        file.push_line("impl gdblood.StatePart for $whole {")
+        file.push_line("    fn save(part: $name, depth: u64) -> gdblood.Variant {")
+        file.push_line("        if depth > gdblood.DEEPEST_NESTING { gdblood.save_too_deep() } else { $name.$STATE_CODE.save(part, depth + 1) }")
+        file.push_line("    }")
+        file.push_line("    fn load(value: gdblood.Variant, $saved) -> Option<$name> { $name.$STATE_CODE.load(value, mut outer, mut objects) }")
+        file.push_line("    fn resources(part: $name, mut out: Vec<u64>) { $name.$STATE_CODE.resources(part, mut out) }")
+        file.push_line("}")
+        plan.files.push(file)
+    }
+}
+
+/// The package of the type, if that does without the engine.
+priv fn Source.plain_package(source: Source, declared: TypeDeclaration) -> Option<PlainPackage> {
+    let name = source.files[declared.file].package.clone()
+    for package in source.plain { if package.name == name { return .Some(package.clone()) } }
+    .None
+}
+
+pub fn Source.write_class_state(source: Source, class: TypeDeclaration, mut file: GeneratedFile) {
+    let exported: Vec<str> = []
+    for field in class.fields { if field.is_exported { exported.push(plain_name(field.name)) } }
+    let parts: Vec<u64> = []
+    source.find_parts(class, mut parts)
+    source.write_state_type(class, "@gdblood.StateCode(class: true, exported: \"${std.text.join(exported, ",")}\") ", parts, mut file)
+    let name = class.name.clone()
+    let state = state_type(name)
+    file.push_line("impl gdblood.ClassState for ${full_name(class.namespace_name, state)} {")
+    file.push_line("    fn save(state: $state, mut out: Vec<gdblood.DictionaryEntry>) { $name.$STATE_CODE.save(state, mut out, 1) }")
+    file.push_line("    fn load(mut state: $state, mut saved: gdblood.SavedFields, mut objects: gdblood.SavedObjects) { $name.$STATE_CODE.load(mut state, mut saved, mut objects) }")
+    file.push_line("    fn resources(state: $state, mut out: Vec<u64>) { $name.$STATE_CODE.resources(state, mut out) }")
+    file.push_line("}")
+}
+
+priv fn Source.write_state_type(source: Source, declared: TypeDeclaration, attribute: str, parts: Vec<u64>, mut file: GeneratedFile) {
+    let name = if declared.is_state { state_type(declared.name) } else { declared.name.clone() }
+    let is_plain = source.plain_package(declared) is .Some(_)
+    let deriver: str = if is_plain { STATE_PACKAGE } else { "gdblood" }
+    for line in ["", "@derive($deriver.StateCode)", "priv struct ${declared.name}.$STATE_CODE {", "    ${attribute}whole: $name"] { file.push_line(line) }
+    file.sources.push(GeneratedLine {
+        number: file.line_count
+        path: source.files[declared.file].path.clone()
+        line: declared.line
+        meaning: "`$name`, which is in the state of a class: gdblood cannot save it when the editor reloads"
+    })
+    // Each with what the deriver has to know about it.
+    let listed: Vec<(str, str)> = []
+    for found in parts {
+        let part = source.declared.types[found]
+        // Blood takes the whole name of a `priv` type only in the file that declares it.
+        let name = if part.namespace_name == declared.namespace_name { part.name.clone() } else { full_name(part.namespace_name, part.name) }
+        let attribute = match source.plain_package(part) {
+            .Some(package) => if !package.can_save { "unsaved: true" } else if is_plain { "" } else { "plain: true" }
+            .None => ""
+        }
+        listed.push((name, attribute))
+    }
+    listed.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    for i in 0..listed.len() { file.push_line("    ${if listed[i].1 == "" { "" } else { "@${deriver}.StateCode(${listed[i].1}) " }}part$i: ${listed[i].0}") }
+    file.push_line("}")
+    file.push_line("")
+}
+
+/// Adds the types with code of their own that a value of `declared` holds. It looks into the others.
+priv fn Source.find_parts(source: Source, declared: TypeDeclaration, mut parts: Vec<u64>) {
+    let seen: Set<u64> = Set.new()
+    let waiting: Vec<(str, str)> = type_texts(declared)
+    let next: u64 = 0
+    while next < waiting.len() {
+        let (namespace_name, type_text) = waiting[next].clone()
+        next += 1
+        for name in names_in_type(type_text) {
+            let .Some(found) = source.find_type(namespace_name, name) else { continue }
+            if !seen.insert(found) { continue }
+            let inner = source.declared.types[found]
+            // An object of a class is somewhere else, whatever refers to it.
+            if has_derive(inner, "Class") || source.files[inner.file].is_test() { continue }
+            // Outside its namespace, only its own file can name a `priv` type.
+            let is_hidden = inner.is_private && inner.namespace_name != declared.namespace_name
+            if !inner.is_alias && !inner.is_special && !is_hidden {
+                if !parts.contains(found) { parts.push(found) }
+                continue
+            }
+            for text in type_texts(inner) { waiting.push(text.clone()) }
+        }
+    }
+}
+
+/// The types of the fields, each with the namespace it is written in.
+priv fn type_texts(declared: TypeDeclaration) -> Vec<(str, str)> {
+    let texts: Vec<(str, str)> = []
+    for field in declared.fields { texts.push((declared.namespace_name.clone(), field.type_text.clone())) }
+    for mentioned in declared.mentions { texts.push((declared.namespace_name.clone(), mentioned.clone())) }
+    texts
+}

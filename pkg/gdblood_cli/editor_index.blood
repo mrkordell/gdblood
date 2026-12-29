@@ -1,0 +1,202 @@
+namespace gdblood_cli
+
+// What the bindings do not say about Godot's classes: their descriptions, and the numbers of its constants. It
+// comes from the author's own Godot, so the text fits that version and gdblood carries no copy of it.
+
+pub struct EditorIndex {
+    /// By class and member: `Node.add_child`, `BaseButton.@pressed` for a signal, and `Node` for the class.
+    pub docs: Map<str, str> = Map.new()
+    /// The constants of each enum under Godot's names: `PRESET_CENTER` and others for `Control.LayoutPreset`.
+    pub enums: Map<str, Vec<str>> = Map.new()
+    /// The number of each of those.
+    pub enum_values: Map<str, Vec<str>> = Map.new()
+    /// The function that sets a property, the one that gets it, and the first argument that both take for it, or
+    /// nothing: `AcceptDialog.dialog_text` is `set_text` and `get_text`.
+    pub properties: Map<str, (str, str, str)> = Map.new()
+    /// What Godot has without a word about it, with the value of a constant: `Control.NOTIFICATION_RESIZED`.
+    pub bare: Map<str, str> = Map.new()
+    /// The types of Godot that gdblood does not bind, such as `EditorPlugin` and `String`.
+    pub unbound: Map<str, UnboundType> = Map.new()
+    /// The names of what a signal gives: `BaseButton.@toggled`.
+    pub signal_names: Map<str, Vec<str>> = Map.new()
+}
+
+pub struct UnboundType {
+    /// Nothing for a type that is no class.
+    pub parent: str
+    pub is_editors: bool
+    pub members: Vec<str>
+}
+
+/// Godot's words about a class or a member, or nothing. `Label.add_child` has those of `Node.add_child`.
+pub fn EditorIndex.description(index: EditorIndex, bindings: Bindings, key: str) -> str {
+    if index.docs.get_cloned(key) is .Some(text) { return text }
+    let (owner, name) = split_owner(key)
+    // `on_pressed` connects the signal `pressed`.
+    let member = if name.starts_with("on_") { "@${name[3..name.len()]}" } else { name }
+    for _step in 0..64 {
+        if index.docs.get_cloned("$owner.$member") is .Some(text) { return text }
+        owner = bindings.parents.get_cloned(owner) ?? return ""
+    }
+    ""
+}
+
+/// Reads what `write_index` wrote.
+pub fn EditorIndex.parse(text: str) -> EditorIndex {
+    let index = EditorIndex {}
+    for line in text.lines() {
+        let columns = line.split("\t")
+        if columns.len() < 3 { continue }
+        if columns[0] == "doc" {
+            index.docs.insert(columns[1].clone(), columns[2].replace("\\n", "\n"))
+        } else if columns[0] == "enum" {
+            index.enums.insert(columns[1].clone(), columns[2].split(","))
+            if columns.len() > 3 { index.enum_values.insert(columns[1].clone(), columns[3].split(",")) }
+        } else if columns[0] == "property" && columns.len() == 5 {
+            index.properties.insert(columns[1].clone(), (columns[2].clone(), columns[3].clone(), columns[4].clone()))
+        } else if columns[0] == "unbound" && columns.len() == 5 {
+            index.unbound.insert(columns[1].clone(), UnboundType { parent: columns[2].clone(), is_editors: columns[3] == "editor", members: columns[4].split(",") })
+        } else if columns[0] == "bare" {
+            index.bare.insert(columns[1].clone(), columns[2].clone())
+        } else if columns[0] == "gives" {
+            index.signal_names.insert(columns[1].clone(), columns[2].split(","))
+        }
+    }
+    index
+}
+
+/// The lines for `EditorIndex.parse` from what `godot --dump-extension-api-with-docs` writes. `bound` has the
+/// classes that gdblood binds, in small letters.
+pub fn write_index(json: str, bound: Set<str>) -> str fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json)
+    let out = std.bytes.Bytes.new()
+    let root = std.json.Cursor.new(bytes.view_of())
+    if root.get_field("utility_functions")? is .Some(functions) {
+        let functions_left = functions
+        while functions_left.next_elem()? is .Some(function) { push_doc(mut out, ".${function.str_or("name", "")?}", function.str_or("description", "")?) }
+    }
+    if root.get_field("global_enums")? is .Some(enums) { push_enums(mut out, enums, "")? }
+    if root.get_field("builtin_classes")? is .Some(types) {
+        let types_left = types
+        while types_left.next_elem()? is .Some(found) {
+            let name = found.str_or("name", "")?
+            if found.get_field("enums")? is .Some(enums) { push_enums(mut out, enums, "$name.")? }
+            out.push_str("unbound\t$name\t\t\t${std.text.join(member_names(found)?, ",")}\n")
+        }
+    }
+    let classes = root.field("classes")?
+    while classes.next_elem()? is .Some(class) {
+        let name = class.str_or("name", "")?
+        push_doc(mut out, name, class.str_or("brief_description", "")?)
+        if !bound.contains(name.lower()) {
+            out.push_str("unbound\t$name\t${class.str_or("inherits", "")?}\t${class.str_or("api_type", "")?}\t${std.text.join(member_names(class)?, ",")}\n")
+        }
+        if class.get_field("enums")? is .Some(enums) { push_enums(mut out, enums, "$name.")? }
+        if class.get_field("constants")? is .Some(constants) {
+            let constants_left = constants
+            while constants_left.next_elem()? is .Some(constant) { out.push_str("bare\t$name.${constant.str_or("name", "")?}\t${constant.field("value")?.as_i64()?}\n") }
+        }
+        let described: Set<str> = Set.new()
+        if class.get_field("methods")? is .Some(methods) {
+            let methods_left = methods
+            while methods_left.next_elem()? is .Some(method) {
+                let method_name = method.str_or("name", "")?
+                let text = method.str_or("description", "")?
+                if text != "" { described.insert(method_name.clone()) } else { out.push_str("bare\t$name.$method_name\t\n") }
+                push_doc(mut out, "$name.$method_name", text)
+            }
+        }
+        if class.get_field("signals")? is .Some(signals) {
+            let signals_left = signals
+            while signals_left.next_elem()? is .Some(signal) {
+                let key = "$name.@${signal.str_or("name", "")?}"
+                push_doc(mut out, key, signal.str_or("description", "")?)
+                let given: Vec<str> = []
+                if signal.get_field("arguments")? is .Some(arguments) {
+                    let arguments_left = arguments
+                    while arguments_left.next_elem()? is .Some(argument) { given.push(argument.str_or("name", "")?) }
+                }
+                if !given.is_empty() { out.push_str("gives\t$key\t${std.text.join(given, ",")}\n") }
+            }
+        }
+        // Godot describes the property, and says nothing about its two functions.
+        if class.get_field("properties")? is .Some(properties) {
+            let properties_left = properties
+            while properties_left.next_elem()? is .Some(property) {
+                let text = property.str_or("description", "")?
+                let place: str = if property.get_field("index")? is .Some(index) { "${index.as_i64()?}" } else { "" }
+                out.push_str("property\t$name.${property.str_or("name", "")?}\t${property.str_or("setter", "")?}\t${property.str_or("getter", "")?}\t$place\n")
+                for function in [property.str_or("setter", "")?, property.str_or("getter", "")?] {
+                    if function != "" && described.insert(function.clone()) { push_doc(mut out, "$name.$function", text) }
+                }
+            }
+        }
+    }
+    out.into_str_lossy()
+}
+
+/// The names of everything that a class or another type has.
+priv fn member_names(owner: std.json.Cursor) -> Vec<str> fails { std.json.Bad } {
+    let names: Vec<str> = []
+    for kind in ["methods", "signals", "properties", "members", "constants", "enums"] {
+        let list = owner.get_field(kind)? ?? continue
+        while list.next_elem()? is .Some(member) {
+            names.push(member.str_or("name", "")?)
+            if kind != "enums" { continue }
+            let values = member.field("values")?
+            while values.next_elem()? is .Some(value) { names.push(value.str_or("name", "")?) }
+        }
+    }
+    names
+}
+
+priv fn push_enums(mut out: std.bytes.Bytes, enums: std.json.Cursor, owner: str) fails { std.json.Bad } {
+    let list = enums
+    while list.next_elem()? is .Some(found) {
+        let names: Vec<str> = []
+        let numbers: Vec<str> = []
+        let values = found.field("values")?
+        while values.next_elem()? is .Some(value) {
+            names.push(value.str_or("name", "")?)
+            numbers.push("${value.field("value")?.as_i64()?}")
+        }
+        out.push_str("enum\t$owner${found.str_or("name", "")?}\t${std.text.join(names, ",")}\t${std.text.join(numbers, ",")}\n")
+    }
+}
+
+priv fn push_doc(mut out: std.bytes.Bytes, key: str, text: str) {
+    if text == "" { return }
+    out.push_str("doc\t$key\t${markdown(text).replace("\t", " ").replace("\n", "\\n")}\n")
+}
+
+/// Godot's markup as an editor shows it: `[method Node.add_child]` is code, and `[b]` is bold.
+pub fn markdown(text: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let at: u64 = 0
+    while at < text.len() {
+        let close: Option<u64> = if text.byte(at) == '[' { (try text.find_from("]", at)).ok() } else { .None }
+        let .Some(end) = close else {
+            out.push_byte(text.byte(at))
+            at += 1
+            continue
+        }
+        let tag = text[at + 1..end].clone()
+        let words = tag.split(" ")
+        if words.len() == 2 && !tag.contains("=") {
+            out.push_str("`${words[1]}`")
+        } else {
+            match tag {
+                "code" | "/code" => out.push_str("`")
+                "b" | "/b" => out.push_str("**")
+                "i" | "/i" | "kbd" | "/kbd" | "codeblocks" | "/codeblocks" | "/url" | "csharp" => {}
+                "gdscript" | "codeblock" => out.push_str("```gdscript")
+                "/gdscript" | "/codeblock" | "/csharp" => out.push_str("```")
+                "lb" => out.push_str("[")
+                "rb" => out.push_str("]")
+                _ => if tag.contains("=") {} else { out.push_str("`$tag`") }
+            }
+        }
+        at = end + 1
+    }
+    out.into_str_lossy()
+}

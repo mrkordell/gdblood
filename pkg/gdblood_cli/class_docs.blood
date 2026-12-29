@@ -1,0 +1,100 @@
+namespace gdblood_cli
+
+// The author's `///` comments as Godot's own documentation: the page of the class in the editor's help, and the
+// tooltips of its properties in the Inspector and of the class where a node is added. They are in a file beside the
+// library that the editor loads, so a game holds none of them and a changed comment builds nothing.
+
+/// A page for every class of `game`, in the XML of Godot's class reference.
+pub fn Source.class_docs(source: Source, classes: Vec<ClassLines>, game: GamePackages) -> str {
+    let pages = ""
+    for i in source.order_classes(classes) {
+        let class = source.declared.types[classes[i].class]
+        if game.packages.contains(source.files[class.file].package) { pages.push(source.class_page(classes[i], class)) }
+    }
+    pages
+}
+
+priv fn Source.class_page(source: Source, lines: ClassLines, class: TypeDeclaration) -> str {
+    let (brief, rest) = split_doc(class.doc)
+    let page = "<class name=\"${class.name}\" inherits=\"${source.engine_base(lines)}\"><brief_description>${in_xml(brief)}</brief_description><description>${in_xml(rest)}</description><methods>"
+    let properties = ""
+    let home = class.namespace_name.clone()
+    for function in source.declared.functions {
+        if function.owner != class.name || function.namespace_name != class.namespace_name { continue }
+        for marker in function.markers {
+            if marker.word == "property" && function.name.starts_with("get_") {
+                let name = function.name[4..function.name.len()].clone()
+                properties.push(source.show_member(home, MemberPage { name, type_text: function.result.clone(), doc: function.doc.clone() }))
+            }
+            // Handlers are for signals; a page of them would only hide what a scene is meant to call.
+            if marker.word != "method" && marker.word != "static" { continue }
+            let is_static = marker.word == "static"
+            let qualifiers = if is_static { " qualifiers=\"static\"" } else { "" }
+            page.push("<method name=\"${function.name}\"$qualifiers><return type=\"${source.godot_type(home, function.result)}\" />${source.parameter_entries(home, function.parameters, if is_static { 0 } else { 1 })}<description>${in_xml(function.doc)}</description></method>")
+        }
+    }
+    for field in class.fields {
+        if field.is_exported { properties.push(source.show_member(home, MemberPage { name: plain_name(field.name), type_text: field.type_text.clone(), doc: field.doc.clone() })) }
+    }
+    page.push("</methods><members>$properties</members><signals>")
+    for signal in source.declared.types {
+        if !has_derive(signal, "Signal") || !(source.signal_owner(signal) == .Some(lines.class)) { continue }
+        let parameters: Vec<Parameter> = []
+        for field in signal.fields { parameters.push(Parameter { name: plain_name(field.name), convention: "", type_text: field.type_text.clone() }) }
+        page.push("<signal name=\"${signal_name(split_owner(signal.name).1)}\">${source.parameter_entries(home, parameters, 0)}<description>${in_xml(signal.doc)}</description></signal>")
+    }
+    page.push("</signals></class>\n")
+    page
+}
+
+priv struct MemberPage {
+    name: str
+    type_text: str
+    doc: str
+}
+
+priv fn Source.show_member(source: Source, namespace_name: str, m: MemberPage) -> str {
+    "<member name=\"${m.name}\" type=\"${source.godot_type(namespace_name, m.type_text)}\" setter=\"\" getter=\"\">${in_xml(m.doc)}</member>"
+}
+
+priv fn Source.parameter_entries(source: Source, namespace_name: str, parameters: Vec<Parameter>, first: u64) -> str {
+    let out = ""
+    for i in first..parameters.len() { out.push("<param index=\"${i - first}\" name=\"${parameters[i].name}\" type=\"${source.godot_type(namespace_name, parameters[i].type_text)}\" />") }
+    out
+}
+
+/// What Godot calls a type.
+priv fn Source.godot_type(source: Source, namespace_name: str, type_text: str) -> str {
+    let name = without_std(type_text)
+    if is_integer(name) { return "int" }
+    if source.class_of_object(namespace_name, name) is .Some(class) { return source.declared.types[class].name.clone() }
+    if name.starts_with("gdblood.") && !name.contains("<") { return split_owner(name).1.clone() }
+    match name {
+        "()" => "void"
+        "f64" | "f32" => "float"
+        "bool" => "bool"
+        "str" => "String"
+        _ => if name.starts_with("Vec<") { "Array" } else if name.starts_with("Map<") { "Dictionary" } else { "Variant" }
+    }
+}
+
+/// The first paragraph, and the others.
+priv fn split_doc(doc: str) -> (str, str) {
+    let end = (try doc.find("\n\n")).ok() ?? return (doc.clone(), "")
+    (doc[0..end].clone(), doc[end + 2..doc.len()].trim())
+}
+
+/// Text for a page: `code` in backticks looks like code, a line break inside a paragraph is a space, and
+/// nothing in it is markup.
+pub fn in_xml(doc: str) -> str {
+    let out = ""
+    let paragraphs: Vec<str> = []
+    for paragraph in doc.split("\n\n") { paragraphs.push(paragraph.replace("\n", " ")) }
+    let parts = std.text.join(paragraphs, "\n").split("`")
+    for i in 0..parts.len() {
+        let text = parts[i].replace("[", "\u{1}").replace("]", "[rb]").replace("\u{1}", "[lb]")
+        let is_code = i % 2 == 1 && i + 1 < parts.len()
+        if is_code { out.push("[code]$text[/code]") } else if i % 2 == 1 { out.push("`$text") } else { out.push(text) }
+    }
+    out.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+}

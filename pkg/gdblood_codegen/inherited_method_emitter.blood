@@ -4,6 +4,7 @@ namespace gdblood_codegen
 ///
 /// A handle offers what it inherits from these directly. `Object`'s own methods, such as `call` and
 /// `connect`, stay behind `as_object()`: on every class they would be a third of all the bindings.
+/// Nor can the `IsObject` trait offer them: the methods of a trait may not need an effect.
 priv fn inherited_classes(api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) -> Vec<str> {
     let out: Vec<str> = []
     let parent = spec.inherits.clone()
@@ -17,16 +18,19 @@ priv fn inherited_classes(api: ExtensionApi, allowlist: AllowlistConfig, spec: C
     move out
 }
 
-/// Emits the methods a class inherits, so `button.hide()` needs no `as_canvas_item()`.
+/// Emits the methods and `on_<signal>` a class inherits, so `button.hide()` needs no `as_canvas_item()`.
 ///
 /// Blood has no inheritance, so each one is a function that passes the call on. The optimizer
-/// removes it, and it leaves nothing in the library unless it is used.
-priv fn emit_inherited_methods(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
-    // Already counted on the class that has the method.
+/// removes it, and it leaves nothing in the library unless it is used. Blood still has to check it, so the
+/// `gdblood` command leaves out those that a game does not use. It finds them by the line above them, and by each
+/// being one line.
+priv fn emit_inherited_members(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
+    // Already counted on the class that has them.
     let coverage = BindingCoverage {}
     for ancestor in inherited_classes(api, allowlist, spec) {
         let .Some(parent) = api.find_class_view(ancestor) else { continue }
         out.push_str("\n// Inherited from ${ancestor}.\n")
+        for s in parent.signals { emit_signal_connector(mut out, api, allowlist, spec.name, ancestor, s, mut coverage) }
         for m in parent.methods {
             if m.is_virtual || m.is_static || skip_reason(api, allowlist, m) is .Some(_) { continue }
             let signature = method_signature(api, allowlist, ancestor, m, mut coverage)
@@ -36,4 +40,17 @@ priv fn emit_inherited_methods(mut out: std.bytes.Bytes, api: ExtensionApi, allo
             out.push_str(") }\n")
         }
     }
+}
+
+/// Emits `get_node_as` for `Node` and every class that extends it. Godot has no such method: what its languages do with
+/// `get_node(..) as Label`, Blood does with a type argument.
+priv fn emit_get_node_as(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
+    if spec.name == "Node" {
+        out.push_str("\n/// The node at `path` as a `T`: an engine class, or `Hero` for a class of yours. If it is missing or of\n")
+        out.push_str("/// another class, the callback ends with an error that says what is there. For a node that may be missing, use\n")
+        out.push_str("/// `get_node_or_null`.\n")
+    } else if !inherited_classes(api, allowlist, spec).contains("Node") {
+        return
+    }
+    out.push_str("pub fn ${spec.name}.get_node_as<T: GodotType>(obj: ${spec.name}, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }\n")
 }

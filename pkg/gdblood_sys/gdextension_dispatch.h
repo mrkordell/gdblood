@@ -78,8 +78,10 @@ uint32_t gdblood_sys_godot_version_minor(void);
 uint32_t gdblood_sys_godot_version_patch(void);
 
 // Diagnostics / cache observability (useful for unit tests and profiling).
+// The size is of the table all threads share; the hits are this thread's.
 uint64_t gdblood_sys_method_bind_cache_size(void);
 uint64_t gdblood_sys_method_bind_cache_hits(void);
+uint64_t gdblood_sys_name_lookups(void);
 void gdblood_sys_reset_thread_caches(void);
 
 void gdblood_sys_print(const uint8_t *utf8, size_t len);
@@ -145,6 +147,11 @@ void *gdblood_sys_get_method_bind(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *method_name, size_t method_len,
     int64_t hash);
+void *gdblood_sys_get_utility_function(const uint8_t *name, size_t name_len, int64_t hash);
+void *gdblood_sys_get_value_method(
+    int32_t variant_type, const uint8_t *type_name, size_t type_len, const uint8_t *name, size_t name_len, int64_t hash);
+void *gdblood_sys_get_value_constructor(int32_t variant_type, int32_t index);
+void *gdblood_sys_get_value_operator(int32_t op, int32_t left_type, int32_t right_type);
 uint64_t gdblood_sys_construct_object(const uint8_t *class_name, size_t class_len);
 void gdblood_sys_object_destroy(uint64_t object_id);
 uint8_t gdblood_sys_object_is_alive(uint64_t object_id);
@@ -154,19 +161,10 @@ void gdblood_sys_object_set_instance(
     void *instance);
 
 // Typed ptrcall helpers for generated bindings (float params are double in GDExtension ptrcall).
-void gdblood_sys_ptrcall_void_0(void *method_bind, uint64_t object_id);
 void gdblood_sys_ptrcall_void_f64(void *method_bind, uint64_t object_id, double value);
-double gdblood_sys_ptrcall_f64_0(void *method_bind, uint64_t object_id);
-void gdblood_sys_ptrcall_void_i64(void *method_bind, uint64_t object_id, int64_t value);
-int64_t gdblood_sys_ptrcall_i64_0(void *method_bind, uint64_t object_id);
-void gdblood_sys_ptrcall_void_bool(void *method_bind, uint64_t object_id, uint8_t value);
-uint8_t gdblood_sys_ptrcall_bool_0(void *method_bind, uint64_t object_id);
-void gdblood_sys_ptrcall_void_vec2(void *method_bind, uint64_t object_id, float x, float y);
 void gdblood_sys_ptrcall_vec2_0(void *method_bind, uint64_t object_id, float *out_x, float *out_y);
-void gdblood_sys_ptrcall_void_vec3(void *method_bind, uint64_t object_id, float x, float y, float z);
 void gdblood_sys_ptrcall_vec3_0(
     void *method_bind, uint64_t object_id, float *out_x, float *out_y, float *out_z);
-void gdblood_sys_ptrcall_void_color(void *method_bind, uint64_t object_id, float r, float g, float b, float a);
 void gdblood_sys_ptrcall_color_0(
     void *method_bind, uint64_t object_id, float *out_r, float *out_g, float *out_b, float *out_a);
 void gdblood_sys_ptrcall_void_string_name(void *method_bind, uint64_t object_id, const void *sn_ptr);
@@ -194,6 +192,12 @@ int64_t gdblood_sys_ptrcall_commit_string_name_last(void);
 // Staged generic ptrcall (supports multi-arg, static, String, StringName, Object, Color).
 void gdblood_sys_ptrcall_begin(void *method_bind, uint64_t object_id);
 void gdblood_sys_ptrcall_begin_static(void *method_bind);
+void gdblood_sys_ptrcall_begin_utility(void *utility);
+// A method of a Vector2 or its like, whose value is the first argument to push.
+void gdblood_sys_ptrcall_begin_value_method(void *method);
+void gdblood_sys_ptrcall_begin_static_value_method(void *method);
+void gdblood_sys_ptrcall_begin_value_constructor(void *constructor);
+void gdblood_sys_ptrcall_begin_value_operator(void *evaluator);
 void gdblood_sys_ptrcall_push_bool(uint8_t value);
 void gdblood_sys_ptrcall_push_i64(int64_t value);
 void gdblood_sys_ptrcall_push_f64(double value);
@@ -266,7 +270,11 @@ void gdblood_sys_method_spec_begin(
     uint32_t method_flags,
     uint8_t has_return,
     int32_t return_variant_type);
-void gdblood_sys_method_spec_set_return_class(const uint8_t *class_name, size_t class_len);
+void gdblood_sys_method_spec_set_return_class(
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage);
 void gdblood_sys_method_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
     int32_t variant_type);
@@ -281,12 +289,14 @@ void gdblood_sys_method_spec_add_default_bool(uint8_t value);
 void gdblood_sys_method_spec_add_default_i64(int64_t value);
 void gdblood_sys_method_spec_add_default_f64(double value);
 void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len);
+void gdblood_sys_method_spec_take_defaults(int64_t class_id, int64_t count);
 int32_t gdblood_sys_method_spec_commit(void);
 
 void gdblood_sys_register_property(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *prop_name, size_t prop_len,
     int32_t variant_type,
+    const uint8_t *object_class, size_t object_class_len,
     uint32_t hint,
     const uint8_t *hint_string, size_t hint_len,
     uint32_t usage,
@@ -294,12 +304,26 @@ void gdblood_sys_register_property(
     const uint8_t *getter_name, size_t getter_len);
 
 // Staged signal registration (avoids raw pointer arrays in Blood callers).
+void gdblood_sys_register_constant(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *enum_name, size_t enum_len,
+    const uint8_t *name, size_t name_len,
+    int64_t value);
+// A heading in the inspector for the properties registered after it.
+void gdblood_sys_register_property_group(
+    const uint8_t *class_name, size_t class_len,
+    const uint8_t *title, size_t title_len,
+    uint8_t is_subgroup);
 void gdblood_sys_signal_spec_begin(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *signal_name, size_t signal_len);
 void gdblood_sys_signal_spec_add_arg(
     const uint8_t *arg_name, size_t arg_len,
-    int32_t variant_type);
+    int32_t variant_type,
+    const uint8_t *class_name, size_t class_len,
+    uint32_t hint,
+    const uint8_t *hint_string, size_t hint_len,
+    uint32_t usage);
 int32_t gdblood_sys_signal_spec_commit(void);
 
 // Staged signal emission (avoids raw Variant** pointer arrays in Blood callers).
@@ -314,7 +338,6 @@ void gdblood_sys_emit_signal_push_vector2(float x, float y);
 void gdblood_sys_emit_signal_push_vector3(float x, float y, float z);
 void gdblood_sys_emit_signal_push_color(float r, float g, float b, float a);
 void gdblood_sys_emit_signal_push_object(uint64_t object_id);
-void gdblood_sys_emit_signal_push_value(void);
 int32_t gdblood_sys_emit_signal_commit(void);
 
 // Direct raw-handle helpers (for Blood callbacks receiving C Variant/arg arrays).
@@ -348,9 +371,10 @@ void gdblood_sys_stage_i32x4(int32_t first_index, int32_t a, int32_t b, int32_t 
 int32_t gdblood_sys_last_i32(int32_t index);
 void gdblood_sys_load_pod(const void *src, int32_t byte_size);
 void gdblood_sys_store_staged_pod(void *dst, int32_t byte_size);
-void gdblood_sys_ptrcall_push_staged_pod(void);
 void gdblood_sys_ptrcall_commit_pod_last(void);
 void gdblood_sys_value_push_nil(void);
+// Null in place of a container that is nested too deeply; the next call is refused, as with a freed object.
+void gdblood_sys_value_push_too_deep(void);
 void gdblood_sys_value_push_bool(uint8_t value);
 void gdblood_sys_value_push_i64(int64_t value);
 void gdblood_sys_value_push_f64(double value);
@@ -359,9 +383,15 @@ void gdblood_sys_value_push_rid(int64_t id);
 void gdblood_sys_value_push_text(int32_t variant_type, const uint8_t *utf8, size_t len);
 void gdblood_sys_value_push_staged_pod(int32_t variant_type);
 void gdblood_sys_value_push_array(int64_t count);
+// Makes the Array on top of the value stack one that only takes this type, and this class if it is Object.
+void gdblood_sys_value_restrict_array(int32_t item_type, const uint8_t *class_name, size_t class_len);
 void gdblood_sys_value_push_dictionary(int64_t pair_count);
 void gdblood_sys_value_push_member(int32_t variant_type, uint64_t object_id, const uint8_t *name, size_t name_len);
 void gdblood_sys_value_bind_callable(void);
+// A Callable that is more than an object, a method and bound values, such as a lambda.
+uint64_t gdblood_sys_value_keep_callable(const void *callable);
+void gdblood_sys_value_push_kept_callable(uint64_t keeper_id);
+void *gdblood_sys_value_pop_box(void);
 void gdblood_sys_value_push_packed_u8(const uint8_t *data, size_t len);
 void gdblood_sys_value_push_packed_i32(const int32_t *data, size_t len);
 void gdblood_sys_value_push_packed_i64(const int64_t *data, size_t len);
@@ -374,21 +404,23 @@ void gdblood_sys_variant_box_free(void *box);
 int64_t gdblood_sys_live_variant_boxes(void);
 void *gdblood_sys_ptrcall_commit_value(int32_t variant_type);
 void *gdblood_sys_object_call_values(void *method_bind, uint64_t object_id, int64_t arg_count);
+void *gdblood_sys_utility_call_values(void *utility, int64_t arg_count, int32_t return_type);
+void *gdblood_sys_variant_box_call(void *box, const uint8_t *method, size_t method_len, int64_t arg_count);
 void gdblood_sys_variant_load_pod(const void *var_ptr, int32_t variant_type);
 int64_t gdblood_sys_variant_to_rid(const void *var_ptr);
 void *gdblood_sys_variant_call_box(const void *var_ptr, const uint8_t *method, size_t method_len);
 void *gdblood_sys_variant_index_box(const void *var_ptr, int64_t index);
 void *gdblood_sys_variant_key_box(const void *var_ptr, const void *key_ptr);
-void gdblood_sys_variant_copy_bytes_u8(const void *var_ptr, uint8_t *out, size_t len);
 void gdblood_sys_variant_copy_bytes_i32(const void *var_ptr, int32_t *out, size_t len);
-void gdblood_sys_variant_copy_bytes_i64(const void *var_ptr, int64_t *out, size_t len);
-void gdblood_sys_variant_copy_bytes_f32(const void *var_ptr, float *out, size_t len);
-void gdblood_sys_variant_copy_bytes_f64(const void *var_ptr, double *out, size_t len);
 void gdblood_sys_ref_set_object(void *ref_ptr, void *object_ptr);
 
 // Classes written in Blood. Every callback becomes one call of the extension's
-// `gdblood_dispatch(event, class_id, member, instance)` export.
-#define GDBLOOD_MAX_CLASSES 1024
+// `gdblood_dispatch(event, class_id, member, instance, object, cell)` export. `instance` is the box that
+// holds the struct, and the lower 16 bits of `cell` are its place there.
+//
+// For GDBLOOD_EVENT_CREATE it can be 0: then Blood makes a box for `gdblood_sys_frame_block_size` structs.
+// It returns the box, or 0 if there is no struct.
+#define GDBLOOD_MAX_CLASSES 65536
 
 enum {
     GDBLOOD_EVENT_LOAD = 0,
@@ -398,46 +430,144 @@ enum {
     GDBLOOD_EVENT_FIND_VIRTUAL = 4,
     GDBLOOD_EVENT_CALL = 5,
     GDBLOOD_EVENT_DESCRIBE = 6,  // Name `member` with gdblood_sys_frame_explain.
+    GDBLOOD_EVENT_RECOVER = 7,   // A trap ended an edit of `instance`: make its state usable again.
+    GDBLOOD_EVENT_EXPLAIN = 8,   // Hand the text in the box `instance` to gdblood_sys_frame_explain.
+    GDBLOOD_EVENT_RESTORE = 9,   // Fill a state made after a reload with what the last build saved.
+    GDBLOOD_EVENT_FREE_BLOCK = 10,  // Free the box `instance`, whose objects are all gone.
+    // A trap may have ended this thread's change of a field: return the id of the object in the box `instance`
+    // that lost its values to that, or 0.
+    GDBLOOD_EVENT_FIND_LOST = 11,
+    GDBLOOD_EVENT_FILL = 12,     // `instance` is about to be ready: find the nodes its fields hold.
+    GDBLOOD_EVENT_DROP_FROZEN = 16,  // Drop the value in the box `member` if a field of the class can have it; answers 1.
+    // This build may replace another one: try the saved state, and call state_refuse for each object that no field can
+    // take back. Answer 1.
+    GDBLOOD_EVENT_TRY = 18,
+    // With GDBLOOD_JOBS_CLASS_ID as the class:
+    GDBLOOD_EVENT_START_JOB_THREAD = 13,  // Call job_work(`member`) on a new thread; answers a handle to join.
+    GDBLOOD_EVENT_JOIN_JOB_THREAD = 14,   // The thread with the handle `member` is done.
+    GDBLOOD_EVENT_REST_FOR_JOBS = 15,     // Sleep for a moment and answer the time in milliseconds.
+    GDBLOOD_EVENT_CLOCK_FOR_JOBS = 17,    // Answer the time in milliseconds, which is never 0.
 };
 
-// Why an object's state could not be checked out.
+#define GDBLOOD_JOBS_CLASS_ID (-1)
+#define GDBLOOD_JOB_THREAD_IS_OVER 1
+
+// What the extension's export `gdblood_background(request, function, job, box)` is asked for. It has no
+// access to Godot. `box` is a Blood value, and it answers the box with a job's result.
 enum {
-    GDBLOOD_STATE_HELD_ELSEWHERE = 0,  // By another thread, for a moment: try again.
-    GDBLOOD_STATE_HELD_HERE = 1,
-    GDBLOOD_STATE_LOST = 2,
+    GDBLOOD_JOB_RUN = 0,
+    GDBLOOD_JOB_DROP_INPUT = 1,
+    GDBLOOD_JOB_DROP_RESULT = 2,
+    GDBLOOD_JOB_DROP_FROZEN = 3,  // Of any job: `function` is 0. Answers 1 if a job knew its type.
 };
 
 uint8_t gdblood_sys_library_init(void *get_proc_address, void *library, void *r_initialization);
 uint8_t gdblood_sys_register_blood_class(
     int64_t class_id,
     const uint8_t *class_name, size_t class_len,
-    const uint8_t *parent_name, size_t parent_len);
+    const uint8_t *parent_name, size_t parent_len,
+    uint8_t is_tool);  // Whether its code runs in the editor too.
+// Whether this is the editor and the class only runs in the game.
+uint8_t gdblood_sys_class_is_dormant(const uint8_t *class_name, size_t class_len);
 // Does nothing for a class that `gdblood_sys_register_blood_class` refused.
 void gdblood_sys_unregister_blood_class(int64_t class_id);
 // Sends the class's notifications to `member`; without this it gets none.
 void gdblood_sys_listen_notifications(int64_t class_id, int64_t member);
+// Where the author wrote the class's fields that hold a node of the scene. Only a class with this gets
+// GDBLOOD_EVENT_FILL.
+void gdblood_sys_set_scene_places(int64_t class_id, const uint8_t *places, size_t places_len);
+// That text for the class of the running object, boxed; nil if there is none.
+void *gdblood_sys_scene_places_box(void);
+// The methods with which an object answers for itself, which Godot does not look up as virtual ones.
+enum {
+    GDBLOOD_HOOK_GET = 0,
+    GDBLOOD_HOOK_SET = 1,
+    GDBLOOD_HOOK_PROPERTY_LIST = 2,
+    GDBLOOD_HOOK_VALIDATE_PROPERTY = 3,
+    GDBLOOD_HOOK_CAN_REVERT = 4,
+    GDBLOOD_HOOK_GET_REVERT = 5,
+    GDBLOOD_HOOK_TO_STRING = 6,
+    GDBLOOD_HOOK_COUNT,
+};
+void gdblood_sys_listen_hook(int64_t class_id, int32_t hook, int64_t member);
 // Whether a class is `ancestor` or below it. Both must be registered.
 uint8_t gdblood_sys_class_inherits(
     const uint8_t *class_name, size_t class_len, const uint8_t *ancestor, size_t ancestor_len);
 int64_t gdblood_sys_live_instances(void);
-// Handle of the struct behind an object of the class `class_name`, or 0 if it is not one.
+// Whether a living object belongs to the class. Unlike a method call this may run while a struct is being
+// changed, since Godot answers it without asking the object.
+uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_name, size_t class_len);
+// The box with the struct behind an object of the class `class_name`, or 0 if it is not one.
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len);
+// The cell of the object that gdblood_sys_object_state just found on this thread.
+uint64_t gdblood_sys_object_cell(void);
 
 // The callback being served. Argument readers follow a successful frame_arg_is.
 uint64_t gdblood_sys_frame_object(void);
+uint32_t gdblood_sys_frame_block_size(void);
 // Replaces the message of the trap that is about to end this callback.
 void gdblood_sys_frame_explain(const uint8_t *utf8, size_t len);
 // Logs an error against the running callback, which carries on.
 void gdblood_sys_frame_report(const uint8_t *utf8, size_t len);
-// Tracks which object states this thread has checked out.
-void gdblood_sys_state_hold(uint64_t handle);
-// Returns 1 when the object was freed meanwhile, so its state must be dropped, not put back.
-uint8_t gdblood_sys_state_release(void);
-int32_t gdblood_sys_state_conflict(uint64_t handle);
-// Makes the object keep a reference to each of these RefCounted objects, and to no others, until
-// it is freed. Returns 1 when some were dropped; release those once the state is back.
-uint8_t gdblood_sys_state_keep(uint64_t handle, const uint64_t *object_ids, size_t count);
+// Tracks the objects this thread is editing, so that a trap can end their edits. An edit `in_place`
+// has no old values to go back to.
+void gdblood_sys_state_hold(uint64_t handle, uint64_t object_id, uint8_t in_place);
+void gdblood_sys_state_release(void);
+// Around the copy an `edit` makes. The first returns what the second wants as `begun_ns`. The second is
+// only for a copy that took `long_ns` on the clock. It returns the time the thread itself spent on it, or
+// 0 when that was less than `long_ns` or was not measured.
+uint64_t gdblood_sys_state_copy_begins(uint64_t now_ns);
+uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_t long_ns);
+// Notes that `edit` spent `spent_ns` on a copy of a state, and warns when a class does so all the time.
+void gdblood_sys_state_copied(
+    const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns);
+// Together these make the object keep a reference to each of these RefCounted objects, and to no others,
+// until it is freed. Call `keeps` with the box open, which says whether it does so already. If not, call
+// `prepare` with the box closed, `exchange` with it open again, and `release_dropped` at the very end, also
+// if the object was freed meanwhile.
+uint8_t gdblood_sys_state_keeps(uint64_t cell, const uint64_t *object_ids, size_t count);
+void gdblood_sys_state_prepare(const uint64_t *object_ids, size_t count);
+void gdblood_sys_state_exchange(uint64_t cell);
 void gdblood_sys_state_release_dropped(void);
+// Reloading in the editor. While a build is being replaced, GDBLOOD_EVENT_FREE saves the state
+// first: push one value that holds its fields and call state_save.
+enum {
+    GDBLOOD_STATE_IS_DROPPED = 0,
+    GDBLOOD_STATE_IS_MOVING = 1,
+    // Only in debug builds: a tool asked for the fields. Save them and drop nothing.
+    GDBLOOD_STATE_IS_READ = 2,
+};
+uint8_t gdblood_sys_state_is_moving(void);
+void gdblood_sys_state_save(const uint8_t *too_deep, size_t len);
+// That value, boxed, during GDBLOOD_EVENT_RESTORE and GDBLOOD_EVENT_TRY; nil if the last build saved none.
+void *gdblood_sys_state_saved_box(void);
+// Whether the object had a class that this build lacks. No field of this build can hold it.
+uint8_t gdblood_sys_state_object_is_lost(uint64_t object_id);
+// During GDBLOOD_EVENT_TRY: `field` of the class being served holds that object. Refuses this build.
+void gdblood_sys_state_refuse(uint64_t object_id, const uint8_t *field, size_t field_len);
+// Says once, after the reload, what became of the objects of the class being served.
+void gdblood_sys_reload_note(const uint8_t *utf8, size_t len);
+// The run of the `@steps` function `name` of an object: 0 if there was none, negative while no step is to come. Kept
+// through a reload, but not in a copy or a saved scene.
+int64_t gdblood_sys_steps_run(uint64_t object_id, const uint8_t *name, size_t name_len);
+void gdblood_sys_steps_set_run(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t run);
+int64_t gdblood_sys_steps_new_run(void);
+// Takes over the box of a frozen value until no state has it and no callback runs. state_keep counts it like a resource.
+void gdblood_sys_frozen_new(uint64_t box);
+// Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
+// `input`. `name` is what errors call the job. Returns the number of the run, or 0 after reporting an error.
+uint64_t gdblood_sys_job_start(
+    uint64_t function, uint64_t input, uint64_t object_id, const uint8_t *name, size_t name_len);
+uint8_t gdblood_sys_job_is_running(uint64_t run);
+double gdblood_sys_job_progress(uint64_t run);
+void gdblood_sys_job_cancel(uint64_t run);
+// Runs jobs on a thread of their own until none waits.
+void gdblood_sys_job_work(uint64_t thread);
+// The same job as its own thread sees it.
+void gdblood_sys_job_total(uint64_t job, uint64_t steps);
+uint8_t gdblood_sys_job_step(uint64_t job);
+uint8_t gdblood_sys_job_is_cancelled(uint64_t job);
+void gdblood_sys_frame_take_box(void *box);
 // Takes over one reference to a RefCounted object, given back when the callback returns.
 void gdblood_sys_frame_take_reference(uint64_t object_id);
 const void *gdblood_sys_frame_virtual_name(void);
@@ -463,6 +593,139 @@ void gdblood_sys_frame_return_value(int32_t type);
 void gdblood_sys_frame_return_ref(uint64_t object_id);
 void gdblood_sys_frame_return_utf8(const uint8_t *utf8, size_t len);
 void gdblood_sys_frame_return_floats(int32_t type, float a, float b, float c, float d);
+
+// Numbered calls; see gdextension_dispatch.c.
+typedef struct {
+    float x;
+    float y;
+} gdblood_vec2_t;
+
+typedef struct {
+    float x;
+    float y;
+    float z;
+} gdblood_vec3_t;
+
+typedef struct {
+    float r;
+    float g;
+    float b;
+    float a;
+} gdblood_color_t;
+typedef struct { int32_t v[2]; } gdblood_vec2i_t;
+typedef struct { int32_t v[3]; } gdblood_vec3i_t;
+typedef struct { int32_t v[4]; } gdblood_vec4i_t;
+typedef struct { float v[6]; } gdblood_f32x6_t;
+typedef struct { float v[9]; } gdblood_f32x9_t;
+typedef struct { float v[12]; } gdblood_f32x12_t;
+typedef struct { float v[16]; } gdblood_f32x16_t;
+#define GDBLOOD_METHOD uint32_t number, const uint8_t *method, size_t method_len, int64_t hash
+#define GDBLOOD_CELLS4 uint32_t layout, uint64_t a, uint64_t b, uint64_t c, uint64_t d
+#define GDBLOOD_CELLS8 GDBLOOD_CELLS4, uint64_t e, uint64_t f, uint64_t g, uint64_t h
+#define GDBLOOD_DECLARE_RESULT(suffix, type) \
+    type gdblood_sys_call0_##suffix(GDBLOOD_METHOD, uint64_t object_id); \
+    type gdblood_sys_call4_##suffix(GDBLOOD_METHOD, uint64_t object_id, GDBLOOD_CELLS4); \
+    type gdblood_sys_call8_##suffix(GDBLOOD_METHOD, uint64_t object_id, GDBLOOD_CELLS8);
+GDBLOOD_DECLARE_RESULT(void, void)
+GDBLOOD_DECLARE_RESULT(object, uint64_t)
+GDBLOOD_DECLARE_RESULT(i64, int64_t)
+GDBLOOD_DECLARE_RESULT(f64, double)
+GDBLOOD_DECLARE_RESULT(vec2, gdblood_vec2_t)
+GDBLOOD_DECLARE_RESULT(vec3, gdblood_vec3_t)
+GDBLOOD_DECLARE_RESULT(vec4, gdblood_color_t)
+GDBLOOD_DECLARE_RESULT(vec2i, gdblood_vec2i_t)
+GDBLOOD_DECLARE_RESULT(vec3i, gdblood_vec3i_t)
+GDBLOOD_DECLARE_RESULT(vec4i, gdblood_vec4i_t)
+GDBLOOD_DECLARE_RESULT(f32x6, gdblood_f32x6_t)
+GDBLOOD_DECLARE_RESULT(f32x9, gdblood_f32x9_t)
+GDBLOOD_DECLARE_RESULT(f32x12, gdblood_f32x12_t)
+GDBLOOD_DECLARE_RESULT(f32x16, gdblood_f32x16_t)
+void gdblood_sys_call_void_f64(GDBLOOD_METHOD, uint64_t object_id, double value);
+void gdblood_sys_call_void_i64(GDBLOOD_METHOD, uint64_t object_id, int64_t value);
+void gdblood_sys_call_void_vec2(GDBLOOD_METHOD, uint64_t object_id, gdblood_vec2_t value);
+void gdblood_sys_call_void_vec3(GDBLOOD_METHOD, uint64_t object_id, gdblood_vec3_t value);
+void gdblood_sys_call_void_vec4(GDBLOOD_METHOD, uint64_t object_id, gdblood_color_t value);
+void gdblood_sys_call_void_pod24(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void gdblood_sys_call_void_pod36(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void gdblood_sys_call_void_pod48(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void gdblood_sys_call_void_pod64(GDBLOOD_METHOD, uint64_t object_id, const void *value);
+void *gdblood_sys_numbered_method(GDBLOOD_METHOD);
+void gdblood_sys_begin_numbered(GDBLOOD_METHOD, uint64_t object_id);
+uint64_t gdblood_sys_numbered_singleton(uint32_t number, const uint8_t *name, size_t name_len);
+void gdblood_sys_push_pod(const void *value, size_t byte_size);
+int32_t gdblood_sys_emit_values(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t count);
+int64_t gdblood_sys_packed_len(const void *var_ptr, int32_t variant_type);
+
+// library_builds.c: which build serves a call of the entry symbol.
+enum {
+    GDBLOOD_BUILD_IS_THIS = 0,  // Start the library this code is in.
+    GDBLOOD_BUILD_IS_OPEN = 1,  // Another one has been started.
+    GDBLOOD_BUILD_FAILED = 2,
+};
+typedef void (*gdblood_report_fn)(const char *message);
+int32_t gdblood_open_build(
+    void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report);
+uint8_t gdblood_can_reload(void);
+// Where the library lies that Godot has loaded; empty where that is not known.
+const char *gdblood_first_build_path(void);
+#ifdef __linux__
+// The inode of the library that runs, or 0 if somebody replaced it while Godot loaded it.
+uint64_t gdblood_running_file(void);
+#endif
+
+// The last value that was pushed, in a box, and the other way round.
+void *gdblood_value_take_box(void);
+void gdblood_value_push_copy(const void *var_ptr);
+// Calls a method of any value or object with the last values that were pushed. Nil if that fails.
+void *gdblood_call_box(void *box, const char *method, int64_t arg_count);
+// By value, also in lists and dictionaries. Objects are equal if they are the same one.
+uint8_t gdblood_boxes_equal(const void *a, const void *b);
+// A box with a new object of a class made for it, which extends a RefCounted class of Godot's and has the virtual methods
+// in `methods`. The last of those has no name, and the list has to stay.
+typedef void (*gdblood_virtual_fn)(void *instance, const void *const *args, void *ret);
+typedef struct {
+    const char *name;
+    gdblood_virtual_fn body;
+} gdblood_own_method_t;
+void *gdblood_make_own_object(const char *class_name, const char *parent, const gdblood_own_method_t *methods);
+// Returns the length of the whole text. `out` ends with a zero.
+int64_t gdblood_read_string(const void *string_ptr, char *out, size_t capacity);
+// Whether this thread is in Blood code, which can run frames of its own.
+uint8_t gdblood_is_in_callback(void);
+
+// live_answers.c. Has the game look for changed resources if `gdblood watch` listens to this library.
+void gdblood_answers_begin(void);
+#ifdef __linux__
+#include <sys/stat.h>
+// A file beside the answers. Returns whether it is there.
+uint8_t gdblood_live_file(const char *suffix, char *path, size_t capacity, struct stat *out);
+uint8_t gdblood_is_same_state(const struct stat *a, const struct stat *b);
+// One line for `watch`: the file this is about, by its number, and what became of it.
+void gdblood_answer(const struct stat *file, const char *verdict, const char *detail);
+#endif
+
+// live_resources.c.
+void gdblood_resources_begin(void);
+void gdblood_resources_add_loader(void);
+void gdblood_resources_remove_loader(void);
+void gdblood_look_at_resources(void);  // After every frame.
+
+
+#ifdef GDBLOOD_MOCK_TEST
+// What a thread is about to do when it calls `g_test_race`.
+enum {
+    GDBLOOD_RACE_CLEAR_ID,
+    GDBLOOD_RACE_GIVE,
+    GDBLOOD_RACE_TAKE,
+    GDBLOOD_RACE_INIT,
+    GDBLOOD_RACE_SET_ADDRESS,
+    GDBLOOD_RACE_SET_ID,
+    GDBLOOD_RACE_DONE,
+    GDBLOOD_RACE_READ_ID,
+    GDBLOOD_RACE_READ_ADDRESS,
+    GDBLOOD_RACE_READ_ID_AGAIN,
+};
+#endif
 
 #ifdef __cplusplus
 }

@@ -17,22 +17,22 @@ pub fn ZIPPacker.from_id(id: u64) -> ZIPPacker { ZIPPacker { id } }
 pub fn ZIPPacker.none() -> ZIPPacker { ZIPPacker { id: 0 } }
 pub fn ZIPPacker.is_null(obj: ZIPPacker) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn ZIPPacker.is_alive(obj: ZIPPacker) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ZIPPacker.is_alive(obj: ZIPPacker) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn ZIPPacker.as_gd(obj: ZIPPacker) -> Gd<ZIPPacker> { Gd.from_id(obj.id) }
 pub fn ZIPPacker.from_gd(handle: Gd<ZIPPacker>) -> ZIPPacker { ZIPPacker { id: handle.id } }
-pub fn ZIPPacker.new() -> Ref<ZIPPacker> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ZIPPacker.new() -> Ref<ZIPPacker> needs { Godot } {
     let _id = construct_id("ZIPPacker")
     adopt_ref(ZIPPacker.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn ZIPPacker.retain(obj: ZIPPacker) -> Ref<ZIPPacker> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ZIPPacker.retain(obj: ZIPPacker) -> Ref<ZIPPacker> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ZIPPacker` if it is one.
-pub fn ZIPPacker.downcast(obj: Object) -> Option<ZIPPacker> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ZIPPacker.downcast(obj: Object) -> Option<ZIPPacker> needs { Godot } {
     if !obj.is_null() && obj.is_class("ZIPPacker") { .Some(ZIPPacker { id: obj.id }) } else { .None }
 }
 pub fn ZIPPacker.as_ref_counted(obj: ZIPPacker) -> RefCounted { RefCounted { id: obj.id } }
@@ -40,70 +40,59 @@ pub fn ZIPPacker.as_object(obj: ZIPPacker) -> Object { Object { id: obj.id } }
 
 impl IsObject for ZIPPacker { fn to_object(x: ZIPPacker) -> Object { ZIPPacker.as_object(x) } }
 impl GodotType for ZIPPacker {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "ZIPPacker" }
     fn to_variant(move x: ZIPPacker) -> Variant { .Object(ZIPPacker.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ZIPPacker> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ZIPPacker.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ZIPPacker>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ZIPPacker> {
+        let .Some(_id) = checked_object(value, "ZIPPacker", find) else { return .None }
+        .Some(ZIPPacker.from_id(_id))
     }
 }
 
-pub const ZIPPACKER_APPEND_CREATE: i64 = 0
-pub const ZIPPACKER_APPEND_CREATEAFTER: i64 = 1
-pub const ZIPPACKER_APPEND_ADDINZIP: i64 = 2
-pub const ZIPPACKER_COMPRESSION_DEFAULT: i64 = -1
-pub const ZIPPACKER_COMPRESSION_NONE: i64 = 0
-pub const ZIPPACKER_COMPRESSION_FAST: i64 = 1
-pub const ZIPPACKER_COMPRESSION_BEST: i64 = 9
-pub fn ZIPPacker.open(obj: ZIPPacker, path: str, append: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("open").view_of(), 1936816515)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(append)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn ZIPPacker.open(obj: ZIPPacker, path: str, append: ZIPPacker.ZipAppend = .CREATE) -> Error needs { Godot } {
+    GodotCalls.begin(14853, "ZIPPacker.open", 1936816515, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(append.to_i64())
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn ZIPPacker.set_compression_level(obj: ZIPPacker, compression_level: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("set_compression_level").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, compression_level)
+pub fn ZIPPacker.set_compression_level(obj: ZIPPacker, compression_level: i64) needs { Godot } {
+    GodotCalls.call1_i64(14854, "ZIPPacker.set_compression_level", 1286410249, obj.id, compression_level)
 }
-pub fn ZIPPacker.get_compression_level(obj: ZIPPacker) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("get_compression_level").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn ZIPPacker.get_compression_level(obj: ZIPPacker) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(14855, "ZIPPacker.get_compression_level", 3905245786, obj.id)
 }
-pub fn ZIPPacker.add_directory(obj: ZIPPacker, path: str, permissions: i64 = 493, modified_time: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("add_directory").view_of(), 934773537)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(permissions)
+pub fn ZIPPacker.add_directory(obj: ZIPPacker, path: str, permissions: [FileAccess.UnixPermissionFlags] = [.READ_OWNER, .WRITE_OWNER, .EXECUTE_OWNER, .READ_GROUP, .EXECUTE_GROUP, .READ_OTHER, .EXECUTE_OTHER], modified_time: i64 = 0) -> Error needs { Godot } {
+    GodotCalls.begin(14856, "ZIPPacker.add_directory", 934773537, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask_of(permissions))
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(modified_time)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn ZIPPacker.start_file(obj: ZIPPacker, path: str, permissions: i64 = 420, modified_time: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("start_file").view_of(), 4260848715)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(permissions)
+pub fn ZIPPacker.start_file(obj: ZIPPacker, path: str, permissions: [FileAccess.UnixPermissionFlags] = [.READ_OWNER, .WRITE_OWNER, .READ_GROUP, .READ_OTHER], modified_time: i64 = 0) -> Error needs { Godot } {
+    GodotCalls.begin(14857, "ZIPPacker.start_file", 4260848715, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask_of(permissions))
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(modified_time)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn ZIPPacker.write_file(obj: ZIPPacker, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("write_file").view_of(), 680677267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn ZIPPacker.write_file(obj: ZIPPacker, data: Vec<u8>) -> Error needs { Godot } {
+    GodotCalls.begin(14858, "ZIPPacker.write_file", 680677267, obj.id)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn ZIPPacker.close_file(obj: ZIPPacker) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("close_file").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn ZIPPacker.close_file(obj: ZIPPacker) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call0_i64(14859, "ZIPPacker.close_file", 166280745, obj.id))
 }
-pub fn ZIPPacker.close(obj: ZIPPacker) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ZIPPacker").view_of(), std.bytes.of_str("close").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn ZIPPacker.close(obj: ZIPPacker) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call0_i64(14860, "ZIPPacker.close", 166280745, obj.id))
 }
 
 // Inherited from RefCounted.
-pub fn ZIPPacker.init_ref(obj: ZIPPacker) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn ZIPPacker.reference(obj: ZIPPacker) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn ZIPPacker.unreference(obj: ZIPPacker) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn ZIPPacker.get_reference_count(obj: ZIPPacker) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn ZIPPacker.init_ref(obj: ZIPPacker) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ZIPPacker.reference(obj: ZIPPacker) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ZIPPacker.unreference(obj: ZIPPacker) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ZIPPacker.get_reference_count(obj: ZIPPacker) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

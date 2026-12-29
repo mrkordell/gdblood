@@ -17,22 +17,22 @@ pub fn ResourceFormatLoader.from_id(id: u64) -> ResourceFormatLoader { ResourceF
 pub fn ResourceFormatLoader.none() -> ResourceFormatLoader { ResourceFormatLoader { id: 0 } }
 pub fn ResourceFormatLoader.is_null(obj: ResourceFormatLoader) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn ResourceFormatLoader.is_alive(obj: ResourceFormatLoader) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceFormatLoader.is_alive(obj: ResourceFormatLoader) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn ResourceFormatLoader.as_gd(obj: ResourceFormatLoader) -> Gd<ResourceFormatLoader> { Gd.from_id(obj.id) }
 pub fn ResourceFormatLoader.from_gd(handle: Gd<ResourceFormatLoader>) -> ResourceFormatLoader { ResourceFormatLoader { id: handle.id } }
-pub fn ResourceFormatLoader.new() -> Ref<ResourceFormatLoader> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceFormatLoader.new() -> Ref<ResourceFormatLoader> needs { Godot } {
     let _id = construct_id("ResourceFormatLoader")
     adopt_ref(ResourceFormatLoader.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn ResourceFormatLoader.retain(obj: ResourceFormatLoader) -> Ref<ResourceFormatLoader> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceFormatLoader.retain(obj: ResourceFormatLoader) -> Ref<ResourceFormatLoader> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ResourceFormatLoader` if it is one.
-pub fn ResourceFormatLoader.downcast(obj: Object) -> Option<ResourceFormatLoader> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceFormatLoader.downcast(obj: Object) -> Option<ResourceFormatLoader> needs { Godot } {
     if !obj.is_null() && obj.is_class("ResourceFormatLoader") { .Some(ResourceFormatLoader { id: obj.id }) } else { .None }
 }
 pub fn ResourceFormatLoader.as_ref_counted(obj: ResourceFormatLoader) -> RefCounted { RefCounted { id: obj.id } }
@@ -43,19 +43,18 @@ pub trait IsResourceFormatLoader { fn to_resource_format_loader(x: Self) -> Reso
 impl IsResourceFormatLoader for ResourceFormatLoader { fn to_resource_format_loader(x: ResourceFormatLoader) -> ResourceFormatLoader { x } }
 impl IsObject for ResourceFormatLoader { fn to_object(x: ResourceFormatLoader) -> Object { ResourceFormatLoader.as_object(x) } }
 impl GodotType for ResourceFormatLoader {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "ResourceFormatLoader" }
     fn to_variant(move x: ResourceFormatLoader) -> Variant { .Object(ResourceFormatLoader.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ResourceFormatLoader> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ResourceFormatLoader.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ResourceFormatLoader>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ResourceFormatLoader> {
+        let .Some(_id) = checked_object(value, "ResourceFormatLoader", find) else { return .None }
+        .Some(ResourceFormatLoader.from_id(_id))
     }
 }
 
-pub const RESOURCE_FORMAT_LOADER_CACHE_MODE_IGNORE: i64 = 0
-pub const RESOURCE_FORMAT_LOADER_CACHE_MODE_REUSE: i64 = 1
-pub const RESOURCE_FORMAT_LOADER_CACHE_MODE_REPLACE: i64 = 2
-pub const RESOURCE_FORMAT_LOADER_CACHE_MODE_IGNORE_DEEP: i64 = 3
-pub const RESOURCE_FORMAT_LOADER_CACHE_MODE_REPLACE_DEEP: i64 = 4
 pub const VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_GET_RECOGNIZED_EXTENSIONS: u32 = 1139954409
 pub const VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_RECOGNIZE_PATH: u32 = 2594487047
 pub const VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_HANDLES_TYPE: u32 = 2619796661
@@ -69,19 +68,19 @@ pub const VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_GET_CLASSES_USED: u32 = 4291131558
 pub const VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_LOAD: u32 = 2885906527
 
 // Inherited from RefCounted.
-pub fn ResourceFormatLoader.init_ref(obj: ResourceFormatLoader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn ResourceFormatLoader.reference(obj: ResourceFormatLoader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn ResourceFormatLoader.unreference(obj: ResourceFormatLoader) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn ResourceFormatLoader.get_reference_count(obj: ResourceFormatLoader) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn ResourceFormatLoader.init_ref(obj: ResourceFormatLoader) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ResourceFormatLoader.reference(obj: ResourceFormatLoader) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ResourceFormatLoader.unreference(obj: ResourceFormatLoader) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ResourceFormatLoader.get_reference_count(obj: ResourceFormatLoader) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `ResourceFormatLoader._get_recognized_extensions()`.
 @inline(always)
-pub fn Members.resource_format_loader_get_recognized_extensions<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_get_recognized_extensions<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> Vec<str>,
+    body: |T| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(running_instance(m.instance))
+        let _result = body(running_object(m))
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -90,86 +89,86 @@ pub fn Members.resource_format_loader_get_recognized_extensions<T: Class + std.S
 
 /// Overrides `ResourceFormatLoader._recognize_path(path, type)`.
 @inline(always)
-pub fn Members.resource_format_loader_recognize_path<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_recognize_path<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str, str| -> bool,
+    body: |T, str, str| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 21)
         let _a1 = read_variant_str(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0, _a1) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_object(m), _a0, _a1) { 1 } else { 0 })
     }
     match_virtual(mut m, "ResourceFormatLoader", "_recognize_path", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_RECOGNIZE_PATH)
 }
 
 /// Overrides `ResourceFormatLoader._handles_type(type)`.
 @inline(always)
-pub fn Members.resource_format_loader_handles_type<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_handles_type<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> bool,
+    body: |T, str| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_object(m), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ResourceFormatLoader", "_handles_type", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_HANDLES_TYPE)
 }
 
 /// Overrides `ResourceFormatLoader._get_resource_type(path)`.
 @inline(always)
-pub fn Members.resource_format_loader_get_resource_type<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_get_resource_type<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> str,
+    body: |T, str| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        let _result = body(running_instance(m.instance), _a0)
-        gdblood_sys.GdExtensionDispatch.frame_return_utf8(std.bytes.of_str(_result).view_of())
+        let _result = body(running_object(m), _a0)
+        gdblood_sys.GdExtensionDispatch.frame_return_utf8(_result)
     }
     match_virtual(mut m, "ResourceFormatLoader", "_get_resource_type", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_GET_RESOURCE_TYPE)
 }
 
 /// Overrides `ResourceFormatLoader._get_resource_script_class(path)`.
 @inline(always)
-pub fn Members.resource_format_loader_get_resource_script_class<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_get_resource_script_class<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> str,
+    body: |T, str| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        let _result = body(running_instance(m.instance), _a0)
-        gdblood_sys.GdExtensionDispatch.frame_return_utf8(std.bytes.of_str(_result).view_of())
+        let _result = body(running_object(m), _a0)
+        gdblood_sys.GdExtensionDispatch.frame_return_utf8(_result)
     }
     match_virtual(mut m, "ResourceFormatLoader", "_get_resource_script_class", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_GET_RESOURCE_SCRIPT_CLASS)
 }
 
 /// Overrides `ResourceFormatLoader._get_resource_uid(path)`.
 @inline(always)
-pub fn Members.resource_format_loader_get_resource_uid<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_get_resource_uid<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> i64,
+    body: |T, str| -> i64,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m), _a0))
     }
     match_virtual(mut m, "ResourceFormatLoader", "_get_resource_uid", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_GET_RESOURCE_UID)
 }
 
 /// Overrides `ResourceFormatLoader._get_dependencies(path, add_types)`.
 @inline(always)
-pub fn Members.resource_format_loader_get_dependencies<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_get_dependencies<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str, bool| -> Vec<str>,
+    body: |T, str, bool| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(1) != 0
-        let _result = body(running_instance(m.instance), _a0, _a1)
+        let _result = body(running_object(m), _a0, _a1)
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -178,42 +177,42 @@ pub fn Members.resource_format_loader_get_dependencies<T: Class + std.Storable +
 
 /// Overrides `ResourceFormatLoader._rename_dependencies(path, renames)`.
 @inline(always)
-pub fn Members.resource_format_loader_rename_dependencies<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_rename_dependencies<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str, Vec<DictionaryEntry>| -> i64,
+    body: |T, str, Vec<DictionaryEntry>| -> Error,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
         let _box1 = gdblood_sys.GdExtensionDispatch.frame_arg_box(1, 27)
         let _a1 = read_variant_dictionary(std.ffi.Ptr.as_const(_box1))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box1)
-        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_instance(m.instance), _a0, _a1))
+        gdblood_sys.GdExtensionDispatch.frame_return_i64(body(running_object(m), _a0, _a1).to_i64())
     }
     match_virtual(mut m, "ResourceFormatLoader", "_rename_dependencies", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_RENAME_DEPENDENCIES)
 }
 
 /// Overrides `ResourceFormatLoader._exists(path)`.
 @inline(always)
-pub fn Members.resource_format_loader_exists<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_exists<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> bool,
+    body: |T, str| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_object(m), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "ResourceFormatLoader", "_exists", VIRTUAL_HASH_RESOURCE_FORMAT_LOADER_EXISTS)
 }
 
 /// Overrides `ResourceFormatLoader._get_classes_used(path)`.
 @inline(always)
-pub fn Members.resource_format_loader_get_classes_used<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_get_classes_used<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> Vec<str>,
+    body: |T, str| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        let _result = body(running_instance(m.instance), _a0)
+        let _result = body(running_object(m), _a0)
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }
@@ -222,16 +221,16 @@ pub fn Members.resource_format_loader_get_classes_used<T: Class + std.Storable +
 
 /// Overrides `ResourceFormatLoader._load(path, original_path, use_sub_threads, cache_mode)`.
 @inline(always)
-pub fn Members.resource_format_loader_load<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_format_loader_load<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str, str, bool, i64| -> Variant,
+    body: |T, str, str, bool, i64| -> Variant,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
         let _a1 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(1))
         let _a2 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(2) != 0
         let _a3 = gdblood_sys.GdExtensionDispatch.frame_arg_i64(3)
-        let _result = body(running_instance(m.instance), _a0, _a1, _a2, _a3)
+        let _result = body(running_object(m), _a0, _a1, _a2, _a3)
         push_value_variant(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(0)
     }

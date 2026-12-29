@@ -17,16 +17,16 @@ pub fn AnimatedSprite3D.from_id(id: u64) -> AnimatedSprite3D { AnimatedSprite3D 
 pub fn AnimatedSprite3D.none() -> AnimatedSprite3D { AnimatedSprite3D { id: 0 } }
 pub fn AnimatedSprite3D.is_null(obj: AnimatedSprite3D) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn AnimatedSprite3D.is_alive(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimatedSprite3D.is_alive(obj: AnimatedSprite3D) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn AnimatedSprite3D.as_gd(obj: AnimatedSprite3D) -> Gd<AnimatedSprite3D> { Gd.from_id(obj.id) }
 pub fn AnimatedSprite3D.from_gd(handle: Gd<AnimatedSprite3D>) -> AnimatedSprite3D { AnimatedSprite3D { id: handle.id } }
-pub fn AnimatedSprite3D.new() -> AnimatedSprite3D needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimatedSprite3D.new() -> AnimatedSprite3D needs { Godot } {
     AnimatedSprite3D.from_id(construct_id("AnimatedSprite3D"))
 }
 /// Returns the object as `AnimatedSprite3D` if it is one.
-pub fn AnimatedSprite3D.downcast(obj: Object) -> Option<AnimatedSprite3D> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimatedSprite3D.downcast(obj: Object) -> Option<AnimatedSprite3D> needs { Godot } {
     if !obj.is_null() && obj.is_class("AnimatedSprite3D") { .Some(AnimatedSprite3D { id: obj.id }) } else { .None }
 }
 pub fn AnimatedSprite3D.as_sprite_base3d(obj: AnimatedSprite3D) -> SpriteBase3D { SpriteBase3D { id: obj.id } }
@@ -39,11 +39,15 @@ pub fn AnimatedSprite3D.as_object(obj: AnimatedSprite3D) -> Object { Object { id
 impl IsNode for AnimatedSprite3D { fn to_node(x: AnimatedSprite3D) -> Node { AnimatedSprite3D.as_node(x) } }
 impl IsObject for AnimatedSprite3D { fn to_object(x: AnimatedSprite3D) -> Object { AnimatedSprite3D.as_object(x) } }
 impl GodotType for AnimatedSprite3D {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "AnimatedSprite3D" }
     fn to_variant(move x: AnimatedSprite3D) -> Variant { .Object(AnimatedSprite3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AnimatedSprite3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimatedSprite3D.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<AnimatedSprite3D>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<AnimatedSprite3D> {
+        let .Some(_id) = checked_object(value, "AnimatedSprite3D", find) else { return .None }
+        .Some(AnimatedSprite3D.from_id(_id))
     }
 }
 
@@ -52,400 +56,379 @@ pub const SIGNAL_ANIMATED_SPRITE3D_ANIMATION_CHANGED: str = "animation_changed"
 pub const SIGNAL_ANIMATED_SPRITE3D_FRAME_CHANGED: str = "frame_changed"
 pub const SIGNAL_ANIMATED_SPRITE3D_ANIMATION_LOOPED: str = "animation_looped"
 pub const SIGNAL_ANIMATED_SPRITE3D_ANIMATION_FINISHED: str = "animation_finished"
-pub fn AnimatedSprite3D.set_sprite_frames<A0: IsSpriteFrames>(obj: AnimatedSprite3D, sprite_frames: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimatedSprite3D.set_sprite_frames<A0: IsSpriteFrames>(obj: AnimatedSprite3D, sprite_frames: A0) needs { Godot } {
     let _sprite_frames = IsSpriteFrames.to_sprite_frames(sprite_frames)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_sprite_frames").view_of(), 905781144)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _sprite_frames.id)
+    GodotCalls.call4_void(969, "AnimatedSprite3D.set_sprite_frames", 905781144, obj.id, 2, _sprite_frames.id, 0, 0, 0)
 }
-pub fn AnimatedSprite3D.get_sprite_frames(obj: AnimatedSprite3D) -> Option<Ref<SpriteFrames>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_sprite_frames").view_of(), 3804851214)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn AnimatedSprite3D.get_sprite_frames(obj: AnimatedSprite3D) -> Option<Ref<SpriteFrames>> needs { Godot } {
+    let _id = GodotCalls.call0_object(970, "AnimatedSprite3D.get_sprite_frames", 3804851214, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(SpriteFrames.from_id(_id), _id)) }
 }
-pub fn AnimatedSprite3D.set_animation(obj: AnimatedSprite3D, name: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_animation").view_of(), 3304788590)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimatedSprite3D.set_animation(obj: AnimatedSprite3D, name: str) needs { Godot } {
+    GodotCalls.begin(971, "AnimatedSprite3D.set_animation", 3304788590, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimatedSprite3D.get_animation(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_animation").view_of(), 2002593661)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn AnimatedSprite3D.get_animation(obj: AnimatedSprite3D) -> str needs { Godot } {
+    GodotCalls.begin(972, "AnimatedSprite3D.get_animation", 2002593661, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_name_last()
     take_last_utf8(_len)
 }
-pub fn AnimatedSprite3D.set_autoplay(obj: AnimatedSprite3D, name: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_autoplay").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimatedSprite3D.set_autoplay(obj: AnimatedSprite3D, name: str) needs { Godot } {
+    GodotCalls.begin(973, "AnimatedSprite3D.set_autoplay", 83702148, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimatedSprite3D.get_autoplay(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_autoplay").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn AnimatedSprite3D.get_autoplay(obj: AnimatedSprite3D) -> str needs { Godot } {
+    GodotCalls.begin(974, "AnimatedSprite3D.get_autoplay", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn AnimatedSprite3D.is_playing(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("is_playing").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn AnimatedSprite3D.is_playing(obj: AnimatedSprite3D) -> bool needs { Godot } {
+    GodotCalls.call0_i64(975, "AnimatedSprite3D.is_playing", 36873697, obj.id) != 0
 }
-pub fn AnimatedSprite3D.play(obj: AnimatedSprite3D, name: str = "", custom_speed: f64 = 1.0, from_end: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("play").view_of(), 3269405555)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimatedSprite3D.play(obj: AnimatedSprite3D, name: str = "", custom_speed: f64 = 1.0, from_end: bool = false) needs { Godot } {
+    GodotCalls.begin(976, "AnimatedSprite3D.play", 3269405555, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(custom_speed)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if from_end { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimatedSprite3D.play_backwards(obj: AnimatedSprite3D, name: str = "") needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("play_backwards").view_of(), 3323268493)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimatedSprite3D.play_backwards(obj: AnimatedSprite3D, name: str = "") needs { Godot } {
+    GodotCalls.begin(977, "AnimatedSprite3D.play_backwards", 3323268493, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimatedSprite3D.pause(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("pause").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn AnimatedSprite3D.pause(obj: AnimatedSprite3D) needs { Godot } {
+    GodotCalls.call0_void(978, "AnimatedSprite3D.pause", 3218959716, obj.id)
 }
-pub fn AnimatedSprite3D.stop(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("stop").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn AnimatedSprite3D.stop(obj: AnimatedSprite3D) needs { Godot } {
+    GodotCalls.call0_void(979, "AnimatedSprite3D.stop", 3218959716, obj.id)
 }
-pub fn AnimatedSprite3D.set_frame(obj: AnimatedSprite3D, frame: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_frame").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, frame)
+pub fn AnimatedSprite3D.set_frame(obj: AnimatedSprite3D, frame: i64) needs { Godot } {
+    GodotCalls.call1_i64(980, "AnimatedSprite3D.set_frame", 1286410249, obj.id, frame)
 }
-pub fn AnimatedSprite3D.get_frame(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_frame").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn AnimatedSprite3D.get_frame(obj: AnimatedSprite3D) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(981, "AnimatedSprite3D.get_frame", 3905245786, obj.id)
 }
-pub fn AnimatedSprite3D.set_frame_progress(obj: AnimatedSprite3D, progress: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_frame_progress").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, progress)
+pub fn AnimatedSprite3D.set_frame_progress(obj: AnimatedSprite3D, progress: f64) needs { Godot } {
+    GodotCalls.call1_f64(982, "AnimatedSprite3D.set_frame_progress", 373806689, obj.id, progress)
 }
-pub fn AnimatedSprite3D.get_frame_progress(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_frame_progress").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn AnimatedSprite3D.get_frame_progress(obj: AnimatedSprite3D) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(983, "AnimatedSprite3D.get_frame_progress", 1740695150, obj.id)
 }
-pub fn AnimatedSprite3D.set_frame_and_progress(obj: AnimatedSprite3D, frame: i64, progress: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_frame_and_progress").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(frame)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(progress)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn AnimatedSprite3D.set_frame_and_progress(obj: AnimatedSprite3D, frame: i64, progress: f64) needs { Godot } {
+    GodotCalls.call4_void(984, "AnimatedSprite3D.set_frame_and_progress", 1602489585, obj.id, 5, cell_i64(frame), cell_f64(progress), 0, 0)
 }
-pub fn AnimatedSprite3D.set_speed_scale(obj: AnimatedSprite3D, speed_scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("set_speed_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, speed_scale)
+pub fn AnimatedSprite3D.set_speed_scale(obj: AnimatedSprite3D, speed_scale: f64) needs { Godot } {
+    GodotCalls.call1_f64(985, "AnimatedSprite3D.set_speed_scale", 373806689, obj.id, speed_scale)
 }
-pub fn AnimatedSprite3D.get_speed_scale(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_speed_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn AnimatedSprite3D.get_speed_scale(obj: AnimatedSprite3D) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(986, "AnimatedSprite3D.get_speed_scale", 1740695150, obj.id)
 }
-pub fn AnimatedSprite3D.get_playing_speed(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimatedSprite3D").view_of(), std.bytes.of_str("get_playing_speed").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn AnimatedSprite3D.get_playing_speed(obj: AnimatedSprite3D) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(987, "AnimatedSprite3D.get_playing_speed", 1740695150, obj.id)
 }
 /// Runs `handler` of `me` on every `sprite_frames_changed()`.
-pub fn AnimatedSprite3D.on_sprite_frames_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "sprite_frames_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_sprite_frames_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "sprite_frames_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_changed()`.
-pub fn AnimatedSprite3D.on_animation_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "animation_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_animation_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "animation_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `frame_changed()`.
-pub fn AnimatedSprite3D.on_frame_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "frame_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_frame_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "frame_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_looped()`.
-pub fn AnimatedSprite3D.on_animation_looped<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "animation_looped", me, handler, flags) }
+pub fn AnimatedSprite3D.on_animation_looped<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "animation_looped", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_finished()`.
-pub fn AnimatedSprite3D.on_animation_finished<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "animation_finished", me, handler, flags) }
-pub fn AnimatedSprite3D.on_visibility_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "visibility_changed", me, handler, flags) }
-pub fn AnimatedSprite3D.on_ready<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "ready", me, handler, flags) }
-pub fn AnimatedSprite3D.on_renamed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "renamed", me, handler, flags) }
-pub fn AnimatedSprite3D.on_tree_entered<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "tree_entered", me, handler, flags) }
-pub fn AnimatedSprite3D.on_tree_exiting<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "tree_exiting", me, handler, flags) }
-pub fn AnimatedSprite3D.on_tree_exited<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "tree_exited", me, handler, flags) }
-pub fn AnimatedSprite3D.on_child_entered_tree<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "child_entered_tree", me, handler, flags) }
-pub fn AnimatedSprite3D.on_child_exiting_tree<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "child_exiting_tree", me, handler, flags) }
-pub fn AnimatedSprite3D.on_child_order_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "child_order_changed", me, handler, flags) }
-pub fn AnimatedSprite3D.on_replacing_by<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "replacing_by", me, handler, flags) }
-pub fn AnimatedSprite3D.on_editor_description_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "editor_description_changed", me, handler, flags) }
-pub fn AnimatedSprite3D.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: AnimatedSprite3D, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "editor_state_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_animation_finished<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "animation_finished", me, handler, flags) }
 
 // Inherited from SpriteBase3D.
-pub fn AnimatedSprite3D.set_centered(obj: AnimatedSprite3D, centered: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_centered(SpriteBase3D.from_id(obj.id), centered) }
-pub fn AnimatedSprite3D.is_centered(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_centered(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_offset(obj: AnimatedSprite3D, offset: Vector2) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_offset(SpriteBase3D.from_id(obj.id), offset) }
-pub fn AnimatedSprite3D.get_offset(obj: AnimatedSprite3D) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_offset(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_flip_h(obj: AnimatedSprite3D, flip_h: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_flip_h(SpriteBase3D.from_id(obj.id), flip_h) }
-pub fn AnimatedSprite3D.is_flipped_h(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_flipped_h(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_flip_v(obj: AnimatedSprite3D, flip_v: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_flip_v(SpriteBase3D.from_id(obj.id), flip_v) }
-pub fn AnimatedSprite3D.is_flipped_v(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.is_flipped_v(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_modulate(obj: AnimatedSprite3D, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_modulate(SpriteBase3D.from_id(obj.id), modulate) }
-pub fn AnimatedSprite3D.get_modulate(obj: AnimatedSprite3D) -> Color needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_modulate(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_render_priority(obj: AnimatedSprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_render_priority(SpriteBase3D.from_id(obj.id), priority) }
-pub fn AnimatedSprite3D.get_render_priority(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_render_priority(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_pixel_size(obj: AnimatedSprite3D, pixel_size: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_pixel_size(SpriteBase3D.from_id(obj.id), pixel_size) }
-pub fn AnimatedSprite3D.get_pixel_size(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_pixel_size(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_axis(obj: AnimatedSprite3D, axis: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_axis(SpriteBase3D.from_id(obj.id), axis) }
-pub fn AnimatedSprite3D.get_axis(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_axis(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_draw_flag(obj: AnimatedSprite3D, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_draw_flag(SpriteBase3D.from_id(obj.id), flag, enabled) }
-pub fn AnimatedSprite3D.get_draw_flag(obj: AnimatedSprite3D, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_draw_flag(SpriteBase3D.from_id(obj.id), flag) }
-pub fn AnimatedSprite3D.set_alpha_cut_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_cut_mode(SpriteBase3D.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_alpha_cut_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_cut_mode(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_alpha_scissor_threshold(obj: AnimatedSprite3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_scissor_threshold(SpriteBase3D.from_id(obj.id), threshold) }
-pub fn AnimatedSprite3D.get_alpha_scissor_threshold(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_scissor_threshold(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_alpha_hash_scale(obj: AnimatedSprite3D, threshold: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_hash_scale(SpriteBase3D.from_id(obj.id), threshold) }
-pub fn AnimatedSprite3D.get_alpha_hash_scale(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_hash_scale(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_alpha_antialiasing(obj: AnimatedSprite3D, alpha_aa: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_antialiasing(SpriteBase3D.from_id(obj.id), alpha_aa) }
-pub fn AnimatedSprite3D.get_alpha_antialiasing(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_antialiasing(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_alpha_antialiasing_edge(obj: AnimatedSprite3D, edge: f64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_alpha_antialiasing_edge(SpriteBase3D.from_id(obj.id), edge) }
-pub fn AnimatedSprite3D.get_alpha_antialiasing_edge(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_alpha_antialiasing_edge(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_billboard_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_billboard_mode(SpriteBase3D.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_billboard_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_billboard_mode(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_texture_filter(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.set_texture_filter(SpriteBase3D.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_texture_filter(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_texture_filter(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_item_rect(obj: AnimatedSprite3D) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.get_item_rect(SpriteBase3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.generate_triangle_mesh(obj: AnimatedSprite3D) -> Option<Ref<TriangleMesh>> needs { gdblood_sys.GdExtensionDispatch } { SpriteBase3D.generate_triangle_mesh(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_centered(obj: AnimatedSprite3D, centered: bool) needs { Godot } { SpriteBase3D.set_centered(SpriteBase3D.from_id(obj.id), centered) }
+pub fn AnimatedSprite3D.is_centered(obj: AnimatedSprite3D) -> bool needs { Godot } { SpriteBase3D.is_centered(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_offset(obj: AnimatedSprite3D, offset: Vector2) needs { Godot } { SpriteBase3D.set_offset(SpriteBase3D.from_id(obj.id), offset) }
+pub fn AnimatedSprite3D.get_offset(obj: AnimatedSprite3D) -> Vector2 needs { Godot } { SpriteBase3D.get_offset(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_flip_h(obj: AnimatedSprite3D, flip_h: bool) needs { Godot } { SpriteBase3D.set_flip_h(SpriteBase3D.from_id(obj.id), flip_h) }
+pub fn AnimatedSprite3D.is_flipped_h(obj: AnimatedSprite3D) -> bool needs { Godot } { SpriteBase3D.is_flipped_h(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_flip_v(obj: AnimatedSprite3D, flip_v: bool) needs { Godot } { SpriteBase3D.set_flip_v(SpriteBase3D.from_id(obj.id), flip_v) }
+pub fn AnimatedSprite3D.is_flipped_v(obj: AnimatedSprite3D) -> bool needs { Godot } { SpriteBase3D.is_flipped_v(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_modulate(obj: AnimatedSprite3D, modulate: Color) needs { Godot } { SpriteBase3D.set_modulate(SpriteBase3D.from_id(obj.id), modulate) }
+pub fn AnimatedSprite3D.get_modulate(obj: AnimatedSprite3D) -> Color needs { Godot } { SpriteBase3D.get_modulate(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_render_priority(obj: AnimatedSprite3D, priority: i64) needs { Godot } { SpriteBase3D.set_render_priority(SpriteBase3D.from_id(obj.id), priority) }
+pub fn AnimatedSprite3D.get_render_priority(obj: AnimatedSprite3D) -> i64 needs { Godot } { SpriteBase3D.get_render_priority(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_pixel_size(obj: AnimatedSprite3D, pixel_size: f64) needs { Godot } { SpriteBase3D.set_pixel_size(SpriteBase3D.from_id(obj.id), pixel_size) }
+pub fn AnimatedSprite3D.get_pixel_size(obj: AnimatedSprite3D) -> f64 needs { Godot } { SpriteBase3D.get_pixel_size(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_axis(obj: AnimatedSprite3D, axis: Vector3.Axis) needs { Godot } { SpriteBase3D.set_axis(SpriteBase3D.from_id(obj.id), axis) }
+pub fn AnimatedSprite3D.get_axis(obj: AnimatedSprite3D) -> Vector3.Axis needs { Godot } { SpriteBase3D.get_axis(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_draw_flag(obj: AnimatedSprite3D, flag: SpriteBase3D.DrawFlags, enabled: bool) needs { Godot } { SpriteBase3D.set_draw_flag(SpriteBase3D.from_id(obj.id), flag, enabled) }
+pub fn AnimatedSprite3D.get_draw_flag(obj: AnimatedSprite3D, flag: SpriteBase3D.DrawFlags) -> bool needs { Godot } { SpriteBase3D.get_draw_flag(SpriteBase3D.from_id(obj.id), flag) }
+pub fn AnimatedSprite3D.set_alpha_cut_mode(obj: AnimatedSprite3D, mode: SpriteBase3D.AlphaCutMode) needs { Godot } { SpriteBase3D.set_alpha_cut_mode(SpriteBase3D.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_alpha_cut_mode(obj: AnimatedSprite3D) -> SpriteBase3D.AlphaCutMode needs { Godot } { SpriteBase3D.get_alpha_cut_mode(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_alpha_scissor_threshold(obj: AnimatedSprite3D, threshold: f64) needs { Godot } { SpriteBase3D.set_alpha_scissor_threshold(SpriteBase3D.from_id(obj.id), threshold) }
+pub fn AnimatedSprite3D.get_alpha_scissor_threshold(obj: AnimatedSprite3D) -> f64 needs { Godot } { SpriteBase3D.get_alpha_scissor_threshold(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_alpha_hash_scale(obj: AnimatedSprite3D, threshold: f64) needs { Godot } { SpriteBase3D.set_alpha_hash_scale(SpriteBase3D.from_id(obj.id), threshold) }
+pub fn AnimatedSprite3D.get_alpha_hash_scale(obj: AnimatedSprite3D) -> f64 needs { Godot } { SpriteBase3D.get_alpha_hash_scale(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_alpha_antialiasing(obj: AnimatedSprite3D, alpha_aa: BaseMaterial3D.AlphaAntiAliasing) needs { Godot } { SpriteBase3D.set_alpha_antialiasing(SpriteBase3D.from_id(obj.id), alpha_aa) }
+pub fn AnimatedSprite3D.get_alpha_antialiasing(obj: AnimatedSprite3D) -> BaseMaterial3D.AlphaAntiAliasing needs { Godot } { SpriteBase3D.get_alpha_antialiasing(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_alpha_antialiasing_edge(obj: AnimatedSprite3D, edge: f64) needs { Godot } { SpriteBase3D.set_alpha_antialiasing_edge(SpriteBase3D.from_id(obj.id), edge) }
+pub fn AnimatedSprite3D.get_alpha_antialiasing_edge(obj: AnimatedSprite3D) -> f64 needs { Godot } { SpriteBase3D.get_alpha_antialiasing_edge(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_billboard_mode(obj: AnimatedSprite3D, mode: BaseMaterial3D.BillboardMode) needs { Godot } { SpriteBase3D.set_billboard_mode(SpriteBase3D.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_billboard_mode(obj: AnimatedSprite3D) -> BaseMaterial3D.BillboardMode needs { Godot } { SpriteBase3D.get_billboard_mode(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_texture_filter(obj: AnimatedSprite3D, mode: BaseMaterial3D.TextureFilter) needs { Godot } { SpriteBase3D.set_texture_filter(SpriteBase3D.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_texture_filter(obj: AnimatedSprite3D) -> BaseMaterial3D.TextureFilter needs { Godot } { SpriteBase3D.get_texture_filter(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_item_rect(obj: AnimatedSprite3D) -> Rect2 needs { Godot } { SpriteBase3D.get_item_rect(SpriteBase3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.generate_triangle_mesh(obj: AnimatedSprite3D) -> Option<Ref<TriangleMesh>> needs { Godot } { SpriteBase3D.generate_triangle_mesh(SpriteBase3D.from_id(obj.id)) }
 
 // Inherited from GeometryInstance3D.
-pub fn AnimatedSprite3D.set_material_override<A0: IsMaterial>(obj: AnimatedSprite3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_override(GeometryInstance3D.from_id(obj.id), material) }
-pub fn AnimatedSprite3D.get_material_override(obj: AnimatedSprite3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_override(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_material_overlay<A0: IsMaterial>(obj: AnimatedSprite3D, material: A0) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_material_overlay(GeometryInstance3D.from_id(obj.id), material) }
-pub fn AnimatedSprite3D.get_material_overlay(obj: AnimatedSprite3D) -> Option<Ref<Material>> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_material_overlay(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_cast_shadows_setting(obj: AnimatedSprite3D, shadow_casting_setting: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_cast_shadows_setting(GeometryInstance3D.from_id(obj.id), shadow_casting_setting) }
-pub fn AnimatedSprite3D.get_cast_shadows_setting(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_cast_shadows_setting(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_lod_bias(obj: AnimatedSprite3D, bias: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lod_bias(GeometryInstance3D.from_id(obj.id), bias) }
-pub fn AnimatedSprite3D.get_lod_bias(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lod_bias(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_transparency(obj: AnimatedSprite3D, transparency: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_transparency(GeometryInstance3D.from_id(obj.id), transparency) }
-pub fn AnimatedSprite3D.get_transparency(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_transparency(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visibility_range_end_margin(obj: AnimatedSprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id), distance) }
-pub fn AnimatedSprite3D.get_visibility_range_end_margin(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visibility_range_end(obj: AnimatedSprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_end(GeometryInstance3D.from_id(obj.id), distance) }
-pub fn AnimatedSprite3D.get_visibility_range_end(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_end(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visibility_range_begin_margin(obj: AnimatedSprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id), distance) }
-pub fn AnimatedSprite3D.get_visibility_range_begin_margin(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visibility_range_begin(obj: AnimatedSprite3D, distance: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_begin(GeometryInstance3D.from_id(obj.id), distance) }
-pub fn AnimatedSprite3D.get_visibility_range_begin(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_begin(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visibility_range_fade_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_visibility_range_fade_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_instance_shader_parameter(obj: AnimatedSprite3D, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name, value) }
-pub fn AnimatedSprite3D.get_instance_shader_parameter(obj: AnimatedSprite3D, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name) }
-pub fn AnimatedSprite3D.set_extra_cull_margin(obj: AnimatedSprite3D, margin: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_extra_cull_margin(GeometryInstance3D.from_id(obj.id), margin) }
-pub fn AnimatedSprite3D.get_extra_cull_margin(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_extra_cull_margin(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_lightmap_texel_scale(obj: AnimatedSprite3D, scale: f64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id), scale) }
-pub fn AnimatedSprite3D.get_lightmap_texel_scale(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_lightmap_scale(obj: AnimatedSprite3D, scale: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_lightmap_scale(GeometryInstance3D.from_id(obj.id), scale) }
-pub fn AnimatedSprite3D.get_lightmap_scale(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_lightmap_scale(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_gi_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_gi_mode(GeometryInstance3D.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_gi_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_gi_mode(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_ignore_occlusion_culling(obj: AnimatedSprite3D, ignore_culling: bool) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_ignore_occlusion_culling(GeometryInstance3D.from_id(obj.id), ignore_culling) }
-pub fn AnimatedSprite3D.is_ignoring_occlusion_culling(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.is_ignoring_occlusion_culling(GeometryInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_custom_aabb(obj: AnimatedSprite3D, aabb: AABB) needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.set_custom_aabb(GeometryInstance3D.from_id(obj.id), aabb) }
-pub fn AnimatedSprite3D.get_custom_aabb(obj: AnimatedSprite3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { GeometryInstance3D.get_custom_aabb(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_material_override<A0: IsMaterial>(obj: AnimatedSprite3D, material: A0) needs { Godot } { GeometryInstance3D.set_material_override(GeometryInstance3D.from_id(obj.id), material) }
+pub fn AnimatedSprite3D.get_material_override(obj: AnimatedSprite3D) -> Option<Ref<Material>> needs { Godot } { GeometryInstance3D.get_material_override(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_material_overlay<A0: IsMaterial>(obj: AnimatedSprite3D, material: A0) needs { Godot } { GeometryInstance3D.set_material_overlay(GeometryInstance3D.from_id(obj.id), material) }
+pub fn AnimatedSprite3D.get_material_overlay(obj: AnimatedSprite3D) -> Option<Ref<Material>> needs { Godot } { GeometryInstance3D.get_material_overlay(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_cast_shadows_setting(obj: AnimatedSprite3D, shadow_casting_setting: GeometryInstance3D.ShadowCastingSetting) needs { Godot } { GeometryInstance3D.set_cast_shadows_setting(GeometryInstance3D.from_id(obj.id), shadow_casting_setting) }
+pub fn AnimatedSprite3D.get_cast_shadows_setting(obj: AnimatedSprite3D) -> GeometryInstance3D.ShadowCastingSetting needs { Godot } { GeometryInstance3D.get_cast_shadows_setting(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_lod_bias(obj: AnimatedSprite3D, bias: f64) needs { Godot } { GeometryInstance3D.set_lod_bias(GeometryInstance3D.from_id(obj.id), bias) }
+pub fn AnimatedSprite3D.get_lod_bias(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_lod_bias(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_transparency(obj: AnimatedSprite3D, transparency: f64) needs { Godot } { GeometryInstance3D.set_transparency(GeometryInstance3D.from_id(obj.id), transparency) }
+pub fn AnimatedSprite3D.get_transparency(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_transparency(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visibility_range_end_margin(obj: AnimatedSprite3D, distance: f64) needs { Godot } { GeometryInstance3D.set_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn AnimatedSprite3D.get_visibility_range_end_margin(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_visibility_range_end_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visibility_range_end(obj: AnimatedSprite3D, distance: f64) needs { Godot } { GeometryInstance3D.set_visibility_range_end(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn AnimatedSprite3D.get_visibility_range_end(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_visibility_range_end(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visibility_range_begin_margin(obj: AnimatedSprite3D, distance: f64) needs { Godot } { GeometryInstance3D.set_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn AnimatedSprite3D.get_visibility_range_begin_margin(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_visibility_range_begin_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visibility_range_begin(obj: AnimatedSprite3D, distance: f64) needs { Godot } { GeometryInstance3D.set_visibility_range_begin(GeometryInstance3D.from_id(obj.id), distance) }
+pub fn AnimatedSprite3D.get_visibility_range_begin(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_visibility_range_begin(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visibility_range_fade_mode(obj: AnimatedSprite3D, mode: GeometryInstance3D.VisibilityRangeFadeMode) needs { Godot } { GeometryInstance3D.set_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_visibility_range_fade_mode(obj: AnimatedSprite3D) -> GeometryInstance3D.VisibilityRangeFadeMode needs { Godot } { GeometryInstance3D.get_visibility_range_fade_mode(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_instance_shader_parameter(obj: AnimatedSprite3D, name: str, value: Variant) needs { Godot } { GeometryInstance3D.set_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name, value) }
+pub fn AnimatedSprite3D.get_instance_shader_parameter(obj: AnimatedSprite3D, name: str) -> Held<Variant> needs { Godot } { GeometryInstance3D.get_instance_shader_parameter(GeometryInstance3D.from_id(obj.id), name) }
+pub fn AnimatedSprite3D.set_extra_cull_margin(obj: AnimatedSprite3D, margin: f64) needs { Godot } { GeometryInstance3D.set_extra_cull_margin(GeometryInstance3D.from_id(obj.id), margin) }
+pub fn AnimatedSprite3D.get_extra_cull_margin(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_extra_cull_margin(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_lightmap_texel_scale(obj: AnimatedSprite3D, scale: f64) needs { Godot } { GeometryInstance3D.set_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id), scale) }
+pub fn AnimatedSprite3D.get_lightmap_texel_scale(obj: AnimatedSprite3D) -> f64 needs { Godot } { GeometryInstance3D.get_lightmap_texel_scale(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_lightmap_scale(obj: AnimatedSprite3D, scale: GeometryInstance3D.LightmapScale) needs { Godot } { GeometryInstance3D.set_lightmap_scale(GeometryInstance3D.from_id(obj.id), scale) }
+pub fn AnimatedSprite3D.get_lightmap_scale(obj: AnimatedSprite3D) -> GeometryInstance3D.LightmapScale needs { Godot } { GeometryInstance3D.get_lightmap_scale(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_gi_mode(obj: AnimatedSprite3D, mode: GeometryInstance3D.GIMode) needs { Godot } { GeometryInstance3D.set_gi_mode(GeometryInstance3D.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_gi_mode(obj: AnimatedSprite3D) -> GeometryInstance3D.GIMode needs { Godot } { GeometryInstance3D.get_gi_mode(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_ignore_occlusion_culling(obj: AnimatedSprite3D, ignore_culling: bool) needs { Godot } { GeometryInstance3D.set_ignore_occlusion_culling(GeometryInstance3D.from_id(obj.id), ignore_culling) }
+pub fn AnimatedSprite3D.is_ignoring_occlusion_culling(obj: AnimatedSprite3D) -> bool needs { Godot } { GeometryInstance3D.is_ignoring_occlusion_culling(GeometryInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_custom_aabb(obj: AnimatedSprite3D, aabb: AABB) needs { Godot } { GeometryInstance3D.set_custom_aabb(GeometryInstance3D.from_id(obj.id), aabb) }
+pub fn AnimatedSprite3D.get_custom_aabb(obj: AnimatedSprite3D) -> AABB needs { Godot } { GeometryInstance3D.get_custom_aabb(GeometryInstance3D.from_id(obj.id)) }
 
 // Inherited from VisualInstance3D.
-pub fn AnimatedSprite3D.set_base(obj: AnimatedSprite3D, base: RID) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
-pub fn AnimatedSprite3D.get_base(obj: AnimatedSprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_instance(obj: AnimatedSprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_layer_mask(obj: AnimatedSprite3D, mask: i64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
-pub fn AnimatedSprite3D.get_layer_mask(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_layer_mask_value(obj: AnimatedSprite3D, layer_number: i64, value: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
-pub fn AnimatedSprite3D.get_layer_mask_value(obj: AnimatedSprite3D, layer_number: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
-pub fn AnimatedSprite3D.set_sorting_offset(obj: AnimatedSprite3D, offset: f64) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
-pub fn AnimatedSprite3D.get_sorting_offset(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_sorting_use_aabb_center(obj: AnimatedSprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
-pub fn AnimatedSprite3D.is_sorting_use_aabb_center(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_aabb(obj: AnimatedSprite3D) -> AABB needs { gdblood_sys.GdExtensionDispatch } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_base(obj: AnimatedSprite3D, base: RID) needs { Godot } { VisualInstance3D.set_base(VisualInstance3D.from_id(obj.id), base) }
+pub fn AnimatedSprite3D.get_base(obj: AnimatedSprite3D) -> RID needs { Godot } { VisualInstance3D.get_base(VisualInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_instance(obj: AnimatedSprite3D) -> RID needs { Godot } { VisualInstance3D.get_instance(VisualInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_layer_mask(obj: AnimatedSprite3D, mask: i64) needs { Godot } { VisualInstance3D.set_layer_mask(VisualInstance3D.from_id(obj.id), mask) }
+pub fn AnimatedSprite3D.get_layer_mask(obj: AnimatedSprite3D) -> i64 needs { Godot } { VisualInstance3D.get_layer_mask(VisualInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_layer_mask_value(obj: AnimatedSprite3D, layer_number: i64, value: bool) needs { Godot } { VisualInstance3D.set_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number, value) }
+pub fn AnimatedSprite3D.get_layer_mask_value(obj: AnimatedSprite3D, layer_number: i64) -> bool needs { Godot } { VisualInstance3D.get_layer_mask_value(VisualInstance3D.from_id(obj.id), layer_number) }
+pub fn AnimatedSprite3D.set_sorting_offset(obj: AnimatedSprite3D, offset: f64) needs { Godot } { VisualInstance3D.set_sorting_offset(VisualInstance3D.from_id(obj.id), offset) }
+pub fn AnimatedSprite3D.get_sorting_offset(obj: AnimatedSprite3D) -> f64 needs { Godot } { VisualInstance3D.get_sorting_offset(VisualInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_sorting_use_aabb_center(obj: AnimatedSprite3D, enabled: bool) needs { Godot } { VisualInstance3D.set_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id), enabled) }
+pub fn AnimatedSprite3D.is_sorting_use_aabb_center(obj: AnimatedSprite3D) -> bool needs { Godot } { VisualInstance3D.is_sorting_use_aabb_center(VisualInstance3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_aabb(obj: AnimatedSprite3D) -> AABB needs { Godot } { VisualInstance3D.get_aabb(VisualInstance3D.from_id(obj.id)) }
 
 // Inherited from Node3D.
-pub fn AnimatedSprite3D.set_transform(obj: AnimatedSprite3D, local: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
-pub fn AnimatedSprite3D.get_transform(obj: AnimatedSprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_transform(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_position(obj: AnimatedSprite3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_position(Node3D.from_id(obj.id), position) }
-pub fn AnimatedSprite3D.get_position(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_position(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_rotation(obj: AnimatedSprite3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
-pub fn AnimatedSprite3D.get_rotation(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_rotation_degrees(obj: AnimatedSprite3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
-pub fn AnimatedSprite3D.get_rotation_degrees(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_rotation_order(obj: AnimatedSprite3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
-pub fn AnimatedSprite3D.get_rotation_order(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_rotation_edit_mode(obj: AnimatedSprite3D, edit_mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
-pub fn AnimatedSprite3D.get_rotation_edit_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_scale(obj: AnimatedSprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
-pub fn AnimatedSprite3D.get_scale(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_scale(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_quaternion(obj: AnimatedSprite3D, quaternion: Quaternion) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
-pub fn AnimatedSprite3D.get_quaternion(obj: AnimatedSprite3D) -> Quaternion needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_basis(obj: AnimatedSprite3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
-pub fn AnimatedSprite3D.get_basis(obj: AnimatedSprite3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_basis(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_global_transform(obj: AnimatedSprite3D, global: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
-pub fn AnimatedSprite3D.get_global_transform(obj: AnimatedSprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_global_transform_interpolated(obj: AnimatedSprite3D) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_global_position(obj: AnimatedSprite3D, position: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
-pub fn AnimatedSprite3D.get_global_position(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_global_basis(obj: AnimatedSprite3D, basis: Basis) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
-pub fn AnimatedSprite3D.get_global_basis(obj: AnimatedSprite3D) -> Basis needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_global_rotation(obj: AnimatedSprite3D, euler_radians: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
-pub fn AnimatedSprite3D.get_global_rotation(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_global_rotation_degrees(obj: AnimatedSprite3D, euler_degrees: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
-pub fn AnimatedSprite3D.get_global_rotation_degrees(obj: AnimatedSprite3D) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_parent_node_3d(obj: AnimatedSprite3D) -> Option<Node3D> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_ignore_transform_notification(obj: AnimatedSprite3D, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
-pub fn AnimatedSprite3D.set_as_top_level(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_set_as_top_level(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_disable_scale(obj: AnimatedSprite3D, disable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
-pub fn AnimatedSprite3D.is_scale_disabled(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_world_3d(obj: AnimatedSprite3D) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.force_update_transform(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visibility_parent(obj: AnimatedSprite3D, path: str) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
-pub fn AnimatedSprite3D.get_visibility_parent(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.update_gizmos(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.add_gizmo<A0: IsNode3DGizmo>(obj: AnimatedSprite3D, gizmo: A0) needs { gdblood_sys.GdExtensionDispatch } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
-pub fn AnimatedSprite3D.get_gizmos(obj: AnimatedSprite3D) -> Held<Vec<Node3DGizmo>> needs { gdblood_sys.GdExtensionDispatch } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.clear_gizmos(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: AnimatedSprite3D, gizmo: A0, id: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
-pub fn AnimatedSprite3D.clear_subgizmo_selection(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_visible(obj: AnimatedSprite3D, visible: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
-pub fn AnimatedSprite3D.is_visible(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_visible_in_tree(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.show(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.show(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.hide(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.hide(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_notify_local_transform(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_local_transform_notification_enabled(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_notify_transform(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_transform_notification_enabled(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.rotate(obj: AnimatedSprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
-pub fn AnimatedSprite3D.global_rotate(obj: AnimatedSprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
-pub fn AnimatedSprite3D.global_scale(obj: AnimatedSprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
-pub fn AnimatedSprite3D.global_translate(obj: AnimatedSprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
-pub fn AnimatedSprite3D.rotate_object_local(obj: AnimatedSprite3D, axis: Vector3, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
-pub fn AnimatedSprite3D.scale_object_local(obj: AnimatedSprite3D, scale: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
-pub fn AnimatedSprite3D.translate_object_local(obj: AnimatedSprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
-pub fn AnimatedSprite3D.rotate_x(obj: AnimatedSprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
-pub fn AnimatedSprite3D.rotate_y(obj: AnimatedSprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
-pub fn AnimatedSprite3D.rotate_z(obj: AnimatedSprite3D, angle: f64) needs { gdblood_sys.GdExtensionDispatch } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
-pub fn AnimatedSprite3D.translate(obj: AnimatedSprite3D, offset: Vector3) needs { gdblood_sys.GdExtensionDispatch } { Node3D.translate(Node3D.from_id(obj.id), offset) }
-pub fn AnimatedSprite3D.orthonormalize(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_identity(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node3D.set_identity(Node3D.from_id(obj.id)) }
-pub fn AnimatedSprite3D.look_at(obj: AnimatedSprite3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
-pub fn AnimatedSprite3D.look_at_from_position(obj: AnimatedSprite3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
-pub fn AnimatedSprite3D.to_local(obj: AnimatedSprite3D, global_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
-pub fn AnimatedSprite3D.to_global(obj: AnimatedSprite3D, local_point: Vector3) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
+pub fn AnimatedSprite3D.on_visibility_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "visibility_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.set_transform(obj: AnimatedSprite3D, local: Transform3D) needs { Godot } { Node3D.set_transform(Node3D.from_id(obj.id), local) }
+pub fn AnimatedSprite3D.get_transform(obj: AnimatedSprite3D) -> Transform3D needs { Godot } { Node3D.get_transform(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_position(obj: AnimatedSprite3D, position: Vector3) needs { Godot } { Node3D.set_position(Node3D.from_id(obj.id), position) }
+pub fn AnimatedSprite3D.get_position(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_position(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_rotation(obj: AnimatedSprite3D, euler_radians: Vector3) needs { Godot } { Node3D.set_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn AnimatedSprite3D.get_rotation(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_rotation(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_rotation_degrees(obj: AnimatedSprite3D, euler_degrees: Vector3) needs { Godot } { Node3D.set_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn AnimatedSprite3D.get_rotation_degrees(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_rotation_order(obj: AnimatedSprite3D, order: EulerOrder) needs { Godot } { Node3D.set_rotation_order(Node3D.from_id(obj.id), order) }
+pub fn AnimatedSprite3D.get_rotation_order(obj: AnimatedSprite3D) -> EulerOrder needs { Godot } { Node3D.get_rotation_order(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_rotation_edit_mode(obj: AnimatedSprite3D, edit_mode: Node3D.RotationEditMode) needs { Godot } { Node3D.set_rotation_edit_mode(Node3D.from_id(obj.id), edit_mode) }
+pub fn AnimatedSprite3D.get_rotation_edit_mode(obj: AnimatedSprite3D) -> Node3D.RotationEditMode needs { Godot } { Node3D.get_rotation_edit_mode(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_scale(obj: AnimatedSprite3D, scale: Vector3) needs { Godot } { Node3D.set_scale(Node3D.from_id(obj.id), scale) }
+pub fn AnimatedSprite3D.get_scale(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_scale(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_quaternion(obj: AnimatedSprite3D, quaternion: Quaternion) needs { Godot } { Node3D.set_quaternion(Node3D.from_id(obj.id), quaternion) }
+pub fn AnimatedSprite3D.get_quaternion(obj: AnimatedSprite3D) -> Quaternion needs { Godot } { Node3D.get_quaternion(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_basis(obj: AnimatedSprite3D, basis: Basis) needs { Godot } { Node3D.set_basis(Node3D.from_id(obj.id), basis) }
+pub fn AnimatedSprite3D.get_basis(obj: AnimatedSprite3D) -> Basis needs { Godot } { Node3D.get_basis(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_global_transform(obj: AnimatedSprite3D, global: Transform3D) needs { Godot } { Node3D.set_global_transform(Node3D.from_id(obj.id), global) }
+pub fn AnimatedSprite3D.get_global_transform(obj: AnimatedSprite3D) -> Transform3D needs { Godot } { Node3D.get_global_transform(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_global_transform_interpolated(obj: AnimatedSprite3D) -> Transform3D needs { Godot } { Node3D.get_global_transform_interpolated(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_global_position(obj: AnimatedSprite3D, position: Vector3) needs { Godot } { Node3D.set_global_position(Node3D.from_id(obj.id), position) }
+pub fn AnimatedSprite3D.get_global_position(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_global_position(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_global_basis(obj: AnimatedSprite3D, basis: Basis) needs { Godot } { Node3D.set_global_basis(Node3D.from_id(obj.id), basis) }
+pub fn AnimatedSprite3D.get_global_basis(obj: AnimatedSprite3D) -> Basis needs { Godot } { Node3D.get_global_basis(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_global_rotation(obj: AnimatedSprite3D, euler_radians: Vector3) needs { Godot } { Node3D.set_global_rotation(Node3D.from_id(obj.id), euler_radians) }
+pub fn AnimatedSprite3D.get_global_rotation(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_global_rotation(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_global_rotation_degrees(obj: AnimatedSprite3D, euler_degrees: Vector3) needs { Godot } { Node3D.set_global_rotation_degrees(Node3D.from_id(obj.id), euler_degrees) }
+pub fn AnimatedSprite3D.get_global_rotation_degrees(obj: AnimatedSprite3D) -> Vector3 needs { Godot } { Node3D.get_global_rotation_degrees(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_parent_node_3d(obj: AnimatedSprite3D) -> Option<Node3D> needs { Godot } { Node3D.get_parent_node_3d(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_ignore_transform_notification(obj: AnimatedSprite3D, enabled: bool) needs { Godot } { Node3D.set_ignore_transform_notification(Node3D.from_id(obj.id), enabled) }
+pub fn AnimatedSprite3D.set_as_top_level(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node3D.set_as_top_level(Node3D.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_set_as_top_level(obj: AnimatedSprite3D) -> bool needs { Godot } { Node3D.is_set_as_top_level(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_disable_scale(obj: AnimatedSprite3D, disable: bool) needs { Godot } { Node3D.set_disable_scale(Node3D.from_id(obj.id), disable) }
+pub fn AnimatedSprite3D.is_scale_disabled(obj: AnimatedSprite3D) -> bool needs { Godot } { Node3D.is_scale_disabled(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_world_3d(obj: AnimatedSprite3D) -> Option<Ref<World3D>> needs { Godot } { Node3D.get_world_3d(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.force_update_transform(obj: AnimatedSprite3D) needs { Godot } { Node3D.force_update_transform(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visibility_parent(obj: AnimatedSprite3D, path: str) needs { Godot } { Node3D.set_visibility_parent(Node3D.from_id(obj.id), path) }
+pub fn AnimatedSprite3D.get_visibility_parent(obj: AnimatedSprite3D) -> str needs { Godot } { Node3D.get_visibility_parent(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.update_gizmos(obj: AnimatedSprite3D) needs { Godot } { Node3D.update_gizmos(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.add_gizmo<A0: IsNode3DGizmo>(obj: AnimatedSprite3D, gizmo: A0) needs { Godot } { Node3D.add_gizmo(Node3D.from_id(obj.id), gizmo) }
+pub fn AnimatedSprite3D.get_gizmos(obj: AnimatedSprite3D) -> Held<Vec<Node3DGizmo>> needs { Godot } { Node3D.get_gizmos(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.clear_gizmos(obj: AnimatedSprite3D) needs { Godot } { Node3D.clear_gizmos(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_subgizmo_selection<A0: IsNode3DGizmo>(obj: AnimatedSprite3D, gizmo: A0, id: i64, transform: Transform3D) needs { Godot } { Node3D.set_subgizmo_selection(Node3D.from_id(obj.id), gizmo, id, transform) }
+pub fn AnimatedSprite3D.clear_subgizmo_selection(obj: AnimatedSprite3D) needs { Godot } { Node3D.clear_subgizmo_selection(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_visible(obj: AnimatedSprite3D, visible: bool) needs { Godot } { Node3D.set_visible(Node3D.from_id(obj.id), visible) }
+pub fn AnimatedSprite3D.is_visible(obj: AnimatedSprite3D) -> bool needs { Godot } { Node3D.is_visible(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_visible_in_tree(obj: AnimatedSprite3D) -> bool needs { Godot } { Node3D.is_visible_in_tree(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.show(obj: AnimatedSprite3D) needs { Godot } { Node3D.show(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.hide(obj: AnimatedSprite3D) needs { Godot } { Node3D.hide(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_notify_local_transform(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node3D.set_notify_local_transform(Node3D.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_local_transform_notification_enabled(obj: AnimatedSprite3D) -> bool needs { Godot } { Node3D.is_local_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_notify_transform(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node3D.set_notify_transform(Node3D.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_transform_notification_enabled(obj: AnimatedSprite3D) -> bool needs { Godot } { Node3D.is_transform_notification_enabled(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.rotate(obj: AnimatedSprite3D, axis: Vector3, angle: f64) needs { Godot } { Node3D.rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn AnimatedSprite3D.global_rotate(obj: AnimatedSprite3D, axis: Vector3, angle: f64) needs { Godot } { Node3D.global_rotate(Node3D.from_id(obj.id), axis, angle) }
+pub fn AnimatedSprite3D.global_scale(obj: AnimatedSprite3D, scale: Vector3) needs { Godot } { Node3D.global_scale(Node3D.from_id(obj.id), scale) }
+pub fn AnimatedSprite3D.global_translate(obj: AnimatedSprite3D, offset: Vector3) needs { Godot } { Node3D.global_translate(Node3D.from_id(obj.id), offset) }
+pub fn AnimatedSprite3D.rotate_object_local(obj: AnimatedSprite3D, axis: Vector3, angle: f64) needs { Godot } { Node3D.rotate_object_local(Node3D.from_id(obj.id), axis, angle) }
+pub fn AnimatedSprite3D.scale_object_local(obj: AnimatedSprite3D, scale: Vector3) needs { Godot } { Node3D.scale_object_local(Node3D.from_id(obj.id), scale) }
+pub fn AnimatedSprite3D.translate_object_local(obj: AnimatedSprite3D, offset: Vector3) needs { Godot } { Node3D.translate_object_local(Node3D.from_id(obj.id), offset) }
+pub fn AnimatedSprite3D.rotate_x(obj: AnimatedSprite3D, angle: f64) needs { Godot } { Node3D.rotate_x(Node3D.from_id(obj.id), angle) }
+pub fn AnimatedSprite3D.rotate_y(obj: AnimatedSprite3D, angle: f64) needs { Godot } { Node3D.rotate_y(Node3D.from_id(obj.id), angle) }
+pub fn AnimatedSprite3D.rotate_z(obj: AnimatedSprite3D, angle: f64) needs { Godot } { Node3D.rotate_z(Node3D.from_id(obj.id), angle) }
+pub fn AnimatedSprite3D.translate(obj: AnimatedSprite3D, offset: Vector3) needs { Godot } { Node3D.translate(Node3D.from_id(obj.id), offset) }
+pub fn AnimatedSprite3D.orthonormalize(obj: AnimatedSprite3D) needs { Godot } { Node3D.orthonormalize(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_identity(obj: AnimatedSprite3D) needs { Godot } { Node3D.set_identity(Node3D.from_id(obj.id)) }
+pub fn AnimatedSprite3D.look_at(obj: AnimatedSprite3D, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { Godot } { Node3D.look_at(Node3D.from_id(obj.id), target, up, use_model_front) }
+pub fn AnimatedSprite3D.look_at_from_position(obj: AnimatedSprite3D, position: Vector3, target: Vector3, up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }, use_model_front: bool = false) needs { Godot } { Node3D.look_at_from_position(Node3D.from_id(obj.id), position, target, up, use_model_front) }
+pub fn AnimatedSprite3D.to_local(obj: AnimatedSprite3D, global_point: Vector3) -> Vector3 needs { Godot } { Node3D.to_local(Node3D.from_id(obj.id), global_point) }
+pub fn AnimatedSprite3D.to_global(obj: AnimatedSprite3D, local_point: Vector3) -> Vector3 needs { Godot } { Node3D.to_global(Node3D.from_id(obj.id), local_point) }
 
 // Inherited from Node.
-pub fn AnimatedSprite3D.add_sibling<A0: IsNode>(obj: AnimatedSprite3D, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
-pub fn AnimatedSprite3D.set_name(obj: AnimatedSprite3D, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
-pub fn AnimatedSprite3D.get_name(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.add_child<A0: IsNode>(obj: AnimatedSprite3D, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
-pub fn AnimatedSprite3D.remove_child<A0: IsNode>(obj: AnimatedSprite3D, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
-pub fn AnimatedSprite3D.reparent<A0: IsNode>(obj: AnimatedSprite3D, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
-pub fn AnimatedSprite3D.get_child_count(obj: AnimatedSprite3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
-pub fn AnimatedSprite3D.get_children(obj: AnimatedSprite3D, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
-pub fn AnimatedSprite3D.get_child(obj: AnimatedSprite3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
-pub fn AnimatedSprite3D.has_node(obj: AnimatedSprite3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
-pub fn AnimatedSprite3D.get_node(obj: AnimatedSprite3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
-pub fn AnimatedSprite3D.get_node_or_null(obj: AnimatedSprite3D, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
-pub fn AnimatedSprite3D.get_parent(obj: AnimatedSprite3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.find_child(obj: AnimatedSprite3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
-pub fn AnimatedSprite3D.find_children(obj: AnimatedSprite3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
-pub fn AnimatedSprite3D.find_parent(obj: AnimatedSprite3D, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
-pub fn AnimatedSprite3D.has_node_and_resource(obj: AnimatedSprite3D, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
-pub fn AnimatedSprite3D.get_node_and_resource(obj: AnimatedSprite3D, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
-pub fn AnimatedSprite3D.is_inside_tree(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_part_of_edited_scene(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_ancestor_of<A0: IsNode>(obj: AnimatedSprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
-pub fn AnimatedSprite3D.is_greater_than<A0: IsNode>(obj: AnimatedSprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
-pub fn AnimatedSprite3D.get_path(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_path_to<A0: IsNode>(obj: AnimatedSprite3D, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
-pub fn AnimatedSprite3D.add_to_group(obj: AnimatedSprite3D, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
-pub fn AnimatedSprite3D.remove_from_group(obj: AnimatedSprite3D, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
-pub fn AnimatedSprite3D.is_in_group(obj: AnimatedSprite3D, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
-pub fn AnimatedSprite3D.move_child<A0: IsNode>(obj: AnimatedSprite3D, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
-pub fn AnimatedSprite3D.get_groups(obj: AnimatedSprite3D) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_owner<A0: IsNode>(obj: AnimatedSprite3D, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
-pub fn AnimatedSprite3D.get_owner(obj: AnimatedSprite3D) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_index(obj: AnimatedSprite3D, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
-pub fn AnimatedSprite3D.print_tree(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.print_tree_pretty(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_tree_string(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_tree_string_pretty(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_scene_file_path(obj: AnimatedSprite3D, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
-pub fn AnimatedSprite3D.get_scene_file_path(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.propagate_notification(obj: AnimatedSprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
-pub fn AnimatedSprite3D.propagate_call(obj: AnimatedSprite3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
-pub fn AnimatedSprite3D.set_physics_process(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.get_physics_process_delta_time(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_physics_processing(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_process_delta_time(obj: AnimatedSprite3D) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.set_process_priority(obj: AnimatedSprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
-pub fn AnimatedSprite3D.get_process_priority(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_physics_process_priority(obj: AnimatedSprite3D, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
-pub fn AnimatedSprite3D.get_physics_process_priority(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_processing(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_input(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_processing_input(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_shortcut_input(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_processing_shortcut_input(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_unhandled_input(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_processing_unhandled_input(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_unhandled_key_input(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_processing_unhandled_key_input(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_process_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.can_process(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_thread_group(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_process_thread_group(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_thread_messages(obj: AnimatedSprite3D, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
-pub fn AnimatedSprite3D.get_process_thread_messages(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_thread_group_order(obj: AnimatedSprite3D, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
-pub fn AnimatedSprite3D.get_process_thread_group_order(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.queue_accessibility_update(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_accessibility_element(obj: AnimatedSprite3D) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_display_folded(obj: AnimatedSprite3D, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
-pub fn AnimatedSprite3D.is_displayed_folded(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_process_internal(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_processing_internal(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_physics_process_internal(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_physics_processing_internal(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_physics_interpolation_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_physics_interpolation_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_physics_interpolated(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_physics_interpolated_and_enabled(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.reset_physics_interpolation(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_auto_translate_mode(obj: AnimatedSprite3D, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
-pub fn AnimatedSprite3D.get_auto_translate_mode(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.can_auto_translate(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_translation_domain_inherited(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_window(obj: AnimatedSprite3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_last_exclusive_window(obj: AnimatedSprite3D) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_tree(obj: AnimatedSprite3D) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.create_tween(obj: AnimatedSprite3D) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.duplicate(obj: AnimatedSprite3D, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
-pub fn AnimatedSprite3D.replace_by<A0: IsNode>(obj: AnimatedSprite3D, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
-pub fn AnimatedSprite3D.set_scene_instance_load_placeholder(obj: AnimatedSprite3D, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
-pub fn AnimatedSprite3D.get_scene_instance_load_placeholder(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_editable_instance<A0: IsNode>(obj: AnimatedSprite3D, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
-pub fn AnimatedSprite3D.is_editable_instance<A0: IsNode>(obj: AnimatedSprite3D, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
-pub fn AnimatedSprite3D.get_viewport(obj: AnimatedSprite3D) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.queue_free(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.request_ready(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_node_ready(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_multiplayer_authority(obj: AnimatedSprite3D, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
-pub fn AnimatedSprite3D.get_multiplayer_authority(obj: AnimatedSprite3D) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.is_multiplayer_authority(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.get_multiplayer(obj: AnimatedSprite3D) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.rpc_config(obj: AnimatedSprite3D, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
-pub fn AnimatedSprite3D.get_node_rpc_config(obj: AnimatedSprite3D) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_editor_description(obj: AnimatedSprite3D, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
-pub fn AnimatedSprite3D.get_editor_description(obj: AnimatedSprite3D) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.set_unique_name_in_owner(obj: AnimatedSprite3D, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
-pub fn AnimatedSprite3D.is_unique_name_in_owner(obj: AnimatedSprite3D) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.atr(obj: AnimatedSprite3D, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
-pub fn AnimatedSprite3D.atr_n(obj: AnimatedSprite3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
-pub fn AnimatedSprite3D.rpc(obj: AnimatedSprite3D, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
-pub fn AnimatedSprite3D.rpc_id(obj: AnimatedSprite3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
-pub fn AnimatedSprite3D.update_configuration_warnings(obj: AnimatedSprite3D) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
-pub fn AnimatedSprite3D.call_deferred_thread_group(obj: AnimatedSprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
-pub fn AnimatedSprite3D.set_deferred_thread_group(obj: AnimatedSprite3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
-pub fn AnimatedSprite3D.notify_deferred_thread_group(obj: AnimatedSprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
-pub fn AnimatedSprite3D.call_thread_safe(obj: AnimatedSprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
-pub fn AnimatedSprite3D.set_thread_safe(obj: AnimatedSprite3D, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
-pub fn AnimatedSprite3D.notify_thread_safe(obj: AnimatedSprite3D, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
+pub fn AnimatedSprite3D.on_ready<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "ready", me, handler, flags) }
+pub fn AnimatedSprite3D.on_renamed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "renamed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_tree_entered<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "tree_entered", me, handler, flags) }
+pub fn AnimatedSprite3D.on_tree_exiting<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "tree_exiting", me, handler, flags) }
+pub fn AnimatedSprite3D.on_tree_exited<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "tree_exited", me, handler, flags) }
+pub fn AnimatedSprite3D.on_child_entered_tree<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "child_entered_tree", me, handler, flags) }
+pub fn AnimatedSprite3D.on_child_exiting_tree<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "child_exiting_tree", me, handler, flags) }
+pub fn AnimatedSprite3D.on_child_order_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "child_order_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_replacing_by<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "replacing_by", me, handler, flags) }
+pub fn AnimatedSprite3D.on_editor_description_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "editor_description_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.on_editor_state_changed<T: ClassHandle>(obj: AnimatedSprite3D, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimatedSprite3D.as_object(obj), "AnimatedSprite3D", "editor_state_changed", me, handler, flags) }
+pub fn AnimatedSprite3D.add_sibling<A0: IsNode>(obj: AnimatedSprite3D, sibling: A0, force_readable_name: bool = false) needs { Godot } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn AnimatedSprite3D.set_name(obj: AnimatedSprite3D, name: str) needs { Godot } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn AnimatedSprite3D.get_name(obj: AnimatedSprite3D) -> str needs { Godot } { Node.get_name(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.add_child<A0: IsNode>(obj: AnimatedSprite3D, node: A0, force_readable_name: bool = false, internal: Node.InternalMode = .DISABLED) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn AnimatedSprite3D.remove_child<A0: IsNode>(obj: AnimatedSprite3D, node: A0) needs { Godot } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn AnimatedSprite3D.reparent<A0: IsNode>(obj: AnimatedSprite3D, new_parent: A0, keep_global_transform: bool = true) needs { Godot } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn AnimatedSprite3D.get_child_count(obj: AnimatedSprite3D, include_internal: bool = false) -> i64 needs { Godot } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn AnimatedSprite3D.get_children(obj: AnimatedSprite3D, include_internal: bool = false) -> Vec<Node> needs { Godot } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn AnimatedSprite3D.get_child(obj: AnimatedSprite3D, idx: i64, include_internal: bool = false) -> Option<Node> needs { Godot } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn AnimatedSprite3D.has_node(obj: AnimatedSprite3D, path: str) -> bool needs { Godot } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn AnimatedSprite3D.get_node(obj: AnimatedSprite3D, path: str) -> Option<Node> needs { Godot } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn AnimatedSprite3D.get_node_or_null(obj: AnimatedSprite3D, path: str) -> Option<Node> needs { Godot } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn AnimatedSprite3D.get_parent(obj: AnimatedSprite3D) -> Option<Node> needs { Godot } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.find_child(obj: AnimatedSprite3D, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { Godot } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn AnimatedSprite3D.find_children(obj: AnimatedSprite3D, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { Godot } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn AnimatedSprite3D.find_parent(obj: AnimatedSprite3D, pattern: str) -> Option<Node> needs { Godot } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn AnimatedSprite3D.has_node_and_resource(obj: AnimatedSprite3D, path: str) -> bool needs { Godot } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn AnimatedSprite3D.get_node_and_resource(obj: AnimatedSprite3D, path: str) -> Held<Vec<Variant>> needs { Godot } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn AnimatedSprite3D.is_inside_tree(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_part_of_edited_scene(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_ancestor_of<A0: IsNode>(obj: AnimatedSprite3D, node: A0) -> bool needs { Godot } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn AnimatedSprite3D.is_greater_than<A0: IsNode>(obj: AnimatedSprite3D, node: A0) -> bool needs { Godot } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn AnimatedSprite3D.get_path(obj: AnimatedSprite3D) -> str needs { Godot } { Node.get_path(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_path_to<A0: IsNode>(obj: AnimatedSprite3D, node: A0, use_unique_path: bool = false) -> str needs { Godot } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn AnimatedSprite3D.add_to_group(obj: AnimatedSprite3D, group: str, persistent: bool = false) needs { Godot } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn AnimatedSprite3D.remove_from_group(obj: AnimatedSprite3D, group: str) needs { Godot } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn AnimatedSprite3D.is_in_group(obj: AnimatedSprite3D, group: str) -> bool needs { Godot } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn AnimatedSprite3D.move_child<A0: IsNode>(obj: AnimatedSprite3D, child_node: A0, to_index: i64) needs { Godot } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn AnimatedSprite3D.get_groups(obj: AnimatedSprite3D) -> Vec<str> needs { Godot } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_owner<A0: IsNode>(obj: AnimatedSprite3D, owner: A0) needs { Godot } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn AnimatedSprite3D.get_owner(obj: AnimatedSprite3D) -> Option<Node> needs { Godot } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_index(obj: AnimatedSprite3D, include_internal: bool = false) -> i64 needs { Godot } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn AnimatedSprite3D.print_tree(obj: AnimatedSprite3D) needs { Godot } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.print_tree_pretty(obj: AnimatedSprite3D) needs { Godot } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_tree_string(obj: AnimatedSprite3D) -> str needs { Godot } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_tree_string_pretty(obj: AnimatedSprite3D) -> str needs { Godot } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_scene_file_path(obj: AnimatedSprite3D, scene_file_path: str) needs { Godot } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn AnimatedSprite3D.get_scene_file_path(obj: AnimatedSprite3D) -> str needs { Godot } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.propagate_notification(obj: AnimatedSprite3D, what: i64) needs { Godot } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn AnimatedSprite3D.propagate_call(obj: AnimatedSprite3D, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { Godot } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn AnimatedSprite3D.set_physics_process(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.get_physics_process_delta_time(obj: AnimatedSprite3D) -> f64 needs { Godot } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_physics_processing(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_process_delta_time(obj: AnimatedSprite3D) -> f64 needs { Godot } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.set_process_priority(obj: AnimatedSprite3D, priority: i64) needs { Godot } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn AnimatedSprite3D.get_process_priority(obj: AnimatedSprite3D) -> i64 needs { Godot } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_physics_process_priority(obj: AnimatedSprite3D, priority: i64) needs { Godot } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn AnimatedSprite3D.get_physics_process_priority(obj: AnimatedSprite3D) -> i64 needs { Godot } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_processing(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_input(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_processing_input(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_shortcut_input(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_processing_shortcut_input(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_unhandled_input(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_processing_unhandled_input(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_unhandled_key_input(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_processing_unhandled_key_input(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_mode(obj: AnimatedSprite3D, mode: Node.ProcessMode) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_process_mode(obj: AnimatedSprite3D) -> Node.ProcessMode needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.can_process(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.can_process(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_thread_group(obj: AnimatedSprite3D, mode: Node.ProcessThreadGroup) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_process_thread_group(obj: AnimatedSprite3D) -> Node.ProcessThreadGroup needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_thread_messages(obj: AnimatedSprite3D, flags: [Node.ProcessThreadMessages]) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn AnimatedSprite3D.get_process_thread_messages(obj: AnimatedSprite3D) -> Flags<Node.ProcessThreadMessages> needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_thread_group_order(obj: AnimatedSprite3D, order: i64) needs { Godot } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn AnimatedSprite3D.get_process_thread_group_order(obj: AnimatedSprite3D) -> i64 needs { Godot } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.queue_accessibility_update(obj: AnimatedSprite3D) needs { Godot } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_accessibility_element(obj: AnimatedSprite3D) -> RID needs { Godot } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_display_folded(obj: AnimatedSprite3D, fold: bool) needs { Godot } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn AnimatedSprite3D.is_displayed_folded(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_process_internal(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_processing_internal(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_physics_process_internal(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_physics_processing_internal(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_physics_interpolation_mode(obj: AnimatedSprite3D, mode: Node.PhysicsInterpolationMode) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_physics_interpolation_mode(obj: AnimatedSprite3D) -> Node.PhysicsInterpolationMode needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_physics_interpolated(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_physics_interpolated_and_enabled(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.reset_physics_interpolation(obj: AnimatedSprite3D) needs { Godot } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_auto_translate_mode(obj: AnimatedSprite3D, mode: Node.AutoTranslateMode) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn AnimatedSprite3D.get_auto_translate_mode(obj: AnimatedSprite3D) -> Node.AutoTranslateMode needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.can_auto_translate(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_translation_domain_inherited(obj: AnimatedSprite3D) needs { Godot } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_window(obj: AnimatedSprite3D) -> Option<Window> needs { Godot } { Node.get_window(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_last_exclusive_window(obj: AnimatedSprite3D) -> Option<Window> needs { Godot } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_tree(obj: AnimatedSprite3D) -> Option<SceneTree> needs { Godot } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.create_tween(obj: AnimatedSprite3D) -> Option<Ref<Tween>> needs { Godot } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.duplicate(obj: AnimatedSprite3D, flags: i64 = 15) -> Option<Node> needs { Godot } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn AnimatedSprite3D.replace_by<A0: IsNode>(obj: AnimatedSprite3D, node: A0, keep_groups: bool = false) needs { Godot } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn AnimatedSprite3D.set_scene_instance_load_placeholder(obj: AnimatedSprite3D, load_placeholder: bool) needs { Godot } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn AnimatedSprite3D.get_scene_instance_load_placeholder(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_editable_instance<A0: IsNode>(obj: AnimatedSprite3D, node: A0, is_editable: bool) needs { Godot } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn AnimatedSprite3D.is_editable_instance<A0: IsNode>(obj: AnimatedSprite3D, node: A0) -> bool needs { Godot } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn AnimatedSprite3D.get_viewport(obj: AnimatedSprite3D) -> Option<Viewport> needs { Godot } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.queue_free(obj: AnimatedSprite3D) needs { Godot } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.request_ready(obj: AnimatedSprite3D) needs { Godot } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_node_ready(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_multiplayer_authority(obj: AnimatedSprite3D, id: i64, recursive: bool = true) needs { Godot } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn AnimatedSprite3D.get_multiplayer_authority(obj: AnimatedSprite3D) -> i64 needs { Godot } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.is_multiplayer_authority(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.get_multiplayer(obj: AnimatedSprite3D) -> Option<Ref<MultiplayerAPI>> needs { Godot } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.rpc_config(obj: AnimatedSprite3D, method: str, config: Variant) needs { Godot } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn AnimatedSprite3D.get_node_rpc_config(obj: AnimatedSprite3D) -> Held<Variant> needs { Godot } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_editor_description(obj: AnimatedSprite3D, editor_description: str) needs { Godot } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn AnimatedSprite3D.get_editor_description(obj: AnimatedSprite3D) -> str needs { Godot } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.set_unique_name_in_owner(obj: AnimatedSprite3D, enable: bool) needs { Godot } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn AnimatedSprite3D.is_unique_name_in_owner(obj: AnimatedSprite3D) -> bool needs { Godot } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.atr(obj: AnimatedSprite3D, message: str, context: str = "") -> str needs { Godot } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn AnimatedSprite3D.atr_n(obj: AnimatedSprite3D, message: str, plural_message: str, n: i64, context: str = "") -> str needs { Godot } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn AnimatedSprite3D.rpc(obj: AnimatedSprite3D, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn AnimatedSprite3D.rpc_id(obj: AnimatedSprite3D, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn AnimatedSprite3D.update_configuration_warnings(obj: AnimatedSprite3D) needs { Godot } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn AnimatedSprite3D.call_deferred_thread_group(obj: AnimatedSprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn AnimatedSprite3D.set_deferred_thread_group(obj: AnimatedSprite3D, property: str, value: Variant) needs { Godot } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn AnimatedSprite3D.notify_deferred_thread_group(obj: AnimatedSprite3D, what: i64) needs { Godot } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn AnimatedSprite3D.call_thread_safe(obj: AnimatedSprite3D, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn AnimatedSprite3D.set_thread_safe(obj: AnimatedSprite3D, property: str, value: Variant) needs { Godot } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn AnimatedSprite3D.notify_thread_safe(obj: AnimatedSprite3D, what: i64) needs { Godot } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
+pub fn AnimatedSprite3D.get_node_as<T: GodotType>(obj: AnimatedSprite3D, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }

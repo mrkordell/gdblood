@@ -1,0 +1,19 @@
+/// Whole text files, for `text_files_test.gd`.
+namespace callback_checks
+
+@derive(gdblood.Class)
+pub struct TextFiles.State { pub node: gdblood.RefCounted }
+
+/// @method
+pub fn TextFiles.store(_me: TextFiles, path: str, text: str) -> bool needs { gdblood.Godot } { gdblood.write_text(path, text) }
+
+/// The text, null for a missing file, or a list with the reason.
+///
+/// @method
+pub fn TextFiles.load(_me: TextFiles, path: str) -> gdblood.Variant needs { gdblood.Godot } {
+    match gdblood.read_text(path) {
+        .Text(text) => .String(text)
+        .Missing => .Nil
+        .Unreadable(reason) => gdblood.GodotType.to_variant<Vec<str>>([reason])
+    }
+}

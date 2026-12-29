@@ -17,103 +17,93 @@ pub fn ResourceUID.from_id(id: u64) -> ResourceUID { ResourceUID { id } }
 pub fn ResourceUID.none() -> ResourceUID { ResourceUID { id: 0 } }
 pub fn ResourceUID.is_null(obj: ResourceUID) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn ResourceUID.is_alive(obj: ResourceUID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceUID.is_alive(obj: ResourceUID) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn ResourceUID.as_gd(obj: ResourceUID) -> Gd<ResourceUID> { Gd.from_id(obj.id) }
 pub fn ResourceUID.from_gd(handle: Gd<ResourceUID>) -> ResourceUID { ResourceUID { id: handle.id } }
-pub fn ResourceUID.singleton() -> ResourceUID needs { gdblood_sys.GdExtensionDispatch } {
-    ResourceUID.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("ResourceUID").view_of()))
+pub fn ResourceUID.singleton() -> ResourceUID needs { Godot } {
+    ResourceUID.from_id(GodotCalls.singleton(23, "ResourceUID"))
 }
 /// Returns the object as `ResourceUID` if it is one.
-pub fn ResourceUID.downcast(obj: Object) -> Option<ResourceUID> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceUID.downcast(obj: Object) -> Option<ResourceUID> needs { Godot } {
     if !obj.is_null() && obj.is_class("ResourceUID") { .Some(ResourceUID { id: obj.id }) } else { .None }
 }
 pub fn ResourceUID.as_object(obj: ResourceUID) -> Object { Object { id: obj.id } }
 
 impl IsObject for ResourceUID { fn to_object(x: ResourceUID) -> Object { ResourceUID.as_object(x) } }
 impl GodotType for ResourceUID {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "ResourceUID" }
     fn to_variant(move x: ResourceUID) -> Variant { .Object(ResourceUID.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ResourceUID> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ResourceUID.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ResourceUID>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ResourceUID> {
+        let .Some(_id) = checked_object(value, "ResourceUID", find) else { return .None }
+        .Some(ResourceUID.from_id(_id))
     }
 }
 
-pub const RESOURCE_UID_INVALID_ID: i64 = -1
-pub fn ResourceUID.id_to_text(obj: ResourceUID, id: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("id_to_text").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub const ResourceUID.INVALID_ID: i64 = -1
+pub fn ResourceUID.id_to_text(obj: ResourceUID, id: i64) -> str needs { Godot } {
+    GodotCalls.begin(11453, "ResourceUID.id_to_text", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn ResourceUID.text_to_id(obj: ResourceUID, text_id: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("text_to_id").view_of(), 1321353865)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text_id).view_of())
+pub fn ResourceUID.text_to_id(obj: ResourceUID, text_id: str) -> i64 needs { Godot } {
+    GodotCalls.begin(11454, "ResourceUID.text_to_id", 1321353865, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(text_id)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn ResourceUID.create_id(obj: ResourceUID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("create_id").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn ResourceUID.create_id(obj: ResourceUID) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(11455, "ResourceUID.create_id", 2455072627, obj.id)
 }
-pub fn ResourceUID.create_id_for_path(obj: ResourceUID, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("create_id_for_path").view_of(), 1597066294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn ResourceUID.create_id_for_path(obj: ResourceUID, path: str) -> i64 needs { Godot } {
+    GodotCalls.begin(11456, "ResourceUID.create_id_for_path", 1597066294, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn ResourceUID.has_id(obj: ResourceUID, id: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("has_id").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn ResourceUID.has_id(obj: ResourceUID, id: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(11457, "ResourceUID.has_id", 1116898809, obj.id, 1, cell_i64(id), 0, 0, 0) != 0
 }
-pub fn ResourceUID.add_id(obj: ResourceUID, id: i64, path: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("add_id").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn ResourceUID.add_id(obj: ResourceUID, id: i64, path: str) needs { Godot } {
+    GodotCalls.begin(11458, "ResourceUID.add_id", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn ResourceUID.set_id(obj: ResourceUID, id: i64, path: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("set_id").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn ResourceUID.set_id(obj: ResourceUID, id: i64, path: str) needs { Godot } {
+    GodotCalls.begin(11459, "ResourceUID.set_id", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn ResourceUID.get_id_path(obj: ResourceUID, id: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("get_id_path").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn ResourceUID.get_id_path(obj: ResourceUID, id: i64) -> str needs { Godot } {
+    GodotCalls.begin(11460, "ResourceUID.get_id_path", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn ResourceUID.remove_id(obj: ResourceUID, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("remove_id").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, id)
+pub fn ResourceUID.remove_id(obj: ResourceUID, id: i64) needs { Godot } {
+    GodotCalls.call1_i64(11461, "ResourceUID.remove_id", 1286410249, obj.id, id)
 }
-pub fn ResourceUID.uid_to_path(uid: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("uid_to_path").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(uid).view_of())
+pub fn ResourceUID.uid_to_path(uid: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(11462, "ResourceUID.uid_to_path", 1703090593))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(uid)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn ResourceUID.path_to_uid(path: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("path_to_uid").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn ResourceUID.path_to_uid(path: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(11463, "ResourceUID.path_to_uid", 1703090593))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn ResourceUID.ensure_path(path_or_uid: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceUID").view_of(), std.bytes.of_str("ensure_path").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path_or_uid).view_of())
+pub fn ResourceUID.ensure_path(path_or_uid: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(11464, "ResourceUID.ensure_path", 1703090593))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path_or_uid)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }

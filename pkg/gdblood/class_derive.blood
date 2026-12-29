@@ -30,120 +30,287 @@ priv fn struct_fields(s: std.meta.Schema, what: str) -> Vec<std.meta.Field> fail
 }
 
 /// The engine class in `node: gdblood.Node2D`.
-priv fn base_class(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.Def fails { std.meta.Refused } {
+priv fn base_class(
+    s: std.meta.Schema,
+    b: std.meta.Builder,
+    fields: Vec<std.meta.Field>,
+) -> std.meta.Def fails { std.meta.Refused } {
     let expected = "the first field of a Godot class is `node: gdblood.<BaseClass>`, the engine class it extends"
     if fields.len() == 0 || fields[0].name != "node" { fail refuse("", expected) }
-    let .Some(def) = engine_class(s, fields[0].ty) else { fail refuse("node", expected) }
+    let .Some(def) = gdblood_state.engine_class(s, b, fields[0].ty) else { fail refuse("node", expected) }
     def
+}
+
+/// Whether only gdblood's own code makes a value of this type from Godot's.
+priv fn is_converted_here(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    match gdblood_state.type_node(b, ty) {
+        .Bool | .Scalar { .. } | .Str => true
+        .Named { def, args } => {
+            let path = std.meta.def_info(s, def).path
+            if !path.starts_with("gdblood.") && !path.starts_with("std.") { return false }
+            for arg in args {
+                if !is_converted_here(s, b, arg) { return false }
+            }
+            true
+        }
+        _ => false
+    }
+}
+
+/// What Godot calls the class: `ClickCounter` for the state `my_game.ClickCounter.State`.
+priv fn class_of_state(s: std.meta.Schema) -> str fails { std.meta.Refused } {
+    let names = std.meta.def_info(s, s.target).path.split(".")
+    if names.len() < 3 || names[names.len() - 1] != "State" {
+        let name = names[names.len() - 1].clone()
+        fail refuse("", "the struct holds the state of a class, so name it after both: `pub struct $name.State`. `$name` is then the object, which gdblood writes")
+    }
+    names[names.len() - 2].clone()
 }
 
 priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let fields = struct_fields(s, "a Godot class")?
-    let base = base_class(s, fields)?
+    let b = std.meta.builder(s)
+    let base = base_class(s, b, fields)?
     let godot_type = std.meta.declared_use(s, "gdblood.GodotType")?
     let describe = std.meta.declared_use(s, "gdblood.describe_property")?
     let assign = std.meta.declared_use(s, "gdblood.assign_property")?
-    let describe_object = std.meta.declared_use(s, "gdblood.describe_object_property")?
-    let assign_object = std.meta.declared_use(s, "gdblood.assign_object")?
+    let swap = std.meta.declared_use(s, "gdblood.swap_property")?
     let object_type = std.meta.declared_use(s, "gdblood.Object")?
-    let b = std.meta.builder(s)
-    let object_ty = std.meta.push_ty(mut b, .Named { def: object_type, args: [] })
-    let no_class = std.meta.str_lit(mut b, "")
 
     let describes: Vec<std.meta.Expr> = []
     let types: Vec<std.meta.Expr> = []
     let gets: Vec<std.meta.Expr> = []
     let sets: Vec<std.meta.Expr> = []
-    let classes: Vec<std.meta.Expr> = []
-    let lists: Vec<std.meta.Expr> = []
+    let shapes: Vec<std.meta.Expr> = []
+    let foreign: Vec<std.meta.Expr> = []
+    let swaps: Vec<std.meta.Expr> = []
+    let node_fields: Vec<std.meta.Expr> = []
+    let node_sets: Vec<std.meta.Expr> = []
+    let blanks: Vec<std.meta.FieldInit> = []
+    let holds = false
+    let checked: Set<str> = Set.new()
+    let looked_into: Set<str> = Set.new()
     for f in fields {
-        if f.name != "node" {
-            let kept = std.meta.param(mut b, 0)
-            let part = std.meta.field_expr(mut b, kept, f.name)
-            if list_resources(s, mut b, f.name, part, f.ty, [])? is .Some(list) { lists.push(list) }
+        let path = std.meta.attr_str(f.attrs, "node", "")?
+        if path != "" {
+            check_scene_field(s, b, f, path)?
+            let nodes = std.meta.param(mut b, 0)
+            let words: Vec<std.meta.CallArg> = [
+                std.meta.inout_arg(nodes)
+                std.meta.read_arg(std.meta.str_lit(mut b, f.name))
+                std.meta.read_arg(std.meta.str_lit(mut b, path))
+                std.meta.read_arg(std.meta.bool_lit(mut b, is_option(s, b, f.ty)))
+            ]
+            node_fields.push(generic_call(mut b, std.meta.declared_use(s, "gdblood.describe_scene_field")?, f.ty, words))
+            let place = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+            let given = move_arg(std.meta.param(mut b, 2))
+            let search = std.meta.read_arg(std.meta.param(mut b, 3))
+            node_sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(place), given, search]))
+            if f.default is .Required {
+                let blank = generic_call(mut b, std.meta.declared_use(s, "gdblood.no_node")?, f.ty, [])
+                blanks.push(std.meta.FieldInit { name: f.name.clone(), value: blank })
+            }
         }
-        if f.name != "node" && f.default is .Required {
+        if f.name != "node" {
+            check_resources(s, mut b, f.name, f.ty, gdblood_state.StateWalk {}, mut checked)?
+            if holds_objects(s, mut b, f.ty, 0, mut looked_into)? { holds = true }
+        }
+        if f.name != "node" && path == "" && f.default is .Required {
             fail refuse(f.name, "give this field a default value; Godot creates objects with no arguments")
         }
-        let range = std.meta.attr_str(f.attrs, "range", "")?
-        let options = std.meta.attr_str(f.attrs, "options", "")?
+        let hint = asked_hint(s, f)?
+        let group = std.meta.attr_str(f.attrs, "group", "")?
+        let subgroup = std.meta.attr_str(f.attrs, "subgroup", "")?
         if !std.meta.attr_bool(f.attrs, "export")? {
-            if range != "" || options != "" { fail refuse(f.name, "`range` and `options` need `export`") }
+            if hint.kind != .NONE || group != "" || subgroup != "" { fail refuse(f.name, "what the inspector shows needs `export` too") }
             continue
         }
         if f.name == "node" { fail refuse("node", "`node` cannot be exported") }
-        if range != "" && options != "" { fail refuse(f.name, "use `range` or `options`, not both") }
+        check_exported_type(s, b, f)?
 
         let first = std.meta.param(mut b, 0)
         let slot = std.meta.field_expr(mut b, first, f.name)
-        let moved = move_arg(std.meta.param(mut b, 2))
-        // A handle is shown as its class, which the generic path below cannot name.
-        if engine_class(s, f.ty) is .Some(class) {
-            if range != "" || options != "" { fail refuse(f.name, "an object takes neither `range` nor `options`") }
-            let property_name = std.meta.str_lit(mut b, f.name)
-            let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, class).name)
-            describes.push(std.meta.fn_call(mut b, describe_object, [
-                std.meta.inout_arg(first), std.meta.read_arg(property_name), std.meta.read_arg(class_name),
-            ]))
-            classes.push(class_name)
-            types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [object_ty], []))
-            let id = std.meta.field_expr(mut b, slot, "id")
-            let held = quote { $object_type { id: $id } }
-            gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(held)]))
-            sets.push(std.meta.fn_call(mut b, assign_object, [std.meta.inout_arg(id), moved]))
-            continue
-        }
-        classes.push(no_class)
+        foreign.push(std.meta.bool_lit(mut b, !is_converted_here(s, b, f.ty)))
+        let other_slot = std.meta.field_expr(mut b, std.meta.param(mut b, 1), f.name)
+        swaps.push(generic_call(mut b, swap, f.ty, [std.meta.inout_arg(slot), std.meta.inout_arg(other_slot)]))
         let texts: Vec<std.meta.CallArg> = [
             std.meta.inout_arg(first)
             std.meta.read_arg(std.meta.str_lit(mut b, f.name))
-            std.meta.read_arg(std.meta.str_lit(mut b, range))
-            std.meta.read_arg(std.meta.str_lit(mut b, options))
+            std.meta.read_arg(std.meta.uint_lit(mut b, hint.kind.to_i64().to_u64()))
+            std.meta.read_arg(std.meta.str_lit(mut b, hint.text))
+            std.meta.read_arg(std.meta.str_lit(mut b, group))
+            std.meta.read_arg(std.meta.str_lit(mut b, subgroup))
         ]
         describes.push(generic_call(mut b, describe, f.ty, texts))
         types.push(std.meta.trait_call_typed(mut b, godot_type, "variant_type", [f.ty], []))
+        shapes.push(std.meta.trait_call_typed(mut b, godot_type, "shape", [f.ty], []))
         let copy = std.meta.copy_expr(mut b, slot)
-        gets.push(std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(copy)]))
-        sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved]))
+        gets.push(std.meta.trait_call_typed(mut b, godot_type, "to_variant", [f.ty], [move_arg(copy)]))
+        let moved = move_arg(std.meta.param(mut b, 2))
+        let find = std.meta.read_arg(std.meta.param(mut b, 3))
+        sets.push(generic_call(mut b, assign, f.ty, [std.meta.inout_arg(slot), moved, find]))
     }
 
     let object = std.meta.param(mut b, 0)
     let id = std.meta.field_expr(mut b, object, "id")
-    let create = quote { $(s.target) { node: $base { id: $id } } }
+    blanks.push(std.meta.FieldInit { name: "node", value: quote { $base { id: $id } } })
+    let create = std.meta.quote_record(mut b, s.target, blanks)
     let self_id = std.meta.field_expr(mut b, std.meta.field_expr(mut b, object, "node"), "id")
     let object_of = quote { $object_type { id: $self_id } }
     let nothing = std.meta.unit(mut b)
-    let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [std.meta.push_ty(mut b, .Unit)], [])
+    let unit_type = std.meta.push_ty(mut b, .Unit)
+    let nil_type = std.meta.trait_call_typed(mut b, godot_type, "variant_type", [unit_type], [])
+    let nil_shape = std.meta.trait_call_typed(mut b, godot_type, "shape", [unit_type], [])
     let nil = std.meta.trait_call(mut b, godot_type, "to_variant", [move_arg(nothing)])
     let refused = std.meta.bool_lit(mut b, false)
-    let class_name = std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name)
+    let class_name = std.meta.str_lit(mut b, class_of_state(s)?)
     let base_name = std.meta.str_lit(mut b, std.meta.def_info(s, base).name)
     let properties = std.meta.block_stmts(mut b, describes)
     let property_type = choose(mut b, 0, types, nil_type)
     let get_property = choose(mut b, 1, gets, nil)
     let set_property = choose(mut b, 1, sets, refused)
-    let property_class = choose(mut b, 0, classes, no_class)
-    let holds_resources = std.meta.bool_lit(mut b, !lists.is_empty())
-    let resources = std.meta.block_stmts(mut b, lists)
+    let property_shape = choose(mut b, 0, shapes, nil_shape)
+    let has_own_conversion = choose(mut b, 0, foreign, refused)
+    let no_swap = std.meta.unit(mut b)
+    let swap_property = choose(mut b, 2, swaps, no_swap)
+    let scene_fields = std.meta.block_stmts(mut b, node_fields)
+    let set_scene_field = choose(mut b, 1, node_sets, refused)
+    let frozen: Vec<std.meta.Ty> = []
+    let searched: Set<str> = Set.new()
+    for f in fields { find_frozen_types(s, mut b, f.ty, 0, mut searched, mut frozen)? }
+    let drops: Vec<std.meta.Expr> = []
+    for ty in frozen {
+        let drop_one = std.meta.declared_use(s, "gdblood.drop_frozen")?
+        let is_dropped = std.meta.param(mut b, 0)
+        let box = std.meta.param(mut b, 1)
+        drops.push(generic_call(mut b, drop_one, ty, [std.meta.inout_arg(is_dropped), std.meta.read_arg(box)]))
+    }
+    let drop_frozen = std.meta.block_stmts(mut b, drops)
+    let holds_resources = std.meta.bool_lit(mut b, holds)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
-    let box_key = generic_call(mut b, std.meta.declared_use(s, "std.hot.box_key")?, class_type, [])
-    // One `impl` and nothing beside it: after a derive that writes named items, Blood 0.0.19 reads
-    // the whole workspace again whenever the file changes.
+    let box_key = generic_call(mut b, std.meta.declared_use(s, "gdblood.state_key")?, class_type, [])
+    let code = std.meta.declared_use(s, "gdblood.ClassState")?
+    let whole = std.meta.param(mut b, 0)
+    let second = std.meta.inout_arg(std.meta.param(mut b, 1))
+    let third = std.meta.inout_arg(std.meta.param(mut b, 2))
+    let resources = std.meta.trait_call_typed(mut b, code, "resources", [class_type], [std.meta.read_arg(whole), second])
+    let save = std.meta.trait_call_typed(mut b, code, "save", [class_type], [std.meta.read_arg(whole), second])
+    let load = std.meta.trait_call_typed(mut b, code, "load", [class_type], [std.meta.inout_arg(whole), second, third])
+    let copy = std.meta.copy_expr(mut b, whole)
     std.meta.emit(b, [
         member("class_name", class_name)
         member("box_key", box_key)
         member("base_name", base_name)
         member("create", create)
+        member("duplicate", copy)
         member("object_of", object_of)
         member("properties", properties)
         member("property_type", property_type)
-        member("property_class", property_class)
+        member("property_shape", property_shape)
+        member("has_own_conversion", has_own_conversion)
+        member("swap_property", swap_property)
         member("get_property", get_property)
         member("set_property", set_property)
+        member("scene_fields", scene_fields)
+        member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
         member("resources", resources)
+        member("drop_frozen", drop_frozen)
+        member("save", save)
+        member("load", load)
     ])
+}
+
+/// What the inspector is asked to show for a field, checked against the field's type.
+priv fn asked_hint(s: std.meta.Schema, f: std.meta.Field) -> InspectorHint fails { std.meta.Refused } {
+    let found: Vec<(str, InspectorHint)> = []
+    for word in ["range", "options", "flags", "layers", "file", "placeholder"] {
+        let value = std.meta.attr_str(f.attrs, word, "")?
+        if value == "" { continue }
+        let kind: PropertyHint = match word {
+            "range" => .RANGE
+            "options" => .ENUM
+            "flags" => .FLAGS
+            "file" => .FILE
+            "placeholder" => .PLACEHOLDER_TEXT
+            _ => layers_hint(value) ?? fail refuse(f.name, "`layers` is one of 2d_physics, 2d_render, 2d_navigation, 3d_physics, 3d_render, 3d_navigation and avoidance")
+        }
+        let text = if word == "layers" || (word == "file" && value == "*") { "" } else { value }
+        found.push((word.clone(), InspectorHint { kind, text }))
+    }
+    if std.meta.attr_bool(f.attrs, "dir")? { found.push(("dir", InspectorHint { kind: .DIR })) }
+    if std.meta.attr_bool(f.attrs, "multiline")? { found.push(("multiline", InspectorHint { kind: .MULTILINE_TEXT })) }
+    if std.meta.attr_bool(f.attrs, "no_alpha")? { found.push(("no_alpha", InspectorHint { kind: .COLOR_NO_ALPHA })) }
+    if found.is_empty() { return InspectorHint {} }
+    if found.len() > 1 { fail refuse(f.name, "the inspector takes one of `${found[0].0}` and `${found[1].0}`, not both") }
+    let word = found[0].0.clone()
+    let wanted = match word {
+        "range" => "a number"
+        "options" => "a whole number or a text"
+        "flags" | "layers" => "a whole number"
+        "no_alpha" => "a `gdblood.Color`"
+        _ => "a text"
+    }
+    if !takes_hint(s, f.ty, word) { fail refuse(f.name, "`$word` is for $wanted, or a list of them") }
+    found[0].1.clone()
+}
+
+priv fn layers_hint(name: str) -> Option<PropertyHint> {
+    match name {
+        "2d_physics" => .Some(.LAYERS_2D_PHYSICS)
+        "2d_render" => .Some(.LAYERS_2D_RENDER)
+        "2d_navigation" => .Some(.LAYERS_2D_NAVIGATION)
+        "3d_physics" => .Some(.LAYERS_3D_PHYSICS)
+        "3d_render" => .Some(.LAYERS_3D_RENDER)
+        "3d_navigation" => .Some(.LAYERS_3D_NAVIGATION)
+        "avoidance" => .Some(.LAYERS_AVOIDANCE)
+        _ => .None
+    }
+}
+
+priv fn takes_hint(s: std.meta.Schema, ty: std.meta.Ty, word: str) -> bool {
+    match std.meta.ty_node(s, ty) {
+        .Bool => false
+        .Str => word != "range" && word != "flags" && word != "layers" && word != "no_alpha"
+        .Scalar { kind } => {
+            let is_fraction = kind is .F32 || kind is .F64
+            word == "range" || (!is_fraction && (word == "options" || word == "flags" || word == "layers"))
+        }
+        .Named { def, args } => {
+            let path = std.meta.def_info(s, def).path
+            if path == "std.Vec" { return takes_hint(s, args[0], word) }
+            if path == "gdblood.Color" { return word == "no_alpha" }
+            // A type with another name for a number or a text may come from anywhere.
+            !path.starts_with("gdblood.") && !path.starts_with("std.")
+        }
+        _ => false
+    }
+}
+
+priv fn is_option(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    gdblood_state.type_node(b, ty) is .Named { def, .. } && std.meta.def_info(s, def).path == "std.Option"
+}
+
+/// Refuses a type that no node of a scene has. The `gdblood` command knows which classes are nodes.
+priv fn check_scene_field(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field, path: str) fails { std.meta.Refused } {
+    if f.name == "node" { fail refuse("node", "`node` is the object itself") }
+    if std.meta.attr_bool(f.attrs, "export")? { fail refuse(f.name, "a field takes its node from the scene with `node`, or from the inspector with `export`, not both") }
+    if path.contains(":") { fail refuse(f.name, "`$path` leads to a property, and this field holds a node") }
+    let ty = f.ty
+    if gdblood_state.type_node(b, ty) is .Named { def, args } && std.meta.def_info(s, def).path == "std.Option" { ty = args[0] }
+    if gdblood_state.engine_class(s, b, ty) is .Some(_) { return }
+    if gdblood_state.is_blood_object(s, b, ty) { return }
+    fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a class of yours such as `HealthBar`, or an `Option` of one")
+}
+
+/// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
+priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
+    let .Named { def, args } = gdblood_state.type_node(b, f.ty) else { return }
+    if std.meta.def_info(s, def).path != "std.Option" { return }
+    if gdblood_state.engine_class(s, b, args[0]) is .Some(_) { return }
+    if gdblood_state.is_blood_object(s, b, args[0]) { return }
+    fail refuse(f.name, "Godot's inspector has no empty number, text or value, only an empty object. Export the value and a `bool`, or a default that stands for none")
 }
 
 priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
@@ -166,7 +333,9 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), move_arg(value)]))
         let received = std.meta.param(mut b, 0)
         let position = std.meta.uint_lit(mut b, reads.len())
-        let call = generic_call(mut b, read, f.ty, [std.meta.read_arg(received), std.meta.read_arg(position)])
+        let call = generic_call(mut b, read, f.ty, [
+            std.meta.read_arg(received), std.meta.read_arg(position), std.meta.read_arg(std.meta.param(mut b, 1)),
+        ])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
     }
     let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
@@ -181,8 +350,31 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     ])
 }
 
+/// For a type that `gdblood` writes. Godot knows the class, so the inspector and GDScript only offer objects
+/// that fit.
+priv fn plan_blood_object(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let b = std.meta.builder(s)
+    let own = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.object_type")?, [])
+    let object_class = std.meta.trait_call_typed(mut b, std.meta.declared_use(s, "gdblood.ClassHandle")?, "class_name", [own], [])
+    let value = std.meta.param(mut b, 0)
+    let find = std.meta.param(mut b, 1)
+    let to_variant = generic_call(mut b, std.meta.declared_use(s, "gdblood.object_to_godot")?, own, [move_arg(value)])
+    let from_variant = generic_call(mut b, std.meta.declared_use(s, "gdblood.object_from_variant")?, own, [move_arg(value)])
+    let from_godot = generic_call(mut b, std.meta.declared_use(s, "gdblood.object_from_godot")?, own, [move_arg(value), std.meta.read_arg(find)])
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("object_class", object_class)
+        member("to_variant", to_variant)
+        member("from_variant", from_variant)
+        member("from_godot", from_godot)
+    ])
+}
+
 priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
     let fields = struct_fields(s, "a value for Godot")?
+    if gdblood_state.holds_only_place(s, fields) { return plan_blood_object(s)? }
     let append = std.meta.declared_use(s, "gdblood.append_value")?
     let read = std.meta.declared_use(s, "gdblood.value_in_array")?
     let array_type = std.meta.declared_use(s, "gdblood.array_type")?
@@ -191,14 +383,12 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let b = std.meta.builder(s)
     let values = quote { [] }
     let reads: Vec<std.meta.FieldInit> = []
+    let finds: Vec<std.meta.FieldInit> = []
     for f in fields {
-        if engine_class(s, f.ty) is .Some(_) {
-            fail refuse(f.name, "an engine object cannot be a field here; pass it on its own, such as with `Handler.with2`")
-        }
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
         let value = std.meta.copy_expr(mut b, field)
-        let converted = std.meta.trait_call(mut b, s.trait_def, "to_variant", [move_arg(value)])
+        let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(value)])
         values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(converted)])
         let received = std.meta.param(mut b, 0)
         let count = std.meta.uint_lit(mut b, fields.len())
@@ -208,22 +398,74 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         ])
         let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
+        // The same with the objects in it checked.
+        let find = std.meta.read_arg(std.meta.param(mut b, 1))
+        let checked = std.meta.trait_call_typed(mut b, s.trait_def, "from_godot", [f.ty], [move_arg(quote { $part? }), find])
+        finds.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $checked? } })
     }
     let variant_type = std.meta.fn_call(mut b, array_type, [])
-    let no_class = std.meta.str_lit(mut b, "")
-    let no_reference = std.meta.bool_lit(mut b, false)
     let to_variant = std.meta.fn_call(mut b, array_of, [move_arg(values)])
     let record = std.meta.quote_record(mut b, s.target, reads)
     let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
     let from_variant = generic_call(mut b, found, target_ty, [move_arg(record)])
-    // All of them: Blood 0.0.19 fails to check a derived `impl` that leaves out a member with a default.
+    let checked = std.meta.quote_record(mut b, s.target, finds)
+    let from_godot = generic_call(mut b, found, target_ty, [move_arg(checked)])
     std.meta.emit(b, [
         member("variant_type", variant_type)
         member("to_variant", to_variant)
         member("from_variant", from_variant)
-        member("object_class", no_class)
-        member("hands_over_reference", no_reference)
+        member("from_godot", from_godot)
     ])
+}
+
+priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let to_number = std.meta.declared_use(s, "gdblood.enum_value")?
+    let is_number = std.meta.declared_use(s, "gdblood.is_enum_value")?
+    let found = std.meta.declared_use(s, "gdblood.found_value")?
+    let none = std.meta.declared_use(s, "gdblood.no_value")?
+    let b = std.meta.builder(s)
+    let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let names: Vec<str> = []
+    let arms: Vec<std.meta.MatchArm> = []
+    let from_variant = generic_call(mut b, none, target_ty, [])
+    for v in variants {
+        if !v.fields.is_empty() {
+            fail refuse("", "Godot's enums are numbers, so no value can hold anything, but `${v.name}` does. Pass a struct, or an engine value of each kind")
+        }
+        let number = std.meta.uint_lit(mut b, names.len())
+        let pattern = std.meta.variant_bind_pat(mut b, s.target, v.name, "", [])
+        let value = std.meta.fn_call(mut b, to_number, [std.meta.read_arg(number)])
+        arms.push(std.meta.arm(mut b, pattern, value))
+        let received = std.meta.param(mut b, 0)
+        let matches = std.meta.fn_call(mut b, is_number, [std.meta.read_arg(received), std.meta.read_arg(number)])
+        let one = std.meta.enum_unit(mut b, s.target, v.name)
+        let some = generic_call(mut b, found, target_ty, [move_arg(one)])
+        from_variant = std.meta.if_expr(mut b, matches, some, from_variant)
+        names.push(spaced_words(v.name))
+    }
+    let given = std.meta.param(mut b, 0)
+    let to_variant = std.meta.match_expr(mut b, given, arms)
+    let variant_type = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.enum_type")?, [])
+    let choices = std.meta.str_lit(mut b, std.text.join(names, ","))
+    let shape = std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.enum_shape")?, [std.meta.read_arg(choices)])
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("shape", shape)
+        member("to_variant", to_variant)
+        member("from_variant", from_variant)
+    ])
+}
+
+/// `VeryRare` is `Very Rare`.
+priv fn spaced_words(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let begins = c >= 'A' && c <= 'Z' && i > 0 && name.byte(i - 1) >= 'a'
+        if begins { out.push_byte(' ') }
+        out.push_byte(c)
+    }
+    out.into_str_lossy()
 }
 
 priv fn generic_call(

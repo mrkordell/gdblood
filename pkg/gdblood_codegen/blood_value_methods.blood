@@ -1,0 +1,123 @@
+namespace gdblood_codegen
+
+/// The methods and arithmetic of a value type that `pkg/gdblood` has in Blood, separated by spaces. Godot
+/// is called for the others.
+///
+/// Only what gives Godot's answer to the last bit belongs here. `sin`, `atan2`, `pow` and their like do not,
+/// and neither does a method whose answer depends on the build of Godot (`MATH_CHECKS` in its source).
+priv fn blood_value_methods(godot_type: str) -> str {
+    let any_vector = "new add sub mul_each div_each scale div neg abs sign snapped min max clamp dot length length_squared distance_to distance_squared_to min_axis_index max_axis_index"
+    let float_vector = "${any_vector} floor ceil round snappedf minf maxf clampf posmod posmodv normalized is_normalized direction_to lerp cubic_interpolate cubic_interpolate_in_time is_equal_approx is_zero_approx is_finite"
+    let short_vector = "${float_vector} limit_length move_toward project bezier_interpolate bezier_derivative cross"
+    let whole_vector = "${any_vector} rem rem_each snappedi mini maxi clampi"
+    match godot_type {
+        "Vector2" => "${short_vector} to_vector2i orthogonal aspect"
+        "Vector3" => "${short_vector} to_vector3i outer inverse"
+        "Vector4" => "${float_vector} to_vector4i inverse"
+        "Vector2i" => "${whole_vector} to_vector2 aspect"
+        "Vector3i" => "${whole_vector} to_vector3"
+        "Vector4i" => "${whole_vector} to_vector4"
+        "Rect2" => "new to_rect2i get_center get_area has_area has_point is_equal_approx is_finite intersects encloses intersection merge expand get_support grow grow_side grow_individual abs"
+        "Rect2i" => "new to_rect2 get_center get_area has_area has_point intersects encloses intersection merge expand grow grow_side grow_individual abs"
+        "AABB" => "abs get_center get_volume has_volume has_surface has_point is_equal_approx is_finite intersects encloses intersects_plane intersection merge expand grow get_support get_longest_axis get_longest_axis_index get_longest_axis_size get_shortest_axis get_shortest_axis_index get_shortest_axis_size get_endpoint intersects_segment intersects_ray"
+        "Plane" => "new from_normal_and_point from_points neg normalized get_center is_equal_approx is_finite is_point_over distance_to has_point project intersect_3 intersects_ray intersects_segment"
+        "Transform2D" => "mul scale div xform xform_inv xform_rect xform_inv_rect inverse get_origin get_scale orthonormalized scaled scaled_local translated translated_local determinant basis_xform basis_xform_inv is_conformal is_equal_approx is_finite"
+        "Basis" => "new mul scale div xform xform_inv transposed orthonormalized determinant scaled scaled_local get_scale tdotx tdoty tdotz is_conformal is_orthonormal is_equal_approx is_finite from_scale"
+        "Transform3D" => "mul scale div xform xform_inv xform_aabb xform_inv_aabb inverse orthonormalized scaled scaled_local translated translated_local is_equal_approx is_finite"
+        "Quaternion" => "new add sub mul scale div neg dot length length_squared normalized is_normalized is_equal_approx is_finite"
+        "Color" => "rgb rgba with_alpha add sub mul_each div_each scale div clamp inverted lerp lightened darkened blend get_luminance is_equal_approx hex hex64 from_rgba8"
+        _ => ""
+    }
+}
+
+priv fn is_value_method_in_blood(godot_type: str, method: str) -> bool {
+    " ${blood_value_methods(godot_type)} ".contains(" ${method} ")
+}
+
+/// What Blood calls the constructor of `godot_type` with this index, as `Type.method`, or why it has none.
+priv fn value_constructor_name(godot_type: str, index: u64) -> SkipOr<str> {
+    match index {
+        0 => return .Skipped("is `ZERO`, `IDENTITY` or a struct literal")
+        1 => return .Skipped("a plain value copies itself")
+        _ => {}
+    }
+    match "${godot_type} ${index}" {
+        "Vector2 2" => .Bound("Vector2i.to_vector2")
+        "Vector3 2" => .Bound("Vector3i.to_vector3")
+        "Vector4 2" => .Bound("Vector4i.to_vector4")
+        "Vector2i 2" => .Bound("Vector2.to_vector2i")
+        "Vector3i 2" => .Bound("Vector3.to_vector3i")
+        "Vector4i 2" => .Bound("Vector4.to_vector4i")
+        "Rect2 2" => .Bound("Rect2i.to_rect2")
+        "Rect2i 2" => .Bound("Rect2.to_rect2i")
+        "Vector2 3" | "Vector3 3" | "Vector4 3" | "Vector2i 3" | "Vector3i 3" | "Vector4i 3" | "Rect2 4" |
+            "Rect2i 4" | "Basis 4" | "Quaternion 5" | "Plane 6" => .Bound("${godot_type}.new")
+        "Transform2D 2" => .Bound("Transform2D.from_rotation")
+        "Transform2D 3" => .Bound("Transform2D.from_rotation_scale_skew")
+        "Basis 2" => .Bound("Basis.from_quaternion")
+        "Basis 3" | "Quaternion 3" => .Bound("${godot_type}.from_axis_angle")
+        "Quaternion 2" => .Bound("Quaternion.from_basis")
+        "Quaternion 4" => .Bound("Quaternion.from_arc")
+        "Transform3D 4" => .Bound("Transform3D.from_projection")
+        "Projection 2" => .Bound("Projection.from_transform3d")
+        "Plane 4" => .Bound("Plane.from_normal_and_point")
+        "Plane 5" => .Bound("Plane.from_points")
+        "Color 2" => .Bound("Color.with_alpha")
+        "Color 3" => .Bound("Color.rgb")
+        "Color 4" => .Bound("Color.rgba")
+        "Color 5" | "Color 6" => .Skipped("is `Color.from_string`")
+        _ => .Skipped("is a struct literal")
+    }
+}
+
+/// What Blood calls `left op right`, as `Type.method`, or why it has no such method.
+priv fn value_operator_name(left: str, op: str, right: str) -> SkipOr<str> {
+    if op == "in" { return .Skipped("looks a value up in a container") }
+    if right == "Variant" { return .Skipped("compares with a value of any type") }
+    let is_whole = left == "Vector2i" || left == "Vector3i" || left == "Vector4i"
+    match op {
+        "==" | "!=" => return .Skipped("is the same in Blood")
+        "<" | "<=" | ">" | ">=" => return .Skipped("compare the fields")
+        "not" | "unary+" => return .Skipped("has no use on a plain value")
+        "unary-" => return if left == "Color" { .Skipped("is `inverted`, with the opacity too") } else { .Bound("${left}.neg") }
+        "+" => return .Bound("${left}.add")
+        "-" => return .Bound("${left}.sub")
+        "%" => return .Bound("${left}.${if right == "int" { "rem" } else { "rem_each" }}")
+        _ => {}
+    }
+    match right {
+        "int" => if is_whole { .Bound("${left}.${if op == "*" { "scale" } else { "div" }}") } else { .Skipped("is `scale` or `div` by a float") }
+        "float" => if is_whole { .Skipped("is the arithmetic of the float vector") } else { .Bound("${left}.${if op == "*" { "scale" } else { "div" }}") }
+        "PackedVector2Array" | "PackedVector3Array" => .Skipped("is `xform` on each point")
+        "Rect2" => .Bound("${left}.xform_rect")
+        "AABB" => .Bound("${left}.xform_aabb")
+        "Plane" => .Bound("${left}.xform_plane")
+        _ => {
+            // Transforms, bases and quaternions are combined, and the others multiplied component by component.
+            if left == right {
+                let is_combined = left == "Transform2D" || left == "Transform3D" || left == "Basis" || left == "Quaternion" || left == "Projection"
+                return .Bound("${left}.${if op == "/" { "div_each" } else if is_combined { "mul" } else { "mul_each" }}")
+            }
+            match left {
+                "Vector2" | "Vector3" | "Vector4" => .Bound("${right}.xform_inv")
+                "Rect2" => .Bound("${right}.xform_inv_rect")
+                "AABB" => .Bound("${right}.xform_inv_aabb")
+                "Plane" => .Bound("${right}.xform_inv_plane")
+                _ => .Bound("${left}.xform")
+            }
+        }
+    }
+}
+
+/// `GDExtensionVariantOperator` of the operators that have a method in Blood.
+priv fn variant_operator_tag(op: str) -> i64 {
+    match op {
+        "+" => 6
+        "-" => 7
+        "*" => 8
+        "/" => 9
+        "unary-" => 10
+        "%" => 12
+        _ => -1
+    }
+}

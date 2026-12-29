@@ -1,0 +1,44 @@
+namespace gdblood_cli
+
+test "a workspace gets gdblood_state after gdblood_sys, and keeps everything else" {
+    let one_a_line = "Workspace {\n    members: [\n        // Ours.\n        \".gdblood/engine/gdblood_sys\" // the C layer\n        \".gdblood/engine/gdblood\"\n        \"game\"\n    ]\n}\n"
+    let added = "        \".gdblood/engine/gdblood_state\"\n"
+    assert add_state_member(one_a_line) == .Some(one_a_line.replace("the C layer\n", "the C layer\n$added"))
+    let with_commas = one_a_line.replace("sys\" // the C layer", "sys\",").replace("gdblood\"\n", "gdblood\",\n")
+    assert add_state_member(with_commas) == .Some(with_commas.replace("sys\",\n", "sys\",\n        \".gdblood/engine/gdblood_state\",\n"))
+    let windows = one_a_line.replace("\n", "\r\n")
+    assert add_state_member(windows) == .Some(windows.replace("the C layer\r\n", "the C layer\r\n${added.replace("\n", "\r\n")}"))
+    let in_a_row = "Workspace { members: [\".gdblood/engine/gdblood_sys\", \".gdblood/engine/gdblood\", \"game\"] }"
+    assert add_state_member(in_a_row) == .Some(in_a_row.replace("_sys\",", "_sys\", \".gdblood/engine/gdblood_state\","))
+}
+
+test "a package gets gdblood_state in its deps, and keeps everything else" {
+    let state = "Dep { name: \"gdblood_state\" }"
+    for (before, after) in [
+        ("Package { name: \"rules\" }\n", "Package { name: \"rules\", deps: [$state] }\n"),
+        ("Package {\n    name: \"rules\" // Mine.\n}\n", "Package {\n    name: \"rules\" // Mine.\n    deps: [$state]\n}\n"),
+        ("Package {\n    name: \"rules\",\n    c: C { }\n}\n", "Package {\n    name: \"rules\",\n    deps: [$state],\n    c: C { }\n}\n"),
+        ("Package { name: \"rules\", deps: [] }", "Package { name: \"rules\", deps: [$state] }"),
+        ("Package { name: \"rules\", deps: [Dep { name: \"a\" }] }", "Package { name: \"rules\", deps: [Dep { name: \"a\" }, $state] }"),
+        ("Package {\n  name: \"rules\"\n  deps: [\n    Dep { name: \"a\" }\n    // Last.\n  ]\n}", "Package {\n  name: \"rules\"\n  deps: [\n    Dep { name: \"a\" }\n    // Last.\n    $state\n  ]\n}"),
+        ("Package {\n  name: \"rules\"\n  deps: [\n    Dep {\n      name: \"a\"\n    },\n  ]\n}", "Package {\n  name: \"rules\"\n  deps: [\n    Dep {\n      name: \"a\"\n    },\n    $state,\n  ]\n}"),
+        ("Package {\n  name: \"rules\"\n  deps: [\n    // None yet.\n  ]\n}", "Package {\n  name: \"rules\"\n  deps: [\n    // None yet.\n      $state\n  ]\n}"),
+    ] {
+        assert add_state_dependency(before) == .Some(after.clone())
+        assert add_state_dependency(after) == .Some(after.clone())
+    }
+}
+
+test "a manifest that is not written as expected stays as it is" {
+    for text in ["", "Workspace { members: MEMBERS }", "Workspace { members: [\"game\"] }", "Workspace { members: [\".gdblood/engine/gdblood_sys\"", "let x = Workspace { members: [\".gdblood/engine/gdblood_sys\"] }",
+        "Workspace { members: [\".gdblood/engine/gdblood_sys\"] members: [\".gdblood/engine/gdblood_sys\"] }"] { assert add_state_member(text) is .None }
+    for text in ["", "Package { deps: [] }", "Package { name: NAME }", "Package { name: \"rules\", deps: DEPS }", "Package { name: \"rules\", deps: [] deps: [] }", "Package { name: \"rules\" } + more", "Package { name: \"rules\" // deps\n}"] {
+        assert add_state_dependency(text) is .None
+    }
+}
+
+test "only the name that moved is changed" {
+    let text = "// gdblood_sys.VariantType\nfn f() -> gdblood_sys.VariantType { say(\"gdblood_sys.VariantType\"); a.gdblood_sys.VariantType; gdblood_sys.VariantType.Nil }"
+    let file = SourceFile.read("game/a.blood", "game", text)
+    assert replace_tokens(file, old_variant_types(file), "gdblood") == text.replace("-> gdblood_sys", "-> gdblood").replace("; gdblood_sys", "; gdblood")
+}

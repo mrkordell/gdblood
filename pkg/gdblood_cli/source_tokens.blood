@@ -1,0 +1,225 @@
+/// The `gdblood` command. From an extension's source it writes the lists of classes and members and the
+/// methods for fields, then it builds the extension and runs the game.
+///
+/// It reads the source itself. `blood map` could name the functions too, but takes seconds, and
+/// fails on the very names this command is about to write.
+namespace gdblood_cli
+
+@derive(Copy, Eq)
+pub enum TokenKind {
+    Name
+    Text
+    Number
+    /// A `///` line.
+    DocLine
+    /// One character, or `->` or `=>`.
+    Symbol
+}
+
+@derive(Copy)
+pub struct Token {
+    pub kind: TokenKind
+    pub start: u64
+    pub end: u64
+    pub line: u64
+}
+
+/// One Blood file, split into tokens.
+pub struct SourceFile {
+    /// From the workspace's folder.
+    pub path: str
+    pub package: str
+    pub text: str
+    pub tokens: Vec<Token> = []
+    /// Why the file could not be read to its end, with the line; empty if it was. Blood explains
+    /// such an error better, so it is left to it.
+    pub fault: str = ""
+}
+
+pub fn SourceFile.read(path: str, package: str, text: str) -> SourceFile {
+    let file = SourceFile { path: path.clone(), package: package.clone(), text: text.clone() }
+    let lexer = Lexer { line: 1 }
+    let _ = lexer.read_until_closed(text, mut file, 0, false)
+    if file.fault == "" && lexer.open_brackets != 0 { file.fault = "line ${lexer.line}: a bracket is not closed" }
+    file
+}
+
+/// Whether Blood leaves the file out of a build.
+pub fn SourceFile.is_test(file: SourceFile) -> bool {
+    file.path.ends_with("_tests.blood") || file.path.ends_with("_spec.blood") || file.path.ends_with("/tests.blood")
+}
+
+pub fn SourceFile.token_text(file: SourceFile, index: u64) -> str {
+    if index >= file.tokens.len() { return "" }
+    file.text[file.tokens[index].start..file.tokens[index].end].clone()
+}
+
+/// Whether token `index` is exactly `text`.
+pub fn SourceFile.token_is(file: SourceFile, index: u64, text: str) -> bool {
+    if index >= file.tokens.len() { return false }
+    let token = file.tokens[index]
+    token.kind != .Text && token.kind != .DocLine && file.text[token.start..token.end] == text
+}
+
+pub fn SourceFile.token_starts_with(file: SourceFile, index: u64, text: str) -> bool {
+    index < file.tokens.len() && file.text[file.tokens[index].start..file.tokens[index].end].starts_with(text)
+}
+
+pub fn SourceFile.kind_at(file: SourceFile, index: u64) -> Option<TokenKind> {
+    if index < file.tokens.len() { .Some(file.tokens[index].kind) } else { .None }
+}
+
+@derive(Copy)
+priv struct Lexer {
+    line: u64
+    open_brackets: i64 = 0
+}
+
+/// Whether nothing but spaces is before `at` on its line.
+priv fn begins_line(text: str, at: u64) -> bool {
+    let before = at
+    while before > 0 && (text.byte(before - 1) == ' ' || text.byte(before - 1) == '\t') { before -= 1 }
+    before == 0 || text.byte(before - 1) == '\n'
+}
+
+/// What a comment says after its slashes.
+pub fn comment_text(line: str) -> str {
+    let at: u64 = 0
+    while byte_at(line, at) == '/' || byte_at(line, at) == '!' { at += 1 }
+    line[at..line.len()].trim()
+}
+
+priv fn is_name_start(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' || c >= 128 }
+
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+priv fn byte_at(text: str, at: u64) -> u8 { if at < text.len() { text.byte(at) } else { 0 } }
+
+/// Reads tokens from `first` to the end or, inside a string's `${`, to the bracket that closes it.
+/// Returns the position after the last one.
+priv fn Lexer.read_until_closed(mut l: Lexer, text: str, mut file: SourceFile, first: u64, in_text: bool) -> u64 {
+    let at = first
+    let outer = l.open_brackets
+    while at < text.len() && file.fault == "" {
+        let c = text.byte(at)
+        let start = at
+        let line = l.line
+        if c == '\n' {
+            l.line += 1
+            at += 1
+            continue
+        }
+        if c == ' ' || c == '\t' || c == '\r' {
+            at += 1
+            continue
+        }
+        if c == '/' && byte_at(text, at + 1) == '/' {
+            while at < text.len() && text.byte(at) != '\n' { at += 1 }
+            let is_doc = byte_at(text, start + 2) == '/' && byte_at(text, start + 3) != '/'
+            // Any other comment is read only where it may be a marker with a slash too few, on a line of its own.
+            if is_doc || (begins_line(text, start) && comment_text(text[start..at]).starts_with("@")) {
+                file.tokens.push(Token { kind: .DocLine, start, end: at, line })
+            }
+            continue
+        }
+        let next = byte_at(text, at + 1)
+        if c == '"' {
+            at = l.skip_text(text, mut file, at, true)
+            file.tokens.push(Token { kind: .Text, start, end: at, line })
+            continue
+        }
+        if c == 'b' && next == '"' {
+            at = l.skip_text(text, mut file, at + 1, false)
+            file.tokens.push(Token { kind: .Text, start, end: at, line })
+            continue
+        }
+        if c == 'r' && (next == '"' || next == '#') {
+            let hashes: u64 = 0
+            while byte_at(text, at + 1 + hashes) == '#' { hashes += 1 }
+            if byte_at(text, at + 1 + hashes) == '"' {
+                at = l.skip_raw_text(text, mut file, at + 2 + hashes, hashes)
+                file.tokens.push(Token { kind: .Text, start, end: at, line })
+                continue
+            }
+            // `r#name` is a name that is also a keyword.
+            if hashes == 1 { at += 2 }
+        }
+        if is_name_start(byte_at(text, at)) {
+            while is_name_start(byte_at(text, at)) || is_digit(byte_at(text, at)) { at += 1 }
+            file.tokens.push(Token { kind: .Name, start, end: at, line })
+            continue
+        }
+        if is_digit(c) {
+            while is_name_start(byte_at(text, at)) || is_digit(byte_at(text, at)) { at += 1 }
+            file.tokens.push(Token { kind: .Number, start, end: at, line })
+            continue
+        }
+        if c == '\'' {
+            // `'x'` or `'\n'`: the quote can be the character itself, after a backslash.
+            at += if next == '\\' { 3 } else { 2 }
+            while at < text.len() && text.byte(at) != '\'' && text.byte(at) != '\n' { at += 1 }
+            if byte_at(text, at) != '\'' { file.fault = "line $line: a character is not closed" }
+            at += 1
+            file.tokens.push(Token { kind: .Number, start, end: at, line })
+            continue
+        }
+        if c == '{' || c == '(' || c == '[' { l.open_brackets += 1 }
+        if c == '}' || c == ')' || c == ']' {
+            l.open_brackets -= 1
+            if l.open_brackets < outer {
+                if in_text {
+                    l.open_brackets = outer
+                    return at + 1
+                }
+                file.fault = "line $line: a bracket closes nothing"
+            }
+        }
+        at += if (c == '-' || c == '=') && next == '>' { 2 } else { 1 }
+        file.tokens.push(Token { kind: .Symbol, start, end: at, line })
+    }
+    if in_text && file.fault == "" { file.fault = "line ${l.line}: a string is not closed" }
+    at
+}
+
+/// Skips a string from its opening quote, reading the code inside `${..}`.
+priv fn Lexer.skip_text(mut l: Lexer, text: str, mut file: SourceFile, opening: u64, has_holes: bool) -> u64 {
+    let line = l.line
+    let is_block = text[opening..text.len()].starts_with("\"\"\"") &&
+        (byte_at(text, opening + 3) == '\n' || text[opening + 3..text.len()].starts_with("\r\n"))
+    let at = opening + if is_block { 3 } else { 1 }
+    while at < text.len() && file.fault == "" {
+        let c = text.byte(at)
+        if c == '\n' { l.line += 1 }
+        if c == '\\' {
+            at += 2
+        } else if c == '"' && !is_block {
+            return at + 1
+        } else if c == '"' && text[at..text.len()].starts_with("\"\"\"") {
+            return at + 3
+        } else if has_holes && c == '$' && byte_at(text, at + 1) == '$' {
+            at += 2
+        } else if has_holes && c == '$' && byte_at(text, at + 1) == '{' {
+            at = l.read_until_closed(text, mut file, at + 2, true)
+        } else {
+            at += 1
+        }
+    }
+    if file.fault == "" { file.fault = "line $line: a string is not closed" }
+    at
+}
+
+priv fn Lexer.skip_raw_text(mut l: Lexer, text: str, mut file: SourceFile, first: u64, hashes: u64) -> u64 {
+    let at = first
+    let line = l.line
+    while at < text.len() {
+        if text.byte(at) == '\n' { l.line += 1 }
+        if text.byte(at) == '"' {
+            let found: u64 = 0
+            while found < hashes && byte_at(text, at + 1 + found) == '#' { found += 1 }
+            if found == hashes { return at + 1 + hashes }
+        }
+        at += 1
+    }
+    file.fault = "line $line: a string is not closed"
+    at
+}

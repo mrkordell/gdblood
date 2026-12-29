@@ -17,18 +17,18 @@ pub fn ResourceImporter.from_id(id: u64) -> ResourceImporter { ResourceImporter 
 pub fn ResourceImporter.none() -> ResourceImporter { ResourceImporter { id: 0 } }
 pub fn ResourceImporter.is_null(obj: ResourceImporter) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn ResourceImporter.is_alive(obj: ResourceImporter) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceImporter.is_alive(obj: ResourceImporter) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn ResourceImporter.as_gd(obj: ResourceImporter) -> Gd<ResourceImporter> { Gd.from_id(obj.id) }
 pub fn ResourceImporter.from_gd(handle: Gd<ResourceImporter>) -> ResourceImporter { ResourceImporter { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn ResourceImporter.retain(obj: ResourceImporter) -> Ref<ResourceImporter> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceImporter.retain(obj: ResourceImporter) -> Ref<ResourceImporter> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `ResourceImporter` if it is one.
-pub fn ResourceImporter.downcast(obj: Object) -> Option<ResourceImporter> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceImporter.downcast(obj: Object) -> Option<ResourceImporter> needs { Godot } {
     if !obj.is_null() && obj.is_class("ResourceImporter") { .Some(ResourceImporter { id: obj.id }) } else { .None }
 }
 pub fn ResourceImporter.as_ref_counted(obj: ResourceImporter) -> RefCounted { RefCounted { id: obj.id } }
@@ -36,33 +36,35 @@ pub fn ResourceImporter.as_object(obj: ResourceImporter) -> Object { Object { id
 
 impl IsObject for ResourceImporter { fn to_object(x: ResourceImporter) -> Object { ResourceImporter.as_object(x) } }
 impl GodotType for ResourceImporter {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "ResourceImporter" }
     fn to_variant(move x: ResourceImporter) -> Variant { .Object(ResourceImporter.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ResourceImporter> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ResourceImporter.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ResourceImporter>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ResourceImporter> {
+        let .Some(_id) = checked_object(value, "ResourceImporter", find) else { return .None }
+        .Some(ResourceImporter.from_id(_id))
     }
 }
 
-pub const RESOURCE_IMPORTER_IMPORT_ORDER_DEFAULT: i64 = 0
-pub const RESOURCE_IMPORTER_IMPORT_ORDER_SCENE: i64 = 100
 pub const VIRTUAL_HASH_RESOURCE_IMPORTER_GET_BUILD_DEPENDENCIES: u32 = 4291131558
 
 // Inherited from RefCounted.
-pub fn ResourceImporter.init_ref(obj: ResourceImporter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn ResourceImporter.reference(obj: ResourceImporter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn ResourceImporter.unreference(obj: ResourceImporter) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn ResourceImporter.get_reference_count(obj: ResourceImporter) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn ResourceImporter.init_ref(obj: ResourceImporter) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn ResourceImporter.reference(obj: ResourceImporter) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn ResourceImporter.unreference(obj: ResourceImporter) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn ResourceImporter.get_reference_count(obj: ResourceImporter) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `ResourceImporter._get_build_dependencies(path)`.
 @inline(always)
-pub fn Members.resource_importer_get_build_dependencies<T: Class + std.Storable + std.Portable>(
+pub fn Members.resource_importer_get_build_dependencies<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> Vec<str>,
+    body: |T, str| -> Vec<str>,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = take_last_utf8(gdblood_sys.GdExtensionDispatch.frame_arg_utf8(0))
-        let _result = body(running_instance(m.instance), _a0)
+        let _result = body(running_object(m), _a0)
         push_value_packed_string_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(34)
     }

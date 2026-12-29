@@ -1,0 +1,266 @@
+namespace gdblood_cli
+
+priv const USAGE: str = """
+    Usage: gdblood COMMAND
+
+      new FOLDER                      make a game in a new folder
+      build [GAME]                    build the extension for the editor
+      run   [GAME] [-- GODOT ARGS]    build for the editor, then start the game
+      watch [GAME] [-- GODOT ARGS]    build and start again after every change
+                                      To tune numbers without a restart, put them in a `.tres` file
+      watch [GAME] --build-only       build after every change, and start nothing
+      check [GAME] [--json] [--quick] find what is wrong: code, tests, scenes and a short run
+      test  [GAME] [-- BLOOD ARGS]    check all of the extension's code, and the scenes it names nodes of,
+                                      and run its tests
+      play  start | COMMAND ..        use the game with nobody at the screen: "press Start", "get Player"
+      docs  NAME                      signature, description and an example: Button.pressed, _process, await
+      source LOG                      say which source the game that wrote LOG was built from: what is there now,
+                                      or which commit. Takes the build that the log names, too
+      rename OLD NEW [--dry-run]      rename a class or a field in the code, the scenes, the resources and the scripts
+      upgrade [--dry-run]             add the lines to workspace.blood and the like that a game of an older gdblood lacks
+      generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
+                                      Godot that the code no longer uses stay, unless you add `--clean`
+
+    `build`, `run` and `watch` make the library of the editor a debug build: errors name your line, and a debugger can
+    stop at it. `--release` makes it as fast as in an exported game.
+    When you export from Godot, the plugin in `addons/gdblood` makes the library for that. `build --exports` makes it
+    beforehand, together with the editor's, to export where Blood is not installed. Without the plugin every `build` does.
+    `build --to FILE` writes a release build there and leaves the game as it is, or a debug build with `--debug`.
+    `--in FOLDER` before or after any command works as if it was started in FOLDER.
+    GAME is only needed in a workspace with several. BLOOD and GODOT name the programs to use.
+    Each Godot gets a cache folder of its own; GODOT_CACHE names another, or none if it is empty.
+    """
+
+/// `--gdblood FOLDER` comes first and is added by the script that starts this program.
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.sys.Unix } {
+    let arguments = std.os.args()
+    try { run_command(arguments)? } catch {
+        Stopped { reason } => {
+            std.sys.Stdio.eprintln("gdblood: $reason")
+            1
+        }
+        std.sys.IoError { kind, path } => {
+            std.sys.Stdio.eprintln("gdblood: ${stop_on_io(std.sys.IoError { kind, path }).reason}")
+            1
+        }
+    }
+}
+
+priv struct Arguments {
+    command: str = ""
+    /// The game, or the folder of a new one.
+    name: str = ""
+    gdblood: str = ""
+    folder: str = "."
+    /// Where to write the library for an export, if this is for one.
+    output: str = ""
+    is_build_only: bool = false
+    is_clean: bool = false
+    /// Unless the author said otherwise, each command decides.
+    wanted: Option<WantedBuilds> = .None
+    /// What follows `--`.
+    passed_on: Vec<str> = []
+}
+
+priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
+    let read = Arguments {}
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
+        if reads_own_options(read.command) {
+            read.passed_on = words.slice(i - 1, words.len())
+            break
+        } else if word == "--" {
+            read.passed_on = words.slice(i, words.len())
+            break
+        } else if word == "--gdblood" && i < words.len() {
+            read.gdblood = words[i].clone()
+            i += 1
+        } else if word == "--in" && i < words.len() {
+            read.folder = words[i].clone()
+            i += 1
+        } else if word == "--build-only" {
+            read.is_build_only = true
+        } else if word == "--to" && i < words.len() {
+            read.output = words[i].clone()
+            i += 1
+        } else if word == "--clean" {
+            read.is_clean = true
+        } else if word == "--debug" || word == "--release" {
+            read.wanted = .Some(if word == "--debug" { .Debug } else { .Release })
+        } else if word == "--exports" {
+            read.wanted = .Some(.Every)
+        } else if word.starts_with("-") && word != "--help" && word != "-h" {
+            fail Stopped { reason: "unknown option $word\n$USAGE" }
+        } else if read.command == "" {
+            read.command = word
+        } else if read.name == "" {
+            read.name = word
+        } else {
+            fail Stopped { reason: "unexpected $word\n$USAGE" }
+        }
+    }
+    let takes_more = read.command == "run" || read.command == "watch" || read.command == "test"
+    if !read.passed_on.is_empty() && !takes_more && !reads_own_options(read.command) { fail Stopped { reason: "`${read.command}` takes nothing after `--`" } }
+    let builds = read.command == "build" || read.command == "run" || read.command == "watch"
+    if read.wanted is .Some(_) && !builds { fail Stopped { reason: "only `build`, `run` and `watch` take --debug and --release" } }
+    if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
+    if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
+    if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
+    if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
+    read
+}
+
+/// Whether everything after the command's name is its own.
+priv fn reads_own_options(command: str) -> bool { command == "check" || command == "docs" || command == "play" || command == "rename" || command == "upgrade" }
+
+priv fn run_command(words: Vec<str>) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Net
+    std.sys.Process
+    std.sys.Signals
+    std.sys.Stdio
+    std.sys.Unix
+} fails { Stopped, std.sys.IoError } {
+    let arguments = read_arguments(words)?
+    let here = std.sys.Fs.resolve(arguments.folder)?
+    let builds_for_author = arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
+    let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
+    if arguments.output != "" {
+        let kind: BuildKind = if arguments.wanted is .Some(.Debug) { .Debug } else { .Release }
+        builds = .Place { kind, path: std.path.join(std.sys.Fs.resolve(".")?, arguments.output) }
+    } else if builds_for_author {
+        let exports_build = update_export_plugin(arguments.gdblood, here, arguments.name)?
+        // Without the plugin nothing else would keep the library of exports up to date.
+        if arguments.command == "build" && arguments.wanted is .None { builds = if exports_build { .Editor } else { .Every } }
+    }
+    let wanted = WantedGame { gdblood: arguments.gdblood.clone(), here: here.clone(), name: arguments.name.clone(), builds, is_watched: arguments.command == "watch" }
+    match arguments.command {
+        "new" => {
+            if arguments.name == "" { fail Stopped { reason: "name the folder to make: `gdblood new my-game`" } }
+            new_game(arguments.gdblood, arguments.name)?
+            0
+        }
+        "build" => {
+            let _ = build_and_say(wanted)?
+            0
+        }
+        "run" => run_game(build_and_say(wanted)?, arguments.passed_on)?
+        "watch" => {
+            watch_game(wanted, !arguments.is_build_only, arguments.passed_on)?
+            0
+        }
+        "check" => check_game(here, arguments.gdblood, arguments.passed_on)?
+        "play" => play_game(here, arguments.gdblood, arguments.passed_on)?
+        "docs" => show_docs(here, arguments.gdblood, arguments.passed_on)?
+        "rename" => run_rename(arguments.gdblood, here, arguments.passed_on)?
+        "upgrade" => run_upgrade(arguments.gdblood, here, arguments.passed_on)?
+        "generate" => {
+            if arguments.name != "" { fail Stopped { reason: "`generate` is for the whole workspace and takes no game" } }
+            let _ = generate_and_say(arguments.gdblood, here, arguments.is_clean)?
+            0
+        }
+        "source" => {
+            if arguments.name == "" { fail Stopped { reason: "name a player's log, or the build in it: `gdblood source godot.log`" } }
+            let build = std.path.join(here, arguments.name)
+            let answer = ask_library_source(["find", find_workspace(here)?, if exists(build) { build } else { arguments.name.clone() }])?
+            if answer.stderr != "" { std.sys.Stdio.eprintln(answer.stderr.trim()) }
+            std.sys.Stdio.write_out(answer.stdout)?
+            if answer.status is .Code { code } { code } else { 1 }
+        }
+        "test" => test_game(arguments, here)?
+        "" | "help" | "--help" | "-h" => {
+            std.sys.Stdio.write_out("$USAGE\n")?
+            0
+        }
+        _ => fail Stopped { reason: "unknown command ${arguments.command}\n$USAGE" }
+    }
+}
+
+/// Checks and tests. What Blood said while the author changed the source holds for neither version of it, a pass
+/// included: gdblood may have read the first and Blood the second. Nor does it when another command made Blood stop.
+/// Then this starts over, and the author does not see those errors.
+priv fn test_game(arguments: Arguments, here: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let root = find_workspace(here)?
+    for tries in 1..MAX_TRIES + 1 {
+        let before = source_state(root)
+        let said: Vec<str> = []
+        let status = try test_once(arguments, here, mut said)
+        let is_outdated = source_state(root) != before
+        let is_stopped = !(status is .Ok(0)) && said.any({ text => has_no_answer(text) })
+        if (is_outdated || is_stopped) && tries < MAX_TRIES {
+            let why = if is_outdated { "the source changed during the test" } else { "another command stopped Blood" }
+            std.sys.Stdio.eprintln("gdblood: $why. The test starts over")
+            continue
+        }
+        for text in said { std.sys.Stdio.eprintln(text) }
+        if is_outdated { fail give_up(status is .Ok(0), if status is .Err(Stopped { reason }) { reason } else { "" }) }
+        return status?
+    }
+    fail Stopped { reason: "the source keeps changing" }
+}
+
+/// Returns Blood's exit status. Errors go to `said`.
+priv fn test_once(arguments: Arguments, here: str, mut said: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let (workspace, plan) = generate_only(arguments.gdblood, here, false, mut said)?
+    let game = workspace.choose_game(arguments.name, here)?
+    let packages = tested_packages(workspace, game)
+    // A build leaves out functions that nothing uses, and a test names no line for them. Who picks tests
+    // wants a quick answer.
+    if arguments.passed_on.is_empty() {
+        let checked = run_blood(workspace, arguments.gdblood, game, plan, "check", packages, [], mut said)?
+        if checked != 0 { return checked }
+    }
+    run_blood(workspace, arguments.gdblood, game, plan, "test", packages, arguments.passed_on, mut said)?
+}
+
+/// Runs `blood VERB PACKAGES ARGUMENTS`. The author sees at once what it prints besides errors. Those go to `said`,
+/// explained. Returns its exit status.
+pub fn run_blood(
+    workspace: GameWorkspace,
+    gdblood: str,
+    game: Game,
+    plan: GeneratedPlan,
+    verb: str,
+    packages: Vec<str>,
+    passed_on: Vec<str>,
+    mut said: Vec<str>,
+) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    // Blood uses colours only when it writes to the terminal itself.
+    let blood_arguments: Vec<str> = if std.sys.Stdio.is_tty(2) { ["--color", "always", verb.clone()] } else { [verb.clone()] }
+    for package in packages { blood_arguments.push(package.clone()) }
+    for argument in passed_on { blood_arguments.push(argument.clone()) }
+    let command = command_in(workspace.root, blood_program()?, blood_arguments)
+    command.stdout = .Inherit
+    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let errors = with_real_names(output.stderr)
+    explain_first(plan, errors, mut said)
+    if errors != "" { said.push(errors.trim_end()) }
+    if output.status is .Code { code: 0 } { return 0 }
+    explain_errors(workspace, plan, errors, mut said)
+    explain_build(workspace, gdblood, game, plan, errors, mut said)?
+    if output.status is .Code { code } { code } else { 1 }
+}
+
+/// Writes the generated files of the whole workspace, and prints errors and warnings.
+pub fn generate_and_say(gdblood: str, here: str, is_clean: bool = false) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let said: Vec<str> = []
+    let written = try generate_only(gdblood, here, is_clean, mut said)
+    for text in said { std.sys.Stdio.eprintln(text) }
+    written?
+}
+
+/// Writes the generated files of the whole workspace. Errors and warnings go to `said`.
+priv fn generate_only(gdblood: str, here: str, is_clean: bool, mut said: Vec<str>) -> (GameWorkspace, GeneratedPlan) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let workspace = GameWorkspace.open(find_workspace(here)?)?
+    let unread = ""
+    let every: Vec<str> = []
+    for package in workspace.packages { every.push(package.name.clone()) }
+    let plan = generate_files(workspace, gdblood, every, mut unread, mut said, is_clean)?
+    if unread != "" { fail Stopped { reason: "nothing was generated, because of $unread" } }
+    std.sys.Stdio.eprintln("gdblood: generated the files for ${plan.class_count} ${if plan.class_count == 1 { "class" } else { "classes" }}")
+    (move workspace, move plan)
+}

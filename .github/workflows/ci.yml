@@ -1,61 +1,167 @@
 name: CI
 
+# `scripts/verify.py` says what is checked, in which jobs, and what a change can affect. Everything runs for a pull request
+# that is ready for review, and on the main lines. A draft, or a branch without a pull request, gets what its change can affect.
+
 on:
   push:
     branches: ["**"]
     tags: ["v*"]
   pull_request:
-    branches: [main, dev]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_call:
+    inputs:
+      blood:
+        description: "`newest` for the last release of Blood instead of ours"
+        type: string
+        default: ""
 
+# A newer push ends the run of the one before it.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' && !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
 
 jobs:
-  invariants:
-    name: Repository Invariants
-    runs-on: ubuntu-latest
+  plan:
+    name: What to check
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      kind: ${{ steps.plan.outputs.kind }}
+      jobs: ${{ steps.plan.outputs.jobs }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          python-version: "3.12"
-      - name: Check repository invariants
-        run: python3 scripts/check_invariants.py
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+      - name: Choose the checks
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ inputs.blood != '' && 'newest Blood' || github.event_name }}
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          kind=related
+          changed=(--changed)
+          case "$EVENT $BRANCH" in
+            pull_request\ *)
+              # The first parent of the merge that GitHub made is the main line.
+              changed=(--changed HEAD^1)
+              if [[ "$IS_DRAFT" == false ]]; then kind=full; fi
+              ;;
+            push\ dev | push\ next | push\ next-round | push\ v[0-9]* | "newest Blood "*) kind=full ;;
+            *)
+              # GitHub starts no run for a pull request with a conflict. Until it knows of one, it says `null`.
+              for number in $(gh api -X GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open -f head="$GITHUB_REPOSITORY_OWNER:$BRANCH" --jq '.[].number'); do
+                for _ in $(seq 20); do
+                  can_merge="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq 'select(.head.sha == env.GITHUB_SHA) | .mergeable')"
+                  if [[ "$can_merge" == true || "$can_merge" == false ]]; then break; fi
+                  sleep 3
+                done
+                if [[ "$can_merge" == true ]]; then kind=none; else conflict="$number"; fi
+              done
+              if [[ "$kind" != none && -n "${conflict:-}" ]]; then
+                echo "::warning::GitHub cannot merge pull request #$conflict, so it does not check it. This run checks what the branch can affect."
+              fi
+              ;;
+          esac
+          if [[ "$kind" == full ]]; then changed=(); fi
+          source .github/toolchain.env
+          plan="$(scripts/verify.sh "${changed[@]}" --jobs "${GODOTS// /,}")"
+          if [[ "$kind" == none ]]; then
+            plan='{"areas": "", "jobs": []}'
+            echo "The run of the pull request checks this commit." >>"$GITHUB_STEP_SUMMARY"
+          else
+            jq -r --arg kind "$kind" '"**\(if $kind == "full" then "Everything" else "What the change can affect (\(.areas))" end)**, in \(.jobs | length) jobs:", "", (.jobs[] | "- \(.name): `scripts/verify.sh \(.parts)`")' <<<"$plan" >>"$GITHUB_STEP_SUMMARY"
+          fi
+          echo "kind=$kind" >>"$GITHUB_OUTPUT"
+          echo "jobs=$(jq -c .jobs <<<"$plan")" >>"$GITHUB_OUTPUT"
 
-  c-dispatch:
-    name: C11 GDExtension Dispatch (Godot ${{ matrix.godot }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  check:
+    name: ${{ matrix.job.name }}
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        godot: ["4.7-stable", "4.8-stable"]
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Clang
-        run: sudo apt-get update && sudo apt-get install -y clang
-      - name: Compile gdextension_dispatch.c with -Werror
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the tools
+        uses: ./.github/actions/setup
+        with:
+          blood: ${{ inputs.blood }}
+          godot: ${{ matrix.job.godot }}
+          template: ${{ contains(matrix.job.parts, 'exported') }}
+          gdb: ${{ contains(matrix.job.parts, 'debug') }}
+          store: ${{ matrix.job.store }}
+          token: ${{ inputs.blood != '' && github.token || '' }}
+      - name: Check
+        env:
+          PARTS: ${{ matrix.job.parts }}
+          AREAS: ${{ matrix.job.areas }}
+          LOGS: ${{ runner.temp }}/logs
+          # Nobody works beside it here.
+          MAX_FPS: "60"
+          AT_ONCE: "3"
+        run: scripts/verify.sh $PARTS --areas "$AREAS"
+      - name: Keep the logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/logs
+          retention-days: 3
+
+  # The one to require before a merge. What a draft gets has another name, so that it cannot stand for the whole.
+  passed:
+    name: ${{ needs.plan.outputs.kind == 'full' && 'All checks passed' || needs.plan.outputs.kind == 'none' && 'Checked in the pull request' || 'Checks for this change passed' }}
+    needs: [plan, check]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Look at the results
+        env:
+          PLAN: ${{ needs.plan.result }}
+          CHECK: ${{ needs.check.result }}
+          JOBS: ${{ needs.plan.outputs.jobs }}
         run: |
-          clang -std=c11 -Wall -Wextra -Werror -fPIC \
-            -Ipkg/gdblood_sys \
-            -Ithird_party/godot/${{ matrix.godot }} \
-            -c pkg/gdblood_sys/gdextension_dispatch.c \
-            -o /tmp/gdextension_dispatch.o
-      - name: Run C11 dispatch mock tests (ASan + UBSan)
-        run: |
-          clang -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined \
-            -Ipkg/gdblood_sys \
-            -Ithird_party/godot/${{ matrix.godot }} \
-            pkg/gdblood_sys/gdextension_dispatch.c \
-            pkg/gdblood_sys/tests/dispatch_mock_test.c \
-            -lm \
-            -o /tmp/gdblood_dispatch_mock_test
-          /tmp/gdblood_dispatch_mock_test
-      # Note: Blood prebuilt v0.0.19 release archives are still pending public
-      # publication. Add the `blood check && blood lint && blood test && blood build`
-      # job here once public release artifacts are available for Linux x86_64.
+          echo "Plan: $PLAN. Checks: $CHECK."
+          [[ "$PLAN" == success ]]
+          [[ "$CHECK" == success || ( "$CHECK" == skipped && "$JOBS" == "[]" ) ]]
+
+  # What Blood builds here is what the next runs need not build. Nobody waits for it.
+  store:
+    name: Keep Blood's store
+    if: github.event_name == 'push' && contains(fromJSON('["dev", "next", "next-round"]'), github.ref_name)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the tools
+        id: tools
+        uses: ./.github/actions/setup
+      - name: Build
+        if: steps.tools.outputs.has-store != 'true'
+        run: scripts/fill_store.sh
+      - name: Save
+        if: steps.tools.outputs.has-store != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/blood-store
+          key: ${{ steps.tools.outputs.store-key }}

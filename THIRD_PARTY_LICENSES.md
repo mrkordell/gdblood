@@ -22,9 +22,13 @@ These files are distributed by the Godot Engine project under the **MIT License*
 Copyright (c) 2014-present Godot Engine contributors (see `AUTHORS.md` in Godot);
 Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
 
+The arithmetic in `pkg/gdblood/utility_values.blood` and in the files of `pkg/gdblood` whose names end in
+`_math.blood` (vectors, rectangles, transforms, colors and the utility functions) is ported from
+Godot's `core/math` and `core/variant/variant_utility.cpp`, under the same license and copyright.
+
 ## Blood compiler and standard library
 
-`gdblood` targets the Blood toolchain (`0.0.19`+) and links only against Blood's
+`gdblood` targets the Blood toolchain (`0.0.26`+) and links only against Blood's
 standard library (`std`) when building packages or `cdylib` extensions. No
 external third-party Blood packages (`pkg/*`) are currently required.
 

@@ -1,0 +1,270 @@
+namespace gdblood_cli
+
+// Says where an error of a running game is in the author's files, and what to change. Godot, C#, GDScript and gdblood
+// each report in their own way; `godot_tools/error_catcher.gd` passes all of it on.
+
+/// An error as the logger in a running game describes it.
+pub struct EngineError {
+    /// `error`, `warning`, `script`, `shader` or `connection`.
+    pub kind: str
+    pub message: str
+    /// A file of the author's, or of Godot's own source.
+    pub file: str
+    pub line: u64
+    pub function: str
+    /// The lines of GDScript and C# that led here, innermost first.
+    pub scripts: Vec<Caller> = []
+    /// The lines of Blood that did.
+    pub blood: Vec<Caller> = []
+    /// The file that was being opened, or `run`.
+    pub during: str = ""
+    pub frame: Option<u64> = .None
+    pub count: u64 = 1
+}
+
+pub fn EngineError.read(c: std.json.Cursor) -> EngineError fails { std.json.Bad } {
+    EngineError {
+        kind: c.str_or("kind", "error")?
+        message: c.str_or("message", "")?
+        file: c.str_or("file", "")?
+        line: whole(c, "line")? ?? 0
+        function: c.str_or("function", "")?
+        scripts: read_callers(c, "scripts")?
+        blood: read_callers(c, "blood")?
+        during: c.str_or("during", "")?
+        frame: whole(c, "frame")?
+        count: whole(c, "count")? ?? 1
+    }
+}
+
+/// Godot's JSON has every number as a float.
+pub fn whole(c: std.json.Cursor, key: str) -> Option<u64> fails { std.json.Bad } {
+    let value = c.opt_f64(key)? ?? return .None
+    if value >= 0.0 { .Some(value.to_u64()) } else { .Some(0) }
+}
+
+priv fn read_callers(c: std.json.Cursor, key: str) -> Vec<Caller> fails { std.json.Bad } {
+    let callers: Vec<Caller> = []
+    let list = c.get_field(key)? ?? return callers
+    while list.next_elem()? is .Some(frame) {
+        callers.push(Caller { file: frame.str_or("file", "")?, line: whole(frame, "line")? ?? 0, function: frame.str_or("function", "")? })
+    }
+    callers
+}
+
+/// The error with its place in the author's files. `stage` is the step that ran the game.
+pub fn GameKnowledge.explain_engine_error(k: GameKnowledge, e: EngineError, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
+    let p = Problem { message: e.message.trim(), kind: e.kind.clone(), stage: stage.clone(), frame: e.frame }
+    if e.count > 1 { p.count = .Some(e.count) }
+    k.find_place(e, mut p)
+    k.explain_message(e, mut p)?
+    if p.file.ends_with(".blood") { p.source = k.source.line(p.file, p.line).trim() }
+    p
+}
+
+/// `godot/hud.gd` for `res://hud.gd` or an absolute path.
+pub fn GameKnowledge.workspace_path(k: GameKnowledge, path: str) -> str {
+    let file = if path.starts_with("res://") { std.path.join(k.game.project_folder, path["res://".len()..path.len()].clone()) } else { path.clone() }
+    let root = "${k.workspace.root}/"
+    if file.starts_with(root) { file[root.len()..file.len()].clone() } else { file }
+}
+
+priv fn GameKnowledge.find_place(k: GameKnowledge, e: EngineError, mut p: Problem) {
+    let stack: Vec<Caller> = []
+    let is_pushed = e.function == "push_error" || e.function == "push_warning"
+    if e.file.ends_with(".blood") && e.line > 0 {
+        p.file = e.file.clone()
+        p.line = e.line
+        stack = e.blood.clone()
+    } else if e.file.starts_with("res://") {
+        p.file = e.file.clone()
+        p.line = e.line
+        stack = e.scripts.clone()
+    } else {
+        // Godot's own code found the error, on behalf of somebody.
+        stack = if e.blood.is_empty() || (is_pushed && !e.scripts.is_empty()) { e.scripts.clone() } else { e.blood.clone() }
+        if !stack.is_empty() {
+            p.file = stack[0].file.clone()
+            p.line = stack[0].line
+        } else if k.source.find_function(e.function) is .Some(function) {
+            p.file = k.source.files[function.file].path.clone()
+            p.line = function.line
+        } else if e.during.starts_with("res://") {
+            p.file = e.during.clone()
+        }
+    }
+    p.file = k.workspace_path(p.file)
+    for i in 0..stack.len() {
+        let file = k.workspace_path(stack[i].file)
+        if i == 0 && file == p.file && stack[i].line == p.line { continue }
+        p.callers.push(Caller { file, line: stack[i].line, function: stack[i].function.clone() })
+    }
+}
+
+priv fn GameKnowledge.explain_message(k: GameKnowledge, e: EngineError, mut p: Problem) needs { std.sys.Fs } fails { Stopped } {
+    let text = e.message.clone()
+    if text.starts_with("trap: ") {
+        p.kind = "trap"
+        return
+    }
+    if text_between(text, "Node not found: \"", "\"") is .Some(path) {
+        let from = text_between(text, "(relative to \"", "\")") ?? ""
+        p.fix = "paths start at the node that asks, $from.${k.children_of(from)?}"
+        // Without lines from the library, the path is as good a trace.
+        if e.blood.is_empty() && e.scripts.is_empty() && k.source.find_text(path) is .Some(place) {
+            p.file = place.0.clone()
+            p.line = place.1
+        }
+        return
+    }
+    if text.starts_with("engine call inside `edit`") {
+        p.fix = "change only fields inside the braces, return what you need from them, and call the engine after"
+        return
+    }
+    if text.contains("called on a freed object") {
+        p.fix = "the object is gone. Ask first: `if x.is_alive() { .. }`, or forget it where you free it"
+        return
+    }
+    if text.contains("called on a null object") {
+        p.fix = "nothing was put there yet, or it was not found. Set it before this runs, or ask first: `if x.is_alive() { .. }`"
+        return
+    }
+    if text_between(text, "Cannot get class '", "'") is .Some(name) {
+        p.fix = "the class `$name` does not exist. The Blood classes here are ${std.text.join(k.source.class_names(), ", ")}. A new one needs `@derive(gdblood.Class)`"
+        if k.find_in_scenes("type=\"$name\"")? is .Some(place) {
+            p.file = place.0.clone()
+            p.line = place.1
+        }
+        return
+    }
+    if text_between(text, "nonexistent signal '", "'") is .Some(name) {
+        p.fix = "declare it: `@derive(gdblood.Signal) pub struct Class.Name { .. }`"
+        if k.find_in_scenes("signal=\"$name\"")? is .Some(place) {
+            p.file = place.0.clone()
+            p.line = place.1
+        }
+        return
+    }
+    k.explain_csharp(text, mut p)
+}
+
+/// An exception of C#: "System.X: text" and lines with "   at Shop.Buy() in /game/Shop.cs:line 12".
+priv fn GameKnowledge.explain_csharp(k: GameKnowledge, text: str, mut p: Problem) {
+    let own: Vec<Caller> = []
+    for line in text.lines() {
+        let trimmed = line.trim()
+        if !trimmed.starts_with("at ") { continue }
+        let file = text_between(trimmed, " in ", ":line ") ?? continue
+        let number = number_in(trimmed.split(":line ")[1].trim()) ?? continue
+        let path = k.workspace_path(file)
+        if path == file || path.contains("/.godot/") { continue }
+        let function = text_between(trimmed, "at ", "(") ?? ""
+        own.push(Caller { file: path, line: number, function })
+    }
+    if own.is_empty() { return }
+    p.message = text.lines()[0].trim()
+    p.kind = "exception"
+    p.file = own[0].file.clone()
+    p.line = own[0].line
+    p.callers = own.slice(1, own.len())
+}
+
+/// What `hang_watch.gd` says before it ends the game.
+priv const HANG_START: str = "gdblood: no frame ended within "
+
+/// Whether Godot told where the watching thread was, instead of the game. That thread sent the signal, and Linux hands a
+/// signal for the main thread to another one now and then.
+pub fn hang_is_nowhere(log: str) -> bool {
+    if !log.contains(HANG_START) { return false }
+    let callers = callers_in(log, "GDScript backtrace")
+    !callers.is_empty() && callers[0].file.ends_with("/hang_watch.gd")
+}
+
+/// A game that `hang_watch.gd` ended, from what Godot wrote about it, or nothing.
+pub fn GameKnowledge.explain_hang(k: GameKnowledge, log: str, stage: str) -> Option<Problem> needs { std.sys.Fs } fails { Stopped } {
+    let seconds = text_between(log, HANG_START, " seconds") ?? return .None
+    let computed = number_in(text_between(log, "$HANG_START$seconds seconds, ", " of them computing") ?? "") ?? 0
+    // One that computes is ended much earlier than one that waits.
+    let is_waiting = computed * 2 < (number_in(seconds) ?? 0)
+    let why = if is_waiting { "The game computed for only $computed of them, so it waits for something: a lock, a thread, a file or another program" } else { "A loop may never end, or this is too much work for one frame" }
+    let e = EngineError { kind: "hang", message: "no frame ended within $seconds seconds. $why", file: "", line: 0, function: "" }
+    e.blood = k.from_own_code(callers_in(log, "Blood backtrace"))
+    if !hang_is_nowhere(log) { e.scripts = callers_in(log, "GDScript backtrace") }
+    let p = k.explain_engine_error(e, stage)?
+    p.fix = if e.blood.is_empty() && e.scripts.is_empty() { "nothing says where. Try again. If it stays so, install binutils (`addr2line`, `objdump`, `strip`), change a source file and build again" } else {
+        "this is where it was after $seconds seconds. If it only needs longer, raise `--patience`"
+    }
+    .Some(p)
+}
+
+/// The callers from the first in the author's code on. A loop may be in Blood's library just then, which is not where it is
+/// wrong. If none is the author's, all of them.
+priv fn GameKnowledge.from_own_code(k: GameKnowledge, callers: Vec<Caller>) -> Vec<Caller> {
+    for i in 0..callers.len() {
+        let path = k.workspace_path(callers[i].file)
+        for file in k.source.files { if file.path == path { return callers[i..callers.len()].to_vec() } }
+    }
+    callers.clone()
+}
+
+/// The lines "    [0] Main._ready (shoplist/main.blood:53)" below a title.
+priv fn callers_in(log: str, title: str) -> Vec<Caller> {
+    let callers: Vec<Caller> = []
+    let is_below = false
+    for line in log.lines() {
+        if line.starts_with(title) {
+            is_below = true
+            continue
+        }
+        if !is_below { continue }
+        let text = line.trim()
+        if !text.starts_with("[") { break }
+        let place = text_between("$text\n", " (", ")\n") ?? continue
+        let colon = (try std.text.rfind(place, ":")).ok() ?? continue
+        callers.push(Caller {
+            file: place[0..colon].clone()
+            line: number_in(place[colon + 1..place.len()].clone()) ?? 0
+            function: text_between(text, "] ", " (") ?? ""
+        })
+    }
+    callers
+}
+
+/// The files of the Godot project whose names end with `ending`, from the workspace's folder.
+pub fn GameKnowledge.project_files(k: GameKnowledge, ending: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    project_files(k.workspace.root, k.game.project_folder, [ending.clone()])?
+}
+
+priv fn GameKnowledge.find_in_scenes(k: GameKnowledge, text: str) -> Option<(str, u64)> needs { std.sys.Fs } fails { Stopped } {
+    for path in k.project_files(".tscn")? {
+        let number: u64 = 0
+        for line in read_file(std.path.join(k.workspace.root, path))?.lines() {
+            number += 1
+            if line.contains(text) { return .Some((path.clone(), number)) }
+        }
+    }
+    .None
+}
+
+/// " In godot/main.tscn it has: Label, Sprite", for the node at the end of `path`.
+priv fn GameKnowledge.children_of(k: GameKnowledge, path: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let name = file_name(path)
+    for scene in k.project_files(".tscn")? {
+        // `[node name="Label" type="Label" parent="Walker"]`; the root has no parent, and its children have `.`.
+        let own: Option<str> = .None
+        let below: Vec<str> = []
+        for line in read_file(std.path.join(k.workspace.root, scene))?.lines() {
+            if !line.starts_with("[node ") { continue }
+            let node = text_between(line, " name=\"", "\"") ?? continue
+            let parent = text_between(line, " parent=\"", "\"")
+            if own is .Some(known) {
+                if parent == .Some(known.clone()) { below.push(node) }
+            } else if node == name {
+                own = .Some(if parent is .Some(above) { if above == "." { node.clone() } else { "$above/$node" } } else { "." })
+            }
+        }
+        if own is .None { continue }
+        return if below.is_empty() { " In $scene it has no children" } else { " In $scene it has: ${std.text.join(below, ", ")}" }
+    }
+    ""
+}

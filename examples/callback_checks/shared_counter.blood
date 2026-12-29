@@ -1,0 +1,63 @@
+namespace callback_checks
+
+/// Changed by several threads, one of which takes its time, and large enough that copies show.
+@derive(gdblood.Class)
+pub struct SharedCounter.State {
+    pub node: gdblood.Node
+    pub count: i64 = 0
+    pub names: Vec<str> = []
+}
+
+/// @method
+pub fn SharedCounter.get_count(me: SharedCounter) -> i64 needs { gdblood.Godot } { me.count() }
+
+/// @method
+pub fn SharedCounter.add_one(me: SharedCounter) needs { gdblood.Godot } { me.add_count(1) }
+
+/// @method
+pub fn SharedCounter.add_ten_slowly(me: SharedCounter, milliseconds: i64) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.count += 5
+        stay_busy(milliseconds)
+        s.count += 5
+    }
+}
+
+/// @method
+pub fn SharedCounter.add_ten_slowly_in_place(me: SharedCounter, milliseconds: i64) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        s.count += 5
+        stay_busy(milliseconds)
+        s.count += 5
+    }
+}
+
+/// Two of these on two threads, each with the other's object, wait for each other.
+///
+/// @method
+pub fn SharedCounter.change_both(me: SharedCounter, object: gdblood.Object) needs { gdblood.Godot } {
+    let other = SharedCounter.downcast(object) ?? me
+    me.edit() { mut s =>
+        s.count += 100
+        stay_busy(300)
+        other.add_count(1)
+    }
+}
+
+/// @method
+pub fn SharedCounter.push_long_names(me: SharedCounter, count: i64) -> i64 needs { gdblood.Godot } {
+    for i in 0..count { me.push_names("a name that is too long to be kept inside the struct, number $i") }
+    me.names_len().to_i64()
+}
+
+/// What an author should not do, because each `edit` copies all the names.
+///
+/// @method
+pub fn SharedCounter.edit_often(me: SharedCounter, times: i64) needs { gdblood.Godot } {
+    for _i in 0..times { me.edit() { mut s => s.count += 1 } }
+}
+
+priv fn stay_busy(milliseconds: i64) {
+    let end = std.perf.now_ns() + milliseconds.to_u64() * 1000000
+    while std.perf.now_ns() < end {}
+}

@@ -1,99 +1,56 @@
 namespace gdblood_codegen
 
-/// The most arguments a method or a signal handler written in Blood can take. Godot's own signals
-/// have at most five.
-priv const MAX_METHOD_ARGUMENTS: u64 = 8
+/// The most arguments a method written in Blood can take, values bound to a handler included.
+/// Godot's own signals have at most five. The `gdblood` command has the same limit, and so does the C layer
+/// (`GDBLOOD_MAX_STAGED_ARGS`).
+priv const MAX_METHOD_ARGUMENTS: u64 = 16
 
-/// The most values `Handler.with` and `Handler.with2` add to a signal's arguments.
-priv const MAX_HANDLER_VALUES: u64 = 2
+priv const LETTERS: str = "ABCDEFGHIJKLMNOP"
 
-priv fn argument_letter(index: u64) -> str {
-    let letters: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "H"]
-    letters[index].clone()
-}
+priv fn argument_letter(index: u64) -> str { LETTERS[index..index + 1].clone() }
 
-/// Emits `Members.method0` to `Members.method8` and the matching `handler` functions.
+/// Emits `Members.method0` to `Members.method16`, and as many for static functions.
 ///
 /// Blood has no function over any number of type parameters, so there is one for each count.
 pub fn emit_method_arities(api: ExtensionApi) -> str {
     let out = std.bytes.Bytes.new()
     push_header_banner(mut out, api, "method arities")
     out.push_str("namespace gdblood\n\n")
-    for argc in 0..MAX_METHOD_ARGUMENTS + 1 {
-        emit_method_arity(mut out, argc)
-        for extra in 0..MAX_HANDLER_VALUES + 1 {
-            if argc + extra <= MAX_METHOD_ARGUMENTS { emit_handler_arity(mut out, argc, extra) }
-        }
-    }
+    for argc in 0..MAX_METHOD_ARGUMENTS + 1 { emit_method_arity(mut out, argc, false) }
+    for argc in 0..MAX_METHOD_ARGUMENTS + 1 { emit_method_arity(mut out, argc, true) }
     out.into_str_lossy()
 }
 
-priv const MEMBER_BOUNDS: str = "T: Class + std.Storable + std.Portable"
+priv const MEMBER_BOUNDS: str = "T: ClassHandle"
 
-priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64) {
+priv fn emit_method_arity(mut out: std.bytes.Bytes, argc: u64, is_static: bool) {
     let bounds: Vec<str> = [MEMBER_BOUNDS]
-    let names = ""
-    let types = "Instance<T>"
-    let values = "running_instance(m.instance)"
+    let types: Vec<str> = if is_static { [] } else { ["T"] }
+    let values: Vec<str> = if is_static { [] } else { ["running_object(m)"] }
     for i in 0..argc {
         let letter = argument_letter(i)
         bounds.push("${letter}: GodotType")
-        names.push("    ${to_lower_snake_case(letter)}: str,\n")
-        types.push(", ${letter}")
-        values.push(", _${i}")
+        types.push(letter.clone())
+        values.push("_${i}")
     }
-    bounds.push("R: ?Discard + GodotType")
+    bounds.push("R: ?Discard + GodotType + std.Storable")
+    let names = if argc == 0 { "" } else { "    names: [str; ${argc}],\n" }
+    let kind = if is_static { "static function" } else { "method" }
     out.push_str(match argc {
-        0 => "/// A method GDScript, C# and the editor can call.\n"
-        1 => "/// A method with one argument, whose name follows the method's.\n"
-        _ => "/// A method with ${argc} arguments, whose names follow the method's.\n"
+        0 => "/// A $kind GDScript, C# and the editor can call.\n"
+        1 => "/// A $kind with one argument, whose name follows its own.\n"
+        _ => "/// A $kind with ${argc} arguments, whose names follow its own.\n"
     })
-    out.push_str("@inline(always)\npub fn Members.method${argc}<${std.text.join(bounds, ", ")}>(\n")
-    out.push_str("    mut m: Members<T>,\n    name: str,\n${names}    body: |${types}| -> R,\n) needs { Godot } {\n")
+    out.push_str("@inline(always)\npub fn Members.${if is_static { "static" } else { "method" }}${argc}<${std.text.join(bounds, ", ")}>(\n")
+    out.push_str("    mut m: Members<T>,\n    name: str,\n${names}    body: |${std.text.join(types, ", ")}| -> R,\n) needs { Godot } {\n")
     out.push_str("    if take_turn(mut m) {\n        if !begin_call<R>(${argc}) { return }\n")
     for i in 0..argc {
         out.push_str("        let .Some(_${i}) = read_argument<${argument_letter(i)}>(${i}) else { return }\n")
     }
-    out.push_str("        write_result<R>(body(${values}))\n    }\n")
-    out.push_str("    if starts_method<T, R>(m, name) {\n")
+    out.push_str("        write_result<R>(body(${std.text.join(values, ", ")}))\n    }\n")
+    out.push_str("    if ${if is_static { "starts_static" } else { "starts_method" }}<T, R>(m, name) {\n")
     for i in 0..argc {
-        let letter = argument_letter(i)
-        out.push_str("        add_argument<${letter}>(${to_lower_snake_case(letter)})\n")
+        out.push_str("        add_argument<${argument_letter(i)}>(names[${i}])\n")
     }
-    out.push_str("        let _ = finish_method()\n    }\n}\n\n")
-}
-
-/// `argc` arguments from the signal, followed by `extra` values from the connection.
-priv fn emit_handler_arity(mut out: std.bytes.Bytes, argc: u64, extra: u64) {
-    let bounds: Vec<str> = [MEMBER_BOUNDS]
-    let types: Vec<str> = []
-    let values: Vec<str> = []
-    let received = "Instance<T>"
-    let passed = "_me"
-    let names = ""
-    for i in 0..argc + extra {
-        let letter = argument_letter(i)
-        bounds.push("${letter}: GodotType")
-        received.push(", ${letter}")
-        passed.push(", _${i}")
-        names.push(if i < argc { ", \"argument${i + 1}\"" } else { ", \"value${i - argc + 1}\"" })
-        if i < argc { types.push(letter) } else { values.push(letter) }
-    }
-    bounds.push("R: ?Discard + GodotType")
-    let suffix = match extra {
-        0 => ""
-        1 => "_with"
-        _ => "_with${extra}"
-    }
-    let added = if extra == 0 { "" } else { ", ${argument_tuple(values)}" }
-    out.push_str("/// The method behind `handler`, for a signal with ${argc} argument${if argc == 1 { "" } else { "s" }}")
-    out.push_str(match extra {
-        0 => ".\n"
-        1 => ", connected `with` a value.\n"
-        _ => ", connected `with${extra}` values.\n"
-    })
-    out.push_str("@inline(always)\npub fn Members.handler${argc}${suffix}<${std.text.join(bounds, ", ")}>(\n")
-    out.push_str("    mut m: Members<T>,\n    handler: Handler<T, ${argument_tuple(types)}${added}>,\n")
-    out.push_str("    body: |${received}| -> R,\n) needs { Godot } {\n")
-    out.push_str("    m.method${argc + extra}(handler.name${names}) { ${passed} => body(${passed}) }\n}\n\n")
+    out.push_str("        finish_listed_method(mut m)\n    }\n}\n\n")
 }

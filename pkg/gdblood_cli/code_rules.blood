@@ -1,0 +1,174 @@
+namespace gdblood_cli
+
+// Mistakes that Blood accepts and that go wrong when the game runs, perhaps only when a player gets there.
+//
+// This reads the code as text and knows no types. So it never stops a build, and says nothing unless it is certain. The
+// running game catches every such call, with its line.
+
+/// Warns of calls into the engine from inside `edit`, where the object is locked and Godot could call it back:
+/// `me.edit() { mut s => s.label.set_text("a") }` for a `me` that is a parameter of the function.
+pub fn find_calls_in_edit(files: Vec<SourceFile>, all: Declarations, bindings: Bindings) -> Vec<Problem> {
+    let found: Vec<Problem> = []
+    // Any function or trait of the author's may have given an object a method of this name.
+    let own_names: Set<str> = Set.new()
+    for file in files {
+        // What the rest of such a file declares is not known.
+        if file.fault != "" { return [] }
+        for at in 0..file.tokens.len() {
+            if !file.token_is(at, "fn") { continue }
+            // `Till.total` gives the name `total`.
+            let (path, _) = read_path(file, at + 1)
+            let (_, name) = split_owner(path)
+            own_names.insert(plain_name(name))
+        }
+    }
+    if own_names.contains("edit") || own_names.contains("edit_in_place") { return [] }
+    for file in files {
+        for at in 2..file.tokens.len() {
+            if !(file.token_is(at, "edit") || file.token_is(at, "edit_in_place")) || !file.token_is(at - 1, ".") || !file.token_is(at + 1, "(") { continue }
+            let call = file.find_engine_call(at, own_names, all, bindings) ?? continue
+            let owner = file.token_text(at - 2)
+            let line = file.tokens[call].line
+            found.push(Problem {
+                file: file.path.clone()
+                line
+                message: "`${source_of(file, call, call_name_end(file, call))}(..)` runs inside `edit`, where the object is locked"
+                fix: "change only fields inside, and call after it: `let button = $owner.edit() { mut s => s.clicks += 1; s.button }`, then `button.set_text(..)`"
+                kind: "warning"
+                stage: "rules"
+                source: file.text.lines()[line - 1].trim()
+            })
+        }
+    }
+    found
+}
+
+/// The first token of a call in the closure of the `edit` at `at` that is certain to reach the engine or the locked object.
+priv fn SourceFile.find_engine_call(file: SourceFile, at: u64, own_names: Set<str>, all: Declarations, bindings: Bindings) -> Option<u64> {
+    let owner = file.token_text(at - 2)
+    if !(file.kind_at(at - 2) is .Some(.Name)) || (at > 2 && file.token_is(at - 3, ".")) { return .None }
+    // `me.edit() { mut s => .. }`
+    let opening = after_brackets(file, at + 1)
+    if !file.token_is(opening, "{") { return .None }
+    let state_at = if file.token_is(opening + 1, "mut") { opening + 2 } else { opening + 1 }
+    if !file.token_is(state_at + 1, "=>") { return .None }
+    let state = file.token_text(state_at)
+    let end = after_brackets(file, opening)
+    let (type_name, body) = file.parameter_type(at, owner) ?? return .None
+    if owner == state || file.may_rebind(body, end, owner) || file.may_rebind(state_at + 2, end, state) { return .None }
+
+    let class: Option<TypeDeclaration> = .None
+    for declared in all.types {
+        if declared.name != type_name { continue }
+        if class is .Some(_) || !has_derive(declared, "Class") { return .None }
+        class = .Some(declared.clone())
+    }
+    let known = class ?? return .None
+    let own_methods: Set<str> = Set.new()
+    let engine_fields: Set<str> = Set.new()
+    own_methods.insert("emit")
+    for field in known.fields {
+        let name = plain_name(field.name)
+        if name != "node" {
+            own_methods.insert(name.clone())
+            own_methods.insert("set_$name")
+        }
+        if field.type_text.starts_with("gdblood.") && bindings.has_class(without_prefix(field.type_text)) { engine_fields.insert(name) }
+    }
+    for i in state_at + 2..end {
+        if !(file.kind_at(i) is .Some(.Name)) || file.token_is(i - 1, ".") { continue }
+        let name_end = call_name_end(file, i)
+        if !file.token_is(name_end, "(") { continue }
+        let parts = source_of(file, i, name_end).split(".")
+        let last = parts[parts.len() - 1].clone()
+        if parts[0] == state && parts.len() == 3 && engine_fields.contains(parts[1]) && is_engine_call(last, own_names) { return .Some(i) }
+        if parts[0] != owner || parts.len() != 2 || own_names.contains(last) { continue }
+        if own_methods.contains(last) { return .Some(i) }
+        let next = after_brackets(file, name_end)
+        let is_on_node = last == "node" && file.token_is(next, ".") && file.token_is(next + 2, "(")
+        if is_on_node && is_engine_call(file.token_text(next + 1), own_names) { return .Some(i) }
+    }
+    .None
+}
+
+/// Whether a method of this name calls the engine in every class of Godot that has it. There are others that do.
+priv fn is_engine_call(name: str, own_names: Set<str>) -> bool {
+    !own_names.contains(name) && (name.starts_with("set_") || name.starts_with("get_") || ENGINE_CALLS.contains(name))
+}
+
+priv const ENGINE_CALLS: Vec<str> = ["add_child", "remove_child", "queue_free", "queue_redraw", "hide", "show", "play", "stop", "start", "grab_focus"]
+
+/// The type of the parameter `name` of the function around `at`, with the place where the function's parameters end.
+/// Nothing for a type that is more than a name, and in a test or a function with type parameters.
+priv fn SourceFile.parameter_type(file: SourceFile, at: u64, name: str) -> Option<(str, u64)> {
+    let start = at
+    loop {
+        if start == 0 { return .None }
+        start -= 1
+        if file.token_is(start, "test") && file.kind_at(start + 1) is .Some(.Text) { return .None }
+        if file.token_is(start, "fn") && file.kind_at(start + 1) is .Some(.Name) { break }
+    }
+    let (_, opening) = read_path(file, start + 1)
+    if !file.token_is(opening, "(") { return .None }
+    let end = after_brackets(file, opening)
+    let i = opening + 1
+    while i < end {
+        if file.token_is(i, "(") || file.token_is(i, "[") || file.token_is(i, "{") {
+            i = after_brackets(file, i)
+            continue
+        }
+        if file.token_is(i, name) && file.token_is(i + 1, ":") {
+            let (path, next) = read_path(file, i + 2)
+            return if path != "" && (file.token_is(next, ",") || file.token_is(next, ")")) { .Some((path, end)) } else { .None }
+        }
+        i += 1
+    }
+    .None
+}
+
+/// Whether `name` may be something else somewhere between `first` and `end`, as after a `let` or in a pattern. It is not if
+/// each time something is asked of it, or it is handed to a function: `me.count()`, `button.on_pressed(me, X)`.
+priv fn SourceFile.may_rebind(file: SourceFile, first: u64, end: u64, name: str) -> bool {
+    for i in first..end {
+        if !file.token_is(i, name) || file.token_is(i - 1, ".") { continue }
+        let is_free = !file.token_is(i - 1, "mut") && !file.token_is(i - 1, "let")
+        if is_free && file.token_is(i + 1, ".") { continue }
+        if !file.is_argument(first, i) { return true }
+    }
+    false
+}
+
+/// Whether the name at `at` stands alone between the brackets of a call.
+priv fn SourceFile.is_argument(file: SourceFile, first: u64, at: u64) -> bool {
+    let is_alone = (file.token_is(at - 1, "(") || file.token_is(at - 1, ",")) && (file.token_is(at + 1, ")") || file.token_is(at + 1, ","))
+    if !is_alone { return false }
+    let depth: u64 = 0
+    let opening = at
+    loop {
+        if opening <= first { return false }
+        opening -= 1
+        if file.token_is(opening, ")") || file.token_is(opening, "]") || file.token_is(opening, "}") { depth += 1 }
+        if file.token_is(opening, "(") || file.token_is(opening, "[") || file.token_is(opening, "{") {
+            if depth == 0 { break }
+            depth -= 1
+        }
+    }
+    if !file.token_is(opening, "(") { return false }
+    // A pattern looks the same: `is .Some(me)`, or `.Some(me) =>`.
+    let next = after_brackets(file, opening)
+    if file.token_is(next, "=>") || file.token_is(next, "if") || file.token_is(next, "|") || file.token_is(next, "=") { return false }
+    let start = opening
+    while start > first && (file.kind_at(start - 1) is .Some(.Name) || file.token_is(start - 1, ".")) {
+        let word = file.token_text(start - 1)
+        if word == "is" || word == "let" || word == "for" || starts_with_capital(word) { return false }
+        start -= 1
+    }
+    start < opening && !file.token_is(start, ".")
+}
+
+/// The place after `a.b.c`.
+priv fn call_name_end(file: SourceFile, first: u64) -> u64 {
+    let end = first + 1
+    while file.token_is(end, ".") && file.kind_at(end + 1) is .Some(.Name) { end += 2 }
+    end
+}

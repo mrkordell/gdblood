@@ -1,46 +1,46 @@
 namespace gdblood
 
 /// Prints a UTF-8 message to Godot's stdout / Output panel.
-pub fn print_godot(message: str) needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood_sys.GdExtensionDispatch.print_utf8(std.bytes.of_str(message).view_of())
+pub fn print_godot(message: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.print_utf8(message)
 }
 
 /// Logs a warning to Godot's debugger / stderr with source location metadata.
-pub fn print_warning(message: str, function_name: str, file_name: str, line: i32) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn print_warning(message: str, function_name: str, file_name: str, line: i32) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.print_warning_utf8(
-        std.bytes.of_str(message).view_of(),
-        std.bytes.of_str(function_name).view_of(),
-        std.bytes.of_str(file_name).view_of(),
+        message,
+        function_name,
+        file_name,
         line,
     )
 }
 
 /// Logs an error to Godot's debugger / stderr with source location metadata.
-pub fn print_error(message: str, function_name: str, file_name: str, line: i32) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn print_error(message: str, function_name: str, file_name: str, line: i32) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.print_error_utf8(
-        std.bytes.of_str(message).view_of(),
-        std.bytes.of_str(function_name).view_of(),
-        std.bytes.of_str(file_name).view_of(),
+        message,
+        function_name,
+        file_name,
         line,
     )
 }
 
 /// Returns the running Godot engine version (available after `GdExtensionDispatch.init`).
-pub fn engine_version() -> gdblood_sys.GodotVersion needs { gdblood_sys.GdExtensionDispatch } {
+pub fn engine_version() -> gdblood_sys.GodotVersion needs { Godot } {
     gdblood_sys.godot_version()
 }
 
 /// Returns `true` when the compiled `gdblood_sys` dispatch layer matches the
 /// single-precision (`float_64`) ABI expected by generated math structs.
-pub fn is_single_precision_abi() -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn is_single_precision_abi() -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.is_single_precision() != 0
 }
 
 /// Checks whether an opaque Godot `StringName*` matches a UTF-8 Blood string.
-pub fn string_name_ptr_equals(sn_ptr: std.ffi.Ptr<u8>, expected: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn string_name_ptr_equals(sn_ptr: std.ffi.Ptr<u8>, expected: str) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.string_name_equals_utf8(
         sn_ptr,
-        std.bytes.of_str(expected).view_of(),
+        expected,
     ) != 0
 }
 
@@ -51,26 +51,18 @@ priv fn decode_utf8_bytes(slice: Vec<u8>) -> str {
 }
 
 /// Copies the most recently captured thread-local UTF-8 return value of length `byte_len`.
-pub fn take_last_utf8(byte_len: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
+pub fn take_last_utf8(byte_len: i64) -> str needs { Godot } {
     if byte_len <= 0 {
         return ""
     }
-    let buf: Vec<u8> = []
-    let target = byte_len.to_u64()
-    for _ in 0..target {
-        buf.push(0)
-    }
-    let written = gdblood_sys.GdExtensionDispatch.last_utf8_copy(mut buf.items.slice_mut(0, target))
-    if written <= 0 {
-        return ""
-    }
-    let valid_len = written.to_u64()
-    let slice = if valid_len < buf.len() { buf.slice(0, valid_len) } else { buf }
-    decode_utf8_bytes(slice)
+    let bytes = std.bytes.Bytes.zeroed(byte_len.to_u64())
+    let written = gdblood_sys.GdExtensionDispatch.last_utf8_copy(mut bytes.slice_mut(0, byte_len.to_u64()))
+    bytes.truncate(if written > 0 { written.to_u64() } else { 0 })
+    bytes.into_str_lossy()
 }
 
 /// Reads an opaque Godot `String*` into an owned Blood `str`.
-pub fn read_raw_godot_string(string_ptr: std.ffi.Ptr<u8>) -> str needs { gdblood_sys.GdExtensionDispatch } {
+pub fn read_raw_godot_string(string_ptr: std.ffi.Ptr<u8>) -> str needs { Godot } {
     let byte_len = gdblood_sys.GdExtensionDispatch.string_to_utf8_len(string_ptr)
     if byte_len <= 0 {
         return ""
@@ -90,7 +82,7 @@ pub fn read_raw_godot_string(string_ptr: std.ffi.Ptr<u8>) -> str needs { gdblood
 }
 
 /// Reads an opaque Godot `StringName*` into an owned Blood `str`.
-pub fn read_raw_string_name(sn_ptr: std.ffi.Ptr<u8>) -> str needs { gdblood_sys.GdExtensionDispatch } {
+pub fn read_raw_string_name(sn_ptr: std.ffi.Ptr<u8>) -> str needs { Godot } {
     let byte_len = gdblood_sys.GdExtensionDispatch.string_name_to_utf8_len(sn_ptr)
     if byte_len <= 0 {
         return ""

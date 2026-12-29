@@ -6,14 +6,20 @@ pub struct RID {
     pub id: i64 = 0
 }
 
-/// A method of an object, looked up by name when it is called.
+/// A method of an object, looked up by name when it is called, or a lambda of GDScript.
 ///
 /// This is what `Object.connect` takes. `method` is a method registered on `object`,
 /// by Godot or by the extension. `bound` values are passed after the caller's own arguments.
+///
+/// `call` runs it. A lambda can only come from Godot: Blood 0.0.26 has no function value that could use the
+/// engine.
 pub struct Callable {
     pub object: Object
     pub method: str
     pub bound: Vec<Variant> = []
+    /// What keeps a callable that `object`, `method` and `bound` do not describe: a lambda, a static
+    /// function, or one with `unbind`. Null for all others. A field with the callable keeps it alive.
+    pub keeper: Object = Object.none()
 }
 
 pub fn Callable.new(object: Object, method: str) -> Callable {
@@ -93,10 +99,17 @@ pub linear struct Held<T> {
     priv owner: std.ffi.MutPtr<u8>
 }
 
-pub fn Held.release<T>(move held: Held<T>) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Held.release<T>(move held: Held<T>) needs { Godot } {
     let Held { value, owner } = move held
     let _ = move value
     gdblood_sys.GdExtensionDispatch.variant_box_free(owner)
+}
+
+/// The value, with every object in it alive until the running method returns, like `Ref.until_return`.
+pub fn Held.until_return<T>(move held: Held<T>) -> T needs { Godot } {
+    let Held { value, owner } = move held
+    gdblood_sys.GdExtensionDispatch.frame_take_box(owner)
+    value
 }
 
 /// Pairs a value read from a box with the box; used by generated returns.
@@ -113,74 +126,100 @@ priv const TAG_SIGNAL: i32 = 26
 // `push_value_*` puts one Variant on the dispatch layer's value stack; a container
 // then consumes its elements, and a call or a return slot consumes the result.
 
-priv fn push_value_bool(value: bool) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_bool(value: bool) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.value_push_bool(if value { 1 } else { 0 })
 }
 
-priv fn push_value_i64(value: i64) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_i64(value: i64) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.value_push_i64(value)
 }
 
-priv fn push_value_f64(value: f64) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_f64(value: f64) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.value_push_f64(value)
 }
 
-priv fn push_value_str(value: str) needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_STRING, std.bytes.of_str(value).view_of())
+priv fn push_value_str(value: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_STRING, value)
 }
 
-priv fn push_value_string_name(value: str) needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_STRING_NAME, std.bytes.of_str(value).view_of())
+priv fn push_value_string_name(value: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_STRING_NAME, value)
 }
 
-priv fn push_value_node_path(value: str) needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_NODE_PATH, std.bytes.of_str(value).view_of())
+priv fn push_value_node_path(value: str) needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.value_push_text(TAG_NODE_PATH, value)
 }
 
-priv fn push_value_rid(value: RID) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_rid(value: RID) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.value_push_rid(value.id)
 }
 
-priv fn push_value_object_id(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_object_id(id: u64) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.value_push_object(id)
 }
 
-priv fn push_value_callable(value: Callable) needs { gdblood_sys.GdExtensionDispatch } {
-    gdblood_sys.GdExtensionDispatch.value_push_member(
-        TAG_CALLABLE,
-        value.object.id,
-        std.bytes.of_str(value.method).view_of(),
-    )
+priv fn push_value_callable(value: Callable) needs { Godot } {
+    push_nested_callable(value, 0)
+}
+
+priv fn push_nested_callable(value: Callable, depth: u64) needs { Godot } {
+    if value.keeper.is_null() {
+        gdblood_sys.GdExtensionDispatch.value_push_member(TAG_CALLABLE, value.object.id, value.method)
+    } else {
+        gdblood_sys.GdExtensionDispatch.value_push_kept_callable(value.keeper.id)
+    }
     if !value.bound.is_empty() {
-        push_value_array(value.bound)
+        push_nested_array(value.bound, depth)
         gdblood_sys.GdExtensionDispatch.value_bind_callable()
     }
 }
 
-priv fn push_value_signal(value: BoundSignal) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_signal(value: BoundSignal) needs { Godot } {
     gdblood_sys.GdExtensionDispatch.value_push_member(
         TAG_SIGNAL,
         value.object.id,
-        std.bytes.of_str(value.name).view_of(),
+        value.name,
     )
 }
 
-priv fn push_value_dictionary(entries: Vec<DictionaryEntry>) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_value_dictionary(entries: Vec<DictionaryEntry>) needs { Godot } {
+    push_nested_dictionary(entries, 0)
+}
+
+priv fn push_value_array(items: Vec<Variant>) needs { Godot } {
+    push_nested_array(items, 0)
+}
+
+priv fn push_value_variant(value: Variant) needs { Godot } { push_nested(value, 0) }
+
+/// How many containers may be inside each other. A Godot container can contain itself, and Godot stops here too
+/// when it prints or compares one. An empty container is always fine.
+pub const DEEPEST_NESTING: u64 = gdblood_state.DEEPEST_NESTING
+
+priv fn push_nested_dictionary(entries: Vec<DictionaryEntry>, depth: u64) needs { Godot } {
+    if depth >= DEEPEST_NESTING && !entries.is_empty() {
+        gdblood_sys.GdExtensionDispatch.value_push_too_deep()
+        return
+    }
     for entry in entries {
-        push_value_variant(entry.key)
-        push_value_variant(entry.value)
+        push_nested(entry.key, depth + 1)
+        push_nested(entry.value, depth + 1)
     }
     gdblood_sys.GdExtensionDispatch.value_push_dictionary(entries.len().to_i64())
 }
 
-priv fn push_value_array(items: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_nested_array(items: Vec<Variant>, depth: u64) needs { Godot } {
+    if depth >= DEEPEST_NESTING && !items.is_empty() {
+        gdblood_sys.GdExtensionDispatch.value_push_too_deep()
+        return
+    }
     for item in items {
-        push_value_variant(item)
+        push_nested(item, depth + 1)
     }
     gdblood_sys.GdExtensionDispatch.value_push_array(items.len().to_i64())
 }
 
-priv fn push_value_variant(value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn push_nested(value: Variant, depth: u64) needs { Godot } {
     match value {
         .Nil => gdblood_sys.GdExtensionDispatch.value_push_nil()
         .Bool(v) => push_value_bool(v)
@@ -207,10 +246,10 @@ priv fn push_value_variant(value: Variant) needs { gdblood_sys.GdExtensionDispat
         .Color(v) => push_value_color(v)
         .RID(v) => push_value_rid(v)
         .Object(v) => push_value_object_id(v.id)
-        .Callable(v) => push_value_callable(v)
+        .Callable(v) => push_nested_callable(v, depth)
         .Signal(v) => push_value_signal(v)
-        .Dictionary(v) => push_value_dictionary(v)
-        .Array(v) => push_value_array(v)
+        .Dictionary(v) => push_nested_dictionary(v, depth)
+        .Array(v) => push_nested_array(v, depth)
         .PackedByteArray(v) => push_value_packed_byte_array(v)
         .PackedInt32Array(v) => push_value_packed_int32_array(v)
         .PackedInt64Array(v) => push_value_packed_int64_array(v)
@@ -225,42 +264,57 @@ priv fn push_value_variant(value: Variant) needs { gdblood_sys.GdExtensionDispat
 }
 
 /// Reads a `RID` from a GDExtension `Variant*` pointer.
-pub fn read_variant_rid(var_ptr: std.ffi.Ptr<u8>) -> RID needs { gdblood_sys.GdExtensionDispatch } {
+pub fn read_variant_rid(var_ptr: std.ffi.Ptr<u8>) -> RID needs { Godot } {
     RID { id: gdblood_sys.GdExtensionDispatch.variant_to_rid(var_ptr) }
 }
 
 /// Calls a no-argument builtin method and reads its result before freeing it.
-priv fn read_member_object(var_ptr: std.ffi.Ptr<u8>, getter: str) -> Object needs { gdblood_sys.GdExtensionDispatch } {
-    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str(getter).view_of())
+priv fn read_member_object(var_ptr: std.ffi.Ptr<u8>, getter: str) -> Object needs { Godot } {
+    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, getter)
     let id = read_variant_object_id(std.ffi.Ptr.as_const(box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(box)
     Object { id }
 }
 
-priv fn read_member_name(var_ptr: std.ffi.Ptr<u8>, getter: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str(getter).view_of())
+priv fn read_member_name(var_ptr: std.ffi.Ptr<u8>, getter: str) -> str needs { Godot } {
+    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, getter)
     let name = read_variant_str(std.ffi.Ptr.as_const(box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(box)
     name
 }
 
-/// Reads a `Callable`. A GDScript lambda has no method name, so it reads as an empty one.
-pub fn read_variant_callable(var_ptr: std.ffi.Ptr<u8>) -> Callable needs { gdblood_sys.GdExtensionDispatch } {
+/// Reads a `Callable`.
+pub fn read_variant_callable(var_ptr: std.ffi.Ptr<u8>) -> Callable needs { Godot } {
+    let too_deep = false
+    let callable = read_nested_callable(var_ptr, 0, mut too_deep)
+    if !too_deep { return move callable }
+    report_too_deep()
+    Callable.none()
+}
+
+priv fn read_nested_callable(
+    var_ptr: std.ffi.Ptr<u8>,
+    depth: u64,
+    mut too_deep: bool,
+) -> Callable needs { Godot } {
     let args = gdblood_sys.GdExtensionDispatch.variant_call_box(
         var_ptr,
-        std.bytes.of_str("get_bound_arguments").view_of(),
+        "get_bound_arguments",
     )
-    let bound = read_variant_array(std.ffi.Ptr.as_const(args))
+    let bound = read_nested_array(std.ffi.Ptr.as_const(args), depth, mut too_deep)
     gdblood_sys.GdExtensionDispatch.variant_box_free(args)
-    Callable {
-        object: read_member_object(var_ptr, "get_object")
-        method: read_member_name(var_ptr, "get_method")
-        bound
-    }
+    let named = Callable { object: read_member_object(var_ptr, "get_object"), method: read_member_name(var_ptr, "get_method"), bound }
+    push_nested_callable(named, depth)
+    let keeper = gdblood_sys.GdExtensionDispatch.value_keep_callable(var_ptr)
+    if keeper == 0 { return move named }
+    // The keeper has the bound values too.
+    named.bound = []
+    named.keeper = Object { id: keeper }
+    named
 }
 
 /// Reads a `Signal` from a GDExtension `Variant*` pointer.
-pub fn read_variant_signal(var_ptr: std.ffi.Ptr<u8>) -> BoundSignal needs { gdblood_sys.GdExtensionDispatch } {
+pub fn read_variant_signal(var_ptr: std.ffi.Ptr<u8>) -> BoundSignal needs { Godot } {
     BoundSignal {
         object: read_member_object(var_ptr, "get_object")
         name: read_member_name(var_ptr, "get_name")
@@ -268,8 +322,8 @@ pub fn read_variant_signal(var_ptr: std.ffi.Ptr<u8>) -> BoundSignal needs { gdbl
 }
 
 /// Number of elements in any array-like `Variant`.
-priv fn read_variant_len(var_ptr: std.ffi.Ptr<u8>) -> u64 needs { gdblood_sys.GdExtensionDispatch } {
-    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str("size").view_of())
+priv fn read_variant_len(var_ptr: std.ffi.Ptr<u8>) -> u64 needs { Godot } {
+    let box = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, "size")
     let len = read_variant_i64(std.ffi.Ptr.as_const(box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(box)
     if len > 0 { len.to_u64() } else { 0 }
@@ -279,7 +333,7 @@ priv fn read_variant_len(var_ptr: std.ffi.Ptr<u8>) -> u64 needs { gdblood_sys.Gd
 priv fn read_variant_elements<T: std.Storable>(
     var_ptr: std.ffi.Ptr<u8>,
     read_element: std.ffi.Ptr<u8> -> T from { read_element },
-) -> Vec<T> needs { gdblood_sys.GdExtensionDispatch } {
+) -> Vec<T> needs { Godot } {
     let out: Vec<T> = []
     for i in 0..read_variant_len(var_ptr) {
         let box = gdblood_sys.GdExtensionDispatch.variant_index_box(var_ptr, i.to_i64())
@@ -293,38 +347,94 @@ priv fn read_variant_elements<T: std.Storable>(
 priv fn push_value_elements<T>(
     items: Vec<T>,
     push_element: T -> () from { push_element },
-) needs { gdblood_sys.GdExtensionDispatch } {
+) needs { Godot } {
     for item in items {
         push_element(item)
     }
     gdblood_sys.GdExtensionDispatch.value_push_array(items.len().to_i64())
 }
 
-/// Reads an `Array` from a GDExtension `Variant*` pointer.
-pub fn read_variant_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    read_variant_elements(var_ptr) { element => read_variant(element) }
+/// Reads an `Array` from a GDExtension `Variant*` pointer. One nested too deeply reads as an empty one.
+pub fn read_variant_array(var_ptr: std.ffi.Ptr<u8>) -> Vec<Variant> needs { Godot } {
+    let too_deep = false
+    let items = read_nested_array(var_ptr, 0, mut too_deep)
+    if !too_deep { return move items }
+    report_too_deep()
+    []
 }
 
-/// Reads a `Dictionary` from a GDExtension `Variant*` pointer, in insertion order.
-pub fn read_variant_dictionary(var_ptr: std.ffi.Ptr<u8>) -> Vec<DictionaryEntry> needs { gdblood_sys.GdExtensionDispatch } {
-    let keys = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, std.bytes.of_str("keys").view_of())
+/// Reads a `Dictionary` from a GDExtension `Variant*` pointer, in insertion order. One nested too deeply reads
+/// as an empty one.
+pub fn read_variant_dictionary(var_ptr: std.ffi.Ptr<u8>) -> Vec<DictionaryEntry> needs { Godot } {
+    let too_deep = false
+    let entries = read_nested_dictionary(var_ptr, 0, mut too_deep)
+    if !too_deep { return move entries }
+    report_too_deep()
+    []
+}
+
+// Once `too_deep` is set, all of the value is given up: a list that holds itself twice would have 2^100 parts.
+priv fn read_nested_array(
+    var_ptr: std.ffi.Ptr<u8>,
+    depth: u64,
+    mut too_deep: bool,
+) -> Vec<Variant> needs { Godot } {
+    let out: Vec<Variant> = []
+    let len = read_variant_len(var_ptr)
+    if depth >= DEEPEST_NESTING && len > 0 { too_deep = true }
+    for i in 0..len {
+        if too_deep { break }
+        let box = gdblood_sys.GdExtensionDispatch.variant_index_box(var_ptr, i.to_i64())
+        out.push(read_nested(std.ffi.Ptr.as_const(box), depth + 1, mut too_deep))
+        gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    }
+    out
+}
+
+priv fn read_nested_dictionary(
+    var_ptr: std.ffi.Ptr<u8>,
+    depth: u64,
+    mut too_deep: bool,
+) -> Vec<DictionaryEntry> needs { Godot } {
+    let keys = gdblood_sys.GdExtensionDispatch.variant_call_box(var_ptr, "keys")
     let out: Vec<DictionaryEntry> = []
-    for i in 0..read_variant_len(std.ffi.Ptr.as_const(keys)) {
-        let key = gdblood_sys.GdExtensionDispatch.variant_index_box(std.ffi.Ptr.as_const(keys), i.to_i64())
-        let value = gdblood_sys.GdExtensionDispatch.variant_key_box(var_ptr, std.ffi.Ptr.as_const(key))
-        out.push(DictionaryEntry {
-            key: read_variant(std.ffi.Ptr.as_const(key))
-            value: read_variant(std.ffi.Ptr.as_const(value))
-        })
-        gdblood_sys.GdExtensionDispatch.variant_box_free(value)
-        gdblood_sys.GdExtensionDispatch.variant_box_free(key)
+    let len = read_variant_len(std.ffi.Ptr.as_const(keys))
+    if depth >= DEEPEST_NESTING && len > 0 { too_deep = true }
+    for i in 0..len {
+        if too_deep { break }
+        let key_box = gdblood_sys.GdExtensionDispatch.variant_index_box(std.ffi.Ptr.as_const(keys), i.to_i64())
+        let value_box = gdblood_sys.GdExtensionDispatch.variant_key_box(var_ptr, std.ffi.Ptr.as_const(key_box))
+        let key = read_nested(std.ffi.Ptr.as_const(key_box), depth + 1, mut too_deep)
+        let value = read_nested(std.ffi.Ptr.as_const(value_box), depth + 1, mut too_deep)
+        out.push(DictionaryEntry { key: move key, value: move value })
+        gdblood_sys.GdExtensionDispatch.variant_box_free(value_box)
+        gdblood_sys.GdExtensionDispatch.variant_box_free(key_box)
     }
     gdblood_sys.GdExtensionDispatch.variant_box_free(keys)
     out
 }
 
-/// Reads any GDExtension `Variant*`, such as an argument of a registered method.
-pub fn read_variant(var_ptr: std.ffi.Ptr<u8>) -> Variant needs { gdblood_sys.GdExtensionDispatch } {
+@cold
+priv fn report_too_deep() needs { Godot } {
+    let text = "an Array or Dictionary is nested over 100 deep, or contains itself, and reads as null or empty"
+    gdblood_sys.GdExtensionDispatch.frame_report(text)
+}
+
+/// Reads any GDExtension `Variant*`, such as an argument of a registered method. A container that is nested too
+/// deeply, or contains itself, reads as `Nil` and logs an error.
+pub fn read_variant(var_ptr: std.ffi.Ptr<u8>) -> Variant needs { Godot } {
+    let too_deep = false
+    let value = read_nested(var_ptr, 0, mut too_deep)
+    if !too_deep { return move value }
+    report_too_deep()
+    .Nil
+}
+
+priv fn read_nested(
+    var_ptr: std.ffi.Ptr<u8>,
+    depth: u64,
+    mut too_deep: bool,
+) -> Variant needs { Godot } {
     let .Some(kind) = variant_ptr_type(var_ptr) else {
         return .Nil
     }
@@ -357,10 +467,10 @@ pub fn read_variant(var_ptr: std.ffi.Ptr<u8>) -> Variant needs { gdblood_sys.GdE
             let id = read_variant_object_id(var_ptr)
             if id == 0 { .Nil } else { .Object(Object { id }) }
         }
-        .Callable => .Callable(read_variant_callable(var_ptr))
+        .Callable => .Callable(read_nested_callable(var_ptr, depth, mut too_deep))
         .Signal => .Signal(read_variant_signal(var_ptr))
-        .Dictionary => .Dictionary(read_variant_dictionary(var_ptr))
-        .Array => .Array(read_variant_array(var_ptr))
+        .Dictionary => .Dictionary(read_nested_dictionary(var_ptr, depth, mut too_deep))
+        .Array => .Array(read_nested_array(var_ptr, depth, mut too_deep))
         .PackedByteArray => .PackedByteArray(read_variant_packed_byte_array(var_ptr))
         .PackedInt32Array => .PackedInt32Array(read_variant_packed_int32_array(var_ptr))
         .PackedInt64Array => .PackedInt64Array(read_variant_packed_int64_array(var_ptr))
@@ -375,12 +485,12 @@ pub fn read_variant(var_ptr: std.ffi.Ptr<u8>) -> Variant needs { gdblood_sys.GdE
 }
 
 /// Writes any value into an output GDExtension `Variant*` slot, such as a registered method's result.
-pub fn write_variant(out_var: std.ffi.MutPtr<u8>, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn write_variant(out_var: std.ffi.MutPtr<u8>, value: Variant) needs { Godot } {
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.value_pop_into(out_var, 0)
 }
 
 /// Number of Godot values currently kept alive by unreleased `Held` results. `0` when nothing leaks.
-pub fn live_held_values() -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn live_held_values() -> i64 needs { Godot } {
     gdblood_sys.GdExtensionDispatch.live_variant_boxes()
 }

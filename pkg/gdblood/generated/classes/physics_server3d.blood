@@ -17,862 +17,401 @@ pub fn PhysicsServer3D.from_id(id: u64) -> PhysicsServer3D { PhysicsServer3D { i
 pub fn PhysicsServer3D.none() -> PhysicsServer3D { PhysicsServer3D { id: 0 } }
 pub fn PhysicsServer3D.is_null(obj: PhysicsServer3D) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn PhysicsServer3D.is_alive(obj: PhysicsServer3D) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PhysicsServer3D.is_alive(obj: PhysicsServer3D) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn PhysicsServer3D.as_gd(obj: PhysicsServer3D) -> Gd<PhysicsServer3D> { Gd.from_id(obj.id) }
 pub fn PhysicsServer3D.from_gd(handle: Gd<PhysicsServer3D>) -> PhysicsServer3D { PhysicsServer3D { id: handle.id } }
-pub fn PhysicsServer3D.singleton() -> PhysicsServer3D needs { gdblood_sys.GdExtensionDispatch } {
-    PhysicsServer3D.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("PhysicsServer3D").view_of()))
+pub fn PhysicsServer3D.singleton() -> PhysicsServer3D needs { Godot } {
+    PhysicsServer3D.from_id(GodotCalls.singleton(39, "PhysicsServer3D"))
 }
 /// Returns the object as `PhysicsServer3D` if it is one.
-pub fn PhysicsServer3D.downcast(obj: Object) -> Option<PhysicsServer3D> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PhysicsServer3D.downcast(obj: Object) -> Option<PhysicsServer3D> needs { Godot } {
     if !obj.is_null() && obj.is_class("PhysicsServer3D") { .Some(PhysicsServer3D { id: obj.id }) } else { .None }
 }
 pub fn PhysicsServer3D.as_object(obj: PhysicsServer3D) -> Object { Object { id: obj.id } }
 
 impl IsObject for PhysicsServer3D { fn to_object(x: PhysicsServer3D) -> Object { PhysicsServer3D.as_object(x) } }
 impl GodotType for PhysicsServer3D {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "PhysicsServer3D" }
     fn to_variant(move x: PhysicsServer3D) -> Variant { .Object(PhysicsServer3D.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PhysicsServer3D> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PhysicsServer3D.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<PhysicsServer3D>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<PhysicsServer3D> {
+        let .Some(_id) = checked_object(value, "PhysicsServer3D", find) else { return .None }
+        .Some(PhysicsServer3D.from_id(_id))
     }
 }
 
-pub const PHYSICS_SERVER3D_JOINT_TYPE_PIN: i64 = 0
-pub const PHYSICS_SERVER3D_JOINT_TYPE_HINGE: i64 = 1
-pub const PHYSICS_SERVER3D_JOINT_TYPE_SLIDER: i64 = 2
-pub const PHYSICS_SERVER3D_JOINT_TYPE_CONE_TWIST: i64 = 3
-pub const PHYSICS_SERVER3D_JOINT_TYPE_6DOF: i64 = 4
-pub const PHYSICS_SERVER3D_JOINT_TYPE_MAX: i64 = 5
-pub const PHYSICS_SERVER3D_PIN_JOINT_BIAS: i64 = 0
-pub const PHYSICS_SERVER3D_PIN_JOINT_DAMPING: i64 = 1
-pub const PHYSICS_SERVER3D_PIN_JOINT_IMPULSE_CLAMP: i64 = 2
-pub const PHYSICS_SERVER3D_HINGE_JOINT_BIAS: i64 = 0
-pub const PHYSICS_SERVER3D_HINGE_JOINT_LIMIT_UPPER: i64 = 1
-pub const PHYSICS_SERVER3D_HINGE_JOINT_LIMIT_LOWER: i64 = 2
-pub const PHYSICS_SERVER3D_HINGE_JOINT_LIMIT_BIAS: i64 = 3
-pub const PHYSICS_SERVER3D_HINGE_JOINT_LIMIT_SOFTNESS: i64 = 4
-pub const PHYSICS_SERVER3D_HINGE_JOINT_LIMIT_RELAXATION: i64 = 5
-pub const PHYSICS_SERVER3D_HINGE_JOINT_MOTOR_TARGET_VELOCITY: i64 = 6
-pub const PHYSICS_SERVER3D_HINGE_JOINT_MOTOR_MAX_IMPULSE: i64 = 7
-pub const PHYSICS_SERVER3D_HINGE_JOINT_FLAG_USE_LIMIT: i64 = 0
-pub const PHYSICS_SERVER3D_HINGE_JOINT_FLAG_ENABLE_MOTOR: i64 = 1
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_LIMIT_UPPER: i64 = 0
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_LIMIT_LOWER: i64 = 1
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_LIMIT_SOFTNESS: i64 = 2
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_LIMIT_RESTITUTION: i64 = 3
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_LIMIT_DAMPING: i64 = 4
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_MOTION_SOFTNESS: i64 = 5
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_MOTION_RESTITUTION: i64 = 6
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_MOTION_DAMPING: i64 = 7
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_ORTHOGONAL_SOFTNESS: i64 = 8
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_ORTHOGONAL_RESTITUTION: i64 = 9
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_LINEAR_ORTHOGONAL_DAMPING: i64 = 10
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_LIMIT_UPPER: i64 = 11
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_LIMIT_LOWER: i64 = 12
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_LIMIT_SOFTNESS: i64 = 13
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_LIMIT_RESTITUTION: i64 = 14
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_LIMIT_DAMPING: i64 = 15
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_MOTION_SOFTNESS: i64 = 16
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_MOTION_RESTITUTION: i64 = 17
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_MOTION_DAMPING: i64 = 18
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_ORTHOGONAL_SOFTNESS: i64 = 19
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_ORTHOGONAL_RESTITUTION: i64 = 20
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_ANGULAR_ORTHOGONAL_DAMPING: i64 = 21
-pub const PHYSICS_SERVER3D_SLIDER_JOINT_MAX: i64 = 22
-pub const PHYSICS_SERVER3D_CONE_TWIST_JOINT_SWING_SPAN: i64 = 0
-pub const PHYSICS_SERVER3D_CONE_TWIST_JOINT_TWIST_SPAN: i64 = 1
-pub const PHYSICS_SERVER3D_CONE_TWIST_JOINT_BIAS: i64 = 2
-pub const PHYSICS_SERVER3D_CONE_TWIST_JOINT_SOFTNESS: i64 = 3
-pub const PHYSICS_SERVER3D_CONE_TWIST_JOINT_RELAXATION: i64 = 4
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_LOWER_LIMIT: i64 = 0
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_UPPER_LIMIT: i64 = 1
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_LIMIT_SOFTNESS: i64 = 2
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_RESTITUTION: i64 = 3
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_DAMPING: i64 = 4
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY: i64 = 5
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_MOTOR_FORCE_LIMIT: i64 = 6
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_SPRING_STIFFNESS: i64 = 7
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_SPRING_DAMPING: i64 = 8
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT: i64 = 9
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_LOWER_LIMIT: i64 = 10
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_UPPER_LIMIT: i64 = 11
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_LIMIT_SOFTNESS: i64 = 12
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_DAMPING: i64 = 13
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_RESTITUTION: i64 = 14
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_FORCE_LIMIT: i64 = 15
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_ERP: i64 = 16
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY: i64 = 17
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_MOTOR_FORCE_LIMIT: i64 = 18
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS: i64 = 19
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_SPRING_DAMPING: i64 = 20
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT: i64 = 21
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_MAX: i64 = 22
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT: i64 = 0
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT: i64 = 1
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING: i64 = 2
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING: i64 = 3
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_ENABLE_MOTOR: i64 = 4
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR: i64 = 5
-pub const PHYSICS_SERVER3D_G6DOF_JOINT_FLAG_MAX: i64 = 6
-pub const PHYSICS_SERVER3D_SHAPE_WORLD_BOUNDARY: i64 = 0
-pub const PHYSICS_SERVER3D_SHAPE_SEPARATION_RAY: i64 = 1
-pub const PHYSICS_SERVER3D_SHAPE_SPHERE: i64 = 2
-pub const PHYSICS_SERVER3D_SHAPE_BOX: i64 = 3
-pub const PHYSICS_SERVER3D_SHAPE_CAPSULE: i64 = 4
-pub const PHYSICS_SERVER3D_SHAPE_CYLINDER: i64 = 5
-pub const PHYSICS_SERVER3D_SHAPE_CONVEX_POLYGON: i64 = 6
-pub const PHYSICS_SERVER3D_SHAPE_CONCAVE_POLYGON: i64 = 7
-pub const PHYSICS_SERVER3D_SHAPE_HEIGHTMAP: i64 = 8
-pub const PHYSICS_SERVER3D_SHAPE_SOFT_BODY: i64 = 9
-pub const PHYSICS_SERVER3D_SHAPE_CUSTOM: i64 = 10
-pub const PHYSICS_SERVER3D_AREA_PARAM_GRAVITY_OVERRIDE_MODE: i64 = 0
-pub const PHYSICS_SERVER3D_AREA_PARAM_GRAVITY: i64 = 1
-pub const PHYSICS_SERVER3D_AREA_PARAM_GRAVITY_VECTOR: i64 = 2
-pub const PHYSICS_SERVER3D_AREA_PARAM_GRAVITY_IS_POINT: i64 = 3
-pub const PHYSICS_SERVER3D_AREA_PARAM_GRAVITY_POINT_UNIT_DISTANCE: i64 = 4
-pub const PHYSICS_SERVER3D_AREA_PARAM_LINEAR_DAMP_OVERRIDE_MODE: i64 = 5
-pub const PHYSICS_SERVER3D_AREA_PARAM_LINEAR_DAMP: i64 = 6
-pub const PHYSICS_SERVER3D_AREA_PARAM_ANGULAR_DAMP_OVERRIDE_MODE: i64 = 7
-pub const PHYSICS_SERVER3D_AREA_PARAM_ANGULAR_DAMP: i64 = 8
-pub const PHYSICS_SERVER3D_AREA_PARAM_PRIORITY: i64 = 9
-pub const PHYSICS_SERVER3D_AREA_PARAM_WIND_FORCE_MAGNITUDE: i64 = 10
-pub const PHYSICS_SERVER3D_AREA_PARAM_WIND_SOURCE: i64 = 11
-pub const PHYSICS_SERVER3D_AREA_PARAM_WIND_DIRECTION: i64 = 12
-pub const PHYSICS_SERVER3D_AREA_PARAM_WIND_ATTENUATION_FACTOR: i64 = 13
-pub const PHYSICS_SERVER3D_AREA_SPACE_OVERRIDE_DISABLED: i64 = 0
-pub const PHYSICS_SERVER3D_AREA_SPACE_OVERRIDE_COMBINE: i64 = 1
-pub const PHYSICS_SERVER3D_AREA_SPACE_OVERRIDE_COMBINE_REPLACE: i64 = 2
-pub const PHYSICS_SERVER3D_AREA_SPACE_OVERRIDE_REPLACE: i64 = 3
-pub const PHYSICS_SERVER3D_AREA_SPACE_OVERRIDE_REPLACE_COMBINE: i64 = 4
-pub const PHYSICS_SERVER3D_BODY_MODE_STATIC: i64 = 0
-pub const PHYSICS_SERVER3D_BODY_MODE_KINEMATIC: i64 = 1
-pub const PHYSICS_SERVER3D_BODY_MODE_RIGID: i64 = 2
-pub const PHYSICS_SERVER3D_BODY_MODE_RIGID_LINEAR: i64 = 3
-pub const PHYSICS_SERVER3D_BODY_PARAM_BOUNCE: i64 = 0
-pub const PHYSICS_SERVER3D_BODY_PARAM_FRICTION: i64 = 1
-pub const PHYSICS_SERVER3D_BODY_PARAM_MASS: i64 = 2
-pub const PHYSICS_SERVER3D_BODY_PARAM_INERTIA: i64 = 3
-pub const PHYSICS_SERVER3D_BODY_PARAM_CENTER_OF_MASS: i64 = 4
-pub const PHYSICS_SERVER3D_BODY_PARAM_GRAVITY_SCALE: i64 = 5
-pub const PHYSICS_SERVER3D_BODY_PARAM_LINEAR_DAMP_MODE: i64 = 6
-pub const PHYSICS_SERVER3D_BODY_PARAM_ANGULAR_DAMP_MODE: i64 = 7
-pub const PHYSICS_SERVER3D_BODY_PARAM_LINEAR_DAMP: i64 = 8
-pub const PHYSICS_SERVER3D_BODY_PARAM_ANGULAR_DAMP: i64 = 9
-pub const PHYSICS_SERVER3D_BODY_PARAM_MAX: i64 = 10
-pub const PHYSICS_SERVER3D_BODY_DAMP_MODE_COMBINE: i64 = 0
-pub const PHYSICS_SERVER3D_BODY_DAMP_MODE_REPLACE: i64 = 1
-pub const PHYSICS_SERVER3D_BODY_STATE_TRANSFORM: i64 = 0
-pub const PHYSICS_SERVER3D_BODY_STATE_LINEAR_VELOCITY: i64 = 1
-pub const PHYSICS_SERVER3D_BODY_STATE_ANGULAR_VELOCITY: i64 = 2
-pub const PHYSICS_SERVER3D_BODY_STATE_SLEEPING: i64 = 3
-pub const PHYSICS_SERVER3D_BODY_STATE_CAN_SLEEP: i64 = 4
-pub const PHYSICS_SERVER3D_AREA_BODY_ADDED: i64 = 0
-pub const PHYSICS_SERVER3D_AREA_BODY_REMOVED: i64 = 1
-pub const PHYSICS_SERVER3D_INFO_ACTIVE_OBJECTS: i64 = 0
-pub const PHYSICS_SERVER3D_INFO_COLLISION_PAIRS: i64 = 1
-pub const PHYSICS_SERVER3D_INFO_ISLAND_COUNT: i64 = 2
-pub const PHYSICS_SERVER3D_SPACE_PARAM_CONTACT_RECYCLE_RADIUS: i64 = 0
-pub const PHYSICS_SERVER3D_SPACE_PARAM_CONTACT_MAX_SEPARATION: i64 = 1
-pub const PHYSICS_SERVER3D_SPACE_PARAM_CONTACT_MAX_ALLOWED_PENETRATION: i64 = 2
-pub const PHYSICS_SERVER3D_SPACE_PARAM_CONTACT_DEFAULT_BIAS: i64 = 3
-pub const PHYSICS_SERVER3D_SPACE_PARAM_BODY_LINEAR_VELOCITY_SLEEP_THRESHOLD: i64 = 4
-pub const PHYSICS_SERVER3D_SPACE_PARAM_BODY_ANGULAR_VELOCITY_SLEEP_THRESHOLD: i64 = 5
-pub const PHYSICS_SERVER3D_SPACE_PARAM_BODY_TIME_TO_SLEEP: i64 = 6
-pub const PHYSICS_SERVER3D_SPACE_PARAM_SOLVER_ITERATIONS: i64 = 7
-pub const PHYSICS_SERVER3D_BODY_AXIS_LINEAR_X: i64 = 1
-pub const PHYSICS_SERVER3D_BODY_AXIS_LINEAR_Y: i64 = 2
-pub const PHYSICS_SERVER3D_BODY_AXIS_LINEAR_Z: i64 = 4
-pub const PHYSICS_SERVER3D_BODY_AXIS_ANGULAR_X: i64 = 8
-pub const PHYSICS_SERVER3D_BODY_AXIS_ANGULAR_Y: i64 = 16
-pub const PHYSICS_SERVER3D_BODY_AXIS_ANGULAR_Z: i64 = 32
-pub fn PhysicsServer3D.world_boundary_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("world_boundary_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.world_boundary_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9738, "PhysicsServer3D.world_boundary_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.separation_ray_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("separation_ray_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.separation_ray_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9739, "PhysicsServer3D.separation_ray_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.sphere_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("sphere_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.sphere_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9740, "PhysicsServer3D.sphere_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.box_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("box_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.box_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9741, "PhysicsServer3D.box_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.capsule_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("capsule_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.capsule_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9742, "PhysicsServer3D.capsule_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.cylinder_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("cylinder_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.cylinder_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9743, "PhysicsServer3D.cylinder_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.convex_polygon_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("convex_polygon_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.convex_polygon_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9744, "PhysicsServer3D.convex_polygon_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.concave_polygon_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("concave_polygon_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.concave_polygon_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9745, "PhysicsServer3D.concave_polygon_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.heightmap_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("heightmap_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.heightmap_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9746, "PhysicsServer3D.heightmap_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.custom_shape_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("custom_shape_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.custom_shape_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9747, "PhysicsServer3D.custom_shape_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.shape_set_data(obj: PhysicsServer3D, shape: RID, data: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("shape_set_data").view_of(), 3175752987)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.shape_set_data(obj: PhysicsServer3D, shape: RID, data: Variant) needs { Godot } {
+    GodotCalls.begin(9748, "PhysicsServer3D.shape_set_data", 3175752987, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
     push_value_variant(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.shape_set_margin(obj: PhysicsServer3D, shape: RID, margin: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("shape_set_margin").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(margin)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.shape_set_margin(obj: PhysicsServer3D, shape: RID, margin: f64) needs { Godot } {
+    GodotCalls.call4_void(9749, "PhysicsServer3D.shape_set_margin", 1794382983, obj.id, 5, cell_i64(shape.id), cell_f64(margin), 0, 0)
 }
-pub fn PhysicsServer3D.shape_get_type(obj: PhysicsServer3D, shape: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("shape_get_type").view_of(), 3418923367)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.shape_get_type(obj: PhysicsServer3D, shape: RID) -> PhysicsServer3D.ShapeType needs { Godot } {
+    PhysicsServer3D.ShapeType.from_i64(GodotCalls.call4_i64(9750, "PhysicsServer3D.shape_get_type", 3418923367, obj.id, 1, cell_i64(shape.id), 0, 0, 0))
 }
-pub fn PhysicsServer3D.shape_get_data(obj: PhysicsServer3D, shape: RID) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("shape_get_data").view_of(), 4171304767)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.shape_get_data(obj: PhysicsServer3D, shape: RID) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(9751, "PhysicsServer3D.shape_get_data", 4171304767, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn PhysicsServer3D.shape_get_margin(obj: PhysicsServer3D, shape: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("shape_get_margin").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.shape_get_margin(obj: PhysicsServer3D, shape: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9752, "PhysicsServer3D.shape_get_margin", 866169185, obj.id, 1, cell_i64(shape.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.space_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("space_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.space_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9753, "PhysicsServer3D.space_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.space_set_active(obj: PhysicsServer3D, space: RID, active: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("space_set_active").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if active { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.space_set_active(obj: PhysicsServer3D, space: RID, active: bool) needs { Godot } {
+    GodotCalls.call4_void(9754, "PhysicsServer3D.space_set_active", 1265174801, obj.id, 5, cell_i64(space.id), cell_bool(active), 0, 0)
 }
-pub fn PhysicsServer3D.space_is_active(obj: PhysicsServer3D, space: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("space_is_active").view_of(), 4155700596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn PhysicsServer3D.space_is_active(obj: PhysicsServer3D, space: RID) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9755, "PhysicsServer3D.space_is_active", 4155700596, obj.id, 1, cell_i64(space.id), 0, 0, 0) != 0
 }
-pub fn PhysicsServer3D.space_set_param(obj: PhysicsServer3D, space: RID, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("space_set_param").view_of(), 2406017470)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.space_set_param(obj: PhysicsServer3D, space: RID, param: PhysicsServer3D.SpaceParameter, value: f64) needs { Godot } {
+    GodotCalls.call4_void(9756, "PhysicsServer3D.space_set_param", 2406017470, obj.id, 21, cell_i64(space.id), cell_i64(param.to_i64()), cell_f64(value), 0)
 }
-pub fn PhysicsServer3D.space_get_param(obj: PhysicsServer3D, space: RID, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("space_get_param").view_of(), 1523206731)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.space_get_param(obj: PhysicsServer3D, space: RID, param: PhysicsServer3D.SpaceParameter) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9757, "PhysicsServer3D.space_get_param", 1523206731, obj.id, 5, cell_i64(space.id), cell_i64(param.to_i64()), 0, 0)
 }
-pub fn PhysicsServer3D.space_get_direct_state(obj: PhysicsServer3D, space: RID) -> Option<PhysicsDirectSpaceState3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("space_get_direct_state").view_of(), 2048616813)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn PhysicsServer3D.space_get_direct_state(obj: PhysicsServer3D, space: RID) -> Option<PhysicsDirectSpaceState3D> needs { Godot } {
+    let _id = GodotCalls.call4_object(9758, "PhysicsServer3D.space_get_direct_state", 2048616813, obj.id, 1, cell_i64(space.id), 0, 0, 0)
     if _id == 0 { .None } else { .Some(PhysicsDirectSpaceState3D.from_id(_id)) }
 }
-pub fn PhysicsServer3D.area_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.area_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9759, "PhysicsServer3D.area_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.area_set_space(obj: PhysicsServer3D, area: RID, space: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_space").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_set_space(obj: PhysicsServer3D, area: RID, space: RID) needs { Godot } {
+    GodotCalls.call4_void(9760, "PhysicsServer3D.area_set_space", 395945892, obj.id, 5, cell_i64(area.id), cell_i64(space.id), 0, 0)
 }
-pub fn PhysicsServer3D.area_get_space(obj: PhysicsServer3D, area: RID) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_space").view_of(), 3814569979)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.area_get_space(obj: PhysicsServer3D, area: RID) -> RID needs { Godot } {
+    RID { id: GodotCalls.call4_i64(9761, "PhysicsServer3D.area_get_space", 3814569979, obj.id, 1, cell_i64(area.id), 0, 0, 0) }
 }
-pub fn PhysicsServer3D.area_add_shape(obj: PhysicsServer3D, area: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_add_shape").view_of(), 3711419014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_add_shape(obj: PhysicsServer3D, area: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { Godot } {
+    GodotCalls.begin(9762, "PhysicsServer3D.area_add_shape", 3711419014, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
-    stage_transform3d(transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(transform, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.area_set_shape(obj: PhysicsServer3D, area: RID, shape_idx: i64, shape: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_shape").view_of(), 2310537182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_set_shape(obj: PhysicsServer3D, area: RID, shape_idx: i64, shape: RID) needs { Godot } {
+    GodotCalls.call4_void(9763, "PhysicsServer3D.area_set_shape", 2310537182, obj.id, 21, cell_i64(area.id), cell_i64(shape_idx), cell_i64(shape.id), 0)
+}
+pub fn PhysicsServer3D.area_set_shape_transform(obj: PhysicsServer3D, area: RID, shape_idx: i64, transform: Transform3D) needs { Godot } {
+    GodotCalls.begin(9764, "PhysicsServer3D.area_set_shape_transform", 675327471, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
+    GodotCalls.push_transform3d(transform, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.area_set_shape_transform(obj: PhysicsServer3D, area: RID, shape_idx: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_shape_transform").view_of(), 675327471)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    stage_transform3d(transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_set_shape_disabled(obj: PhysicsServer3D, area: RID, shape_idx: i64, disabled: bool) needs { Godot } {
+    GodotCalls.call4_void(9765, "PhysicsServer3D.area_set_shape_disabled", 2658558584, obj.id, 21, cell_i64(area.id), cell_i64(shape_idx), cell_bool(disabled), 0)
 }
-pub fn PhysicsServer3D.area_set_shape_disabled(obj: PhysicsServer3D, area: RID, shape_idx: i64, disabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_shape_disabled").view_of(), 2658558584)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_get_shape_count(obj: PhysicsServer3D, area: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9766, "PhysicsServer3D.area_get_shape_count", 2198884583, obj.id, 1, cell_i64(area.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.area_get_shape_count(obj: PhysicsServer3D, area: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_shape_count").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.area_get_shape(obj: PhysicsServer3D, area: RID, shape_idx: i64) -> RID needs { Godot } {
+    RID { id: GodotCalls.call4_i64(9767, "PhysicsServer3D.area_get_shape", 1066463050, obj.id, 5, cell_i64(area.id), cell_i64(shape_idx), 0, 0) }
 }
-pub fn PhysicsServer3D.area_get_shape(obj: PhysicsServer3D, area: RID, shape_idx: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_shape").view_of(), 1066463050)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.area_get_shape_transform(obj: PhysicsServer3D, area: RID, shape_idx: i64) -> Transform3D needs { Godot } {
+    GodotCalls.call4_transform3d(9768, "PhysicsServer3D.area_get_shape_transform", 1050775521, obj.id, 5, cell_i64(area.id), cell_i64(shape_idx), 0, 0)
 }
-pub fn PhysicsServer3D.area_get_shape_transform(obj: PhysicsServer3D, area: RID, shape_idx: i64) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_shape_transform").view_of(), 1050775521)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform3d()
+pub fn PhysicsServer3D.area_remove_shape(obj: PhysicsServer3D, area: RID, shape_idx: i64) needs { Godot } {
+    GodotCalls.call4_void(9769, "PhysicsServer3D.area_remove_shape", 3411492887, obj.id, 5, cell_i64(area.id), cell_i64(shape_idx), 0, 0)
 }
-pub fn PhysicsServer3D.area_remove_shape(obj: PhysicsServer3D, area: RID, shape_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_remove_shape").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_clear_shapes(obj: PhysicsServer3D, area: RID) needs { Godot } {
+    GodotCalls.call4_void(9770, "PhysicsServer3D.area_clear_shapes", 2722037293, obj.id, 1, cell_i64(area.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.area_clear_shapes(obj: PhysicsServer3D, area: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_clear_shapes").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_set_collision_layer(obj: PhysicsServer3D, area: RID, r#layer: i64) needs { Godot } {
+    GodotCalls.call4_void(9771, "PhysicsServer3D.area_set_collision_layer", 3411492887, obj.id, 5, cell_i64(area.id), cell_i64(r#layer), 0, 0)
 }
-pub fn PhysicsServer3D.area_set_collision_layer(obj: PhysicsServer3D, area: RID, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_collision_layer").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_get_collision_layer(obj: PhysicsServer3D, area: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9772, "PhysicsServer3D.area_get_collision_layer", 2198884583, obj.id, 1, cell_i64(area.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.area_get_collision_layer(obj: PhysicsServer3D, area: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_collision_layer").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.area_set_collision_mask(obj: PhysicsServer3D, area: RID, mask: i64) needs { Godot } {
+    GodotCalls.call4_void(9773, "PhysicsServer3D.area_set_collision_mask", 3411492887, obj.id, 5, cell_i64(area.id), cell_i64(mask), 0, 0)
 }
-pub fn PhysicsServer3D.area_set_collision_mask(obj: PhysicsServer3D, area: RID, mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_collision_mask").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_get_collision_mask(obj: PhysicsServer3D, area: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9774, "PhysicsServer3D.area_get_collision_mask", 2198884583, obj.id, 1, cell_i64(area.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.area_get_collision_mask(obj: PhysicsServer3D, area: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_collision_mask").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_set_param(obj: PhysicsServer3D, area: RID, param: PhysicsServer3D.AreaParameter, value: Variant) needs { Godot } {
+    GodotCalls.begin(9775, "PhysicsServer3D.area_set_param", 2980114638, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
-}
-pub fn PhysicsServer3D.area_set_param(obj: PhysicsServer3D, area: RID, param: i64, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_param").view_of(), 2980114638)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param.to_i64())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.area_set_transform(obj: PhysicsServer3D, area: RID, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_transform").view_of(), 3935195649)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_set_transform(obj: PhysicsServer3D, area: RID, transform: Transform3D) needs { Godot } {
+    GodotCalls.begin(9776, "PhysicsServer3D.area_set_transform", 3935195649, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    stage_transform3d(transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(transform, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.area_get_param(obj: PhysicsServer3D, area: RID, param: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_param").view_of(), 890056067)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_get_param(obj: PhysicsServer3D, area: RID, param: PhysicsServer3D.AreaParameter) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(9777, "PhysicsServer3D.area_get_param", 890056067, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param.to_i64())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn PhysicsServer3D.area_get_transform(obj: PhysicsServer3D, area: RID) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_transform").view_of(), 1128465797)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform3d()
+pub fn PhysicsServer3D.area_get_transform(obj: PhysicsServer3D, area: RID) -> Transform3D needs { Godot } {
+    GodotCalls.call4_transform3d(9778, "PhysicsServer3D.area_get_transform", 1128465797, obj.id, 1, cell_i64(area.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.area_attach_object_instance_id(obj: PhysicsServer3D, area: RID, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_attach_object_instance_id").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_attach_object_instance_id(obj: PhysicsServer3D, area: RID, id: i64) needs { Godot } {
+    GodotCalls.call4_void(9779, "PhysicsServer3D.area_attach_object_instance_id", 3411492887, obj.id, 5, cell_i64(area.id), cell_i64(id), 0, 0)
 }
-pub fn PhysicsServer3D.area_get_object_instance_id(obj: PhysicsServer3D, area: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_get_object_instance_id").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.area_get_object_instance_id(obj: PhysicsServer3D, area: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9780, "PhysicsServer3D.area_get_object_instance_id", 2198884583, obj.id, 1, cell_i64(area.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.area_set_monitor_callback(obj: PhysicsServer3D, area: RID, callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_monitor_callback").view_of(), 3379118538)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_set_monitor_callback(obj: PhysicsServer3D, area: RID, callback: Callable) needs { Godot } {
+    GodotCalls.begin(9781, "PhysicsServer3D.area_set_monitor_callback", 3379118538, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.area_set_area_monitor_callback(obj: PhysicsServer3D, area: RID, callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_area_monitor_callback").view_of(), 3379118538)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.area_set_area_monitor_callback(obj: PhysicsServer3D, area: RID, callback: Callable) needs { Godot } {
+    GodotCalls.begin(9782, "PhysicsServer3D.area_set_area_monitor_callback", 3379118538, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.area_set_monitorable(obj: PhysicsServer3D, area: RID, monitorable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_monitorable").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if monitorable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_set_monitorable(obj: PhysicsServer3D, area: RID, monitorable: bool) needs { Godot } {
+    GodotCalls.call4_void(9783, "PhysicsServer3D.area_set_monitorable", 1265174801, obj.id, 5, cell_i64(area.id), cell_bool(monitorable), 0, 0)
 }
-pub fn PhysicsServer3D.area_set_ray_pickable(obj: PhysicsServer3D, area: RID, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("area_set_ray_pickable").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(area.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.area_set_ray_pickable(obj: PhysicsServer3D, area: RID, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(9784, "PhysicsServer3D.area_set_ray_pickable", 1265174801, obj.id, 5, cell_i64(area.id), cell_bool(enable), 0, 0)
 }
-pub fn PhysicsServer3D.body_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.body_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9785, "PhysicsServer3D.body_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.body_set_space(obj: PhysicsServer3D, body: RID, space: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_space").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_space(obj: PhysicsServer3D, body: RID, space: RID) needs { Godot } {
+    GodotCalls.call4_void(9786, "PhysicsServer3D.body_set_space", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(space.id), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_space(obj: PhysicsServer3D, body: RID) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_space").view_of(), 3814569979)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.body_get_space(obj: PhysicsServer3D, body: RID) -> RID needs { Godot } {
+    RID { id: GodotCalls.call4_i64(9787, "PhysicsServer3D.body_get_space", 3814569979, obj.id, 1, cell_i64(body.id), 0, 0, 0) }
 }
-pub fn PhysicsServer3D.body_set_mode(obj: PhysicsServer3D, body: RID, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_mode").view_of(), 606803466)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_mode(obj: PhysicsServer3D, body: RID, mode: PhysicsServer3D.BodyMode) needs { Godot } {
+    GodotCalls.call4_void(9788, "PhysicsServer3D.body_set_mode", 606803466, obj.id, 5, cell_i64(body.id), cell_i64(mode.to_i64()), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_mode(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_mode").view_of(), 2488819728)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.body_get_mode(obj: PhysicsServer3D, body: RID) -> PhysicsServer3D.BodyMode needs { Godot } {
+    PhysicsServer3D.BodyMode.from_i64(GodotCalls.call4_i64(9789, "PhysicsServer3D.body_get_mode", 2488819728, obj.id, 1, cell_i64(body.id), 0, 0, 0))
 }
-pub fn PhysicsServer3D.body_set_collision_layer(obj: PhysicsServer3D, body: RID, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_collision_layer").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_collision_layer(obj: PhysicsServer3D, body: RID, r#layer: i64) needs { Godot } {
+    GodotCalls.call4_void(9790, "PhysicsServer3D.body_set_collision_layer", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(r#layer), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_collision_layer(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_collision_layer").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.body_get_collision_layer(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9791, "PhysicsServer3D.body_get_collision_layer", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_set_collision_mask(obj: PhysicsServer3D, body: RID, mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_collision_mask").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_collision_mask(obj: PhysicsServer3D, body: RID, mask: i64) needs { Godot } {
+    GodotCalls.call4_void(9792, "PhysicsServer3D.body_set_collision_mask", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(mask), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_collision_mask(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_collision_mask").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.body_get_collision_mask(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9793, "PhysicsServer3D.body_get_collision_mask", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_set_collision_priority(obj: PhysicsServer3D, body: RID, priority: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_collision_priority").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(priority)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_collision_priority(obj: PhysicsServer3D, body: RID, priority: f64) needs { Godot } {
+    GodotCalls.call4_void(9794, "PhysicsServer3D.body_set_collision_priority", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(priority), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_collision_priority(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_collision_priority").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.body_get_collision_priority(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9795, "PhysicsServer3D.body_get_collision_priority", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_add_shape(obj: PhysicsServer3D, body: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_add_shape").view_of(), 3711419014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_add_shape(obj: PhysicsServer3D, body: RID, shape: RID, transform: Transform3D = Transform3D { basis: Basis { row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }, row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 } }, origin: Vector3 { x: 0.0, y: 0.0, z: 0.0 } }, disabled: bool = false) needs { Godot } {
+    GodotCalls.begin(9796, "PhysicsServer3D.body_add_shape", 3711419014, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
-    stage_transform3d(transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(transform, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.body_set_shape(obj: PhysicsServer3D, body: RID, shape_idx: i64, shape: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_shape").view_of(), 2310537182)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_set_shape(obj: PhysicsServer3D, body: RID, shape_idx: i64, shape: RID) needs { Godot } {
+    GodotCalls.call4_void(9797, "PhysicsServer3D.body_set_shape", 2310537182, obj.id, 21, cell_i64(body.id), cell_i64(shape_idx), cell_i64(shape.id), 0)
+}
+pub fn PhysicsServer3D.body_set_shape_transform(obj: PhysicsServer3D, body: RID, shape_idx: i64, transform: Transform3D) needs { Godot } {
+    GodotCalls.begin(9798, "PhysicsServer3D.body_set_shape_transform", 675327471, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape.id)
+    GodotCalls.push_transform3d(transform, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.body_set_shape_transform(obj: PhysicsServer3D, body: RID, shape_idx: i64, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_shape_transform").view_of(), 675327471)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    stage_transform3d(transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_shape_disabled(obj: PhysicsServer3D, body: RID, shape_idx: i64, disabled: bool) needs { Godot } {
+    GodotCalls.call4_void(9799, "PhysicsServer3D.body_set_shape_disabled", 2658558584, obj.id, 21, cell_i64(body.id), cell_i64(shape_idx), cell_bool(disabled), 0)
 }
-pub fn PhysicsServer3D.body_set_shape_disabled(obj: PhysicsServer3D, body: RID, shape_idx: i64, disabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_shape_disabled").view_of(), 2658558584)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_get_shape_count(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9800, "PhysicsServer3D.body_get_shape_count", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_get_shape_count(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_shape_count").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.body_get_shape(obj: PhysicsServer3D, body: RID, shape_idx: i64) -> RID needs { Godot } {
+    RID { id: GodotCalls.call4_i64(9801, "PhysicsServer3D.body_get_shape", 1066463050, obj.id, 5, cell_i64(body.id), cell_i64(shape_idx), 0, 0) }
 }
-pub fn PhysicsServer3D.body_get_shape(obj: PhysicsServer3D, body: RID, shape_idx: i64) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_shape").view_of(), 1066463050)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.body_get_shape_transform(obj: PhysicsServer3D, body: RID, shape_idx: i64) -> Transform3D needs { Godot } {
+    GodotCalls.call4_transform3d(9802, "PhysicsServer3D.body_get_shape_transform", 1050775521, obj.id, 5, cell_i64(body.id), cell_i64(shape_idx), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_shape_transform(obj: PhysicsServer3D, body: RID, shape_idx: i64) -> Transform3D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_shape_transform").view_of(), 1050775521)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform3d()
+pub fn PhysicsServer3D.body_remove_shape(obj: PhysicsServer3D, body: RID, shape_idx: i64) needs { Godot } {
+    GodotCalls.call4_void(9803, "PhysicsServer3D.body_remove_shape", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(shape_idx), 0, 0)
 }
-pub fn PhysicsServer3D.body_remove_shape(obj: PhysicsServer3D, body: RID, shape_idx: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_remove_shape").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(shape_idx)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_clear_shapes(obj: PhysicsServer3D, body: RID) needs { Godot } {
+    GodotCalls.call4_void(9804, "PhysicsServer3D.body_clear_shapes", 2722037293, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_clear_shapes(obj: PhysicsServer3D, body: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_clear_shapes").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_attach_object_instance_id(obj: PhysicsServer3D, body: RID, id: i64) needs { Godot } {
+    GodotCalls.call4_void(9805, "PhysicsServer3D.body_attach_object_instance_id", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(id), 0, 0)
 }
-pub fn PhysicsServer3D.body_attach_object_instance_id(obj: PhysicsServer3D, body: RID, id: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_attach_object_instance_id").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_get_object_instance_id(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9806, "PhysicsServer3D.body_get_object_instance_id", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_get_object_instance_id(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_object_instance_id").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.body_set_enable_continuous_collision_detection(obj: PhysicsServer3D, body: RID, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(9807, "PhysicsServer3D.body_set_enable_continuous_collision_detection", 1265174801, obj.id, 5, cell_i64(body.id), cell_bool(enable), 0, 0)
 }
-pub fn PhysicsServer3D.body_set_enable_continuous_collision_detection(obj: PhysicsServer3D, body: RID, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_enable_continuous_collision_detection").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_is_continuous_collision_detection_enabled(obj: PhysicsServer3D, body: RID) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9808, "PhysicsServer3D.body_is_continuous_collision_detection_enabled", 4155700596, obj.id, 1, cell_i64(body.id), 0, 0, 0) != 0
 }
-pub fn PhysicsServer3D.body_is_continuous_collision_detection_enabled(obj: PhysicsServer3D, body: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_is_continuous_collision_detection_enabled").view_of(), 4155700596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_set_param(obj: PhysicsServer3D, body: RID, param: PhysicsServer3D.BodyParameter, value: Variant) needs { Godot } {
+    GodotCalls.begin(9809, "PhysicsServer3D.body_set_param", 910941953, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn PhysicsServer3D.body_set_param(obj: PhysicsServer3D, body: RID, param: i64, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_param").view_of(), 910941953)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param.to_i64())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.body_get_param(obj: PhysicsServer3D, body: RID, param: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_param").view_of(), 3385027841)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_get_param(obj: PhysicsServer3D, body: RID, param: PhysicsServer3D.BodyParameter) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(9810, "PhysicsServer3D.body_get_param", 3385027841, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param.to_i64())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn PhysicsServer3D.body_reset_mass_properties(obj: PhysicsServer3D, body: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_reset_mass_properties").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_reset_mass_properties(obj: PhysicsServer3D, body: RID) needs { Godot } {
+    GodotCalls.call4_void(9811, "PhysicsServer3D.body_reset_mass_properties", 2722037293, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_set_state(obj: PhysicsServer3D, body: RID, state: i64, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_state").view_of(), 599977762)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_set_state(obj: PhysicsServer3D, body: RID, state: PhysicsServer3D.BodyState, value: Variant) needs { Godot } {
+    GodotCalls.begin(9812, "PhysicsServer3D.body_set_state", 599977762, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state.to_i64())
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.body_get_state(obj: PhysicsServer3D, body: RID, state: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_state").view_of(), 1850449534)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_get_state(obj: PhysicsServer3D, body: RID, state: PhysicsServer3D.BodyState) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(9813, "PhysicsServer3D.body_get_state", 1850449534, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state.to_i64())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn PhysicsServer3D.body_apply_central_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_apply_central_impulse").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(impulse.x, impulse.y, impulse.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_apply_central_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9814, "PhysicsServer3D.body_apply_central_impulse", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(impulse.x, impulse.y), cell_f32(impulse.z), 0)
 }
-pub fn PhysicsServer3D.body_apply_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_apply_impulse").view_of(), 390416203)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(impulse.x, impulse.y, impulse.z)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(position.x, position.y, position.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_apply_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { Godot } {
+    GodotCalls.call8_void(9815, "PhysicsServer3D.body_apply_impulse", 390416203, obj.id, 69, cell_i64(body.id), cell_f32x2(impulse.x, impulse.y), cell_f32(impulse.z), cell_f32x2(position.x, position.y), cell_f32(position.z), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_apply_torque_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_apply_torque_impulse").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(impulse.x, impulse.y, impulse.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_apply_torque_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9816, "PhysicsServer3D.body_apply_torque_impulse", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(impulse.x, impulse.y), cell_f32(impulse.z), 0)
 }
-pub fn PhysicsServer3D.body_apply_central_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_apply_central_force").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_apply_central_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9817, "PhysicsServer3D.body_apply_central_force", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(force.x, force.y), cell_f32(force.z), 0)
 }
-pub fn PhysicsServer3D.body_apply_force(obj: PhysicsServer3D, body: RID, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_apply_force").view_of(), 390416203)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(position.x, position.y, position.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_apply_force(obj: PhysicsServer3D, body: RID, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { Godot } {
+    GodotCalls.call8_void(9818, "PhysicsServer3D.body_apply_force", 390416203, obj.id, 69, cell_i64(body.id), cell_f32x2(force.x, force.y), cell_f32(force.z), cell_f32x2(position.x, position.y), cell_f32(position.z), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_apply_torque(obj: PhysicsServer3D, body: RID, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_apply_torque").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(torque.x, torque.y, torque.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_apply_torque(obj: PhysicsServer3D, body: RID, torque: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9819, "PhysicsServer3D.body_apply_torque", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(torque.x, torque.y), cell_f32(torque.z), 0)
 }
-pub fn PhysicsServer3D.body_add_constant_central_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_add_constant_central_force").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_add_constant_central_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9820, "PhysicsServer3D.body_add_constant_central_force", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(force.x, force.y), cell_f32(force.z), 0)
 }
-pub fn PhysicsServer3D.body_add_constant_force(obj: PhysicsServer3D, body: RID, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_add_constant_force").view_of(), 390416203)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(position.x, position.y, position.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_add_constant_force(obj: PhysicsServer3D, body: RID, force: Vector3, position: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }) needs { Godot } {
+    GodotCalls.call8_void(9821, "PhysicsServer3D.body_add_constant_force", 390416203, obj.id, 69, cell_i64(body.id), cell_f32x2(force.x, force.y), cell_f32(force.z), cell_f32x2(position.x, position.y), cell_f32(position.z), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_add_constant_torque(obj: PhysicsServer3D, body: RID, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_add_constant_torque").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(torque.x, torque.y, torque.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_add_constant_torque(obj: PhysicsServer3D, body: RID, torque: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9822, "PhysicsServer3D.body_add_constant_torque", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(torque.x, torque.y), cell_f32(torque.z), 0)
 }
-pub fn PhysicsServer3D.body_set_constant_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_constant_force").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_constant_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9823, "PhysicsServer3D.body_set_constant_force", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(force.x, force.y), cell_f32(force.z), 0)
 }
-pub fn PhysicsServer3D.body_get_constant_force(obj: PhysicsServer3D, body: RID) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_constant_force").view_of(), 531438156)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector3()
+pub fn PhysicsServer3D.body_get_constant_force(obj: PhysicsServer3D, body: RID) -> Vector3 needs { Godot } {
+    GodotCalls.call4_vector3(9824, "PhysicsServer3D.body_get_constant_force", 531438156, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_set_constant_torque(obj: PhysicsServer3D, body: RID, torque: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_constant_torque").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(torque.x, torque.y, torque.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_constant_torque(obj: PhysicsServer3D, body: RID, torque: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9825, "PhysicsServer3D.body_set_constant_torque", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(torque.x, torque.y), cell_f32(torque.z), 0)
 }
-pub fn PhysicsServer3D.body_get_constant_torque(obj: PhysicsServer3D, body: RID) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_constant_torque").view_of(), 531438156)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector3()
+pub fn PhysicsServer3D.body_get_constant_torque(obj: PhysicsServer3D, body: RID) -> Vector3 needs { Godot } {
+    GodotCalls.call4_vector3(9826, "PhysicsServer3D.body_get_constant_torque", 531438156, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_set_axis_velocity(obj: PhysicsServer3D, body: RID, axis_velocity: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_axis_velocity").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(axis_velocity.x, axis_velocity.y, axis_velocity.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_axis_velocity(obj: PhysicsServer3D, body: RID, axis_velocity: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9827, "PhysicsServer3D.body_set_axis_velocity", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(axis_velocity.x, axis_velocity.y), cell_f32(axis_velocity.z), 0)
 }
-pub fn PhysicsServer3D.body_set_axis_lock(obj: PhysicsServer3D, body: RID, axis: i64, lock: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_axis_lock").view_of(), 2020836892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if lock { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_axis_lock(obj: PhysicsServer3D, body: RID, axis: PhysicsServer3D.BodyAxis, lock: bool) needs { Godot } {
+    GodotCalls.call4_void(9828, "PhysicsServer3D.body_set_axis_lock", 2020836892, obj.id, 21, cell_i64(body.id), cell_i64(axis.to_i64()), cell_bool(lock), 0)
 }
-pub fn PhysicsServer3D.body_is_axis_locked(obj: PhysicsServer3D, body: RID, axis: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_is_axis_locked").view_of(), 587853580)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn PhysicsServer3D.body_is_axis_locked(obj: PhysicsServer3D, body: RID, axis: PhysicsServer3D.BodyAxis) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9829, "PhysicsServer3D.body_is_axis_locked", 587853580, obj.id, 5, cell_i64(body.id), cell_i64(axis.to_i64()), 0, 0) != 0
 }
-pub fn PhysicsServer3D.body_add_collision_exception(obj: PhysicsServer3D, body: RID, excepted_body: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_add_collision_exception").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(excepted_body.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_add_collision_exception(obj: PhysicsServer3D, body: RID, excepted_body: RID) needs { Godot } {
+    GodotCalls.call4_void(9830, "PhysicsServer3D.body_add_collision_exception", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(excepted_body.id), 0, 0)
 }
-pub fn PhysicsServer3D.body_remove_collision_exception(obj: PhysicsServer3D, body: RID, excepted_body: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_remove_collision_exception").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(excepted_body.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_remove_collision_exception(obj: PhysicsServer3D, body: RID, excepted_body: RID) needs { Godot } {
+    GodotCalls.call4_void(9831, "PhysicsServer3D.body_remove_collision_exception", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(excepted_body.id), 0, 0)
 }
-pub fn PhysicsServer3D.body_set_max_contacts_reported(obj: PhysicsServer3D, body: RID, amount: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_max_contacts_reported").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(amount)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_max_contacts_reported(obj: PhysicsServer3D, body: RID, amount: i64) needs { Godot } {
+    GodotCalls.call4_void(9832, "PhysicsServer3D.body_set_max_contacts_reported", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(amount), 0, 0)
 }
-pub fn PhysicsServer3D.body_get_max_contacts_reported(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_max_contacts_reported").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.body_get_max_contacts_reported(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9833, "PhysicsServer3D.body_get_max_contacts_reported", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.body_set_omit_force_integration(obj: PhysicsServer3D, body: RID, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_omit_force_integration").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_omit_force_integration(obj: PhysicsServer3D, body: RID, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(9834, "PhysicsServer3D.body_set_omit_force_integration", 1265174801, obj.id, 5, cell_i64(body.id), cell_bool(enable), 0, 0)
 }
-pub fn PhysicsServer3D.body_is_omitting_force_integration(obj: PhysicsServer3D, body: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_is_omitting_force_integration").view_of(), 4155700596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn PhysicsServer3D.body_is_omitting_force_integration(obj: PhysicsServer3D, body: RID) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9835, "PhysicsServer3D.body_is_omitting_force_integration", 4155700596, obj.id, 1, cell_i64(body.id), 0, 0, 0) != 0
 }
-pub fn PhysicsServer3D.body_set_state_sync_callback(obj: PhysicsServer3D, body: RID, callable: Callable) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_state_sync_callback").view_of(), 3379118538)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_set_state_sync_callback(obj: PhysicsServer3D, body: RID, callable: Callable) needs { Godot } {
+    GodotCalls.begin(9836, "PhysicsServer3D.body_set_state_sync_callback", 3379118538, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.body_set_force_integration_callback(obj: PhysicsServer3D, body: RID, callable: Callable, userdata: Variant = Variant.Nil) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_force_integration_callback").view_of(), 3059434249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.body_set_force_integration_callback(obj: PhysicsServer3D, body: RID, callable: Callable, userdata: Variant = Variant.Nil) needs { Godot } {
+    GodotCalls.begin(9837, "PhysicsServer3D.body_set_force_integration_callback", 3059434249, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
@@ -880,550 +419,267 @@ pub fn PhysicsServer3D.body_set_force_integration_callback(obj: PhysicsServer3D,
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.body_set_ray_pickable(obj: PhysicsServer3D, body: RID, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_set_ray_pickable").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.body_set_ray_pickable(obj: PhysicsServer3D, body: RID, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(9838, "PhysicsServer3D.body_set_ray_pickable", 1265174801, obj.id, 5, cell_i64(body.id), cell_bool(enable), 0, 0)
 }
-pub fn PhysicsServer3D.body_test_motion<A1: IsPhysicsTestMotionParameters3D>(obj: PhysicsServer3D, body: RID, parameters: A1, result: PhysicsTestMotionResult3D = PhysicsTestMotionResult3D { id: 0 }) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PhysicsServer3D.body_test_motion<A1: IsPhysicsTestMotionParameters3D>(obj: PhysicsServer3D, body: RID, parameters: A1, result: PhysicsTestMotionResult3D = PhysicsTestMotionResult3D { id: 0 }) -> bool needs { Godot } {
     let _parameters = IsPhysicsTestMotionParameters3D.to_physics_test_motion_parameters3d(parameters)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_test_motion").view_of(), 1944921792)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_parameters.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(result.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+    GodotCalls.call4_i64(9839, "PhysicsServer3D.body_test_motion", 1944921792, obj.id, 41, cell_i64(body.id), _parameters.id, result.id, 0) != 0
 }
-pub fn PhysicsServer3D.body_get_direct_state(obj: PhysicsServer3D, body: RID) -> Option<PhysicsDirectBodyState3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("body_get_direct_state").view_of(), 3029727957)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn PhysicsServer3D.body_get_direct_state(obj: PhysicsServer3D, body: RID) -> Option<PhysicsDirectBodyState3D> needs { Godot } {
+    let _id = GodotCalls.call4_object(9840, "PhysicsServer3D.body_get_direct_state", 3029727957, obj.id, 1, cell_i64(body.id), 0, 0, 0)
     if _id == 0 { .None } else { .Some(PhysicsDirectBodyState3D.from_id(_id)) }
 }
-pub fn PhysicsServer3D.soft_body_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.soft_body_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9841, "PhysicsServer3D.soft_body_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.soft_body_update_rendering_server<A1: IsPhysicsServer3DRenderingServerHandler>(obj: PhysicsServer3D, body: RID, rendering_server_handler: A1) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PhysicsServer3D.soft_body_update_rendering_server<A1: IsPhysicsServer3DRenderingServerHandler>(obj: PhysicsServer3D, body: RID, rendering_server_handler: A1) needs { Godot } {
     let _rendering_server_handler = IsPhysicsServer3DRenderingServerHandler.to_physics_server3drendering_server_handler(rendering_server_handler)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_update_rendering_server").view_of(), 2218179753)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_rendering_server_handler.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(9842, "PhysicsServer3D.soft_body_update_rendering_server", 2218179753, obj.id, 9, cell_i64(body.id), _rendering_server_handler.id, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_space(obj: PhysicsServer3D, body: RID, space: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_space").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(space.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_space(obj: PhysicsServer3D, body: RID, space: RID) needs { Godot } {
+    GodotCalls.call4_void(9843, "PhysicsServer3D.soft_body_set_space", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(space.id), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_space(obj: PhysicsServer3D, body: RID) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_space").view_of(), 3814569979)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.soft_body_get_space(obj: PhysicsServer3D, body: RID) -> RID needs { Godot } {
+    RID { id: GodotCalls.call4_i64(9844, "PhysicsServer3D.soft_body_get_space", 3814569979, obj.id, 1, cell_i64(body.id), 0, 0, 0) }
 }
-pub fn PhysicsServer3D.soft_body_set_mesh(obj: PhysicsServer3D, body: RID, mesh: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_mesh").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mesh.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_mesh(obj: PhysicsServer3D, body: RID, mesh: RID) needs { Godot } {
+    GodotCalls.call4_void(9845, "PhysicsServer3D.soft_body_set_mesh", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(mesh.id), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_bounds(obj: PhysicsServer3D, body: RID) -> AABB needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_bounds").view_of(), 974181306)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_aabb()
+pub fn PhysicsServer3D.soft_body_get_bounds(obj: PhysicsServer3D, body: RID) -> AABB needs { Godot } {
+    GodotCalls.call4_aabb(9846, "PhysicsServer3D.soft_body_get_bounds", 974181306, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_collision_layer(obj: PhysicsServer3D, body: RID, r#layer: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_collision_layer").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_collision_layer(obj: PhysicsServer3D, body: RID, r#layer: i64) needs { Godot } {
+    GodotCalls.call4_void(9847, "PhysicsServer3D.soft_body_set_collision_layer", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(r#layer), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_collision_layer(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_collision_layer").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.soft_body_get_collision_layer(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9848, "PhysicsServer3D.soft_body_get_collision_layer", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_collision_mask(obj: PhysicsServer3D, body: RID, mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_collision_mask").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_collision_mask(obj: PhysicsServer3D, body: RID, mask: i64) needs { Godot } {
+    GodotCalls.call4_void(9849, "PhysicsServer3D.soft_body_set_collision_mask", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(mask), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_collision_mask(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_collision_mask").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.soft_body_get_collision_mask(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9850, "PhysicsServer3D.soft_body_get_collision_mask", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_add_collision_exception(obj: PhysicsServer3D, body: RID, body_b: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_add_collision_exception").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_b.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_add_collision_exception(obj: PhysicsServer3D, body: RID, body_b: RID) needs { Godot } {
+    GodotCalls.call4_void(9851, "PhysicsServer3D.soft_body_add_collision_exception", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(body_b.id), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_remove_collision_exception(obj: PhysicsServer3D, body: RID, body_b: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_remove_collision_exception").view_of(), 395945892)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_b.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_remove_collision_exception(obj: PhysicsServer3D, body: RID, body_b: RID) needs { Godot } {
+    GodotCalls.call4_void(9852, "PhysicsServer3D.soft_body_remove_collision_exception", 395945892, obj.id, 5, cell_i64(body.id), cell_i64(body_b.id), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_state(obj: PhysicsServer3D, body: RID, state: i64, variant: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_state").view_of(), 599977762)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.soft_body_set_state(obj: PhysicsServer3D, body: RID, state: PhysicsServer3D.BodyState, variant: Variant) needs { Godot } {
+    GodotCalls.begin(9853, "PhysicsServer3D.soft_body_set_state", 599977762, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state.to_i64())
     push_value_variant(variant)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.soft_body_get_state(obj: PhysicsServer3D, body: RID, state: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_state").view_of(), 1850449534)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.soft_body_get_state(obj: PhysicsServer3D, body: RID, state: PhysicsServer3D.BodyState) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(9854, "PhysicsServer3D.soft_body_get_state", 1850449534, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(state.to_i64())
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn PhysicsServer3D.soft_body_set_transform(obj: PhysicsServer3D, body: RID, transform: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_transform").view_of(), 3935195649)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.soft_body_set_transform(obj: PhysicsServer3D, body: RID, transform: Transform3D) needs { Godot } {
+    GodotCalls.begin(9855, "PhysicsServer3D.soft_body_set_transform", 3935195649, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    stage_transform3d(transform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(transform, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.soft_body_set_ray_pickable(obj: PhysicsServer3D, body: RID, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_ray_pickable").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_ray_pickable(obj: PhysicsServer3D, body: RID, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(9856, "PhysicsServer3D.soft_body_set_ray_pickable", 1265174801, obj.id, 5, cell_i64(body.id), cell_bool(enable), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_simulation_precision(obj: PhysicsServer3D, body: RID, simulation_precision: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_simulation_precision").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(simulation_precision)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_simulation_precision(obj: PhysicsServer3D, body: RID, simulation_precision: i64) needs { Godot } {
+    GodotCalls.call4_void(9857, "PhysicsServer3D.soft_body_set_simulation_precision", 3411492887, obj.id, 5, cell_i64(body.id), cell_i64(simulation_precision), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_simulation_precision(obj: PhysicsServer3D, body: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_simulation_precision").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.soft_body_get_simulation_precision(obj: PhysicsServer3D, body: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9858, "PhysicsServer3D.soft_body_get_simulation_precision", 2198884583, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_total_mass(obj: PhysicsServer3D, body: RID, total_mass: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_total_mass").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(total_mass)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_total_mass(obj: PhysicsServer3D, body: RID, total_mass: f64) needs { Godot } {
+    GodotCalls.call4_void(9859, "PhysicsServer3D.soft_body_set_total_mass", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(total_mass), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_total_mass(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_total_mass").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.soft_body_get_total_mass(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9860, "PhysicsServer3D.soft_body_get_total_mass", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_linear_stiffness(obj: PhysicsServer3D, body: RID, stiffness: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_linear_stiffness").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(stiffness)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_linear_stiffness(obj: PhysicsServer3D, body: RID, stiffness: f64) needs { Godot } {
+    GodotCalls.call4_void(9861, "PhysicsServer3D.soft_body_set_linear_stiffness", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(stiffness), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_linear_stiffness(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_linear_stiffness").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.soft_body_get_linear_stiffness(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9862, "PhysicsServer3D.soft_body_get_linear_stiffness", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_shrinking_factor(obj: PhysicsServer3D, body: RID, shrinking_factor: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_shrinking_factor").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(shrinking_factor)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_shrinking_factor(obj: PhysicsServer3D, body: RID, shrinking_factor: f64) needs { Godot } {
+    GodotCalls.call4_void(9863, "PhysicsServer3D.soft_body_set_shrinking_factor", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(shrinking_factor), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_shrinking_factor(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_shrinking_factor").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.soft_body_get_shrinking_factor(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9864, "PhysicsServer3D.soft_body_get_shrinking_factor", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_pressure_coefficient(obj: PhysicsServer3D, body: RID, pressure_coefficient: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_pressure_coefficient").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(pressure_coefficient)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_pressure_coefficient(obj: PhysicsServer3D, body: RID, pressure_coefficient: f64) needs { Godot } {
+    GodotCalls.call4_void(9865, "PhysicsServer3D.soft_body_set_pressure_coefficient", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(pressure_coefficient), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_pressure_coefficient(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_pressure_coefficient").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.soft_body_get_pressure_coefficient(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9866, "PhysicsServer3D.soft_body_get_pressure_coefficient", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_damping_coefficient(obj: PhysicsServer3D, body: RID, damping_coefficient: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_damping_coefficient").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(damping_coefficient)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_damping_coefficient(obj: PhysicsServer3D, body: RID, damping_coefficient: f64) needs { Godot } {
+    GodotCalls.call4_void(9867, "PhysicsServer3D.soft_body_set_damping_coefficient", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(damping_coefficient), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_damping_coefficient(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_damping_coefficient").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.soft_body_get_damping_coefficient(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9868, "PhysicsServer3D.soft_body_get_damping_coefficient", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_set_drag_coefficient(obj: PhysicsServer3D, body: RID, drag_coefficient: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_set_drag_coefficient").view_of(), 1794382983)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(drag_coefficient)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_set_drag_coefficient(obj: PhysicsServer3D, body: RID, drag_coefficient: f64) needs { Godot } {
+    GodotCalls.call4_void(9869, "PhysicsServer3D.soft_body_set_drag_coefficient", 1794382983, obj.id, 5, cell_i64(body.id), cell_f64(drag_coefficient), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_get_drag_coefficient(obj: PhysicsServer3D, body: RID) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_drag_coefficient").view_of(), 866169185)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.soft_body_get_drag_coefficient(obj: PhysicsServer3D, body: RID) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9870, "PhysicsServer3D.soft_body_get_drag_coefficient", 866169185, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_move_point(obj: PhysicsServer3D, body: RID, point_index: i64, global_position: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_move_point").view_of(), 831953689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(point_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(global_position.x, global_position.y, global_position.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_move_point(obj: PhysicsServer3D, body: RID, point_index: i64, global_position: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9871, "PhysicsServer3D.soft_body_move_point", 831953689, obj.id, 21, cell_i64(body.id), cell_i64(point_index), cell_f32x2(global_position.x, global_position.y), cell_f32(global_position.z))
 }
-pub fn PhysicsServer3D.soft_body_get_point_global_position(obj: PhysicsServer3D, body: RID, point_index: i64) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_get_point_global_position").view_of(), 3440143363)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(point_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector3()
+pub fn PhysicsServer3D.soft_body_get_point_global_position(obj: PhysicsServer3D, body: RID, point_index: i64) -> Vector3 needs { Godot } {
+    GodotCalls.call4_vector3(9872, "PhysicsServer3D.soft_body_get_point_global_position", 3440143363, obj.id, 5, cell_i64(body.id), cell_i64(point_index), 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_remove_all_pinned_points(obj: PhysicsServer3D, body: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_remove_all_pinned_points").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_remove_all_pinned_points(obj: PhysicsServer3D, body: RID) needs { Godot } {
+    GodotCalls.call4_void(9873, "PhysicsServer3D.soft_body_remove_all_pinned_points", 2722037293, obj.id, 1, cell_i64(body.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.soft_body_pin_point(obj: PhysicsServer3D, body: RID, point_index: i64, pin: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_pin_point").view_of(), 2658558584)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(point_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if pin { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_pin_point(obj: PhysicsServer3D, body: RID, point_index: i64, pin: bool) needs { Godot } {
+    GodotCalls.call4_void(9874, "PhysicsServer3D.soft_body_pin_point", 2658558584, obj.id, 21, cell_i64(body.id), cell_i64(point_index), cell_bool(pin), 0)
 }
-pub fn PhysicsServer3D.soft_body_is_point_pinned(obj: PhysicsServer3D, body: RID, point_index: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_is_point_pinned").view_of(), 3120086654)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(point_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn PhysicsServer3D.soft_body_is_point_pinned(obj: PhysicsServer3D, body: RID, point_index: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9875, "PhysicsServer3D.soft_body_is_point_pinned", 3120086654, obj.id, 5, cell_i64(body.id), cell_i64(point_index), 0, 0) != 0
 }
-pub fn PhysicsServer3D.soft_body_apply_point_impulse(obj: PhysicsServer3D, body: RID, point_index: i64, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_apply_point_impulse").view_of(), 831953689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(point_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(impulse.x, impulse.y, impulse.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_apply_point_impulse(obj: PhysicsServer3D, body: RID, point_index: i64, impulse: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9876, "PhysicsServer3D.soft_body_apply_point_impulse", 831953689, obj.id, 21, cell_i64(body.id), cell_i64(point_index), cell_f32x2(impulse.x, impulse.y), cell_f32(impulse.z))
 }
-pub fn PhysicsServer3D.soft_body_apply_point_force(obj: PhysicsServer3D, body: RID, point_index: i64, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_apply_point_force").view_of(), 831953689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(point_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_apply_point_force(obj: PhysicsServer3D, body: RID, point_index: i64, force: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9877, "PhysicsServer3D.soft_body_apply_point_force", 831953689, obj.id, 21, cell_i64(body.id), cell_i64(point_index), cell_f32x2(force.x, force.y), cell_f32(force.z))
 }
-pub fn PhysicsServer3D.soft_body_apply_central_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_apply_central_impulse").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(impulse.x, impulse.y, impulse.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_apply_central_impulse(obj: PhysicsServer3D, body: RID, impulse: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9878, "PhysicsServer3D.soft_body_apply_central_impulse", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(impulse.x, impulse.y), cell_f32(impulse.z), 0)
 }
-pub fn PhysicsServer3D.soft_body_apply_central_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("soft_body_apply_central_force").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(force.x, force.y, force.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.soft_body_apply_central_force(obj: PhysicsServer3D, body: RID, force: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9879, "PhysicsServer3D.soft_body_apply_central_force", 3227306858, obj.id, 5, cell_i64(body.id), cell_f32x2(force.x, force.y), cell_f32(force.z), 0)
 }
-pub fn PhysicsServer3D.joint_create(obj: PhysicsServer3D) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_create").view_of(), 529393457)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn PhysicsServer3D.joint_create(obj: PhysicsServer3D) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(9880, "PhysicsServer3D.joint_create", 529393457, obj.id) }
 }
-pub fn PhysicsServer3D.joint_clear(obj: PhysicsServer3D, joint: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_clear").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.joint_clear(obj: PhysicsServer3D, joint: RID) needs { Godot } {
+    GodotCalls.call4_void(9881, "PhysicsServer3D.joint_clear", 2722037293, obj.id, 1, cell_i64(joint.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.joint_make_pin(obj: PhysicsServer3D, joint: RID, body_A: RID, local_A: Vector3, body_B: RID, local_B: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_make_pin").view_of(), 4280171926)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.joint_make_pin(obj: PhysicsServer3D, joint: RID, body_A: RID, local_A: Vector3, body_B: RID, local_B: Vector3) needs { Godot } {
+    GodotCalls.call8_void(9882, "PhysicsServer3D.joint_make_pin", 4280171926, obj.id, 1301, cell_i64(joint.id), cell_i64(body_A.id), cell_f32x2(local_A.x, local_A.y), cell_f32(local_A.z), cell_i64(body_B.id), cell_f32x2(local_B.x, local_B.y), cell_f32(local_B.z), 0)
+}
+pub fn PhysicsServer3D.pin_joint_set_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.PinJointParam, value: f64) needs { Godot } {
+    GodotCalls.call4_void(9883, "PhysicsServer3D.pin_joint_set_param", 810685294, obj.id, 21, cell_i64(joint.id), cell_i64(param.to_i64()), cell_f64(value), 0)
+}
+pub fn PhysicsServer3D.pin_joint_get_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.PinJointParam) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9884, "PhysicsServer3D.pin_joint_get_param", 2817972347, obj.id, 5, cell_i64(joint.id), cell_i64(param.to_i64()), 0, 0)
+}
+pub fn PhysicsServer3D.pin_joint_set_local_a(obj: PhysicsServer3D, joint: RID, local_A: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9885, "PhysicsServer3D.pin_joint_set_local_a", 3227306858, obj.id, 5, cell_i64(joint.id), cell_f32x2(local_A.x, local_A.y), cell_f32(local_A.z), 0)
+}
+pub fn PhysicsServer3D.pin_joint_get_local_a(obj: PhysicsServer3D, joint: RID) -> Vector3 needs { Godot } {
+    GodotCalls.call4_vector3(9886, "PhysicsServer3D.pin_joint_get_local_a", 531438156, obj.id, 1, cell_i64(joint.id), 0, 0, 0)
+}
+pub fn PhysicsServer3D.pin_joint_set_local_b(obj: PhysicsServer3D, joint: RID, local_B: Vector3) needs { Godot } {
+    GodotCalls.call4_void(9887, "PhysicsServer3D.pin_joint_set_local_b", 3227306858, obj.id, 5, cell_i64(joint.id), cell_f32x2(local_B.x, local_B.y), cell_f32(local_B.z), 0)
+}
+pub fn PhysicsServer3D.pin_joint_get_local_b(obj: PhysicsServer3D, joint: RID) -> Vector3 needs { Godot } {
+    GodotCalls.call4_vector3(9888, "PhysicsServer3D.pin_joint_get_local_b", 531438156, obj.id, 1, cell_i64(joint.id), 0, 0, 0)
+}
+pub fn PhysicsServer3D.joint_make_hinge(obj: PhysicsServer3D, joint: RID, body_A: RID, hinge_A: Transform3D, body_B: RID, hinge_B: Transform3D) needs { Godot } {
+    GodotCalls.begin(9889, "PhysicsServer3D.joint_make_hinge", 1684107643, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_A.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(local_A.x, local_A.y, local_A.z)
+    GodotCalls.push_transform3d(hinge_A, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_B.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(local_B.x, local_B.y, local_B.z)
+    GodotCalls.push_transform3d(hinge_B, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.pin_joint_set_param(obj: PhysicsServer3D, joint: RID, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("pin_joint_set_param").view_of(), 810685294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.hinge_joint_set_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.HingeJointParam, value: f64) needs { Godot } {
+    GodotCalls.call4_void(9890, "PhysicsServer3D.hinge_joint_set_param", 3165502333, obj.id, 21, cell_i64(joint.id), cell_i64(param.to_i64()), cell_f64(value), 0)
 }
-pub fn PhysicsServer3D.pin_joint_get_param(obj: PhysicsServer3D, joint: RID, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("pin_joint_get_param").view_of(), 2817972347)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.hinge_joint_get_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.HingeJointParam) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9891, "PhysicsServer3D.hinge_joint_get_param", 2129207581, obj.id, 5, cell_i64(joint.id), cell_i64(param.to_i64()), 0, 0)
 }
-pub fn PhysicsServer3D.pin_joint_set_local_a(obj: PhysicsServer3D, joint: RID, local_A: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("pin_joint_set_local_a").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(local_A.x, local_A.y, local_A.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.hinge_joint_set_flag(obj: PhysicsServer3D, joint: RID, flag: PhysicsServer3D.HingeJointFlag, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(9892, "PhysicsServer3D.hinge_joint_set_flag", 1601626188, obj.id, 21, cell_i64(joint.id), cell_i64(flag.to_i64()), cell_bool(enabled), 0)
 }
-pub fn PhysicsServer3D.pin_joint_get_local_a(obj: PhysicsServer3D, joint: RID) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("pin_joint_get_local_a").view_of(), 531438156)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector3()
+pub fn PhysicsServer3D.hinge_joint_get_flag(obj: PhysicsServer3D, joint: RID, flag: PhysicsServer3D.HingeJointFlag) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9893, "PhysicsServer3D.hinge_joint_get_flag", 4165147865, obj.id, 5, cell_i64(joint.id), cell_i64(flag.to_i64()), 0, 0) != 0
 }
-pub fn PhysicsServer3D.pin_joint_set_local_b(obj: PhysicsServer3D, joint: RID, local_B: Vector3) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("pin_joint_set_local_b").view_of(), 3227306858)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_vec3(local_B.x, local_B.y, local_B.z)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn PhysicsServer3D.pin_joint_get_local_b(obj: PhysicsServer3D, joint: RID) -> Vector3 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("pin_joint_get_local_b").view_of(), 531438156)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector3()
-}
-pub fn PhysicsServer3D.joint_make_hinge(obj: PhysicsServer3D, joint: RID, body_A: RID, hinge_A: Transform3D, body_B: RID, hinge_B: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_make_hinge").view_of(), 1684107643)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.joint_make_slider(obj: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) needs { Godot } {
+    GodotCalls.begin(9894, "PhysicsServer3D.joint_make_slider", 1684107643, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_A.id)
-    stage_transform3d(hinge_A)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(local_ref_A, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_B.id)
-    stage_transform3d(hinge_B)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(local_ref_B, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.hinge_joint_set_param(obj: PhysicsServer3D, joint: RID, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("hinge_joint_set_param").view_of(), 3165502333)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.slider_joint_set_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.SliderJointParam, value: f64) needs { Godot } {
+    GodotCalls.call4_void(9895, "PhysicsServer3D.slider_joint_set_param", 2264833593, obj.id, 21, cell_i64(joint.id), cell_i64(param.to_i64()), cell_f64(value), 0)
 }
-pub fn PhysicsServer3D.hinge_joint_get_param(obj: PhysicsServer3D, joint: RID, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("hinge_joint_get_param").view_of(), 2129207581)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.slider_joint_get_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.SliderJointParam) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9896, "PhysicsServer3D.slider_joint_get_param", 3498644957, obj.id, 5, cell_i64(joint.id), cell_i64(param.to_i64()), 0, 0)
 }
-pub fn PhysicsServer3D.hinge_joint_set_flag(obj: PhysicsServer3D, joint: RID, flag: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("hinge_joint_set_flag").view_of(), 1601626188)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn PhysicsServer3D.hinge_joint_get_flag(obj: PhysicsServer3D, joint: RID, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("hinge_joint_get_flag").view_of(), 4165147865)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn PhysicsServer3D.joint_make_slider(obj: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_make_slider").view_of(), 1684107643)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.joint_make_cone_twist(obj: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) needs { Godot } {
+    GodotCalls.begin(9897, "PhysicsServer3D.joint_make_cone_twist", 1684107643, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_A.id)
-    stage_transform3d(local_ref_A)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(local_ref_A, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_B.id)
-    stage_transform3d(local_ref_B)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(local_ref_B, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.slider_joint_set_param(obj: PhysicsServer3D, joint: RID, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("slider_joint_set_param").view_of(), 2264833593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.cone_twist_joint_set_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.ConeTwistJointParam, value: f64) needs { Godot } {
+    GodotCalls.call4_void(9898, "PhysicsServer3D.cone_twist_joint_set_param", 808587618, obj.id, 21, cell_i64(joint.id), cell_i64(param.to_i64()), cell_f64(value), 0)
 }
-pub fn PhysicsServer3D.slider_joint_get_param(obj: PhysicsServer3D, joint: RID, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("slider_joint_get_param").view_of(), 3498644957)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.cone_twist_joint_get_param(obj: PhysicsServer3D, joint: RID, param: PhysicsServer3D.ConeTwistJointParam) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9899, "PhysicsServer3D.cone_twist_joint_get_param", 1134789658, obj.id, 5, cell_i64(joint.id), cell_i64(param.to_i64()), 0, 0)
 }
-pub fn PhysicsServer3D.joint_make_cone_twist(obj: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_make_cone_twist").view_of(), 1684107643)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn PhysicsServer3D.joint_get_type(obj: PhysicsServer3D, joint: RID) -> PhysicsServer3D.JointType needs { Godot } {
+    PhysicsServer3D.JointType.from_i64(GodotCalls.call4_i64(9900, "PhysicsServer3D.joint_get_type", 4290791900, obj.id, 1, cell_i64(joint.id), 0, 0, 0))
+}
+pub fn PhysicsServer3D.joint_set_solver_priority(obj: PhysicsServer3D, joint: RID, priority: i64) needs { Godot } {
+    GodotCalls.call4_void(9901, "PhysicsServer3D.joint_set_solver_priority", 3411492887, obj.id, 5, cell_i64(joint.id), cell_i64(priority), 0, 0)
+}
+pub fn PhysicsServer3D.joint_get_solver_priority(obj: PhysicsServer3D, joint: RID) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9902, "PhysicsServer3D.joint_get_solver_priority", 2198884583, obj.id, 1, cell_i64(joint.id), 0, 0, 0)
+}
+pub fn PhysicsServer3D.joint_disable_collisions_between_bodies(obj: PhysicsServer3D, joint: RID, disable: bool) needs { Godot } {
+    GodotCalls.call4_void(9903, "PhysicsServer3D.joint_disable_collisions_between_bodies", 1265174801, obj.id, 5, cell_i64(joint.id), cell_bool(disable), 0, 0)
+}
+pub fn PhysicsServer3D.joint_is_disabled_collisions_between_bodies(obj: PhysicsServer3D, joint: RID) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9904, "PhysicsServer3D.joint_is_disabled_collisions_between_bodies", 4155700596, obj.id, 1, cell_i64(joint.id), 0, 0, 0) != 0
+}
+pub fn PhysicsServer3D.joint_make_generic_6dof(obj: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) needs { Godot } {
+    GodotCalls.begin(9905, "PhysicsServer3D.joint_make_generic_6dof", 1684107643, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_A.id)
-    stage_transform3d(local_ref_A)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(local_ref_A, 48)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_B.id)
-    stage_transform3d(local_ref_B)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
+    GodotCalls.push_transform3d(local_ref_B, 48)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn PhysicsServer3D.cone_twist_joint_set_param(obj: PhysicsServer3D, joint: RID, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("cone_twist_joint_set_param").view_of(), 808587618)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.generic_6dof_joint_set_param(obj: PhysicsServer3D, joint: RID, axis: Vector3.Axis, param: PhysicsServer3D.G6DOFJointAxisParam, value: f64) needs { Godot } {
+    GodotCalls.call4_void(9906, "PhysicsServer3D.generic_6dof_joint_set_param", 2600081391, obj.id, 85, cell_i64(joint.id), cell_i64(axis.to_i64()), cell_i64(param.to_i64()), cell_f64(value))
 }
-pub fn PhysicsServer3D.cone_twist_joint_get_param(obj: PhysicsServer3D, joint: RID, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("cone_twist_joint_get_param").view_of(), 1134789658)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn PhysicsServer3D.generic_6dof_joint_get_param(obj: PhysicsServer3D, joint: RID, axis: Vector3.Axis, param: PhysicsServer3D.G6DOFJointAxisParam) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(9907, "PhysicsServer3D.generic_6dof_joint_get_param", 467122058, obj.id, 21, cell_i64(joint.id), cell_i64(axis.to_i64()), cell_i64(param.to_i64()), 0)
 }
-pub fn PhysicsServer3D.joint_get_type(obj: PhysicsServer3D, joint: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_get_type").view_of(), 4290791900)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.generic_6dof_joint_set_flag(obj: PhysicsServer3D, joint: RID, axis: Vector3.Axis, flag: PhysicsServer3D.G6DOFJointAxisFlag, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(9908, "PhysicsServer3D.generic_6dof_joint_set_flag", 3570926903, obj.id, 85, cell_i64(joint.id), cell_i64(axis.to_i64()), cell_i64(flag.to_i64()), cell_bool(enable))
 }
-pub fn PhysicsServer3D.joint_set_solver_priority(obj: PhysicsServer3D, joint: RID, priority: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_set_solver_priority").view_of(), 3411492887)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(priority)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.generic_6dof_joint_get_flag(obj: PhysicsServer3D, joint: RID, axis: Vector3.Axis, flag: PhysicsServer3D.G6DOFJointAxisFlag) -> bool needs { Godot } {
+    GodotCalls.call4_i64(9909, "PhysicsServer3D.generic_6dof_joint_get_flag", 4158090196, obj.id, 21, cell_i64(joint.id), cell_i64(axis.to_i64()), cell_i64(flag.to_i64()), 0) != 0
 }
-pub fn PhysicsServer3D.joint_get_solver_priority(obj: PhysicsServer3D, joint: RID) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_get_solver_priority").view_of(), 2198884583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.free_rid(obj: PhysicsServer3D, rid: RID) needs { Godot } {
+    GodotCalls.call4_void(9910, "PhysicsServer3D.free_rid", 2722037293, obj.id, 1, cell_i64(rid.id), 0, 0, 0)
 }
-pub fn PhysicsServer3D.joint_disable_collisions_between_bodies(obj: PhysicsServer3D, joint: RID, disable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_disable_collisions_between_bodies").view_of(), 1265174801)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn PhysicsServer3D.set_active(obj: PhysicsServer3D, active: bool) needs { Godot } {
+    GodotCalls.call4_void(9911, "PhysicsServer3D.set_active", 2586408642, obj.id, 1, cell_bool(active), 0, 0, 0)
 }
-pub fn PhysicsServer3D.joint_is_disabled_collisions_between_bodies(obj: PhysicsServer3D, joint: RID) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_is_disabled_collisions_between_bodies").view_of(), 4155700596)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn PhysicsServer3D.joint_make_generic_6dof(obj: PhysicsServer3D, joint: RID, body_A: RID, local_ref_A: Transform3D, body_B: RID, local_ref_B: Transform3D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("joint_make_generic_6dof").view_of(), 1684107643)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_A.id)
-    stage_transform3d(local_ref_A)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(body_B.id)
-    stage_transform3d(local_ref_B)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn PhysicsServer3D.generic_6dof_joint_set_param(obj: PhysicsServer3D, joint: RID, axis: i64, param: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("generic_6dof_joint_set_param").view_of(), 2600081391)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn PhysicsServer3D.generic_6dof_joint_get_param(obj: PhysicsServer3D, joint: RID, axis: i64, param: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("generic_6dof_joint_get_param").view_of(), 467122058)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(param)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
-}
-pub fn PhysicsServer3D.generic_6dof_joint_set_flag(obj: PhysicsServer3D, joint: RID, axis: i64, flag: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("generic_6dof_joint_set_flag").view_of(), 3570926903)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn PhysicsServer3D.generic_6dof_joint_get_flag(obj: PhysicsServer3D, joint: RID, axis: i64, flag: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("generic_6dof_joint_get_flag").view_of(), 4158090196)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(joint.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(axis)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flag)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn PhysicsServer3D.free_rid(obj: PhysicsServer3D, rid: RID) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("free_rid").view_of(), 2722037293)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(rid.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn PhysicsServer3D.set_active(obj: PhysicsServer3D, active: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("set_active").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if active { 1 } else { 0 })
-}
-pub fn PhysicsServer3D.get_process_info(obj: PhysicsServer3D, process_info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PhysicsServer3D").view_of(), std.bytes.of_str("get_process_info").view_of(), 1332958745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(process_info)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn PhysicsServer3D.get_process_info(obj: PhysicsServer3D, process_info: PhysicsServer3D.ProcessInfo) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(9912, "PhysicsServer3D.get_process_info", 1332958745, obj.id, 1, cell_i64(process_info.to_i64()), 0, 0, 0)
 }

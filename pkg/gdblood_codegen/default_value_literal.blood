@@ -72,6 +72,11 @@ pub fn default_value_literal(
     if value == "" {
         return .None
     }
+    if enum_type_name(godot_type) is .Some(name) {
+        let .Some(binding) = find_enum(api, allowlist, name) else { return .None }
+        let number = (try std.num.parse_i64(value)).ok() ?? return .None
+        return .Some(enum_default(binding, number))
+    }
     if is_integer_type(godot_type) {
         return if is_plain_number(value) { .Some(value.clone()) } else { .None }
     }
@@ -86,6 +91,10 @@ pub fn default_value_literal(
         let float_components = math_builtin_components(api, allowlist, godot_type)
         for part in inner.split(",") {
             let number = part.trim()
+            if number == "inf" && numbers.len() < float_components.len() && float_components[numbers.len()].is_float {
+                numbers.push("std.f32.INFINITY")
+                continue
+            }
             if !is_plain_number(number) || numbers.len() >= float_components.len() {
                 return .None
             }

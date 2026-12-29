@@ -1,0 +1,79 @@
+namespace gdblood_cli
+
+test "what Blood refuses is read with its place" {
+    let places = read_refusals("[check] rejected unknown_field: no `bag` field on shop.Shop (shop.a) at shop/shop.blood:5:27 (expr 1)\n --> shop/shop.blood:5:27\n  |\n5 | x\n --> other.blood:1:1\nerror: 1 definition(s) refused\n")
+    assert places.len() == 1 && places[0].path == "shop/shop.blood" && places[0].line == 5 && places[0].column == 27
+}
+
+/// `line` after Blood refused it at the `^` in `pointer`, which stands below it.
+priv fn fixed(line: str, pointer: str, message: str) -> str {
+    let place = RefusedPlace { path: "a.blood", line: 2, column: pointer.len(), message: message.clone() }
+    let text = "\n$line"
+    match find_refused_name(text, place, "shop.Shop", [("bag", "items"), ("set_bag", "set_items")]) {
+        .Some(change) => change_names(text, [change]).trim()
+        .None => "unsure"
+    }
+}
+
+test "the name that Blood means is changed, and no other" {
+    let field = "no `bag` field on shop.Shop"
+    assert fixed("let bag = o.bag + bag.len()", "          ^", field) == "let bag = o.items + bag.len()"
+    assert fixed("me.list(o.bag)[0].bag.len()", "^", field) == "me.list(o.bag)[0].items.len()"
+    assert fixed("o.bag.bag", "^", field) == "unsure"
+    assert fixed("me.set_bag(me.bag())", "^", "no method `.set_bag` on it") == "me.set_items(me.bag())"
+    let unnamed = "no impl of `shop.Bank.Fields` for `shop.Shop`"
+    assert fixed("me.set_bag(me.bag())", "^", unnamed) == "me.set_items(me.bag())"
+    assert fixed("me.bag().bag()", "^", unnamed) == "unsure" && fixed("me.bag()", "^", unnamed.replace("shop.Shop", "shop.Bank")) == "unsure"
+    assert fixed("Shop { a: bag, bag: bag }", "                    ^", "extra_struct_field: bag (x)") == "Shop { a: bag, items: bag }"
+    assert fixed("Shop { bag }", "       ^", "extra_struct_field: bag (x)") == "Shop { items: bag }"
+    assert fixed("let Shop { a: bag, bag, .. } = o", "    ^", "no `bag` field on this type") == "let Shop { a: bag, items: bag, .. } = o"
+    // Blood counts characters.
+    assert fixed("\"é $${o.bag} bag\"", "     ^", field) == "\"é $${o.items} bag\""
+}
+
+test "an exported field is renamed on the objects of its class" {
+    let scene = "[gd_scene format=3]\n\n[sub_resource type=\"Shop\" id=\"1\"]\nbag = 3\n\n[node name=\"A\" type=\"Shop\" node_paths=PackedStringArray(\"bag\", \"bags\")]\nbag = NodePath(\"B\")\ntext = \"\nbag = 4\"\nbags = 1\n\n[node name=\"B\" type=\"Node\" parent=\".\"]\nbag = 5\npath = NodePath(\"A:bag\")\n"
+    let project = SceneProject { files: [read_scene(scene)] }
+    project.files[0].path = "a.tscn"
+    let headers = project.objects_of("a.tscn", scene, "Shop")
+    assert headers.sure.len() == 2 && headers.sure.contains(3) && headers.sure.contains(6)
+    let renamed = rename_property(scene, headers, "bag", "items")
+    assert renamed.text == scene.replace("\"1\"]\nbag", "\"1\"]\nitems").replace("(\"bag\"", "(\"items\"").replace("bag = NodePath(\"B\")", "items = NodePath(\"B\")")
+    assert renamed.changes == 3 && renamed.left.len() == 1 && renamed.left[0].line == 14
+    assert project.objects_of("a.tres", "[gd_resource type=\"Shop\" format=3]\n\n[resource]\nbag = 3\n", "Shop").sure.contains(3)
+}
+
+test "a script names the lines that may use the field" {
+    let script = "extends Node\nvar bag = $$Shop.bag\nfunc f(): set(\"bag\", bag)\nbag = 3"
+    let lines: Vec<u64> = [word.line for word in script_lines_with_field(script, false, "bag")]
+    assert lines == [2, 3]
+    assert script_lines_with_field(script, true, "bag").len() == 3
+}
+
+/// `shop.tscn` has a `Shop` as its root and has moved since the other scene was saved.
+priv fn two_scenes(instance: str) -> SceneProject {
+    let shop = read_scene("[gd_scene format=3 uid=\"uid://shop\"]\n\n[node name=\"Shop\" type=\"Shop\"]\n")
+    shop.resource = "res://moved/shop.tscn"
+    let main = read_scene(instance)
+    main.path = "main.tscn"
+    let project = SceneProject { files: [shop, main] }
+    project.follow_uids()
+    project
+}
+
+test "a field is renamed on an instance whose scene has moved" {
+    let scene = "[gd_scene format=3]\n[ext_resource type=\"PackedScene\" uid=\"uid://shop\" path=\"res://shop.tscn\" id=\"1\"]\n[node name=\"Main\" type=\"Node\"]\n[node name=\"Shop\" parent=\".\" instance=ExtResource(\"1\")]\nbag = 1\n"
+    assert rename_property(scene, two_scenes(scene).objects_of("main.tscn", scene, "Shop"), "bag", "items").text.ends_with("\nitems = 1\n")
+    // Nothing tells what this instance is.
+    let lost = scene.replace("uid://shop", "uid://other")
+    let renamed = rename_property(lost, two_scenes(lost).objects_of("main.tscn", lost, "Shop"), "bag", "items")
+    assert renamed.changes == 0 && renamed.left.len() == 1 && renamed.left[0].line == 5
+}
+
+test "a field is renamed on a placeholder" {
+    let scene = "[gd_scene format=3]\n[node name=\"Main\" type=\"Node\"]\n[node name=\"Shop\" parent=\".\" instance_placeholder=\"res://moved/shop.tscn\"]\nbag = 1\n"
+    let objects = two_scenes(scene).objects_of("main.tscn", scene, "Shop")
+    assert rename_property(scene, objects, "bag", "items").text.ends_with("\nitems = 1\n")
+    assert line_with_both("${scene}items = 2\n", objects.sure, "bag", "items") == .Some(5)
+    assert line_with_both(scene, objects.sure, "bag", "items") is .None
+}

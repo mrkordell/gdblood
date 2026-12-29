@@ -1,0 +1,71 @@
+/// Properties that a class only knows at run time.
+namespace inspector
+
+/// Shows one property for each slot, and how many of them there are.
+///
+/// @tool
+@derive(gdblood.Class)
+pub struct Backpack.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub slots: i64 = 2
+    @gdblood.Class(export) pub is_locked: bool = false
+    @gdblood.Class(export) pub secret: str = "gold"
+    pub counts: Map<str, i64> = Map.new()
+    pub held: gdblood.Resource = gdblood.Resource { id: 0 }
+    /// Every name that Godot asked `_get` for.
+    pub asked: Vec<str> = []
+}
+
+pub fn Backpack._get_property_list(me: Backpack) -> Vec<gdblood.PropertyInfo> needs { gdblood.Godot } {
+    let list: Vec<gdblood.PropertyInfo> = []
+    for i in 0..me.slots() { list.push(gdblood.PropertyInfo.of<i64>("slot_$i")) }
+    list.push(gdblood.PropertyInfo.of<gdblood.Texture2D>("held"))
+    list.push(gdblood.PropertyInfo { name: "note", variant_type: .STRING, hint: .MULTILINE_TEXT })
+    move list
+}
+
+pub fn Backpack._get(me: Backpack, property: str) -> Option<gdblood.Variant> needs { gdblood.Godot } {
+    me.edit() { mut s => s.asked.push(property.clone()) }
+    if property == "broken" { assert me.slots() < 0 }
+    if property == "held" { return .Some(.Object(me.held().as_object())) }
+    if property == "empty" { return .Some(.Nil) }
+    if property == "endless" {
+        let again = me.node().as_object().get("endless")
+        again.release()
+        return .None
+    }
+    if !property.starts_with("slot_") { return .None }
+    .Some(.Int(me.read() { s => s.counts.lookup(property) ?? 0 }))
+}
+
+pub fn Backpack._set(me: Backpack, property: str, value: gdblood.Variant) -> bool needs { gdblood.Godot } {
+    if property == "held" {
+        let .Some(held) = value.to<gdblood.Resource>() else { return false }
+        me.set_held(held)
+        return true
+    }
+    if property == "endless" { me.node().as_object().set("endless", value) }
+    if !property.starts_with("slot_") { return false }
+    let .Some(count) = value.to<i64>() else { return false }
+    me.edit() { mut s => s.counts.insert(property.clone(), count) }
+    true
+}
+
+pub fn Backpack._validate_property(me: Backpack, property: gdblood.PropertyInfo) -> gdblood.PropertyInfo needs { gdblood.Godot } {
+    let shown = property.clone()
+    if shown.name == "secret" && me.is_locked() { shown.usage = shown.usage.without(.EDITOR) }
+    shown
+}
+
+pub fn Backpack._property_can_revert(_me: Backpack, property: str) -> bool needs { gdblood.Godot } { property.starts_with("slot_") }
+
+pub fn Backpack._property_get_revert(_me: Backpack, property: str) -> Option<gdblood.Variant> needs { gdblood.Godot } {
+    if property.starts_with("slot_") { .Some(.Int(1)) } else { .None }
+}
+
+pub fn Backpack._to_string(me: Backpack) -> str needs { gdblood.Godot } { "Backpack with ${me.slots()} slots" }
+
+/// @method
+pub fn Backpack.take_asked(me: Backpack) -> Vec<str> needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.take(mut s.asked) }
+}

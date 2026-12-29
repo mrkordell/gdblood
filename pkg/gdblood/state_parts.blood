@@ -1,0 +1,189 @@
+/// The code that saves, loads and looks through a class's state, one function for each type in it.
+///
+/// `@derive(gdblood.Class)` cannot write functions for the structs a class is made of. Written out in place
+/// instead, a `Player` would be there again for each way that leads to one, and Blood gave up at a few thousand fields.
+/// So the `gdblood` command writes a struct like this one for each class, and for each struct and enum in the
+/// state of one:
+///
+/// ```blood
+/// @derive(gdblood.StateCode)
+/// pub struct League.GdbloodStateCode { whole: League, part0: Team, part1: Player }
+/// impl gdblood.StatePart for League {
+///     fn save(part: League, depth: u64) -> gdblood.Variant {
+///         if depth > gdblood.DEEPEST_NESTING { gdblood.save_too_deep() } else { League.GdbloodStateCode.save(part, depth + 1) }
+///     }
+///     ..
+/// }
+/// ```
+///
+/// Nobody makes such a struct. It tells the deriver which type to look into, and for which types in it there is a
+/// `StatePart` too. Any other type is written out in place.
+namespace gdblood
+
+/// The state of a class. Written by the `gdblood` command.
+pub trait ClassState {
+    /// Hands the fields to the next build when the editor reloads the extension.
+    fn save(state: Self, mut out: Vec<DictionaryEntry>)
+    /// Fills a state that has its default values with what the last build saved.
+    fn load(mut state: Self, mut saved: SavedFields, mut objects: SavedObjects)
+    fn resources(state: Self, mut out: Vec<u64>)
+}
+
+/// A struct or an enum in the state of a class. Written by the `gdblood` command.
+pub trait StatePart {
+    /// `depth` is how many other parts this one is in. A part may contain itself, and Godot takes no value that is nested
+    /// deeper than `DEEPEST_NESTING`, so saving stops there and does not use up the stack.
+    fn save(part: Self, depth: u64) -> Variant
+    /// The part that was saved as `value`, or nothing if it does not fit. `outer` takes the notes.
+    fn load(value: Variant, mut outer: SavedFields, mut objects: SavedObjects) -> Option<Self>
+    fn resources(part: Self, mut out: Vec<u64>)
+}
+
+/// Writes the three functions for the type of the first field.
+@deriver(
+    gdblood.derive_state_code,
+    attrs: gdblood.StateCodeAttrs,
+    uses: [
+        gdblood.StatePart,
+        gdblood_state.kept_part,
+        gdblood.push_resource,
+        gdblood.push_variant_resources,
+        gdblood.push_callable_resources,
+        gdblood.push_object_resource,
+        gdblood.push_frozen,
+        gdblood.take_out,
+        gdblood.give_back,
+        gdblood.freeze_again,
+        gdblood.Variant,
+        gdblood.DictionaryEntry,
+        gdblood.GodotType,
+        gdblood.SavedFields,
+        gdblood.SavedObjects,
+        gdblood_state.NotKept,
+        gdblood.save_field,
+        gdblood.save_exported_field,
+        gdblood.save_nothing,
+        gdblood.save_run,
+        gdblood.drop_saved_run,
+        gdblood.save_known_field,
+        gdblood.load_known_field,
+        gdblood.save_value,
+        gdblood.save_plain_part,
+        gdblood.load_plain_part,
+        gdblood.save_number,
+        gdblood.save_object,
+        gdblood_state.add_to_list,
+        gdblood.save_list,
+        gdblood.save_struct,
+        gdblood.save_variant,
+        gdblood.take_saved,
+        gdblood.note_not_kept,
+        gdblood.note_cannot_keep,
+        gdblood.start_empty,
+        gdblood_state.empty_map,
+        gdblood_state.empty_set,
+        gdblood.load_exported,
+        gdblood.load_value,
+        gdblood.load_number,
+        gdblood.load_object,
+        gdblood.load_list,
+        gdblood.load_parts,
+        gdblood_state.load_map,
+        gdblood_state.load_set,
+        gdblood.open_saved,
+        gdblood.is_variant,
+        gdblood_state.no_such_variant,
+        gdblood.close_saved,
+        std.Option,
+        std.Vec,
+        std.Set.items_view,
+        std.Map.keys_view,
+        std.Map.values_view,
+    ],
+    outputs: ["fn {T}.save", "fn {T}.load", "fn {T}.resources"],
+)
+pub trait StateCode {}
+
+/// What `@gdblood.StateCode(..)` says about the first field, if that is a class.
+pub struct StateCodeAttrs {
+    pub class: bool = false
+    /// Whether this type, not the first, has a `gdblood_state.StatePart`, because its package does without the engine.
+    pub plain: bool = false
+    /// Whether this type, not the first, starts fresh in the next build: its package lists nothing that could save it.
+    pub unsaved: bool = false
+    /// The names of its exported fields, with commas between them.
+    pub exported: str = ""
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_state_code(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_state_code(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let fields = struct_fields(s, "a type that stands for a state")?
+    let b = std.meta.builder(s)
+    let whole = fields[0].ty
+    let .Named { def, args } = gdblood_state.type_node(b, whole) else { fail refuse("", "the first field has to be a struct or an enum") }
+    let walk = gdblood_state.StateWalk {}
+    for f in fields[1..fields.len()] {
+        let .Named { def: part, .. } = gdblood_state.type_node(b, f.ty) else { continue }
+        if std.meta.attr_bool(f.attrs, "unsaved")? { walk.unsaved.push(part.id) } else if std.meta.attr_bool(f.attrs, "plain")? { walk.plain_parts.push(part.id) } else { walk.parts.push(part.id) }
+    }
+
+    let entry = gdblood_state.entry_type(s, mut b)?
+    let entries = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [entry] })
+    let count = std.meta.u64_ty(mut b)
+    let ids = std.meta.push_ty(mut b, .Named { def: std.meta.declared_use(s, "std.Vec")?, args: [count] })
+    let saved_type = std.meta.push_ty(mut b, .Named { def: gdblood_state.use_fn(s, "SavedFields")?, args: [] })
+    let objects_type = gdblood_state.context_type(s, mut b)?
+    let nothing = std.meta.push_ty(mut b, .Unit)
+    let state = std.meta.param(mut b, 0)
+    let shape = std.meta.instantiated_shape(mut b, s, def, args)
+
+    let is_class = std.meta.attr_bool(fields[0].attrs, "class")?
+    let resources = if is_class {
+        let statements: Vec<std.meta.Expr> = []
+        for f in kept_fields(shape) {
+            let part = std.meta.field_expr(mut b, state, f.name)
+            if list_resources(s, mut b, part, f.ty, walk)? is .Some(list) { statements.push(list) }
+        }
+        std.meta.block_stmts(mut b, statements)
+    } else {
+        list_shape_resources(s, mut b, state, def, shape, walk.inside(s, b, whole))?
+    }
+    let name = std.meta.def_info(s, s.target).name
+    let list = gdblood_state.state_function("$name.resources", [gdblood_state.parameter("part", whole, .Read), gdblood_state.parameter("out", ids, .Inout)], nothing, resources)
+
+    if is_class {
+        walk.exported = std.meta.attr_str(fields[0].attrs, "exported", "")?.split(",")
+        walk.depth_param = 2
+        let inner = walk.inside(s, b, whole)
+        let out = std.meta.param(mut b, 1)
+        let saves = gdblood_state.save_fields(s, mut b, out, state, kept_fields(shape), inner)?
+        let loads = gdblood_state.load_fields(s, mut b, out, state, kept_fields(shape), inner)?
+        let save = std.meta.block_stmts(mut b, saves)
+        let load = std.meta.block_stmts(mut b, loads)
+        return std.meta.items(b, [
+            gdblood_state.state_function("$name.save", [gdblood_state.parameter("state", whole, .Read), gdblood_state.parameter("out", entries, .Inout), gdblood_state.parameter("depth", count, .Read)], nothing, save)
+            gdblood_state.state_function(
+                "$name.load",
+                [gdblood_state.parameter("state", whole, .Inout), gdblood_state.parameter("saved", saved_type, .Inout), gdblood_state.parameter("objects", objects_type, .Inout)],
+                nothing,
+                load,
+            )
+            list
+        ])
+    }
+
+    let functions = gdblood_state.part_functions(s, mut b, whole, walk)?
+    functions.push(list)
+    std.meta.items(b, functions)
+}
+
+/// The fields of a class that an author can change.
+priv fn kept_fields(shape: std.meta.DefShape) -> Vec<std.meta.Field> {
+    let kept: Vec<std.meta.Field> = []
+    for f in gdblood_state.shape_fields(shape) { if f.name != "node" { kept.push(f.clone()) } }
+    kept
+}

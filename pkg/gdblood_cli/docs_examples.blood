@@ -1,0 +1,162 @@
+namespace gdblood_cli
+
+// Examples for `gdblood docs`, made from the signatures. `check_docs_test.py` compiles them.
+
+priv const KEYWORDS: Vec<str> = [
+    "self", "type", "test", "match", "layer", "service", "loop", "move", "use", "in", "from", "fork", "region", "view",
+    "impl", "trait", "me", "fn", "let", "if", "else", "for", "while", "return", "break", "continue", "is", "as",
+]
+
+/// A name that an example may give a variable.
+priv fn free_name(name: str) -> str {
+    // Blood's own way to write such a name, `r#region`, is hard to read.
+    let plain = name.replace("r#", "")
+    if KEYWORDS.contains(plain) { "${plain}_" } else { plain }
+}
+
+/// `sprite2d` for `Sprite2D`, `http_request` for `HTTPRequest`.
+pub fn snake(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if i > 0 && is_capital(c) {
+            let before = name.byte(i - 1)
+            let is_small_next = i + 1 < name.len() && name.byte(i + 1) >= 'a' && name.byte(i + 1) <= 'z'
+            if (before >= 'a' && before <= 'z') || is_small_next { out.push_byte('_') }
+        }
+        out.push_byte(if is_capital(c) { c + 32 } else { c })
+    }
+    free_name(out.into_str_lossy())
+}
+
+priv fn is_capital(c: u8) -> bool { c >= 'A' && c <= 'Z' }
+
+/// A value to show for a parameter, or nothing if there is none that always fits.
+priv fn sample(type_text: str) -> str {
+    match type_text {
+        "str" => "\"text\""
+        "f64" | "f32" => "1.0"
+        "i64" => "1"
+        "bool" => "true"
+        "Variant" => ".Int(1)"
+        "Vector2" => "gdblood.Vector2.new(1.0, 2.0)"
+        _ => ""
+    }
+}
+
+/// Whether the first parameter is the object that the method belongs to.
+priv fn is_method(function: FunctionDeclaration) -> bool {
+    !function.parameters.is_empty() && function.parameters[0].name == "obj" && function.name != "downcast"
+}
+
+/// How to call `function` of the engine class `owner`. `values` has the choices for some of the parameters. Empty for a
+/// function that takes something of the author's own, such as a signal.
+pub fn example_of_method(owner: str, function: FunctionDeclaration, values: Vec<(str, Vec<str>)>) -> str {
+    let me = snake(owner)
+    if function.name == "downcast" {
+        return "pub fn example(object: gdblood.Object) $ENGINE_NEEDS {\n    if gdblood.$owner.downcast(object) is .Some(found) { }\n}"
+    }
+    let parameters: Vec<str> = []
+    let given: Vec<str> = []
+    let first: u64 = if is_method(function) { 1 } else { 0 }
+    if first == 1 { parameters.push("$me: gdblood.$owner") }
+    // `T` of `get_node_as<T>`, which only the result names, so that the call has to say it.
+    let types = ""
+    for bound in function.bounds { if bound.type_text == "GodotType" { types = "<gdblood.Label>" } }
+    for i in first..function.parameters.len() {
+        let p = function.parameters[i]
+        if p.default_text != "" { break }
+        let kind = p.type_text.clone()
+        for bound in function.bounds {
+            if bound.name != kind { continue }
+            if !bound.type_text.starts_with("Is") { return "" }
+            kind = taken_by(bound.type_text)
+        }
+        let constant = ""
+        for entry in values { if entry.0 == p.name && !entry.1.is_empty() { constant = entry.1[0].clone() } }
+        if constant != "" {
+            given.push(if kind.starts_with("[") { "[$constant]" } else { constant })
+        } else if types != "" && p.name == "path" {
+            given.push("\"Panel/Title\"")
+        } else if sample(kind) != "" {
+            given.push(sample(kind))
+        } else {
+            let name = free_name(p.name)
+            if name == me { name = "${name}_" }
+            parameters.push("$name: ${as_author_writes(kind)}")
+            given.push(name)
+        }
+    }
+    let called = if first == 1 { me.clone() } else { "gdblood.$owner" }
+    let call = "$called.${function.name}$types(${std.text.join(given, ", ")})"
+    let result = function.result
+    let body = if function.name == "new" {
+        "let $me = $call${if result.starts_with("Ref<") { ".until_return()" } else { "" }}"
+    } else if result.starts_with("Option<Ref<") {
+        "if $call is .Some(owned) { let found = owned.until_return() }"
+    } else if result.starts_with("Option<") {
+        "if $call is .Some(found) { }"
+    } else if result.starts_with("Ref<") {
+        "let made = $call.until_return()"
+    } else if result.starts_with("Held<") {
+        "let held = $call   // read held.value\n    held.release()"
+    } else if result == "()" {
+        call
+    } else {
+        "let result = $call"
+    }
+    "pub fn example(${std.text.join(parameters, ", ")}) $ENGINE_NEEDS {\n    $body\n}"
+}
+
+/// Whether a function connects a signal.
+pub fn is_signal(function: FunctionDeclaration) -> bool {
+    if !function.name.starts_with("on_") { return false }
+    for parameter in function.parameters { if parameter.name == "handler" { return true } }
+    false
+}
+
+/// What the signal that `connect`, such as `Button.on_toggled`, connects gives: `bool`, or nothing.
+pub fn signal_kinds(connect: FunctionDeclaration) -> Vec<str> {
+    for parameter in connect.parameters {
+        if parameter.name != "handler" { continue }
+        let kinds = split_outside_brackets(inside(parameter.type_text, "Handler"))
+        if kinds.len() < 2 || kinds[1] == "()" { return [] }
+        return if kinds[1].starts_with("(") { split_outside_brackets(kinds[1][1..kinds[1].len() - 1]) } else { [kinds[1].clone()] }
+    }
+    []
+}
+
+/// How to connect a signal. `names` are those of the values it gives, if Godot told them.
+pub fn example_of_signal(owner: str, connect: FunctionDeclaration, names: Vec<str>) -> str {
+    let me = snake(owner)
+    let signal: str = connect.name["on_".len()..connect.name.len()].clone()
+    let handler = "${me.replace("_", if me.ends_with("_") { "" } else { "_" })}_$signal"
+    let kinds = signal_kinds(connect)
+    let takes = ""
+    for i in 0..kinds.len() {
+        let name = if names.len() == kinds.len() { free_name(names[i]) } else { "value$i" }
+        takes.push(", $name: ${as_author_writes(kinds[i])}")
+    }
+    "pub fn example(me: ${object_type("Game")}, $me: gdblood.$owner) $ENGINE_NEEDS {\n    $me.${connect.name}(me, Game.${handler.upper()})\n}\n/// @handler\npub fn Game.$handler(me: ${object_type("Game")}$takes) $ENGINE_NEEDS { }"
+}
+
+/// How to override one of Godot's methods. Empty if there is no simple value for its result.
+pub fn example_of_override(engine: EngineVirtual) -> str {
+    let takes = ""
+    for part in split_outside_brackets(engine.parameters) {
+        let halves = part.split(": ")
+        if halves.len() == 2 { takes.push(", ${halves[0]}: ${as_author_writes(halves[1])}") }
+    }
+    let result = engine.result
+    let value = match result {
+        "()" => ""
+        "bool" => " false"
+        "f64" => " 0.0"
+        "i64" => " 0"
+        "str" => " \"\""
+        "Vector2" => " gdblood.Vector2.new(0.0, 0.0)"
+        _ => if result.starts_with("Vec<") { " []" } else if result.starts_with("Option<") { " .None" } else { " .." }
+    }
+    let gives = if result == "()" { "" } else { " -> ${as_author_writes(result)}" }
+    "pub fn Game.${engine.name}(me: ${object_type("Game")}$takes)$gives $ENGINE_NEEDS {$value }"
+}

@@ -1,0 +1,798 @@
+namespace gdblood_cli
+
+/// A line such as `/// @handler with number` above a function.
+pub struct Marker {
+    pub word: str
+    /// What follows the word, without the space between.
+    pub rest: str
+    pub line: u64
+    /// The marker that this line looks like, for one that is written wrongly and marks nothing.
+    pub meant: str = ""
+}
+
+pub struct Parameter {
+    pub name: str
+    /// `mut`, `move` or nothing.
+    pub convention: str
+    pub type_text: str
+    /// The source of its default value, or nothing.
+    pub default_text: str = ""
+}
+
+pub struct FunctionDeclaration {
+    /// Place of the file among those that were read.
+    pub file: u64
+    pub line: u64
+    pub namespace_name: str
+    /// `ClickCounter` in `ClickCounter.clicked`; empty for a function that belongs to no type.
+    pub owner: str
+    pub name: str
+    pub is_private: bool
+    pub is_generic: bool
+    /// `A` with `IsNode` in `fn add<A: IsNode>(..)`.
+    pub bounds: Vec<Parameter> = []
+    /// Its type parameters without a bound.
+    pub unbounded: Vec<str> = []
+    pub can_fail: bool
+    pub parameters: Vec<Parameter> = []
+    /// `()` when the function returns nothing.
+    pub result: str = "()"
+    /// The services in its `needs`, as they are written there.
+    pub needs: Vec<str> = []
+    pub markers: Vec<Marker> = []
+    /// Its documentation without the markers.
+    pub doc: str = ""
+}
+
+pub struct TypeDeclaration {
+    pub file: u64
+    pub line: u64
+    pub namespace_name: str
+    /// `ClickCounter`, or `ClickCounter.Counted`.
+    pub name: str
+    pub is_struct: bool
+    /// Another name, as in `type Percent = u64`.
+    pub is_alias: bool
+    pub is_private: bool
+    /// Whether it takes types, as `Pair<A>` does, or is `linear`.
+    pub is_special: bool
+    /// Whether it is written `ClickCounter.State`, though `name` is `ClickCounter`.
+    pub is_state: bool = false
+    pub derives: Vec<str> = []
+    pub fields: Vec<FieldDeclaration> = []
+    /// The names of an enum's variants.
+    pub variants: Vec<str> = []
+    /// The types named in an enum's variants, or the one that `type Percent = u64` stands for.
+    pub mentions: Vec<str> = []
+    pub doc: str = ""
+    pub markers: Vec<Marker> = []
+}
+
+/// A field of a struct.
+pub struct FieldDeclaration {
+    pub line: u64
+    pub name: str
+    pub type_text: str
+    pub is_private: bool
+    /// Whether it is marked `@gdblood.Class(export)`.
+    pub is_exported: bool
+    pub has_default: bool = false
+    pub doc: str = ""
+    /// `Panel/Bar` in `@gdblood.Class(node: "Panel/Bar")`.
+    pub node_path: str = ""
+}
+
+pub struct ConstantDeclaration {
+    pub file: u64
+    pub line: u64
+    pub namespace_name: str
+    pub name: str
+    pub type_text: str = ""
+    /// What stands after its `=`.
+    pub value: str = ""
+    pub is_private: bool = false
+    pub markers: Vec<Marker> = []
+}
+
+/// `ClickCounter.CLICKED` in the author's code.
+pub struct ConstantUse {
+    pub file: u64
+    pub line: u64
+    pub namespace_name: str
+    pub owner: str
+    pub name: str
+}
+
+/// An `@export` function.
+pub struct ExportDeclaration {
+    pub file: u64
+    pub line: u64
+    pub namespace_name: str
+}
+
+/// Several services under one name: `pub bundle Files = { std.sys.Fs, std.sys.Env }`.
+pub struct BundleDeclaration {
+    pub namespace_name: str
+    pub name: str
+    pub services: Vec<str>
+}
+
+/// A marker that is above nothing which can have one.
+pub struct StrayMarker {
+    pub file: u64
+    pub marker: Marker
+    /// Whether it is in a trait or an `impl`, where it may well be above a function.
+    pub is_in_trait: bool = false
+}
+
+/// A trait, or its `impl` for a type.
+pub struct TraitDeclaration {
+    pub file: u64
+    pub line: u64
+    pub last_line: u64
+    pub namespace_name: str
+    /// The name of the trait, as it is written there.
+    pub name: str
+    /// The type of an `impl`; empty for the trait itself.
+    pub target: str = ""
+    /// The methods written there. Of a trait itself, those with a body, which an `impl` may leave out.
+    pub methods: Vec<str> = []
+    /// The name and the line of every method there.
+    pub functions: Vec<(str, u64)> = []
+}
+
+pub struct Declarations {
+    pub functions: Vec<FunctionDeclaration> = []
+    pub types: Vec<TypeDeclaration> = []
+    pub constants: Vec<ConstantDeclaration> = []
+    pub constant_uses: Vec<ConstantUse> = []
+    pub exports: Vec<ExportDeclaration> = []
+    pub stray_markers: Vec<StrayMarker> = []
+    pub traits: Vec<TraitDeclaration> = []
+    pub bundles: Vec<BundleDeclaration> = []
+    /// Types with an `impl gdblood.GodotType` written by hand, as they are named there.
+    pub converted_types: Vec<str> = []
+    /// Types with an `impl` of `std.Hash` or `std.Eq` written by hand, which a `Map` calls for its keys.
+    pub hashed_types: Vec<str> = []
+}
+
+/// What stands above the next declaration.
+priv struct Preamble {
+    markers: Vec<Marker> = []
+    derives: Vec<str> = []
+    is_private: bool = false
+    is_export: bool = false
+    /// The words in `@gdblood.Class(export, range: "0,1")`.
+    options: Vec<str> = []
+    doc: str = ""
+    /// The text in `@gdblood.Class(node: "Bar")`.
+    node_path: str = ""
+}
+
+/// Adds what `file`, number `index`, declares.
+pub fn Declarations.add_file(mut d: Declarations, file: SourceFile, index: u64) {
+    let namespace_name = ""
+    let above = Preamble {}
+    let at: u64 = 0
+    while at < file.tokens.len() {
+        let token = file.tokens[at]
+        if token.kind is .DocLine {
+            if marker_on_line(file, at) is .Some(marker) { above.markers.push(marker) } else { above.add_doc_line(file, at) }
+            at += 1
+            continue
+        }
+        if file.token_is(at, "{") {
+            at = d.read_body(file, index, namespace_name, at)
+            continue
+        }
+        if file.token_is(at, "@") {
+            at = read_attribute(file, mut above, at + 1)
+            continue
+        }
+        if !(token.kind is .Name) {
+            at += 1
+            continue
+        }
+        let word = file.token_text(at)
+        let named = file.kind_at(at + 1) is .Some(.Name)
+        match word {
+            "pub" | "linear" | "shareable" | "extern" => { at += 1 }
+            "priv" => {
+                above.is_private = true
+                at += 1
+            }
+            "fn" if named => {
+                at = d.read_function(file, index, namespace_name, above, at)
+                above = Preamble {}
+            }
+            "struct" | "enum" | "type" if named => {
+                at = d.read_type(file, index, namespace_name, above, at)
+                above = Preamble {}
+            }
+            "namespace" if named => {
+                d.report_stray(index, above)
+                let (name, next) = read_path(file, at + 1)
+                namespace_name = name
+                at = next
+                above = Preamble {}
+            }
+            "const" if named => {
+                let (name, next) = read_path(file, at + 1)
+                let type_text = if file.token_is(next, ":") { source_of(file, next + 1, after_type(file, next + 1)) } else { "" }
+                let equals = next
+                while equals < file.tokens.len() && file.tokens[equals].line == token.line && !file.token_is(equals, "=") { equals += 1 }
+                let end = equals
+                while end < file.tokens.len() && file.tokens[end].line == token.line { end += 1 }
+                let value = if equals < end { source_of(file, equals + 1, end) } else { "" }
+                d.constants.push(ConstantDeclaration {
+                    file: index
+                    line: token.line
+                    namespace_name: namespace_name.clone()
+                    name
+                    type_text
+                    value
+                    is_private: above.is_private
+                    markers: above.markers.clone()
+                })
+                at = next
+                above = Preamble {}
+            }
+            "bundle" if named => {
+                d.report_stray(index, above)
+                let (name, next) = read_path(file, at + 1)
+                at = if file.token_is(next, "=") { next + 1 } else { next }
+                d.bundles.push(BundleDeclaration { namespace_name: namespace_name.clone(), name, services: read_services(file, at) })
+                if file.token_is(at, "{") { at = after_brackets(file, at) }
+                above = Preamble {}
+            }
+            "impl" => {
+                let next = at + 1
+                let target = ""
+                while next < file.tokens.len() && !file.token_is(next, "{") {
+                    if file.token_is(next + 1, "for") {
+                        let (name, _) = read_path(file, next + 2)
+                        target = name.clone()
+                        if file.token_is(next, "GodotType") { d.converted_types.push(name.clone()) }
+                        if file.token_is(next, "Hash") || file.token_is(next, "Eq") { d.hashed_types.push(name) }
+                    }
+                    next += 1
+                }
+                d.report_stray(index, above)
+                let first = if file.token_is(at + 1, "<") { after_brackets(file, at + 1) } else { at + 1 }
+                let (name, _) = read_path(file, first)
+                at = d.read_trait(file, index, namespace_name, at, next, name, target)
+                above = Preamble {}
+            }
+            "trait" if named => {
+                d.report_stray(index, above)
+                let (name, next) = read_path(file, at + 1)
+                while next < file.tokens.len() && !file.token_is(next, "{") { next += 1 }
+                at = d.read_trait(file, index, namespace_name, at, next, name, "")
+                above = Preamble {}
+            }
+            _ => {
+                at += 1
+                // The value of a constant ends up here too, but nothing stands above it.
+                if named {
+                    d.report_stray(index, above)
+                    above = Preamble {}
+                }
+            }
+        }
+    }
+    d.report_stray(index, above)
+}
+
+priv fn Declarations.report_stray(mut d: Declarations, file: u64, above: Preamble) {
+    for marker in above.markers { d.stray_markers.push(StrayMarker { file, marker: marker.clone() }) }
+}
+
+/// Keeps a `///` line, without the slashes and the space after them.
+priv fn Preamble.add_doc_line(mut above: Preamble, file: SourceFile, at: u64) {
+    let text: str = file.text[file.tokens[at].start + 3..file.tokens[at].end].trim()
+    if above.doc != "" { above.doc.push("\n") }
+    above.doc.push(text)
+}
+
+priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "tool", "constant"]
+
+// Tags of other documentation, which stand alone on a line too. Godot's own help has the first two.
+priv const DOCUMENTATION_TAGS: Vec<str> = [
+    "deprecated", "experimental", "todo", "fixme", "note", "see", "param", "return", "returns", "example", "internal"
+    "since", "version", "author", "throws", "inheritdoc", "tutorial", "warning"
+]
+
+/// Reads `@handler with number` from a comment. Only a `///` line can be a marker, and it begins with it.
+/// One that was meant as a marker must not pass for a comment, but only a line with nothing else on it was:
+/// `/// @tool, like GDScript` is a sentence.
+priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
+    let token = file.tokens[at]
+    let line = file.text[token.start..token.end]
+    let text = comment_text(line)
+    if !text.starts_with("@") || is_in_example(file, at) { return .None }
+    let end: u64 = 1
+    while end < text.len() && text.byte(end) != ' ' && text.byte(end) != '\t' { end += 1 }
+    let word = text[1..end].clone()
+    let rest = text[end..text.len()].trim()
+    let is_doc = line.starts_with("///") && !line.starts_with("////") && line.byte(std.num.min(3, line.len() - 1)) != '!'
+    if is_doc && MARKER_WORDS.contains(word) { return .Some(Marker { word, rest, line: token.line }) }
+    // `@ tool` has its word after the space.
+    let meant = meant_marker(if word == "" { rest } else { word })
+    let is_alone = rest == "" || (word == "" && !rest.contains(" ")) || (meant == "handler" && rest.starts_with("with "))
+    if !is_alone || DOCUMENTATION_TAGS.contains(word) { return .None }
+    if meant != "" {
+        let shown = line[0..(line.find("@") catch { NotFound {} => 0 }) + end].clone()
+        return .Some(Marker { word: shown, rest, line: token.line, meant })
+    }
+    if is_doc { .Some(Marker { word, rest, line: token.line }) } else { .None }
+}
+
+/// Whether the comment line `at` is inside a fenced block, which shows code and is none.
+priv fn is_in_example(file: SourceFile, at: u64) -> bool {
+    let first = at
+    while first > 0 && file.kind_at(first - 1) is .Some(.DocLine) && file.tokens[first - 1].line + 1 == file.tokens[first].line { first -= 1 }
+    let fence = ""
+    for i in first..at {
+        let text = comment_text(file.text[file.tokens[i].start..file.tokens[i].end])
+        if fence == "" {
+            if text.starts_with("```") { fence = "```" } else if text.starts_with("~~~") { fence = "~~~" }
+        } else if text.starts_with(fence) {
+            fence = ""
+        }
+    }
+    fence != ""
+}
+
+/// The marker a word was meant to be: `tool` for `Tool`, `tool.`, `tool:`, `tool()` and `tol`. Nothing for another
+/// word, such as `derive(gdblood.Class)`.
+priv fn meant_marker(word: str) -> str {
+    let letters = std.bytes.Bytes.new()
+    for i in 0..word.len() {
+        let c = word.byte(i)
+        let is_upper = c >= 'A' && c <= 'Z'
+        if !is_upper && !(c >= 'a' && c <= 'z') && c != '_' {
+            // `@@tool`, but not what follows the word.
+            if letters.is_empty() { continue }
+            break
+        }
+        letters.push_byte(if is_upper { c + 32 } else { c })
+    }
+    let written = letters.into_str_lossy()
+    for known in MARKER_WORDS { if is_one_letter_off(written, known) { return known.clone() } }
+    ""
+}
+
+/// Whether two words are the same but for one letter that is missing, wrong or too much, or for two next to
+/// each other that changed places.
+priv fn is_one_letter_off(a: str, b: str) -> bool {
+    let start: u64 = 0
+    while start < a.len() && start < b.len() && a.byte(start) == b.byte(start) { start += 1 }
+    let end: u64 = 0
+    while end < a.len() - start && end < b.len() - start && a.byte(a.len() - 1 - end) == b.byte(b.len() - 1 - end) { end += 1 }
+    let left = a.len() - start - end
+    let right = b.len() - start - end
+    if left <= 1 && right <= 1 { return true }
+    left == 2 && right == 2 && a.byte(start) == b.byte(start + 1) && a.byte(start + 1) == b.byte(start)
+}
+
+/// Reads an attribute after its `@` and returns the place after it.
+priv fn read_attribute(file: SourceFile, mut above: Preamble, at: u64) -> u64 {
+    let (name, next) = read_path(file, at)
+    if name == "export" { above.is_export = true }
+    if !file.token_is(next, "(") { return next }
+    let end = after_brackets(file, next)
+    if name == "derive" {
+        let item = next + 1
+        while item + 1 < end {
+            let (derived, after) = read_path(file, item)
+            if derived != "" { above.derives.push(derived) }
+            item = std.num.max(after, item + 1)
+        }
+    }
+    if name == "gdblood.Class" {
+        for item in next + 1..end {
+            above.options.push(file.token_text(item))
+            if file.token_is(item, "node") && file.token_is(item + 1, ":") { above.node_path = unquoted(file.token_text(item + 2)) }
+        }
+    }
+    end
+}
+
+/// Reads `a.b.c` and returns the place after it.
+priv fn read_path(file: SourceFile, first: u64) -> (str, u64) {
+    if !(file.kind_at(first) is .Some(.Name)) { return ("", first) }
+    let path = file.token_text(first)
+    let at = first + 1
+    while file.token_is(at, ".") && file.kind_at(at + 1) is .Some(.Name) {
+        path.push(".")
+        path.push(file.token_text(at + 1))
+        at += 2
+    }
+    (path, at)
+}
+
+/// `gdblood.Godot` and `std.sys.Fs` for the braces at `first` that hold these, or for the one name there.
+priv fn read_services(file: SourceFile, first: u64) -> Vec<str> {
+    let end = if file.token_is(first, "{") { after_brackets(file, first) } else { first + 1 }
+    let services: Vec<str> = []
+    let at = first
+    while at < end {
+        let (path, next) = read_path(file, at)
+        if path != "" { services.push(path) }
+        at = std.num.max(next, at + 1)
+    }
+    services
+}
+
+/// The place after the bracket that closes the one at `opening`. `<` counts as one here.
+priv fn after_brackets(file: SourceFile, opening: u64) -> u64 {
+    let depth: u64 = 0
+    let at = opening
+    let is_angle = file.token_is(opening, "<")
+    while at < file.tokens.len() {
+        let opens = file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") || (is_angle && file.token_is(at, "<"))
+        let closes = file.token_is(at, ")") || file.token_is(at, "]") || file.token_is(at, "}") || (is_angle && file.token_is(at, ">"))
+        if opens { depth += 1 }
+        if closes { depth -= 1 }
+        at += 1
+        if depth == 0 { return at }
+    }
+    at
+}
+
+/// The place after the type at `first`: `Vec<str>`, `(i64, str)`, `[u8]`, `view T` or `|T| -> R`.
+priv fn after_type(file: SourceFile, first: u64) -> u64 {
+    let at = first
+    if file.token_is(at, "view") || file.token_is(at, "mut") || file.token_is(at, "move") { return after_type(file, at + 1) }
+    if file.token_is(at, "|") {
+        at += 1
+        while at < file.tokens.len() && !file.token_is(at, "|") { at += 1 }
+        at += 1
+    } else if file.token_is(at, "(") || file.token_is(at, "[") {
+        at = after_brackets(file, at)
+    } else {
+        let (_, next) = read_path(file, at)
+        // Whatever this is, it is not a type gdblood knows; go on after it.
+        at = std.num.max(next, at + 1)
+        if file.token_is(at, "<") || file.token_is(at, "(") { at = after_brackets(file, at) }
+    }
+    if file.token_is(at, "->") { after_type(file, at + 1) } else { at }
+}
+
+/// The source of tokens `first` to `end`, spaced as Blood's own formatter does.
+priv fn source_of(file: SourceFile, first: u64, end: u64) -> str {
+    let out = ""
+    for at in first..end {
+        if file.kind_at(at) is .Some(.DocLine) { continue }
+        let after_name = at > first && file.kind_at(at - 1) is .Some(.Name)
+        if after_name && file.kind_at(at) is .Some(.Name) { out.push(" ") }
+        let is_arrow = file.token_is(at, "->")
+        if is_arrow { out.push(" ") }
+        out.push(file.token_text(at))
+        if is_arrow || ((file.token_is(at, ",") || file.token_is(at, ";")) && at + 1 < end) { out.push(" ") }
+    }
+    out
+}
+
+priv fn split_owner(path: str) -> (str, str) {
+    let parts = path.split(".")
+    let name = parts[parts.len() - 1].clone()
+    (std.text.join(parts.slice(0, parts.len() - 1), "."), name)
+}
+
+/// Reads a function up to its body, and returns the place of the body.
+priv fn Declarations.read_function(
+    mut d: Declarations,
+    file: SourceFile,
+    index: u64,
+    namespace_name: str,
+    above: Preamble,
+    keyword: u64,
+) -> u64 {
+    let (path, next) = read_path(file, keyword + 1)
+    let (owner, name) = split_owner(path)
+    let at = next
+    let is_generic = file.token_is(at, "<")
+    let bounds: Vec<Parameter> = []
+    let unbounded: Vec<str> = []
+    if is_generic {
+        at = after_brackets(file, at)
+        for part in split_outside_brackets(source_of(file, next + 1, at - 1)) {
+            let halves = part.split(":")
+            if halves.len() == 2 { bounds.push(Parameter { name: halves[0].trim(), convention: "", type_text: halves[1].trim() }) }
+            if halves.len() == 1 && part.trim() != "" { unbounded.push(part.trim()) }
+        }
+    }
+    let line = file.tokens[keyword].line
+    if above.is_export { d.exports.push(ExportDeclaration { file: index, line, namespace_name: namespace_name.clone() }) }
+    let function = FunctionDeclaration {
+        file: index
+        line
+        namespace_name: namespace_name.clone()
+        owner
+        name
+        is_private: above.is_private
+        is_generic
+        bounds
+        unbounded
+        can_fail: false
+        markers: above.markers.clone()
+        doc: above.doc.trim()
+    }
+    if file.token_is(at, "(") {
+        let end = after_brackets(file, at)
+        at += 1
+        while at + 1 < end {
+            let convention = ""
+            if (file.token_is(at, "mut") || file.token_is(at, "move")) && file.kind_at(at + 1) is .Some(.Name) {
+                convention = file.token_text(at)
+                at += 1
+            }
+            let parameter = file.token_text(at)
+            if !file.token_is(at + 1, ":") {
+                at += 1
+                continue
+            }
+            let type_end = after_type(file, at + 2)
+            let type_text = source_of(file, at + 2, type_end)
+            // A default value goes on to the next comma.
+            at = type_end
+            while at + 1 < end && !file.token_is(at, ",") {
+                at = if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") { after_brackets(file, at) } else { at + 1 }
+            }
+            let default_text = if file.token_is(type_end, "=") { source_of(file, type_end + 1, at) } else { "" }
+            function.parameters.push(Parameter { name: parameter, convention, type_text, default_text })
+            at += 1
+        }
+        at = end
+    }
+    if file.token_is(at, "->") {
+        let type_end = after_type(file, at + 1)
+        function.result = source_of(file, at + 1, type_end)
+        at = type_end
+    }
+    while file.token_is(at, "needs") || file.token_is(at, "fails") || file.token_is(at, "from") {
+        if file.token_is(at, "fails") { function.can_fail = true }
+        if file.token_is(at, "needs") { for service in read_services(file, at + 1) { function.needs.push(service.clone()) } }
+        at = if file.token_is(at + 1, "{") { after_brackets(file, at + 1) } else { after_type(file, at + 1) }
+    }
+    d.functions.push(function)
+    at
+}
+
+priv fn TypeDeclaration.read_fields(mut t: TypeDeclaration, file: SourceFile, first: u64, end: u64) {
+    let above = Preamble {}
+    let at = first
+    while at < end {
+        if file.kind_at(at) is .Some(.DocLine) {
+            above.add_doc_line(file, at)
+            at += 1
+        } else if file.token_is(at, "@") {
+            at = read_attribute(file, mut above, at + 1)
+        } else if file.token_is(at, "priv") {
+            above.is_private = true
+            at += 1
+        } else if file.kind_at(at) is .Some(.Name) && file.token_is(at + 1, ":") {
+            let type_end = after_type(file, at + 2)
+            t.fields.push(FieldDeclaration {
+                line: file.tokens[at].line
+                name: file.token_text(at)
+                type_text: source_of(file, at + 2, type_end)
+                is_private: above.is_private
+                is_exported: above.options.contains("export")
+                has_default: file.token_is(type_end, "=")
+                doc: above.doc.trim()
+                node_path: above.node_path.clone()
+            })
+            above = Preamble {}
+            at = if file.token_is(type_end, "=") { after_value(file, type_end + 1, end) } else { type_end }
+        } else if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") {
+            at = after_brackets(file, at)
+        } else {
+            at += 1
+        }
+    }
+}
+
+/// Notes an enum's variants, and the types in their payloads: `Striped(gdblood.StyleBox)`.
+priv fn TypeDeclaration.read_variants(mut t: TypeDeclaration, file: SourceFile, first: u64, end: u64) {
+    let depth: u64 = 0
+    let at = first
+    while at < end {
+        if file.token_is(at, "(") || file.token_is(at, "{") { depth += 1 }
+        if file.token_is(at, ")") || file.token_is(at, "}") { depth -= 1 }
+        if depth > 0 && file.kind_at(at) is .Some(.Name) {
+            let (name, next) = read_path(file, at)
+            if !file.token_is(next, ":") { t.mentions.push(name) }
+            at = next
+        } else {
+            if file.token_is(at, "@") {
+                let (_, next) = read_path(file, at + 1)
+                at = if file.token_is(next, "(") { after_brackets(file, next) } else { next }
+                continue
+            }
+            if depth == 0 && file.kind_at(at) is .Some(.Name) && !file.token_is(at - 1, "=") { t.variants.push(file.token_text(at)) }
+            at += 1
+        }
+    }
+}
+
+/// The place after a field's default value, which ends at a comma or with its line.
+priv fn after_value(file: SourceFile, first: u64, end: u64) -> u64 {
+    let at = first
+    while at < end {
+        if file.token_is(at, ",") { return at }
+        // `.` begins a value of an enum, and goes on with one otherwise.
+        let goes_on = at == first || !file.starts_line(at) || file.token_is(at, ".") || file.token_is(at - 1, "=")
+        if !goes_on { return at }
+        at = if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") { after_brackets(file, at) } else { at + 1 }
+    }
+    at
+}
+
+pub fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
+    at > 0 && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
+}
+
+/// Reads a struct, an enum or a `type` up to its body, and returns the place of the body.
+priv fn Declarations.read_type(
+    mut d: Declarations,
+    file: SourceFile,
+    index: u64,
+    namespace_name: str,
+    above: Preamble,
+    keyword: u64,
+) -> u64 {
+    let (name, next) = read_path(file, keyword + 1)
+    let at = if file.token_is(next, "<") { after_brackets(file, next) } else { next }
+    let declared = TypeDeclaration {
+        file: index
+        line: file.tokens[keyword].line
+        namespace_name: namespace_name.clone()
+        name
+        is_struct: file.token_is(keyword, "struct")
+        is_alias: file.token_is(keyword, "type")
+        is_private: above.is_private
+        is_special: at != next || (keyword > 0 && file.token_is(keyword - 1, "linear"))
+        derives: above.derives.clone()
+        doc: above.doc.trim()
+        markers: above.markers.clone()
+    }
+    if declared.is_alias {
+        // A refined type may go on with `where`, which is not needed here.
+        if file.token_is(at, "=") { declared.mentions.push(source_of(file, at + 1, after_type(file, at + 1))) }
+    } else if file.token_is(at, "{") {
+        let end = after_brackets(file, at) - 1
+        if declared.is_struct { declared.read_fields(file, at + 1, end) } else { declared.read_variants(file, at + 1, end) }
+    }
+    d.types.push(declared)
+    at
+}
+
+/// Notes the constants used in the body that opens at `opening`, and returns the place after it.
+priv fn Declarations.read_body(
+    mut d: Declarations,
+    file: SourceFile,
+    index: u64,
+    namespace_name: str,
+    opening: u64,
+) -> u64 {
+    let end = after_brackets(file, opening)
+    let at = opening + 1
+    while at < end {
+        // Above a field, or in an `impl`, where it does nothing. A plain comment there is about the code.
+        if file.kind_at(at) is .Some(.DocLine) && file.token_starts_with(at, "///") && marker_on_line(file, at) is .Some(marker) {
+            d.stray_markers.push(StrayMarker { file: index, marker })
+        }
+        if !(file.kind_at(at) is .Some(.Name)) || !file.token_is(at + 1, ".") {
+            at += 1
+            continue
+        }
+        let (path, next) = read_path(file, at)
+        let line = file.tokens[at].line
+        at = next
+        // `Roster.CUT_PLAYER.with(..)`: the constant is not always the last name.
+        let names = path.split(".")
+        for i in 1..names.len() {
+            if !is_constant_name(names[i]) { continue }
+            d.constant_uses.push(ConstantUse {
+                file: index
+                line
+                namespace_name: namespace_name.clone()
+                owner: std.text.join(names.slice(0, i), ".")
+                name: names[i].clone()
+            })
+            break
+        }
+    }
+    end
+}
+
+/// Adds a trait, or an `impl` of one for `target`. Its keyword is at `keyword` and its body at `opening`.
+priv fn Declarations.read_trait(
+    mut d: Declarations,
+    file: SourceFile,
+    index: u64,
+    namespace_name: str,
+    keyword: u64,
+    opening: u64,
+    name: str,
+    target: str,
+) -> u64 {
+    if opening >= file.tokens.len() { return opening }
+    let first_marker = d.stray_markers.len()
+    let end = d.read_body(file, index, namespace_name, opening)
+    for i in first_marker..d.stray_markers.len() { d.stray_markers[i].is_in_trait = true }
+    let methods: Vec<str> = []
+    let functions: Vec<(str, u64)> = []
+    let open = ""
+    let at = opening + 1
+    while at < end {
+        if file.token_is(at, "fn") && file.kind_at(at + 1) is .Some(.Name) {
+            open = file.token_text(at + 1)
+            functions.push((open.clone(), file.tokens[at].line))
+            if target != "" { methods.push(open.clone()) }
+            at += 2
+        } else if file.token_is(at, "{") {
+            // The braces of `needs { .. }` and `fails { .. }` are no body.
+            let is_body = !file.token_is(at - 1, "needs") && !file.token_is(at - 1, "fails")
+            if target == "" && is_body && open != "" { methods.push(open.clone()) }
+            at = after_brackets(file, at)
+        } else {
+            at += 1
+        }
+    }
+    d.traits.push(TraitDeclaration {
+        file: index
+        line: file.tokens[keyword].line
+        last_line: file.tokens[end - 1].line
+        namespace_name: namespace_name.clone()
+        name: name.clone()
+        target: target.clone()
+        methods
+        functions
+    })
+    end
+}
+
+/// `match` for `r#match`, which is how Blood writes a name that is also a keyword.
+priv fn plain_name(name: str) -> str { if name.starts_with("r#") { name[2..name.len()].clone() } else { name.clone() } }
+
+/// Whether a name is written as constants are: `CUT_PLAYER`.
+pub fn is_constant_name(name: str) -> bool {
+    let has_letter = false
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c >= 'a' && c <= 'z' { return false }
+        if c >= 'A' && c <= 'Z' { has_letter = true }
+    }
+    has_letter && name.len() > 1
+}
+
+/// `me.node().get_node_as<gdblood.Label>("Panel/Name")` in a function of a class.
+pub struct NodeCall {
+    pub line: u64
+    pub type_text: str
+    pub path: str
+}
+
+/// The calls of `get_node_as` on the class's own node, with the type and the path written out.
+pub fn find_node_calls(file: SourceFile, class_name: str) -> Vec<NodeCall> {
+    let calls: Vec<NodeCall> = []
+    let owner = ""
+    for i in 0..file.tokens.len() {
+        if file.token_is(i, "fn") && file.kind_at(i + 1) is .Some(.Name) { owner = split_owner(read_path(file, i + 1).0).0 }
+        if owner != class_name || i < 6 || !file.token_is(i, "get_node_as") || !file.token_is(i + 1, "<") { continue }
+        let words = ["me", ".", "node", "(", ")", "."].to_vec()
+        let is_own = true
+        for k in 0..words.len() { is_own = is_own && file.token_is(i - 6 + k, words[k]) }
+        let after = after_brackets(file, i + 1)
+        if !is_own || i >= 7 && file.token_is(i - 7, ".") || !file.token_is(after, "(") || !(file.kind_at(after + 1) is .Some(.Text)) || !file.token_is(after + 2, ")") { continue }
+        let written = file.token_text(after + 1)
+        // `$name` in a string is filled in when the game runs, and in a raw one it is only text.
+        if !written.starts_with("r") && written.replace("$$$$", "").contains("$$") { continue }
+        let path = unquoted(written)
+        calls.push(NodeCall { line: file.tokens[i].line, type_text: file.text[file.tokens[i + 1].end..file.tokens[after - 1].start].clone(), path })
+    }
+    calls
+}

@@ -1,0 +1,326 @@
+namespace gdblood_cli
+
+priv const NANOSECONDS_PER_MILLISECOND: u64 = 1000000
+
+// How often `watch` looks at the source, and how long a game gets to end when it is asked to.
+priv const WATCH_INTERVAL_MS: u64 = 300
+priv const SETTLE_MS: i64 = 80
+priv const END_TIMEOUT_MS: u64 = 2000
+
+priv const SIGTERM: i32 = 15
+
+// How often in a row the game is started again because it runs a build of another command, unless the source changes.
+priv const MAX_FOREIGN_STARTS: u64 = 5
+
+// How long the running game gets to take a changed file. A game that stands in a debugger does not answer.
+priv const LIVE_TIMEOUT_MS: u64 = 3000
+priv const LIVE_POLL_MS: i64 = 20
+
+priv fn game_command(built: BuiltGame, godot_arguments: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let godot = find_godot()?
+    let project = std.path.join(built.root, built.game.project_folder)
+    let arguments: Vec<str> = ["--path", project]
+    for argument in godot_arguments { arguments.push(argument.clone()) }
+    godot_command(built.root, godot, arguments)
+}
+
+/// Where a game that `watch` started says what became of a changed file. Each game of a workspace has its own, since
+/// several can be watched at once.
+priv fn live_answer_path(root: str, package: str) -> str { std.path.join(root, ".gdblood/live-$package") }
+
+/// Where such a game says which file it runs.
+priv fn running_file_path(answers: str) -> str { "$answers-running" }
+
+priv fn running_file(answers: str) -> Option<u64> needs { std.sys.Fs } {
+    let text = (try std.sys.Fs.read_text(running_file_path(answers))).ok() ?? return .None
+    (try std.num.parse_u64(text.trim())).ok()
+}
+
+/// Whether the arguments start the editor or its project list instead of the game.
+pub fn opens_editor(godot_arguments: Vec<str>) -> bool {
+    for argument in godot_arguments {
+        if argument == "--" || argument == "++" { return false }
+        match argument {
+            "-e" | "--editor" | "-p" | "--project-manager" => return true
+            _ => {}
+        }
+    }
+    false
+}
+
+/// The one that the project loads outside an exported game.
+priv fn library_path(built: BuiltGame) -> str { std.path.join(built.root, built.builds[0].paths[0]) }
+
+/// Lets the game take changed resource files while it runs; `live_answers.c` reads this.
+priv fn listen_for_changes(mut command: std.sys.Command, built: BuiltGame) {
+    let environment: Vec<str> = ["GDBLOOD_LIVE=${live_answer_path(built.root, built.game.package)}", "GDBLOOD_LIVE_LIBRARY=${library_path(built)}"]
+    // The command names the cache of this Godot, which has to stay.
+    for variable in command.env ?? [] { if !variable.starts_with("GDBLOOD_LIVE") { environment.push(variable.clone()) } }
+    command.env = .Some(environment)
+}
+
+/// An answer to an earlier change says nothing about the next one.
+priv fn forget_answer(answers: str) needs { std.sys.Fs } fails { Stopped } {
+    if !exists(answers) { return }
+    std.sys.Fs.remove(answers) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+}
+
+/// What the running game says about a file it was given: a word, and the rest of the line.
+priv struct LiveAnswer {
+    word: str
+    rest: str
+}
+
+/// Waits for the running game to say what became of `path`, or for nothing if it does not.
+priv fn wait_for_answer(answers: str, path: str) -> Option<LiveAnswer> needs { std.sys.Clock, std.sys.Fs } fails { Stopped } {
+    let begin = std.sys.Clock.now()
+    let info = std.sys.Fs.stat(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) }
+    while std.sys.Clock.now() - begin < LIVE_TIMEOUT_MS * 1000000 {
+        let answer = if exists(answers) { read_file(answers)?.trim().clone() } else { "" }
+        let words = answer.split(" ")
+        if words.len() >= 2 && words[0] == "${info.inode}" {
+            let rest = std.num.min(words[0].len() + words[1].len() + 2, answer.len())
+            return .Some(LiveAnswer { word: words[1].clone(), rest: answer[rest..answer.len()].clone() })
+        }
+        std.time.sleep(std.time.Duration { ns: LIVE_POLL_MS * 1000000 })
+    }
+    .None
+}
+
+/// Gives the running game what changed in resource files, and says what became of it. Returns why the game has to
+/// start again, or nothing.
+priv fn update_resources(answers: str, mut resources: WatchedResources) -> Option<str> needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+    let changed: Vec<str> = []
+    for path in resources.take_changed() {
+        if resources.is_whole(path) {
+            changed.push(path.clone())
+        } else {
+            std.sys.Stdio.eprintln("gdblood: $path does not end with a line break, so it may be half written. The running game takes it when it does")
+        }
+    }
+    if changed.is_empty() { return .None }
+    let names = std.text.join(changed, ", ")
+    let list = "$answers-resources"
+    forget_answer(answers)?
+    std.sys.Fs.write_atomic(list, std.bytes.of_str("${std.text.join(changed, "\n")}\n").view_of()) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let answer = wait_for_answer(answers, list)? ?? return .Some("it does not answer, and $names changed")
+    if answer.word == "restart" { return .Some(answer.rest.clone()) }
+    std.sys.Stdio.eprintln(if answer.word == "unread" {
+        "gdblood: the game keeps the old values of ${answer.rest}, which Godot cannot read"
+    } else if answer.rest == "0" {
+        "gdblood: $names changed. The game has not loaded it yet"
+    } else {
+        "gdblood: the running game took $names. What code has copied out of it stays old until it reads it again"
+    })
+    .None
+}
+
+/// What `watch` knows about the game it runs.
+pub struct GameState {
+    pub resources: WatchedResources = WatchedResources {}
+    /// Why it has to start again; it goes on until there is a build that works.
+    pub needs_restart: Option<str> = .None
+    /// The number of the library that this game was started for, whose source `watch` has read.
+    pub expected: u64 = 0
+    /// How often in a row it was started again because it ran a build of another command.
+    pub foreign_starts: u64 = 0
+    /// How many builds in a row a change has overtaken.
+    pub overtaken: u64 = 0
+    /// Whether the author has been told how to tune without a restart.
+    pub knows_tuning: bool = false
+}
+
+/// Takes in which file the game says it runs, or nothing if it has not yet. Returns whether it has to start again
+/// because that is not the build whose source `watch` has read. Fails if that goes on and on, however long each start takes.
+pub fn GameState.runs_other_build(mut game: GameState, said: Option<u64>) -> bool fails { Stopped } {
+    let .Some(file) = said else { return false }
+    if file == game.expected || game.needs_restart is .Some(_) { return false }
+    if game.foreign_starts >= MAX_FOREIGN_STARTS {
+        fail Stopped { reason: "stopped, because the game was started again $MAX_FOREIGN_STARTS times in a row and still runs a build that another command made, although the source has not changed. Look for another program that builds this game, such as a second `watch`" }
+    }
+    game.foreign_starts += 1
+    game.needs_restart = .Some("it began with a build that another command made")
+    true
+}
+
+/// Takes in that a change has overtaken a build. Returns what to say about it; a third time is nothing new.
+pub fn GameState.note_overtaken(mut game: GameState) -> Option<str> {
+    game.overtaken += 1
+    match game.overtaken {
+        1 => .Some("the source changed during the build, which starts over")
+        2 => .Some("still saving; the build is done when you pause")
+        _ => .None
+    }
+}
+
+/// Whether to say now how to tune without a restart: the first time that changed code is why the game starts again.
+pub fn GameState.take_tuning_hint(mut game: GameState, built: u64) -> bool {
+    let is_wanted = !game.knows_tuning && game.needs_restart is .None && built != game.expected
+    if is_wanted { game.knows_tuning = true }
+    is_wanted
+}
+
+/// Runs the game until it ends and returns its exit status.
+pub fn run_game(built: BuiltGame, godot_arguments: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let command = game_command(built, godot_arguments)?
+    command.stdout = .Inherit
+    command.stderr = .Inherit
+    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    if output.status is .Code { code } { code } else { 1 }
+}
+
+/// Builds after every change to the source until it is interrupted. With `runs_game`, the game is started again
+/// whenever there is a new library, and takes changed `.tres` files while it runs.
+///
+/// Without it, the library in the project is only replaced. An editor that reloads extensions while
+/// it runs needs nothing more from this command.
+pub fn watch_game(wanted: WantedGame, runs_game: bool, godot_arguments: Vec<str>) needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Signals
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    let root = find_workspace(wanted.here)?
+    // Before anything is watched, so that a wrong name ends the command at once.
+    let chosen = GameWorkspace.open(root)?.choose_game(wanted.name, wanted.here)?
+    let project = std.path.join(root, chosen.project_folder)
+    let answers = live_answer_path(root, chosen.package)
+    let interrupts = std.sys.Signals.open([.Int, .Term, .Hup])?
+    defer { let _ = try std.sys.Signals.close(move interrupts) }
+
+    let running: Option<std.sys.IoChild> = .None
+    let seen = ""
+    let game = GameState {}
+    let shows_game = runs_game && !opens_editor(godot_arguments)
+    loop {
+        let found = source_state(root)
+        if found != seen || game.overtaken > 0 {
+            // An editor may write several files, or one file in several steps.
+            while found != seen {
+                seen = found
+                std.time.sleep(std.time.Duration { ns: SETTLE_MS * 1000000 })
+                found = source_state(root)
+            }
+            game.foreign_starts = 0
+            running = rebuild(wanted, project, runs_game, godot_arguments, mut game, move running)?
+        }
+        if running is .Some(_) && shows_game {
+            let must_restart = game.runs_other_build(running_file(answers)) catch {
+                Stopped { reason } => {
+                    end_game(move running)
+                    fail Stopped { reason }
+                }
+            }
+            if !must_restart {
+                let refusal = update_resources(answers, mut game.resources) catch { Stopped { reason } => .Some(reason) }
+                if refusal is .Some(reason) {
+                    game.needs_restart = .Some(reason)
+                    game.foreign_starts = 0
+                    must_restart = true
+                }
+            }
+            if must_restart {
+                running = rebuild(wanted, project, runs_game, godot_arguments, mut game, move running)?
+            }
+        }
+        let interrupted = try {
+            std.sys.Signals.wait(interrupts, .Some(WATCH_INTERVAL_MS * NANOSECONDS_PER_MILLISECOND))? is .Some(_)
+        } catch { std.sys.IoError { .. } => true }
+        if interrupted { break }
+        running = note_ended_game(move running)
+    }
+    end_game(move running)
+}
+
+/// Builds, and gives the running game a successor if that worked.
+priv fn rebuild(
+    wanted: WantedGame,
+    project: str,
+    runs_game: bool,
+    godot_arguments: Vec<str>,
+    mut game: GameState,
+    move running: Option<std.sys.IoChild>,
+) -> Option<std.sys.IoChild> needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { std.sys.IoError } {
+    let is_running = running is .Some(_)
+    let said = ""
+    let next: Option<std.sys.Command> = try {
+        let built = build_and_say(wanted)?
+        game.overtaken = 0
+        let answers = live_answer_path(built.root, built.game.package)
+        forget_answer(answers)?
+        if is_running && game.needs_restart is .Some(reason) { std.sys.Stdio.eprintln("gdblood: the game starts again: $reason") }
+        // Another command can have made the library first, from the same source.
+        let is_other_build = built.file != game.expected
+        if is_running && !opens_editor(godot_arguments) && game.take_tuning_hint(built.file) {
+            std.sys.Stdio.eprintln("gdblood: to tune numbers without a restart, export them from a class that extends `gdblood.Resource`, save it as a `.tres` file, and read them where you use them. The running game takes each change of that file")
+        }
+        if runs_game && (is_other_build || !is_running || game.needs_restart is .Some(_)) {
+            // First, because this can fail, and then the old game goes on.
+            let command = game_command(built, godot_arguments)?
+            if !opens_editor(godot_arguments) { listen_for_changes(mut command, built) }
+            game = GameState {
+                resources: WatchedResources.read(project)
+                expected: built.file
+                foreign_starts: game.foreign_starts
+                knows_tuning: game.knows_tuning
+            }
+            // What the last game said is not about this one.
+            said = running_file_path(answers)
+            .Some(command)
+        } else { .None }
+    } catch {
+        Stopped { reason } if reason == OVERTAKEN => {
+            if game.note_overtaken() is .Some(text) { std.sys.Stdio.eprintln("gdblood: $text") }
+            .None
+        }
+        Stopped { reason } => {
+            game.overtaken = 0
+            let rest = if is_running { " The game that is running is the last one that could be built." } else { "" }
+            std.sys.Stdio.eprintln("gdblood: $reason.$rest Waiting for a change.")
+            .None
+        }
+    }
+    let .Some(command) = next else { return move running }
+    end_game(move running)
+    if exists(said) { std.sys.Fs.remove(said)? }
+    let options = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: true, reset_sigpipe: false }
+    .Some(std.sys.spawn_io(command, options)?)
+}
+
+/// Says so when the player closed the game.
+priv fn note_ended_game(move running: Option<std.sys.IoChild>) -> Option<std.sys.IoChild> needs {
+    std.sys.Process
+    std.sys.Stdio
+} {
+    let .Some(game) = move running else { return .None }
+    if !has_ended(mut game) { return .Some(move game) }
+    game.abort()
+    std.sys.Stdio.eprintln("gdblood: the game ended. It starts again after the next change; Ctrl-C stops watching.")
+    .None
+}
+
+/// A game whose state cannot be asked for is as good as ended.
+priv fn has_ended(mut game: std.sys.IoChild) -> bool {
+    try { game.try_wait()? is .Some(_) } catch { std.sys.IoError { .. } => true }
+}
+
+/// Ends the game this command started, and nothing else.
+priv fn end_game(move running: Option<std.sys.IoChild>) needs { std.sys.Process } {
+    let .Some(game) = move running else { return }
+    if !has_ended(mut game) {
+        // `abort` below ends it if this does not.
+        let _ = (try std.sys.Process.kill(game.pid().to_u64(), SIGTERM)).is_ok()
+        let _ = (try game.wait_within(END_TIMEOUT_MS * NANOSECONDS_PER_MILLISECOND)).is_ok()
+    }
+    game.abort()
+}

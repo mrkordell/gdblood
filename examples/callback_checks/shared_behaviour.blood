@@ -1,0 +1,105 @@
+/// One behaviour for two classes. What a hit does to a state is a trait for the states. It has no engine in it, so it
+/// can be tested without Godot. What the player sees of a hit is a function for any node.
+namespace callback_checks
+
+pub trait Hittable {
+    /// Its name is not that of the method for Godot, `hit`.
+    fn weaken(mut s: Self, power: i64)
+    fn is_broken(s: Self) -> bool
+}
+
+pub fn flash(body: gdblood.Node2D) needs { gdblood.Godot } {
+    body.set_modulate(gdblood.Color { r: 1.0, g: 0.5, b: 0.5, a: 1.0 })
+}
+
+@derive(gdblood.Class)
+pub struct Barrel.State {
+    pub node: gdblood.Node2D
+    pub strength: i64 = 2
+}
+
+impl Hittable for Barrel.State {
+    fn weaken(mut s: Barrel.State, power: i64) { s.strength -= power }
+    fn is_broken(s: Barrel.State) -> bool { s.strength <= 0 }
+}
+
+/// @method
+pub fn Barrel.hit(me: Barrel, power: i64) needs { gdblood.Godot } {
+    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
+    flash(me.node())
+    if broken { me.node().queue_free() }
+}
+
+@derive(gdblood.Class)
+pub struct Gate.State {
+    pub node: gdblood.Node2D
+    pub planks: i64 = 5
+}
+
+/// Ten power for each plank.
+impl Hittable for Gate.State {
+    fn weaken(mut s: Gate.State, power: i64) { s.planks -= power / 10 }
+    fn is_broken(s: Gate.State) -> bool { s.planks <= 0 }
+}
+
+/// @method
+pub fn Gate.hit(me: Gate, power: i64) needs { gdblood.Godot } {
+    let broken = me.edit() { mut s => s.weaken(power); s.is_broken() }
+    flash(me.node())
+    if broken { me.node().set_name("OpenGate") }
+}
+
+/// Everything that can be hit, for a list of different ones.
+@derive(Copy)
+pub enum Target {
+    Barrel(Barrel)
+    Gate(Gate)
+}
+
+/// The object as a target, if it is one. A new class needs a line here too.
+pub fn Target.of(object: gdblood.Object) -> Option<Target> needs { gdblood.Godot } {
+    if Barrel.downcast(object) is .Some(barrel) { return .Some(.Barrel(barrel)) }
+    if Gate.downcast(object) is .Some(gate) { return .Some(.Gate(gate)) }
+    .None
+}
+
+pub fn Target.hit(target: Target, power: i64) needs { gdblood.Godot } {
+    match target {
+        .Barrel(barrel) => if barrel.is_alive() { barrel.hit(power) }
+        .Gate(gate) => if gate.is_alive() { gate.hit(power) }
+    }
+}
+
+@derive(gdblood.Class)
+pub struct Bomb.State {
+    pub node: gdblood.Node2D
+    pub near: Vec<Target> = []
+}
+
+/// @method
+pub fn Bomb.touch(me: Bomb, object: gdblood.Object) -> bool needs { gdblood.Godot } {
+    let target = Target.of(object) ?? return false
+    me.push_near(target)
+    true
+}
+
+/// @method
+pub fn Bomb.explode(me: Bomb, power: i64) needs { gdblood.Godot } {
+    for target in me.near_copy() { target.hit(power) }
+}
+
+fn hits_to_break<S: Hittable>(mut s: S, power: i64) -> i64 {
+    let hits = 0
+    while !s.is_broken() {
+        s.weaken(power)
+        hits += 1
+    }
+    hits
+}
+
+test "a barrel breaks after two hits, and a gate after one for each plank" {
+    let barrel = Barrel.State.blank()
+    let gate = Gate.State.blank()
+    assert hits_to_break(mut barrel, 1) == 2
+    assert hits_to_break(mut gate, 10) == 5
+}

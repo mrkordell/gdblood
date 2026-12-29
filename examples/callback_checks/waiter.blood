@@ -1,0 +1,90 @@
+/// Waiting: a handler that is called later, and functions that wait between their steps.
+namespace callback_checks
+
+@derive(gdblood.Class)
+pub struct Waiter.State {
+    pub node: gdblood.Node
+    pub heard: Vec<str> = []
+    pub rounds: i64 = 0
+}
+
+@derive(gdblood.Signal)
+pub struct Waiter.Knocked { pub times: i64, pub who: str }
+
+/// @method
+pub fn Waiter.take_heard(me: Waiter) -> Vec<str> needs { gdblood.Godot } { me.edit() { mut s => std.mem.take(mut s.heard) } }
+
+/// @method
+pub fn Waiter.close_later(me: Waiter, seconds: f64) needs { gdblood.Godot } {
+    me.after(seconds, Waiter.CLOSE)
+    me.after(seconds, Waiter.CLOSE_SIDE.with("left"))
+    me.after(seconds, Waiter.CLOSE_SIDE.with("right"))
+}
+
+/// @handler
+pub fn Waiter.close(me: Waiter) needs { gdblood.Godot } { me.push_heard("closed") }
+
+/// @handler with side
+pub fn Waiter.close_side(me: Waiter, side: str) needs { gdblood.Godot } { me.push_heard("closed $side") }
+
+/// A step for every kind of wait.
+///
+/// @steps
+pub fn Waiter.cycle(me: Waiter, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    me.push_heard("$step")
+    match step {
+        0 => gdblood.Wait.seconds(0.01)
+        1 => gdblood.Wait.signal(me, "knocked")
+        2 => gdblood.Wait.frame()
+        3 => {
+            me.add_rounds(1)
+            if me.rounds() < 3 { gdblood.Wait.physics_frame().then(3) } else { gdblood.Wait.frame().then(10) }
+        }
+        _ => gdblood.Wait.done()
+    }
+}
+
+/// @steps
+pub fn Waiter.go_wrong(me: Waiter, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    me.push_heard("wrong $step")
+    assert step < 1
+    gdblood.Wait.frame()
+}
+
+/// Ends itself in the way that `step` says.
+///
+/// @steps
+pub fn Waiter.end_early(me: Waiter, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+    me.push_heard("early $step")
+    if step == 0 { me.stop_steps(Waiter.END_EARLY) }
+    if step == 20 { me.start_steps(Waiter.END_EARLY, 30) }
+    if step == 40 { gdblood.destroy_object(me.as_object()) }
+    if step == 50 { return gdblood.Wait.signal(me.node(), "no_such_signal") }
+    if step == 31 { gdblood.Wait.done() } else { gdblood.Wait.frame() }
+}
+
+/// @method
+pub fn Waiter.start(me: Waiter) needs { gdblood.Godot } {
+    me.set_rounds(0)
+    me.start_steps(Waiter.CYCLE)
+}
+
+/// @method
+pub fn Waiter.start_at(me: Waiter, step: i64) needs { gdblood.Godot } { me.start_steps(Waiter.CYCLE, step) }
+
+/// @method
+pub fn Waiter.start_wrong(me: Waiter) needs { gdblood.Godot } { me.start_steps(Waiter.GO_WRONG) }
+
+/// @method
+pub fn Waiter.start_early(me: Waiter, step: i64) needs { gdblood.Godot } { me.start_steps(Waiter.END_EARLY, step) }
+
+/// @method
+pub fn Waiter.stop_cycle(me: Waiter) needs { gdblood.Godot } { me.stop_steps(Waiter.CYCLE) }
+
+/// @method
+pub fn Waiter.waits(me: Waiter) -> bool needs { gdblood.Godot } {
+    me.is_waiting(Waiter.CYCLE) || me.is_waiting(Waiter.GO_WRONG) || me.is_waiting(Waiter.END_EARLY)
+}
+
+/// @method
+pub fn Waiter.knock(me: Waiter) needs { gdblood.Godot } { me.emit(Waiter.Knocked { times: 2, who: "me" }) }

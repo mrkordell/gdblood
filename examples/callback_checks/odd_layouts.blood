@@ -1,0 +1,77 @@
+namespace callback_checks.odd
+
+// Source that is easy to misread. `verify.sh` compares the lists `gdblood` writes for it with what
+// Blood itself finds here.
+
+/// Two classes in one file, and `Ledger` goes on in `odd_layouts_more.blood`.
+@derive(
+    // A comment between.
+    Copy,
+    gdblood.Class,
+)
+pub struct Ledger.State {
+    /// @fictional, and not a marker.
+    pub node: gdblood.Node
+    pub total: i64 = 0
+}
+
+@derive(gdblood.Class) pub struct Ledger.Page.State { pub node: gdblood.RefCounted, pub number: i64 = 7 }
+
+@derive(gdblood.Signal)
+pub struct Ledger.Booked { pub entry: Entry, pub at: gdblood.Vector2 }
+
+@derive(Copy, gdblood.GodotType)
+pub struct Entry { pub amount: i64 }
+
+/// The marker stands before the text here.
+///
+/// @method
+///
+/// More text, with a `{` and a `"` that nothing closes, and `/// @handler`.
+// An ordinary comment: /// @handler
+@inline
+pub fn Ledger.add(
+    // The object.
+    me: Ledger,
+    amounts: Vec<i64>,
+    names: Vec<
+        str
+    >,
+) -> i64
+    needs { gdblood.Godot }
+{
+    let sum = 0
+    for amount in amounts { sum += amount }
+    let named = "${names.len()} ${ if names.is_empty() { "}" } else { "{ /// @handler" } } \" $$ ${"${sum}"}"
+    let brace: u8 = '{'
+    let quote: u8 = '"'
+    let tick: u8 = '\''
+    if named.contains("}") && brace != quote && quote != tick { me.edit() { mut s => s.total += sum; s.total } } else { sum }
+}
+
+/// @handler
+pub fn Ledger.wheel(me: Ledger) needs { gdblood.Godot } { note_total(me, 1) } // @handler
+/// @handler with entry, by
+pub fn Ledger.note_entry(me: Ledger, signal: Ledger.Booked, entry: Entry, by: Vec<str>) needs { gdblood.Godot } {
+    note_total(me, signal.entry.amount + entry.amount + by.len().to_i64())
+}
+
+priv const QUOTED: str = """
+    /// @method
+    pub fn Ledger.in_a_block(me: Ledger) { " ${"{"} \""" }
+    """
+
+priv const RAW: str = r#"
+/// @method
+pub fn Ledger.in_raw_text(me: Ledger) { "\" }
+"#
+
+/// @method
+pub fn Ledger.quoted_length(_me: Ledger) -> i64 needs { gdblood.Godot } { (QUOTED.len() + RAW.len()).to_i64() }
+
+priv fn note_total(me: Ledger, more: i64) needs { gdblood.Godot } { me.edit() { mut s => s.total += more } }
+
+pub fn Ledger.largest<T: Ord>(move first: T, move second: T) -> T { std.num.max(first, second) }
+
+/// @method
+pub fn Ledger.Page.get_number(me: Ledger.Page) -> i64 needs { gdblood.Godot } { Ledger.largest(me.number(), 3) }

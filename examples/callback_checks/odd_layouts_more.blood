@@ -1,0 +1,32 @@
+namespace callback_checks.odd
+
+pub fn Ledger._ready(me: callback_checks.odd.Ledger) needs { gdblood.Godot } {
+    me.on(me, Ledger.NOTE_ENTRY.with2(Entry { amount: 10 }, ["me"]))
+    let page = Ledger.Page.new()
+    page.release()
+}
+
+/// @method
+pub fn Ledger.book(me: Ledger, amount: i64 = larger(1, 2), at: gdblood.Vector2 = gdblood.Vector2.new(1.0, 2.0)) needs { gdblood.Godot } {
+    me.emit(Ledger.Booked { entry: Entry { amount }, at })
+}
+
+/// The name in full.
+///
+/// @handler
+pub fn callback_checks.odd.Ledger.closed(me: Ledger, text: str) needs { gdblood.Godot } {
+    me.edit() { mut s => s.total = text.len().to_i64() }
+}
+
+/// @method
+pub fn Ledger.listen(me: Ledger, field: gdblood.LineEdit) needs { gdblood.Godot } { field.on_text_submitted(me, Ledger.CLOSED) }
+
+/// @property
+pub fn Ledger.get_total(me: Ledger) -> i64 needs { gdblood.Godot } { me.read() { s => s.total } }
+
+pub fn Ledger.set_total(me: Ledger, total: i64) needs { gdblood.Godot } { me.edit() { mut s => s.total = total } }
+
+/// @method
+pub fn Ledger.r#match(_me: Ledger, r#if: i64) -> i64 needs { gdblood.Godot } { r#if }
+
+priv fn larger(a: i64, b: i64) -> i64 { if a > b { a } else { b } }

@@ -17,81 +17,68 @@ pub fn ResourceSaver.from_id(id: u64) -> ResourceSaver { ResourceSaver { id } }
 pub fn ResourceSaver.none() -> ResourceSaver { ResourceSaver { id: 0 } }
 pub fn ResourceSaver.is_null(obj: ResourceSaver) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn ResourceSaver.is_alive(obj: ResourceSaver) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceSaver.is_alive(obj: ResourceSaver) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn ResourceSaver.as_gd(obj: ResourceSaver) -> Gd<ResourceSaver> { Gd.from_id(obj.id) }
 pub fn ResourceSaver.from_gd(handle: Gd<ResourceSaver>) -> ResourceSaver { ResourceSaver { id: handle.id } }
-pub fn ResourceSaver.singleton() -> ResourceSaver needs { gdblood_sys.GdExtensionDispatch } {
-    ResourceSaver.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("ResourceSaver").view_of()))
+pub fn ResourceSaver.singleton() -> ResourceSaver needs { Godot } {
+    ResourceSaver.from_id(GodotCalls.singleton(16, "ResourceSaver"))
 }
 /// Returns the object as `ResourceSaver` if it is one.
-pub fn ResourceSaver.downcast(obj: Object) -> Option<ResourceSaver> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceSaver.downcast(obj: Object) -> Option<ResourceSaver> needs { Godot } {
     if !obj.is_null() && obj.is_class("ResourceSaver") { .Some(ResourceSaver { id: obj.id }) } else { .None }
 }
 pub fn ResourceSaver.as_object(obj: ResourceSaver) -> Object { Object { id: obj.id } }
 
 impl IsObject for ResourceSaver { fn to_object(x: ResourceSaver) -> Object { ResourceSaver.as_object(x) } }
 impl GodotType for ResourceSaver {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "ResourceSaver" }
     fn to_variant(move x: ResourceSaver) -> Variant { .Object(ResourceSaver.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<ResourceSaver> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(ResourceSaver.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<ResourceSaver>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<ResourceSaver> {
+        let .Some(_id) = checked_object(value, "ResourceSaver", find) else { return .None }
+        .Some(ResourceSaver.from_id(_id))
     }
 }
 
-pub const RESOURCE_SAVER_FLAG_NONE: i64 = 0
-pub const RESOURCE_SAVER_FLAG_RELATIVE_PATHS: i64 = 1
-pub const RESOURCE_SAVER_FLAG_BUNDLE_RESOURCES: i64 = 2
-pub const RESOURCE_SAVER_FLAG_CHANGE_PATH: i64 = 4
-pub const RESOURCE_SAVER_FLAG_OMIT_EDITOR_PROPERTIES: i64 = 8
-pub const RESOURCE_SAVER_FLAG_SAVE_BIG_ENDIAN: i64 = 16
-pub const RESOURCE_SAVER_FLAG_COMPRESS: i64 = 32
-pub const RESOURCE_SAVER_FLAG_REPLACE_SUBRESOURCE_PATHS: i64 = 64
-pub fn ResourceSaver.save<A0: IsResource>(obj: ResourceSaver, resource: A0, path: str = "", flags: i64 = 0) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceSaver.save<A0: IsResource>(obj: ResourceSaver, resource: A0, path: str = "", flags: [ResourceSaver.SaverFlags] = []) -> Error needs { Godot } {
     let _resource = IsResource.to_resource(resource)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceSaver").view_of(), std.bytes.of_str("save").view_of(), 2983274697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    GodotCalls.begin(11447, "ResourceSaver.save", 2983274697, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_resource.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask_of(flags))
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn ResourceSaver.set_uid(obj: ResourceSaver, resource: str, uid: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceSaver").view_of(), std.bytes.of_str("set_uid").view_of(), 993915709)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(resource).view_of())
+pub fn ResourceSaver.set_uid(obj: ResourceSaver, resource: str, uid: i64) -> Error needs { Godot } {
+    GodotCalls.begin(11448, "ResourceSaver.set_uid", 993915709, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(resource)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(uid)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn ResourceSaver.get_recognized_extensions<A0: IsResource>(obj: ResourceSaver, r#type: A0) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceSaver.get_recognized_extensions<A0: IsResource>(obj: ResourceSaver, r#type: A0) -> Vec<str> needs { Godot } {
     let _type = IsResource.to_resource(r#type)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceSaver").view_of(), std.bytes.of_str("get_recognized_extensions").view_of(), 4223597960)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    GodotCalls.begin(11449, "ResourceSaver.get_recognized_extensions", 4223597960, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_type.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn ResourceSaver.add_resource_format_saver<A0: IsResourceFormatSaver>(obj: ResourceSaver, format_saver: A0, at_front: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceSaver.add_resource_format_saver<A0: IsResourceFormatSaver>(obj: ResourceSaver, format_saver: A0, at_front: bool = false) needs { Godot } {
     let _format_saver = IsResourceFormatSaver.to_resource_format_saver(format_saver)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceSaver").view_of(), std.bytes.of_str("add_resource_format_saver").view_of(), 362894272)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_format_saver.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if at_front { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(11450, "ResourceSaver.add_resource_format_saver", 362894272, obj.id, 6, _format_saver.id, cell_bool(at_front), 0, 0)
 }
-pub fn ResourceSaver.remove_resource_format_saver<A0: IsResourceFormatSaver>(obj: ResourceSaver, format_saver: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn ResourceSaver.remove_resource_format_saver<A0: IsResourceFormatSaver>(obj: ResourceSaver, format_saver: A0) needs { Godot } {
     let _format_saver = IsResourceFormatSaver.to_resource_format_saver(format_saver)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceSaver").view_of(), std.bytes.of_str("remove_resource_format_saver").view_of(), 3373026878)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _format_saver.id)
+    GodotCalls.call4_void(11451, "ResourceSaver.remove_resource_format_saver", 3373026878, obj.id, 2, _format_saver.id, 0, 0, 0)
 }
-pub fn ResourceSaver.get_resource_id_for_path(obj: ResourceSaver, path: str, generate: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("ResourceSaver").view_of(), std.bytes.of_str("get_resource_id_for_path").view_of(), 150756522)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn ResourceSaver.get_resource_id_for_path(obj: ResourceSaver, path: str, generate: bool = false) -> i64 needs { Godot } {
+    GodotCalls.begin(11452, "ResourceSaver.get_resource_id_for_path", 150756522, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if generate { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }

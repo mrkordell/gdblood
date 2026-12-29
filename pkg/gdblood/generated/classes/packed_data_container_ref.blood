@@ -17,18 +17,18 @@ pub fn PackedDataContainerRef.from_id(id: u64) -> PackedDataContainerRef { Packe
 pub fn PackedDataContainerRef.none() -> PackedDataContainerRef { PackedDataContainerRef { id: 0 } }
 pub fn PackedDataContainerRef.is_null(obj: PackedDataContainerRef) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn PackedDataContainerRef.is_alive(obj: PackedDataContainerRef) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PackedDataContainerRef.is_alive(obj: PackedDataContainerRef) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn PackedDataContainerRef.as_gd(obj: PackedDataContainerRef) -> Gd<PackedDataContainerRef> { Gd.from_id(obj.id) }
 pub fn PackedDataContainerRef.from_gd(handle: Gd<PackedDataContainerRef>) -> PackedDataContainerRef { PackedDataContainerRef { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn PackedDataContainerRef.retain(obj: PackedDataContainerRef) -> Ref<PackedDataContainerRef> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PackedDataContainerRef.retain(obj: PackedDataContainerRef) -> Ref<PackedDataContainerRef> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `PackedDataContainerRef` if it is one.
-pub fn PackedDataContainerRef.downcast(obj: Object) -> Option<PackedDataContainerRef> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn PackedDataContainerRef.downcast(obj: Object) -> Option<PackedDataContainerRef> needs { Godot } {
     if !obj.is_null() && obj.is_class("PackedDataContainerRef") { .Some(PackedDataContainerRef { id: obj.id }) } else { .None }
 }
 pub fn PackedDataContainerRef.as_ref_counted(obj: PackedDataContainerRef) -> RefCounted { RefCounted { id: obj.id } }
@@ -36,21 +36,24 @@ pub fn PackedDataContainerRef.as_object(obj: PackedDataContainerRef) -> Object {
 
 impl IsObject for PackedDataContainerRef { fn to_object(x: PackedDataContainerRef) -> Object { PackedDataContainerRef.as_object(x) } }
 impl GodotType for PackedDataContainerRef {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "PackedDataContainerRef" }
     fn to_variant(move x: PackedDataContainerRef) -> Variant { .Object(PackedDataContainerRef.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<PackedDataContainerRef> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(PackedDataContainerRef.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<PackedDataContainerRef>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<PackedDataContainerRef> {
+        let .Some(_id) = checked_object(value, "PackedDataContainerRef", find) else { return .None }
+        .Some(PackedDataContainerRef.from_id(_id))
     }
 }
 
-pub fn PackedDataContainerRef.size(obj: PackedDataContainerRef) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("PackedDataContainerRef").view_of(), std.bytes.of_str("size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn PackedDataContainerRef.size(obj: PackedDataContainerRef) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(9072, "PackedDataContainerRef.size", 3905245786, obj.id)
 }
 
 // Inherited from RefCounted.
-pub fn PackedDataContainerRef.init_ref(obj: PackedDataContainerRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn PackedDataContainerRef.reference(obj: PackedDataContainerRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn PackedDataContainerRef.unreference(obj: PackedDataContainerRef) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn PackedDataContainerRef.get_reference_count(obj: PackedDataContainerRef) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn PackedDataContainerRef.init_ref(obj: PackedDataContainerRef) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn PackedDataContainerRef.reference(obj: PackedDataContainerRef) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn PackedDataContainerRef.unreference(obj: PackedDataContainerRef) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn PackedDataContainerRef.get_reference_count(obj: PackedDataContainerRef) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

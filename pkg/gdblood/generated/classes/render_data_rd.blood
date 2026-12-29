@@ -17,16 +17,16 @@ pub fn RenderDataRD.from_id(id: u64) -> RenderDataRD { RenderDataRD { id } }
 pub fn RenderDataRD.none() -> RenderDataRD { RenderDataRD { id: 0 } }
 pub fn RenderDataRD.is_null(obj: RenderDataRD) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn RenderDataRD.is_alive(obj: RenderDataRD) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn RenderDataRD.is_alive(obj: RenderDataRD) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn RenderDataRD.as_gd(obj: RenderDataRD) -> Gd<RenderDataRD> { Gd.from_id(obj.id) }
 pub fn RenderDataRD.from_gd(handle: Gd<RenderDataRD>) -> RenderDataRD { RenderDataRD { id: handle.id } }
-pub fn RenderDataRD.new() -> RenderDataRD needs { gdblood_sys.GdExtensionDispatch } {
+pub fn RenderDataRD.new() -> RenderDataRD needs { Godot } {
     RenderDataRD.from_id(construct_id("RenderDataRD"))
 }
 /// Returns the object as `RenderDataRD` if it is one.
-pub fn RenderDataRD.downcast(obj: Object) -> Option<RenderDataRD> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn RenderDataRD.downcast(obj: Object) -> Option<RenderDataRD> needs { Godot } {
     if !obj.is_null() && obj.is_class("RenderDataRD") { .Some(RenderDataRD { id: obj.id }) } else { .None }
 }
 pub fn RenderDataRD.as_render_data(obj: RenderDataRD) -> RenderData { RenderData { id: obj.id } }
@@ -34,17 +34,21 @@ pub fn RenderDataRD.as_object(obj: RenderDataRD) -> Object { Object { id: obj.id
 
 impl IsObject for RenderDataRD { fn to_object(x: RenderDataRD) -> Object { RenderDataRD.as_object(x) } }
 impl GodotType for RenderDataRD {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "RenderDataRD" }
     fn to_variant(move x: RenderDataRD) -> Variant { .Object(RenderDataRD.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<RenderDataRD> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(RenderDataRD.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<RenderDataRD>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<RenderDataRD> {
+        let .Some(_id) = checked_object(value, "RenderDataRD", find) else { return .None }
+        .Some(RenderDataRD.from_id(_id))
     }
 }
 
 
 // Inherited from RenderData.
-pub fn RenderDataRD.get_render_scene_buffers(obj: RenderDataRD) -> Option<Ref<RenderSceneBuffers>> needs { gdblood_sys.GdExtensionDispatch } { RenderData.get_render_scene_buffers(RenderData.from_id(obj.id)) }
-pub fn RenderDataRD.get_render_scene_data(obj: RenderDataRD) -> Option<RenderSceneData> needs { gdblood_sys.GdExtensionDispatch } { RenderData.get_render_scene_data(RenderData.from_id(obj.id)) }
-pub fn RenderDataRD.get_environment(obj: RenderDataRD) -> RID needs { gdblood_sys.GdExtensionDispatch } { RenderData.get_environment(RenderData.from_id(obj.id)) }
-pub fn RenderDataRD.get_camera_attributes(obj: RenderDataRD) -> RID needs { gdblood_sys.GdExtensionDispatch } { RenderData.get_camera_attributes(RenderData.from_id(obj.id)) }
+pub fn RenderDataRD.get_render_scene_buffers(obj: RenderDataRD) -> Option<Ref<RenderSceneBuffers>> needs { Godot } { RenderData.get_render_scene_buffers(RenderData.from_id(obj.id)) }
+pub fn RenderDataRD.get_render_scene_data(obj: RenderDataRD) -> Option<RenderSceneData> needs { Godot } { RenderData.get_render_scene_data(RenderData.from_id(obj.id)) }
+pub fn RenderDataRD.get_environment(obj: RenderDataRD) -> RID needs { Godot } { RenderData.get_environment(RenderData.from_id(obj.id)) }
+pub fn RenderDataRD.get_camera_attributes(obj: RenderDataRD) -> RID needs { Godot } { RenderData.get_camera_attributes(RenderData.from_id(obj.id)) }

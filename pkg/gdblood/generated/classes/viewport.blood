@@ -17,13 +17,13 @@ pub fn Viewport.from_id(id: u64) -> Viewport { Viewport { id } }
 pub fn Viewport.none() -> Viewport { Viewport { id: 0 } }
 pub fn Viewport.is_null(obj: Viewport) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn Viewport.is_alive(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.is_alive(obj: Viewport) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn Viewport.as_gd(obj: Viewport) -> Gd<Viewport> { Gd.from_id(obj.id) }
 pub fn Viewport.from_gd(handle: Gd<Viewport>) -> Viewport { Viewport { id: handle.id } }
 /// Returns the object as `Viewport` if it is one.
-pub fn Viewport.downcast(obj: Object) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.downcast(obj: Object) -> Option<Viewport> needs { Godot } {
     if !obj.is_null() && obj.is_class("Viewport") { .Some(Viewport { id: obj.id }) } else { .None }
 }
 pub fn Viewport.as_node(obj: Viewport) -> Node { Node { id: obj.id } }
@@ -32,833 +32,573 @@ pub fn Viewport.as_object(obj: Viewport) -> Object { Object { id: obj.id } }
 impl IsNode for Viewport { fn to_node(x: Viewport) -> Node { Viewport.as_node(x) } }
 impl IsObject for Viewport { fn to_object(x: Viewport) -> Object { Viewport.as_object(x) } }
 impl GodotType for Viewport {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "Viewport" }
     fn to_variant(move x: Viewport) -> Variant { .Object(Viewport.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<Viewport> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(Viewport.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<Viewport>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Viewport> {
+        let .Some(_id) = checked_object(value, "Viewport", find) else { return .None }
+        .Some(Viewport.from_id(_id))
     }
 }
 
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_DISABLED: i64 = 0
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_1: i64 = 1
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_4: i64 = 2
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_16: i64 = 3
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_64: i64 = 4
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_256: i64 = 5
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_1024: i64 = 6
-pub const VIEWPORT_SHADOW_ATLAS_QUADRANT_SUBDIV_MAX: i64 = 7
-pub const VIEWPORT_SCALING_3D_MODE_BILINEAR: i64 = 0
-pub const VIEWPORT_SCALING_3D_MODE_FSR: i64 = 1
-pub const VIEWPORT_SCALING_3D_MODE_FSR2: i64 = 2
-pub const VIEWPORT_SCALING_3D_MODE_METALFX_SPATIAL: i64 = 3
-pub const VIEWPORT_SCALING_3D_MODE_METALFX_TEMPORAL: i64 = 4
-pub const VIEWPORT_SCALING_3D_MODE_NEAREST: i64 = 5
-pub const VIEWPORT_SCALING_3D_MODE_MAX: i64 = 6
-pub const VIEWPORT_MSAA_DISABLED: i64 = 0
-pub const VIEWPORT_MSAA_2X: i64 = 1
-pub const VIEWPORT_MSAA_4X: i64 = 2
-pub const VIEWPORT_MSAA_8X: i64 = 3
-pub const VIEWPORT_MSAA_MAX: i64 = 4
-pub const VIEWPORT_ANISOTROPY_DISABLED: i64 = 0
-pub const VIEWPORT_ANISOTROPY_2X: i64 = 1
-pub const VIEWPORT_ANISOTROPY_4X: i64 = 2
-pub const VIEWPORT_ANISOTROPY_8X: i64 = 3
-pub const VIEWPORT_ANISOTROPY_16X: i64 = 4
-pub const VIEWPORT_ANISOTROPY_MAX: i64 = 5
-pub const VIEWPORT_SCREEN_SPACE_AA_DISABLED: i64 = 0
-pub const VIEWPORT_SCREEN_SPACE_AA_FXAA: i64 = 1
-pub const VIEWPORT_SCREEN_SPACE_AA_SMAA: i64 = 2
-pub const VIEWPORT_SCREEN_SPACE_AA_MAX: i64 = 3
-pub const VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME: i64 = 0
-pub const VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME: i64 = 1
-pub const VIEWPORT_RENDER_INFO_DRAW_CALLS_IN_FRAME: i64 = 2
-pub const VIEWPORT_RENDER_INFO_MAX: i64 = 3
-pub const VIEWPORT_RENDER_INFO_TYPE_VISIBLE: i64 = 0
-pub const VIEWPORT_RENDER_INFO_TYPE_SHADOW: i64 = 1
-pub const VIEWPORT_RENDER_INFO_TYPE_CANVAS: i64 = 2
-pub const VIEWPORT_RENDER_INFO_TYPE_MAX: i64 = 3
-pub const VIEWPORT_DEBUG_DRAW_DISABLED: i64 = 0
-pub const VIEWPORT_DEBUG_DRAW_UNSHADED: i64 = 1
-pub const VIEWPORT_DEBUG_DRAW_LIGHTING: i64 = 2
-pub const VIEWPORT_DEBUG_DRAW_OVERDRAW: i64 = 3
-pub const VIEWPORT_DEBUG_DRAW_WIREFRAME: i64 = 4
-pub const VIEWPORT_DEBUG_DRAW_NORMAL_BUFFER: i64 = 5
-pub const VIEWPORT_DEBUG_DRAW_VOXEL_GI_ALBEDO: i64 = 6
-pub const VIEWPORT_DEBUG_DRAW_VOXEL_GI_LIGHTING: i64 = 7
-pub const VIEWPORT_DEBUG_DRAW_VOXEL_GI_EMISSION: i64 = 8
-pub const VIEWPORT_DEBUG_DRAW_SHADOW_ATLAS: i64 = 9
-pub const VIEWPORT_DEBUG_DRAW_DIRECTIONAL_SHADOW_ATLAS: i64 = 10
-pub const VIEWPORT_DEBUG_DRAW_SCENE_LUMINANCE: i64 = 11
-pub const VIEWPORT_DEBUG_DRAW_SSAO: i64 = 12
-pub const VIEWPORT_DEBUG_DRAW_SSIL: i64 = 13
-pub const VIEWPORT_DEBUG_DRAW_PSSM_SPLITS: i64 = 14
-pub const VIEWPORT_DEBUG_DRAW_DECAL_ATLAS: i64 = 15
-pub const VIEWPORT_DEBUG_DRAW_SDFGI: i64 = 16
-pub const VIEWPORT_DEBUG_DRAW_SDFGI_PROBES: i64 = 17
-pub const VIEWPORT_DEBUG_DRAW_GI_BUFFER: i64 = 18
-pub const VIEWPORT_DEBUG_DRAW_DISABLE_LOD: i64 = 19
-pub const VIEWPORT_DEBUG_DRAW_CLUSTER_OMNI_LIGHTS: i64 = 20
-pub const VIEWPORT_DEBUG_DRAW_CLUSTER_SPOT_LIGHTS: i64 = 21
-pub const VIEWPORT_DEBUG_DRAW_CLUSTER_DECALS: i64 = 22
-pub const VIEWPORT_DEBUG_DRAW_CLUSTER_REFLECTION_PROBES: i64 = 23
-pub const VIEWPORT_DEBUG_DRAW_OCCLUDERS: i64 = 24
-pub const VIEWPORT_DEBUG_DRAW_MOTION_VECTORS: i64 = 25
-pub const VIEWPORT_DEBUG_DRAW_INTERNAL_BUFFER: i64 = 26
-pub const VIEWPORT_DEBUG_DRAW_CLUSTER_AREA_LIGHTS: i64 = 27
-pub const VIEWPORT_DEBUG_DRAW_AREA_LIGHT_ATLAS: i64 = 28
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST: i64 = 0
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR: i64 = 1
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS: i64 = 2
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST_WITH_MIPMAPS: i64 = 3
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_PARENT_NODE: i64 = 4
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_MAX: i64 = 5
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_DISABLED: i64 = 0
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_ENABLED: i64 = 1
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_MIRROR: i64 = 2
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_PARENT_NODE: i64 = 3
-pub const VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_MAX: i64 = 4
-pub const VIEWPORT_SDF_OVERSIZE_100_PERCENT: i64 = 0
-pub const VIEWPORT_SDF_OVERSIZE_120_PERCENT: i64 = 1
-pub const VIEWPORT_SDF_OVERSIZE_150_PERCENT: i64 = 2
-pub const VIEWPORT_SDF_OVERSIZE_200_PERCENT: i64 = 3
-pub const VIEWPORT_SDF_OVERSIZE_MAX: i64 = 4
-pub const VIEWPORT_SDF_SCALE_100_PERCENT: i64 = 0
-pub const VIEWPORT_SDF_SCALE_50_PERCENT: i64 = 1
-pub const VIEWPORT_SDF_SCALE_25_PERCENT: i64 = 2
-pub const VIEWPORT_SDF_SCALE_MAX: i64 = 3
-pub const VIEWPORT_VRS_DISABLED: i64 = 0
-pub const VIEWPORT_VRS_TEXTURE: i64 = 1
-pub const VIEWPORT_VRS_XR: i64 = 2
-pub const VIEWPORT_VRS_MAX: i64 = 3
-pub const VIEWPORT_VRS_UPDATE_DISABLED: i64 = 0
-pub const VIEWPORT_VRS_UPDATE_ONCE: i64 = 1
-pub const VIEWPORT_VRS_UPDATE_ALWAYS: i64 = 2
-pub const VIEWPORT_VRS_UPDATE_MAX: i64 = 3
 pub const SIGNAL_VIEWPORT_SIZE_CHANGED: str = "size_changed"
 pub const SIGNAL_VIEWPORT_GUI_FOCUS_CHANGED: str = "gui_focus_changed"
-pub fn Viewport.set_world_2d<A0: IsWorld2D>(obj: Viewport, world_2d: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.set_world_2d<A0: IsWorld2D>(obj: Viewport, world_2d: A0) needs { Godot } {
     let _world_2d = IsWorld2D.to_world2d(world_2d)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_world_2d").view_of(), 2736080068)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _world_2d.id)
+    GodotCalls.call4_void(289, "Viewport.set_world_2d", 2736080068, obj.id, 2, _world_2d.id, 0, 0, 0)
 }
-pub fn Viewport.get_world_2d(obj: Viewport) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_world_2d").view_of(), 2339128592)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_world_2d(obj: Viewport) -> Option<Ref<World2D>> needs { Godot } {
+    let _id = GodotCalls.call0_object(290, "Viewport.get_world_2d", 2339128592, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(World2D.from_id(_id), _id)) }
 }
-pub fn Viewport.find_world_2d(obj: Viewport) -> Option<Ref<World2D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("find_world_2d").view_of(), 2339128592)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.find_world_2d(obj: Viewport) -> Option<Ref<World2D>> needs { Godot } {
+    let _id = GodotCalls.call0_object(291, "Viewport.find_world_2d", 2339128592, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(World2D.from_id(_id), _id)) }
 }
-pub fn Viewport.set_canvas_transform(obj: Viewport, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_canvas_transform").view_of(), 2761652528)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    stage_transform2d(xform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn Viewport.set_canvas_transform(obj: Viewport, xform: Transform2D) needs { Godot } {
+    GodotCalls.call1_transform2d(292, "Viewport.set_canvas_transform", 2761652528, obj.id, xform)
 }
-pub fn Viewport.get_canvas_transform(obj: Viewport) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_canvas_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform2d()
+pub fn Viewport.get_canvas_transform(obj: Viewport) -> Transform2D needs { Godot } {
+    GodotCalls.call0_transform2d(293, "Viewport.get_canvas_transform", 3814499831, obj.id)
 }
-pub fn Viewport.set_global_canvas_transform(obj: Viewport, xform: Transform2D) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_global_canvas_transform").view_of(), 2761652528)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    stage_transform2d(xform)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn Viewport.set_global_canvas_transform(obj: Viewport, xform: Transform2D) needs { Godot } {
+    GodotCalls.call1_transform2d(294, "Viewport.set_global_canvas_transform", 2761652528, obj.id, xform)
 }
-pub fn Viewport.get_global_canvas_transform(obj: Viewport) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_global_canvas_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform2d()
+pub fn Viewport.get_global_canvas_transform(obj: Viewport) -> Transform2D needs { Godot } {
+    GodotCalls.call0_transform2d(295, "Viewport.get_global_canvas_transform", 3814499831, obj.id)
 }
-pub fn Viewport.get_stretch_transform(obj: Viewport) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_stretch_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform2d()
+pub fn Viewport.get_stretch_transform(obj: Viewport) -> Transform2D needs { Godot } {
+    GodotCalls.call0_transform2d(296, "Viewport.get_stretch_transform", 3814499831, obj.id)
 }
-pub fn Viewport.get_final_transform(obj: Viewport) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_final_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform2d()
+pub fn Viewport.get_final_transform(obj: Viewport) -> Transform2D needs { Godot } {
+    GodotCalls.call0_transform2d(297, "Viewport.get_final_transform", 3814499831, obj.id)
 }
-pub fn Viewport.get_screen_transform(obj: Viewport) -> Transform2D needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_screen_transform").view_of(), 3814499831)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_transform2d()
+pub fn Viewport.get_screen_transform(obj: Viewport) -> Transform2D needs { Godot } {
+    GodotCalls.call0_transform2d(298, "Viewport.get_screen_transform", 3814499831, obj.id)
 }
-pub fn Viewport.get_visible_rect(obj: Viewport) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_visible_rect").view_of(), 1639390495)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_rect2()
+pub fn Viewport.get_visible_rect(obj: Viewport) -> Rect2 needs { Godot } {
+    GodotCalls.call0_rect2(299, "Viewport.get_visible_rect", 1639390495, obj.id)
 }
-pub fn Viewport.set_transparent_background(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_transparent_background").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_transparent_background(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(300, "Viewport.set_transparent_background", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.has_transparent_background(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("has_transparent_background").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.has_transparent_background(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(301, "Viewport.has_transparent_background", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_use_hdr_2d(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_hdr_2d").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_use_hdr_2d(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(302, "Viewport.set_use_hdr_2d", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_using_hdr_2d(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_hdr_2d").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_hdr_2d(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(303, "Viewport.is_using_hdr_2d", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_msaa_2d(obj: Viewport, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_msaa_2d").view_of(), 3330258708)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, msaa)
+pub fn Viewport.set_msaa_2d(obj: Viewport, msaa: Viewport.MSAA) needs { Godot } {
+    GodotCalls.call1_i64(304, "Viewport.set_msaa_2d", 3330258708, obj.id, msaa.to_i64())
 }
-pub fn Viewport.get_msaa_2d(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_msaa_2d").view_of(), 2542055527)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_msaa_2d(obj: Viewport) -> Viewport.MSAA needs { Godot } {
+    Viewport.MSAA.from_i64(GodotCalls.call0_i64(305, "Viewport.get_msaa_2d", 2542055527, obj.id))
 }
-pub fn Viewport.set_msaa_3d(obj: Viewport, msaa: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_msaa_3d").view_of(), 3330258708)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, msaa)
+pub fn Viewport.set_msaa_3d(obj: Viewport, msaa: Viewport.MSAA) needs { Godot } {
+    GodotCalls.call1_i64(306, "Viewport.set_msaa_3d", 3330258708, obj.id, msaa.to_i64())
 }
-pub fn Viewport.get_msaa_3d(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_msaa_3d").view_of(), 2542055527)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_msaa_3d(obj: Viewport) -> Viewport.MSAA needs { Godot } {
+    Viewport.MSAA.from_i64(GodotCalls.call0_i64(307, "Viewport.get_msaa_3d", 2542055527, obj.id))
 }
-pub fn Viewport.set_screen_space_aa(obj: Viewport, screen_space_aa: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_screen_space_aa").view_of(), 3544169389)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, screen_space_aa)
+pub fn Viewport.set_screen_space_aa(obj: Viewport, screen_space_aa: Viewport.ScreenSpaceAA) needs { Godot } {
+    GodotCalls.call1_i64(308, "Viewport.set_screen_space_aa", 3544169389, obj.id, screen_space_aa.to_i64())
 }
-pub fn Viewport.get_screen_space_aa(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_screen_space_aa").view_of(), 1390814124)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_screen_space_aa(obj: Viewport) -> Viewport.ScreenSpaceAA needs { Godot } {
+    Viewport.ScreenSpaceAA.from_i64(GodotCalls.call0_i64(309, "Viewport.get_screen_space_aa", 1390814124, obj.id))
 }
-pub fn Viewport.set_use_taa(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_taa").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_use_taa(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(310, "Viewport.set_use_taa", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_using_taa(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_taa").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_taa(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(311, "Viewport.is_using_taa", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_use_debanding(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_debanding").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_use_debanding(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(312, "Viewport.set_use_debanding", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_using_debanding(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_debanding").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_debanding(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(313, "Viewport.is_using_debanding", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_use_occlusion_culling(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_occlusion_culling").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_use_occlusion_culling(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(314, "Viewport.set_use_occlusion_culling", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_using_occlusion_culling(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_occlusion_culling").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_occlusion_culling(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(315, "Viewport.is_using_occlusion_culling", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_debug_draw(obj: Viewport, debug_draw: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_debug_draw").view_of(), 1970246205)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, debug_draw)
+pub fn Viewport.set_debug_draw(obj: Viewport, debug_draw: Viewport.DebugDraw) needs { Godot } {
+    GodotCalls.call1_i64(316, "Viewport.set_debug_draw", 1970246205, obj.id, debug_draw.to_i64())
 }
-pub fn Viewport.get_debug_draw(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_debug_draw").view_of(), 579191299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_debug_draw(obj: Viewport) -> Viewport.DebugDraw needs { Godot } {
+    Viewport.DebugDraw.from_i64(GodotCalls.call0_i64(317, "Viewport.get_debug_draw", 579191299, obj.id))
 }
-pub fn Viewport.set_use_oversampling(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_oversampling").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_use_oversampling(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(318, "Viewport.set_use_oversampling", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_using_oversampling(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_oversampling").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_oversampling(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(319, "Viewport.is_using_oversampling", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_oversampling_override(obj: Viewport, oversampling: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_oversampling_override").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, oversampling)
+pub fn Viewport.set_oversampling_override(obj: Viewport, oversampling: f64) needs { Godot } {
+    GodotCalls.call1_f64(320, "Viewport.set_oversampling_override", 373806689, obj.id, oversampling)
 }
-pub fn Viewport.get_oversampling_override(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_oversampling_override").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Viewport.get_oversampling_override(obj: Viewport) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(321, "Viewport.get_oversampling_override", 1740695150, obj.id)
 }
-pub fn Viewport.get_oversampling(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_oversampling").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Viewport.get_oversampling(obj: Viewport) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(322, "Viewport.get_oversampling", 1740695150, obj.id)
 }
-pub fn Viewport.get_render_info(obj: Viewport, r#type: i64, info: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_render_info").view_of(), 481977019)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#type)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(info)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn Viewport.get_render_info(obj: Viewport, r#type: Viewport.RenderInfoType, info: Viewport.RenderInfo) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(323, "Viewport.get_render_info", 481977019, obj.id, 5, cell_i64(r#type.to_i64()), cell_i64(info.to_i64()), 0, 0)
 }
-pub fn Viewport.get_texture(obj: Viewport) -> Option<Ref<ViewportTexture>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_texture").view_of(), 1746695840)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_texture(obj: Viewport) -> Option<Ref<ViewportTexture>> needs { Godot } {
+    let _id = GodotCalls.call0_object(324, "Viewport.get_texture", 1746695840, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(ViewportTexture.from_id(_id), _id)) }
 }
-pub fn Viewport.set_physics_object_picking(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_physics_object_picking").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_physics_object_picking(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(325, "Viewport.set_physics_object_picking", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.get_physics_object_picking(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_physics_object_picking").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.get_physics_object_picking(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(326, "Viewport.get_physics_object_picking", 2240911060, obj.id) != 0
 }
-pub fn Viewport.set_physics_object_picking_sort(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_physics_object_picking_sort").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_physics_object_picking_sort(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(327, "Viewport.set_physics_object_picking_sort", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.get_physics_object_picking_sort(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_physics_object_picking_sort").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.get_physics_object_picking_sort(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(328, "Viewport.get_physics_object_picking_sort", 2240911060, obj.id) != 0
 }
-pub fn Viewport.set_physics_object_picking_first_only(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_physics_object_picking_first_only").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_physics_object_picking_first_only(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(329, "Viewport.set_physics_object_picking_first_only", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.get_physics_object_picking_first_only(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_physics_object_picking_first_only").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.get_physics_object_picking_first_only(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(330, "Viewport.get_physics_object_picking_first_only", 2240911060, obj.id) != 0
 }
-pub fn Viewport.get_viewport_rid(obj: Viewport) -> RID needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_viewport_rid").view_of(), 2944877500)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    RID { id: gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64() }
+pub fn Viewport.get_viewport_rid(obj: Viewport) -> RID needs { Godot } {
+    RID { id: GodotCalls.call0_i64(331, "Viewport.get_viewport_rid", 2944877500, obj.id) }
 }
-pub fn Viewport.push_text_input(obj: Viewport, text: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("push_text_input").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
+pub fn Viewport.push_text_input(obj: Viewport, text: str) needs { Godot } {
+    GodotCalls.begin(332, "Viewport.push_text_input", 83702148, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(text)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn Viewport.push_input<A0: IsInputEvent>(obj: Viewport, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.push_input<A0: IsInputEvent>(obj: Viewport, event: A0, in_local_coords: bool = false) needs { Godot } {
     let _event = IsInputEvent.to_input_event(event)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("push_input").view_of(), 3644664830)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_event.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if in_local_coords { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(333, "Viewport.push_input", 3644664830, obj.id, 6, _event.id, cell_bool(in_local_coords), 0, 0)
 }
-pub fn Viewport.push_unhandled_input<A0: IsInputEvent>(obj: Viewport, event: A0, in_local_coords: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.push_unhandled_input<A0: IsInputEvent>(obj: Viewport, event: A0, in_local_coords: bool = false) needs { Godot } {
     let _event = IsInputEvent.to_input_event(event)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("push_unhandled_input").view_of(), 3644664830)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_event.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if in_local_coords { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(334, "Viewport.push_unhandled_input", 3644664830, obj.id, 6, _event.id, cell_bool(in_local_coords), 0, 0)
 }
-pub fn Viewport.notify_mouse_entered(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("notify_mouse_entered").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn Viewport.notify_mouse_entered(obj: Viewport) needs { Godot } {
+    GodotCalls.call0_void(335, "Viewport.notify_mouse_entered", 3218959716, obj.id)
 }
-pub fn Viewport.notify_mouse_exited(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("notify_mouse_exited").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn Viewport.notify_mouse_exited(obj: Viewport) needs { Godot } {
+    GodotCalls.call0_void(336, "Viewport.notify_mouse_exited", 3218959716, obj.id)
 }
-pub fn Viewport.get_mouse_position(obj: Viewport) -> Vector2 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_mouse_position").view_of(), 3341600327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_vector2()
+pub fn Viewport.get_mouse_position(obj: Viewport) -> Vector2 needs { Godot } {
+    GodotCalls.call0_vector2(337, "Viewport.get_mouse_position", 3341600327, obj.id)
 }
-pub fn Viewport.warp_mouse(obj: Viewport, position: Vector2) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("warp_mouse").view_of(), 743155724)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_vec2(_mb, obj.id, position.x, position.y)
+pub fn Viewport.warp_mouse(obj: Viewport, position: Vector2) needs { Godot } {
+    GodotCalls.call1_vector2(338, "Viewport.warp_mouse", 743155724, obj.id, position)
 }
-pub fn Viewport.update_mouse_cursor_state(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("update_mouse_cursor_state").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn Viewport.update_mouse_cursor_state(obj: Viewport) needs { Godot } {
+    GodotCalls.call0_void(339, "Viewport.update_mouse_cursor_state", 3218959716, obj.id)
 }
-pub fn Viewport.gui_cancel_drag(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_cancel_drag").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn Viewport.gui_cancel_drag(obj: Viewport) needs { Godot } {
+    GodotCalls.call0_void(340, "Viewport.gui_cancel_drag", 3218959716, obj.id)
 }
-pub fn Viewport.gui_get_drag_data(obj: Viewport) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_get_drag_data").view_of(), 1214101251)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn Viewport.gui_get_drag_data(obj: Viewport) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(341, "Viewport.gui_get_drag_data", 1214101251, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn Viewport.gui_get_drag_description(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_get_drag_description").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn Viewport.gui_get_drag_description(obj: Viewport) -> str needs { Godot } {
+    GodotCalls.begin(342, "Viewport.gui_get_drag_description", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn Viewport.gui_set_drag_description(obj: Viewport, description: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_set_drag_description").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
+pub fn Viewport.gui_set_drag_description(obj: Viewport, description: str) needs { Godot } {
+    GodotCalls.begin(343, "Viewport.gui_set_drag_description", 83702148, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(description)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn Viewport.gui_is_dragging(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_is_dragging").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.gui_is_dragging(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(344, "Viewport.gui_is_dragging", 36873697, obj.id) != 0
 }
-pub fn Viewport.gui_is_drag_successful(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_is_drag_successful").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.gui_is_drag_successful(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(345, "Viewport.gui_is_drag_successful", 36873697, obj.id) != 0
 }
-pub fn Viewport.gui_release_focus(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_release_focus").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn Viewport.gui_release_focus(obj: Viewport) needs { Godot } {
+    GodotCalls.call0_void(346, "Viewport.gui_release_focus", 3218959716, obj.id)
 }
-pub fn Viewport.gui_get_focus_owner(obj: Viewport) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_get_focus_owner").view_of(), 2783021301)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.gui_get_focus_owner(obj: Viewport) -> Option<Control> needs { Godot } {
+    let _id = GodotCalls.call0_object(347, "Viewport.gui_get_focus_owner", 2783021301, obj.id)
     if _id == 0 { .None } else { .Some(Control.from_id(_id)) }
 }
-pub fn Viewport.gui_get_hovered_control(obj: Viewport) -> Option<Control> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("gui_get_hovered_control").view_of(), 2783021301)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.gui_get_hovered_control(obj: Viewport) -> Option<Control> needs { Godot } {
+    let _id = GodotCalls.call0_object(348, "Viewport.gui_get_hovered_control", 2783021301, obj.id)
     if _id == 0 { .None } else { .Some(Control.from_id(_id)) }
 }
-pub fn Viewport.set_disable_input(obj: Viewport, disable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_disable_input").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if disable { 1 } else { 0 })
+pub fn Viewport.set_disable_input(obj: Viewport, disable: bool) needs { Godot } {
+    GodotCalls.call4_void(349, "Viewport.set_disable_input", 2586408642, obj.id, 1, cell_bool(disable), 0, 0, 0)
 }
-pub fn Viewport.is_input_disabled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_input_disabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_input_disabled(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(350, "Viewport.is_input_disabled", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_positional_shadow_atlas_size(obj: Viewport, size: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_positional_shadow_atlas_size").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, size)
+pub fn Viewport.set_positional_shadow_atlas_size(obj: Viewport, size: i64) needs { Godot } {
+    GodotCalls.call1_i64(351, "Viewport.set_positional_shadow_atlas_size", 1286410249, obj.id, size)
 }
-pub fn Viewport.get_positional_shadow_atlas_size(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_positional_shadow_atlas_size").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_positional_shadow_atlas_size(obj: Viewport) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(352, "Viewport.get_positional_shadow_atlas_size", 3905245786, obj.id)
 }
-pub fn Viewport.set_positional_shadow_atlas_16_bits(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_positional_shadow_atlas_16_bits").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_positional_shadow_atlas_16_bits(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(353, "Viewport.set_positional_shadow_atlas_16_bits", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.get_positional_shadow_atlas_16_bits(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_positional_shadow_atlas_16_bits").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.get_positional_shadow_atlas_16_bits(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(354, "Viewport.get_positional_shadow_atlas_16_bits", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_snap_controls_to_pixels(obj: Viewport, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_snap_controls_to_pixels").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Viewport.set_snap_controls_to_pixels(obj: Viewport, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(355, "Viewport.set_snap_controls_to_pixels", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Viewport.is_snap_controls_to_pixels_enabled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_snap_controls_to_pixels_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_snap_controls_to_pixels_enabled(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(356, "Viewport.is_snap_controls_to_pixels_enabled", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_snap_2d_transforms_to_pixel(obj: Viewport, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_snap_2d_transforms_to_pixel").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Viewport.set_snap_2d_transforms_to_pixel(obj: Viewport, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(357, "Viewport.set_snap_2d_transforms_to_pixel", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Viewport.is_snap_2d_transforms_to_pixel_enabled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_snap_2d_transforms_to_pixel_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_snap_2d_transforms_to_pixel_enabled(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(358, "Viewport.is_snap_2d_transforms_to_pixel_enabled", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_snap_2d_vertices_to_pixel(obj: Viewport, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_snap_2d_vertices_to_pixel").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
+pub fn Viewport.set_snap_2d_vertices_to_pixel(obj: Viewport, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(359, "Viewport.set_snap_2d_vertices_to_pixel", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
 }
-pub fn Viewport.is_snap_2d_vertices_to_pixel_enabled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_snap_2d_vertices_to_pixel_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_snap_2d_vertices_to_pixel_enabled(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(360, "Viewport.is_snap_2d_vertices_to_pixel_enabled", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_positional_shadow_atlas_quadrant_subdiv(obj: Viewport, quadrant: i64, subdiv: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_positional_shadow_atlas_quadrant_subdiv").view_of(), 2596956071)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(quadrant)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(subdiv)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn Viewport.set_positional_shadow_atlas_quadrant_subdiv(obj: Viewport, quadrant: i64, subdiv: Viewport.PositionalShadowAtlasQuadrantSubdiv) needs { Godot } {
+    GodotCalls.call4_void(361, "Viewport.set_positional_shadow_atlas_quadrant_subdiv", 2596956071, obj.id, 5, cell_i64(quadrant), cell_i64(subdiv.to_i64()), 0, 0)
 }
-pub fn Viewport.get_positional_shadow_atlas_quadrant_subdiv(obj: Viewport, quadrant: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_positional_shadow_atlas_quadrant_subdiv").view_of(), 2676778355)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(quadrant)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn Viewport.get_positional_shadow_atlas_quadrant_subdiv(obj: Viewport, quadrant: i64) -> Viewport.PositionalShadowAtlasQuadrantSubdiv needs { Godot } {
+    Viewport.PositionalShadowAtlasQuadrantSubdiv.from_i64(GodotCalls.call4_i64(362, "Viewport.get_positional_shadow_atlas_quadrant_subdiv", 2676778355, obj.id, 1, cell_i64(quadrant), 0, 0, 0))
 }
-pub fn Viewport.set_input_as_handled(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_input_as_handled").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn Viewport.set_input_as_handled(obj: Viewport) needs { Godot } {
+    GodotCalls.call0_void(363, "Viewport.set_input_as_handled", 3218959716, obj.id)
 }
-pub fn Viewport.is_input_handled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_input_handled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_input_handled(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(364, "Viewport.is_input_handled", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_handle_input_locally(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_handle_input_locally").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_handle_input_locally(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(365, "Viewport.set_handle_input_locally", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_handling_input_locally(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_handling_input_locally").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_handling_input_locally(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(366, "Viewport.is_handling_input_locally", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_default_canvas_item_texture_filter(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_default_canvas_item_texture_filter").view_of(), 2815160100)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
+pub fn Viewport.set_default_canvas_item_texture_filter(obj: Viewport, mode: Viewport.DefaultCanvasItemTextureFilter) needs { Godot } {
+    GodotCalls.call1_i64(367, "Viewport.set_default_canvas_item_texture_filter", 2815160100, obj.id, mode.to_i64())
 }
-pub fn Viewport.get_default_canvas_item_texture_filter(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_default_canvas_item_texture_filter").view_of(), 896601198)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_default_canvas_item_texture_filter(obj: Viewport) -> Viewport.DefaultCanvasItemTextureFilter needs { Godot } {
+    Viewport.DefaultCanvasItemTextureFilter.from_i64(GodotCalls.call0_i64(368, "Viewport.get_default_canvas_item_texture_filter", 896601198, obj.id))
 }
-pub fn Viewport.set_embedding_subwindows(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_embedding_subwindows").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_embedding_subwindows(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(369, "Viewport.set_embedding_subwindows", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_embedding_subwindows(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_embedding_subwindows").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_embedding_subwindows(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(370, "Viewport.is_embedding_subwindows", 36873697, obj.id) != 0
 }
-pub fn Viewport.get_embedded_subwindows(obj: Viewport) -> Vec<Window> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_embedded_subwindows").view_of(), 3995934104)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn Viewport.get_embedded_subwindows(obj: Viewport) -> Vec<Window> needs { Godot } {
+    GodotCalls.begin(371, "Viewport.get_embedded_subwindows", 3995934104, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => Window.from_id(read_variant_object_id(_e)) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn Viewport.set_drag_threshold(obj: Viewport, threshold: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_drag_threshold").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, threshold)
+pub fn Viewport.set_drag_threshold(obj: Viewport, threshold: i64) needs { Godot } {
+    GodotCalls.call1_i64(372, "Viewport.set_drag_threshold", 1286410249, obj.id, threshold)
 }
-pub fn Viewport.get_drag_threshold(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_drag_threshold").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_drag_threshold(obj: Viewport) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(373, "Viewport.get_drag_threshold", 3905245786, obj.id)
 }
-pub fn Viewport.set_canvas_cull_mask(obj: Viewport, mask: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_canvas_cull_mask").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mask)
+pub fn Viewport.set_canvas_cull_mask(obj: Viewport, mask: i64) needs { Godot } {
+    GodotCalls.call1_i64(374, "Viewport.set_canvas_cull_mask", 1286410249, obj.id, mask)
 }
-pub fn Viewport.get_canvas_cull_mask(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_canvas_cull_mask").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_canvas_cull_mask(obj: Viewport) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(375, "Viewport.get_canvas_cull_mask", 3905245786, obj.id)
 }
-pub fn Viewport.set_canvas_cull_mask_bit(obj: Viewport, r#layer: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_canvas_cull_mask_bit").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn Viewport.set_canvas_cull_mask_bit(obj: Viewport, r#layer: i64, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(376, "Viewport.set_canvas_cull_mask_bit", 300928843, obj.id, 5, cell_i64(r#layer), cell_bool(enable), 0, 0)
 }
-pub fn Viewport.get_canvas_cull_mask_bit(obj: Viewport, r#layer: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_canvas_cull_mask_bit").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(r#layer)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn Viewport.get_canvas_cull_mask_bit(obj: Viewport, r#layer: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(377, "Viewport.get_canvas_cull_mask_bit", 1116898809, obj.id, 1, cell_i64(r#layer), 0, 0, 0) != 0
 }
-pub fn Viewport.set_default_canvas_item_texture_repeat(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_default_canvas_item_texture_repeat").view_of(), 1658513413)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
+pub fn Viewport.set_default_canvas_item_texture_repeat(obj: Viewport, mode: Viewport.DefaultCanvasItemTextureRepeat) needs { Godot } {
+    GodotCalls.call1_i64(378, "Viewport.set_default_canvas_item_texture_repeat", 1658513413, obj.id, mode.to_i64())
 }
-pub fn Viewport.get_default_canvas_item_texture_repeat(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_default_canvas_item_texture_repeat").view_of(), 4049774160)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_default_canvas_item_texture_repeat(obj: Viewport) -> Viewport.DefaultCanvasItemTextureRepeat needs { Godot } {
+    Viewport.DefaultCanvasItemTextureRepeat.from_i64(GodotCalls.call0_i64(379, "Viewport.get_default_canvas_item_texture_repeat", 4049774160, obj.id))
 }
-pub fn Viewport.set_sdf_oversize(obj: Viewport, oversize: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_sdf_oversize").view_of(), 2574159017)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, oversize)
+pub fn Viewport.set_sdf_oversize(obj: Viewport, oversize: Viewport.SDFOversize) needs { Godot } {
+    GodotCalls.call1_i64(380, "Viewport.set_sdf_oversize", 2574159017, obj.id, oversize.to_i64())
 }
-pub fn Viewport.get_sdf_oversize(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_sdf_oversize").view_of(), 2631427510)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_sdf_oversize(obj: Viewport) -> Viewport.SDFOversize needs { Godot } {
+    Viewport.SDFOversize.from_i64(GodotCalls.call0_i64(381, "Viewport.get_sdf_oversize", 2631427510, obj.id))
 }
-pub fn Viewport.set_sdf_scale(obj: Viewport, scale: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_sdf_scale").view_of(), 1402773951)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, scale)
+pub fn Viewport.set_sdf_scale(obj: Viewport, scale: Viewport.SDFScale) needs { Godot } {
+    GodotCalls.call1_i64(382, "Viewport.set_sdf_scale", 1402773951, obj.id, scale.to_i64())
 }
-pub fn Viewport.get_sdf_scale(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_sdf_scale").view_of(), 3162688184)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_sdf_scale(obj: Viewport) -> Viewport.SDFScale needs { Godot } {
+    Viewport.SDFScale.from_i64(GodotCalls.call0_i64(383, "Viewport.get_sdf_scale", 3162688184, obj.id))
 }
-pub fn Viewport.set_mesh_lod_threshold(obj: Viewport, pixels: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_mesh_lod_threshold").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, pixels)
+pub fn Viewport.set_mesh_lod_threshold(obj: Viewport, pixels: f64) needs { Godot } {
+    GodotCalls.call1_f64(384, "Viewport.set_mesh_lod_threshold", 373806689, obj.id, pixels)
 }
-pub fn Viewport.get_mesh_lod_threshold(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_mesh_lod_threshold").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Viewport.get_mesh_lod_threshold(obj: Viewport) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(385, "Viewport.get_mesh_lod_threshold", 1740695150, obj.id)
 }
-pub fn Viewport.set_as_audio_listener_2d(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_as_audio_listener_2d").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_as_audio_listener_2d(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(386, "Viewport.set_as_audio_listener_2d", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_audio_listener_2d(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_audio_listener_2d").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_audio_listener_2d(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(387, "Viewport.is_audio_listener_2d", 36873697, obj.id) != 0
 }
-pub fn Viewport.get_audio_listener_2d(obj: Viewport) -> Option<AudioListener2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_audio_listener_2d").view_of(), 1840977180)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_audio_listener_2d(obj: Viewport) -> Option<AudioListener2D> needs { Godot } {
+    let _id = GodotCalls.call0_object(388, "Viewport.get_audio_listener_2d", 1840977180, obj.id)
     if _id == 0 { .None } else { .Some(AudioListener2D.from_id(_id)) }
 }
-pub fn Viewport.get_camera_2d(obj: Viewport) -> Option<Camera2D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_camera_2d").view_of(), 3551466917)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_camera_2d(obj: Viewport) -> Option<Camera2D> needs { Godot } {
+    let _id = GodotCalls.call0_object(389, "Viewport.get_camera_2d", 3551466917, obj.id)
     if _id == 0 { .None } else { .Some(Camera2D.from_id(_id)) }
 }
-pub fn Viewport.set_world_3d<A0: IsWorld3D>(obj: Viewport, world_3d: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.set_world_3d<A0: IsWorld3D>(obj: Viewport, world_3d: A0) needs { Godot } {
     let _world_3d = IsWorld3D.to_world3d(world_3d)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_world_3d").view_of(), 1400875337)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _world_3d.id)
+    GodotCalls.call4_void(390, "Viewport.set_world_3d", 1400875337, obj.id, 2, _world_3d.id, 0, 0, 0)
 }
-pub fn Viewport.get_world_3d(obj: Viewport) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_world_3d").view_of(), 317588385)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_world_3d(obj: Viewport) -> Option<Ref<World3D>> needs { Godot } {
+    let _id = GodotCalls.call0_object(391, "Viewport.get_world_3d", 317588385, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(World3D.from_id(_id), _id)) }
 }
-pub fn Viewport.find_world_3d(obj: Viewport) -> Option<Ref<World3D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("find_world_3d").view_of(), 317588385)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.find_world_3d(obj: Viewport) -> Option<Ref<World3D>> needs { Godot } {
+    let _id = GodotCalls.call0_object(392, "Viewport.find_world_3d", 317588385, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(World3D.from_id(_id), _id)) }
 }
-pub fn Viewport.set_use_own_world_3d(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_own_world_3d").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_use_own_world_3d(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(393, "Viewport.set_use_own_world_3d", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_using_own_world_3d(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_own_world_3d").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_own_world_3d(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(394, "Viewport.is_using_own_world_3d", 36873697, obj.id) != 0
 }
-pub fn Viewport.get_audio_listener_3d(obj: Viewport) -> Option<AudioListener3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_audio_listener_3d").view_of(), 3472246991)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_audio_listener_3d(obj: Viewport) -> Option<AudioListener3D> needs { Godot } {
+    let _id = GodotCalls.call0_object(395, "Viewport.get_audio_listener_3d", 3472246991, obj.id)
     if _id == 0 { .None } else { .Some(AudioListener3D.from_id(_id)) }
 }
-pub fn Viewport.get_camera_3d(obj: Viewport) -> Option<Camera3D> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_camera_3d").view_of(), 2285090890)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_camera_3d(obj: Viewport) -> Option<Camera3D> needs { Godot } {
+    let _id = GodotCalls.call0_object(396, "Viewport.get_camera_3d", 2285090890, obj.id)
     if _id == 0 { .None } else { .Some(Camera3D.from_id(_id)) }
 }
-pub fn Viewport.set_as_audio_listener_3d(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_as_audio_listener_3d").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn Viewport.set_as_audio_listener_3d(obj: Viewport, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(397, "Viewport.set_as_audio_listener_3d", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn Viewport.is_audio_listener_3d(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_audio_listener_3d").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_audio_listener_3d(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(398, "Viewport.is_audio_listener_3d", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_disable_3d(obj: Viewport, disable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_disable_3d").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if disable { 1 } else { 0 })
+pub fn Viewport.set_disable_3d(obj: Viewport, disable: bool) needs { Godot } {
+    GodotCalls.call4_void(399, "Viewport.set_disable_3d", 2586408642, obj.id, 1, cell_bool(disable), 0, 0, 0)
 }
-pub fn Viewport.is_3d_disabled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_3d_disabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_3d_disabled(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(400, "Viewport.is_3d_disabled", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_use_xr(obj: Viewport, use: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_use_xr").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if use { 1 } else { 0 })
+pub fn Viewport.set_use_xr(obj: Viewport, use: bool) needs { Godot } {
+    GodotCalls.call4_void(401, "Viewport.set_use_xr", 2586408642, obj.id, 1, cell_bool(use), 0, 0, 0)
 }
-pub fn Viewport.is_using_xr(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("is_using_xr").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn Viewport.is_using_xr(obj: Viewport) -> bool needs { Godot } {
+    GodotCalls.call0_i64(402, "Viewport.is_using_xr", 36873697, obj.id) != 0
 }
-pub fn Viewport.set_scaling_3d_mode(obj: Viewport, scaling_3d_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_scaling_3d_mode").view_of(), 1531597597)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, scaling_3d_mode)
+pub fn Viewport.set_scaling_3d_mode(obj: Viewport, scaling_3d_mode: Viewport.Scaling3DMode) needs { Godot } {
+    GodotCalls.call1_i64(403, "Viewport.set_scaling_3d_mode", 1531597597, obj.id, scaling_3d_mode.to_i64())
 }
-pub fn Viewport.get_scaling_3d_mode(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_scaling_3d_mode").view_of(), 2597660574)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_scaling_3d_mode(obj: Viewport) -> Viewport.Scaling3DMode needs { Godot } {
+    Viewport.Scaling3DMode.from_i64(GodotCalls.call0_i64(404, "Viewport.get_scaling_3d_mode", 2597660574, obj.id))
 }
-pub fn Viewport.set_scaling_3d_scale(obj: Viewport, scale: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_scaling_3d_scale").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, scale)
+pub fn Viewport.set_scaling_3d_scale(obj: Viewport, scale: f64) needs { Godot } {
+    GodotCalls.call1_f64(405, "Viewport.set_scaling_3d_scale", 373806689, obj.id, scale)
 }
-pub fn Viewport.get_scaling_3d_scale(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_scaling_3d_scale").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Viewport.get_scaling_3d_scale(obj: Viewport) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(406, "Viewport.get_scaling_3d_scale", 1740695150, obj.id)
 }
-pub fn Viewport.set_fsr_sharpness(obj: Viewport, fsr_sharpness: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_fsr_sharpness").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, fsr_sharpness)
+pub fn Viewport.set_fsr_sharpness(obj: Viewport, fsr_sharpness: f64) needs { Godot } {
+    GodotCalls.call1_f64(407, "Viewport.set_fsr_sharpness", 373806689, obj.id, fsr_sharpness)
 }
-pub fn Viewport.get_fsr_sharpness(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_fsr_sharpness").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Viewport.get_fsr_sharpness(obj: Viewport) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(408, "Viewport.get_fsr_sharpness", 1740695150, obj.id)
 }
-pub fn Viewport.set_texture_mipmap_bias(obj: Viewport, texture_mipmap_bias: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_texture_mipmap_bias").view_of(), 373806689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_f64(_mb, obj.id, texture_mipmap_bias)
+pub fn Viewport.set_texture_mipmap_bias(obj: Viewport, texture_mipmap_bias: f64) needs { Godot } {
+    GodotCalls.call1_f64(409, "Viewport.set_texture_mipmap_bias", 373806689, obj.id, texture_mipmap_bias)
 }
-pub fn Viewport.get_texture_mipmap_bias(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_texture_mipmap_bias").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn Viewport.get_texture_mipmap_bias(obj: Viewport) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(410, "Viewport.get_texture_mipmap_bias", 1740695150, obj.id)
 }
-pub fn Viewport.set_anisotropic_filtering_level(obj: Viewport, anisotropic_filtering_level: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_anisotropic_filtering_level").view_of(), 3445583046)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, anisotropic_filtering_level)
+pub fn Viewport.set_anisotropic_filtering_level(obj: Viewport, anisotropic_filtering_level: Viewport.AnisotropicFiltering) needs { Godot } {
+    GodotCalls.call1_i64(411, "Viewport.set_anisotropic_filtering_level", 3445583046, obj.id, anisotropic_filtering_level.to_i64())
 }
-pub fn Viewport.get_anisotropic_filtering_level(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_anisotropic_filtering_level").view_of(), 3991528932)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_anisotropic_filtering_level(obj: Viewport) -> Viewport.AnisotropicFiltering needs { Godot } {
+    Viewport.AnisotropicFiltering.from_i64(GodotCalls.call0_i64(412, "Viewport.get_anisotropic_filtering_level", 3991528932, obj.id))
 }
-pub fn Viewport.set_vrs_mode(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_vrs_mode").view_of(), 2749867817)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
+pub fn Viewport.set_vrs_mode(obj: Viewport, mode: Viewport.VRSMode) needs { Godot } {
+    GodotCalls.call1_i64(413, "Viewport.set_vrs_mode", 2749867817, obj.id, mode.to_i64())
 }
-pub fn Viewport.get_vrs_mode(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_vrs_mode").view_of(), 349660525)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_vrs_mode(obj: Viewport) -> Viewport.VRSMode needs { Godot } {
+    Viewport.VRSMode.from_i64(GodotCalls.call0_i64(414, "Viewport.get_vrs_mode", 349660525, obj.id))
 }
-pub fn Viewport.set_vrs_update_mode(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_vrs_update_mode").view_of(), 3182412319)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, mode)
+pub fn Viewport.set_vrs_update_mode(obj: Viewport, mode: Viewport.VRSUpdateMode) needs { Godot } {
+    GodotCalls.call1_i64(415, "Viewport.set_vrs_update_mode", 3182412319, obj.id, mode.to_i64())
 }
-pub fn Viewport.get_vrs_update_mode(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_vrs_update_mode").view_of(), 2255951583)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn Viewport.get_vrs_update_mode(obj: Viewport) -> Viewport.VRSUpdateMode needs { Godot } {
+    Viewport.VRSUpdateMode.from_i64(GodotCalls.call0_i64(416, "Viewport.get_vrs_update_mode", 2255951583, obj.id))
 }
-pub fn Viewport.set_vrs_texture<A0: IsTexture2D>(obj: Viewport, texture: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Viewport.set_vrs_texture<A0: IsTexture2D>(obj: Viewport, texture: A0) needs { Godot } {
     let _texture = IsTexture2D.to_texture2d(texture)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("set_vrs_texture").view_of(), 4051416890)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _texture.id)
+    GodotCalls.call4_void(417, "Viewport.set_vrs_texture", 4051416890, obj.id, 2, _texture.id, 0, 0, 0)
 }
-pub fn Viewport.get_vrs_texture(obj: Viewport) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("Viewport").view_of(), std.bytes.of_str("get_vrs_texture").view_of(), 3635182373)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn Viewport.get_vrs_texture(obj: Viewport) -> Option<Ref<Texture2D>> needs { Godot } {
+    let _id = GodotCalls.call0_object(418, "Viewport.get_vrs_texture", 3635182373, obj.id)
     if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
 /// Runs `handler` of `me` on every `size_changed()`.
-pub fn Viewport.on_size_changed<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "size_changed", me, handler, flags) }
+pub fn Viewport.on_size_changed<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "size_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `gui_focus_changed(node)`.
-pub fn Viewport.on_gui_focus_changed<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, Control>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Control>(Viewport.as_object(obj), "Viewport", "gui_focus_changed", me, handler, flags) }
-pub fn Viewport.on_ready<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "ready", me, handler, flags) }
-pub fn Viewport.on_renamed<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "renamed", me, handler, flags) }
-pub fn Viewport.on_tree_entered<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "tree_entered", me, handler, flags) }
-pub fn Viewport.on_tree_exiting<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "tree_exiting", me, handler, flags) }
-pub fn Viewport.on_tree_exited<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "tree_exited", me, handler, flags) }
-pub fn Viewport.on_child_entered_tree<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "child_entered_tree", me, handler, flags) }
-pub fn Viewport.on_child_exiting_tree<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "child_exiting_tree", me, handler, flags) }
-pub fn Viewport.on_child_order_changed<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "child_order_changed", me, handler, flags) }
-pub fn Viewport.on_replacing_by<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "replacing_by", me, handler, flags) }
-pub fn Viewport.on_editor_description_changed<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, Node>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "editor_description_changed", me, handler, flags) }
-pub fn Viewport.on_editor_state_changed<T: Class + std.Storable + std.Portable>(obj: Viewport, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "editor_state_changed", me, handler, flags) }
+pub fn Viewport.on_gui_focus_changed<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, Control>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Control>(Viewport.as_object(obj), "Viewport", "gui_focus_changed", me, handler, flags) }
 
 // Inherited from Node.
-pub fn Viewport.add_sibling<A0: IsNode>(obj: Viewport, sibling: A0, force_readable_name: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
-pub fn Viewport.set_name(obj: Viewport, name: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_name(Node.from_id(obj.id), name) }
-pub fn Viewport.get_name(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_name(Node.from_id(obj.id)) }
-pub fn Viewport.add_child<A0: IsNode>(obj: Viewport, node: A0, force_readable_name: bool = false, internal: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
-pub fn Viewport.remove_child<A0: IsNode>(obj: Viewport, node: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_child(Node.from_id(obj.id), node) }
-pub fn Viewport.reparent<A0: IsNode>(obj: Viewport, new_parent: A0, keep_global_transform: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
-pub fn Viewport.get_child_count(obj: Viewport, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
-pub fn Viewport.get_children(obj: Viewport, include_internal: bool = false) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_children(Node.from_id(obj.id), include_internal) }
-pub fn Viewport.get_child(obj: Viewport, idx: i64, include_internal: bool = false) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
-pub fn Viewport.has_node(obj: Viewport, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node(Node.from_id(obj.id), path) }
-pub fn Viewport.get_node(obj: Viewport, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node(Node.from_id(obj.id), path) }
-pub fn Viewport.get_node_or_null(obj: Viewport, path: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_or_null(Node.from_id(obj.id), path) }
-pub fn Viewport.get_parent(obj: Viewport) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_parent(Node.from_id(obj.id)) }
-pub fn Viewport.find_child(obj: Viewport, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
-pub fn Viewport.find_children(obj: Viewport, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
-pub fn Viewport.find_parent(obj: Viewport, pattern: str) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.find_parent(Node.from_id(obj.id), pattern) }
-pub fn Viewport.has_node_and_resource(obj: Viewport, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
-pub fn Viewport.get_node_and_resource(obj: Viewport, path: str) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
-pub fn Viewport.is_inside_tree(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_inside_tree(Node.from_id(obj.id)) }
-pub fn Viewport.is_part_of_edited_scene(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
-pub fn Viewport.is_ancestor_of<A0: IsNode>(obj: Viewport, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
-pub fn Viewport.is_greater_than<A0: IsNode>(obj: Viewport, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_greater_than(Node.from_id(obj.id), node) }
-pub fn Viewport.get_path(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path(Node.from_id(obj.id)) }
-pub fn Viewport.get_path_to<A0: IsNode>(obj: Viewport, node: A0, use_unique_path: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
-pub fn Viewport.add_to_group(obj: Viewport, group: str, persistent: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
-pub fn Viewport.remove_from_group(obj: Viewport, group: str) needs { gdblood_sys.GdExtensionDispatch } { Node.remove_from_group(Node.from_id(obj.id), group) }
-pub fn Viewport.is_in_group(obj: Viewport, group: str) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_in_group(Node.from_id(obj.id), group) }
-pub fn Viewport.move_child<A0: IsNode>(obj: Viewport, child_node: A0, to_index: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
-pub fn Viewport.get_groups(obj: Viewport) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } { Node.get_groups(Node.from_id(obj.id)) }
-pub fn Viewport.set_owner<A0: IsNode>(obj: Viewport, owner: A0) needs { gdblood_sys.GdExtensionDispatch } { Node.set_owner(Node.from_id(obj.id), owner) }
-pub fn Viewport.get_owner(obj: Viewport) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.get_owner(Node.from_id(obj.id)) }
-pub fn Viewport.get_index(obj: Viewport, include_internal: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_index(Node.from_id(obj.id), include_internal) }
-pub fn Viewport.print_tree(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree(Node.from_id(obj.id)) }
-pub fn Viewport.print_tree_pretty(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.print_tree_pretty(Node.from_id(obj.id)) }
-pub fn Viewport.get_tree_string(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string(Node.from_id(obj.id)) }
-pub fn Viewport.get_tree_string_pretty(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
-pub fn Viewport.set_scene_file_path(obj: Viewport, scene_file_path: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
-pub fn Viewport.get_scene_file_path(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_file_path(Node.from_id(obj.id)) }
-pub fn Viewport.propagate_notification(obj: Viewport, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_notification(Node.from_id(obj.id), what) }
-pub fn Viewport.propagate_call(obj: Viewport, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
-pub fn Viewport.set_physics_process(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process(Node.from_id(obj.id), enable) }
-pub fn Viewport.get_physics_process_delta_time(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
-pub fn Viewport.is_physics_processing(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing(Node.from_id(obj.id)) }
-pub fn Viewport.get_process_delta_time(obj: Viewport) -> f64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_delta_time(Node.from_id(obj.id)) }
-pub fn Viewport.set_process(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process(Node.from_id(obj.id), enable) }
-pub fn Viewport.set_process_priority(obj: Viewport, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_priority(Node.from_id(obj.id), priority) }
-pub fn Viewport.get_process_priority(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_priority(Node.from_id(obj.id)) }
-pub fn Viewport.set_physics_process_priority(obj: Viewport, priority: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
-pub fn Viewport.get_physics_process_priority(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
-pub fn Viewport.is_processing(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_input(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_input(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_processing_input(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_input(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_shortcut_input(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_processing_shortcut_input(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_unhandled_input(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_processing_unhandled_input(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_unhandled_key_input(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_processing_unhandled_key_input(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_mode(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_mode(Node.from_id(obj.id), mode) }
-pub fn Viewport.get_process_mode(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_mode(Node.from_id(obj.id)) }
-pub fn Viewport.can_process(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_process(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_thread_group(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
-pub fn Viewport.get_process_thread_group(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_thread_messages(obj: Viewport, flags: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
-pub fn Viewport.get_process_thread_messages(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_thread_group_order(obj: Viewport, order: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
-pub fn Viewport.get_process_thread_group_order(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
-pub fn Viewport.queue_accessibility_update(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
-pub fn Viewport.get_accessibility_element(obj: Viewport) -> RID needs { gdblood_sys.GdExtensionDispatch } { Node.get_accessibility_element(Node.from_id(obj.id)) }
-pub fn Viewport.set_display_folded(obj: Viewport, fold: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_display_folded(Node.from_id(obj.id), fold) }
-pub fn Viewport.is_displayed_folded(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_displayed_folded(Node.from_id(obj.id)) }
-pub fn Viewport.set_process_internal(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_process_internal(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_processing_internal(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_processing_internal(Node.from_id(obj.id)) }
-pub fn Viewport.set_physics_process_internal(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_physics_processing_internal(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
-pub fn Viewport.set_physics_interpolation_mode(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
-pub fn Viewport.get_physics_interpolation_mode(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
-pub fn Viewport.is_physics_interpolated(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
-pub fn Viewport.is_physics_interpolated_and_enabled(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
-pub fn Viewport.reset_physics_interpolation(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
-pub fn Viewport.set_auto_translate_mode(obj: Viewport, mode: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
-pub fn Viewport.get_auto_translate_mode(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
-pub fn Viewport.can_auto_translate(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.can_auto_translate(Node.from_id(obj.id)) }
-pub fn Viewport.set_translation_domain_inherited(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
-pub fn Viewport.get_window(obj: Viewport) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_window(Node.from_id(obj.id)) }
-pub fn Viewport.get_last_exclusive_window(obj: Viewport) -> Option<Window> needs { gdblood_sys.GdExtensionDispatch } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
-pub fn Viewport.get_tree(obj: Viewport) -> Option<SceneTree> needs { gdblood_sys.GdExtensionDispatch } { Node.get_tree(Node.from_id(obj.id)) }
-pub fn Viewport.create_tween(obj: Viewport) -> Option<Ref<Tween>> needs { gdblood_sys.GdExtensionDispatch } { Node.create_tween(Node.from_id(obj.id)) }
-pub fn Viewport.duplicate(obj: Viewport, flags: i64 = 15) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Node.duplicate(Node.from_id(obj.id), flags) }
-pub fn Viewport.replace_by<A0: IsNode>(obj: Viewport, node: A0, keep_groups: bool = false) needs { gdblood_sys.GdExtensionDispatch } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
-pub fn Viewport.set_scene_instance_load_placeholder(obj: Viewport, load_placeholder: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
-pub fn Viewport.get_scene_instance_load_placeholder(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
-pub fn Viewport.set_editable_instance<A0: IsNode>(obj: Viewport, node: A0, is_editable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
-pub fn Viewport.is_editable_instance<A0: IsNode>(obj: Viewport, node: A0) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_editable_instance(Node.from_id(obj.id), node) }
-pub fn Viewport.get_viewport(obj: Viewport) -> Option<Viewport> needs { gdblood_sys.GdExtensionDispatch } { Node.get_viewport(Node.from_id(obj.id)) }
-pub fn Viewport.queue_free(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.queue_free(Node.from_id(obj.id)) }
-pub fn Viewport.request_ready(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.request_ready(Node.from_id(obj.id)) }
-pub fn Viewport.is_node_ready(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_node_ready(Node.from_id(obj.id)) }
-pub fn Viewport.set_multiplayer_authority(obj: Viewport, id: i64, recursive: bool = true) needs { gdblood_sys.GdExtensionDispatch } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
-pub fn Viewport.get_multiplayer_authority(obj: Viewport) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
-pub fn Viewport.is_multiplayer_authority(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
-pub fn Viewport.get_multiplayer(obj: Viewport) -> Option<Ref<MultiplayerAPI>> needs { gdblood_sys.GdExtensionDispatch } { Node.get_multiplayer(Node.from_id(obj.id)) }
-pub fn Viewport.rpc_config(obj: Viewport, method: str, config: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_config(Node.from_id(obj.id), method, config) }
-pub fn Viewport.get_node_rpc_config(obj: Viewport) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
-pub fn Viewport.set_editor_description(obj: Viewport, editor_description: str) needs { gdblood_sys.GdExtensionDispatch } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
-pub fn Viewport.get_editor_description(obj: Viewport) -> str needs { gdblood_sys.GdExtensionDispatch } { Node.get_editor_description(Node.from_id(obj.id)) }
-pub fn Viewport.set_unique_name_in_owner(obj: Viewport, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
-pub fn Viewport.is_unique_name_in_owner(obj: Viewport) -> bool needs { gdblood_sys.GdExtensionDispatch } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
-pub fn Viewport.atr(obj: Viewport, message: str, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr(Node.from_id(obj.id), message, context) }
-pub fn Viewport.atr_n(obj: Viewport, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood_sys.GdExtensionDispatch } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
-pub fn Viewport.rpc(obj: Viewport, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc(Node.from_id(obj.id), method, varargs) }
-pub fn Viewport.rpc_id(obj: Viewport, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
-pub fn Viewport.update_configuration_warnings(obj: Viewport) needs { gdblood_sys.GdExtensionDispatch } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
-pub fn Viewport.call_deferred_thread_group(obj: Viewport, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
-pub fn Viewport.set_deferred_thread_group(obj: Viewport, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
-pub fn Viewport.notify_deferred_thread_group(obj: Viewport, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
-pub fn Viewport.call_thread_safe(obj: Viewport, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
-pub fn Viewport.set_thread_safe(obj: Viewport, property: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
-pub fn Viewport.notify_thread_safe(obj: Viewport, what: i64) needs { gdblood_sys.GdExtensionDispatch } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
+pub fn Viewport.on_ready<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "ready", me, handler, flags) }
+pub fn Viewport.on_renamed<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "renamed", me, handler, flags) }
+pub fn Viewport.on_tree_entered<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "tree_entered", me, handler, flags) }
+pub fn Viewport.on_tree_exiting<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "tree_exiting", me, handler, flags) }
+pub fn Viewport.on_tree_exited<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "tree_exited", me, handler, flags) }
+pub fn Viewport.on_child_entered_tree<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "child_entered_tree", me, handler, flags) }
+pub fn Viewport.on_child_exiting_tree<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "child_exiting_tree", me, handler, flags) }
+pub fn Viewport.on_child_order_changed<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "child_order_changed", me, handler, flags) }
+pub fn Viewport.on_replacing_by<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "replacing_by", me, handler, flags) }
+pub fn Viewport.on_editor_description_changed<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, Node>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, Node>(Viewport.as_object(obj), "Viewport", "editor_description_changed", me, handler, flags) }
+pub fn Viewport.on_editor_state_changed<T: ClassHandle>(obj: Viewport, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Viewport.as_object(obj), "Viewport", "editor_state_changed", me, handler, flags) }
+pub fn Viewport.add_sibling<A0: IsNode>(obj: Viewport, sibling: A0, force_readable_name: bool = false) needs { Godot } { Node.add_sibling(Node.from_id(obj.id), sibling, force_readable_name) }
+pub fn Viewport.set_name(obj: Viewport, name: str) needs { Godot } { Node.set_name(Node.from_id(obj.id), name) }
+pub fn Viewport.get_name(obj: Viewport) -> str needs { Godot } { Node.get_name(Node.from_id(obj.id)) }
+pub fn Viewport.add_child<A0: IsNode>(obj: Viewport, node: A0, force_readable_name: bool = false, internal: Node.InternalMode = .DISABLED) needs { Godot } { Node.add_child(Node.from_id(obj.id), node, force_readable_name, internal) }
+pub fn Viewport.remove_child<A0: IsNode>(obj: Viewport, node: A0) needs { Godot } { Node.remove_child(Node.from_id(obj.id), node) }
+pub fn Viewport.reparent<A0: IsNode>(obj: Viewport, new_parent: A0, keep_global_transform: bool = true) needs { Godot } { Node.reparent(Node.from_id(obj.id), new_parent, keep_global_transform) }
+pub fn Viewport.get_child_count(obj: Viewport, include_internal: bool = false) -> i64 needs { Godot } { Node.get_child_count(Node.from_id(obj.id), include_internal) }
+pub fn Viewport.get_children(obj: Viewport, include_internal: bool = false) -> Vec<Node> needs { Godot } { Node.get_children(Node.from_id(obj.id), include_internal) }
+pub fn Viewport.get_child(obj: Viewport, idx: i64, include_internal: bool = false) -> Option<Node> needs { Godot } { Node.get_child(Node.from_id(obj.id), idx, include_internal) }
+pub fn Viewport.has_node(obj: Viewport, path: str) -> bool needs { Godot } { Node.has_node(Node.from_id(obj.id), path) }
+pub fn Viewport.get_node(obj: Viewport, path: str) -> Option<Node> needs { Godot } { Node.get_node(Node.from_id(obj.id), path) }
+pub fn Viewport.get_node_or_null(obj: Viewport, path: str) -> Option<Node> needs { Godot } { Node.get_node_or_null(Node.from_id(obj.id), path) }
+pub fn Viewport.get_parent(obj: Viewport) -> Option<Node> needs { Godot } { Node.get_parent(Node.from_id(obj.id)) }
+pub fn Viewport.find_child(obj: Viewport, pattern: str, recursive: bool = true, owned: bool = true) -> Option<Node> needs { Godot } { Node.find_child(Node.from_id(obj.id), pattern, recursive, owned) }
+pub fn Viewport.find_children(obj: Viewport, pattern: str, r#type: str = "", recursive: bool = true, owned: bool = true) -> Vec<Node> needs { Godot } { Node.find_children(Node.from_id(obj.id), pattern, r#type, recursive, owned) }
+pub fn Viewport.find_parent(obj: Viewport, pattern: str) -> Option<Node> needs { Godot } { Node.find_parent(Node.from_id(obj.id), pattern) }
+pub fn Viewport.has_node_and_resource(obj: Viewport, path: str) -> bool needs { Godot } { Node.has_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Viewport.get_node_and_resource(obj: Viewport, path: str) -> Held<Vec<Variant>> needs { Godot } { Node.get_node_and_resource(Node.from_id(obj.id), path) }
+pub fn Viewport.is_inside_tree(obj: Viewport) -> bool needs { Godot } { Node.is_inside_tree(Node.from_id(obj.id)) }
+pub fn Viewport.is_part_of_edited_scene(obj: Viewport) -> bool needs { Godot } { Node.is_part_of_edited_scene(Node.from_id(obj.id)) }
+pub fn Viewport.is_ancestor_of<A0: IsNode>(obj: Viewport, node: A0) -> bool needs { Godot } { Node.is_ancestor_of(Node.from_id(obj.id), node) }
+pub fn Viewport.is_greater_than<A0: IsNode>(obj: Viewport, node: A0) -> bool needs { Godot } { Node.is_greater_than(Node.from_id(obj.id), node) }
+pub fn Viewport.get_path(obj: Viewport) -> str needs { Godot } { Node.get_path(Node.from_id(obj.id)) }
+pub fn Viewport.get_path_to<A0: IsNode>(obj: Viewport, node: A0, use_unique_path: bool = false) -> str needs { Godot } { Node.get_path_to(Node.from_id(obj.id), node, use_unique_path) }
+pub fn Viewport.add_to_group(obj: Viewport, group: str, persistent: bool = false) needs { Godot } { Node.add_to_group(Node.from_id(obj.id), group, persistent) }
+pub fn Viewport.remove_from_group(obj: Viewport, group: str) needs { Godot } { Node.remove_from_group(Node.from_id(obj.id), group) }
+pub fn Viewport.is_in_group(obj: Viewport, group: str) -> bool needs { Godot } { Node.is_in_group(Node.from_id(obj.id), group) }
+pub fn Viewport.move_child<A0: IsNode>(obj: Viewport, child_node: A0, to_index: i64) needs { Godot } { Node.move_child(Node.from_id(obj.id), child_node, to_index) }
+pub fn Viewport.get_groups(obj: Viewport) -> Vec<str> needs { Godot } { Node.get_groups(Node.from_id(obj.id)) }
+pub fn Viewport.set_owner<A0: IsNode>(obj: Viewport, owner: A0) needs { Godot } { Node.set_owner(Node.from_id(obj.id), owner) }
+pub fn Viewport.get_owner(obj: Viewport) -> Option<Node> needs { Godot } { Node.get_owner(Node.from_id(obj.id)) }
+pub fn Viewport.get_index(obj: Viewport, include_internal: bool = false) -> i64 needs { Godot } { Node.get_index(Node.from_id(obj.id), include_internal) }
+pub fn Viewport.print_tree(obj: Viewport) needs { Godot } { Node.print_tree(Node.from_id(obj.id)) }
+pub fn Viewport.print_tree_pretty(obj: Viewport) needs { Godot } { Node.print_tree_pretty(Node.from_id(obj.id)) }
+pub fn Viewport.get_tree_string(obj: Viewport) -> str needs { Godot } { Node.get_tree_string(Node.from_id(obj.id)) }
+pub fn Viewport.get_tree_string_pretty(obj: Viewport) -> str needs { Godot } { Node.get_tree_string_pretty(Node.from_id(obj.id)) }
+pub fn Viewport.set_scene_file_path(obj: Viewport, scene_file_path: str) needs { Godot } { Node.set_scene_file_path(Node.from_id(obj.id), scene_file_path) }
+pub fn Viewport.get_scene_file_path(obj: Viewport) -> str needs { Godot } { Node.get_scene_file_path(Node.from_id(obj.id)) }
+pub fn Viewport.propagate_notification(obj: Viewport, what: i64) needs { Godot } { Node.propagate_notification(Node.from_id(obj.id), what) }
+pub fn Viewport.propagate_call(obj: Viewport, method: str, args: Vec<Variant> = [], parent_first: bool = false) needs { Godot } { Node.propagate_call(Node.from_id(obj.id), method, args, parent_first) }
+pub fn Viewport.set_physics_process(obj: Viewport, enable: bool) needs { Godot } { Node.set_physics_process(Node.from_id(obj.id), enable) }
+pub fn Viewport.get_physics_process_delta_time(obj: Viewport) -> f64 needs { Godot } { Node.get_physics_process_delta_time(Node.from_id(obj.id)) }
+pub fn Viewport.is_physics_processing(obj: Viewport) -> bool needs { Godot } { Node.is_physics_processing(Node.from_id(obj.id)) }
+pub fn Viewport.get_process_delta_time(obj: Viewport) -> f64 needs { Godot } { Node.get_process_delta_time(Node.from_id(obj.id)) }
+pub fn Viewport.set_process(obj: Viewport, enable: bool) needs { Godot } { Node.set_process(Node.from_id(obj.id), enable) }
+pub fn Viewport.set_process_priority(obj: Viewport, priority: i64) needs { Godot } { Node.set_process_priority(Node.from_id(obj.id), priority) }
+pub fn Viewport.get_process_priority(obj: Viewport) -> i64 needs { Godot } { Node.get_process_priority(Node.from_id(obj.id)) }
+pub fn Viewport.set_physics_process_priority(obj: Viewport, priority: i64) needs { Godot } { Node.set_physics_process_priority(Node.from_id(obj.id), priority) }
+pub fn Viewport.get_physics_process_priority(obj: Viewport) -> i64 needs { Godot } { Node.get_physics_process_priority(Node.from_id(obj.id)) }
+pub fn Viewport.is_processing(obj: Viewport) -> bool needs { Godot } { Node.is_processing(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_input(obj: Viewport, enable: bool) needs { Godot } { Node.set_process_input(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_processing_input(obj: Viewport) -> bool needs { Godot } { Node.is_processing_input(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_shortcut_input(obj: Viewport, enable: bool) needs { Godot } { Node.set_process_shortcut_input(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_processing_shortcut_input(obj: Viewport) -> bool needs { Godot } { Node.is_processing_shortcut_input(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_unhandled_input(obj: Viewport, enable: bool) needs { Godot } { Node.set_process_unhandled_input(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_processing_unhandled_input(obj: Viewport) -> bool needs { Godot } { Node.is_processing_unhandled_input(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_unhandled_key_input(obj: Viewport, enable: bool) needs { Godot } { Node.set_process_unhandled_key_input(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_processing_unhandled_key_input(obj: Viewport) -> bool needs { Godot } { Node.is_processing_unhandled_key_input(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_mode(obj: Viewport, mode: Node.ProcessMode) needs { Godot } { Node.set_process_mode(Node.from_id(obj.id), mode) }
+pub fn Viewport.get_process_mode(obj: Viewport) -> Node.ProcessMode needs { Godot } { Node.get_process_mode(Node.from_id(obj.id)) }
+pub fn Viewport.can_process(obj: Viewport) -> bool needs { Godot } { Node.can_process(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_thread_group(obj: Viewport, mode: Node.ProcessThreadGroup) needs { Godot } { Node.set_process_thread_group(Node.from_id(obj.id), mode) }
+pub fn Viewport.get_process_thread_group(obj: Viewport) -> Node.ProcessThreadGroup needs { Godot } { Node.get_process_thread_group(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_thread_messages(obj: Viewport, flags: [Node.ProcessThreadMessages]) needs { Godot } { Node.set_process_thread_messages(Node.from_id(obj.id), flags) }
+pub fn Viewport.get_process_thread_messages(obj: Viewport) -> Flags<Node.ProcessThreadMessages> needs { Godot } { Node.get_process_thread_messages(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_thread_group_order(obj: Viewport, order: i64) needs { Godot } { Node.set_process_thread_group_order(Node.from_id(obj.id), order) }
+pub fn Viewport.get_process_thread_group_order(obj: Viewport) -> i64 needs { Godot } { Node.get_process_thread_group_order(Node.from_id(obj.id)) }
+pub fn Viewport.queue_accessibility_update(obj: Viewport) needs { Godot } { Node.queue_accessibility_update(Node.from_id(obj.id)) }
+pub fn Viewport.get_accessibility_element(obj: Viewport) -> RID needs { Godot } { Node.get_accessibility_element(Node.from_id(obj.id)) }
+pub fn Viewport.set_display_folded(obj: Viewport, fold: bool) needs { Godot } { Node.set_display_folded(Node.from_id(obj.id), fold) }
+pub fn Viewport.is_displayed_folded(obj: Viewport) -> bool needs { Godot } { Node.is_displayed_folded(Node.from_id(obj.id)) }
+pub fn Viewport.set_process_internal(obj: Viewport, enable: bool) needs { Godot } { Node.set_process_internal(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_processing_internal(obj: Viewport) -> bool needs { Godot } { Node.is_processing_internal(Node.from_id(obj.id)) }
+pub fn Viewport.set_physics_process_internal(obj: Viewport, enable: bool) needs { Godot } { Node.set_physics_process_internal(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_physics_processing_internal(obj: Viewport) -> bool needs { Godot } { Node.is_physics_processing_internal(Node.from_id(obj.id)) }
+pub fn Viewport.set_physics_interpolation_mode(obj: Viewport, mode: Node.PhysicsInterpolationMode) needs { Godot } { Node.set_physics_interpolation_mode(Node.from_id(obj.id), mode) }
+pub fn Viewport.get_physics_interpolation_mode(obj: Viewport) -> Node.PhysicsInterpolationMode needs { Godot } { Node.get_physics_interpolation_mode(Node.from_id(obj.id)) }
+pub fn Viewport.is_physics_interpolated(obj: Viewport) -> bool needs { Godot } { Node.is_physics_interpolated(Node.from_id(obj.id)) }
+pub fn Viewport.is_physics_interpolated_and_enabled(obj: Viewport) -> bool needs { Godot } { Node.is_physics_interpolated_and_enabled(Node.from_id(obj.id)) }
+pub fn Viewport.reset_physics_interpolation(obj: Viewport) needs { Godot } { Node.reset_physics_interpolation(Node.from_id(obj.id)) }
+pub fn Viewport.set_auto_translate_mode(obj: Viewport, mode: Node.AutoTranslateMode) needs { Godot } { Node.set_auto_translate_mode(Node.from_id(obj.id), mode) }
+pub fn Viewport.get_auto_translate_mode(obj: Viewport) -> Node.AutoTranslateMode needs { Godot } { Node.get_auto_translate_mode(Node.from_id(obj.id)) }
+pub fn Viewport.can_auto_translate(obj: Viewport) -> bool needs { Godot } { Node.can_auto_translate(Node.from_id(obj.id)) }
+pub fn Viewport.set_translation_domain_inherited(obj: Viewport) needs { Godot } { Node.set_translation_domain_inherited(Node.from_id(obj.id)) }
+pub fn Viewport.get_window(obj: Viewport) -> Option<Window> needs { Godot } { Node.get_window(Node.from_id(obj.id)) }
+pub fn Viewport.get_last_exclusive_window(obj: Viewport) -> Option<Window> needs { Godot } { Node.get_last_exclusive_window(Node.from_id(obj.id)) }
+pub fn Viewport.get_tree(obj: Viewport) -> Option<SceneTree> needs { Godot } { Node.get_tree(Node.from_id(obj.id)) }
+pub fn Viewport.create_tween(obj: Viewport) -> Option<Ref<Tween>> needs { Godot } { Node.create_tween(Node.from_id(obj.id)) }
+pub fn Viewport.duplicate(obj: Viewport, flags: i64 = 15) -> Option<Node> needs { Godot } { Node.duplicate(Node.from_id(obj.id), flags) }
+pub fn Viewport.replace_by<A0: IsNode>(obj: Viewport, node: A0, keep_groups: bool = false) needs { Godot } { Node.replace_by(Node.from_id(obj.id), node, keep_groups) }
+pub fn Viewport.set_scene_instance_load_placeholder(obj: Viewport, load_placeholder: bool) needs { Godot } { Node.set_scene_instance_load_placeholder(Node.from_id(obj.id), load_placeholder) }
+pub fn Viewport.get_scene_instance_load_placeholder(obj: Viewport) -> bool needs { Godot } { Node.get_scene_instance_load_placeholder(Node.from_id(obj.id)) }
+pub fn Viewport.set_editable_instance<A0: IsNode>(obj: Viewport, node: A0, is_editable: bool) needs { Godot } { Node.set_editable_instance(Node.from_id(obj.id), node, is_editable) }
+pub fn Viewport.is_editable_instance<A0: IsNode>(obj: Viewport, node: A0) -> bool needs { Godot } { Node.is_editable_instance(Node.from_id(obj.id), node) }
+pub fn Viewport.get_viewport(obj: Viewport) -> Option<Viewport> needs { Godot } { Node.get_viewport(Node.from_id(obj.id)) }
+pub fn Viewport.queue_free(obj: Viewport) needs { Godot } { Node.queue_free(Node.from_id(obj.id)) }
+pub fn Viewport.request_ready(obj: Viewport) needs { Godot } { Node.request_ready(Node.from_id(obj.id)) }
+pub fn Viewport.is_node_ready(obj: Viewport) -> bool needs { Godot } { Node.is_node_ready(Node.from_id(obj.id)) }
+pub fn Viewport.set_multiplayer_authority(obj: Viewport, id: i64, recursive: bool = true) needs { Godot } { Node.set_multiplayer_authority(Node.from_id(obj.id), id, recursive) }
+pub fn Viewport.get_multiplayer_authority(obj: Viewport) -> i64 needs { Godot } { Node.get_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Viewport.is_multiplayer_authority(obj: Viewport) -> bool needs { Godot } { Node.is_multiplayer_authority(Node.from_id(obj.id)) }
+pub fn Viewport.get_multiplayer(obj: Viewport) -> Option<Ref<MultiplayerAPI>> needs { Godot } { Node.get_multiplayer(Node.from_id(obj.id)) }
+pub fn Viewport.rpc_config(obj: Viewport, method: str, config: Variant) needs { Godot } { Node.rpc_config(Node.from_id(obj.id), method, config) }
+pub fn Viewport.get_node_rpc_config(obj: Viewport) -> Held<Variant> needs { Godot } { Node.get_node_rpc_config(Node.from_id(obj.id)) }
+pub fn Viewport.set_editor_description(obj: Viewport, editor_description: str) needs { Godot } { Node.set_editor_description(Node.from_id(obj.id), editor_description) }
+pub fn Viewport.get_editor_description(obj: Viewport) -> str needs { Godot } { Node.get_editor_description(Node.from_id(obj.id)) }
+pub fn Viewport.set_unique_name_in_owner(obj: Viewport, enable: bool) needs { Godot } { Node.set_unique_name_in_owner(Node.from_id(obj.id), enable) }
+pub fn Viewport.is_unique_name_in_owner(obj: Viewport) -> bool needs { Godot } { Node.is_unique_name_in_owner(Node.from_id(obj.id)) }
+pub fn Viewport.atr(obj: Viewport, message: str, context: str = "") -> str needs { Godot } { Node.atr(Node.from_id(obj.id), message, context) }
+pub fn Viewport.atr_n(obj: Viewport, message: str, plural_message: str, n: i64, context: str = "") -> str needs { Godot } { Node.atr_n(Node.from_id(obj.id), message, plural_message, n, context) }
+pub fn Viewport.rpc(obj: Viewport, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc(Node.from_id(obj.id), method, varargs) }
+pub fn Viewport.rpc_id(obj: Viewport, peer_id: i64, method: str, varargs: Vec<Variant> = []) -> Error needs { Godot } { Node.rpc_id(Node.from_id(obj.id), peer_id, method, varargs) }
+pub fn Viewport.update_configuration_warnings(obj: Viewport) needs { Godot } { Node.update_configuration_warnings(Node.from_id(obj.id)) }
+pub fn Viewport.call_deferred_thread_group(obj: Viewport, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_deferred_thread_group(Node.from_id(obj.id), method, varargs) }
+pub fn Viewport.set_deferred_thread_group(obj: Viewport, property: str, value: Variant) needs { Godot } { Node.set_deferred_thread_group(Node.from_id(obj.id), property, value) }
+pub fn Viewport.notify_deferred_thread_group(obj: Viewport, what: i64) needs { Godot } { Node.notify_deferred_thread_group(Node.from_id(obj.id), what) }
+pub fn Viewport.call_thread_safe(obj: Viewport, method: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } { Node.call_thread_safe(Node.from_id(obj.id), method, varargs) }
+pub fn Viewport.set_thread_safe(obj: Viewport, property: str, value: Variant) needs { Godot } { Node.set_thread_safe(Node.from_id(obj.id), property, value) }
+pub fn Viewport.notify_thread_safe(obj: Viewport, what: i64) needs { Godot } { Node.notify_thread_safe(Node.from_id(obj.id), what) }
+pub fn Viewport.get_node_as<T: GodotType>(obj: Viewport, path: str) -> T needs { Godot } { find_node_as<T>(Node.from_id(obj.id), path) }

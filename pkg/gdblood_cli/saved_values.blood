@@ -1,0 +1,189 @@
+namespace gdblood_cli
+
+// Values in scenes and resources that a class has no place for. Godot drops them without a word when it opens the file,
+// and the next save makes that final. The code and the files tell, whoever changed the class and whenever.
+
+/// Kinds of values that Godot turns into each other, or that gdblood takes for each other.
+@derive(Copy, Eq)
+pub enum ValueKind {
+    /// `true`, `8` and `8.5`, and an enum.
+    Number
+    Text
+    NodePath
+    List
+    Dictionary
+    Object
+    /// `Vector2` and `Vector2i`.
+    Vector2
+    Vector3
+    Vector4
+    Rect2
+    Color
+    Plane
+    Box
+    /// `Transform3D` and its parts.
+    Transform
+}
+
+priv fn value_kind(godot_type: str) -> Option<ValueKind> {
+    match godot_type {
+        "Vector2" | "Vector2i" => .Some(.Vector2)
+        "Vector3" | "Vector3i" => .Some(.Vector3)
+        "Vector4" | "Vector4i" => .Some(.Vector4)
+        "Rect2" | "Rect2i" => .Some(.Rect2)
+        "Color" => .Some(.Color)
+        "Plane" => .Some(.Plane)
+        "AABB" => .Some(.Box)
+        "Basis" | "Quaternion" | "Transform2D" | "Transform3D" | "Projection" => .Some(.Transform)
+        "NodePath" => .Some(.NodePath)
+        "ExtResource" | "SubResource" | "Resource" => .Some(.Object)
+        "Array" | "PackedByteArray" | "PackedInt32Array" | "PackedInt64Array" | "PackedFloat32Array" | "PackedFloat64Array" | "PackedStringArray" => .Some(.List)
+        "PackedVector2Array" | "PackedVector3Array" | "PackedVector4Array" | "PackedColorArray" => .Some(.List)
+        "Dictionary" => .Some(.Dictionary)
+        _ => .None
+    }
+}
+
+/// The kind of a value as a scene file has it: `"text"`, `Vector2(1, 2)`, `Array[int]([1])`.
+pub fn kind_of_value(value: str) -> Option<ValueKind> {
+    let c = byte_at(value, 0)
+    if c == '"' || (c == '&' && byte_at(value, 1) == '"') { return .Some(.Text) }
+    if c == '[' { return .Some(.List) }
+    if c == '{' { return .Some(.Dictionary) }
+    if is_digit(c) || c == '-' { return .Some(.Number) }
+    let word: str = value[0..after_word(value, 0)].clone()
+    match word {
+        "true" | "false" | "inf" | "inf_neg" | "nan" => .Some(.Number)
+        _ => value_kind(word)
+    }
+}
+
+/// Whether a field takes a value of this kind.
+priv fn takes(field: ValueKind, value: ValueKind) -> bool {
+    // A scene names the node for a field that holds one.
+    field == value || (value == .NodePath && (field == .Text || field == .Object)) || (value == .Text && field == .NodePath)
+}
+
+pub fn Source.saved_field(source: Source, class: TypeDeclaration, name: str, type_text: str) -> SavedField {
+    SavedField { name: name.clone(), type_text: type_text.clone(), kind: source.kind_of_type(class.namespace_name, type_text, 0) }
+}
+
+/// Why nobody can say which values an object of the class takes, or empty.
+pub fn Source.doubt_about(source: Source, class: TypeDeclaration, functions: Vec<str>) -> str {
+    for name in ["_set", "_get_property_list"] { if functions.contains(name) { return "`${class.name}` has a `$name`" } }
+    if source.bindings.maker_of_properties(source.base_of(class)) is .Some(maker) { return "Godot's `$maker` has properties that it only makes up while it runs" }
+    ""
+}
+
+/// Whether a script, or a scene with a script in it, declares a variable of this name that a scene can save.
+pub fn declares_variable(path: str, text: str, name: str) -> bool {
+    let is_csharp = path.lower().ends_with(".cs")
+    if is_csharp && !text.contains("[Export") { return false }
+    for at in words_between(text, name, 0, text.len()) {
+        if is_csharp { return true }
+        let before = text[0..at].trim_end()
+        if before.len() < at && before.len() >= 3 && is_word_at(before, "var", before.len() - 3) { return true }
+    }
+    false
+}
+
+pub const SCRIPT_DOUBT: str = "the object has a script, or may have one, that can take it"
+
+priv fn Source.kind_of_type(source: Source, namespace_name: str, type_text: str, depth: u64) -> Option<ValueKind> {
+    // An alias of an alias; one that names itself is Blood's to refuse.
+    if depth > 16 { return .None }
+    if is_number(type_text) || type_text == "bool" { return .Some(.Number) }
+    if type_text == "str" { return .Some(.Text) }
+    if type_arguments(type_text, "Vec") is .Some(_) { return .Some(.List) }
+    if type_arguments(type_text, "Map") is .Some(_) { return .Some(.Dictionary) }
+    if type_text.starts_with("gdblood.Ref<") || source.engine_class(type_text) is .Some(_) || source.class_of_object(namespace_name, type_text) is .Some(_) { return .Some(.Object) }
+    if type_arguments(type_text, "Option") is .Some(inner) {
+        // Of anything else Godot knows no type.
+        let kind = source.kind_of_type(namespace_name, inner[0], depth + 1)
+        return if kind == .Some(.Object) { kind } else { .None }
+    }
+    if type_text.starts_with("gdblood.") { return value_kind(type_text["gdblood.".len()..type_text.len()]) }
+    let declared = source.declared.types[source.find_type(namespace_name, type_text) ?? return .None]
+    if declared.is_alias { return if declared.mentions.is_empty() { .None } else { source.kind_of_type(declared.namespace_name, declared.mentions[0], depth + 1) } }
+    if declared.is_struct { .None } else { .Some(.Number) }
+}
+
+/// A value that has no place.
+pub struct LostValue {
+    pub line: u64
+    pub class_name: str
+    pub field: str
+    /// The field's type, if there is one of that name but for other values.
+    pub type_text: str = ""
+    /// Why it may have a place after all, or empty if it surely has none.
+    pub doubt: str = ""
+}
+
+/// The values in a file that their objects have no known place for. `gone` has the fields, as `Hero.health`, that are
+/// known to have been there. Their values are surely lost, whatever else may take a value.
+pub fn lost_values(text: str, objects: Vec<SavedObject>, classes: Map<str, ClassOffer>, gone: Set<str>) -> Vec<LostValue> {
+    let headers: Map<u64, SavedObject> = Map.new()
+    for object in objects { if classes.contains(object.class_name) { headers.insert(object.line, object.clone()) } }
+    let lost: Vec<LostValue> = []
+    if headers.is_empty() { return lost }
+    let here: Option<SavedObject> = .None
+    // Those of the object being read, until it is known whether it has a script.
+    let unknown: Vec<LostValue> = []
+    let number: u64 = 0
+    let in_text = false
+    let depth: i64 = 0
+    for line in text.lines() {
+        number += 1
+        let is_start = !in_text && depth == 0
+        let is_header = is_start && line.starts_with("[")
+        if !is_header { depth += depth_of(line, in_text) }
+        in_text = ends_in_text(line, in_text)
+        if is_header {
+            for value in unknown { lost.push(value.clone()) }
+            unknown = []
+            here = headers.get_cloned(number)
+        } else if is_start && line.contains(" = ") {
+            let object = here.clone() ?? continue
+            let name: str = line.split(" = ")[0].clone()
+            let class = classes.get_cloned(object.class_name) ?? continue
+            if name == "script" {
+                here = .Some(SavedObject { line: object.line, class_name: object.class_name.clone(), may_have_script: true })
+                for i in 0..unknown.len() { if unknown[i].doubt == "" && !gone.contains("${unknown[i].class_name}.${unknown[i].field}") { unknown[i].doubt = SCRIPT_DOUBT.clone() } }
+            }
+            let value = LostValue { line: number, class_name: object.class_name.clone(), field: name.clone() }
+            if class.saved_named(name) is .Some(field) {
+                if field.kind is .Some(wanted) && kind_of_value(line[name.len() + 3..line.len()]) is .Some(kind) && !takes(wanted, kind) {
+                    value.type_text = field.type_text.clone()
+                    lost.push(value)
+                }
+            } else if !class.engine_names.contains(name) {
+                let is_known = gone.contains("${object.class_name}.$name")
+                if !is_known { value.doubt = if class.doubt == "" && object.may_have_script { SCRIPT_DOUBT.clone() } else { class.doubt.clone() } }
+                // Names such as `theme_override_colors/font_color` and `_edit_lock_` are the engine's.
+                if is_known || (after_word(name, 0) == name.len() && !name.starts_with("_") && class.engine_class != "") { unknown.push(value) }
+            }
+        }
+    }
+    for value in unknown { lost.push(value.clone()) }
+    lost
+}
+
+/// How many brackets the line leaves open, outside texts.
+priv fn depth_of(line: str, begins_in_text: bool) -> i64 {
+    let in_text = begins_in_text
+    let depth: i64 = 0
+    let at: u64 = 0
+    while at < line.len() {
+        let c = line.byte(at)
+        if c == '"' { in_text = !in_text }
+        if !in_text && (c == '[' || c == '(' || c == '{') { depth += 1 }
+        if !in_text && (c == ']' || c == ')' || c == '}') { depth -= 1 }
+        at += if c == '\\' && in_text { 2 } else { 1 }
+    }
+    depth
+}
+
+priv fn ClassOffer.saved_named(class: ClassOffer, name: str) -> Option<SavedField> {
+    for field in class.saved { if field.name == name { return .Some(field.clone()) } }
+    .None
+}

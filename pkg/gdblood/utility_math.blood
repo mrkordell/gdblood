@@ -1,0 +1,210 @@
+namespace gdblood
+
+// Godot's utility functions that Blood works out by itself, without a call into the engine. The generated
+// `gdblood.<name>` calls `blood_<name>` here; `AllowlistConfig.blood_utilities` lists them.
+//
+// Each gives Godot's answer to the last bit, so the order of the operations is Godot's and is not to be
+// tidied up. Functions that need the C library's `sin`, `pow` or `log` are not here: Blood has its own,
+// and their last digit can differ. Neither are the random ones, which share Godot's seed.
+
+/// Godot's `CMP_EPSILON`.
+priv const CLOSE_ENOUGH: f64 = 0.00001
+
+priv fn blood_sqrt(x: f64) -> f64 { std.f64.sqrt(x) }
+priv fn blood_fmod(x: f64, y: f64) -> f64 { x % y }
+
+priv fn blood_fposmod(x: f64, y: f64) -> f64 {
+    let value = x % y
+    if (value < 0.0 && y > 0.0) || (value > 0.0 && y < 0.0) { value += y }
+    // Makes a negative zero positive.
+    value + 0.0
+}
+
+/// 0 for a `y` of 0, where Godot also logs an error.
+@overflow(wrap)
+priv fn blood_posmod(x: i64, y: i64) -> i64 {
+    // The smallest number divided by -1 does not fit.
+    if y == 0 || y == -1 { return 0 }
+    let value = x % y
+    if (value < 0 && y > 0) || (value > 0 && y < 0) { value + y } else { value }
+}
+
+priv fn blood_floorf(x: f64) -> f64 { std.f64.floor(x) }
+priv fn blood_floori(x: f64) -> i64 { std.f64.floor(x).to_i64() }
+priv fn blood_ceilf(x: f64) -> f64 { std.f64.ceil(x) }
+priv fn blood_ceili(x: f64) -> i64 { std.f64.ceil(x).to_i64() }
+priv fn blood_roundf(x: f64) -> f64 { std.f64.round(x) }
+priv fn blood_roundi(x: f64) -> i64 { std.f64.round(x).to_i64() }
+priv fn blood_absf(x: f64) -> f64 { std.f64.abs(x) }
+@overflow(wrap)
+priv fn blood_absi(x: i64) -> i64 { if x < 0 { -x } else { x } }
+priv fn blood_signf(x: f64) -> f64 { if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 } }
+priv fn blood_signi(x: i64) -> i64 { if x > 0 { 1 } else if x < 0 { -1 } else { 0 } }
+
+priv fn blood_snappedf(x: f64, step: f64) -> f64 {
+    if step != 0.0 { std.f64.floor(x / step + 0.5) * step } else { x }
+}
+priv fn blood_snappedi(x: f64, step: i64) -> i64 { blood_snappedf(x, step.to_f64()).to_i64() }
+
+priv fn blood_is_nan(x: f64) -> bool { std.f64.is_nan(x) }
+priv fn blood_is_inf(x: f64) -> bool { std.f64.is_infinite(x) }
+priv fn blood_is_finite(x: f64) -> bool { std.f64.is_finite(x) }
+priv fn blood_is_zero_approx(x: f64) -> bool { std.f64.abs(x) < CLOSE_ENOUGH }
+priv fn blood_is_equal_approx(a: f64, b: f64) -> bool {
+    // Infinities are equal here, and have no difference below.
+    if a == b { return true }
+    let tolerance = CLOSE_ENOUGH * std.f64.abs(a)
+    if tolerance < CLOSE_ENOUGH { tolerance = CLOSE_ENOUGH }
+    std.f64.abs(a - b) < tolerance
+}
+
+priv fn blood_step_decimals(x: f64) -> i64 {
+    // Just under 1, 0.1, 0.01 and so on, because a step like 0.1 is not exact in binary.
+    let limits: [f64; 10] = [
+        0.9999, 0.09999, 0.009999, 0.0009999, 0.00009999,
+        0.000009999, 0.0000009999, 0.00000009999, 0.000000009999, 0.0000000009999,
+    ]
+    let size = std.f64.abs(x)
+    // Godot takes the whole part as a 32-bit number, and finds no decimals above that.
+    if size >= 2147483648.0 { return 0 }
+    let decimals = size - std.f64.trunc(size)
+    for i in 0..10 {
+        if decimals >= limits[i] { return i.to_i64() }
+    }
+    0
+}
+
+priv fn blood_lerpf(from: f64, to: f64, weight: f64) -> f64 { from + (to - from) * weight }
+priv fn blood_inverse_lerp(from: f64, to: f64, weight: f64) -> f64 { (weight - from) / (to - from) }
+priv fn blood_remap(value: f64, istart: f64, istop: f64, ostart: f64, ostop: f64) -> f64 {
+    blood_lerpf(ostart, ostop, blood_inverse_lerp(istart, istop, value))
+}
+
+priv fn blood_cubic_interpolate(from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
+    let first = (-pre + to) * weight
+    let second = (2.0 * pre - 5.0 * from + 4.0 * to - post) * (weight * weight)
+    let third = (-pre + 3.0 * from - 3.0 * to + post) * (weight * weight * weight)
+    0.5 * (from * 2.0 + first + second + third)
+}
+
+/// `to` as the angle nearest to `from`.
+priv fn turn_nearest(from: f64, to: f64) -> f64 {
+    let difference = (to - from) % std.f64.TAU
+    from + (2.0 * difference) % std.f64.TAU - difference
+}
+
+priv fn blood_cubic_interpolate_angle(from: f64, to: f64, pre: f64, post: f64, weight: f64) -> f64 {
+    let start = from % std.f64.TAU
+    let end = turn_nearest(start, to)
+    blood_cubic_interpolate(start, end, turn_nearest(start, pre), turn_nearest(end, post), weight)
+}
+
+priv fn blood_cubic_interpolate_in_time(
+    from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64,
+) -> f64 {
+    let t = blood_lerpf(0.0, to_t, weight)
+    let a1 = blood_lerpf(pre, from, if pre_t == 0.0 { 0.0 } else { (t - pre_t) / -pre_t })
+    let a2 = blood_lerpf(from, to, if to_t == 0.0 { 0.5 } else { t / to_t })
+    let a3 = blood_lerpf(to, post, if post_t - to_t == 0.0 { 1.0 } else { (t - to_t) / (post_t - to_t) })
+    let b1 = blood_lerpf(a1, a2, if to_t - pre_t == 0.0 { 0.0 } else { (t - pre_t) / (to_t - pre_t) })
+    let b2 = blood_lerpf(a2, a3, if post_t == 0.0 { 1.0 } else { t / post_t })
+    blood_lerpf(b1, b2, if to_t == 0.0 { 0.5 } else { t / to_t })
+}
+
+priv fn blood_cubic_interpolate_angle_in_time(
+    from: f64, to: f64, pre: f64, post: f64, weight: f64, to_t: f64, pre_t: f64, post_t: f64,
+) -> f64 {
+    let start = from % std.f64.TAU
+    let end = turn_nearest(start, to)
+    blood_cubic_interpolate_in_time(
+        start, end, turn_nearest(start, pre), turn_nearest(end, post), weight, to_t, pre_t, post_t,
+    )
+}
+
+priv fn blood_bezier_interpolate(start: f64, control_1: f64, control_2: f64, end: f64, t: f64) -> f64 {
+    let omt = 1.0 - t
+    let omt2 = omt * omt
+    let omt3 = omt2 * omt
+    let t2 = t * t
+    let t3 = t2 * t
+    start * omt3 + control_1 * omt2 * t * 3.0 + control_2 * omt * t2 * 3.0 + end * t3
+}
+priv fn blood_bezier_derivative(start: f64, control_1: f64, control_2: f64, end: f64, t: f64) -> f64 {
+    let omt = 1.0 - t
+    let omt2 = omt * omt
+    let t2 = t * t
+    (control_1 - start) * 3.0 * omt2 + (control_2 - control_1) * 6.0 * omt * t + (end - control_2) * 3.0 * t2
+}
+
+priv fn blood_angle_difference(from: f64, to: f64) -> f64 {
+    let difference = (to - from) % std.f64.TAU
+    (2.0 * difference) % std.f64.TAU - difference
+}
+priv fn blood_lerp_angle(from: f64, to: f64, weight: f64) -> f64 {
+    from + blood_angle_difference(from, to) * weight
+}
+priv fn blood_rotate_toward(from: f64, to: f64, delta: f64) -> f64 {
+    let difference = blood_angle_difference(from, to)
+    let size = std.f64.abs(difference)
+    // A negative `delta` turns away from `to`, up to the opposite side.
+    from + blood_clampf(delta, size - std.f64.PI, size) * (if difference >= 0.0 { 1.0 } else { -1.0 })
+}
+priv fn blood_move_toward(from: f64, to: f64, delta: f64) -> f64 {
+    if std.f64.abs(to - from) <= delta { to } else { from + blood_signf(to - from) * delta }
+}
+
+priv fn blood_smoothstep(from: f64, to: f64, x: f64) -> f64 {
+    if blood_is_equal_approx(from, to) {
+        if from <= to { return if x <= from { 0.0 } else { 1.0 } }
+        return if x <= to { 1.0 } else { 0.0 }
+    }
+    let s = blood_clampf((x - from) / (to - from), 0.0, 1.0)
+    s * s * (3.0 - 2.0 * s)
+}
+
+priv fn blood_deg_to_rad(deg: f64) -> f64 { deg * (std.f64.PI / 180.0) }
+priv fn blood_rad_to_deg(rad: f64) -> f64 { rad * (180.0 / std.f64.PI) }
+
+@overflow(wrap)
+priv fn blood_wrapi(value: i64, min: i64, max: i64) -> i64 {
+    let range = max - min
+    if range == 0 || range == -1 { return min }
+    min + ((value - min) % range + range) % range
+}
+priv fn blood_wrapf(value: f64, min: f64, max: f64) -> f64 {
+    let range = max - min
+    if blood_is_zero_approx(range) { return min }
+    let result = value - range * std.f64.floor((value - min) / range)
+    if blood_is_equal_approx(result, max) { min } else { result }
+}
+priv fn blood_pingpong(value: f64, length: f64) -> f64 {
+    if length == 0.0 { return 0.0 }
+    let turns = (value - length) / (length * 2.0)
+    std.f64.abs((turns - std.f64.floor(turns)) * length * 2.0 - length)
+}
+
+priv fn blood_maxi(a: i64, b: i64) -> i64 { if a > b { a } else { b } }
+priv fn blood_mini(a: i64, b: i64) -> i64 { if a < b { a } else { b } }
+priv fn blood_maxf(a: f64, b: f64) -> f64 { if a > b { a } else { b } }
+priv fn blood_minf(a: f64, b: f64) -> f64 { if a < b { a } else { b } }
+priv fn blood_clampi(value: i64, min: i64, max: i64) -> i64 {
+    if value < min { min } else if value > max { max } else { value }
+}
+priv fn blood_clampf(value: f64, min: f64, max: f64) -> f64 {
+    if value < min { min } else if value > max { max } else { value }
+}
+
+/// The next power of two, or 0 for zero and below.
+@overflow(wrap)
+priv fn blood_nearest_po2(value: i64) -> i64 {
+    let bits = value.to_u64() - 1
+    bits = bits | (bits >> 1)
+    bits = bits | (bits >> 2)
+    bits = bits | (bits >> 4)
+    bits = bits | (bits >> 8)
+    bits = bits | (bits >> 16)
+    bits = bits | (bits >> 32)
+    (bits + 1).to_i64()
+}
+
+priv fn blood_rid_from_int64(base: i64) -> RID { RID { id: base } }

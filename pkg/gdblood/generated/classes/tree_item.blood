@@ -17,13 +17,13 @@ pub fn TreeItem.from_id(id: u64) -> TreeItem { TreeItem { id } }
 pub fn TreeItem.none() -> TreeItem { TreeItem { id: 0 } }
 pub fn TreeItem.is_null(obj: TreeItem) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn TreeItem.is_alive(obj: TreeItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.is_alive(obj: TreeItem) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn TreeItem.as_gd(obj: TreeItem) -> Gd<TreeItem> { Gd.from_id(obj.id) }
 pub fn TreeItem.from_gd(handle: Gd<TreeItem>) -> TreeItem { TreeItem { id: handle.id } }
 /// Returns the object as `TreeItem` if it is one.
-pub fn TreeItem.downcast(obj: Object) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.downcast(obj: Object) -> Option<TreeItem> needs { Godot } {
     if !obj.is_null() && obj.is_class("TreeItem") { .Some(TreeItem { id: obj.id }) } else { .None }
 }
 pub fn TreeItem.as_object(obj: TreeItem) -> Object { Object { id: obj.id } }
@@ -33,822 +33,500 @@ pub trait IsTreeItem { fn to_tree_item(x: Self) -> TreeItem }
 impl IsTreeItem for TreeItem { fn to_tree_item(x: TreeItem) -> TreeItem { x } }
 impl IsObject for TreeItem { fn to_object(x: TreeItem) -> Object { TreeItem.as_object(x) } }
 impl GodotType for TreeItem {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "TreeItem" }
     fn to_variant(move x: TreeItem) -> Variant { .Object(TreeItem.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<TreeItem> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(TreeItem.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<TreeItem>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<TreeItem> {
+        let .Some(_id) = checked_object(value, "TreeItem", find) else { return .None }
+        .Some(TreeItem.from_id(_id))
     }
 }
 
-pub const TREE_ITEM_CELL_MODE_STRING: i64 = 0
-pub const TREE_ITEM_CELL_MODE_CHECK: i64 = 1
-pub const TREE_ITEM_CELL_MODE_RANGE: i64 = 2
-pub const TREE_ITEM_CELL_MODE_ICON: i64 = 3
-pub const TREE_ITEM_CELL_MODE_CUSTOM: i64 = 4
-pub fn TreeItem.set_cell_mode(obj: TreeItem, column: i64, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_cell_mode").view_of(), 289920701)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_cell_mode(obj: TreeItem, column: i64, mode: TreeItem.TreeCellMode) needs { Godot } {
+    GodotCalls.call4_void(13908, "TreeItem.set_cell_mode", 289920701, obj.id, 5, cell_i64(column), cell_i64(mode.to_i64()), 0, 0)
+}
+pub fn TreeItem.get_cell_mode(obj: TreeItem, column: i64) -> TreeItem.TreeCellMode needs { Godot } {
+    TreeItem.TreeCellMode.from_i64(GodotCalls.call4_i64(13909, "TreeItem.get_cell_mode", 3406114978, obj.id, 1, cell_i64(column), 0, 0, 0))
+}
+pub fn TreeItem.set_auto_translate_mode(obj: TreeItem, column: i64, mode: Node.AutoTranslateMode) needs { Godot } {
+    GodotCalls.call4_void(13910, "TreeItem.set_auto_translate_mode", 287402019, obj.id, 5, cell_i64(column), cell_i64(mode.to_i64()), 0, 0)
+}
+pub fn TreeItem.get_auto_translate_mode(obj: TreeItem, column: i64) -> Node.AutoTranslateMode needs { Godot } {
+    Node.AutoTranslateMode.from_i64(GodotCalls.call4_i64(13911, "TreeItem.get_auto_translate_mode", 906302372, obj.id, 1, cell_i64(column), 0, 0, 0))
+}
+pub fn TreeItem.set_edit_multiline(obj: TreeItem, column: i64, multiline: bool) needs { Godot } {
+    GodotCalls.call4_void(13912, "TreeItem.set_edit_multiline", 300928843, obj.id, 5, cell_i64(column), cell_bool(multiline), 0, 0)
+}
+pub fn TreeItem.is_edit_multiline(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13913, "TreeItem.is_edit_multiline", 1116898809, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
+}
+pub fn TreeItem.set_checked(obj: TreeItem, column: i64, checked: bool) needs { Godot } {
+    GodotCalls.call4_void(13914, "TreeItem.set_checked", 300928843, obj.id, 5, cell_i64(column), cell_bool(checked), 0, 0)
+}
+pub fn TreeItem.set_indeterminate(obj: TreeItem, column: i64, indeterminate: bool) needs { Godot } {
+    GodotCalls.call4_void(13915, "TreeItem.set_indeterminate", 300928843, obj.id, 5, cell_i64(column), cell_bool(indeterminate), 0, 0)
+}
+pub fn TreeItem.is_checked(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13916, "TreeItem.is_checked", 1116898809, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
+}
+pub fn TreeItem.is_indeterminate(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13917, "TreeItem.is_indeterminate", 1116898809, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
+}
+pub fn TreeItem.propagate_check(obj: TreeItem, column: i64, emit_signal: bool = true) needs { Godot } {
+    GodotCalls.call4_void(13918, "TreeItem.propagate_check", 972357352, obj.id, 5, cell_i64(column), cell_bool(emit_signal), 0, 0)
+}
+pub fn TreeItem.set_text(obj: TreeItem, column: i64, text: str) needs { Godot } {
+    GodotCalls.begin(13919, "TreeItem.set_text", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(text)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_cell_mode(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_cell_mode").view_of(), 3406114978)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
-}
-pub fn TreeItem.set_auto_translate_mode(obj: TreeItem, column: i64, mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_auto_translate_mode").view_of(), 287402019)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.get_auto_translate_mode(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_auto_translate_mode").view_of(), 906302372)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
-}
-pub fn TreeItem.set_edit_multiline(obj: TreeItem, column: i64, multiline: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_edit_multiline").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if multiline { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.is_edit_multiline(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_edit_multiline").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn TreeItem.set_checked(obj: TreeItem, column: i64, checked: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_checked").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if checked { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.set_indeterminate(obj: TreeItem, column: i64, indeterminate: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_indeterminate").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if indeterminate { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.is_checked(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_checked").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn TreeItem.is_indeterminate(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_indeterminate").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn TreeItem.propagate_check(obj: TreeItem, column: i64, emit_signal: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("propagate_check").view_of(), 972357352)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if emit_signal { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.set_text(obj: TreeItem, column: i64, text: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_text").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.get_text(obj: TreeItem, column: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_text").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_text(obj: TreeItem, column: i64) -> str needs { Godot } {
+    GodotCalls.begin(13920, "TreeItem.get_text", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn TreeItem.set_description(obj: TreeItem, column: i64, description: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_description").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_description(obj: TreeItem, column: i64, description: str) needs { Godot } {
+    GodotCalls.begin(13921, "TreeItem.set_description", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(description)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_description(obj: TreeItem, column: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_description").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_description(obj: TreeItem, column: i64) -> str needs { Godot } {
+    GodotCalls.begin(13922, "TreeItem.get_description", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn TreeItem.set_text_direction(obj: TreeItem, column: i64, direction: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_text_direction").view_of(), 1707680378)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(direction)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_text_direction(obj: TreeItem, column: i64, direction: Control.TextDirection) needs { Godot } {
+    GodotCalls.call4_void(13923, "TreeItem.set_text_direction", 1707680378, obj.id, 5, cell_i64(column), cell_i64(direction.to_i64()), 0, 0)
 }
-pub fn TreeItem.get_text_direction(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_text_direction").view_of(), 4235602388)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_text_direction(obj: TreeItem, column: i64) -> Control.TextDirection needs { Godot } {
+    Control.TextDirection.from_i64(GodotCalls.call4_i64(13924, "TreeItem.get_text_direction", 4235602388, obj.id, 1, cell_i64(column), 0, 0, 0))
 }
-pub fn TreeItem.set_autowrap_mode(obj: TreeItem, column: i64, autowrap_mode: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_autowrap_mode").view_of(), 3633006561)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(autowrap_mode)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_autowrap_mode(obj: TreeItem, column: i64, autowrap_mode: TextServer.AutowrapMode) needs { Godot } {
+    GodotCalls.call4_void(13925, "TreeItem.set_autowrap_mode", 3633006561, obj.id, 5, cell_i64(column), cell_i64(autowrap_mode.to_i64()), 0, 0)
 }
-pub fn TreeItem.get_autowrap_mode(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_autowrap_mode").view_of(), 2902757236)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_autowrap_mode(obj: TreeItem, column: i64) -> TextServer.AutowrapMode needs { Godot } {
+    TextServer.AutowrapMode.from_i64(GodotCalls.call4_i64(13926, "TreeItem.get_autowrap_mode", 2902757236, obj.id, 1, cell_i64(column), 0, 0, 0))
 }
-pub fn TreeItem.set_autowrap_trim_flags(obj: TreeItem, column: i64, flags: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_autowrap_trim_flags").view_of(), 2186029660)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_autowrap_trim_flags(obj: TreeItem, column: i64, flags: [TextServer.LineBreakFlag]) needs { Godot } {
+    GodotCalls.call4_void(13927, "TreeItem.set_autowrap_trim_flags", 2186029660, obj.id, 5, cell_i64(column), cell_i64(mask_of(flags)), 0, 0)
 }
-pub fn TreeItem.get_autowrap_trim_flags(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_autowrap_trim_flags").view_of(), 3513056523)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_autowrap_trim_flags(obj: TreeItem, column: i64) -> Flags<TextServer.LineBreakFlag> needs { Godot } {
+    Flags.from_mask<TextServer.LineBreakFlag>(GodotCalls.call4_i64(13928, "TreeItem.get_autowrap_trim_flags", 3513056523, obj.id, 1, cell_i64(column), 0, 0, 0))
 }
-pub fn TreeItem.set_text_overrun_behavior(obj: TreeItem, column: i64, overrun_behavior: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_text_overrun_behavior").view_of(), 1940772195)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(overrun_behavior)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_text_overrun_behavior(obj: TreeItem, column: i64, overrun_behavior: TextServer.OverrunBehavior) needs { Godot } {
+    GodotCalls.call4_void(13929, "TreeItem.set_text_overrun_behavior", 1940772195, obj.id, 5, cell_i64(column), cell_i64(overrun_behavior.to_i64()), 0, 0)
 }
-pub fn TreeItem.get_text_overrun_behavior(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_text_overrun_behavior").view_of(), 3782727860)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_text_overrun_behavior(obj: TreeItem, column: i64) -> TextServer.OverrunBehavior needs { Godot } {
+    TextServer.OverrunBehavior.from_i64(GodotCalls.call4_i64(13930, "TreeItem.get_text_overrun_behavior", 3782727860, obj.id, 1, cell_i64(column), 0, 0, 0))
 }
-pub fn TreeItem.set_structured_text_bidi_override(obj: TreeItem, column: i64, parser: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_structured_text_bidi_override").view_of(), 868756907)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(parser)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_structured_text_bidi_override(obj: TreeItem, column: i64, parser: TextServer.StructuredTextParser) needs { Godot } {
+    GodotCalls.call4_void(13931, "TreeItem.set_structured_text_bidi_override", 868756907, obj.id, 5, cell_i64(column), cell_i64(parser.to_i64()), 0, 0)
 }
-pub fn TreeItem.get_structured_text_bidi_override(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_structured_text_bidi_override").view_of(), 3377823772)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_structured_text_bidi_override(obj: TreeItem, column: i64) -> TextServer.StructuredTextParser needs { Godot } {
+    TextServer.StructuredTextParser.from_i64(GodotCalls.call4_i64(13932, "TreeItem.get_structured_text_bidi_override", 3377823772, obj.id, 1, cell_i64(column), 0, 0, 0))
 }
-pub fn TreeItem.set_structured_text_bidi_override_options(obj: TreeItem, column: i64, args: Vec<Variant>) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_structured_text_bidi_override_options").view_of(), 537221740)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_structured_text_bidi_override_options(obj: TreeItem, column: i64, args: Vec<Variant>) needs { Godot } {
+    GodotCalls.begin(13933, "TreeItem.set_structured_text_bidi_override_options", 537221740, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     push_value_array(args)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(28)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_structured_text_bidi_override_options(obj: TreeItem, column: i64) -> Held<Vec<Variant>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_structured_text_bidi_override_options").view_of(), 663333327)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_structured_text_bidi_override_options(obj: TreeItem, column: i64) -> Held<Vec<Variant>> needs { Godot } {
+    GodotCalls.begin(13934, "TreeItem.get_structured_text_bidi_override_options", 663333327, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     hold_value(read_variant_array(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn TreeItem.set_language(obj: TreeItem, column: i64, language: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_language").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_language(obj: TreeItem, column: i64, language: str) needs { Godot } {
+    GodotCalls.begin(13935, "TreeItem.set_language", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(language).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(language)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_language(obj: TreeItem, column: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_language").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_language(obj: TreeItem, column: i64) -> str needs { Godot } {
+    GodotCalls.begin(13936, "TreeItem.get_language", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn TreeItem.set_suffix(obj: TreeItem, column: i64, text: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_suffix").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_suffix(obj: TreeItem, column: i64, text: str) needs { Godot } {
+    GodotCalls.begin(13937, "TreeItem.set_suffix", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(text)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_suffix(obj: TreeItem, column: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_suffix").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_suffix(obj: TreeItem, column: i64) -> str needs { Godot } {
+    GodotCalls.begin(13938, "TreeItem.get_suffix", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn TreeItem.set_icon<A1: IsTexture2D>(obj: TreeItem, column: i64, texture: A1) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.set_icon<A1: IsTexture2D>(obj: TreeItem, column: i64, texture: A1) needs { Godot } {
     let _texture = IsTexture2D.to_texture2d(texture)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_icon").view_of(), 666127730)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(13939, "TreeItem.set_icon", 666127730, obj.id, 9, cell_i64(column), _texture.id, 0, 0)
 }
-pub fn TreeItem.get_icon(obj: TreeItem, column: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_icon").view_of(), 3536238170)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_icon(obj: TreeItem, column: i64) -> Option<Ref<Texture2D>> needs { Godot } {
+    let _id = GodotCalls.call4_object(13940, "TreeItem.get_icon", 3536238170, obj.id, 1, cell_i64(column), 0, 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
-pub fn TreeItem.set_icon_overlay<A1: IsTexture2D>(obj: TreeItem, column: i64, texture: A1) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.set_icon_overlay<A1: IsTexture2D>(obj: TreeItem, column: i64, texture: A1) needs { Godot } {
     let _texture = IsTexture2D.to_texture2d(texture)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_icon_overlay").view_of(), 666127730)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_texture.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(13941, "TreeItem.set_icon_overlay", 666127730, obj.id, 9, cell_i64(column), _texture.id, 0, 0)
 }
-pub fn TreeItem.get_icon_overlay(obj: TreeItem, column: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_icon_overlay").view_of(), 3536238170)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_icon_overlay(obj: TreeItem, column: i64) -> Option<Ref<Texture2D>> needs { Godot } {
+    let _id = GodotCalls.call4_object(13942, "TreeItem.get_icon_overlay", 3536238170, obj.id, 1, cell_i64(column), 0, 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
-pub fn TreeItem.set_icon_region(obj: TreeItem, column: i64, r#region: Rect2) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_icon_region").view_of(), 1356297692)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    stage_rect2(r#region)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_staged_pod()
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_icon_region(obj: TreeItem, column: i64, r#region: Rect2) needs { Godot } {
+    GodotCalls.call4_void(13943, "TreeItem.set_icon_region", 1356297692, obj.id, 5, cell_i64(column), cell_f32x2(r#region.position.x, r#region.position.y), cell_f32x2(r#region.size.x, r#region.size.y), 0)
 }
-pub fn TreeItem.get_icon_region(obj: TreeItem, column: i64) -> Rect2 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_icon_region").view_of(), 3327874267)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_rect2()
+pub fn TreeItem.get_icon_region(obj: TreeItem, column: i64) -> Rect2 needs { Godot } {
+    GodotCalls.call4_rect2(13944, "TreeItem.get_icon_region", 3327874267, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.set_icon_max_width(obj: TreeItem, column: i64, width: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_icon_max_width").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_icon_max_width(obj: TreeItem, column: i64, width: i64) needs { Godot } {
+    GodotCalls.call4_void(13945, "TreeItem.set_icon_max_width", 3937882851, obj.id, 5, cell_i64(column), cell_i64(width), 0, 0)
 }
-pub fn TreeItem.get_icon_max_width(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_icon_max_width").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_icon_max_width(obj: TreeItem, column: i64) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(13946, "TreeItem.get_icon_max_width", 923996154, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.set_icon_modulate(obj: TreeItem, column: i64, modulate: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_icon_modulate").view_of(), 2878471219)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_color(modulate.r, modulate.g, modulate.b, modulate.a)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_icon_modulate(obj: TreeItem, column: i64, modulate: Color) needs { Godot } {
+    GodotCalls.call4_void(13947, "TreeItem.set_icon_modulate", 2878471219, obj.id, 5, cell_i64(column), cell_f32x2(modulate.r, modulate.g), cell_f32x2(modulate.b, modulate.a), 0)
 }
-pub fn TreeItem.get_icon_modulate(obj: TreeItem, column: i64) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_icon_modulate").view_of(), 3457211756)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn TreeItem.get_icon_modulate(obj: TreeItem, column: i64) -> Color needs { Godot } {
+    GodotCalls.call4_color(13948, "TreeItem.get_icon_modulate", 3457211756, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.set_range(obj: TreeItem, column: i64, value: f64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_range").view_of(), 1602489585)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_range(obj: TreeItem, column: i64, value: f64) needs { Godot } {
+    GodotCalls.call4_void(13949, "TreeItem.set_range", 1602489585, obj.id, 5, cell_i64(column), cell_f64(value), 0, 0)
 }
-pub fn TreeItem.get_range(obj: TreeItem, column: i64) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_range").view_of(), 2339986948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn TreeItem.get_range(obj: TreeItem, column: i64) -> f64 needs { Godot } {
+    GodotCalls.call4_f64(13950, "TreeItem.get_range", 2339986948, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.set_range_config(obj: TreeItem, column: i64, min: f64, max: f64, step: f64, expr: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_range_config").view_of(), 1547181014)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(min)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(max)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(step)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if expr { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_range_config(obj: TreeItem, column: i64, min: f64, max: f64, step: f64, expr: bool = false) needs { Godot } {
+    GodotCalls.call8_void(13951, "TreeItem.set_range_config", 1547181014, obj.id, 341, cell_i64(column), cell_f64(min), cell_f64(max), cell_f64(step), cell_bool(expr), 0, 0, 0)
 }
-pub fn TreeItem.get_range_config(obj: TreeItem, column: i64) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_range_config").view_of(), 3554694381)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_range_config(obj: TreeItem, column: i64) -> Held<Vec<DictionaryEntry>> needs { Godot } {
+    GodotCalls.begin(13952, "TreeItem.get_range_config", 3554694381, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn TreeItem.set_metadata(obj: TreeItem, column: i64, meta: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_metadata").view_of(), 2152698145)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_metadata(obj: TreeItem, column: i64, meta: Variant) needs { Godot } {
+    GodotCalls.begin(13953, "TreeItem.set_metadata", 2152698145, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     push_value_variant(meta)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_metadata(obj: TreeItem, column: i64) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_metadata").view_of(), 4227898402)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_metadata(obj: TreeItem, column: i64) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(13954, "TreeItem.get_metadata", 4227898402, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn TreeItem.set_custom_draw<A1: IsObject>(obj: TreeItem, column: i64, object: A1, callback: str) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.set_custom_draw<A1: IsObject>(obj: TreeItem, column: i64, object: A1, callback: str) needs { Godot } {
     let _object = IsObject.to_object(object)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_draw").view_of(), 272420368)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    GodotCalls.begin(13955, "TreeItem.set_custom_draw", 272420368, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_object.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(callback).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(callback)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.set_custom_draw_callback(obj: TreeItem, column: i64, callback: Callable) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_draw_callback").view_of(), 957362965)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_custom_draw_callback(obj: TreeItem, column: i64, callback: Callable) needs { Godot } {
+    GodotCalls.begin(13956, "TreeItem.set_custom_draw_callback", 957362965, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     push_value_callable(callback)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_custom_draw_callback(obj: TreeItem, column: i64) -> Held<Callable> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_draw_callback").view_of(), 1317077508)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_custom_draw_callback(obj: TreeItem, column: i64) -> Held<Callable> needs { Godot } {
+    GodotCalls.begin(13957, "TreeItem.get_custom_draw_callback", 1317077508, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(25)
     hold_value(read_variant_callable(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn TreeItem.set_custom_stylebox<A1: IsStyleBox>(obj: TreeItem, column: i64, stylebox: A1) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.set_custom_stylebox<A1: IsStyleBox>(obj: TreeItem, column: i64, stylebox: A1) needs { Godot } {
     let _stylebox = IsStyleBox.to_style_box(stylebox)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_stylebox").view_of(), 1433009359)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_stylebox.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(13958, "TreeItem.set_custom_stylebox", 1433009359, obj.id, 9, cell_i64(column), _stylebox.id, 0, 0)
 }
-pub fn TreeItem.get_custom_stylebox(obj: TreeItem, column: i64) -> Option<Ref<StyleBox>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_stylebox").view_of(), 3362509644)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_custom_stylebox(obj: TreeItem, column: i64) -> Option<Ref<StyleBox>> needs { Godot } {
+    let _id = GodotCalls.call4_object(13959, "TreeItem.get_custom_stylebox", 3362509644, obj.id, 1, cell_i64(column), 0, 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(StyleBox.from_id(_id), _id)) }
 }
-pub fn TreeItem.set_collapsed(obj: TreeItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_collapsed").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn TreeItem.set_collapsed(obj: TreeItem, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(13960, "TreeItem.set_collapsed", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn TreeItem.is_collapsed(obj: TreeItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_collapsed").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn TreeItem.is_collapsed(obj: TreeItem) -> bool needs { Godot } {
+    GodotCalls.call0_i64(13961, "TreeItem.is_collapsed", 2240911060, obj.id) != 0
 }
-pub fn TreeItem.set_collapsed_recursive(obj: TreeItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_collapsed_recursive").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn TreeItem.set_collapsed_recursive(obj: TreeItem, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(13962, "TreeItem.set_collapsed_recursive", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn TreeItem.is_any_collapsed(obj: TreeItem, only_visible: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_any_collapsed").view_of(), 2595650253)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if only_visible { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn TreeItem.is_any_collapsed(obj: TreeItem, only_visible: bool = false) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13963, "TreeItem.is_any_collapsed", 2595650253, obj.id, 1, cell_bool(only_visible), 0, 0, 0) != 0
 }
-pub fn TreeItem.set_visible(obj: TreeItem, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_visible").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn TreeItem.set_visible(obj: TreeItem, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(13964, "TreeItem.set_visible", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn TreeItem.is_visible(obj: TreeItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_visible").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn TreeItem.is_visible(obj: TreeItem) -> bool needs { Godot } {
+    GodotCalls.call0_i64(13965, "TreeItem.is_visible", 2240911060, obj.id) != 0
 }
-pub fn TreeItem.is_visible_in_tree(obj: TreeItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_visible_in_tree").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn TreeItem.is_visible_in_tree(obj: TreeItem) -> bool needs { Godot } {
+    GodotCalls.call0_i64(13966, "TreeItem.is_visible_in_tree", 36873697, obj.id) != 0
 }
-pub fn TreeItem.uncollapse_tree(obj: TreeItem) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("uncollapse_tree").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn TreeItem.uncollapse_tree(obj: TreeItem) needs { Godot } {
+    GodotCalls.call0_void(13967, "TreeItem.uncollapse_tree", 3218959716, obj.id)
 }
-pub fn TreeItem.set_custom_minimum_height(obj: TreeItem, height: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_minimum_height").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, height)
+pub fn TreeItem.set_custom_minimum_height(obj: TreeItem, height: i64) needs { Godot } {
+    GodotCalls.call1_i64(13968, "TreeItem.set_custom_minimum_height", 1286410249, obj.id, height)
 }
-pub fn TreeItem.get_custom_minimum_height(obj: TreeItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_minimum_height").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn TreeItem.get_custom_minimum_height(obj: TreeItem) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(13969, "TreeItem.get_custom_minimum_height", 3905245786, obj.id)
 }
-pub fn TreeItem.set_selectable(obj: TreeItem, column: i64, selectable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_selectable").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if selectable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_selectable(obj: TreeItem, column: i64, selectable: bool) needs { Godot } {
+    GodotCalls.call4_void(13970, "TreeItem.set_selectable", 300928843, obj.id, 5, cell_i64(column), cell_bool(selectable), 0, 0)
 }
-pub fn TreeItem.is_selectable(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_selectable").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn TreeItem.is_selectable(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13971, "TreeItem.is_selectable", 1116898809, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
 }
-pub fn TreeItem.is_selected(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_selected").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn TreeItem.is_selected(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13972, "TreeItem.is_selected", 3067735520, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
 }
-pub fn TreeItem.select(obj: TreeItem, column: i64, set_as_cursor: bool = true) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("select").view_of(), 972357352)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if set_as_cursor { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.select(obj: TreeItem, column: i64, set_as_cursor: bool = true) needs { Godot } {
+    GodotCalls.call4_void(13973, "TreeItem.select", 972357352, obj.id, 5, cell_i64(column), cell_bool(set_as_cursor), 0, 0)
 }
-pub fn TreeItem.deselect(obj: TreeItem, column: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("deselect").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, column)
+pub fn TreeItem.deselect(obj: TreeItem, column: i64) needs { Godot } {
+    GodotCalls.call1_i64(13974, "TreeItem.deselect", 1286410249, obj.id, column)
 }
-pub fn TreeItem.set_editable(obj: TreeItem, column: i64, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_editable").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enabled { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_editable(obj: TreeItem, column: i64, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(13975, "TreeItem.set_editable", 300928843, obj.id, 5, cell_i64(column), cell_bool(enabled), 0, 0)
 }
-pub fn TreeItem.is_editable(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_editable").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn TreeItem.is_editable(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13976, "TreeItem.is_editable", 3067735520, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
 }
-pub fn TreeItem.set_custom_color(obj: TreeItem, column: i64, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_color").view_of(), 2878471219)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_custom_color(obj: TreeItem, column: i64, color: Color) needs { Godot } {
+    GodotCalls.call4_void(13977, "TreeItem.set_custom_color", 2878471219, obj.id, 5, cell_i64(column), cell_f32x2(color.r, color.g), cell_f32x2(color.b, color.a), 0)
 }
-pub fn TreeItem.get_custom_color(obj: TreeItem, column: i64) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_color").view_of(), 3457211756)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn TreeItem.get_custom_color(obj: TreeItem, column: i64) -> Color needs { Godot } {
+    GodotCalls.call4_color(13978, "TreeItem.get_custom_color", 3457211756, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.clear_custom_color(obj: TreeItem, column: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("clear_custom_color").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, column)
+pub fn TreeItem.clear_custom_color(obj: TreeItem, column: i64) needs { Godot } {
+    GodotCalls.call1_i64(13979, "TreeItem.clear_custom_color", 1286410249, obj.id, column)
 }
-pub fn TreeItem.set_custom_font<A1: IsFont>(obj: TreeItem, column: i64, font: A1) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.set_custom_font<A1: IsFont>(obj: TreeItem, column: i64, font: A1) needs { Godot } {
     let _font = IsFont.to_font(font)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_font").view_of(), 2637609184)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_font.id)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+    GodotCalls.call4_void(13980, "TreeItem.set_custom_font", 2637609184, obj.id, 9, cell_i64(column), _font.id, 0, 0)
 }
-pub fn TreeItem.get_custom_font(obj: TreeItem, column: i64) -> Option<Ref<Font>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_font").view_of(), 4244553094)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_custom_font(obj: TreeItem, column: i64) -> Option<Ref<Font>> needs { Godot } {
+    let _id = GodotCalls.call4_object(13981, "TreeItem.get_custom_font", 4244553094, obj.id, 1, cell_i64(column), 0, 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(Font.from_id(_id), _id)) }
 }
-pub fn TreeItem.set_custom_font_size(obj: TreeItem, column: i64, font_size: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_font_size").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(font_size)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_custom_font_size(obj: TreeItem, column: i64, font_size: i64) needs { Godot } {
+    GodotCalls.call4_void(13982, "TreeItem.set_custom_font_size", 3937882851, obj.id, 5, cell_i64(column), cell_i64(font_size), 0, 0)
 }
-pub fn TreeItem.get_custom_font_size(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_font_size").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_custom_font_size(obj: TreeItem, column: i64) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(13983, "TreeItem.get_custom_font_size", 923996154, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.set_custom_bg_color(obj: TreeItem, column: i64, color: Color, just_outline: bool = false) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_bg_color").view_of(), 894174518)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if just_outline { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_custom_bg_color(obj: TreeItem, column: i64, color: Color, just_outline: bool = false) needs { Godot } {
+    GodotCalls.call4_void(13984, "TreeItem.set_custom_bg_color", 894174518, obj.id, 69, cell_i64(column), cell_f32x2(color.r, color.g), cell_f32x2(color.b, color.a), cell_bool(just_outline))
 }
-pub fn TreeItem.clear_custom_bg_color(obj: TreeItem, column: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("clear_custom_bg_color").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, column)
+pub fn TreeItem.clear_custom_bg_color(obj: TreeItem, column: i64) needs { Godot } {
+    GodotCalls.call1_i64(13985, "TreeItem.clear_custom_bg_color", 1286410249, obj.id, column)
 }
-pub fn TreeItem.get_custom_bg_color(obj: TreeItem, column: i64) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_custom_bg_color").view_of(), 3457211756)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn TreeItem.get_custom_bg_color(obj: TreeItem, column: i64) -> Color needs { Godot } {
+    GodotCalls.call4_color(13986, "TreeItem.get_custom_bg_color", 3457211756, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.set_custom_as_button(obj: TreeItem, column: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_custom_as_button").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_custom_as_button(obj: TreeItem, column: i64, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(13987, "TreeItem.set_custom_as_button", 300928843, obj.id, 5, cell_i64(column), cell_bool(enable), 0, 0)
 }
-pub fn TreeItem.is_custom_set_as_button(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_custom_set_as_button").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn TreeItem.is_custom_set_as_button(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(13988, "TreeItem.is_custom_set_as_button", 1116898809, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
 }
-pub fn TreeItem.clear_buttons(obj: TreeItem) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("clear_buttons").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn TreeItem.clear_buttons(obj: TreeItem) needs { Godot } {
+    GodotCalls.call0_void(13989, "TreeItem.clear_buttons", 3218959716, obj.id)
 }
-pub fn TreeItem.add_button<A1: IsTexture2D>(obj: TreeItem, column: i64, button: A1, id: i64 = -1, disabled: bool = false, tooltip_text: str = "", description: str = "") needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.add_button<A1: IsTexture2D>(obj: TreeItem, column: i64, button: A1, id: i64 = -1, disabled: bool = false, tooltip_text: str = "", description: str = "") needs { Godot } {
     let _button = IsTexture2D.to_texture2d(button)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("add_button").view_of(), 973481897)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    GodotCalls.begin(13990, "TreeItem.add_button", 973481897, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_button.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip_text).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(tooltip_text)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(description)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.get_button_count(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_button_count").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_button_count(obj: TreeItem, column: i64) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(13991, "TreeItem.get_button_count", 923996154, obj.id, 1, cell_i64(column), 0, 0, 0)
 }
-pub fn TreeItem.get_button_tooltip_text(obj: TreeItem, column: i64, button_index: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_button_tooltip_text").view_of(), 1391810591)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_button_tooltip_text(obj: TreeItem, column: i64, button_index: i64) -> str needs { Godot } {
+    GodotCalls.begin(13992, "TreeItem.get_button_tooltip_text", 1391810591, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn TreeItem.get_button_id(obj: TreeItem, column: i64, button_index: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_button_id").view_of(), 3175239445)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_button_id(obj: TreeItem, column: i64, button_index: i64) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(13993, "TreeItem.get_button_id", 3175239445, obj.id, 5, cell_i64(column), cell_i64(button_index), 0, 0)
 }
-pub fn TreeItem.get_button_by_id(obj: TreeItem, column: i64, id: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_button_by_id").view_of(), 3175239445)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_button_by_id(obj: TreeItem, column: i64, id: i64) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(13994, "TreeItem.get_button_by_id", 3175239445, obj.id, 5, cell_i64(column), cell_i64(id), 0, 0)
 }
-pub fn TreeItem.get_button_color(obj: TreeItem, column: i64, id: i64) -> Color needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_button_color").view_of(), 2165839948)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_pod_last()
-    last_color()
+pub fn TreeItem.get_button_color(obj: TreeItem, column: i64, id: i64) -> Color needs { Godot } {
+    GodotCalls.call4_color(13995, "TreeItem.get_button_color", 2165839948, obj.id, 5, cell_i64(column), cell_i64(id), 0, 0)
 }
-pub fn TreeItem.get_button(obj: TreeItem, column: i64, button_index: i64) -> Option<Ref<Texture2D>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_button").view_of(), 2584904275)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_button(obj: TreeItem, column: i64, button_index: i64) -> Option<Ref<Texture2D>> needs { Godot } {
+    let _id = GodotCalls.call4_object(13996, "TreeItem.get_button", 2584904275, obj.id, 5, cell_i64(column), cell_i64(button_index), 0, 0)
     if _id == 0 { .None } else { .Some(adopt_ref(Texture2D.from_id(_id), _id)) }
 }
-pub fn TreeItem.set_button_tooltip_text(obj: TreeItem, column: i64, button_index: i64, tooltip: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_button_tooltip_text").view_of(), 2285447957)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_button_tooltip_text(obj: TreeItem, column: i64, button_index: i64, tooltip: str) needs { Godot } {
+    GodotCalls.begin(13997, "TreeItem.set_button_tooltip_text", 2285447957, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(tooltip)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.set_button<A2: IsTexture2D>(obj: TreeItem, column: i64, button_index: i64, button: A2) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.set_button<A2: IsTexture2D>(obj: TreeItem, column: i64, button_index: i64, button: A2) needs { Godot } {
     let _button = IsTexture2D.to_texture2d(button)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_button").view_of(), 176101966)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+    GodotCalls.call4_void(13998, "TreeItem.set_button", 176101966, obj.id, 37, cell_i64(column), cell_i64(button_index), _button.id, 0)
+}
+pub fn TreeItem.erase_button(obj: TreeItem, column: i64, button_index: i64) needs { Godot } {
+    GodotCalls.call4_void(13999, "TreeItem.erase_button", 3937882851, obj.id, 5, cell_i64(column), cell_i64(button_index), 0, 0)
+}
+pub fn TreeItem.set_button_description(obj: TreeItem, column: i64, button_index: i64, description: str) needs { Godot } {
+    GodotCalls.begin(14000, "TreeItem.set_button_description", 2285447957, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_button.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(description)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.erase_button(obj: TreeItem, column: i64, button_index: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("erase_button").view_of(), 3937882851)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.set_button_disabled(obj: TreeItem, column: i64, button_index: i64, disabled: bool) needs { Godot } {
+    GodotCalls.call4_void(14001, "TreeItem.set_button_disabled", 1383440665, obj.id, 21, cell_i64(column), cell_i64(button_index), cell_bool(disabled), 0)
+}
+pub fn TreeItem.set_button_color(obj: TreeItem, column: i64, button_index: i64, color: Color) needs { Godot } {
+    GodotCalls.call4_void(14002, "TreeItem.set_button_color", 3733378741, obj.id, 21, cell_i64(column), cell_i64(button_index), cell_f32x2(color.r, color.g), cell_f32x2(color.b, color.a))
+}
+pub fn TreeItem.is_button_disabled(obj: TreeItem, column: i64, button_index: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(14003, "TreeItem.is_button_disabled", 2522259332, obj.id, 5, cell_i64(column), cell_i64(button_index), 0, 0) != 0
+}
+pub fn TreeItem.set_tooltip_text(obj: TreeItem, column: i64, tooltip: str) needs { Godot } {
+    GodotCalls.begin(14004, "TreeItem.set_tooltip_text", 501894301, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(tooltip)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn TreeItem.set_button_description(obj: TreeItem, column: i64, button_index: i64, description: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_button_description").view_of(), 2285447957)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(description).view_of())
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.set_button_disabled(obj: TreeItem, column: i64, button_index: i64, disabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_button_disabled").view_of(), 1383440665)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if disabled { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.set_button_color(obj: TreeItem, column: i64, button_index: i64, color: Color) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_button_color").view_of(), 3733378741)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_color(color.r, color.g, color.b, color.a)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.is_button_disabled(obj: TreeItem, column: i64, button_index: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_button_disabled").view_of(), 2522259332)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(button_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn TreeItem.set_tooltip_text(obj: TreeItem, column: i64, tooltip: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_tooltip_text").view_of(), 501894301)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tooltip).view_of())
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
-}
-pub fn TreeItem.get_tooltip_text(obj: TreeItem, column: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_tooltip_text").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_tooltip_text(obj: TreeItem, column: i64) -> str needs { Godot } {
+    GodotCalls.begin(14005, "TreeItem.get_tooltip_text", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn TreeItem.set_text_alignment(obj: TreeItem, column: i64, text_alignment: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_text_alignment").view_of(), 3276431499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(text_alignment)
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_text_alignment(obj: TreeItem, column: i64, text_alignment: HorizontalAlignment) needs { Godot } {
+    GodotCalls.call4_void(14006, "TreeItem.set_text_alignment", 3276431499, obj.id, 5, cell_i64(column), cell_i64(text_alignment.to_i64()), 0, 0)
 }
-pub fn TreeItem.get_text_alignment(obj: TreeItem, column: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_text_alignment").view_of(), 4171562184)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn TreeItem.get_text_alignment(obj: TreeItem, column: i64) -> HorizontalAlignment needs { Godot } {
+    HorizontalAlignment.from_i64(GodotCalls.call4_i64(14007, "TreeItem.get_text_alignment", 4171562184, obj.id, 1, cell_i64(column), 0, 0, 0))
 }
-pub fn TreeItem.set_expand_right(obj: TreeItem, column: i64, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_expand_right").view_of(), 300928843)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
-    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+pub fn TreeItem.set_expand_right(obj: TreeItem, column: i64, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(14008, "TreeItem.set_expand_right", 300928843, obj.id, 5, cell_i64(column), cell_bool(enable), 0, 0)
 }
-pub fn TreeItem.get_expand_right(obj: TreeItem, column: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_expand_right").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(column)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn TreeItem.get_expand_right(obj: TreeItem, column: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(14009, "TreeItem.get_expand_right", 1116898809, obj.id, 1, cell_i64(column), 0, 0, 0) != 0
 }
-pub fn TreeItem.set_disable_folding(obj: TreeItem, disable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_disable_folding").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if disable { 1 } else { 0 })
+pub fn TreeItem.set_disable_folding(obj: TreeItem, disable: bool) needs { Godot } {
+    GodotCalls.call4_void(14010, "TreeItem.set_disable_folding", 2586408642, obj.id, 1, cell_bool(disable), 0, 0, 0)
 }
-pub fn TreeItem.is_folding_disabled(obj: TreeItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_folding_disabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn TreeItem.is_folding_disabled(obj: TreeItem) -> bool needs { Godot } {
+    GodotCalls.call0_i64(14011, "TreeItem.is_folding_disabled", 36873697, obj.id) != 0
 }
-pub fn TreeItem.set_accept_children(obj: TreeItem, allowed: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("set_accept_children").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if allowed { 1 } else { 0 })
+pub fn TreeItem.set_accept_children(obj: TreeItem, allowed: bool) needs { Godot } {
+    GodotCalls.call4_void(14012, "TreeItem.set_accept_children", 2586408642, obj.id, 1, cell_bool(allowed), 0, 0, 0)
 }
-pub fn TreeItem.is_accepting_children(obj: TreeItem) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("is_accepting_children").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn TreeItem.is_accepting_children(obj: TreeItem) -> bool needs { Godot } {
+    GodotCalls.call0_i64(14013, "TreeItem.is_accepting_children", 36873697, obj.id) != 0
 }
-pub fn TreeItem.create_child(obj: TreeItem, index: i64 = -1) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("create_child").view_of(), 954243986)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.create_child(obj: TreeItem, index: i64 = -1) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call4_object(14014, "TreeItem.create_child", 954243986, obj.id, 1, cell_i64(index), 0, 0, 0)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.add_child<A0: IsTreeItem>(obj: TreeItem, child: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.add_child<A0: IsTreeItem>(obj: TreeItem, child: A0) needs { Godot } {
     let _child = IsTreeItem.to_tree_item(child)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("add_child").view_of(), 1819951137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _child.id)
+    GodotCalls.call4_void(14015, "TreeItem.add_child", 1819951137, obj.id, 2, _child.id, 0, 0, 0)
 }
-pub fn TreeItem.remove_child<A0: IsTreeItem>(obj: TreeItem, child: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.remove_child<A0: IsTreeItem>(obj: TreeItem, child: A0) needs { Godot } {
     let _child = IsTreeItem.to_tree_item(child)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("remove_child").view_of(), 1819951137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _child.id)
+    GodotCalls.call4_void(14016, "TreeItem.remove_child", 1819951137, obj.id, 2, _child.id, 0, 0, 0)
 }
-pub fn TreeItem.get_tree(obj: TreeItem) -> Option<Tree> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_tree").view_of(), 2243340556)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn TreeItem.get_tree(obj: TreeItem) -> Option<Tree> needs { Godot } {
+    let _id = GodotCalls.call0_object(14017, "TreeItem.get_tree", 2243340556, obj.id)
     if _id == 0 { .None } else { .Some(Tree.from_id(_id)) }
 }
-pub fn TreeItem.get_next(obj: TreeItem) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_next").view_of(), 1514277247)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn TreeItem.get_next(obj: TreeItem) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call0_object(14018, "TreeItem.get_next", 1514277247, obj.id)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_prev(obj: TreeItem) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_prev").view_of(), 2768121250)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn TreeItem.get_prev(obj: TreeItem) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call0_object(14019, "TreeItem.get_prev", 2768121250, obj.id)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_parent(obj: TreeItem) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_parent").view_of(), 1514277247)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn TreeItem.get_parent(obj: TreeItem) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call0_object(14020, "TreeItem.get_parent", 1514277247, obj.id)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_first_child(obj: TreeItem) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_first_child").view_of(), 1514277247)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_obj_0(_mb, obj.id)
+pub fn TreeItem.get_first_child(obj: TreeItem) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call0_object(14021, "TreeItem.get_first_child", 1514277247, obj.id)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_next_in_tree(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_next_in_tree").view_of(), 1666920593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if wrap { 1 } else { 0 })
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_next_in_tree(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call4_object(14022, "TreeItem.get_next_in_tree", 1666920593, obj.id, 1, cell_bool(wrap), 0, 0, 0)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_prev_in_tree(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_prev_in_tree").view_of(), 1666920593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if wrap { 1 } else { 0 })
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_prev_in_tree(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call4_object(14023, "TreeItem.get_prev_in_tree", 1666920593, obj.id, 1, cell_bool(wrap), 0, 0, 0)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_next_visible(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_next_visible").view_of(), 1666920593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if wrap { 1 } else { 0 })
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_next_visible(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call4_object(14024, "TreeItem.get_next_visible", 1666920593, obj.id, 1, cell_bool(wrap), 0, 0, 0)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_prev_visible(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_prev_visible").view_of(), 1666920593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if wrap { 1 } else { 0 })
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_prev_visible(obj: TreeItem, wrap: bool = false) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call4_object(14025, "TreeItem.get_prev_visible", 1666920593, obj.id, 1, cell_bool(wrap), 0, 0, 0)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_child(obj: TreeItem, index: i64) -> Option<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_child").view_of(), 306700752)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(index)
-    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+pub fn TreeItem.get_child(obj: TreeItem, index: i64) -> Option<TreeItem> needs { Godot } {
+    let _id = GodotCalls.call4_object(14026, "TreeItem.get_child", 306700752, obj.id, 1, cell_i64(index), 0, 0, 0)
     if _id == 0 { .None } else { .Some(TreeItem.from_id(_id)) }
 }
-pub fn TreeItem.get_child_count(obj: TreeItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_child_count").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn TreeItem.get_child_count(obj: TreeItem) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(14027, "TreeItem.get_child_count", 2455072627, obj.id)
 }
-pub fn TreeItem.get_children(obj: TreeItem) -> Vec<TreeItem> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_children").view_of(), 2915620761)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn TreeItem.get_children(obj: TreeItem) -> Vec<TreeItem> needs { Godot } {
+    GodotCalls.begin(14028, "TreeItem.get_children", 2915620761, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(28)
     let _value = read_variant_elements(std.ffi.Ptr.as_const(_box)) { _e => TreeItem.from_id(read_variant_object_id(_e)) }
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn TreeItem.get_index(obj: TreeItem) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("get_index").view_of(), 2455072627)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn TreeItem.get_index(obj: TreeItem) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(14029, "TreeItem.get_index", 2455072627, obj.id)
 }
-pub fn TreeItem.move_before<A0: IsTreeItem>(obj: TreeItem, item: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.move_before<A0: IsTreeItem>(obj: TreeItem, item: A0) needs { Godot } {
     let _item = IsTreeItem.to_tree_item(item)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("move_before").view_of(), 1819951137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _item.id)
+    GodotCalls.call4_void(14030, "TreeItem.move_before", 1819951137, obj.id, 2, _item.id, 0, 0, 0)
 }
-pub fn TreeItem.move_after<A0: IsTreeItem>(obj: TreeItem, item: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn TreeItem.move_after<A0: IsTreeItem>(obj: TreeItem, item: A0) needs { Godot } {
     let _item = IsTreeItem.to_tree_item(item)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("move_after").view_of(), 1819951137)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _item.id)
+    GodotCalls.call4_void(14031, "TreeItem.move_after", 1819951137, obj.id, 2, _item.id, 0, 0, 0)
 }
-pub fn TreeItem.call_recursive(obj: TreeItem, method: str, varargs: Vec<Variant> = []) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("TreeItem").view_of(), std.bytes.of_str("call_recursive").view_of(), 2866548813)
+pub fn TreeItem.call_recursive(obj: TreeItem, method: str, varargs: Vec<Variant> = []) needs { Godot } {
+    let _mb = GodotCalls.find(14032, "TreeItem.call_recursive", 2866548813)
     push_value_string_name(method)
     for _arg in varargs {
         push_value_variant(_arg)

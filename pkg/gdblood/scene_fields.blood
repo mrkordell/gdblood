@@ -1,0 +1,150 @@
+/// Fields that hold a node of the scene, as `@onready var bar: ProgressBar = $Panel/Bar` does in GDScript.
+namespace gdblood
+
+/// A field with `@gdblood.Class(node: "Panel/Bar")`.
+pub struct SceneField {
+    pub name: str
+    pub path: str
+    pub shape: TypeShape
+    /// An `Option`, whose node may be missing.
+    pub is_optional: bool
+}
+
+/// A node that was looked for, before the state is opened to keep it.
+@derive(Copy)
+priv struct FoundNode {
+    /// Place in the class's list of scene fields.
+    index: u64
+    /// `Object.none()` if there is nothing at the path.
+    object: Object
+    fits: bool = false
+}
+
+/// Called by derived code.
+@cold
+pub fn describe_scene_field<T: GodotType>(mut out: Vec<SceneField>, name: str, path: str, is_optional: bool) {
+    out.push(SceneField { name: name.clone(), path: path.clone(), shape: GodotType.shape<T>(), is_optional })
+}
+
+/// What a scene field holds until its node is found: `none()`, or `.None`. Called by derived code.
+pub fn no_node<T: GodotType>() -> T {
+    let nothing: Option<T> = GodotType.from_godot<T>(.Nil) { _object, _class_name, _kind => 0 }
+    let .Some(value) = nothing else {
+        trap_with("only a node, an object of a class or an `Option` of one can come from the scene")
+        return no_node<T>()
+    }
+    value
+}
+
+/// Fills the scene fields just before `_ready`, by which time every node below this one is ready.
+@cold
+priv fn fill_before_ready<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
+    // Godot sends this each time the node enters the tree, and `_ready` only comes the first time.
+    if !(Node { id: me.object.id }).is_node_ready() { fill_scene_fields<T>(me, []) }
+}
+
+/// Fills the scene fields that have nothing from the last build, in a node that is ready and gets no second
+/// `_ready`. `kept` names those that have.
+@cold
+priv fn fill_after_reload<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, kept: Vec<str>) needs { Godot } {
+    let fields: Vec<SceneField> = []
+    Class.scene_fields<T>(mut fields)
+    if fields.is_empty() || !(Node { id: me.object.id }).is_node_ready() { return }
+    fill_scene_fields<T>(me, kept)
+}
+
+/// Looks for the node of every scene field but those in `skipped`.
+priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, skipped: Vec<str>) needs { Godot } {
+    let fields: Vec<SceneField> = []
+    Class.scene_fields<T>(mut fields)
+    let owner = Node { id: me.object.id }
+    let nodes: Vec<FoundNode> = []
+    for i in 0..fields.len() {
+        if skipped.contains(fields[i].name) { continue }
+        let object = if owner.get_node_or_null(fields[i].path) is .Some(node) { node.as_object() } else { Object.none() }
+        nodes.push(FoundNode { index: i, object })
+    }
+    if nodes.is_empty() { return }
+
+    let key = Class.box_key<T>()
+    let (state, found) = take_state<T>(me, key, true)
+    for node in mut nodes {
+        if node.object.is_null() { continue }
+        node.fits = Class.set_scene_field<T>(mut state, node.index, .Object(node.object)) { object, class_name, kind =>
+            find_object(object, class_name, kind)
+        }
+    }
+    if found { return_state<T>(me, key, move state) }
+
+    for node in nodes {
+        let field = fields[node.index].clone()
+        if node.fits || (node.object.is_null() && field.is_optional) { continue }
+        report_scene_field(owner, Class.class_name<T>(), field, node.object)
+    }
+}
+
+/// The node at `path`, or a trap that says what is there instead.
+priv fn find_node_as<T: GodotType>(owner: Node, path: str) -> T needs { Godot } {
+    let object = if owner.get_node_or_null(path) is .Some(node) { node.as_object() } else { Object.none() }
+    if !object.is_null() {
+        let node: Option<T> = GodotType.from_godot<T>(.Object(object)) { found, class_name, kind => find_object(found, class_name, kind) }
+        if node is .Some(found) { return found }
+    }
+    let wanted = GodotType.object_class<T>()
+    trap_with("`get_node_as` needs a $wanted at `$path` of ${owner.get_path()}, but ${describe_found(owner, path, wanted, object)}")
+    no_node<T>()
+}
+
+/// Names the line of the field, as the place Godot's log gives for the error.
+priv fn report_scene_field(owner: Node, class_name: str, field: SceneField, found: Object) needs { Godot } {
+    let box = gdblood_sys.GdExtensionDispatch.scene_places_box()
+    let places = read_variant(std.ffi.Ptr.as_const(box)).to<str>() ?? ""
+    gdblood_sys.GdExtensionDispatch.variant_box_free(box)
+    let file = "gdblood"
+    let line: i32 = 0
+    // `bar 8 my_game/walker.blood`, for each field.
+    for place in places.lines() {
+        let parts = place.split(" ")
+        if parts.len() < 3 || parts[0] != field.name { continue }
+        file = place[parts[0].len() + parts[1].len() + 2..place.len()].clone()
+        line = (std.num.parse_i64(parts[1]) catch { std.Malformed => 0, std.Overflow => 0 }).to_i32()
+    }
+    let wanted = field.shape.object_class.clone()
+    let there = describe_found(owner, field.path, wanted, found)
+    print_error("`${field.name}` needs a $wanted at `${field.path}` of ${owner.get_path()}, but $there", class_name, file, line)
+}
+
+/// Says what is at a path instead of a `wanted`.
+priv fn describe_found(owner: Node, path: str, wanted: str, found: Object) -> str needs { Godot } {
+    let there = if found.is_null() { describe_gap(owner, path) } else { "there is a ${found.get_class()}" }
+    if gdblood_sys.GdExtensionDispatch.class_is_dormant(wanted) != 0 {
+        there.push(". `$wanted` does not run in the editor; mark it `/// @tool` to use it there")
+    }
+    there
+}
+
+/// Says how far a path leads, and what is there instead.
+priv fn describe_gap(owner: Node, path: str) -> str needs { Godot } {
+    if path.starts_with("/") { return "there is nothing" }
+    let reached = owner
+    let so_far = ""
+    for name in path.split("/") {
+        let .Some(next) = reached.get_node_or_null(name) else {
+            let place = if so_far == "" { "the node" } else { "`$so_far`" }
+            if name.starts_with("%") { return "no node has the unique name `$name` there" }
+            let names: Vec<str> = []
+            for child in reached.get_children() {
+                if names.len() == 8 {
+                    names.push("..")
+                    break
+                }
+                names.push("`${child.get_name()}`")
+            }
+            return if names.is_empty() { "$place has no children" } else { "$place has no `$name`, only ${std.text.join(names, ", ")}" }
+        }
+        reached = next
+        if so_far != "" { so_far.push("/") }
+        so_far.push(name)
+    }
+    "there is nothing"
+}

@@ -27,12 +27,13 @@ Godot's `extension_api.json`:
 
 - `build_configuration`: `"float_64"` (standard 64-bit pointer, single-precision
   vector/color layout)
-- `global_enums`: everything except `EulerOrder`, `MIDIMessage` and `Variant.*`
 - `math_builtins`: all 16 plain value types, `Vector2` through `Projection`
+- `blood_utilities`: the utility functions that are written in Blood (see [Utility functions](#utility-functions))
+- The methods of value types that are written in Blood are in `blood_value_methods.blood` (see
+  [Methods of value types](#methods-of-value-types))
 - `engine_classes`: empty, which means every class a running game has, 954 in Godot 4.7. Only the
   classes of the editor itself are left out. See [How many classes to generate](#how-many-classes-to-generate)
 - `emit_global_constants`: `true`
-- `emit_class_enums`: `true`
 
 ## CLI flags
 
@@ -42,7 +43,6 @@ blood run gdblood_codegen.main -- \
   [--build-config <cfg>] \
   [--classes <ClassA,ClassB|all>] \
   [--no-global-constants] \
-  [--no-class-enums] \
   [<extension_api.json> [<output_dir>]]
 ```
 
@@ -57,8 +57,9 @@ The summary lists every method that got no binding, grouped by reason, and
 the class's file has a `// not bound:` comment where the method would
 be. By default that is 3 of 14,867 methods and 57 of 1,233 virtual methods, all of which take raw C
 pointers. All 427 signals have a connector.
-Utility functions and the methods of builtin types (`Vector2.length`, ...) are not
-generated.
+112 of the 114 utility functions are bound; the summary names the other two and says what to use instead.
+All 368 methods and 234 constants of the value types are bound. The summary says why operators and constructors are
+left out, and `godot_value_methods.blood` has a `// not bound:` comment for each of them.
 
 Before emitting files, `verify_math_builtin_offsets` checks every computed
 `@repr(C)` member offset and total struct size against `extension_api.json` and
@@ -68,16 +69,26 @@ aborts if any mismatch is found.
 
 | File | Contents |
 |---|---|
-| `pkg/gdblood/generated/godot_global_enums.blood` | `pub const` global constants and enum/bitfield integer constants (safe for duplicate alias values) |
-| `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy)` math structs matching `builtin_class_member_offsets` for `float_64` |
-| `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method8` and `handler0` to `handler8`, with `_with` and `_with2` forms for handlers that take values |
-| `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants and enums, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
+| `pkg/gdblood/generated/godot_global_enums.blood` | Global constants, and the enums that belong to no class, such as `MouseButton` and `Error` |
+| `pkg/gdblood/generated/godot_builtin_math.blood` | `@repr(C) @derive(Copy, Eq)` math structs matching `builtin_class_member_offsets` for `float_64` |
+| `pkg/gdblood/generated/godot_utility_functions.blood` | GDScript's global functions, such as `gdblood.lerp` and `gdblood.randi_range` |
+| `pkg/gdblood/generated/godot_value_constants.blood` | `Vector2.UP`, `Color.RED`, `Vector3.Axis` and the others |
+| `pkg/gdblood/generated/godot_value_methods.blood` | The methods of `Vector2` and the other value types that call Godot |
+| `examples/callback_checks/value_method_calls.blood` | Every such method by name, for the scene that compares them with Godot. Only written when the output is `pkg/gdblood/generated` |
+| `pkg/gdblood/generated/method_arities.blood` | `Members.method0` to `method16`, and `static0` to `static16` |
+| `pkg/gdblood/generated/overrides.tsv` | Every class with its parent, and every virtual method with its arguments and its function on `Members`. Also the names that an author cannot use: each class's properties, signals and methods, in this Godot and in those whose dumps lie beside its own, and Godot's types. `makes_up` marks a class with properties that Godot lists nowhere and whose names have no slash, so that no unknown value in a scene is surely lost. Those come from `pkg/gdblood_codegen/made_up_properties.tsv`, for which `scripts/made_up_properties.sh` asks an object of every node and resource. The `gdblood` command reads it to check what an author wrote |
+| `pkg/gdblood/generated/enums.tsv` | Every enum with Godot's and Blood's name for each value, and the other constants of classes. The `gdblood` command explains a wrong name with it |
+| `pkg/gdblood/generated/class_names.tsv` | Every class with its file and that file's constants and traits, and every enum of a class with its file. The `gdblood` command finds what a game uses with it |
+| `pkg/gdblood/generated/classes/<class>.blood` | A handle struct, `new()` or `singleton()`, `is_alive`, `as_<parent>` upcasts, `downcast`, `retain` for `RefCounted` classes, `Gd<T>` bridges, constants, `SIGNAL_*` names, `VIRTUAL_HASH_*`, its overrides on `Members`, `on_<signal>` connectors, and its methods (a direct `ptrcall` for common 0- and 1-argument shapes, a staged one otherwise, and a Variant call for varargs), followed by those it inherits |
+| `pkg/gdblood/generated/classes/<class>.<enum>.enum.blood` | One enum of a class, such as `Image.Format`. Another class that names it does not need the whole class |
 
 ## How Godot types map to Blood
 
 | Godot | Parameter | Result |
 |---|---|---|
-| `int`, enum, bitfield | `i64` | `i64` |
+| `int` | `i64` | `i64` |
+| enum | the enum, such as `Control.FocusMode` | same |
+| bitfield | a list of flags, `[Control.SizeFlags]` | a set, `Flags<Control.SizeFlags>` |
 | `String`, `StringName`, `NodePath` | `str` | `str` |
 | `Vector2` ... `Projection`, `Color`, `RID` | same-named struct | same |
 | `Packed*Array` | `Vec<T>` | `Vec<T>` |
@@ -95,6 +106,7 @@ aborts if any mismatch is found.
   Godot takes its own reference if it keeps the object.
 - **Overrides** borrow their arguments: objects arrive as plain handles that are valid
   during the call. A `RefCounted` result is an `Option<Ref<T>>` that gdblood hands to Godot.
+- **Enums** are described in [Enums and flags](#enums-and-flags).
 - **Inherited methods** are repeated on each class, so `button.hide()` works. Those of `Object` are
   not: write `button.as_object().get_class()`.
 - **Object arguments** take any class that extends the wanted one: `row.add_child(button)`. In your own
@@ -103,46 +115,108 @@ aborts if any mismatch is found.
   belongs to its parent once it is added to one.
 - **Freed objects.** A handle holds Godot's instance id and `obj.is_alive()` asks about it. A call on
   or with a freed object logs an error and returns zero or `.None`.
-- **Defaults** become Blood defaults and are positional: Blood `0.0.19` has no
+- **Defaults** become Blood defaults and are positional: Blood `0.0.26` has no
   labeled arguments for scalar parameters.
 - **Names** that Blood or the generator already uses get a trailing underscore:
   `TextEdit.copy` is `TextEdit.copy_`.
 - **`Basis`** has fields `row_x`, `row_y`, `row_z`. That is what is in memory;
   `basis.x` in GDScript is a column.
 
+## Methods of value types
+
+Like the utility functions below, 382 of the 488 methods, operators and constructors are written in Blood
+(`vector_math.blood`, `integer_vector_math.blood`, `rect_math.blood`, `transform_math.blood`, `color_math.blood`), because
+they only do arithmetic. Their answers are Godot's to the last bit, and they also work in `blood test`. The
+other 106 call Godot: what needs `sin`, `atan2` or `pow`, such as `Vector2.rotated`, all of `Projection`, and the methods
+below that depend on the build. `examples/callback_checks/godot_project/value_methods_test.gd` compares every one with
+GDScript's answer, edge values included.
+
+- **Numbers** are `f32`, and `i32` for the parts of a `Vector2i` and its like. Godot computes in these too, so nothing is
+  lost. `length` and `distance_to` of whole vectors are `f64`, as in Godot. Other whole numbers are `i64`.
+- **Intersections** that are null in GDScript when there is none, such as `Plane.intersects_ray`, are `Option<Vector3>`.
+- **Wrong input without an error.** For some wrong input Godot logs an error and still answers. The methods that call
+  Godot log it too. Those in Blood give the same answer and log nothing, because only a function with
+  `needs { gdblood.Godot }` can reach Godot's log, and these are meant to work without. They are:
+  - `has_point`, `intersects`, `encloses`, `intersection`, `merge` and `expand` of a `Rect2`, `Rect2i` or `AABB` with a
+    negative size, and `AABB.intersects_segment` and `intersects_ray`. Call `abs` on it first.
+  - `normalized`, `direction_to`, `orthonormalized` and `Plane.from_points` with an infinite number or a NaN.
+  - `AABB.get_endpoint` with an index outside 0 to 7.
+
+  In an exported game GDScript is silent about these too, apart from `get_endpoint`.
+- **Answers that depend on the build.** With a direction, axis or quaternion that is not normalized, or a transform
+  that is flat, methods such as `slide`, `rotated`, `Quaternion.xform` and `affine_inverse` log an error in the editor
+  and in debug builds, and answer with a default or an unchanged value. An exported release game computes with the
+  input as it is and says nothing: `Vector2(3, 4).slide(Vector2(0, 2))` is `(0, 0)` in the editor and `(3, -12)` in
+  the game. All of these call Godot, so Blood does what GDScript does in each build.
+- **Dividing whole vectors by 0** ends the call with an error, and so does dividing the smallest number by -1.
+- **`to_vector2i` and its like** agree with Godot when each number fits in 32 bits. For others the result in Godot depends on
+  the processor.
+- **On processors other than x86-64** the last bit can differ, as below.
+
+## Enums and flags
+
+Each of Godot's enums is an enum in Blood, so `button.set_focus_mode(.NONE)` needs no class name, and a wrong name does
+not compile. `enum_emitter.blood` writes them.
+
+- **Names.** The enum has Godot's name: `MouseButton`, `Control.FocusMode`, `Variant.Type`. Its variants have Godot's
+  names without the words that all of them begin with: `FOCUS_NONE`, `FOCUS_CLICK` and `FOCUS_ALL` are `NONE`, `CLICK`
+  and `ALL`. Where nothing is shared nothing is dropped, as in `Error.ERR_BUSY` beside `Error.OK`. A name cannot begin
+  with a digit, so `KEY_0` stays `Key.KEY_0` beside `Key.A`. The last word of the enum's name goes too where a variant
+  begins with it: `KEY_MASK_CTRL` of `KeyModifierMask` is `.CTRL`.
+- **`MAX`** is a constant and no variant: `Image.Format.MAX` is the number 47. Godot counts its values with it, and a
+  newer Godot uses that number for a new value. `COUNT`, `SDL_MAX` and `ENUM_SIZE` are the same. Two enums have a `MAX` that is
+  a choice: `AudioEffectSpectrumAnalyzerInstance.MagnitudeMode` and the operators of visual shaders.
+- **Two names for one value.** The first in Godot's list is the variant, and the others are constants for it:
+  `ColorPicker.ColorModeType.LINEAR` is `.RAW`. A constant needs the full path. Two variants would compare as
+  different although Godot cannot tell them apart.
+- **Values of a newer Godot.** Every enum has a variant `Other`, with the number in it: `.Other(value) => value.to_i64()`.
+  `from_i64` never fails, and `to_i64` gives the same number back. A `match` therefore needs an arm for the rest. Only
+  `from_i64` can make an `Other`, so it never stands for a value that has a name.
+- **Flags.** A method takes a list, `label.set_h_size_flags([.EXPAND, .FILL])`, and `[]` is 0. It returns a set,
+  `gdblood.Flags`, which is Godot's number and costs no memory to ask:
+
+  | | |
+  |---|---|
+  | `flags.contains(.EXPAND)` | whether it is set |
+  | `flags.is([.EXPAND, .FILL])` | whether these are set and no others |
+  | `flags.with(.EXPAND)`, `flags.without(.EXPAND)` | another set |
+  | `flags.list()` | a list, to loop over or to hand to a method: `label.set_h_size_flags(flags.without(.EXPAND).list())` |
+  | `flags.mask`, `gdblood.Flags.from_mask(3)` | the number |
+  | `gdblood.Flags.of([.EXPAND, .FILL])` | a set for a field, an argument of your own or a result |
+
+  A list has each bit once: `EXPAND_FILL` is in it as `EXPAND` and `FILL`. Bits without a name are together in one `Other`.
+  A method cannot take a set as it is, because Blood 0.0.26 turns only its own lists into a `[Control.SizeFlags]`.
+- **Where Godot itself says `int`**, so does Blood, and `.to_i64()` gives the number. The exceptions are `typeof`,
+  `type_string`, `type_convert` and `error_string`, whose number is always a `Variant.Type` or an `Error`.
+- **To Godot they are numbers**, in signals, exported fields, arguments and `Variant`s. The Inspector offers the names, and
+  GDScript is told which enum it is.
+- **Notifications** and the other constants of a class that belong to no enum are `i64` under Godot's names:
+  `gdblood.Node.NOTIFICATION_READY`.
+
+## Utility functions
+
+Functions that only do arithmetic are written in Blood (`utility_math.blood`, `utility_values.blood`) and never
+call Godot, so they also work in `blood test`. The rule for being one of them is that the answer is Godot's to the last
+bit; `examples/hello_ui` compares every one with Godot's own on thousands of values. A few things follow:
+
+- **`sin`, `pow`, `log` and their like call Godot**, and so do `ease`, `linear_to_db` and `db_to_linear`. Blood's own
+  can differ in the last digit, which matters to a replay or a lockstep game. Where it does not matter to
+  you, `std.f64.sin` saves the call.
+- **Random functions call Godot**, so `gdblood.seed` and GDScript's `seed` are the same one.
+- **`floori`, `ceili`, `roundi`, `snappedi` and `snapped`** agree with Godot when the result fits its type: `i64`, or
+  32 bits for each part of a `Vector2i` and its like. For others the result in Godot depends on the processor.
+- **On processors other than x86-64** a Godot built with fused multiplication can differ in the last bit.
+
+Godot declares `lerp`, `clamp`, `snapped` and eight more for any value. Here they take a type parameter,
+and a type they cannot work on does not compile. `min` and `max` take two values.
+
+A game pays only for the functions it calls: the others are not in its library.
+
 ## How many classes to generate
 
-Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. Unused
-bindings don't reach the library: `hello_ui` is about 400 KB either way. They do cost build time.
-Medians for `examples/hello_gdblood` with 3 jobs on a busy 16-core machine, all taken in turn:
-
-| Classes | Inherited methods | Edit in a function | New field | New function |
-|---|---|---|---|---|
-| 954 (default) | yes | 1.1 s | 6.9 s | 5.3 s |
-| 954 | no | 0.8 s | 3.3 s | 2.4 s |
-| 179: the scene tree, every `Control`, what they use | yes | 0.9 s | 3.0 s | 2.1 s |
-
-An edit inside a function costs little at any size, and `blood check` then takes 0.1 to 0.2 s. After a
-new field, function or constant, Blood 0.0.19 loads every package again, generated ones included.
-With all classes, a build from nothing takes about 10 s, and a first `blood check` 25 to 30 s and 2.6 GB of
-memory. The source is 30 MB on disk and 2.3 MB compressed.
-
-If that is too slow for your project, generate only the classes it names. In your project:
-
-```sh
-classes=$(grep -rhoE 'gdblood\.[A-Z][A-Za-z0-9]+' my_game --include='*.blood' | cut -d. -f2 | sort -u | paste -sd,)
-cd gdblood
-git checkout -- pkg/gdblood/generated     # the generator needs a gdblood that compiles
-blood run gdblood_codegen.main -- --classes "$classes,PopupMenu"
-```
-
-Parent classes are added by themselves. Add by hand the ones you use without naming them, such as
-`PopupMenu` for `option_button.get_popup()`: a method is left out if a class in its signature is
-missing, and the generator lists those. The 53-row table screen this was tried on needs 36
-classes; a new field then takes 3.1 s instead of 7.5 s, and a new function 1.2 s instead of 5.6 s.
-
-A derive that declares named items would make every edit as slow as a new field. `@derive(gdblood.Class)`
-therefore writes only an `impl`, and works its box key out at run time.
+Every class is there by default, so nobody has to change gdblood to use `RenderingServer`. The `gdblood` command gives
+Blood only the ones a game names (see [the command](ARCHITECTURE.md#the-gdblood-command)), so the others cost a build
+nothing. Only gdblood's own workspace, this repository, reads them all, which takes long and needs a few gigabytes of memory.
 
 ## Supported Godot versions
 
@@ -185,18 +259,20 @@ blood run gdblood_codegen.main -- \
    godot --headless --dump-gdextension-interface \
      --dump-extension-api --dump-gdextension-interface-json
    ```
-2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py` and to the
-   matrix in `.github/workflows/ci.yml`.
-3. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
+2. Append it to `SUPPORTED_GODOT` in `scripts/check_invariants.py`, and its newest patch release to
+   `.github/toolchain.env`, with the sums from the release's `SHA512-SUMS.txt`.
+3. Run `scripts/made_up_properties.sh /path/to/godot`, which adds the version to
+   `pkg/gdblood_codegen/made_up_properties.tsv`, and codegen again.
+4. Run `scripts/verify.sh` with `GODOT` listing a binary of each version.
 
 ### Raising the minimum version
 
-1. Remove the older dumps and their `SUPPORTED_GODOT` and CI matrix entries.
+1. Remove the older dumps and their `SUPPORTED_GODOT` entries, and those in `.github/toolchain.env`.
 2. Copy the new minimum's `gdextension_interface.h` into
    `pkg/gdblood_sys/godot_headers/`.
 3. Update `compatibility_minimum` in `examples/`, the default path in
    `pkg/gdblood_codegen/codegen_main.blood`, and the paths in
-   `scripts/verify.sh` and the docs.
+   `scripts/verify.py` and the docs.
 4. Re-run codegen and verification:
    ```sh
    blood run gdblood_codegen.main -- \

@@ -17,150 +17,119 @@ pub fn OS.from_id(id: u64) -> OS { OS { id } }
 pub fn OS.none() -> OS { OS { id: 0 } }
 pub fn OS.is_null(obj: OS) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn OS.is_alive(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn OS.is_alive(obj: OS) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn OS.as_gd(obj: OS) -> Gd<OS> { Gd.from_id(obj.id) }
 pub fn OS.from_gd(handle: Gd<OS>) -> OS { OS { id: handle.id } }
-pub fn OS.singleton() -> OS needs { gdblood_sys.GdExtensionDispatch } {
-    OS.from_id(gdblood_sys.GdExtensionDispatch.get_singleton(std.bytes.of_str("OS").view_of()))
+pub fn OS.singleton() -> OS needs { Godot } {
+    OS.from_id(GodotCalls.singleton(3, "OS"))
 }
 /// Returns the object as `OS` if it is one.
-pub fn OS.downcast(obj: Object) -> Option<OS> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn OS.downcast(obj: Object) -> Option<OS> needs { Godot } {
     if !obj.is_null() && obj.is_class("OS") { .Some(OS { id: obj.id }) } else { .None }
 }
 pub fn OS.as_object(obj: OS) -> Object { Object { id: obj.id } }
 
 impl IsObject for OS { fn to_object(x: OS) -> Object { OS.as_object(x) } }
 impl GodotType for OS {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "OS" }
     fn to_variant(move x: OS) -> Variant { .Object(OS.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<OS> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(OS.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<OS>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<OS> {
+        let .Some(_id) = checked_object(value, "OS", find) else { return .None }
+        .Some(OS.from_id(_id))
     }
 }
 
-pub const OS_RENDERING_DRIVER_VULKAN: i64 = 0
-pub const OS_RENDERING_DRIVER_OPENGL3: i64 = 1
-pub const OS_RENDERING_DRIVER_D3D12: i64 = 2
-pub const OS_RENDERING_DRIVER_METAL: i64 = 3
-pub const OS_SYSTEM_DIR_DESKTOP: i64 = 0
-pub const OS_SYSTEM_DIR_DCIM: i64 = 1
-pub const OS_SYSTEM_DIR_DOCUMENTS: i64 = 2
-pub const OS_SYSTEM_DIR_DOWNLOADS: i64 = 3
-pub const OS_SYSTEM_DIR_MOVIES: i64 = 4
-pub const OS_SYSTEM_DIR_MUSIC: i64 = 5
-pub const OS_SYSTEM_DIR_PICTURES: i64 = 6
-pub const OS_SYSTEM_DIR_RINGTONES: i64 = 7
-pub const OS_STD_HANDLE_INVALID: i64 = 0
-pub const OS_STD_HANDLE_CONSOLE: i64 = 1
-pub const OS_STD_HANDLE_FILE: i64 = 2
-pub const OS_STD_HANDLE_PIPE: i64 = 3
-pub const OS_STD_HANDLE_UNKNOWN: i64 = 4
-pub fn OS.get_entropy(obj: OS, size: i64) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_entropy").view_of(), 47165747)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_entropy(obj: OS, size: i64) -> Vec<u8> needs { Godot } {
+    GodotCalls.begin(8476, "OS.get_entropy", 47165747, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(size)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_system_ca_certificates(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_system_ca_certificates").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_system_ca_certificates(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8477, "OS.get_system_ca_certificates", 2841200299, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_connected_midi_inputs(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_connected_midi_inputs").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_connected_midi_inputs(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8478, "OS.get_connected_midi_inputs", 2981934095, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.open_midi_inputs(obj: OS) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("open_midi_inputs").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn OS.open_midi_inputs(obj: OS) needs { Godot } {
+    GodotCalls.call0_void(8479, "OS.open_midi_inputs", 3218959716, obj.id)
 }
-pub fn OS.close_midi_inputs(obj: OS) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("close_midi_inputs").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn OS.close_midi_inputs(obj: OS) needs { Godot } {
+    GodotCalls.call0_void(8480, "OS.close_midi_inputs", 3218959716, obj.id)
 }
-pub fn OS.alert(obj: OS, text: str, title: str = "Alert!") needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("alert").view_of(), 1783970740)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(title).view_of())
+pub fn OS.alert(obj: OS, text: str, title: str = "Alert!") needs { Godot } {
+    GodotCalls.begin(8481, "OS.alert", 1783970740, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(text)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(title)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn OS.crash(obj: OS, message: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("crash").view_of(), 83702148)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(message).view_of())
+pub fn OS.crash(obj: OS, message: str) needs { Godot } {
+    GodotCalls.begin(8482, "OS.crash", 83702148, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(message)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn OS.set_low_processor_usage_mode(obj: OS, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_low_processor_usage_mode").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn OS.set_low_processor_usage_mode(obj: OS, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(8483, "OS.set_low_processor_usage_mode", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn OS.is_in_low_processor_usage_mode(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_in_low_processor_usage_mode").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.is_in_low_processor_usage_mode(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8484, "OS.is_in_low_processor_usage_mode", 36873697, obj.id) != 0
 }
-pub fn OS.set_low_processor_usage_mode_sleep_usec(obj: OS, usec: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_low_processor_usage_mode_sleep_usec").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, usec)
+pub fn OS.set_low_processor_usage_mode_sleep_usec(obj: OS, usec: i64) needs { Godot } {
+    GodotCalls.call1_i64(8485, "OS.set_low_processor_usage_mode_sleep_usec", 1286410249, obj.id, usec)
 }
-pub fn OS.get_low_processor_usage_mode_sleep_usec(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_low_processor_usage_mode_sleep_usec").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_low_processor_usage_mode_sleep_usec(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8486, "OS.get_low_processor_usage_mode_sleep_usec", 3905245786, obj.id)
 }
-pub fn OS.set_delta_smoothing(obj: OS, delta_smoothing_enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_delta_smoothing").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if delta_smoothing_enabled { 1 } else { 0 })
+pub fn OS.set_delta_smoothing(obj: OS, delta_smoothing_enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(8487, "OS.set_delta_smoothing", 2586408642, obj.id, 1, cell_bool(delta_smoothing_enabled), 0, 0, 0)
 }
-pub fn OS.is_delta_smoothing_enabled(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_delta_smoothing_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.is_delta_smoothing_enabled(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8488, "OS.is_delta_smoothing_enabled", 36873697, obj.id) != 0
 }
-pub fn OS.get_processor_count(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_processor_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_processor_count(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8489, "OS.get_processor_count", 3905245786, obj.id)
 }
-pub fn OS.get_processor_name(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_processor_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_processor_name(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8490, "OS.get_processor_name", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_system_fonts(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_system_fonts").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_system_fonts(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8491, "OS.get_system_fonts", 1139954409, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_system_font_path(obj: OS, font_name: str, weight: i64 = 400, stretch: i64 = 100, italic: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_system_font_path").view_of(), 626580860)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(font_name).view_of())
+pub fn OS.get_system_font_path(obj: OS, font_name: str, weight: i64 = 400, stretch: i64 = 100, italic: bool = false) -> str needs { Godot } {
+    GodotCalls.begin(8492, "OS.get_system_font_path", 626580860, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(font_name)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(weight)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(stretch)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if italic { 1 } else { 0 })
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_system_font_path_for_text(obj: OS, font_name: str, text: str, locale: str = "", script: str = "", weight: i64 = 400, stretch: i64 = 100, italic: bool = false) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_system_font_path_for_text").view_of(), 197317981)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(font_name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(text).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(locale).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(script).view_of())
+pub fn OS.get_system_font_path_for_text(obj: OS, font_name: str, text: str, locale: str = "", script: str = "", weight: i64 = 400, stretch: i64 = 100, italic: bool = false) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8493, "OS.get_system_font_path_for_text", 197317981, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(font_name)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(text)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(locale)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(script)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(weight)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(stretch)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if italic { 1 } else { 0 })
@@ -169,44 +138,37 @@ pub fn OS.get_system_font_path_for_text(obj: OS, font_name: str, text: str, loca
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_executable_path(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_executable_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_executable_path(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8494, "OS.get_executable_path", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.read_string_from_stdin(obj: OS, buffer_size: i64 = 1024) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("read_string_from_stdin").view_of(), 723587915)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.read_string_from_stdin(obj: OS, buffer_size: i64 = 1024) -> str needs { Godot } {
+    GodotCalls.begin(8495, "OS.read_string_from_stdin", 723587915, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer_size)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.read_buffer_from_stdin(obj: OS, buffer_size: i64 = 1024) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("read_buffer_from_stdin").view_of(), 3249455752)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.read_buffer_from_stdin(obj: OS, buffer_size: i64 = 1024) -> Vec<u8> needs { Godot } {
+    GodotCalls.begin(8496, "OS.read_buffer_from_stdin", 3249455752, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(buffer_size)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_stdin_type(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_stdin_type").view_of(), 1704816237)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_stdin_type(obj: OS) -> OS.StdHandleType needs { Godot } {
+    OS.StdHandleType.from_i64(GodotCalls.call0_i64(8497, "OS.get_stdin_type", 1704816237, obj.id))
 }
-pub fn OS.get_stdout_type(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_stdout_type").view_of(), 1704816237)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_stdout_type(obj: OS) -> OS.StdHandleType needs { Godot } {
+    OS.StdHandleType.from_i64(GodotCalls.call0_i64(8498, "OS.get_stdout_type", 1704816237, obj.id))
 }
-pub fn OS.get_stderr_type(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_stderr_type").view_of(), 1704816237)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_stderr_type(obj: OS) -> OS.StdHandleType needs { Godot } {
+    OS.StdHandleType.from_i64(GodotCalls.call0_i64(8499, "OS.get_stderr_type", 1704816237, obj.id))
 }
-pub fn OS.execute(obj: OS, path: str, arguments: Vec<str>, output: Vec<Variant> = [], read_stderr: bool = false, open_console: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("execute").view_of(), 1488299882)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn OS.execute(obj: OS, path: str, arguments: Vec<str>, output: Vec<Variant> = [], read_stderr: bool = false, open_console: bool = false) -> i64 needs { Godot } {
+    GodotCalls.begin(8500, "OS.execute", 1488299882, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     push_value_packed_string_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     push_value_array(output)
@@ -215,347 +177,281 @@ pub fn OS.execute(obj: OS, path: str, arguments: Vec<str>, output: Vec<Variant> 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if open_console { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn OS.execute_with_pipe(obj: OS, path: str, arguments: Vec<str>, blocking: bool = true) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("execute_with_pipe").view_of(), 2851312030)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn OS.execute_with_pipe(obj: OS, path: str, arguments: Vec<str>, blocking: bool = true) -> Held<Vec<DictionaryEntry>> needs { Godot } {
+    GodotCalls.begin(8501, "OS.execute_with_pipe", 2851312030, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     push_value_packed_string_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if blocking { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn OS.create_process(obj: OS, path: str, arguments: Vec<str>, open_console: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("create_process").view_of(), 2903767230)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn OS.create_process(obj: OS, path: str, arguments: Vec<str>, open_console: bool = false) -> i64 needs { Godot } {
+    GodotCalls.begin(8502, "OS.create_process", 2903767230, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     push_value_packed_string_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if open_console { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn OS.create_instance(obj: OS, arguments: Vec<str>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("create_instance").view_of(), 1080601263)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.create_instance(obj: OS, arguments: Vec<str>) -> i64 needs { Godot } {
+    GodotCalls.begin(8503, "OS.create_instance", 1080601263, obj.id)
     push_value_packed_string_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn OS.open_with_program(obj: OS, program_path: str, paths: Vec<str>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("open_with_program").view_of(), 2848259907)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(program_path).view_of())
+pub fn OS.open_with_program(obj: OS, program_path: str, paths: Vec<str>) -> Error needs { Godot } {
+    GodotCalls.begin(8504, "OS.open_with_program", 2848259907, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(program_path)
     push_value_packed_string_array(paths)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn OS.kill(obj: OS, pid: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("kill").view_of(), 844576869)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(pid)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn OS.kill(obj: OS, pid: i64) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call4_i64(8505, "OS.kill", 844576869, obj.id, 1, cell_i64(pid), 0, 0, 0))
 }
-pub fn OS.shell_open(obj: OS, uri: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("shell_open").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(uri).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn OS.shell_open(obj: OS, uri: str) -> Error needs { Godot } {
+    GodotCalls.begin(8506, "OS.shell_open", 166001499, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(uri)
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn OS.shell_show_in_file_manager(obj: OS, file_or_dir_path: str, open_folder: bool = true) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("shell_show_in_file_manager").view_of(), 3565188097)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file_or_dir_path).view_of())
+pub fn OS.shell_show_in_file_manager(obj: OS, file_or_dir_path: str, open_folder: bool = true) -> Error needs { Godot } {
+    GodotCalls.begin(8507, "OS.shell_show_in_file_manager", 3565188097, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file_or_dir_path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if open_folder { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn OS.is_process_running(obj: OS, pid: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_process_running").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(pid)
+pub fn OS.is_process_running(obj: OS, pid: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(8508, "OS.is_process_running", 1116898809, obj.id, 1, cell_i64(pid), 0, 0, 0) != 0
+}
+pub fn OS.get_process_exit_code(obj: OS, pid: i64) -> i64 needs { Godot } {
+    GodotCalls.call4_i64(8509, "OS.get_process_exit_code", 923996154, obj.id, 1, cell_i64(pid), 0, 0, 0)
+}
+pub fn OS.get_process_id(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8510, "OS.get_process_id", 3905245786, obj.id)
+}
+pub fn OS.has_environment(obj: OS, variable: str) -> bool needs { Godot } {
+    GodotCalls.begin(8511, "OS.has_environment", 3927539163, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(variable)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn OS.get_process_exit_code(obj: OS, pid: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_process_exit_code").view_of(), 923996154)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(pid)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
-}
-pub fn OS.get_process_id(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_process_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn OS.has_environment(obj: OS, variable: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("has_environment").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(variable).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn OS.get_environment(obj: OS, variable: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_environment").view_of(), 3135753539)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(variable).view_of())
+pub fn OS.get_environment(obj: OS, variable: str) -> str needs { Godot } {
+    GodotCalls.begin(8512, "OS.get_environment", 3135753539, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(variable)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.set_environment(obj: OS, variable: str, value: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_environment").view_of(), 3605043004)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(variable).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(value).view_of())
+pub fn OS.set_environment(obj: OS, variable: str, value: str) needs { Godot } {
+    GodotCalls.begin(8513, "OS.set_environment", 3605043004, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(variable)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(value)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn OS.unset_environment(obj: OS, variable: str) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("unset_environment").view_of(), 3089850668)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(variable).view_of())
+pub fn OS.unset_environment(obj: OS, variable: str) needs { Godot } {
+    GodotCalls.begin(8514, "OS.unset_environment", 3089850668, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(variable)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn OS.get_name(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_name(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8515, "OS.get_name", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_distribution_name(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_distribution_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_distribution_name(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8516, "OS.get_distribution_name", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_version(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_version").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_version(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8517, "OS.get_version", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_version_alias(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_version_alias").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_version_alias(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8518, "OS.get_version_alias", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_cmdline_args(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_cmdline_args").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_cmdline_args(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8519, "OS.get_cmdline_args", 2981934095, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_cmdline_user_args(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_cmdline_user_args").view_of(), 2981934095)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_cmdline_user_args(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8520, "OS.get_cmdline_user_args", 2981934095, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.get_video_adapter_driver_info(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_video_adapter_driver_info").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_video_adapter_driver_info(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8521, "OS.get_video_adapter_driver_info", 1139954409, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.set_restart_on_exit(obj: OS, restart: bool, arguments: Vec<str> = []) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_restart_on_exit").view_of(), 3331453935)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.set_restart_on_exit(obj: OS, restart: bool, arguments: Vec<str> = []) needs { Godot } {
+    GodotCalls.begin(8522, "OS.set_restart_on_exit", 3331453935, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if restart { 1 } else { 0 })
     push_value_packed_string_array(arguments)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn OS.is_restart_on_exit_set(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_restart_on_exit_set").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.is_restart_on_exit_set(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8523, "OS.is_restart_on_exit_set", 36873697, obj.id) != 0
 }
-pub fn OS.get_restart_on_exit_arguments(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_restart_on_exit_arguments").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_restart_on_exit_arguments(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8524, "OS.get_restart_on_exit_arguments", 1139954409, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.delay_usec(obj: OS, usec: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("delay_usec").view_of(), 998575451)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, usec)
+pub fn OS.delay_usec(obj: OS, usec: i64) needs { Godot } {
+    GodotCalls.call1_i64(8525, "OS.delay_usec", 998575451, obj.id, usec)
 }
-pub fn OS.delay_msec(obj: OS, msec: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("delay_msec").view_of(), 998575451)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, msec)
+pub fn OS.delay_msec(obj: OS, msec: i64) needs { Godot } {
+    GodotCalls.call1_i64(8526, "OS.delay_msec", 998575451, obj.id, msec)
 }
-pub fn OS.get_locale(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_locale").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_locale(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8527, "OS.get_locale", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_locale_language(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_locale_language").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_locale_language(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8528, "OS.get_locale_language", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_model_name(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_model_name").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_model_name(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8529, "OS.get_model_name", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.is_userfs_persistent(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_userfs_persistent").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.is_userfs_persistent(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8530, "OS.is_userfs_persistent", 36873697, obj.id) != 0
 }
-pub fn OS.is_stdout_verbose(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_stdout_verbose").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.is_stdout_verbose(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8531, "OS.is_stdout_verbose", 36873697, obj.id) != 0
 }
-pub fn OS.is_debug_build(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_debug_build").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.is_debug_build(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8532, "OS.is_debug_build", 36873697, obj.id) != 0
 }
-pub fn OS.get_static_memory_usage(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_static_memory_usage").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_static_memory_usage(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8533, "OS.get_static_memory_usage", 3905245786, obj.id)
 }
-pub fn OS.get_static_memory_peak_usage(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_static_memory_peak_usage").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn OS.get_static_memory_peak_usage(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8534, "OS.get_static_memory_peak_usage", 3905245786, obj.id)
 }
-pub fn OS.get_memory_info(obj: OS) -> Held<Vec<DictionaryEntry>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_memory_info").view_of(), 3102165223)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_memory_info(obj: OS) -> Held<Vec<DictionaryEntry>> needs { Godot } {
+    GodotCalls.begin(8535, "OS.get_memory_info", 3102165223, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(27)
     hold_value(read_variant_dictionary(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn OS.move_to_trash(obj: OS, path: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("move_to_trash").view_of(), 2113323047)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn OS.move_to_trash(obj: OS, path: str) -> Error needs { Godot } {
+    GodotCalls.begin(8536, "OS.move_to_trash", 2113323047, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn OS.get_user_data_dir(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_user_data_dir").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_user_data_dir(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8537, "OS.get_user_data_dir", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_system_dir(obj: OS, dir: i64, shared_storage: bool = true) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_system_dir").view_of(), 3073895123)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(dir)
+pub fn OS.get_system_dir(obj: OS, dir: OS.SystemDir, shared_storage: bool = true) -> str needs { Godot } {
+    GodotCalls.begin(8538, "OS.get_system_dir", 3073895123, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(dir.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if shared_storage { 1 } else { 0 })
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_config_dir(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_config_dir").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_config_dir(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8539, "OS.get_config_dir", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_data_dir(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_data_dir").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_data_dir(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8540, "OS.get_data_dir", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_cache_dir(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_cache_dir").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_cache_dir(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8541, "OS.get_cache_dir", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_temp_dir(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_temp_dir").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_temp_dir(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8542, "OS.get_temp_dir", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_unique_id(obj: OS) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_unique_id").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_unique_id(obj: OS) -> str needs { Godot } {
+    GodotCalls.begin(8543, "OS.get_unique_id", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.get_keycode_string(obj: OS, code: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_keycode_string").view_of(), 2261993717)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(code)
+pub fn OS.get_keycode_string(obj: OS, code: Key) -> str needs { Godot } {
+    GodotCalls.begin(8544, "OS.get_keycode_string", 2261993717, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(code.to_i64())
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn OS.is_keycode_unicode(obj: OS, code: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_keycode_unicode").view_of(), 1116898809)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(code)
+pub fn OS.is_keycode_unicode(obj: OS, code: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(8545, "OS.is_keycode_unicode", 1116898809, obj.id, 1, cell_i64(code), 0, 0, 0) != 0
+}
+pub fn OS.find_keycode_from_string(obj: OS, string: str) -> Key needs { Godot } {
+    GodotCalls.begin(8546, "OS.find_keycode_from_string", 1084858572, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(string)
+    Key.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
+}
+pub fn OS.set_use_file_access_save_and_swap(obj: OS, enabled: bool) needs { Godot } {
+    GodotCalls.call4_void(8547, "OS.set_use_file_access_save_and_swap", 2586408642, obj.id, 1, cell_bool(enabled), 0, 0, 0)
+}
+pub fn OS.set_thread_name(obj: OS, name: str) -> Error needs { Godot } {
+    GodotCalls.begin(8548, "OS.set_thread_name", 166001499, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
+}
+pub fn OS.get_thread_caller_id(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8549, "OS.get_thread_caller_id", 3905245786, obj.id)
+}
+pub fn OS.get_main_thread_id(obj: OS) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(8550, "OS.get_main_thread_id", 3905245786, obj.id)
+}
+pub fn OS.has_feature(obj: OS, tag_name: str) -> bool needs { Godot } {
+    GodotCalls.begin(8551, "OS.has_feature", 3927539163, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(tag_name)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn OS.find_keycode_from_string(obj: OS, string: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("find_keycode_from_string").view_of(), 1084858572)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(string).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn OS.is_sandboxed(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8552, "OS.is_sandboxed", 36873697, obj.id) != 0
 }
-pub fn OS.set_use_file_access_save_and_swap(obj: OS, enabled: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_use_file_access_save_and_swap").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enabled { 1 } else { 0 })
-}
-pub fn OS.set_thread_name(obj: OS, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("set_thread_name").view_of(), 166001499)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
-}
-pub fn OS.get_thread_caller_id(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_thread_caller_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn OS.get_main_thread_id(obj: OS) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_main_thread_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
-}
-pub fn OS.has_feature(obj: OS, tag_name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("has_feature").view_of(), 3927539163)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(tag_name).view_of())
+pub fn OS.request_permission(obj: OS, name: str) -> bool needs { Godot } {
+    GodotCalls.begin(8553, "OS.request_permission", 2323990056, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn OS.is_sandboxed(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("is_sandboxed").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn OS.request_permissions(obj: OS) -> bool needs { Godot } {
+    GodotCalls.call0_i64(8554, "OS.request_permissions", 2240911060, obj.id) != 0
 }
-pub fn OS.request_permission(obj: OS, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("request_permission").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
-}
-pub fn OS.request_permissions(obj: OS) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("request_permissions").view_of(), 2240911060)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
-}
-pub fn OS.get_granted_permissions(obj: OS) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("get_granted_permissions").view_of(), 1139954409)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn OS.get_granted_permissions(obj: OS) -> Vec<str> needs { Godot } {
+    GodotCalls.begin(8555, "OS.get_granted_permissions", 1139954409, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn OS.revoke_granted_permissions(obj: OS) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("revoke_granted_permissions").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn OS.revoke_granted_permissions(obj: OS) needs { Godot } {
+    GodotCalls.call0_void(8556, "OS.revoke_granted_permissions", 3218959716, obj.id)
 }
-pub fn OS.add_logger<A0: IsLogger>(obj: OS, logger: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn OS.add_logger<A0: IsLogger>(obj: OS, logger: A0) needs { Godot } {
     let _logger = IsLogger.to_logger(logger)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("add_logger").view_of(), 4261188958)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _logger.id)
+    GodotCalls.call4_void(8557, "OS.add_logger", 4261188958, obj.id, 2, _logger.id, 0, 0, 0)
 }
-pub fn OS.remove_logger<A0: IsLogger>(obj: OS, logger: A0) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn OS.remove_logger<A0: IsLogger>(obj: OS, logger: A0) needs { Godot } {
     let _logger = IsLogger.to_logger(logger)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("OS").view_of(), std.bytes.of_str("remove_logger").view_of(), 4261188958)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_obj(_mb, obj.id, _logger.id)
+    GodotCalls.call4_void(8558, "OS.remove_logger", 4261188958, obj.id, 2, _logger.id, 0, 0, 0)
 }

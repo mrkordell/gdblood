@@ -1,0 +1,249 @@
+namespace gdblood_cli
+
+/// A virtual method of an engine class, such as `BaseButton._toggled`.
+pub struct EngineVirtual {
+    pub class_name: str
+    pub name: str
+    /// Its function on `gdblood.Members`.
+    pub member: str
+    /// `toggled_on: bool`, with the engine's types unqualified.
+    pub parameters: str
+    pub result: str
+    /// Why gdblood has no binding for it, or nothing.
+    pub unbound_reason: str = ""
+}
+
+/// What the package `gdblood` offers an author's code.
+pub struct Bindings {
+    /// Each bound engine class with the one it extends.
+    priv parents: Map<str, str> = Map.new()
+    /// The classes that some function takes, for which there is a trait such as `gdblood.IsNode`.
+    priv parameters: Set<str> = Set.new()
+    /// By class and method: `BaseButton._toggled`.
+    priv virtuals: Map<str, EngineVirtual> = Map.new()
+    /// The types that are no engine classes, such as `gdblood.Vector2`, by their full names.
+    priv types: Map<str, TypeDeclaration> = Map.new()
+    /// Godot's enums, such as `gdblood.MouseButton`, and its constants.
+    priv enums: EngineEnums = EngineEnums {}
+    /// The properties, signals and methods of each engine class, without those it inherits.
+    priv member_names: Map<str, Set<str>> = Map.new()
+    /// The classes whose objects also have properties that Godot lists nowhere, without a slash in the name. Only some of those are in `member_names`.
+    priv making_up: Set<str> = Set.new()
+    /// Godot's other names for types, such as `Color` and `Key`.
+    priv other_types: Set<str> = Set.new()
+}
+
+/// Reads `overrides.tsv` and `enums.tsv`, which `gdblood_codegen` writes beside the bindings, and gdblood's own source
+/// without the 954 files of engine classes.
+pub fn Bindings.read(overrides: str, enums: str, files: Vec<SourceFile>) -> Bindings {
+    let list = Bindings.parse(overrides)
+    list.enums = EngineEnums.parse(enums)
+    let declared = Declarations {}
+    for i in 0..files.len() { declared.add_file(files[i], i) }
+    for found in declared.types {
+        list.types.insert(full_name(found.namespace_name, found.name), found.clone())
+    }
+    list
+}
+
+pub fn Bindings.parse(text: str) -> Bindings {
+    let list = Bindings {}
+    let class_name = ""
+    for line in text.lines() {
+        let columns = line.split("\t")
+        if columns[0] == "class" && columns.len() == 3 {
+            class_name = columns[1].clone()
+            list.parents.insert(class_name.clone(), columns[2].clone())
+        } else if columns[0] == "parameter" {
+            list.parameters.insert(class_name.clone())
+        } else if columns[0] == "names" && columns.len() == 2 {
+            let names: Set<str> = Set.new()
+            for name in columns[1].split(" ") { names.insert(name.clone()) }
+            list.member_names.insert(class_name.clone(), names)
+        } else if columns[0] == "makes_up" {
+            list.making_up.insert(class_name.clone())
+        } else if columns[0] == "type" && columns.len() == 2 {
+            list.other_types.insert(columns[1].clone())
+        } else if columns[0] == "virtual" && columns.len() == 5 {
+            list.virtuals.insert("$class_name.${columns[1]}", EngineVirtual {
+                class_name: class_name.clone()
+                name: columns[1].clone()
+                member: columns[2].clone()
+                parameters: columns[3].clone()
+                result: columns[4].clone()
+            })
+        } else if columns[0] == "unbound" && columns.len() == 3 {
+            list.virtuals.insert("$class_name.${columns[1]}", EngineVirtual {
+                class_name: class_name.clone()
+                name: columns[1].clone()
+                member: ""
+                parameters: ""
+                result: ""
+                unbound_reason: columns[2].clone()
+            })
+        }
+    }
+    list
+}
+
+pub fn Bindings.has_class(list: Bindings, class_name: str) -> bool { list.parents.contains(class_name) }
+
+/// Whether Godot has a class or another type of this name.
+pub fn Bindings.has_type_name(list: Bindings, name: str) -> bool { list.has_class(name) || list.other_types.contains(name) }
+
+/// Why no class of an author can have this name, if Godot has it already.
+pub fn Bindings.refuse_class_name(list: Bindings, name: str) -> Option<str> {
+    if !list.has_type_name(name) { return .None }
+    .Some("Godot has a ${if list.has_class(name) { "class" } else { "type" }} `$name` of its own, and only takes one with that name")
+}
+
+/// The class at or above `class_name` that has a property, signal or method of this name.
+pub fn Bindings.owner_of(list: Bindings, class_name: str, name: str) -> Option<str> {
+    let current = class_name.clone()
+    while current != "" {
+        if list.member_names.lookup(current) is .Some(names) && names.contains(name) { return .Some(current) }
+        current = list.parents.lookup(current) ?? ""
+    }
+    .None
+}
+
+/// The class at or above `class_name` that makes up properties, so that nobody can say which names it does not take.
+pub fn Bindings.maker_of_properties(list: Bindings, class_name: str) -> Option<str> {
+    let current = class_name.clone()
+    while current != "" {
+        if list.making_up.contains(current) { return .Some(current) }
+        current = list.parents.lookup(current) ?? ""
+    }
+    .None
+}
+
+/// The names of all properties, signals and methods of the class, as far as they are known.
+pub fn Bindings.names_of(list: Bindings, class_name: str) -> Set<str> {
+    let all: Set<str> = Set.new()
+    let current = class_name.clone()
+    while current != "" {
+        if list.member_names.lookup(current) is .Some(names) { for name in names.items_view() { all.insert(name.clone()) } }
+        current = list.parents.lookup(current) ?? ""
+    }
+    all
+}
+
+/// The methods that are not virtual to Godot, but that an author overrides like one: the name, the function
+/// on `gdblood.Members`, the parameters and the result.
+priv const OBJECT_METHODS: [(str, str, str, str); 8] = [
+    ("_notification", "notification", "what: i64", "()"),
+    ("_get", "dynamic_get", "property: str", "Option<Variant>"),
+    ("_set", "dynamic_set", "property: str, value: Variant", "bool"),
+    ("_get_property_list", "dynamic_property_list", "", "Vec<PropertyInfo>"),
+    ("_validate_property", "dynamic_validate_property", "property: PropertyInfo", "PropertyInfo"),
+    ("_property_can_revert", "dynamic_can_revert", "property: str", "bool"),
+    ("_property_get_revert", "dynamic_get_revert", "property: str", "Option<Variant>"),
+    ("_to_string", "to_string", "", "str"),
+]
+
+/// The method `name` of `class_name` or of the nearest class above it.
+pub fn Bindings.find(list: Bindings, class_name: str, name: str) -> Option<EngineVirtual> {
+    for (method, member, parameters, result) in OBJECT_METHODS {
+        if method != name { continue }
+        return .Some(EngineVirtual {
+            class_name: "Object"
+            name: name.clone()
+            member: member.clone()
+            parameters: parameters.clone()
+            result: result.clone()
+        })
+    }
+    let current = class_name.clone()
+    // An engine class has far fewer ancestors than this.
+    for _step in 0..64 {
+        if list.virtuals.get_cloned("$current.$name") is .Some(found) { return .Some(found) }
+        current = list.parents.get_cloned(current) ?? return .None
+    }
+    .None
+}
+
+/// The method of `class_name` or of a class above it that `name` is likely a slip for.
+pub fn Bindings.nearest_name(list: Bindings, class_name: str, name: str) -> Option<str> {
+    let ancestors: Set<str> = Set.new()
+    let current = class_name.clone()
+    for _step in 0..64 {
+        ancestors.insert(current.clone())
+        current = list.parents.get_cloned(current) ?? break
+    }
+    let names: Vec<str> = [method.0.clone() for method in OBJECT_METHODS]
+    for found in list.virtuals.values_view() { if ancestors.contains(found.class_name) { names.push(found.name.clone()) } }
+    nearest_of(move names, name)
+}
+
+/// The one of `names` that `name` is likely a slip for: at most two letters away.
+pub fn nearest_of(move names: Vec<str>, name: str) -> Option<str> {
+    names.sort()
+    let nearest: Option<str> = .None
+    let least: u64 = 3
+    for known in names {
+        let distance = letters_apart(known, name)
+        if distance < least {
+            least = distance
+            nearest = .Some(known.clone())
+        }
+    }
+    nearest
+}
+
+/// Whether gdblood itself declares a type with this full name, such as `gdblood.Vector2`.
+pub fn Bindings.has_type(list: Bindings, name: str) -> bool { list.types.contains(name) }
+
+/// How many letters have to be added, removed or changed to make one name of the other.
+priv fn letters_apart(a: str, b: str) -> u64 {
+    // Each row of the table is made from the one above it.
+    let above: Vec<u64> = [i for i in 0..b.len() + 1]
+    for i in 0..a.len() {
+        let row: Vec<u64> = [i + 1]
+        for j in 0..b.len() {
+            let changed = above[j] + if a.byte(i) == b.byte(j) { 0 } else { 1 }
+            row.push(std.num.min(changed, std.num.min(above[j + 1], row[j]) + 1))
+        }
+        above = move row
+    }
+    above[b.len()]
+}
+
+/// The class that each engine class extends.
+pub fn Bindings.all_parents(list: Bindings) -> Map<str, str> { list.parents.clone() }
+
+pub fn Bindings.parent_of(list: Bindings, class_name: str) -> Option<str> { list.parents.get_cloned(class_name) }
+
+/// The names of the overridable methods that `class_name` adds to what the class above it has.
+pub fn Bindings.own_virtuals(list: Bindings, class_name: str) -> Vec<str> {
+    let names: Vec<str> = []
+    for name in list.virtuals.keys() { if name.starts_with("$class_name.") { names.push(name[class_name.len() + 1..name.len()].clone()) } }
+    names
+}
+
+/// Whether Godot frees objects of the class when nothing refers to them. An `Object` may be such a one.
+pub fn Bindings.is_counted(list: Bindings, class_name: str) -> bool {
+    if class_name == "Object" { return true }
+    let current = class_name.clone()
+    for _step in 0..64 {
+        if current == "RefCounted" { return true }
+        current = list.parents.get_cloned(current) ?? return false
+    }
+    false
+}
+
+/// `gdblood.Vector2`, or `Vector2` in gdblood's own source.
+pub fn Bindings.find_type(list: Bindings, namespace_name: str, name: str) -> Option<TypeDeclaration> {
+    if list.types.get_cloned(name) is .Some(found) { .Some(found) } else { list.types.get_cloned(full_name(namespace_name, name)) }
+}
+
+/// Those of `Button`, `BaseButton`, `Control` and so on up to `Object` that some function takes.
+pub fn Bindings.taken_ancestors(list: Bindings, class_name: str) -> Vec<str> {
+    let found: Vec<str> = []
+    let current = class_name.clone()
+    for _step in 0..64 {
+        let parent = list.parents.get_cloned(current) ?? break
+        if list.parameters.contains(current) { found.push(current.clone()) }
+        current = parent
+    }
+    found
+}

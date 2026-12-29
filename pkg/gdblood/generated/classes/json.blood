@@ -17,22 +17,22 @@ pub fn JSON.from_id(id: u64) -> JSON { JSON { id } }
 pub fn JSON.none() -> JSON { JSON { id: 0 } }
 pub fn JSON.is_null(obj: JSON) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn JSON.is_alive(obj: JSON) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JSON.is_alive(obj: JSON) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn JSON.as_gd(obj: JSON) -> Gd<JSON> { Gd.from_id(obj.id) }
 pub fn JSON.from_gd(handle: Gd<JSON>) -> JSON { JSON { id: handle.id } }
-pub fn JSON.new() -> Ref<JSON> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JSON.new() -> Ref<JSON> needs { Godot } {
     let _id = construct_id("JSON")
     adopt_ref(JSON.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn JSON.retain(obj: JSON) -> Ref<JSON> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JSON.retain(obj: JSON) -> Ref<JSON> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `JSON` if it is one.
-pub fn JSON.downcast(obj: Object) -> Option<JSON> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn JSON.downcast(obj: Object) -> Option<JSON> needs { Godot } {
     if !obj.is_null() && obj.is_class("JSON") { .Some(JSON { id: obj.id }) } else { .None }
 }
 pub fn JSON.as_resource(obj: JSON) -> Resource { Resource { id: obj.id } }
@@ -42,114 +42,108 @@ pub fn JSON.as_object(obj: JSON) -> Object { Object { id: obj.id } }
 impl IsResource for JSON { fn to_resource(x: JSON) -> Resource { JSON.as_resource(x) } }
 impl IsObject for JSON { fn to_object(x: JSON) -> Object { JSON.as_object(x) } }
 impl GodotType for JSON {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "JSON" }
     fn to_variant(move x: JSON) -> Variant { .Object(JSON.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<JSON> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(JSON.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<JSON>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<JSON> {
+        let .Some(_id) = checked_object(value, "JSON", find) else { return .None }
+        .Some(JSON.from_id(_id))
     }
 }
 
-pub fn JSON.stringify(data: Variant, indent: str = "", sort_keys: bool = true, full_precision: bool = false) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("stringify").view_of(), 462733549)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
+pub fn JSON.stringify(data: Variant, indent: str = "", sort_keys: bool = true, full_precision: bool = false) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(6737, "JSON.stringify", 462733549))
     push_value_variant(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(indent).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(indent)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if sort_keys { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if full_precision { 1 } else { 0 })
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn JSON.parse_string(json_string: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("parse_string").view_of(), 309047738)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(json_string).view_of())
+pub fn JSON.parse_string(json_string: str) -> Held<Variant> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(6738, "JSON.parse_string", 309047738))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(json_string)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn JSON.parse(obj: JSON, json_text: str, keep_text: bool = false) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("parse").view_of(), 885841341)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(json_text).view_of())
+pub fn JSON.parse(obj: JSON, json_text: str, keep_text: bool = false) -> Error needs { Godot } {
+    GodotCalls.begin(6739, "JSON.parse", 885841341, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(json_text)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if keep_text { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn JSON.get_data(obj: JSON) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("get_data").view_of(), 1214101251)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn JSON.get_data(obj: JSON) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(6740, "JSON.get_data", 1214101251, obj.id)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn JSON.set_data(obj: JSON, data: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("set_data").view_of(), 1114965689)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn JSON.set_data(obj: JSON, data: Variant) needs { Godot } {
+    GodotCalls.begin(6741, "JSON.set_data", 1114965689, obj.id)
     push_value_variant(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn JSON.get_parsed_text(obj: JSON) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("get_parsed_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn JSON.get_parsed_text(obj: JSON) -> str needs { Godot } {
+    GodotCalls.begin(6742, "JSON.get_parsed_text", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn JSON.get_error_line(obj: JSON) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("get_error_line").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn JSON.get_error_line(obj: JSON) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(6743, "JSON.get_error_line", 3905245786, obj.id)
 }
-pub fn JSON.get_error_message(obj: JSON) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("get_error_message").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn JSON.get_error_message(obj: JSON) -> str needs { Godot } {
+    GodotCalls.begin(6744, "JSON.get_error_message", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn JSON.from_native(variant: Variant, full_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("from_native").view_of(), 2963479484)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
+pub fn JSON.from_native(variant: Variant, full_objects: bool = false) -> Held<Variant> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(6745, "JSON.from_native", 2963479484))
     push_value_variant(variant)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if full_objects { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn JSON.to_native(json: Variant, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("JSON").view_of(), std.bytes.of_str("to_native").view_of(), 2963479484)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
+pub fn JSON.to_native(json: Variant, allow_objects: bool = false) -> Held<Variant> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(6746, "JSON.to_native", 2963479484))
     push_value_variant(json)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if allow_objects { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn JSON.on_changed<T: Class + std.Storable + std.Portable>(obj: JSON, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(JSON.as_object(obj), "JSON", "changed", me, handler, flags) }
-pub fn JSON.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: JSON, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(JSON.as_object(obj), "JSON", "setup_local_to_scene_requested", me, handler, flags) }
 
 // Inherited from Resource.
-pub fn JSON.set_path(obj: JSON, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
-pub fn JSON.take_over_path(obj: JSON, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
-pub fn JSON.get_path(obj: JSON) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
-pub fn JSON.set_path_cache(obj: JSON, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
-pub fn JSON.set_name(obj: JSON, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
-pub fn JSON.get_name(obj: JSON) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
-pub fn JSON.get_rid(obj: JSON) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
-pub fn JSON.set_local_to_scene(obj: JSON, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
-pub fn JSON.is_local_to_scene(obj: JSON) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
-pub fn JSON.get_local_scene(obj: JSON) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
-pub fn JSON.setup_local_to_scene(obj: JSON) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
-pub fn JSON.reset_state(obj: JSON) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
-pub fn JSON.set_id_for_path(obj: JSON, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
-pub fn JSON.get_id_for_path(obj: JSON, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
-pub fn JSON.is_built_in(obj: JSON) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
-pub fn JSON.set_scene_unique_id(obj: JSON, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
-pub fn JSON.get_scene_unique_id(obj: JSON) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
-pub fn JSON.emit_changed(obj: JSON) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
-pub fn JSON.duplicate(obj: JSON, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn JSON.duplicate_deep(obj: JSON, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn JSON.copy_from_resource<A0: IsResource>(obj: JSON, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn JSON.on_changed<T: ClassHandle>(obj: JSON, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(JSON.as_object(obj), "JSON", "changed", me, handler, flags) }
+pub fn JSON.on_setup_local_to_scene_requested<T: ClassHandle>(obj: JSON, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(JSON.as_object(obj), "JSON", "setup_local_to_scene_requested", me, handler, flags) }
+pub fn JSON.set_path(obj: JSON, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn JSON.take_over_path(obj: JSON, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn JSON.get_path(obj: JSON) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn JSON.set_path_cache(obj: JSON, path: str) needs { Godot } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn JSON.set_name(obj: JSON, name: str) needs { Godot } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn JSON.get_name(obj: JSON) -> str needs { Godot } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn JSON.get_rid(obj: JSON) -> RID needs { Godot } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn JSON.set_local_to_scene(obj: JSON, enable: bool) needs { Godot } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn JSON.is_local_to_scene(obj: JSON) -> bool needs { Godot } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn JSON.get_local_scene(obj: JSON) -> Option<Node> needs { Godot } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn JSON.setup_local_to_scene(obj: JSON) needs { Godot } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn JSON.reset_state(obj: JSON) needs { Godot } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn JSON.set_id_for_path(obj: JSON, path: str, id: str) needs { Godot } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn JSON.get_id_for_path(obj: JSON, path: str) -> str needs { Godot } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn JSON.is_built_in(obj: JSON) -> bool needs { Godot } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn JSON.set_scene_unique_id(obj: JSON, id: str) needs { Godot } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn JSON.get_scene_unique_id(obj: JSON) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn JSON.emit_changed(obj: JSON) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn JSON.duplicate(obj: JSON, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn JSON.duplicate_deep(obj: JSON, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn JSON.copy_from_resource<A0: IsResource>(obj: JSON, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn JSON.init_ref(obj: JSON) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn JSON.reference(obj: JSON) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn JSON.unreference(obj: JSON) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn JSON.get_reference_count(obj: JSON) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn JSON.init_ref(obj: JSON) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn JSON.reference(obj: JSON) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn JSON.unreference(obj: JSON) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn JSON.get_reference_count(obj: JSON) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

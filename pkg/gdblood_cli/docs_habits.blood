@@ -1,0 +1,239 @@
+namespace gdblood_cli
+
+// What somebody who knows GDScript or C# will look for, and how it is done here. `check_docs_test.py` compiles every
+// example.
+
+pub struct Habit {
+    /// What they may write, in small letters.
+    pub names: Vec<str>
+    pub about: str
+    pub example: str
+}
+
+pub fn find_habit(name: str) -> Option<Habit> {
+    let wanted = name.lower().replace("()", "")
+    for habit in habits() { if habit.names.contains(wanted) { return .Some(habit.clone()) } }
+    .None
+}
+
+pub fn habits() -> Vec<Habit> {
+    [
+        Habit {
+            names: ["await", "yield", "async", "timer"]
+            about: "There is no await. `me.after` calls a handler later. For several waits in a row, for a time or for a signal, mark a function `@steps`. `gdblood docs waiting` has the rest."
+            example: """
+                /// @method
+                pub fn Game.wait_a_second(me: Game) needs { gdblood.Godot } { me.after(1.0, Game.SECOND_PASSED) }
+                /// @handler
+                pub fn Game.second_passed(me: Game) needs { gdblood.Godot } { me.start_steps(Game.BLINK) }
+                /// @steps
+                pub fn Game.blink(me: Game, step: i64) -> gdblood.Wait needs { gdblood.Godot } {
+                    match step {
+                        0 => { me.node().hide(); gdblood.Wait.seconds(0.2) }
+                        1 => { me.node().show(); gdblood.Wait.signal(me.node(), "visibility_changed") }
+                        _ => gdblood.Wait.done()
+                    }
+                }
+                """
+        }
+        Habit {
+            names: ["$$", "get_node", "@onready", "onready", "getnode"]
+            about: "`$$Sprite` is `get_node`, which gives a `Node`. `downcast` makes it the class you need."
+            example: """
+                /// @method
+                pub fn Game.find_label(me: Game) needs { gdblood.Godot } {
+                    let .Some(found) = me.node().get_node("Hud/Label") else { return }
+                    let .Some(label) = gdblood.Label.downcast(found.as_object()) else { return }
+                    label.set_text("found")
+                }
+                """
+        }
+        Habit {
+            names: ["load", "preload", "gd.load", "instantiate", "instance"]
+            about: "`preload` and `load` are the ResourceLoader. Instantiate a scene like this."
+            example: """
+                /// @method
+                pub fn Game.add_enemy(me: Game) needs { gdblood.Godot } {
+                    let .Some(made) = gdblood.ResourceLoader.singleton().load("res://enemy.tscn") else { return }
+                    let .Some(scene) = gdblood.PackedScene.downcast(made.until_return().as_object()) else { return }
+                    if scene.instantiate() is .Some(enemy) { me.node().add_child(enemy) }
+                }
+                """
+        }
+        Habit {
+            names: ["print", "gd.print"]
+            about: "`gdblood.print_godot(text)` prints a line. Interpolate with \"$$name $${a.b}\"."
+            example: """
+                /// @method
+                pub fn Game.say(me: Game) needs { gdblood.Godot } {
+                    let hp: i64 = 3
+                    gdblood.print_godot("hp is $$hp, twice $${hp * 2}")
+                }
+                """
+        }
+        Habit {
+            names: ["input"]
+            about: "Ask the `Input` singleton in `_process`, or override `_input` for single events."
+            example: """
+                pub fn Game._process(me: Game, delta: f64) needs { gdblood.Godot } {
+                    let input = gdblood.Input.singleton()
+                    if input.is_action_just_pressed("ui_accept") { gdblood.print_godot("jump") }
+                    let step = input.get_vector("ui_left", "ui_right", "ui_up", "ui_down").scale((200.0 * delta).to_f32())
+                    me.node().set_position(me.node().get_position().add(step))
+                }
+                """
+        }
+        Habit {
+            names: ["call"]
+            about: "Call a method of a GDScript or C# object by name. The answer is `Held`, so release it."
+            example: """
+                /// @method
+                pub fn Game.ask_script(me: Game, other: gdblood.Node) needs { gdblood.Godot } {
+                    let answer = other.as_object().call("get_score", [.Int(1)])
+                    let score = answer.value.to<i64>() ?? 0
+                    answer.release()
+                    gdblood.print_godot("$$score")
+                }
+                """
+        }
+        Habit {
+            names: ["signal", "emit", "emit_signal", "emitsignal", "connect"]
+            about: "Declare a signal as a struct, emit it, and connect to it from Blood."
+            example: """
+                @derive(gdblood.Signal)
+                pub struct Game.Scored { pub points: i64 }
+                /// @method
+                pub fn Game.score(me: Game) needs { gdblood.Godot } {
+                    me.on(me, Game.SOMEONE_SCORED)
+                    me.emit(Game.Scored { points: 3 })
+                }
+                /// @handler
+                pub fn Game.someone_scored(me: Game, scored: Game.Scored) needs { gdblood.Godot } {
+                    gdblood.print_godot("$${scored.points}")
+                }
+                """
+        }
+        Habit {
+            names: ["save", "json", "file", "read_file", "write_file"]
+            about: "`write_text` replaces the old file only when the new one is complete. `read_text` says `.Missing`, `.Unreadable` or `.Text`: start anew only on `.Missing`, and move any other file that you cannot use aside, or the next save replaces it."
+            example: """
+                @derive(std.Json)
+                pub struct Saved { pub level: i64 = 1, pub names: Vec<str> = [] }
+                /// @method
+                pub fn Game.save(me: Game) -> bool needs { gdblood.Godot } {
+                    gdblood.write_text("user://save.json", std.json.encode(Saved { level: 2 }))
+                }
+                pub fn load_saved() -> Saved needs { gdblood.Godot } {
+                    let problem = match gdblood.read_text("user://save.json") {
+                        .Missing => { return Saved {} }
+                        .Unreadable(reason) => reason
+                        .Text(text) => {
+                            let found: Option<Saved> = try std.json.decode<Saved>(text)
+                            if found is .Some(saved) { return saved }
+                            "it is damaged"
+                        }
+                    }
+                    let _ = gdblood.DirAccess.rename_absolute("user://save.json", "user://save.json.damaged")
+                    // Show this to the player.
+                    gdblood.push_error([.String("the save could not be read: $$problem")])
+                    Saved {}
+                }
+                """
+        }
+        Habit {
+            names: ["sort", "sort_custom", "sorted", "orderby", "order_by"]
+            about: "`sort_by` gets two items and says which comes first. `std.text.cmp` compares texts."
+            example: """
+                pub struct Score { pub name: str, pub points: i64 }
+                pub fn best_first(mut scores: Vec<Score>) {
+                    scores.sort_by() { a, b => if a.points != b.points { std.Ord.cmp(b.points, a.points) } else { std.text.cmp(a.name, b.name) } }
+                }
+                """
+        }
+        Habit {
+            names: ["random", "rand", "gd.randrange", "pick_random"]
+            about: "Godot's functions, which `seed` makes repeatable. Hand the number to a rule instead of rolling in it, so that tests can choose it."
+            example: """
+                /// @method
+                pub fn Game.roll(me: Game) -> i64 needs { gdblood.Godot } { gdblood.randi_range(1, 6) }
+                """
+        }
+        Habit {
+            names: ["filter", "erase", "remove_at", "removeat", "for each"]
+            about: "`retain` keeps what fits, `filter` gives a new list, and `remove` takes out one place."
+            example: """
+                pub fn without_dead(mut hps: Vec<i64>) -> u64 {
+                    let dead = hps.filter() { hp => hp <= 0 }.len()
+                    hps.retain() { hp => hp > 0 }
+                    dead
+                }
+                pub fn take_first(mut names: Vec<str>) -> Option<str> { let name: Option<str> = try names.remove(0); name }
+                """
+        }
+        Habit {
+            names: ["export", "[export]", "@export"]
+            about: "An exported field shows in the Inspector. Every field needs a default."
+            example: """
+                @derive(gdblood.Class)
+                pub struct Rocket.State {
+                    pub node: gdblood.Node2D
+                    @gdblood.Class(export) pub speed: f64 = 200.0
+                }
+                """
+        }
+        Habit {
+            names: ["tuning", "tune", "balancing", "live_tuning", "hot_reload", "hotreload"]
+            about: "Under `gdblood watch` on Linux, a running game takes the numbers of a changed `.tres` file without a restart. Read them where you use them and keep no copy. A new `.blood` file begins with the `namespace` line that the others beside it have. The file `wheel.tres` has the lines `[gd_resource type=\"WheelTuning\" format=3]`, `[resource]` and `speed = 260.0`. The scene names it with `[ext_resource type=\"WheelTuning\" path=\"res://wheel.tres\" id=\"1\"]` at its top and `tuning = ExtResource(\"1\")` below the node."
+            example: """
+                @derive(gdblood.Class)
+                pub struct WheelTuning.State {
+                    pub node: gdblood.Resource
+                    @gdblood.Class(export) pub speed: f64 = 200.0
+                }
+                @derive(gdblood.Class)
+                pub struct Wheel.State {
+                    pub node: gdblood.Node2D
+                    @gdblood.Class(export) pub tuning: WheelTuning = WheelTuning.none()
+                }
+                pub fn Wheel._process(me: Wheel, delta: f64) needs { gdblood.Godot } {
+                    // Nothing turns until the scene names a file.
+                    if me.tuning().is_alive() { me.node().rotate(me.tuning().speed() * delta / 100.0) }
+                }
+                """
+        }
+        Habit {
+            names: ["edit", "instance.edit"]
+            about: "`edit` changes several fields in one step, and hands out what its last line gives. No engine call inside."
+            example: """
+                @derive(gdblood.Class)
+                pub struct Hero.State {
+                    pub node: gdblood.Label
+                    pub hp: i64 = 10
+                    pub hits: i64 = 0
+                }
+                /// @method
+                pub fn Hero.hurt(me: Hero, damage: i64) needs { gdblood.Godot } {
+                    let hp = me.edit() { mut s => s.hp -= damage; s.hits += 1; s.hp }
+                    me.node().set_text("$$hp")
+                }
+                """
+        }
+        Habit {
+            names: ["is_same"]
+            about: "Two handles are equal when they are of one object. Structs, lists and text are copies, so `==` compares what is in them."
+            example: """
+                pub fn same_node(a: gdblood.Node, b: gdblood.Node) -> bool { a.id == b.id }
+                """
+        }
+        Habit {
+            names: ["free", "queuefree", "is_instance_valid"]
+            about: "Remove a node with `queue_free()`. Ask `is_alive()` before you use one that may be gone."
+            example: """
+                /// @method
+                pub fn Game.remove(me: Game, enemy: gdblood.Node) needs { gdblood.Godot } {
+                    if enemy.is_alive() { enemy.queue_free() }
+                }
+                """
+        }
+    ]
+}

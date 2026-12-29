@@ -1,140 +1,5 @@
 namespace gdblood_sys
 
-/// Godot 4.8 GDExtensionVariantType discriminants.
-@derive(Copy, Eq)
-pub enum VariantType {
-    Nil
-    Bool
-    Int
-    Float
-    String
-    Vector2
-    Vector2i
-    Rect2
-    Rect2i
-    Vector3
-    Vector3i
-    Transform2D
-    Vector4
-    Vector4i
-    Plane
-    Quaternion
-    Aabb
-    Basis
-    Transform3D
-    Projection
-    Color
-    StringName
-    NodePath
-    Rid
-    Object
-    Callable
-    Signal
-    Dictionary
-    Array
-    PackedByteArray
-    PackedInt32Array
-    PackedInt64Array
-    PackedFloat32Array
-    PackedFloat64Array
-    PackedStringArray
-    PackedVector2Array
-    PackedVector3Array
-    PackedColorArray
-    PackedVector4Array
-}
-
-/// Converts a VariantType to the exact GDExtensionVariantType C integer tag.
-pub fn VariantType.to_raw_tag(vt: VariantType) -> i32 {
-    match vt {
-        .Nil => 0
-        .Bool => 1
-        .Int => 2
-        .Float => 3
-        .String => 4
-        .Vector2 => 5
-        .Vector2i => 6
-        .Rect2 => 7
-        .Rect2i => 8
-        .Vector3 => 9
-        .Vector3i => 10
-        .Transform2D => 11
-        .Vector4 => 12
-        .Vector4i => 13
-        .Plane => 14
-        .Quaternion => 15
-        .Aabb => 16
-        .Basis => 17
-        .Transform3D => 18
-        .Projection => 19
-        .Color => 20
-        .StringName => 21
-        .NodePath => 22
-        .Rid => 23
-        .Object => 24
-        .Callable => 25
-        .Signal => 26
-        .Dictionary => 27
-        .Array => 28
-        .PackedByteArray => 29
-        .PackedInt32Array => 30
-        .PackedInt64Array => 31
-        .PackedFloat32Array => 32
-        .PackedFloat64Array => 33
-        .PackedStringArray => 34
-        .PackedVector2Array => 35
-        .PackedVector3Array => 36
-        .PackedColorArray => 37
-        .PackedVector4Array => 38
-    }
-}
-
-/// Converts a raw GDExtensionVariantType integer tag back into VariantType.
-pub fn VariantType.from_raw_tag(tag: i32) -> Option<VariantType> {
-    match tag {
-        0 => .Some(.Nil)
-        1 => .Some(.Bool)
-        2 => .Some(.Int)
-        3 => .Some(.Float)
-        4 => .Some(.String)
-        5 => .Some(.Vector2)
-        6 => .Some(.Vector2i)
-        7 => .Some(.Rect2)
-        8 => .Some(.Rect2i)
-        9 => .Some(.Vector3)
-        10 => .Some(.Vector3i)
-        11 => .Some(.Transform2D)
-        12 => .Some(.Vector4)
-        13 => .Some(.Vector4i)
-        14 => .Some(.Plane)
-        15 => .Some(.Quaternion)
-        16 => .Some(.Aabb)
-        17 => .Some(.Basis)
-        18 => .Some(.Transform3D)
-        19 => .Some(.Projection)
-        20 => .Some(.Color)
-        21 => .Some(.StringName)
-        22 => .Some(.NodePath)
-        23 => .Some(.Rid)
-        24 => .Some(.Object)
-        25 => .Some(.Callable)
-        26 => .Some(.Signal)
-        27 => .Some(.Dictionary)
-        28 => .Some(.Array)
-        29 => .Some(.PackedByteArray)
-        30 => .Some(.PackedInt32Array)
-        31 => .Some(.PackedInt64Array)
-        32 => .Some(.PackedFloat32Array)
-        33 => .Some(.PackedFloat64Array)
-        34 => .Some(.PackedStringArray)
-        35 => .Some(.PackedVector2Array)
-        36 => .Some(.PackedVector3Array)
-        37 => .Some(.PackedColorArray)
-        38 => .Some(.PackedVector4Array)
-        _ => .None
-    }
-}
-
 /// Godot 4.8 GDExtensionInitializationLevel discriminants.
 @derive(Copy, Eq)
 pub enum InitializationLevel {
@@ -197,7 +62,25 @@ pub enum CallbackEvent {
     FindVirtual
     Call
     Describe
+    Recover
+    Explain
+    Restore
+    FreeBlock
+    FindLost
+    Fill
+    StartJobThread
+    JoinJobThread
+    RestForJobs
+    DropFrozen
+    ClockForJobs
+    Try
 }
+
+/// The class id of events that concern background jobs: `GDBLOOD_JOBS_CLASS_ID` in gdextension_dispatch.h.
+pub const JOBS_CLASS_ID: i64 = -1
+
+/// The answer to `StartJobThread` when the thread has already ended: `GDBLOOD_JOB_THREAD_IS_OVER`.
+pub const JOB_THREAD_IS_OVER: i64 = 1
 
 /// Reads a `GDBLOOD_EVENT_*` tag from gdextension_dispatch.h.
 pub fn CallbackEvent.from_raw_tag(tag: i32) -> Option<CallbackEvent> {
@@ -209,25 +92,19 @@ pub fn CallbackEvent.from_raw_tag(tag: i32) -> Option<CallbackEvent> {
         4 => .Some(.FindVirtual)
         5 => .Some(.Call)
         6 => .Some(.Describe)
+        7 => .Some(.Recover)
+        8 => .Some(.Explain)
+        9 => .Some(.Restore)
+        10 => .Some(.FreeBlock)
+        11 => .Some(.FindLost)
+        12 => .Some(.Fill)
+        13 => .Some(.StartJobThread)
+        14 => .Some(.JoinJobThread)
+        15 => .Some(.RestForJobs)
+        16 => .Some(.DropFrozen)
+        17 => .Some(.ClockForJobs)
+        18 => .Some(.Try)
         _ => .None
-    }
-}
-
-/// Why an object's state could not be checked out.
-@derive(Copy, Eq)
-pub enum StateConflict {
-    /// By another thread, for a moment.
-    HeldElsewhere
-    HeldHere
-    Lost
-}
-
-/// Reads a `GDBLOOD_STATE_*` tag from gdextension_dispatch.h.
-pub fn StateConflict.from_raw_tag(tag: i32) -> StateConflict {
-    match tag {
-        0 => .HeldElsewhere
-        1 => .HeldHere
-        _ => .Lost
     }
 }
 

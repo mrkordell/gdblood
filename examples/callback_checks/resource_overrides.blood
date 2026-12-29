@@ -4,44 +4,82 @@ namespace callback_checks
 // arrays, dictionaries, names, resource ids and plain structs.
 
 @derive(gdblood.Class)
-pub struct CheckerTexture {
+pub struct CheckerTexture.State {
     pub node: gdblood.Texture2D
     pub drawn: Vec<gdblood.Variant> = []
 }
 
-pub fn CheckerTexture.members(mut m: gdblood.Members<CheckerTexture>) needs { gdblood.Godot } {
-    m.texture2d_get_width() { _me => 2 }
-    m.texture2d_get_height() { _me => 1 }
-    m.texture2d_has_alpha() { _me => true }
-    m.texture2d_get_image() { _me =>
-        gdblood.Image.create_from_data(2, 1, false, gdblood.IMAGE_FORMAT_RGBA8, [255, 0, 0, 255, 0, 0, 255, 128])
-    }
-    m.texture2d_draw_rect_region() { me, canvas, rect, source, modulate, transpose, clip => me.edit() { mut s =>
+pub fn CheckerTexture._get_width(_me: CheckerTexture) -> i64 needs { gdblood.Godot } { 2 }
+
+pub fn CheckerTexture._get_height(_me: CheckerTexture) -> i64 needs { gdblood.Godot } { 1 }
+
+pub fn CheckerTexture._has_alpha(_me: CheckerTexture) -> bool needs { gdblood.Godot } {
+    true
+}
+
+pub fn CheckerTexture._get_image(_me: CheckerTexture) -> Option<gdblood.Ref<gdblood.Image>> needs { gdblood.Godot } {
+    gdblood.Image.create_from_data(2, 1, false, .RGBA8, [255, 0, 0, 255, 0, 0, 255, 128])
+}
+
+pub fn CheckerTexture._draw_rect_region(
+    me: CheckerTexture,
+    canvas: gdblood.RID,
+    rect: gdblood.Rect2,
+    source: gdblood.Rect2,
+    modulate: gdblood.Color,
+    transpose: bool,
+    clip: bool,
+) needs { gdblood.Godot } {
+    me.edit() { mut s =>
         s.drawn = [.RID(canvas), .Rect2(rect), .Rect2(source), .Color(modulate), .Bool(transpose), .Bool(clip)]
-    } }
-    m.method0("get_drawn") { me => me.read() { s => s.drawn.clone() } }
+    }
+}
+
+/// @method
+pub fn CheckerTexture.get_drawn(me: CheckerTexture) -> Vec<gdblood.Variant> needs { gdblood.Godot } {
+    me.drawn_copy()
 }
 
 @derive(gdblood.Class)
-pub struct SingleSurfaceMesh {
+pub struct SingleSurfaceMesh.State {
     pub node: gdblood.Mesh
     pub material_id: i64 = 0
 }
 
-pub fn SingleSurfaceMesh.members(mut m: gdblood.Members<SingleSurfaceMesh>) needs { gdblood.Godot } {
-    m.mesh_get_surface_count() { _me => 1 }
-    m.mesh_surface_get_arrays() { _me, _index => [.PackedVector3Array([gdblood.Vector3.new(1.0, 2.0, 3.0)]), .Nil] }
-    m.mesh_get_blend_shape_count() { _me => 1 }
-    m.mesh_get_blend_shape_name() { _me, index => "shape_$index" }
-    m.mesh_get_aabb() { _me => gdblood.AABB {
+pub fn SingleSurfaceMesh._get_surface_count(_me: SingleSurfaceMesh) -> i64 needs { gdblood.Godot } {
+    1
+}
+
+pub fn SingleSurfaceMesh._surface_get_arrays(_me: SingleSurfaceMesh, _index: i64) -> Vec<gdblood.Variant> needs { gdblood.Godot } {
+    [.PackedVector3Array([gdblood.Vector3.new(1.0, 2.0, 3.0)]), .Nil]
+}
+
+pub fn SingleSurfaceMesh._get_blend_shape_count(_me: SingleSurfaceMesh) -> i64 needs { gdblood.Godot } {
+    1
+}
+
+pub fn SingleSurfaceMesh._get_blend_shape_name(_me: SingleSurfaceMesh, index: i64) -> str needs { gdblood.Godot } {
+    "shape_$index"
+}
+
+pub fn SingleSurfaceMesh._get_aabb(_me: SingleSurfaceMesh) -> gdblood.AABB needs { gdblood.Godot } {
+    gdblood.AABB {
         position: gdblood.Vector3.new(1.0, 2.0, 3.0)
         size: gdblood.Vector3.new(4.0, 5.0, 6.0)
-    } }
-    m.mesh_surface_set_material() { me, _index, material => {
-        let id = if material.is_null() { 0 } else { material.as_object().get_instance_id() }
-        me.edit() { mut s => s.material_id = id }
-    } }
-    // `.None` is null.
-    m.mesh_surface_get_material() { _me, _index => .None }
-    m.method0("get_material_id") { me => me.read() { s => s.material_id } }
+    }
+}
+
+pub fn SingleSurfaceMesh._surface_set_material(me: SingleSurfaceMesh, _index: i64, material: gdblood.Material) needs { gdblood.Godot } {
+    let id = if material.is_null() { 0 } else { material.as_object().get_instance_id() }
+    me.set_material_id(id)
+}
+
+/// `.None` is null.
+pub fn SingleSurfaceMesh._surface_get_material(_me: SingleSurfaceMesh, _index: i64) -> Option<gdblood.Ref<gdblood.Material>> needs { gdblood.Godot } {
+    .None
+}
+
+/// @method
+pub fn SingleSurfaceMesh.get_material_id(me: SingleSurfaceMesh) -> i64 needs { gdblood.Godot } {
+    me.material_id()
 }

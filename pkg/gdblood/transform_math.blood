@@ -1,0 +1,309 @@
+namespace gdblood
+
+// The methods and arithmetic of `Transform2D`, `Basis`, `Transform3D` and `Quaternion` that Blood works out
+// by itself. Godot answers for those that need `sin` or `atan2`, and for those whose answer to a value they
+// are not meant for, such as the inverse of a flat basis, depends on the build of Godot.
+//
+// As in `vector_math.blood`, the order of the operations and the way comparisons are written are Godot's.
+
+// Transform2D
+
+/// First `b`, then `a`: Godot's `a * b`.
+pub fn Transform2D.mul(a: Transform2D, b: Transform2D) -> Transform2D {
+    Transform2D { x: a.basis_xform(b.x), y: a.basis_xform(b.y), origin: a.xform(b.origin) }
+}
+/// Multiplies every number by `s`, the origin too.
+pub fn Transform2D.scale(a: Transform2D, s: f32) -> Transform2D {
+    Transform2D { x: a.x.scale(s), y: a.y.scale(s), origin: a.origin.scale(s) }
+}
+/// Divides every number by `s`, the origin too.
+pub fn Transform2D.div(a: Transform2D, s: f32) -> Transform2D {
+    Transform2D { x: a.x.div(s), y: a.y.div(s), origin: a.origin.div(s) }
+}
+/// Godot's `transform * point`.
+pub fn Transform2D.xform(transform: Transform2D, point: Vector2) -> Vector2 {
+    transform.basis_xform(point).add(transform.origin)
+}
+/// Godot's `point * transform`: undoes `xform` when the transform has no scale and no skew.
+pub fn Transform2D.xform_inv(transform: Transform2D, point: Vector2) -> Vector2 {
+    transform.basis_xform_inv(point.sub(transform.origin))
+}
+/// Godot's `transform * rect`: the upright rectangle around the turned one.
+pub fn Transform2D.xform_rect(transform: Transform2D, rect: Rect2) -> Rect2 {
+    let x = transform.x.scale(rect.size.x)
+    let y = transform.y.scale(rect.size.y)
+    let corner = transform.xform(rect.position)
+    Rect2 { position: corner, size: Vector2.ZERO }
+        .expand(corner.add(x)).expand(corner.add(y)).expand(corner.add(x).add(y))
+}
+/// Godot's `rect * transform`.
+pub fn Transform2D.xform_inv_rect(transform: Transform2D, rect: Rect2) -> Rect2 {
+    let start = rect.position
+    let end = rect.get_end()
+    Rect2 { position: transform.xform_inv(start), size: Vector2.ZERO }
+        .expand(transform.xform_inv(Vector2 { x: start.x, y: end.y }))
+        .expand(transform.xform_inv(end))
+        .expand(transform.xform_inv(Vector2 { x: end.x, y: start.y }))
+}
+pub fn Transform2D.basis_xform(transform: Transform2D, v: Vector2) -> Vector2 {
+    Vector2 {
+        x: transform.x.x * v.x + transform.y.x * v.y
+        y: transform.x.y * v.x + transform.y.y * v.y
+    }
+}
+pub fn Transform2D.basis_xform_inv(transform: Transform2D, v: Vector2) -> Vector2 {
+    Vector2 { x: transform.x.dot(v), y: transform.y.dot(v) }
+}
+/// For a transform with no scale and no skew; `affine_inverse` is for any.
+pub fn Transform2D.inverse(transform: Transform2D) -> Transform2D {
+    let turned = Transform2D {
+        x: Vector2 { x: transform.x.x, y: transform.y.x }
+        y: Vector2 { x: transform.x.y, y: transform.y.y }
+        origin: Vector2.ZERO
+    }
+    Transform2D { x: turned.x, y: turned.y, origin: turned.basis_xform(transform.origin.neg()) }
+}
+pub fn Transform2D.determinant(transform: Transform2D) -> f32 { transform.x.cross(transform.y) }
+pub fn Transform2D.get_origin(transform: Transform2D) -> Vector2 { transform.origin }
+pub fn Transform2D.get_scale(transform: Transform2D) -> Vector2 {
+    Vector2 { x: transform.x.length(), y: sign_of(transform.determinant()) * transform.y.length() }
+}
+pub fn Transform2D.orthonormalized(transform: Transform2D) -> Transform2D {
+    let x = transform.x.normalized()
+    let y = transform.y.sub(x.scale(x.dot(transform.y))).normalized()
+    Transform2D { x, y, origin: transform.origin }
+}
+pub fn Transform2D.scaled(transform: Transform2D, scale: Vector2) -> Transform2D {
+    Transform2D { x: transform.x.mul_each(scale), y: transform.y.mul_each(scale), origin: transform.origin.mul_each(scale) }
+}
+pub fn Transform2D.scaled_local(transform: Transform2D, scale: Vector2) -> Transform2D {
+    Transform2D { x: transform.x.scale(scale.x), y: transform.y.scale(scale.y), origin: transform.origin }
+}
+pub fn Transform2D.translated(transform: Transform2D, offset: Vector2) -> Transform2D {
+    Transform2D { x: transform.x, y: transform.y, origin: transform.origin.add(offset) }
+}
+pub fn Transform2D.translated_local(transform: Transform2D, offset: Vector2) -> Transform2D {
+    transform.translated(transform.basis_xform(offset))
+}
+pub fn Transform2D.is_conformal(transform: Transform2D) -> bool {
+    let x = transform.x
+    let y = transform.y
+    (is_near(x.x, y.y) && is_near(x.y, -y.x)) || (is_near(x.x, -y.y) && is_near(x.y, y.x))
+}
+pub fn Transform2D.is_equal_approx(transform: Transform2D, xform: Transform2D) -> bool {
+    transform.x.is_equal_approx(xform.x) && transform.y.is_equal_approx(xform.y) &&
+        transform.origin.is_equal_approx(xform.origin)
+}
+pub fn Transform2D.is_finite(transform: Transform2D) -> bool {
+    transform.x.is_finite() && transform.y.is_finite() && transform.origin.is_finite()
+}
+
+// Basis. Its fields are the rows, while Godot's `x`, `y` and `z` are the axes, which are the columns.
+
+/// From the three axes, as in Godot.
+pub fn Basis.new(x_axis: Vector3, y_axis: Vector3, z_axis: Vector3) -> Basis {
+    Basis { row_x: x_axis, row_y: y_axis, row_z: z_axis }.transposed()
+}
+/// Godot's `basis.x`.
+pub fn Basis.get_x_axis(basis: Basis) -> Vector3 { Vector3 { x: basis.row_x.x, y: basis.row_y.x, z: basis.row_z.x } }
+/// Godot's `basis.y`.
+pub fn Basis.get_y_axis(basis: Basis) -> Vector3 { Vector3 { x: basis.row_x.y, y: basis.row_y.y, z: basis.row_z.y } }
+/// Godot's `basis.z`.
+pub fn Basis.get_z_axis(basis: Basis) -> Vector3 { Vector3 { x: basis.row_x.z, y: basis.row_y.z, z: basis.row_z.z } }
+/// First `b`, then `a`: Godot's `a * b`.
+pub fn Basis.mul(a: Basis, b: Basis) -> Basis {
+    Basis { row_x: b.xform_inv(a.row_x), row_y: b.xform_inv(a.row_y), row_z: b.xform_inv(a.row_z) }
+}
+/// Multiplies every number by `s`.
+pub fn Basis.scale(a: Basis, s: f32) -> Basis {
+    Basis { row_x: a.row_x.scale(s), row_y: a.row_y.scale(s), row_z: a.row_z.scale(s) }
+}
+/// Divides every number by `s`.
+pub fn Basis.div(a: Basis, s: f32) -> Basis {
+    Basis { row_x: a.row_x.div(s), row_y: a.row_y.div(s), row_z: a.row_z.div(s) }
+}
+/// Godot's `basis * vector`.
+pub fn Basis.xform(basis: Basis, v: Vector3) -> Vector3 {
+    Vector3 { x: basis.row_x.dot(v), y: basis.row_y.dot(v), z: basis.row_z.dot(v) }
+}
+/// Godot's `vector * basis`: undoes `xform` when the basis has no scale and no skew.
+pub fn Basis.xform_inv(basis: Basis, v: Vector3) -> Vector3 {
+    Vector3 { x: basis.tdotx(v), y: basis.tdoty(v), z: basis.tdotz(v) }
+}
+pub fn Basis.tdotx(basis: Basis, with_: Vector3) -> f32 { basis.get_x_axis().dot(with_) }
+pub fn Basis.tdoty(basis: Basis, with_: Vector3) -> f32 { basis.get_y_axis().dot(with_) }
+pub fn Basis.tdotz(basis: Basis, with_: Vector3) -> f32 { basis.get_z_axis().dot(with_) }
+pub fn Basis.transposed(basis: Basis) -> Basis {
+    Basis { row_x: basis.get_x_axis(), row_y: basis.get_y_axis(), row_z: basis.get_z_axis() }
+}
+pub fn Basis.determinant(basis: Basis) -> f32 {
+    let x = basis.row_x
+    let y = basis.row_y
+    let z = basis.row_z
+    x.x * (y.y * z.z - z.y * y.z) - y.x * (x.y * z.z - z.y * x.z) + z.x * (x.y * y.z - y.y * x.z)
+}
+pub fn Basis.orthonormalized(basis: Basis) -> Basis {
+    let x = basis.get_x_axis().normalized()
+    let old_y = basis.get_y_axis()
+    let y = old_y.sub(x.scale(x.dot(old_y))).normalized()
+    let old_z = basis.get_z_axis()
+    let z = old_z.sub(x.scale(x.dot(old_z))).sub(y.scale(y.dot(old_z))).normalized()
+    Basis.new(x, y, z)
+}
+pub fn Basis.from_scale(scale: Vector3) -> Basis {
+    Basis {
+        row_x: Vector3 { x: scale.x, y: 0.0, z: 0.0 }
+        row_y: Vector3 { x: 0.0, y: scale.y, z: 0.0 }
+        row_z: Vector3 { x: 0.0, y: 0.0, z: scale.z }
+    }
+}
+pub fn Basis.scaled(basis: Basis, scale: Vector3) -> Basis {
+    Basis { row_x: basis.row_x.scale(scale.x), row_y: basis.row_y.scale(scale.y), row_z: basis.row_z.scale(scale.z) }
+}
+pub fn Basis.scaled_local(basis: Basis, scale: Vector3) -> Basis {
+    Basis { row_x: basis.row_x.mul_each(scale), row_y: basis.row_y.mul_each(scale), row_z: basis.row_z.mul_each(scale) }
+}
+pub fn Basis.get_scale(basis: Basis) -> Vector3 {
+    let lengths = Vector3 {
+        x: basis.get_x_axis().length()
+        y: basis.get_y_axis().length()
+        z: basis.get_z_axis().length()
+    }
+    lengths.scale(sign_of(basis.determinant()))
+}
+priv fn has_square_corners(x: Vector3, y: Vector3, z: Vector3) -> bool {
+    is_near_zero(x.dot(y)) && is_near_zero(x.dot(z)) && is_near_zero(y.dot(z))
+}
+pub fn Basis.is_conformal(basis: Basis) -> bool {
+    let x = basis.get_x_axis()
+    let y = basis.get_y_axis()
+    let z = basis.get_z_axis()
+    is_near(x.length_squared(), y.length_squared()) && is_near(x.length_squared(), z.length_squared()) &&
+        has_square_corners(x, y, z)
+}
+pub fn Basis.is_orthonormal(basis: Basis) -> bool {
+    let x = basis.get_x_axis()
+    let y = basis.get_y_axis()
+    let z = basis.get_z_axis()
+    is_near(x.length_squared(), 1.0) && is_near(y.length_squared(), 1.0) && is_near(z.length_squared(), 1.0) &&
+        has_square_corners(x, y, z)
+}
+pub fn Basis.is_equal_approx(basis: Basis, b: Basis) -> bool {
+    basis.row_x.is_equal_approx(b.row_x) && basis.row_y.is_equal_approx(b.row_y) && basis.row_z.is_equal_approx(b.row_z)
+}
+pub fn Basis.is_finite(basis: Basis) -> bool {
+    basis.row_x.is_finite() && basis.row_y.is_finite() && basis.row_z.is_finite()
+}
+
+// Transform3D
+
+/// First `b`, then `a`: Godot's `a * b`.
+pub fn Transform3D.mul(a: Transform3D, b: Transform3D) -> Transform3D {
+    Transform3D { basis: a.basis.mul(b.basis), origin: a.xform(b.origin) }
+}
+/// Multiplies every number by `s`, the origin too.
+pub fn Transform3D.scale(a: Transform3D, s: f32) -> Transform3D {
+    Transform3D { basis: a.basis.scale(s), origin: a.origin.scale(s) }
+}
+/// Divides every number by `s`, the origin too.
+pub fn Transform3D.div(a: Transform3D, s: f32) -> Transform3D {
+    Transform3D { basis: a.basis.div(s), origin: a.origin.div(s) }
+}
+/// Godot's `transform * point`.
+pub fn Transform3D.xform(transform: Transform3D, point: Vector3) -> Vector3 {
+    transform.basis.xform(point).add(transform.origin)
+}
+/// Godot's `point * transform`: undoes `xform` when the transform has no scale and no skew.
+pub fn Transform3D.xform_inv(transform: Transform3D, point: Vector3) -> Vector3 {
+    transform.basis.xform_inv(point.sub(transform.origin))
+}
+/// Godot's `transform * aabb`: the upright box around the turned one.
+pub fn Transform3D.xform_aabb(transform: Transform3D, aabb: AABB) -> AABB {
+    let end = aabb.get_end()
+    let (x_from, x_to) = turned_extent(transform.origin.x, transform.basis.row_x, aabb.position, end)
+    let (y_from, y_to) = turned_extent(transform.origin.y, transform.basis.row_y, aabb.position, end)
+    let (z_from, z_to) = turned_extent(transform.origin.z, transform.basis.row_z, aabb.position, end)
+    aabb_between(Vector3 { x: x_from, y: y_from, z: z_from }, Vector3 { x: x_to, y: y_to, z: z_to })
+}
+/// The least and the greatest that one row makes of the corners of a box.
+priv fn turned_extent(origin: f32, row: Vector3, start: Vector3, end: Vector3) -> (f32, f32) {
+    let from = origin
+    let to = origin
+    let sides: [[f32; 2]; 3] = [[row.x * start.x, row.x * end.x], [row.y * start.y, row.y * end.y], [row.z * start.z, row.z * end.z]]
+    for side in sides {
+        let first_is_less = side[0] < side[1]
+        from += if first_is_less { side[0] } else { side[1] }
+        to += if first_is_less { side[1] } else { side[0] }
+    }
+    (from, to)
+}
+/// Godot's `aabb * transform`.
+pub fn Transform3D.xform_inv_aabb(transform: Transform3D, aabb: AABB) -> AABB {
+    let result = AABB { position: transform.xform_inv(aabb.get_endpoint(7)), size: Vector3.ZERO }
+    for i in 1i64..8 { result = result.expand(transform.xform_inv(aabb.get_endpoint(7 - i))) }
+    result
+}
+/// For a transform with no scale and no skew; `affine_inverse` is for any.
+pub fn Transform3D.inverse(transform: Transform3D) -> Transform3D {
+    let basis = transform.basis.transposed()
+    Transform3D { basis, origin: basis.xform(transform.origin.neg()) }
+}
+pub fn Transform3D.orthonormalized(transform: Transform3D) -> Transform3D {
+    Transform3D { basis: transform.basis.orthonormalized(), origin: transform.origin }
+}
+pub fn Transform3D.scaled(transform: Transform3D, scale: Vector3) -> Transform3D {
+    Transform3D { basis: transform.basis.scaled(scale), origin: transform.origin.mul_each(scale) }
+}
+pub fn Transform3D.scaled_local(transform: Transform3D, scale: Vector3) -> Transform3D {
+    Transform3D { basis: transform.basis.scaled_local(scale), origin: transform.origin }
+}
+pub fn Transform3D.translated(transform: Transform3D, offset: Vector3) -> Transform3D {
+    Transform3D { basis: transform.basis, origin: transform.origin.add(offset) }
+}
+pub fn Transform3D.translated_local(transform: Transform3D, offset: Vector3) -> Transform3D {
+    transform.translated(transform.basis.xform(offset))
+}
+pub fn Transform3D.is_equal_approx(transform: Transform3D, xform: Transform3D) -> bool {
+    transform.basis.is_equal_approx(xform.basis) && transform.origin.is_equal_approx(xform.origin)
+}
+pub fn Transform3D.is_finite(transform: Transform3D) -> bool {
+    transform.basis.is_finite() && transform.origin.is_finite()
+}
+
+// Quaternion
+
+pub fn Quaternion.new(x: f32, y: f32, z: f32, w: f32) -> Quaternion { Quaternion { x, y, z, w } }
+pub fn Quaternion.add(a: Quaternion, b: Quaternion) -> Quaternion {
+    Quaternion { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w }
+}
+pub fn Quaternion.sub(a: Quaternion, b: Quaternion) -> Quaternion {
+    Quaternion { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w }
+}
+/// First `b`, then `a`: Godot's `a * b`.
+pub fn Quaternion.mul(a: Quaternion, b: Quaternion) -> Quaternion {
+    Quaternion {
+        x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y
+        y: a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z
+        z: a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x
+        w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
+    }
+}
+pub fn Quaternion.scale(a: Quaternion, s: f32) -> Quaternion {
+    Quaternion { x: a.x * s, y: a.y * s, z: a.z * s, w: a.w * s }
+}
+pub fn Quaternion.div(a: Quaternion, s: f32) -> Quaternion { a.scale(1.0 / s) }
+pub fn Quaternion.neg(q: Quaternion) -> Quaternion { Quaternion { x: -q.x, y: -q.y, z: -q.z, w: -q.w } }
+pub fn Quaternion.dot(q: Quaternion, with_: Quaternion) -> f32 {
+    q.x * with_.x + q.y * with_.y + q.z * with_.z + q.w * with_.w
+}
+pub fn Quaternion.length_squared(q: Quaternion) -> f32 { q.dot(q) }
+pub fn Quaternion.length(q: Quaternion) -> f32 { std.f32.sqrt(q.dot(q)) }
+/// Not a number in each component for a quaternion of length 0.
+pub fn Quaternion.normalized(q: Quaternion) -> Quaternion { q.div(q.length()) }
+pub fn Quaternion.is_normalized(q: Quaternion) -> bool { is_near_one(q.length_squared()) }
+pub fn Quaternion.is_equal_approx(q: Quaternion, to: Quaternion) -> bool {
+    is_near(q.x, to.x) && is_near(q.y, to.y) && is_near(q.z, to.z) && is_near(q.w, to.w)
+}
+pub fn Quaternion.is_finite(q: Quaternion) -> bool {
+    std.f32.is_finite(q.x) && std.f32.is_finite(q.y) && std.f32.is_finite(q.z) && std.f32.is_finite(q.w)
+}

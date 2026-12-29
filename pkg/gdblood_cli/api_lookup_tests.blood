@@ -1,0 +1,27 @@
+namespace gdblood_cli
+
+test "a name is found with its signature, place and values" {
+    let api = EngineApi {}
+    api.add(SourceFile.read("", "gdblood", "pub struct Button { pub id: u64 }\npub fn Button.set_side(obj: Button, side: Side = .LEFT, more: [Side]) {}\npub enum Side {\n    LEFT\n    TOP\n    Other(UnknownValue)\n}\n"))
+    let index = EditorIndex.parse("doc\tNode.set_side\tPicks a side.\nenum\tSide\tSIDE_LEFT,SIDE_TOP\t0,1\n")
+    let bindings = Bindings.parse("class\tNode\t\nclass\tButton\tNode\n")
+    bindings.enums = EngineEnums.parse("enum\tSide\tSIDE_LEFT=LEFT SIDE_TOP=TOP\n")
+    provide { std.sys.MemFs } {
+        let lookup = ApiLookup { bindings, api, index, class_files: Map.new() }
+        let found = lookup.find(GameWorkspace { root: "/" }, "gdblood.Button.*side") catch { Stopped { .. } => [] }
+        assert found.len() == 1 && found[0].signature == "(obj: Button, side: Side = .LEFT, more: [Side])" && found[0].line == 2
+        assert found[0].description == "Picks a side." && found[0].values == [("side", [".LEFT", ".TOP"]), ("more", [".LEFT", ".TOP"])]
+        assert lookup.number_of("Side.TOP") == "1" && lookup.path_with_number("Side", "0") == .Some("Side.LEFT")
+    }
+}
+
+test "a constant is found under each name that somebody may know" {
+    let bindings = Bindings.parse("class\tControl\t\nclass\tButton\tControl\n")
+    bindings.enums = EngineEnums.parse("enum\tSide\tSIDE_LEFT=LEFT SIDE_MAX:MAX\nenum\tControl.FocusMode\tFOCUS_NONE=NONE\nconstants\tControl\tNOTIFICATION_READY\n")
+    for asked in ["Control.FOCUS_NONE", "Button.FOCUS_NONE", "FOCUS_NONE", "CONTROL_FOCUS_NONE", "Control.FocusMode.NONE"] {
+        assert bindings.constant_paths(asked) == ["Control.FocusMode.NONE"]
+    }
+    assert bindings.constant_paths("Side.MAX") == ["Side.MAX"] && bindings.constant_paths("SIDE_LEFT") == ["Side.LEFT"]
+    assert bindings.constant_paths("Button.NOTIFICATION_READY") == ["Control.NOTIFICATION_READY"]
+    assert bindings.constant_paths("Side.RIGHT").is_empty()
+}

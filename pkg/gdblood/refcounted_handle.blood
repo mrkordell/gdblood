@@ -12,7 +12,7 @@ pub linear struct Ref<T> {
 }
 
 /// Gives the reference back; the last one frees the object.
-pub fn Ref.release<T>(move owned: Ref<T>) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Ref.release<T>(move owned: Ref<T>) needs { Godot } {
     release_refcounted(unwrap_ref(move owned))
 }
 
@@ -26,14 +26,14 @@ pub fn Ref.release<T>(move owned: Ref<T>) needs { gdblood_sys.GdExtensionDispatc
 /// style.set_bg_color(accent)
 /// me.edit() { mut s => s.style = style }
 /// ```
-pub fn Ref.until_return<T: std.Clone>(move owned: Ref<T>) -> T needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Ref.until_return<T: std.Clone>(move owned: Ref<T>) -> T needs { Godot } {
     let object = owned.object.clone()
     gdblood_sys.GdExtensionDispatch.frame_take_reference(unwrap_ref(move owned))
     object
 }
 
 /// Takes a second reference to the same object.
-pub fn Ref.share<T: std.Clone>(owned: Ref<T>) -> Ref<T> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn Ref.share<T: std.Clone>(owned: Ref<T>) -> Ref<T> needs { Godot } {
     retain_refcounted(owned.id)
     Ref { object: owned.object.clone(), id: owned.id }
 }
@@ -51,14 +51,14 @@ priv fn adopt_ref<T>(move object: T, id: u64) -> Ref<T> {
 }
 
 /// Adds one reference to a `RefCounted` object (null is ignored).
-priv fn retain_refcounted(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn retain_refcounted(id: u64) needs { Godot } {
     if id != 0 {
         let _ = RefCounted.from_id(id).reference()
     }
 }
 
 /// Drops one reference to a `RefCounted` object and frees it when that was the last (null is ignored).
-priv fn release_refcounted(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+priv fn release_refcounted(id: u64) needs { Godot } {
     if id != 0 && RefCounted.from_id(id).unreference() {
         gdblood_sys.GdExtensionDispatch.object_destroy(id)
     }

@@ -1,0 +1,284 @@
+namespace gdblood_cli
+
+// Renaming a class in files that Blood does not read. Each function changes a word only where it surely means the
+// class, and names the lines where it may.
+
+/// A line with the word that the author has to look at.
+pub struct LeftWord {
+    pub line: u64
+    pub text: str
+}
+
+pub struct RenamedText {
+    pub text: str
+    /// How many words were changed.
+    pub changes: u64 = 0
+    pub left: Vec<LeftWord> = []
+}
+
+/// A text while its words are being looked at.
+priv struct WordChanges {
+    text: str
+    old: str
+    new: str
+    /// Where each word to change starts, in order.
+    changed: Vec<u64> = []
+    left: Vec<u64> = []
+}
+
+/// Whether the word stands at `at`, and is not a part of a longer one.
+priv fn is_word_at(text: str, word: str, at: u64) -> bool {
+    text[at..text.len()].starts_with(word) && (at == 0 || !is_word_byte(text.byte(at - 1))) && !is_word_byte(byte_at(text, at + word.len()))
+}
+
+priv fn is_word_byte(c: u8) -> bool { is_name_start(c) || is_digit(c) }
+
+priv fn WordChanges.finish(w: WordChanges) -> RenamedText {
+    let renamed = RenamedText { text: "", changes: w.changed.len() }
+    let from: u64 = 0
+    for at in w.changed {
+        renamed.text.push(w.text[from..at])
+        renamed.text.push(w.new)
+        from = at + w.old.len()
+    }
+    renamed.text.push(w.text[from..w.text.len()])
+    renamed.left = lines_at(w.text, w.left)
+    renamed
+}
+
+/// The lines that hold these places, each once.
+priv fn lines_at(text: str, places: Vec<u64>) -> Vec<LeftWord> {
+    let sorted = places.clone()
+    sorted.sort()
+    let found: Vec<LeftWord> = []
+    let start: u64 = 0
+    let number: u64 = 0
+    let next: u64 = 0
+    for line in text.lines() {
+        number += 1
+        let end = start + line.len()
+        let is_here = false
+        while next < sorted.len() && sorted[next] <= end {
+            is_here = true
+            next += 1
+        }
+        if is_here { found.push(LeftWord { line: number, text: line.trim() }) }
+        start = end + 1
+        if byte_at(text, end) == '\r' { start += 1 }
+    }
+    found
+}
+
+/// Every line with the word, for a file in which nothing tells what it means.
+pub fn lines_with_word(text: str, word: str) -> Vec<LeftWord> { lines_at(text, words_between(text, word, 0, text.len())) }
+
+priv fn words_between(text: str, word: str, from: u64, to: u64) -> Vec<u64> {
+    let places: Vec<u64> = []
+    let at = from
+    while at + word.len() <= to {
+        if text.byte(at) == word.byte(0) && is_word_at(text, word, at) { places.push(at) }
+        at += 1
+    }
+    places
+}
+
+/// The place after a quoted text that opens at `at`.
+priv fn after_quoted(text: str, at: u64) -> u64 {
+    let quote = text.byte(at)
+    let next = at + 1
+    while next < text.len() && text.byte(next) != quote { next += if text.byte(next) == '\\' { 2 } else { 1 } }
+    std.num.min(next + 1, text.len())
+}
+
+/// The place after the name that begins at `at`.
+priv fn after_word(text: str, at: u64) -> u64 {
+    let next = at
+    while next < text.len() && is_word_byte(text.byte(next)) { next += 1 }
+    next
+}
+
+/// Renames the class in a `.tscn` or `.tres` file: the type of a node or resource, and the type of a list's items.
+///
+/// A node with the same name keeps it, since paths lead to it. A text that is just the name may be meant for a script.
+pub fn rename_in_scene(text: str, old: str, new: str) -> RenamedText {
+    let w = WordChanges { text: text.clone(), old: old.clone(), new: new.clone() }
+    let at: u64 = 0
+    let depth: i64 = 0
+    let is_line_start = true
+    let in_header = false
+    // The name of a property, before its `=`.
+    let in_key = false
+    let key_start: u64 = 0
+    let holds_script = false
+    while at < text.len() {
+        let c = text.byte(at)
+        if is_line_start && depth == 0 {
+            in_header = c == '['
+            in_key = !in_header
+            key_start = at
+        }
+        is_line_start = c == '\n'
+        if c == '"' {
+            let end = after_quoted(text, at)
+            let is_only_word = end == at + old.len() + 2 && text[at + 1..at + 1 + old.len()] == old
+            if in_header {
+                if is_only_word && text[0..at].ends_with(" type=") { w.changed.push(at + 1) }
+            } else if holds_script {
+                for place in words_between(text, old, at + 1, end) { w.left.push(place) }
+            } else if in_key && is_word_at(text, old, at + 1) && byte_at(text, at + 1 + old.len()) == '/' {
+                w.left.push(at + 1)
+            } else if is_only_word && !in_key && !text[0..at].ends_with("NodePath(") {
+                w.left.push(at + 1)
+            }
+            at = end
+            continue
+        }
+        if in_key && c == '=' {
+            in_key = false
+            holds_script = text[key_start..at].trim() == "script/source"
+        }
+        if c == '[' || c == '(' || c == '{' { depth += 1 }
+        if c == ']' || c == ')' || c == '}' { depth -= 1 }
+        if is_word_byte(c) {
+            // Only the name of a type stands without quotes, as in `Array[Item]([..])`.
+            if !in_key && !in_header && is_word_at(text, old, at) { w.changed.push(at) }
+            // A theme has `Shop/colors/font_color` for a class or for a variation of that name.
+            if in_key && at == key_start && is_word_at(text, old, at) && byte_at(text, at + old.len()) == '/' { w.left.push(at) }
+            at = after_word(text, at)
+        } else {
+            at += 1
+        }
+    }
+    w.finish()
+}
+
+priv const DECLARING_WORDS: Vec<str> = ["var", "const", "func", "class", "class_name", "enum", "signal", "for"]
+
+/// Renames the class in a GDScript file, and leaves members, nodes, texts and comments with the same name.
+///
+/// If the script declares something of that name itself, nothing in it is sure.
+pub fn rename_in_gdscript(text: str, old: str, new: str) -> RenamedText {
+    let w = WordChanges { text: text.clone(), old: old.clone(), new: new.clone() }
+    let at: u64 = 0
+    let before: str = ""
+    let in_enum = false
+    let declares_it = false
+    // The last character that is no space.
+    let last: u8 = 0
+    while at < text.len() {
+        let c = text.byte(at)
+        if c == '#' {
+            let end = at
+            while end < text.len() && text.byte(end) != '\n' { end += 1 }
+            for place in words_between(text, old, at, end) { w.left.push(place) }
+            at = end
+            continue
+        }
+        if c == '"' || c == '\'' {
+            let mark: str = text[at..at + 1].clone()
+            let end = after_quoted(text, at)
+            if text[at..text.len()].starts_with("$mark$mark$mark") {
+                let rest: str = text[at + 3..text.len()].clone()
+                end = at + 3 + ((try rest.find("$mark$mark$mark")).ok() ?? rest.len()) + 3
+                end = std.num.min(end, text.len())
+            }
+            let is_path = last == '$' || last == '%' || last == '^'
+            // It may be meant for a player, or for `ClassDB`.
+            if !is_path { for place in words_between(text, old, at + 1, end) { w.left.push(place) } }
+            last = c
+            at = end
+            continue
+        }
+        // `$Panel/Item` and `%Item` name nodes.
+        let is_unique_name = c == '%' && is_name_start(byte_at(text, at + 1)) && !is_word_byte(last) && last != ')' && last != ']' && last != '"' && last != '\''
+        if (c == '$' || is_unique_name) && byte_at(text, at + 1) != '"' && byte_at(text, at + 1) != '\'' {
+            at += 1
+            while at < text.len() && (is_word_byte(text.byte(at)) || text.byte(at) == '/' || text.byte(at) == '%') { at += 1 }
+            last = 'a'
+            continue
+        }
+        if is_word_byte(c) {
+            let end = after_word(text, at)
+            let word: str = text[at..end].clone()
+            if word == "enum" { in_enum = true }
+            if word == old && last != '.' {
+                let next = end
+                while byte_at(text, next) == ' ' { next += 1 }
+                let is_set = byte_at(text, next) == '=' && byte_at(text, next + 1) != '='
+                let is_parameter = byte_at(text, next) == ':' && (last == '(' || last == ',')
+                if in_enum || DECLARING_WORDS.contains(before) { declares_it = true }
+                if is_set || is_parameter { w.left.push(at) } else { w.changed.push(at) }
+            }
+            before = word
+            last = c
+            at = end
+            continue
+        }
+        if c == '}' { in_enum = false }
+        if c != ' ' && c != '\t' {
+            last = c
+            before = ""
+        }
+        at += 1
+    }
+    if declares_it {
+        for place in w.changed { w.left.push(place) }
+        w.changed = []
+    }
+    w.finish()
+}
+
+/// Renames the class under `[icons]` in a `.gdextension` file, the only place where such a file names one.
+pub fn rename_in_extension_file(text: str, old: str, new: str) -> RenamedText {
+    let w = WordChanges { text: text.clone(), old: old.clone(), new: new.clone() }
+    let in_icons = false
+    let start: u64 = 0
+    for line in text.split("\n") {
+        if line.starts_with("[") { in_icons = line.starts_with("[icons]") }
+        if in_icons && is_word_at("$line ", old, 0) && line[old.len()..line.len()].trim().starts_with("=") { w.changed.push(start) }
+        start += line.len() + 1
+    }
+    w.finish()
+}
+
+/// Whether a `.scn` or `.res` file has the word as a name of its own. Godot compresses such files if it is asked to.
+pub fn binary_has_word(bytes: Vec<u8>, word: str) -> bool fails { std.Malformed } {
+    let plain = if bytes.len() >= 4 && bytes[0] == 'R' && bytes[1] == 'S' && bytes[2] == 'C' && bytes[3] == 'C' { decompress(bytes)? } else { bytes }
+    let wanted = std.bytes.of_str(word)
+    let at: u64 = 0
+    while at + wanted.len() <= plain.len() {
+        at = std.bytes.find(plain.view_of(), at, plain.len(), wanted.view_of())
+        if at + wanted.len() > plain.len() { return false }
+        let end = at + wanted.len()
+        if (at == 0 || !is_word_byte(plain[at - 1])) && (end == plain.len() || !is_word_byte(plain[end])) { return true }
+        at += 1
+    }
+    false
+}
+
+/// Godot's `FileAccessCompressed`: `RSCC`, how it is packed, the size of a block, the size of it all, the packed
+/// size of each block, and the blocks.
+priv fn decompress(bytes: Vec<u8>) -> Vec<u8> fails { std.Malformed } {
+    let zstd: u64 = 2
+    if number_at(bytes, 4)? != zstd { fail std.Malformed { at: 4 } }
+    let block_size = number_at(bytes, 8)?
+    let total = number_at(bytes, 12)?
+    if block_size == 0 { fail std.Malformed { at: 8 } }
+    let count = total / block_size + 1
+    let plain: Vec<u8> = []
+    let from = 16 + 4 * count
+    for i in 0..count {
+        let size = number_at(bytes, 16 + 4 * i)?
+        if from + size > bytes.len() { fail std.Malformed { at: from } }
+        if size > 0 {
+            let _ = (try std.compress.zstd.decompress_into(bytes[from..from + size], block_size, mut plain)).ok() ?? fail std.Malformed { at: from }
+        }
+        from += size
+    }
+    plain
+}
+
+priv fn number_at(bytes: Vec<u8>, at: u64) -> u64 fails { std.Malformed } {
+    if at + 4 > bytes.len() { fail std.Malformed { at } }
+    bytes[at].to_u64() + bytes[at + 1].to_u64() * 256 + bytes[at + 2].to_u64() * 65536 + bytes[at + 3].to_u64() * 16777216
+}

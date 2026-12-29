@@ -1,0 +1,326 @@
+/// Saves the structs and enums of a package that does without the engine, so that they too outlast a live reload.
+///
+/// The rules of a game should run without Godot, and Blood holds them to it: a package can only name another that is in
+/// its `deps`. But only a type's own package may read its `priv` fields and give it an `impl`. So the code that saves
+/// such a type is in its package, and this one is all that the code needs. gdblood turns a `SavedValue` into one of
+/// Godot's and back.
+///
+/// The `gdblood` command writes this for each struct and enum of such a package in the state of a class:
+///
+/// ```blood
+/// @derive(gdblood_state.StateCode)
+/// priv struct Player.GdbloodStateCode { whole: Player, part0: Contract }
+/// impl gdblood_state.StatePart for Player {
+///     fn save(part: Player, depth: u64) -> gdblood_state.SavedValue { .. }
+///     fn load(value: gdblood_state.SavedValue, mut outer: gdblood_state.SavedFields, mut limits: gdblood_state.SavedLimits) -> Option<Player> { .. }
+/// }
+/// ```
+namespace gdblood_state
+
+/// A struct or an enum in the state of a class. Written by the `gdblood` command.
+pub trait StatePart {
+    /// `depth` is how many other parts this one is in.
+    fn save(part: Self, depth: u64) -> SavedValue
+    /// The part that was saved as `value`, or nothing if it does not fit. `outer` takes the notes.
+    fn load(value: SavedValue, mut outer: SavedFields, mut limits: SavedLimits) -> Option<Self>
+}
+
+/// Writes the two functions for the type of the first field. The others are types with a `StatePart`.
+@deriver(
+    gdblood_state.derive_state_code,
+    attrs: gdblood_state.StateCodeAttrs,
+    uses: [
+        gdblood_state.StatePart,
+        gdblood_state.SavedValue,
+        gdblood_state.SavedEntry,
+        gdblood_state.SavedFields,
+        gdblood_state.SavedLimits,
+        gdblood_state.NotKept,
+        gdblood_state.kept_part,
+        gdblood_state.save_field,
+        gdblood_state.save_nothing,
+        gdblood_state.save_value,
+        gdblood_state.save_known_field,
+        gdblood_state.load_known_field,
+        gdblood_state.save_number,
+        gdblood_state.add_to_list,
+        gdblood_state.save_list,
+        gdblood_state.save_struct,
+        gdblood_state.save_variant,
+        gdblood_state.take_saved,
+        gdblood_state.note_not_kept,
+        gdblood_state.note_cannot_keep,
+        gdblood_state.start_empty,
+        gdblood_state.empty_map,
+        gdblood_state.empty_set,
+        gdblood_state.load_value,
+        gdblood_state.load_number,
+        gdblood_state.load_list,
+        gdblood_state.load_parts,
+        gdblood_state.load_map,
+        gdblood_state.load_set,
+        gdblood_state.open_saved,
+        gdblood_state.is_variant,
+        gdblood_state.no_such_variant,
+        gdblood_state.close_saved,
+        std.Option,
+        std.Vec,
+        std.Set.items_view,
+        std.Map.keys_view,
+        std.Map.values_view,
+    ],
+    outputs: ["fn {T}.save", "fn {T}.load"],
+)
+pub trait StateCode {}
+
+@derive(Copy)
+pub struct StateCodeAttrs {
+    /// Whether this type, not the first, starts fresh in the next build: its package lists nothing that could save it.
+    pub unsaved: bool = false
+}
+
+@budget(max_steps: 4000000)
+pub fn derive_state_code(s: std.meta.Schema) -> std.meta.DerivePlan {
+    try { plan_state_code(s)? } catch { std.meta.Refused { field, reason } => std.meta.DerivePlan.Refuse { field, reason } }
+}
+
+priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let .Struct { fields, .. } = std.meta.def_info(s, s.target).shape else { fail refuse("a type that stands for a state must be a struct") }
+    let b = std.meta.builder(s)
+    let walk = StateWalk {}
+    for f in fields[1..fields.len()] {
+        let .Named { def, .. } = type_node(b, f.ty) else { continue }
+        if std.meta.attr_bool(f.attrs, "unsaved")? { walk.unsaved.push(def.id) } else { walk.parts.push(def.id) }
+    }
+    let functions = part_functions(s, mut b, fields[0].ty, walk)?
+    std.meta.items(b, functions)
+}
+
+/// A value on its way from one build to the next. A list of numbers or texts stays in one piece, as in Godot.
+pub enum SavedValue {
+    /// Of a type that cannot be saved.
+    NotKept
+    /// Something that no type here is saved as, such as an object.
+    Other
+    Bool(bool)
+    Int(i64)
+    Float(f64)
+    Text(str)
+    List(Vec<SavedValue>)
+    /// The fields of a struct, or of a variant. The variant's name is in an entry without one.
+    Fields(Vec<SavedEntry>)
+    Bytes(Vec<u8>)
+    SmallInts(Vec<i32>)
+    Ints(Vec<i64>)
+    SmallFloats(Vec<f32>)
+    Floats(Vec<f64>)
+    Texts(Vec<str>)
+}
+
+pub struct SavedEntry {
+    pub name: str
+    pub value: SavedValue
+}
+
+/// What the last build saved of one struct, as the new build reads it.
+pub struct SavedFields {
+    /// The struct or enum, for the notes.
+    priv type_name: str = ""
+    priv entries: Vec<SavedEntry> = []
+    /// Whether the last field asked for was not there, which is no loss.
+    priv is_new: bool = false
+    /// For the author, about what was lost.
+    pub notes: Vec<str> = []
+}
+
+pub fn SavedFields.new() -> SavedFields { SavedFields {} }
+
+@derive(Copy)
+pub struct SavedLimits {
+    /// Whether Godot's limit cut something off the state. See `start_empty`.
+    pub is_cut: bool = false
+}
+
+/// The types that are saved as they are.
+pub trait SavedAsIs {
+    fn save(move x: Self) -> SavedValue
+    fn load(value: SavedValue) -> Option<Self>
+}
+
+impl SavedAsIs for bool {
+    fn save(move x: bool) -> SavedValue { .Bool(x) }
+    fn load(value: SavedValue) -> Option<bool> { if value is .Bool(x) { .Some(x) } else { .None } }
+}
+
+impl SavedAsIs for i32 {
+    fn save(move x: i32) -> SavedValue { .Int(x.to_i64()) }
+    fn load(value: SavedValue) -> Option<i32> { if value is .Int(x) && x.to_i32().to_i64() == x { .Some(x.to_i32()) } else { .None } }
+}
+
+impl SavedAsIs for i64 {
+    fn save(move x: i64) -> SavedValue { .Int(x) }
+    fn load(value: SavedValue) -> Option<i64> { if value is .Int(x) { .Some(x) } else { .None } }
+}
+
+impl SavedAsIs for f32 {
+    fn save(move x: f32) -> SavedValue { .Float(x.to_f64()) }
+    fn load(value: SavedValue) -> Option<f32> { if value is .Float(x) { .Some(x.to_f32()) } else { .None } }
+}
+
+impl SavedAsIs for f64 {
+    fn save(move x: f64) -> SavedValue { .Float(x) }
+    fn load(value: SavedValue) -> Option<f64> { if value is .Float(x) { .Some(x) } else { .None } }
+}
+
+impl SavedAsIs for str {
+    fn save(move x: str) -> SavedValue { .Text(move x) }
+    fn load(value: SavedValue) -> Option<str> { if value is .Text(x) { .Some(x.clone()) } else { .None } }
+}
+
+impl SavedAsIs for Vec<u8> {
+    fn save(move x: Vec<u8>) -> SavedValue { .Bytes(move x) }
+    fn load(value: SavedValue) -> Option<Vec<u8>> { if value is .Bytes(x) { .Some(x.clone()) } else { .None } }
+}
+
+impl SavedAsIs for Vec<i32> {
+    fn save(move x: Vec<i32>) -> SavedValue { .SmallInts(move x) }
+    fn load(value: SavedValue) -> Option<Vec<i32>> { if value is .SmallInts(x) { .Some(x.clone()) } else { .None } }
+}
+
+impl SavedAsIs for Vec<i64> {
+    fn save(move x: Vec<i64>) -> SavedValue { .Ints(move x) }
+    fn load(value: SavedValue) -> Option<Vec<i64>> { if value is .Ints(x) { .Some(x.clone()) } else { .None } }
+}
+
+impl SavedAsIs for Vec<f32> {
+    fn save(move x: Vec<f32>) -> SavedValue { .SmallFloats(move x) }
+    fn load(value: SavedValue) -> Option<Vec<f32>> { if value is .SmallFloats(x) { .Some(x.clone()) } else { .None } }
+}
+
+impl SavedAsIs for Vec<f64> {
+    fn save(move x: Vec<f64>) -> SavedValue { .Floats(move x) }
+    fn load(value: SavedValue) -> Option<Vec<f64>> { if value is .Floats(x) { .Some(x.clone()) } else { .None } }
+}
+
+impl SavedAsIs for Vec<str> {
+    fn save(move x: Vec<str>) -> SavedValue { .Texts(move x) }
+    fn load(value: SavedValue) -> Option<Vec<str>> { if value is .Texts(x) { .Some(x.clone()) } else { .None } }
+}
+
+// The rest is called by derived code. gdblood has the same functions for Godot's values, in state_saving.blood.
+
+@cold
+pub fn save_field(mut out: Vec<SavedEntry>, name: str, move value: SavedValue) { out.push(SavedEntry { name: name.clone(), value: move value }) }
+
+/// Fits no type, so the next build reports it.
+@cold
+pub fn save_nothing() -> SavedValue { .NotKept }
+
+/// Stands for a part that has as many others around it as Godot takes. It is not empty, so Godot's limit refuses the whole.
+@cold
+pub fn save_too_deep() -> SavedValue { .List([.Other]) }
+
+@cold
+pub fn save_value<T: SavedAsIs>(move value: T) -> SavedValue { SavedAsIs.save<T>(move value) }
+
+@cold
+pub fn save_known_field<T: SavedAsIs>(mut out: Vec<SavedEntry>, name: str, move value: T) { save_field(mut out, name, SavedAsIs.save<T>(move value)) }
+
+@cold
+pub fn save_number<T: SavedNumber>(value: T) -> SavedValue { .Int(SavedNumber.save<T>(value)) }
+
+@cold
+pub fn save_list(move items: Vec<SavedValue>) -> SavedValue { .List(move items) }
+
+@cold
+pub fn save_struct(move fields: Vec<SavedEntry>) -> SavedValue { .Fields(move fields) }
+
+@cold
+pub fn save_variant(name: str, move fields: Vec<SavedEntry>) -> SavedValue {
+    save_field(mut fields, "", .Text(name.clone()))
+    .Fields(move fields)
+}
+
+/// Takes the value of a field out of `fields`.
+@cold
+pub fn take_saved(mut fields: SavedFields, name: str) -> SavedValue fails { NotKept } {
+    for i in 0..fields.entries.len() {
+        if fields.entries[i].name != name { continue }
+        fields.is_new = false
+        let entry = fields.entries.swap_remove(i) catch { NotFound => fail NotKept {} }
+        return entry.value
+    }
+    fields.is_new = true
+    fail NotKept {}
+}
+
+/// Reports a field that starts from its default although the last build had a value for it.
+@cold
+pub fn note_not_kept(mut fields: SavedFields, name: str) {
+    if !fields.is_new { fields.notes.push("the saved value of `${fields.type_name}.$name` does not fit the field, which starts from its default") }
+}
+
+@cold
+pub fn note_cannot_keep(mut fields: SavedFields, name: str) {
+    if (try { take_saved(mut fields, name)?; true } catch { NotKept {} => false }) {
+        fields.notes.push("`${fields.type_name}.$name` starts from its default: a value of its type cannot be saved")
+    }
+}
+
+/// For a list, a map or an option that has to have a value, as in a variant of an enum. If it does not fit because
+/// Godot's limit cut something off, it is empty. Otherwise a tree would be lost whole for what is too deep in it.
+@cold
+pub fn start_empty(mut fields: SavedFields, name: str, limits: SavedLimits) fails { NotKept } {
+    if !limits.is_cut || fields.is_new { fail NotKept {} }
+    fields.notes.push("`${fields.type_name}.$name` starts empty: it was nested too deep to be saved")
+}
+
+@cold
+pub fn load_known_field<T: SavedAsIs>(mut slot: T, mut fields: SavedFields, name: str, mut limits: SavedLimits) {
+    try { slot = load_value<T>(take_saved(mut fields, name)?, mut limits)? } catch { NotKept {} => note_not_kept(mut fields, name) }
+}
+
+@cold
+pub fn load_value<T: SavedAsIs>(value: SavedValue, mut _limits: SavedLimits) -> T fails { NotKept } { SavedAsIs.load<T>(value) ?? fail NotKept {} }
+
+@cold
+pub fn load_number<T: SavedNumber>(value: SavedValue) -> T fails { NotKept } {
+    let .Int(number) = value else { fail NotKept {} }
+    SavedNumber.load<T>(number) ?? fail NotKept {}
+}
+
+@cold
+pub fn load_list(value: SavedValue) -> Vec<SavedValue> fails { NotKept } {
+    let .List(items) = value else { fail NotKept {} }
+    items.clone()
+}
+
+/// The parts of a tuple, an array or a map.
+@cold
+pub fn load_parts(value: SavedValue, count: u64) -> Vec<SavedValue> fails { NotKept } {
+    let items = load_list(value)?
+    if items.len() != count { fail NotKept {} }
+    items
+}
+
+@cold
+pub fn open_saved(value: SavedValue, type_name: str) -> SavedFields fails { NotKept } {
+    let .Fields(entries) = value else { fail NotKept {} }
+    SavedFields { type_name: type_name.clone(), entries: entries.clone() }
+}
+
+/// Whether the saved value of an enum is this variant.
+@cold
+pub fn is_variant(fields: SavedFields, name: str) -> bool {
+    for entry in fields.entries { if entry.name == "" { return entry.value is .Text(saved) && saved == name } }
+    false
+}
+
+/// Reports what is left in `inner`, and passes its notes on to the struct around it.
+@cold
+pub fn close_saved(mut outer: SavedFields, inner: SavedFields) {
+    for entry in inner.entries {
+        if entry.name != "" { outer.notes.push("`${inner.type_name}` has no field `${entry.name}` any more, and its value is dropped") }
+    }
+    for note in inner.notes { outer.notes.push(note.clone()) }
+}

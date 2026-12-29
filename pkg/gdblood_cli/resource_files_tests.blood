@@ -1,0 +1,42 @@
+namespace gdblood_cli
+
+test "a resource that was written again is noticed" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/game/enemies")?
+        std.sys.Fs.make_dir_all("/game/.godot")?
+        std.sys.Fs.make_dir_all("/game/drafts")?
+        std.sys.write_text("/game/enemies/orc.tres", "speed = 1")?
+        std.sys.write_text("/game/theme.tres", "size = 1")?
+        std.sys.write_text("/game/main.tscn", "")?
+        std.sys.write_text("/game/.godot/cached.tres", "")?
+        std.sys.write_text("/game/drafts/.gdignore", "")?
+        std.sys.write_text("/game/drafts/troll.tres", "")?
+        let before = resource_states("/game")
+        assert changed_resources(Map.new(), before) == ["res://enemies/orc.tres", "res://theme.tres"]
+        assert changed_resources(before, resource_states("/game")).is_empty()
+
+        std.sys.write_text("/game/enemies/orc.tres", "speed = 12")?
+        assert changed_resources(before, resource_states("/game")) == ["res://enemies/orc.tres"]
+    }
+}
+
+test "a resource is taken once nobody writes to it any more" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/game")?
+        std.sys.write_text("/game/orc.tres", "speed = 25\n")?
+        let watched = WatchedResources.read("/game")
+        assert watched.take_changed().is_empty()
+
+        std.sys.write_text("/game/orc.tres", "speed = 2")?
+        assert watched.take_changed().is_empty()
+        assert watched.take_changed() == ["res://orc.tres"]
+        assert !watched.is_whole("res://orc.tres")
+        // Said once.
+        assert watched.take_changed().is_empty()
+
+        std.sys.write_text("/game/orc.tres", "speed = 260\n")?
+        assert watched.take_changed().is_empty()
+        assert watched.take_changed() == ["res://orc.tres"]
+        assert watched.is_whole("res://orc.tres")
+    }
+}

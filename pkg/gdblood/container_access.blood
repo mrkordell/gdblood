@@ -1,0 +1,175 @@
+namespace gdblood
+
+/// The value as a `T`, or `.None` if it is of another type: `value.to<i64>()`. Nothing is converted, so a
+/// number is not a text. An object has to be of the class: `value.to<gdblood.Texture2D>()`.
+pub fn Variant.to<T: GodotType>(value: Variant) -> Option<T> needs { Godot } {
+    GodotType.from_godot<T>(value.clone()) { object, class_name, kind => find_object(object, class_name, kind) }
+}
+
+/// The items of an `Array` as `T`s, or `.None` if the value is no `Array` or one of its items is no `T`.
+pub fn Variant.to_list<T: GodotType + std.Storable>(value: Variant) -> Option<Vec<T>> needs { Godot } {
+    let .Array(items) = value else { return .None }
+    let out: Vec<T> = Vec.with_capacity(items.len())
+    for item in items {
+        let .Some(own) = item.to<T>() else { return .None }
+        out.push(move own)
+    }
+    .Some(move out)
+}
+
+/// One entry for a `Dictionary` whose values have several types:
+/// `[gdblood.entry("name", "Ada"), gdblood.entry("speed", 2.5)]`.
+pub fn entry<K: GodotType, V: GodotType>(move key: K, move value: V) -> DictionaryEntry {
+    DictionaryEntry { key: GodotType.to_variant(move key), value: GodotType.to_variant(move value) }
+}
+
+/// What a `Dictionary` read from Godot can be asked. As in GDScript, a `String` and a `StringName` key are
+/// the same.
+pub trait Entries {
+    fn has_key(me: Self, name: str) -> bool
+    /// The value with this name, or `.Nil`: `entries.value_of("speed").to<f64>() ?? 1.0`.
+    fn value_of(me: Self, name: str) -> Variant
+}
+impl Entries for Vec<DictionaryEntry> {
+    fn has_key(me: Vec<DictionaryEntry>, name: str) -> bool { find_entry(me, name) is .Some(_) }
+    fn value_of(me: Vec<DictionaryEntry>, name: str) -> Variant {
+        if find_entry(me, name) is .Some(i) { me[i].value.clone() } else { .Nil }
+    }
+}
+
+priv fn find_entry(entries: Vec<DictionaryEntry>, name: str) -> Option<u64> {
+    for i in 0..entries.len() {
+        let found = match entries[i].key {
+            .String(key) | .StringName(key) => key == name
+            _ => false
+        }
+        if found { return .Some(i) }
+    }
+    .None
+}
+
+/// A `Dictionary` with one type of key and one type of value. One that has another in it does not fit. A
+/// `StringName` key fits `Map<str, V>`, unless the same text is there as a `String` too, which only an entry list
+/// made in Blood can have: no entry is lost without a word.
+impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> GodotType for Map<K, V> {
+    fn variant_type() -> Option<VariantType> { .Some(.Dictionary) }
+    fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Dictionary), parts: [GodotType.shape<K>(), GodotType.shape<V>()] } }
+    fn to_variant(move x: Map<K, V>) -> Variant {
+        let entries: Vec<DictionaryEntry> = Vec.with_capacity(x.len())
+        x.for_each { key, value =>
+            let own_key = key.clone()
+            let own_value = value.clone()
+            entries.push(entry(move own_key, move own_value))
+        }
+        .Dictionary(move entries)
+    }
+    fn from_variant(move value: Variant) -> Option<Map<K, V>> { read_map<K, V>(value, cannot_check) }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Map<K, V>> { read_map<K, V>(value, find) }
+}
+
+priv fn read_map<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone>(
+    value: Variant,
+    find: |Object, str, ObjectKind| -> u64,
+) -> Option<Map<K, V>> {
+    let .Dictionary(entries) = value else { return .None }
+    let out: Map<K, V> = Map.new()
+    for pair in entries {
+        let .Some(key) = read_key<K>(pair.key, find) else { return .None }
+        let .Some(item) = GodotType.from_godot<V>(pair.value.clone(), find) else { return .None }
+        out.insert(move key, move item)
+    }
+    if out.len() == entries.len() { .Some(move out) } else { .None }
+}
+
+priv fn read_key<K: GodotType>(key: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<K> {
+    if GodotType.from_godot<K>(key.clone(), find) is .Some(own) { return .Some(move own) }
+    match key {
+        .StringName(name) => GodotType.from_variant<K>(.String(name.clone()))
+        _ => .None
+    }
+}
+
+// A `Held` container is the one Godot has, so these change it for everybody who has it. `value` stays what it
+// was when it was read. A change that is not possible logs an error and does nothing: an index that is not
+// there, a freed object, a type that a typed container refuses, a container that is read-only.
+
+/// Adds an item to the end of a held `Array`.
+pub fn Held.push<T, V: GodotType>(held: Held<T>, move item: V) needs { Godot } {
+    held.call("push_back", [GodotType.to_variant(move item)]).release()
+}
+
+/// Sets the value at a key of a held `Dictionary`, or at an index a held `Array` already has.
+pub fn Held.set<T, K: GodotType, V: GodotType>(
+    held: Held<T>,
+    move key: K,
+    move item: V,
+) needs { Godot } {
+    held.call("set", [GodotType.to_variant(move key), GodotType.to_variant(move item)]).release()
+}
+
+/// Removes a key from a held `Dictionary`, or the first item equal to `key` from a held `Array`.
+pub fn Held.erase<T, K: GodotType>(held: Held<T>, move key: K) needs { Godot } {
+    held.call("erase", [GodotType.to_variant(move key)]).release()
+}
+
+/// Empties a held `Array` or `Dictionary`.
+pub fn Held.clear<T>(held: Held<T>) needs { Godot } {
+    held.call("clear", []).release()
+}
+
+/// Calls any method that GDScript has on a held `Array` or `Dictionary`, such as `sort_custom` with a
+/// `.Callable`. After a call that failed the result is `.Nil`.
+pub fn Held.call<T>(held: Held<T>, method: str, args: Vec<Variant>) -> Held<Variant> needs { Godot } {
+    for arg in args { push_value_variant(arg) }
+    let box = gdblood_sys.GdExtensionDispatch.variant_box_call(
+        held.owner,
+        method,
+        args.len().to_i64(),
+    )
+    hold_value(read_variant(std.ffi.Ptr.as_const(box)), box)
+}
+
+/// Runs the callable with `args`, then its bound values. Logs an error and gives `.Nil` if its object is gone, its method is
+/// not there or the arguments do not fit.
+///
+/// ```blood
+/// let answer = filter.call([.String(player.name.clone())]).until_return().to<bool>() ?? false
+/// ```
+pub fn Callable.call(callable: Callable, args: Vec<Variant> = []) -> Held<Variant> needs { Godot } {
+    call_on_callable(callable, "call", args)
+}
+
+/// Runs the callable at the end of the frame, on the main thread.
+pub fn Callable.call_deferred(callable: Callable, args: Vec<Variant> = []) needs { Godot } {
+    call_on_callable(callable, "call_deferred", args).release()
+}
+
+/// Whether its object is there and has the method.
+pub fn Callable.is_valid(callable: Callable) -> bool needs { Godot } {
+    let answer = call_on_callable(callable, "is_valid", [])
+    let is_valid = answer.value.to<bool>() ?? false
+    answer.release()
+    is_valid
+}
+
+/// The callable with more bound values. As in Godot, they come before those it already has.
+pub fn Callable.bind(callable: Callable, move values: Vec<Variant>) -> Callable {
+    let bound = values
+    for value in callable.bound { bound.push(value.clone()) }
+    Callable { object: callable.object, method: callable.method.clone(), bound: move bound, keeper: callable.keeper }
+}
+
+/// The callable without the last `count` arguments it is called with, for a signal that has more than it takes.
+pub fn Callable.unbind(callable: Callable, count: i64) -> Callable needs { Godot } {
+    let answer = call_on_callable(callable, "unbind", [.Int(count)]).until_return()
+    if answer is .Callable(without) { without.clone() } else { Callable.none() }
+}
+
+priv fn call_on_callable(callable: Callable, method: str, args: Vec<Variant>) -> Held<Variant> needs { Godot } {
+    push_value_callable(callable)
+    let self_box = gdblood_sys.GdExtensionDispatch.value_pop_box()
+    for arg in args { push_value_variant(arg) }
+    let box = gdblood_sys.GdExtensionDispatch.variant_box_call(self_box, std.bytes.of_str(method).view_of(), args.len().to_i64())
+    gdblood_sys.GdExtensionDispatch.variant_box_free(self_box)
+    hold_value(read_variant(std.ffi.Ptr.as_const(box)), box)
+}

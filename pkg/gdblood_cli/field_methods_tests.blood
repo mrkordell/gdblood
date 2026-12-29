@@ -1,0 +1,330 @@
+namespace gdblood_cli
+
+priv const ENGINE: str = "class\tObject\t\nclass\tNode\tObject\nparameter\nclass\tButton\tNode\nclass\tRefCounted\tObject\nclass\tStyleBox\tRefCounted\n"
+
+priv const ENUMS: str = "enum\tSide\tSIDE_LEFT=LEFT\nenum\tNode.Mode\tMODE_OFF=OFF MODE_ON=ON MODE_STOPPED=STOPPED\nflags\tButton.Part\tPART_TEXT=TEXT PART_MAX:MAX\nconstants\tNode\tNOTIFICATION_READY\n"
+
+/// The parts of gdblood's own source that matter to fields.
+priv const GDBLOOD: str = """
+    namespace gdblood
+    @repr(C) @derive(Copy)
+    pub struct Vector2 { pub x: f32, pub y: f32 }
+    @derive(Copy, Eq, Hash)
+    pub struct Flags<F> { pub mask: i64 }
+    """
+
+priv fn plan_source(source: str) -> GeneratedPlan {
+    let bindings = Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)])
+    plan_generated([SourceFile.read("game/a.blood", "game", source)], move bindings, [GamePackages { packages: ["game"] }])
+}
+
+priv fn fields_of(plan: GeneratedPlan) -> str {
+    let text = ""
+    for file in plan.files { if file.file_name.ends_with("_fields.blood") { text.push(file.text) } }
+    text
+}
+
+priv fn problems_in(plan: GeneratedPlan) -> str {
+    let shown: Vec<str> = []
+    for problem in plan.problems { shown.push(problem.show()) }
+    std.text.join(shown, "\n")
+}
+
+/// The methods of a class `Panel` with these fields, and the code after it.
+priv fn plan_fields(fields: str, rest: str = "") -> GeneratedPlan {
+    plan_source("namespace game\n@derive(gdblood.Class)\npub struct Panel.State {\npub node: gdblood.Node\n$fields\n}\n$rest")
+}
+
+priv const PANEL: str = r#"
+namespace game
+
+/// Not a class: `@derive(gdblood.Class) pub struct Wrong.State { pub node: gdblood.Node }`.
+priv const TEXT: str = "@derive(gdblood.Class) pub struct Wrong.State { pub node: gdblood.Node ${ "}" } }"
+
+@derive(Copy, Eq)
+pub enum Mood { Calm, Cross }
+
+pub enum Look {
+    Plain
+    Styled(gdblood.StyleBox)
+}
+
+pub struct Row { pub name: str, pub look: Look }
+
+type Percent = u64 where self <= 100
+
+@derive(gdblood.Class)
+pub struct Panel.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export, range: "0,1") pub level: f64 = if true { 0.5 } else { 1.0 }
+    pub mood: Mood =
+        .Calm
+    priv hidden: i64 = 0
+    pub names: Vec<str> = ["a", "b: c"]
+    pub scores: Map<str, Vec<i64>> = Map.new()
+    pub rows: Vec<Row> = []
+    pub far: other.Thing = other.thing()
+    pub at: gdblood.Vector2 = gdblood.Vector2.new(0.0, 0.0)
+    pub grid: [u8; 4] = [0, 0, 0, 0]
+    pub share: Percent = Percent(4)
+    pub child: Panel = Panel.none()
+}
+"#
+
+test "every public field gets the methods for its type" {
+    let plan = plan_source(PANEL)
+    assert problems_in(plan) == ""
+    let text = fields_of(plan)
+    assert !text.contains("Wrong") && !text.contains("hidden")
+    for line in [
+        "pub struct Panel { priv place: gdblood.ObjectPlace }\n"
+        "impl gdblood.IsNode for Panel { fn to_node(x: Panel) -> gdblood.Node {"
+        "pub fn Panel.node(me: Panel) -> gdblood.Node {"
+        "pub fn Panel.level(me: Panel) -> f64 needs { gdblood.Godot } {"
+        "pub fn Panel.add_level(me: Panel, value: f64) needs { gdblood.Godot } {"
+        "pub fn Panel.set_mood(me: Panel, value: Mood) needs { gdblood.Godot } {"
+        "pub fn Panel.names_at(me: Panel, index: u64) -> str needs { gdblood.Godot } {"
+        "pub fn Panel.push_names(me: Panel, value: str) needs { gdblood.Godot } {"
+        "pub fn Panel.scores_lookup(me: Panel, key: str) -> Option<Vec<i64>> needs { gdblood.Godot } {"
+        "pub fn Panel.insert_scores(me: Panel, key: str, move value: Vec<i64>) needs { gdblood.Godot } {"
+        "pub fn Panel.rows_copy(me: Panel) -> Vec<Row> needs { gdblood.Godot } {"
+        "pub fn Panel.at(me: Panel) -> gdblood.Vector2 needs { gdblood.Godot } {"
+        "pub fn Panel.set_grid(me: Panel, move value: [u8; 4]) needs { gdblood.Godot } {"
+        "pub fn Panel.set_share(me: Panel, value: Percent) needs { gdblood.Godot } {"
+        "pub fn Panel.set_child(me: Panel, value: Panel) needs { gdblood.Godot } {"
+    ] {
+        assert text.contains(line)
+    }
+    // Nobody can give a panel another node.
+    assert !text.contains("set_node") && !text.contains("add_mood")
+}
+
+test "a field that may hold a resource is changed by a function that can keep it" {
+    let text = fields_of(plan_source(PANEL))
+    // A style is in an enum in a struct in the list, and nothing is known about `other.Thing`.
+    assert text.contains("pub fn Panel.set_rows(me: Panel, move value: Vec<Row>) needs { gdblood.Godot }")
+    assert text.contains("pub fn Panel.set_far(")
+    assert !text.contains("push_rows") && !text.contains("set_rows_at")
+}
+
+test "a name that is taken is refused at the field" {
+    let refused: Vec<(str, str)> = [
+        ("pub rows: Vec<i64> = []\npub rows_len: i64 = 0", "game/a.blood:6: error: the fields `rows` and `rows_len` would both get the method `rows_len`")
+        ("pub on: bool = false", "game/a.blood:5: error: every object of the class has a `me.on` already")
+        ("pub as_object: i64 = 0", "every object of the class has a `me.as_object` already")
+        ("pub clone: i64 = 0", "Blood keeps the name `clone` for itself")
+        ("pub r#copy: i64 = 0", "Blood keeps the name `copy` for itself")
+    ]
+    for entry in refused {
+        let plan = plan_fields(entry.0)
+        assert plan.problems.len() == 1 && problems_in(plan).contains(entry.1)
+        assert problems_in(plan_fields(entry.0.replace("pub ", "priv "))) == ""
+    }
+    // `me.copy_copy` is nobody's.
+    assert problems_in(plan_fields("pub copy: Vec<i64> = []")) == ""
+}
+
+test "a field and a function cannot both be `me.level`" {
+    let function = "/// @method\npub fn Panel.level(me: Panel) -> i64 { 0 }"
+    let plan = plan_fields("pub level: i64 = 0", function)
+    assert plan.problems.len() == 1
+    assert problems_in(plan).contains("game/a.blood:5: error: the field `level` and the function `Panel.level` would both be `me.level(..)`. Call the function something else, such as `get_level`, or make the field `priv`")
+    assert problems_in(plan_fields("priv level: i64 = 0", function)) == ""
+    // One of the state is `s.level()`.
+    assert problems_in(plan_fields("pub level: i64 = 0", "pub fn Panel.State.level(s: Panel.State) -> i64 { 0 }")) == ""
+}
+
+test "a test gets a state without nodes, unless the author makes one" {
+    assert fields_of(plan_fields("pub level: i64 = 0")).contains("pub fn Panel.State.blank() -> Panel.State {")
+    for owner in ["Panel.State", "game.Panel.State"] {
+        let own = plan_fields("pub level: i64 = 0", "pub fn $owner.blank(level: i64) -> Panel.State { Panel.State { node: gdblood.Node.none(), level } }")
+        assert problems_in(own) == "" && !fields_of(own).contains("blank")
+    }
+    // The object's is the author's to name.
+    assert fields_of(plan_fields("pub level: i64 = 0", "pub fn Panel.blank(me: Panel) {}")).contains("pub fn Panel.State.blank()")
+}
+
+test "a class is written as its state" {
+    let plan = plan_source("namespace game\n@derive(gdblood.Class)\npub struct Panel { pub node: gdblood.Node }")
+    assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:3: error: this struct holds the state of a class, so write `pub struct Panel.State`")
+}
+
+test "the old way to write an object is explained" {
+    let plan = plan_fields("", "/// `gdblood.Instance<Panel>` in a comment.\npub fn Panel.old(me: gdblood.Instance<Panel>, other: gdblood.Instance<Panel>) {}")
+    assert plan.problems.len() == 1 && problems_in(plan).contains("game/a.blood:8: error: `gdblood.Instance` is gone: an object of the class `Box` is a `Box`")
+}
+
+test "a field without a default is an error at its line" {
+    assert problems_in(plan_fields("pub level: i64")).contains("game/a.blood:5: error: `level` needs a default value")
+    assert problems_in(plan_fields("@gdblood.Class(node: \"Bar\") pub bar: gdblood.Node")) == ""
+}
+
+test "a name that gdblood writes is refused where the author has it" {
+    let plan = plan_fields("", "pub fn Panel.downcast() {}\npub const Panel.CLICKED: i64 = 0\n/// @handler\npub fn Panel.clicked(me: Panel) {}\npub fn Panel.godot_members() {}")
+    assert plan.problems.len() == 3
+    assert problems_in(plan).contains("game/a.blood:7: error: gdblood writes a function of its own with the name `Panel.downcast`")
+    assert problems_in(plan).contains("game/a.blood:8: error: the marker of a function makes a constant with the name `Panel.CLICKED`")
+    assert problems_in(plan_fields("", "pub struct Panel { pub a: i64 }")).contains("gdblood writes something of its own with the name `Panel`")
+}
+
+test "an author's own setter is the only one" {
+    let setter = "/// @method\npub fn Panel.set_fill(me: Panel, fill: f64) {}"
+    let plan = plan_fields("pub fill: f64 = 0.0\npub open: bool = false", setter)
+    assert problems_in(plan) == ""
+    let text = fields_of(plan)
+    assert text.contains("pub fn Panel.fill(me: Panel)") && text.contains("fn Panel.set_open(") && !text.contains("fn Panel.set_fill") && !text.contains("fn Panel.add_fill")
+    let error = "[check] rejected dot_call: no method `.add_fill` on `game.Panel` (game.f) at game/b.blood:14:5 (expr 5)"
+    assert (explain_missing_method(plan, error) ?? "").contains("there is `me.fill(..)`, your own `me.set_fill(..)`; and")
+    // One that does not take the object changes a state it was given.
+    let inner = plan_fields("pub fill: f64 = 0.0", "pub fn Panel.State.set_fill(mut s: Panel.State, fill: f64) {}")
+    assert fields_of(inner).contains("pub fn Panel.set_fill(me: Panel")
+}
+
+priv fn explain(name: str) -> str {
+    explain_missing_method(plan_source(PANEL), "no method `.$name` on `game.Panel` (game.f) at game/b.blood:14:5") ?? "nothing"
+}
+
+test "a missing method is explained by what the field has" {
+    assert explain("rows").contains("game/b.blood:14: error: for the field `rows` there is `me.rows_copy(..)`, `me.rows_len(..)`, `me.rows_at(..)`, `me.set_rows(..)`; and")
+    assert explain("hidden").contains("`hidden` is `priv`")
+    assert explain("push_names_back") == "nothing"
+}
+
+test "a map whose keys run the author's code is only changed in an edit" {
+    let key = "@derive(Eq)\npub struct Key { pub id: i64 }\nimpl std.Hash for Key { fn hash(k: Key) -> u64 { 0 } }"
+    let text = fields_of(plan_fields("pub seats: Map<Key, i64> = Map.new()\npub names: Map<i64, str> = Map.new()", key))
+    assert text.contains("fn Panel.seats_lookup(") && !text.contains("fn Panel.insert_seats(") && text.contains("fn Panel.insert_names(")
+}
+
+test "an exported field leaves other names to the author" {
+    let plan = plan_fields("@gdblood.Class(export) pub level: i64 = 0", "/// @method\npub fn Panel.get_level(me: Panel) -> i64 { 0 }")
+    assert plan.problems.is_empty()
+    let same = plan_fields("@gdblood.Class(export) pub level: i64 = 0", "/// @method\npub fn Panel.level(me: Panel) -> i64 { 0 }")
+    assert problems_in(same).contains("game/a.blood:5: error: `Panel` has two members that Godot would call `level`")
+}
+
+test "a longer body leaves the methods alone" {
+    let before = plan_fields("pub level: i64 = 0", "pub fn f() {}")
+    let after = plan_fields("pub level: i64 = 0", "pub fn f() {\n    let _ = 1\n}")
+    assert fields_of(before) == fields_of(after)
+}
+
+test "each type in a state gets code of its own, once" {
+    let plan = plan_source("""
+        namespace game
+        pub struct Item { pub name: str = "" }
+        pub enum Mood { Calm, Holding(Item) }
+        pub struct Pair<A> { pub one: Option<A> = .None }
+        pub type Things = Vec<Item>
+        pub struct Player { priv mood: Mood = .Calm, pub mentor: Vec<Player> = [] }
+        pub struct Unused { pub a: i64 = 0 }
+        @derive(gdblood.Class) pub struct Team.State {
+            pub node: gdblood.Node
+            @gdblood.Class(export) pub title: str = ""
+            pub captain: Pair<Player> = Pair {}
+            pub roster: Map<str, Vec<Player>> = Map.new()
+            pub things: Things = []
+            pub rival: Team = Team.none()
+        }
+        """)
+    assert problems_in(plan) == ""
+    let files: Vec<str> = []
+    for file in plan.files { if file.file_name.ends_with("_state.blood") { files.push(file.file_name.clone()) } }
+    files.sort_by() { a, b => std.text.cmp(a, b) }
+    assert files == ["game.Item_state.blood", "game.Mood_state.blood", "game.Player_state.blood"]
+    let text = ""
+    for file in plan.files { text.push(file.text) }
+    // What is in a generic type or behind another name belongs to the type around it.
+    assert text.contains("priv struct Team.GdbloodStateCode {\n    @gdblood.StateCode(class: true, exported: \"title\") whole: Team.State\n    part0: Item\n    part1: Player\n}\n")
+    assert text.contains("priv struct Player.GdbloodStateCode {\n    whole: Player\n    part0: Mood\n    part1: Player\n}\n")
+    assert text.contains("priv struct Mood.GdbloodStateCode {\n    whole: Mood\n    part0: Item\n}\n")
+    assert text.contains("impl gdblood.ClassState for game.Team.State {") && text.contains("impl gdblood.StatePart for game.Mood {")
+}
+
+test "a field of one of Godot's enums is a plain value" {
+    let text = fields_of(plan_fields("pub mode: gdblood.Node.Mode = .OFF\npub modes: gdblood.Flags<gdblood.Button.Part> = gdblood.Flags.of([])"))
+    assert text.contains("s.mode }") && text.contains("s.modes }") && !text.contains("clone()")
+    assert problems_in(plan_fields("pub mode: gdblood.Node.Mode = .OFF")) == ""
+}
+
+test "Godot's own names of constants are reported with what Blood calls them" {
+    let code = "fn f() {\n    a(gdblood.SIDE_LEFT, gdblood.Side.LEFT)\n    b(gdblood.NODE_MODE_ON)\n    c(gdblood.Button.MODE_ON)\n    d(gdblood.Button.PART_TEXT)\n    e(gdblood.Button.NOTIFICATION_READY, gdblood.Node.NOTIFICATION_READY)\n    g(gdblood.Vector2.UP)\n}"
+    let plan = plan_source("namespace game\n$code")
+    assert plan.problems.len() == 5
+    let shown = problems_in(plan)
+    for part in ["a.blood:3: error: `gdblood.SIDE_LEFT` is `gdblood.Side.LEFT`", "a.blood:4: error: `gdblood.NODE_MODE_ON` is `gdblood.Node.Mode.ON`",
+        "a.blood:5: error: `gdblood.Button.MODE_ON` is `gdblood.Node.Mode.ON`", "`[.TEXT]`", "a.blood:7: error: `gdblood.Button.NOTIFICATION_READY` is `gdblood.Node.NOTIFICATION_READY`"] {
+        assert shown.contains(part)
+    }
+}
+
+test "a variant that is missing is explained with all there are" {
+    let known = EngineEnums.parse(ENUMS)
+    let line = "[check] rejected unknown_field: no variant `NAME` on gdblood.Node.Mode: it has `OFF`, `ON`, `STOPPED`, ... (4 variants) (game.f) at game/a.blood:3:5"
+    // Blood names all three, and no reader needs them twice.
+    assert known.advise_line(line) is .None
+    assert known.advise_line(line.replace("`STOPPED`, ", "")) == .Some("game/a.blood:3: error: `gdblood.Node.Mode` has OFF, ON, STOPPED")
+    assert known.advise_line(line.replace("NAME", "Stopped")) == .Some("game/a.blood:3: error: `Stopped` is `.STOPPED` here")
+    assert known.advise_line(line.replace("NAME", "MODE_ON")) == .Some("game/a.blood:3: error: `MODE_ON` is `.ON` here")
+}
+
+test "a constant without its class is reported with the classes that have it" {
+    let known = EngineEnums.parse("$ENUMS\nconstants\tWindow\tNOTIFICATION_READY NOTIFICATION_CLOSED\n")
+    assert known.advise("NOTIFICATION_CLOSED (game/a.blood)") == .Some("`NOTIFICATION_CLOSED` is `gdblood.Window.NOTIFICATION_CLOSED` in Blood")
+    assert known.advise("unbound_name: NOTIFICATION_READY") == .Some("`NOTIFICATION_READY` is `gdblood.Node.NOTIFICATION_READY` or `gdblood.Window.NOTIFICATION_READY` in Blood")
+    assert known.advise("unbound_name: speed") == .None
+    let pattern = "[check] rejected unsupported_pattern: a bare `NOTIFICATION_CLOSED` is no variant of the matched type; .. (game.f) at game/a.blood:3:5 (expr 0)"
+    assert known.advise_line(pattern) == .Some("game/a.blood:3: error: `NOTIFICATION_CLOSED` is `gdblood.Window.NOTIFICATION_CLOSED` in Blood")
+    let shown = problems_in(plan_source("namespace game\nfn f() {\n    a(gdblood.NOTIFICATION_READY)\n    b(gdblood.Button.NotificationReady)\n    c(gdblood.Node.Mode.ON, gdblood.Node.new())\n}"))
+    assert shown.contains("a.blood:3: error: `gdblood.NOTIFICATION_READY` is `gdblood.Node.NOTIFICATION_READY` in Blood")
+    assert shown.contains("a.blood:4: error: `gdblood.Button.NotificationReady` is `gdblood.Node.NOTIFICATION_READY` in Blood")
+    assert !shown.contains("a.blood:5")
+}
+
+test "an enum that a class does not have is reported with those it has" {
+    let shown = problems_in(plan_source("namespace game\nfn f(m: gdblood.Node.Modes) {\n    a(gdblood.Button.Mode.ON)\n    b(gdblood.Node.Place.LEFT)\n    c(gdblood.StyleBox.Kind.ON)\n    d(gdblood.Node.Mode.ON, gdblood.Button.Part.MAX, gdblood.Node.NOTIFICATION_READY)\n    e(gdblood.Node.ModeEnum.ON)\n}"))
+    for part in ["a.blood:2: error: `gdblood.Node` has no enum `Modes`. Did you mean `gdblood.Node.Mode`? It has Mode",
+        "a.blood:3: error: `gdblood.Button` has no enum `Mode`. Did you mean `gdblood.Node.Mode`? It has Part",
+        "a.blood:4: error: `gdblood.Node` has no enum `Place`. It has Mode", "a.blood:5: error: `gdblood.StyleBox` has no enum `Kind`. It has none",
+        "a.blood:7: error: `gdblood.Node` has no enum `ModeEnum`. Did you mean `gdblood.Node.Mode`?"] {
+        assert shown.contains(part)
+    }
+    assert !shown.contains("a.blood:6")
+}
+
+test "a flag and a set of flags are explained where the other is needed" {
+    let known = EngineEnums.parse(ENUMS)
+    assert known.advise("type_mismatch: .TEXT cannot be a slice: give it an enum's expected type (game.f)") == .Some("a method takes a list of flags. Write `[.TEXT]`")
+    assert known.advise("type_mismatch: .LEFT cannot be a slice: give it an enum's expected type (game.f)") == .None
+    assert known.advise("type_mismatch: expected `[gdblood.Button.Part]`, found `gdblood.Button.Part` (game.f)") == .Some("a method takes a list of flags. Write `[ ]` around this one")
+    assert known.advise("type_mismatch: expected `[gdblood.Button.Part]`, found `gdblood.Flags<gdblood.Button.Part>` (game.f)") == .Some("a method takes a list of flags. Write `.list()` after the set")
+    assert known.advise("type_mismatch: expected another type, found `u64` (game.f)", "3 | at.set_mode(.Other(2))") is .Some(_)
+    assert known.advise("type_mismatch: expected another type, found `u64` (game.f)", "3 | at.set_mode(2)") == .None
+    let setter = EngineEnums.parse("methods\tflags\tset_part")
+    assert setter.advise("type_mismatch (game.f) at game/a.blood:3:5", "3 | at.set_part(at.get_part())") is .Some(_)
+    assert setter.advise("type_mismatch (game.f) at game/a.blood:3:5", "3 | at.set_text(5)") == .None
+    let count = known.advise("no variant `MAX` on gdblood.Button.Part: it has `TEXT`") ?? ""
+    assert count.contains("`gdblood.Button.Part.MAX`")
+    let shown = problems_in(plan_source("namespace game\nfn f() {\n    a(gdblood.MODE_STOPPED)\n    b(gdblood.Button.PART_MAX)\n}"))
+    assert shown.contains("a.blood:3: error: `gdblood.MODE_STOPPED` is `gdblood.Node.Mode.STOPPED`") && shown.contains("a.blood:4: error: `gdblood.Button.PART_MAX` is `gdblood.Button.Part.MAX` in Blood")
+}
+
+test "a type of rules without the engine is saved without it, once their package can" {
+    let sources: Vec<str> = [
+        "namespace game\n\n@derive(gdblood.Class)\npub struct Hud.State { node: gdblood.Node, pub rows: Vec<rules.Row> = [] }\n",
+        "namespace rules\n\npub struct Row { priv cells: Vec<Cell> = [] }\npriv struct Cell { count: i64 }\n",
+    ]
+    for can_save in [true, false] {
+        let files: Vec<SourceFile> = [SourceFile.read("game/hud.blood", "game", sources[0]), SourceFile.read("rules/row.blood", "rules", sources[1])]
+        let plain: Vec<PlainPackage> = [PlainPackage { name: "rules", manifest: "rules/package.blood", can_save }]
+        let plan = plan_generated(move files, Bindings.read(ENGINE, ENUMS, [SourceFile.read("gdblood/a.blood", "gdblood", GDBLOOD)]), [GamePackages { packages: ["game", "rules"] }], plain)
+        assert plan.problems.len() == if can_save { 0 } else { 1 }
+        for problem in plan.problems { assert problem.kind == "warning" && problem.file == "rules/row.blood" && problem.line == 3 && problem.message.contains("rules/package.blood") }
+        assert plan.files.any({ file => file.package == "rules" }) == can_save
+        for file in plan.files {
+            if file.package == "rules" { assert file.text.contains("@derive(gdblood_state.StateCode)") && !file.text.contains("gdblood.StatePart") }
+        }
+        let attribute: str = if can_save { "plain" } else { "unsaved" }
+        assert plan.files.any({ file => file.text.contains("@gdblood.StateCode($attribute: true) part0: rules.Row") })
+    }
+}

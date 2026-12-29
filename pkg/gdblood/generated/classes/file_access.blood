@@ -17,18 +17,18 @@ pub fn FileAccess.from_id(id: u64) -> FileAccess { FileAccess { id } }
 pub fn FileAccess.none() -> FileAccess { FileAccess { id: 0 } }
 pub fn FileAccess.is_null(obj: FileAccess) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn FileAccess.is_alive(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn FileAccess.is_alive(obj: FileAccess) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn FileAccess.as_gd(obj: FileAccess) -> Gd<FileAccess> { Gd.from_id(obj.id) }
 pub fn FileAccess.from_gd(handle: Gd<FileAccess>) -> FileAccess { FileAccess { id: handle.id } }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn FileAccess.retain(obj: FileAccess) -> Ref<FileAccess> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn FileAccess.retain(obj: FileAccess) -> Ref<FileAccess> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `FileAccess` if it is one.
-pub fn FileAccess.downcast(obj: Object) -> Option<FileAccess> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn FileAccess.downcast(obj: Object) -> Option<FileAccess> needs { Godot } {
     if !obj.is_null() && obj.is_class("FileAccess") { .Some(FileAccess { id: obj.id }) } else { .None }
 }
 pub fn FileAccess.as_ref_counted(obj: FileAccess) -> RefCounted { RefCounted { id: obj.id } }
@@ -36,48 +36,29 @@ pub fn FileAccess.as_object(obj: FileAccess) -> Object { Object { id: obj.id } }
 
 impl IsObject for FileAccess { fn to_object(x: FileAccess) -> Object { FileAccess.as_object(x) } }
 impl GodotType for FileAccess {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "FileAccess" }
     fn to_variant(move x: FileAccess) -> Variant { .Object(FileAccess.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<FileAccess> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(FileAccess.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<FileAccess>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<FileAccess> {
+        let .Some(_id) = checked_object(value, "FileAccess", find) else { return .None }
+        .Some(FileAccess.from_id(_id))
     }
 }
 
-pub const FILE_ACCESS_READ: i64 = 1
-pub const FILE_ACCESS_WRITE: i64 = 2
-pub const FILE_ACCESS_READ_WRITE: i64 = 3
-pub const FILE_ACCESS_WRITE_READ: i64 = 7
-pub const FILE_ACCESS_COMPRESSION_FASTLZ: i64 = 0
-pub const FILE_ACCESS_COMPRESSION_DEFLATE: i64 = 1
-pub const FILE_ACCESS_COMPRESSION_ZSTD: i64 = 2
-pub const FILE_ACCESS_COMPRESSION_GZIP: i64 = 3
-pub const FILE_ACCESS_COMPRESSION_BROTLI: i64 = 4
-pub const FILE_ACCESS_UNIX_READ_OWNER: i64 = 256
-pub const FILE_ACCESS_UNIX_WRITE_OWNER: i64 = 128
-pub const FILE_ACCESS_UNIX_EXECUTE_OWNER: i64 = 64
-pub const FILE_ACCESS_UNIX_READ_GROUP: i64 = 32
-pub const FILE_ACCESS_UNIX_WRITE_GROUP: i64 = 16
-pub const FILE_ACCESS_UNIX_EXECUTE_GROUP: i64 = 8
-pub const FILE_ACCESS_UNIX_READ_OTHER: i64 = 4
-pub const FILE_ACCESS_UNIX_WRITE_OTHER: i64 = 2
-pub const FILE_ACCESS_UNIX_EXECUTE_OTHER: i64 = 1
-pub const FILE_ACCESS_UNIX_SET_USER_ID: i64 = 2048
-pub const FILE_ACCESS_UNIX_SET_GROUP_ID: i64 = 1024
-pub const FILE_ACCESS_UNIX_RESTRICTED_DELETE: i64 = 512
-pub fn FileAccess.open(path: str, flags: i64) -> Option<Ref<FileAccess>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("open").view_of(), 1247358404)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags)
+pub fn FileAccess.open(path: str, flags: FileAccess.ModeFlags) -> Option<Ref<FileAccess>> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5078, "FileAccess.open", 1247358404))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(flags.to_i64())
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(FileAccess.from_id(_id), _id)) }
 }
-pub fn FileAccess.open_encrypted(path: str, mode_flags: i64, key: Vec<u8>, iv: Vec<u8> = []) -> Option<Ref<FileAccess>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("open_encrypted").view_of(), 788003459)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags)
+pub fn FileAccess.open_encrypted(path: str, mode_flags: FileAccess.ModeFlags, key: Vec<u8>, iv: Vec<u8> = []) -> Option<Ref<FileAccess>> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5079, "FileAccess.open_encrypted", 788003459))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags.to_i64())
     push_value_packed_byte_array(key)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     push_value_packed_byte_array(iv)
@@ -85,404 +66,320 @@ pub fn FileAccess.open_encrypted(path: str, mode_flags: i64, key: Vec<u8>, iv: V
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(FileAccess.from_id(_id), _id)) }
 }
-pub fn FileAccess.open_encrypted_with_pass(path: str, mode_flags: i64, pass: str) -> Option<Ref<FileAccess>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("open_encrypted_with_pass").view_of(), 790283377)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(pass).view_of())
+pub fn FileAccess.open_encrypted_with_pass(path: str, mode_flags: FileAccess.ModeFlags, pass: str) -> Option<Ref<FileAccess>> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5080, "FileAccess.open_encrypted_with_pass", 790283377))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags.to_i64())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(pass)
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(FileAccess.from_id(_id), _id)) }
 }
-pub fn FileAccess.open_compressed(path: str, mode_flags: i64, compression_mode: i64 = 0) -> Option<Ref<FileAccess>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("open_compressed").view_of(), 3686439335)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compression_mode)
+pub fn FileAccess.open_compressed(path: str, mode_flags: FileAccess.ModeFlags, compression_mode: FileAccess.CompressionMode = .FASTLZ) -> Option<Ref<FileAccess>> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5081, "FileAccess.open_compressed", 3686439335))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags.to_i64())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(compression_mode.to_i64())
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(FileAccess.from_id(_id), _id)) }
 }
-pub fn FileAccess.get_open_error() -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_open_error").view_of(), 166280745)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn FileAccess.get_open_error() -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5082, "FileAccess.get_open_error", 166280745))
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.create_temp(mode_flags: i64, prefix: str = "", extension: str = "", keep: bool = false) -> Option<Ref<FileAccess>> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("create_temp").view_of(), 171914364)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(prefix).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(extension).view_of())
+pub fn FileAccess.create_temp(mode_flags: FileAccess.ModeFlags, prefix: str = "", extension: str = "", keep: bool = false) -> Option<Ref<FileAccess>> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5083, "FileAccess.create_temp", 171914364))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mode_flags.to_i64())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(prefix)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(extension)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if keep { 1 } else { 0 })
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(FileAccess.from_id(_id), _id)) }
 }
-pub fn FileAccess.get_file_as_bytes(path: str) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_file_as_bytes").view_of(), 659035735)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn FileAccess.get_file_as_bytes(path: str) -> Vec<u8> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5084, "FileAccess.get_file_as_bytes", 659035735))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn FileAccess.get_file_as_string(path: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_file_as_string").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn FileAccess.get_file_as_string(path: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5085, "FileAccess.get_file_as_string", 1703090593))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.resize(obj: FileAccess, length: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("resize").view_of(), 844576869)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(length)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn FileAccess.resize(obj: FileAccess, length: i64) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call4_i64(5086, "FileAccess.resize", 844576869, obj.id, 1, cell_i64(length), 0, 0, 0))
 }
-pub fn FileAccess.flush(obj: FileAccess) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("flush").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn FileAccess.flush(obj: FileAccess) needs { Godot } {
+    GodotCalls.call0_void(5087, "FileAccess.flush", 3218959716, obj.id)
 }
-pub fn FileAccess.get_path(obj: FileAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_path").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_path(obj: FileAccess) -> str needs { Godot } {
+    GodotCalls.begin(5088, "FileAccess.get_path", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.get_path_absolute(obj: FileAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_path_absolute").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_path_absolute(obj: FileAccess) -> str needs { Godot } {
+    GodotCalls.begin(5089, "FileAccess.get_path_absolute", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.is_open(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("is_open").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn FileAccess.is_open(obj: FileAccess) -> bool needs { Godot } {
+    GodotCalls.call0_i64(5090, "FileAccess.is_open", 36873697, obj.id) != 0
 }
-pub fn FileAccess.seek(obj: FileAccess, position: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("seek").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, position)
+pub fn FileAccess.seek(obj: FileAccess, position: i64) needs { Godot } {
+    GodotCalls.call1_i64(5091, "FileAccess.seek", 1286410249, obj.id, position)
 }
-pub fn FileAccess.seek_end(obj: FileAccess, position: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("seek_end").view_of(), 1995695955)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, position)
+pub fn FileAccess.seek_end(obj: FileAccess, position: i64 = 0) needs { Godot } {
+    GodotCalls.call1_i64(5092, "FileAccess.seek_end", 1995695955, obj.id, position)
 }
-pub fn FileAccess.get_position(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_position").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_position(obj: FileAccess) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(5093, "FileAccess.get_position", 3905245786, obj.id)
 }
-pub fn FileAccess.get_length(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_length").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_length(obj: FileAccess) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(5094, "FileAccess.get_length", 3905245786, obj.id)
 }
-pub fn FileAccess.eof_reached(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("eof_reached").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn FileAccess.eof_reached(obj: FileAccess) -> bool needs { Godot } {
+    GodotCalls.call0_i64(5095, "FileAccess.eof_reached", 36873697, obj.id) != 0
 }
-pub fn FileAccess.get_8(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_8").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_8(obj: FileAccess) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(5096, "FileAccess.get_8", 3905245786, obj.id)
 }
-pub fn FileAccess.get_16(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_16").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_16(obj: FileAccess) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(5097, "FileAccess.get_16", 3905245786, obj.id)
 }
-pub fn FileAccess.get_32(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_32").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_32(obj: FileAccess) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(5098, "FileAccess.get_32", 3905245786, obj.id)
 }
-pub fn FileAccess.get_64(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_64").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_64(obj: FileAccess) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(5099, "FileAccess.get_64", 3905245786, obj.id)
 }
-pub fn FileAccess.get_half(obj: FileAccess) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_half").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn FileAccess.get_half(obj: FileAccess) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(5100, "FileAccess.get_half", 1740695150, obj.id)
 }
-pub fn FileAccess.get_float(obj: FileAccess) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_float").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn FileAccess.get_float(obj: FileAccess) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(5101, "FileAccess.get_float", 1740695150, obj.id)
 }
-pub fn FileAccess.get_double(obj: FileAccess) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_double").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn FileAccess.get_double(obj: FileAccess) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(5102, "FileAccess.get_double", 1740695150, obj.id)
 }
-pub fn FileAccess.get_real(obj: FileAccess) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_real").view_of(), 1740695150)
-    gdblood_sys.GdExtensionDispatch.ptrcall_f64_0(_mb, obj.id)
+pub fn FileAccess.get_real(obj: FileAccess) -> f64 needs { Godot } {
+    GodotCalls.call0_f64(5103, "FileAccess.get_real", 1740695150, obj.id)
 }
-pub fn FileAccess.get_buffer(obj: FileAccess, length: i64) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_buffer").view_of(), 4131300905)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_buffer(obj: FileAccess, length: i64) -> Vec<u8> needs { Godot } {
+    GodotCalls.begin(5104, "FileAccess.get_buffer", 4131300905, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(length)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn FileAccess.get_line(obj: FileAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_line").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_line(obj: FileAccess) -> str needs { Godot } {
+    GodotCalls.begin(5105, "FileAccess.get_line", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.get_csv_line(obj: FileAccess, delim: str = ",") -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_csv_line").view_of(), 2358116058)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(delim).view_of())
+pub fn FileAccess.get_csv_line(obj: FileAccess, delim: str = ",") -> Vec<str> needs { Godot } {
+    GodotCalls.begin(5106, "FileAccess.get_csv_line", 2358116058, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(delim)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn FileAccess.get_as_text(obj: FileAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_as_text").view_of(), 201670096)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_as_text(obj: FileAccess) -> str needs { Godot } {
+    GodotCalls.begin(5107, "FileAccess.get_as_text", 201670096, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.get_md5(path: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_md5").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn FileAccess.get_md5(path: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5108, "FileAccess.get_md5", 1703090593))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.get_sha256(path: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_sha256").view_of(), 1703090593)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn FileAccess.get_sha256(path: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5109, "FileAccess.get_sha256", 1703090593))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.is_big_endian(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("is_big_endian").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn FileAccess.is_big_endian(obj: FileAccess) -> bool needs { Godot } {
+    GodotCalls.call0_i64(5110, "FileAccess.is_big_endian", 36873697, obj.id) != 0
 }
-pub fn FileAccess.set_big_endian(obj: FileAccess, big_endian: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("set_big_endian").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if big_endian { 1 } else { 0 })
+pub fn FileAccess.set_big_endian(obj: FileAccess, big_endian: bool) needs { Godot } {
+    GodotCalls.call4_void(5111, "FileAccess.set_big_endian", 2586408642, obj.id, 1, cell_bool(big_endian), 0, 0, 0)
 }
-pub fn FileAccess.get_error(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_error").view_of(), 3185525595)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn FileAccess.get_error(obj: FileAccess) -> Error needs { Godot } {
+    Error.from_i64(GodotCalls.call0_i64(5112, "FileAccess.get_error", 3185525595, obj.id))
 }
-pub fn FileAccess.get_var(obj: FileAccess, allow_objects: bool = false) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_var").view_of(), 189129690)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_var(obj: FileAccess, allow_objects: bool = false) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(5113, "FileAccess.get_var", 189129690, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if allow_objects { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn FileAccess.store_8(obj: FileAccess, value: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_8").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_8(obj: FileAccess, value: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5114, "FileAccess.store_8", 3067735520, obj.id, 1, cell_i64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_16(obj: FileAccess, value: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_16").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_16(obj: FileAccess, value: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5115, "FileAccess.store_16", 3067735520, obj.id, 1, cell_i64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_32(obj: FileAccess, value: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_32").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_32(obj: FileAccess, value: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5116, "FileAccess.store_32", 3067735520, obj.id, 1, cell_i64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_64(obj: FileAccess, value: i64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_64").view_of(), 3067735520)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_64(obj: FileAccess, value: i64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5117, "FileAccess.store_64", 3067735520, obj.id, 1, cell_i64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_half(obj: FileAccess, value: f64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_half").view_of(), 330693286)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_half(obj: FileAccess, value: f64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5118, "FileAccess.store_half", 330693286, obj.id, 1, cell_f64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_float(obj: FileAccess, value: f64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_float").view_of(), 330693286)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_float(obj: FileAccess, value: f64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5119, "FileAccess.store_float", 330693286, obj.id, 1, cell_f64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_double(obj: FileAccess, value: f64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_double").view_of(), 330693286)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_double(obj: FileAccess, value: f64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5120, "FileAccess.store_double", 330693286, obj.id, 1, cell_f64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_real(obj: FileAccess, value: f64) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_real").view_of(), 330693286)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(value)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
+pub fn FileAccess.store_real(obj: FileAccess, value: f64) -> bool needs { Godot } {
+    GodotCalls.call4_i64(5121, "FileAccess.store_real", 330693286, obj.id, 1, cell_f64(value), 0, 0, 0) != 0
 }
-pub fn FileAccess.store_buffer(obj: FileAccess, buffer: Vec<u8>) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_buffer").view_of(), 114037665)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.store_buffer(obj: FileAccess, buffer: Vec<u8>) -> bool needs { Godot } {
+    GodotCalls.begin(5122, "FileAccess.store_buffer", 114037665, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.store_line(obj: FileAccess, line: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_line").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(line).view_of())
+pub fn FileAccess.store_line(obj: FileAccess, line: str) -> bool needs { Godot } {
+    GodotCalls.begin(5123, "FileAccess.store_line", 2323990056, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(line)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.store_csv_line(obj: FileAccess, values: Vec<str>, delim: str = ",") -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_csv_line").view_of(), 1611473434)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.store_csv_line(obj: FileAccess, values: Vec<str>, delim: str = ",") -> bool needs { Godot } {
+    GodotCalls.begin(5124, "FileAccess.store_csv_line", 1611473434, obj.id)
     push_value_packed_string_array(values)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(34)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(delim).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(delim)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.store_string(obj: FileAccess, string: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_string").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(string).view_of())
+pub fn FileAccess.store_string(obj: FileAccess, string: str) -> bool needs { Godot } {
+    GodotCalls.begin(5125, "FileAccess.store_string", 2323990056, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(string)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.store_var(obj: FileAccess, value: Variant, full_objects: bool = false) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_var").view_of(), 117357437)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.store_var(obj: FileAccess, value: Variant, full_objects: bool = false) -> bool needs { Godot } {
+    GodotCalls.begin(5126, "FileAccess.store_var", 117357437, obj.id)
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if full_objects { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.store_pascal_string(obj: FileAccess, string: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("store_pascal_string").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(string).view_of())
+pub fn FileAccess.store_pascal_string(obj: FileAccess, string: str) -> bool needs { Godot } {
+    GodotCalls.begin(5127, "FileAccess.store_pascal_string", 2323990056, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(string)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.get_pascal_string(obj: FileAccess) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_pascal_string").view_of(), 2841200299)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn FileAccess.get_pascal_string(obj: FileAccess) -> str needs { Godot } {
+    GodotCalls.begin(5128, "FileAccess.get_pascal_string", 2841200299, obj.id)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.close(obj: FileAccess) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("close").view_of(), 3218959716)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_0(_mb, obj.id)
+pub fn FileAccess.close(obj: FileAccess) needs { Godot } {
+    GodotCalls.call0_void(5129, "FileAccess.close", 3218959716, obj.id)
 }
-pub fn FileAccess.file_exists(path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("file_exists").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(path).view_of())
+pub fn FileAccess.file_exists(path: str) -> bool needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5130, "FileAccess.file_exists", 2323990056))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.get_modified_time(file: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_modified_time").view_of(), 1597066294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.get_modified_time(file: str) -> i64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5131, "FileAccess.get_modified_time", 1597066294))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn FileAccess.get_access_time(file: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_access_time").view_of(), 1597066294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.get_access_time(file: str) -> i64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5132, "FileAccess.get_access_time", 1597066294))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn FileAccess.get_size(file: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_size").view_of(), 1597066294)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.get_size(file: str) -> i64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5133, "FileAccess.get_size", 1597066294))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn FileAccess.get_unix_permissions(file: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_unix_permissions").view_of(), 524341837)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn FileAccess.get_unix_permissions(file: str) -> Flags<FileAccess.UnixPermissionFlags> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5134, "FileAccess.get_unix_permissions", 524341837))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    Flags.from_mask<FileAccess.UnixPermissionFlags>(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.set_unix_permissions(file: str, permissions: i64) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("set_unix_permissions").view_of(), 846038644)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(permissions)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn FileAccess.set_unix_permissions(file: str, permissions: [FileAccess.UnixPermissionFlags]) -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5135, "FileAccess.set_unix_permissions", 846038644))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(mask_of(permissions))
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.get_hidden_attribute(file: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_hidden_attribute").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.get_hidden_attribute(file: str) -> bool needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5136, "FileAccess.get_hidden_attribute", 2323990056))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.set_hidden_attribute(file: str, hidden: bool) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("set_hidden_attribute").view_of(), 2892558115)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.set_hidden_attribute(file: str, hidden: bool) -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5137, "FileAccess.set_hidden_attribute", 2892558115))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if hidden { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.set_read_only_attribute(file: str, ro: bool) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("set_read_only_attribute").view_of(), 2892558115)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.set_read_only_attribute(file: str, ro: bool) -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5138, "FileAccess.set_read_only_attribute", 2892558115))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if ro { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.get_read_only_attribute(file: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_read_only_attribute").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.get_read_only_attribute(file: str) -> bool needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5139, "FileAccess.get_read_only_attribute", 2323990056))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn FileAccess.get_extended_attribute(file: str, attribute_name: str) -> Vec<u8> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_extended_attribute").view_of(), 955893464)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(attribute_name).view_of())
+pub fn FileAccess.get_extended_attribute(file: str, attribute_name: str) -> Vec<u8> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5140, "FileAccess.get_extended_attribute", 955893464))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(attribute_name)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(29)
     let _value = read_variant_packed_byte_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn FileAccess.get_extended_attribute_string(file: str, attribute_name: str) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_extended_attribute_string").view_of(), 1218461987)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(attribute_name).view_of())
+pub fn FileAccess.get_extended_attribute_string(file: str, attribute_name: str) -> str needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5141, "FileAccess.get_extended_attribute_string", 1218461987))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(attribute_name)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn FileAccess.set_extended_attribute(file: str, attribute_name: str, data: Vec<u8>) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("set_extended_attribute").view_of(), 2643421469)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(attribute_name).view_of())
+pub fn FileAccess.set_extended_attribute(file: str, attribute_name: str, data: Vec<u8>) -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5142, "FileAccess.set_extended_attribute", 2643421469))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(attribute_name)
     push_value_packed_byte_array(data)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.set_extended_attribute_string(file: str, attribute_name: str, data: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("set_extended_attribute_string").view_of(), 699024349)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(attribute_name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(data).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn FileAccess.set_extended_attribute_string(file: str, attribute_name: str, data: str) -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5143, "FileAccess.set_extended_attribute_string", 699024349))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(attribute_name)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(data)
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.remove_extended_attribute(file: str, attribute_name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("remove_extended_attribute").view_of(), 852856452)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(attribute_name).view_of())
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
+pub fn FileAccess.remove_extended_attribute(file: str, attribute_name: str) -> Error needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5144, "FileAccess.remove_extended_attribute", 852856452))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(attribute_name)
+    Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
-pub fn FileAccess.get_extended_attributes_list(file: str) -> Vec<str> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("FileAccess").view_of(), std.bytes.of_str("get_extended_attributes_list").view_of(), 3538744774)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(_mb)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(file).view_of())
+pub fn FileAccess.get_extended_attributes_list(file: str) -> Vec<str> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(5145, "FileAccess.get_extended_attributes_list", 3538744774))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(file)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(34)
     let _value = read_variant_packed_string_array(std.ffi.Ptr.as_const(_box))
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
@@ -490,7 +387,7 @@ pub fn FileAccess.get_extended_attributes_list(file: str) -> Vec<str> needs { gd
 }
 
 // Inherited from RefCounted.
-pub fn FileAccess.init_ref(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn FileAccess.reference(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn FileAccess.unreference(obj: FileAccess) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn FileAccess.get_reference_count(obj: FileAccess) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn FileAccess.init_ref(obj: FileAccess) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn FileAccess.reference(obj: FileAccess) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn FileAccess.unreference(obj: FileAccess) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn FileAccess.get_reference_count(obj: FileAccess) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }

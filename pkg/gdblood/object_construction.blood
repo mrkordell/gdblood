@@ -4,14 +4,14 @@ namespace gdblood
 ///
 /// Godot leaves this to the extension. Skipping it leaves a `Control` without its
 /// theme cache, so it draws and measures as if it had no theme.
-pub fn notify_postinitialize(id: u64) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn notify_postinitialize(id: u64) needs { Godot } {
     if id != 0 {
-        Object.from_id(id).notification(OBJECT_NOTIFICATION_POSTINITIALIZE)
+        Object.from_id(id).notification(Object.NOTIFICATION_POSTINITIALIZE)
     }
 }
 
 /// Constructs an object of a class known only by name, or `.None` if there is no such class.
-/// Otherwise use `Button.new()`, or `Instance.new<T>()` for a class written in Blood.
+/// Otherwise use `Button.new()`, which a class written in Blood has too.
 ///
 /// It belongs to whoever frees it: its parent, `queue_free`, or `destroy_object`.
 ///
@@ -19,7 +19,7 @@ pub fn notify_postinitialize(id: u64) needs { gdblood_sys.GdExtensionDispatch } 
 /// reference. `ClassDB.singleton().instantiate(name)` makes one of those by name.
 pub fn construct_by_name(class_name: str) -> Option<Object> needs { Godot } {
     if class_inherits(class_name, "RefCounted") {
-        print_error("`$class_name` extends RefCounted: create it with its `new`, `Instance.new_counted`, or `ClassDB.instantiate`", "construct_by_name", "gdblood", 0)
+        print_error("`$class_name` extends RefCounted: create it with its `new`, or with `ClassDB.instantiate`", "construct_by_name", "gdblood", 0)
         return .None
     }
     let id = construct_id(class_name)
@@ -27,14 +27,14 @@ pub fn construct_by_name(class_name: str) -> Option<Object> needs { Godot } {
 }
 
 /// Backs the generated `new` functions, whose classes always exist.
-priv fn construct_id(class_name: str) -> u64 needs { gdblood_sys.GdExtensionDispatch } {
-    let id = gdblood_sys.GdExtensionDispatch.construct_object(std.bytes.of_str(class_name).view_of())
+priv fn construct_id(class_name: str) -> u64 needs { Godot } {
+    let id = gdblood_sys.GdExtensionDispatch.construct_object(class_name)
     notify_postinitialize(id)
     id
 }
 
 /// Frees an object that is not reference counted, now. Use `Node.queue_free` for a node that may be in use.
-pub fn destroy_object(obj: Object) needs { gdblood_sys.GdExtensionDispatch } {
+pub fn destroy_object(obj: Object) needs { Godot } {
     if !obj.is_null() {
         gdblood_sys.GdExtensionDispatch.object_destroy(obj.id)
     }

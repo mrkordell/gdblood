@@ -1,0 +1,1759 @@
+namespace gdblood_cli
+
+/// The folder in each package that holds the generated files.
+pub const GENERATED_FOLDER: str = "gdblood_generated"
+
+/// The first words of every generated file, by which an old one is recognized.
+pub const GENERATED_BANNER: str = "// $OWN_MARK"
+
+/// The function that lists a class's members. Its name is long so that an author's `members` is free.
+pub const MEMBERS_FUNCTION: str = "godot_members"
+
+/// The function that runs one line of that list.
+pub const CALL_FUNCTION: str = "godot_call"
+
+// The limit of `Members.method8`, set in `gdblood_codegen`.
+priv const MAX_ARGUMENTS: u64 = 16
+
+// `Handler.with` to `Handler.with4`.
+priv const MAX_BOUND_VALUES: u64 = 4
+
+// What provides `gdblood.System`. Blood lets only an exported function do that, and the exports have to be in the
+// package of the game.
+priv const SYSTEM_LAYERS: str = "std.tasks.PoolTasks, std.sys.Threads.Live, std.sys.SystemFs, std.sys.Clock.Live, std.sys.SystemEnv, std.sys.Net.Live, std.sys.SystemProcess, std.sys.Random.Live, std.sys.SystemStdio"
+
+// The names for the engine in a `needs`. Every class gets it.
+priv const ENGINE_SERVICES: Vec<str> = ["gdblood.Godot", "gdblood.GodotCalls", "gdblood_sys.GdExtensionDispatch"]
+
+// A bundle of bundles ends somewhere, but Blood says so only later.
+priv const MAX_BUNDLES: u64 = 16
+
+// The start of the entry file, up to its list of classes.
+priv const ENTRY_START: str = """
+
+    @export("gdblood_library_init")
+    pub fn library_init(
+        get_proc_address: std.ffi.MutPtr<u8>,
+        library: std.ffi.MutPtr<u8>,
+        r_initialization: std.ffi.MutPtr<u8>,
+    ) -> u8 {
+        provide { gdblood.Godot, gdblood.JobThreads, SYSTEM_LAYERS } {
+            gdblood.library_init(get_proc_address, library, r_initialization)
+        }
+    }
+
+    @export("gdblood_dispatch")
+    pub fn dispatch(event: i32, class_id: i64, member: i64, instance: u64, object: u64, cell: u64) -> i64 {
+        provide { gdblood.Godot, gdblood.JobThreads, SYSTEM_LAYERS } {
+    """
+
+// The export for background jobs, up to its list. It provides everything but the engine, which is why no job can
+// reach the scene.
+priv const BACKGROUND_START: str = """
+
+    @export("gdblood_background")
+    pub fn background(request: i32, function: u64, job: u64, box: u64) -> u64 {
+        provide { gdblood.JobThreads, gdblood.Progress.OfJob(job), SYSTEM_LAYERS } {
+            let call = gdblood.JobCall.from_callback(request, function, box)
+    """
+
+// Blood expands inlined functions that take a closure at most 256 times in one function, and each line of a list
+// is one. So a longer list is written in parts, which count on from each other.
+priv const MAX_LISTED: u64 = 200
+
+/// Where a line of a generated file comes from.
+pub struct GeneratedLine {
+    /// Its number in the generated file.
+    pub number: u64
+    pub path: str
+    pub line: u64
+    /// What an error of Blood's in it means for the author.
+    pub meaning: str
+}
+
+/// One file to write.
+pub struct GeneratedFile {
+    pub package: str
+    pub file_name: str
+    pub text: str = ""
+    pub line_count: u64 = 0
+    pub sources: Vec<GeneratedLine> = []
+}
+
+pub fn GeneratedFile.push_line(mut list: GeneratedFile, line: str) {
+    list.text.push(line)
+    list.text.push("\n")
+    // `line` can have several.
+    list.line_count += line.split("\n").len()
+}
+
+pub struct GeneratedPlan {
+    pub files: Vec<GeneratedFile> = []
+    /// What the objects of each class can be asked for, to explain a method that is missing.
+    pub offers: Vec<ClassOffer> = []
+    /// The pages of the editor's help, for each game in turn.
+    pub class_docs: Vec<str> = []
+    /// Where every function and class is, for each game in turn, as `author_lines_table.sh` reads it.
+    pub places: Vec<str> = []
+    /// Every Blood class in the workspace.
+    pub class_count: u64 = 0
+    pub problems: Vec<Problem> = []
+    /// Those with types in the state of a class, and no way to save them.
+    pub unsaved_packages: Vec<str> = []
+    /// To compare with the scenes, which are read later.
+    pub scene_classes: SceneClasses = SceneClasses {}
+    /// Where the author's traits and `impl`s are, to explain Blood's errors in them.
+    pub traits: Vec<TraitPlace> = []
+    /// To explain Blood's errors about Godot's constants.
+    pub enums: EngineEnums = EngineEnums {}
+    /// The package of each file that has a problem.
+    priv packages: Map<str, str> = Map.new()
+    /// The games that a problem stops, by its text, if those are not all that have the file.
+    priv stopped_games: Map<str, Vec<str>> = Map.new()
+}
+
+pub struct TraitPlace {
+    pub path: str
+    pub line: u64
+    pub last_line: u64
+    pub name: str
+}
+
+/// The packages that a problem stops: that of its file, or each game with both of two classes of one name.
+pub fn GeneratedPlan.packages_of(plan: GeneratedPlan, problem: Problem) -> Vec<str> {
+    plan.stopped_games.get_cloned(problem.show()) ?? [plan.packages.get_cloned(problem.file) ?? ""]
+}
+
+/// Whether the files of `package` would be wrong.
+pub fn GeneratedPlan.has_errors_in(plan: GeneratedPlan, package: str) -> bool {
+    for problem in plan.problems {
+        if problem.kind != "warning" && plan.packages_of(problem).contains(package) { return true }
+    }
+    false
+}
+
+/// What to print when only `needed` is wanted: what is wrong in those packages, and one line for each other game with an
+/// error, or a package that no game uses. Its author hears of it, without lines that are not about this build.
+pub fn GeneratedPlan.messages(plan: GeneratedPlan, games: Vec<GamePackages>, needed: Vec<str>) -> Vec<str> {
+    let messages: Vec<str> = []
+    // The packages with errors that are not printed.
+    let left: Vec<str> = []
+    for problem in plan.problems {
+        let packages = plan.packages_of(problem)
+        if packages.any({ package => needed.contains(package) }) {
+            messages.push(problem.show())
+        } else if problem.kind != "warning" {
+            for package in packages { if !left.contains(package) { left.push(package.clone()) } }
+        }
+    }
+    let named: Set<str> = Set.new()
+    for game in games {
+        let name = game.packages[0].clone()
+        if needed.contains(name) || !left.any({ package => game.packages.contains(package) }) { continue }
+        for package in game.packages { named.insert(package.clone()) }
+        messages.push("gdblood: $name has errors too. `gdblood build $name` shows them")
+    }
+    for package in left {
+        if !named.contains(package) { messages.push("gdblood: $package, which no game uses, has errors too. `gdblood generate` shows them") }
+    }
+    messages
+}
+
+/// What the generated files are made from.
+pub struct Source {
+    files: Vec<SourceFile>
+    declared: Declarations
+    /// Place in `declared.types` by full name.
+    types: Map<str, u64>
+    bindings: Bindings
+    /// Those of the author without the engine.
+    plain: Vec<PlainPackage> = []
+}
+
+/// One line of a list, before the lines are put in order.
+priv struct ListLine {
+    sort_key: str
+    text: str
+    /// Place in `declared.functions`.
+    function: Option<u64> = .None
+    /// What Godot calls the member; empty for an override.
+    member_name: str = ""
+    /// What Godot calls has a number. A property has none, since Godot calls its two methods.
+    is_callable: bool = true
+}
+
+/// The lines one class adds to its namespace's list.
+pub struct ClassLines {
+    /// Place in `declared.types`.
+    class: u64
+    constants: Vec<ListLine> = []
+    members: Vec<ListLine> = []
+    has_steps: bool = false
+}
+
+/// A function marked `@background`, which belongs to no class.
+priv struct JobLine {
+    package: str
+    namespace_name: str
+    constant: ListLine
+    /// The struct by which gdblood looks for objects in the input and the result.
+    values: ListLine
+    /// The line of the entry file that has gdblood look into it.
+    check: ListLine
+    /// The line of the entry file that runs it.
+    call: ListLine
+}
+
+/// A game's own package, and then every package it uses.
+pub struct GamePackages { pub packages: Vec<str> }
+
+/// A package that does without the engine, as the rules of a game should. Its types are saved with `gdblood_state` alone.
+pub struct PlainPackage {
+    pub name: str
+    pub manifest: str
+    /// Whether it lists that package.
+    pub can_save: bool
+}
+
+/// What the files declare. A class goes by its own name from here on, which is also the type of its objects.
+pub fn read_declarations(files: Vec<SourceFile>) -> Declarations {
+    let declared = Declarations {}
+    for i in 0..files.len() { declared.add_file(files[i], i) }
+    for i in 0..declared.types.len() {
+        if has_derive(declared.types[i], "Class") && class_of_state(declared.types[i].name) is .Some(name) {
+            declared.types[i].name = name
+            declared.types[i].is_state = true
+        }
+    }
+    declared
+}
+
+/// Plans the generated files of every package in `files`, and the entry file of each game.
+pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, games: Vec<GamePackages>, plain: Vec<PlainPackage> = []) -> GeneratedPlan {
+    let declared = read_declarations(files)
+    let types: Map<str, u64> = Map.new()
+    for i in 0..declared.types.len() {
+        let found = declared.types[i]
+        if found.is_state { types.insert(full_name(found.namespace_name, state_type(found.name)), i) }
+        types.insert(full_name(found.namespace_name, found.name), i)
+    }
+    let source = Source { files: move files, declared: move declared, types: move types, bindings: move bindings, plain: plain.clone() }
+
+    let plan = GeneratedPlan {}
+    for written in source.declared.traits {
+        plan.traits.push(TraitPlace { path: source.files[written.file].path.clone(), line: written.line, last_line: written.last_line, name: written.name.clone() })
+    }
+    let jobs = source.find_jobs(mut plan)
+    let classes = source.find_classes(mut plan)
+    source.check_class_names(classes, games, mut plan)
+    source.report_old_names(mut plan)
+    source.check_signals(mut plan)
+    source.check_exports(games, mut plan)
+    source.check_stray_markers(mut plan)
+    source.check_engine_constants(mut plan)
+    for i in 0..source.declared.functions.len() { source.list_function(i, mut classes, mut plan) }
+    source.list_constants(mut classes, mut plan)
+    source.list_scene_fields(mut classes, mut plan)
+    source.check_shared_names(classes, mut plan)
+    source.check_generated_names(classes, mut plan)
+    source.check_trait_names(mut plan)
+    source.check_constant_uses(classes, mut plan)
+    source.warn_unused(classes, mut plan)
+
+    plan.class_count = classes.len()
+    source.write_members(classes, mut plan)
+    source.write_jobs(jobs, mut plan)
+    source.write_fields(classes, mut plan)
+    source.write_state_parts(classes, mut plan)
+    for game in games {
+        source.write_entry(classes, jobs, game, mut plan)
+        plan.class_docs.push(source.class_docs(classes, game))
+        plan.places.push(source.list_places(classes, game))
+    }
+    source.check_namespaces(mut plan)
+    for problem in find_calls_in_edit(source.files, source.declared, source.bindings) {
+        for file in source.files { if file.path == problem.file { plan.packages.insert(file.path.clone(), file.package.clone()) } }
+        plan.problems.push(problem.clone())
+    }
+    plan.problems.sort_by() { a, b => compare_places(a, b) }
+    plan.enums = move source.bindings.enums
+    plan
+}
+
+/// `function Player.hurt my_game/player.blood:12` for every function of `game`, and the same with `declared` for its classes
+/// and their methods. Types and constants are among the functions, because their values are code too.
+priv fn Source.list_places(source: Source, classes: Vec<ClassLines>, game: GamePackages) -> str {
+    let out = ""
+    let of_class: Set<str> = Set.new()
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        if !game.packages.contains(source.files[class.file].package) { continue }
+        of_class.insert(full_name(class.namespace_name, class.name))
+        out.push("declared ${class.name} ${source.files[class.file].path}:${class.line}\n")
+    }
+    for function in source.declared.functions {
+        let file = source.files[function.file]
+        if !game.packages.contains(file.package) || file.is_test() { continue }
+        let place = "${if function.owner == "" { "" } else { "${function.owner}." }}${function.name} ${file.path}:${function.line}\n"
+        out.push("function $place")
+        if of_class.contains(full_name(function.namespace_name, function.owner)) { out.push("declared $place") }
+    }
+    for declared in source.declared.types {
+        let file = source.files[declared.file]
+        if game.packages.contains(file.package) { out.push("function ${declared.name} ${file.path}:${declared.line}\n") }
+    }
+    for constant in source.declared.constants {
+        let file = source.files[constant.file]
+        if game.packages.contains(file.package) { out.push("function ${constant.name} ${file.path}:${constant.line}\n") }
+    }
+    for written in source.declared.traits {
+        let file = source.files[written.file]
+        if !game.packages.contains(file.package) { continue }
+        for method in written.functions {
+            out.push("function ${if written.target == "" { written.name } else { written.target }}.${method.0} ${file.path}:${method.1}\n")
+        }
+    }
+    out
+}
+
+/// Reports a file that declares something for Godot before any `namespace`. Blood allows that, but the generated
+/// files could not name it. What else is wrong in such a file mostly follows from this.
+priv fn Source.check_namespaces(source: Source, mut plan: GeneratedPlan) {
+    let nameless: Set<u64> = Set.new()
+    for declared in source.declared.types {
+        if declared.namespace_name == "" && (has_derive(declared, "Class") || has_derive(declared, "Signal")) { nameless.insert(declared.file) }
+    }
+    for function in source.declared.functions {
+        for marker in function.markers {
+            if function.namespace_name == "" && is_marker_word(marker.word) { nameless.insert(function.file) }
+        }
+    }
+    for index in nameless.items_view() {
+        let file = source.files[index]
+        let others: Vec<Problem> = []
+        for problem in plan.problems { if problem.file != file.path { others.push(problem.clone()) } }
+        plan.problems = others
+        plan.report(file, 1, "the file needs a namespace. Make its first line `namespace ${file.package}`.")
+    }
+}
+
+priv fn compare_places(a: Problem, b: Problem) -> Ordering {
+    let by_path = std.text.cmp(a.file, b.file)
+    if !(by_path is .Equal) { by_path } else if a.line < b.line { .Less } else if a.line == b.line { .Equal } else { .Greater }
+}
+
+/// A name as every namespace knows it. In `namespace shop`, `Counter` is `shop.Counter`, and
+/// `shop.till.Drawer` is complete as it stands.
+pub fn full_name(namespace_name: str, name: str) -> str {
+    let root = namespace_name.split(".")[0].clone()
+    if namespace_name.is_empty() || name.starts_with("$root.") { name.clone() } else { "$namespace_name.$name" }
+}
+
+pub fn GeneratedPlan.report(mut plan: GeneratedPlan, file: SourceFile, line: u64, text: str, is_warning: bool = false) {
+    plan.packages.insert(file.path.clone(), file.package.clone())
+    let kind: str = if is_warning { "warning" } else { "error" }
+    plan.problems.push(Problem { file: file.path.clone(), line, message: text.clone(), kind, stage: "markers" })
+}
+
+/// The type that `name` means in `namespace_name`.
+pub fn Source.find_type(source: Source, namespace_name: str, name: str) -> Option<u64> {
+    if source.types.get_cloned(full_name(namespace_name, name)) is .Some(found) { .Some(found) } else { source.types.get_cloned(name) }
+}
+
+pub fn has_derive(declared: TypeDeclaration, name: str) -> bool {
+    for derived in declared.derives { if derived == "gdblood.$name" { return true } }
+    false
+}
+
+priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<ClassLines> {
+    let classes: Vec<ClassLines> = []
+    for i in 0..source.declared.types.len() {
+        let declared = source.declared.types[i]
+        if !has_derive(declared, "Class") { continue }
+        let file = source.files[declared.file]
+        if !declared.is_state {
+            let name = declared.name.clone()
+            plan.report(file, declared.line, "this struct holds the state of a class, so write `pub struct ${state_type(name)}`. `$name` is then the object, which your functions receive as `me: ${object_type(name)}`.")
+            continue
+        }
+        if file.is_test() {
+            plan.report(file, declared.line, "Blood leaves test files out of a build, so `${declared.name}` would be missing from the game. Move it to another file.")
+            continue
+        }
+        if declared.is_private {
+            plan.report(file, declared.line, "`${state_type(declared.name)}` has to be `pub`, so that the list of classes can name it")
+            continue
+        }
+        if !is_tool(declared) && !declared.fields.is_empty() && declared.fields[0].type_text.starts_with("gdblood.Editor") {
+            plan.report(file, declared.line, "`${declared.name}` extends an editor class, so it has to run in the editor. Mark it `/// @tool`.")
+        }
+        // The derive refuses this too, but can only name the line of `@derive`.
+        for field in declared.fields {
+            if field.has_default || field.name == "node" || field.node_path != "" { continue }
+            plan.report(file, field.line, "`${plain_name(field.name)}` needs a default value: Godot creates objects with no arguments")
+        }
+        classes.push(ClassLines { class: i })
+    }
+    classes
+}
+
+/// Reports a class whose name Godot has already, or that another class of the same game has. Godot knows classes by
+/// their last name alone, `Row` for `shop.Table.Row`, so it would refuse the second one at startup. Only the game with
+/// both cannot be built.
+priv fn Source.check_class_names(source: Source, classes: Vec<ClassLines>, games: Vec<GamePackages>, mut plan: GeneratedPlan) {
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        let (_, name) = split_owner(class.name)
+        let why = source.bindings.refuse_class_name(name) ?? continue
+        plan.report(source.files[class.file], class.line, "$why. Rename yours, such as `Game$name`.")
+    }
+    for game in games {
+        let first: Map<str, u64> = Map.new()
+        for i in source.order_classes(classes) {
+            let class = source.declared.types[classes[i].class]
+            let file = source.files[class.file]
+            if !game.packages.contains(file.package) { continue }
+            let (owner, name) = split_owner(class.name)
+            let .Some(other) = first.get_cloned(name) else {
+                first.insert(name, classes[i].class)
+                continue
+            }
+            let known = source.declared.types[other]
+            let start = title_case(if owner == "" { class.namespace_name.clone() } else { owner })
+            let problem = Problem {
+                file: file.path.clone()
+                line: class.line
+                stage: "markers"
+                message: "the class `${full_name(known.namespace_name, known.name)}` in ${source.files[known.file].path}:${known.line} is a `$name` for Godot too, which only takes one with that name, whatever is in front of it. Rename one, such as this one to `$start$name`."
+            }
+            // Two games may have both.
+            let games_with = plan.stopped_games.remove(problem.show()) ?? []
+            games_with.push(game.packages[0].clone())
+            if games_with.len() == 1 { plan.problems.push(problem.clone()) }
+            plan.stopped_games.insert(problem.show(), games_with)
+        }
+    }
+}
+
+/// `ShopTill` for the namespace `shop.till`, and `MyGame` for `my_game`.
+priv fn title_case(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let is_start = true
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        if c == '.' || c == '_' {
+            is_start = true
+            continue
+        }
+        out.push_byte(if is_start && c >= 'a' && c <= 'z' { c - 32 } else { c })
+        is_start = false
+    }
+    out.into_str_lossy()
+}
+
+/// Lists each signal with the class it is declared in: `ClickCounter.Counted`.
+priv fn Source.check_signals(source: Source, mut plan: GeneratedPlan) {
+    for declared in source.declared.types {
+        if !has_derive(declared, "Signal") { continue }
+        if source.signal_owner(declared) is .Some(_) { continue }
+        let (_, name) = split_owner(declared.name)
+        plan.report(
+            source.files[declared.file],
+            declared.line,
+            "no class has the signal `${declared.name}`. Name it after the class that emits it, such as `pub struct ClickCounter.$name`.",
+        )
+    }
+}
+
+pub fn Source.signal_owner(source: Source, signal: TypeDeclaration) -> Option<u64> {
+    let (owner, _) = split_owner(signal.name)
+    if owner.is_empty() { return .None }
+    let found = source.find_type(signal.namespace_name, owner) ?? return .None
+    if has_derive(source.declared.types[found], "Class") { .Some(found) } else { .None }
+}
+
+/// Blood drops the exports of the packages a game uses, without saying so.
+priv fn Source.check_exports(source: Source, games: Vec<GamePackages>, mut plan: GeneratedPlan) {
+    for exported in source.declared.exports {
+        let file = source.files[exported.file]
+        let user = ""
+        let is_game = false
+        for game in games {
+            if game.packages[0] == file.package { is_game = true } else if game.packages.contains(file.package) { user = game.packages[0].clone() }
+        }
+        if is_game || user == "" { continue }
+        plan.report(
+            file,
+            exported.line,
+            "Blood leaves this `@export` out of the library of `$user`. A library only has the exports of the game's own package.",
+            true,
+        )
+    }
+}
+
+priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method" || word == "property" || word == "static" || word == "steps" || word == "background" }
+
+// Where each marker belongs.
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps` and `@background` above a function, `@tool` above a class and `@constant` above a `const`"
+
+/// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
+/// in an example.
+priv fn looks_like_marker(word: str) -> bool {
+    for i in 0..word.len() { if (word.byte(i) < 'a' || word.byte(i) > 'z') && word.byte(i) != '_' { return false } }
+    word != ""
+}
+
+/// Reports a marker in a place where it would do nothing. Documentation of code that has nothing to do with
+/// Godot may start a line with `@`.
+priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut plan: GeneratedPlan) {
+    let file = source.files[index]
+    if marker.meant != "" {
+        if file.text.contains("gdblood") {
+            plan.report(file, marker.line, "`${marker.word}` marks nothing as it is written here. Give the marker a line of its own: `/// @${marker.meant}`")
+        }
+        return
+    }
+    let text = match marker.word {
+        "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
+        "handler" | "method" | "property" | "static" | "steps" | "background" => "`@${marker.word}` belongs above a function"
+        "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
+        "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
+        _ => {
+            if !looks_like_marker(marker.word) || !file.text.contains("gdblood") { return }
+            "gdblood has no marker `@${marker.word}`. It knows $MARKER_PLACES."
+        }
+    }
+    plan.report(file, marker.line, text)
+}
+
+priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
+    for stray in source.declared.stray_markers {
+        if stray.is_in_trait && is_marker_word(stray.marker.word) {
+            plan.report(source.files[stray.file], stray.marker.line, "a method of a trait cannot have the marker `@${stray.marker.word}`. Mark a function of the class that calls it, such as `pub fn ClickCounter.press(me: ClickCounter)`.")
+        } else {
+            source.report_misplaced(stray.file, stray.marker, mut plan)
+        }
+    }
+    for declared in source.declared.types {
+        for marker in declared.markers {
+            if marker.word != "tool" || !has_derive(declared, "Class") {
+                source.report_misplaced(declared.file, marker, mut plan)
+            } else if marker.rest != "" {
+                plan.report(source.files[declared.file], marker.line, "nothing can follow `@tool`")
+            }
+        }
+    }
+    for constant in source.declared.constants {
+        for marker in constant.markers { if marker.word != "constant" { source.report_misplaced(constant.file, marker, mut plan) } }
+    }
+}
+
+/// Lists where each field with `node: "Panel/Bar"` stands, for the errors about it, and notes what it needs.
+priv fn Source.list_scene_fields(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let found = SceneClasses {}
+    for lines in mut classes {
+        let class = source.declared.types[lines.class]
+        let file = source.files[class.file]
+        let places: Vec<str> = []
+        for field in class.fields {
+            if field.node_path == "" { continue }
+            places.push("${plain_name(field.name)} ${field.line} ${file.path}")
+            let optional = type_arguments(field.type_text, "Option")
+            let type_text = if optional is .Some(inner) { inner[0].clone() } else { field.type_text.clone() }
+            let wanted = source.node_class(class.namespace_name, type_text) ?? continue
+            if !source.is_node(class.namespace_name, wanted) {
+                plan.report(file, field.line, "`${field.name}` cannot come from the scene, because `$wanted` is no node")
+                continue
+            }
+            found.fields.push(SceneFieldUse {
+                package: file.package.clone(), path: file.path.clone(), line: field.line, class_name: class.name.clone()
+                name: field.name.clone(), node_path: field.node_path.clone(), wanted, is_optional: optional is .Some(_)
+            })
+        }
+        for call in find_node_calls(file, class.name) {
+            let wanted = source.node_class(class.namespace_name, call.type_text) ?? continue
+            found.fields.push(SceneFieldUse {
+                package: file.package.clone(), path: file.path.clone(), line: call.line, class_name: class.name.clone()
+                name: "get_node_as", node_path: call.path.clone(), wanted, is_call: true
+            })
+        }
+        if places.is_empty() { continue }
+        if !source.is_node(class.namespace_name, class.name) {
+            plan.report(file, class.line, "`${class.name}` has a field for a node of the scene, but it is no node itself")
+        }
+        lines.members.push(ListLine { sort_key: " ", text: "m.scene_places(\"${std.text.join(places, "\\n")}\")", is_callable: false })
+    }
+    if found.fields.is_empty() { return }
+    found.engine_parents = source.bindings.all_parents()
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        let file = source.files[class.file]
+        found.own.push(SceneClass {
+            package: file.package.clone(), name: class.name.clone(), parent: source.base_of(class), making: read_making(file.text, EARLY_IN_BLOOD)
+        })
+    }
+    plan.scene_classes = found
+}
+
+/// `ProgressBar` for `gdblood.ProgressBar`, and `Hero` for the object type `Hero`.
+priv fn Source.node_class(source: Source, namespace_name: str, type_text: str) -> Option<str> {
+    if source.engine_class(type_text) is .Some(name) { return .Some(name) }
+    let index = source.class_of_object(namespace_name, type_text) ?? return .None
+    .Some(source.declared.types[index].name.clone())
+}
+
+/// The engine class that a class of the author extends.
+pub fn Source.base_of(source: Source, class: TypeDeclaration) -> str {
+    if class.fields.is_empty() { return "" }
+    source.engine_class(class.fields[0].type_text) ?? ""
+}
+
+/// Whether the class is a node. True as well for one that is not known, whose error comes from elsewhere.
+priv fn Source.is_node(source: Source, namespace_name: str, class_name: str) -> bool {
+    let current = class_name.clone()
+    if source.find_type(namespace_name, class_name) is .Some(index) { current = source.base_of(source.declared.types[index]) }
+    for _step in 0..64 {
+        if current == "Node" { return true }
+        if current == "Object" { return false }
+        current = source.bindings.parent_of(current) ?? return true
+    }
+    true
+}
+
+/// Lists each constant marked `@constant`, and each enum that belongs to a class.
+priv fn Source.list_constants(source: Source, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    for constant in source.declared.constants {
+        if constant.markers.is_empty() || constant.markers[0].word != "constant" { continue }
+        let marker = constant.markers[0].clone()
+        let file = source.files[constant.file]
+        let (owner, name) = split_owner(constant.name)
+        let .Some(c) = source.class_named(constant.namespace_name, owner, classes) else {
+            source.report_misplaced(constant.file, marker, mut plan)
+            continue
+        }
+        if marker.rest != "" {
+            plan.report(file, marker.line, "nothing can follow `@constant`")
+        } else if constant.is_private {
+            plan.report(file, constant.line, "`${constant.name}` cannot be `priv`: the code that gives it to Godot is in another file")
+        } else if !is_integer(constant.type_text) || constant.type_text == "u64" {
+            plan.report(file, constant.line, "Godot only has whole numbers as constants of an extension's class, and `${constant.name}` is a `${constant.type_text}`. Give Godot a `@method` that returns it.")
+        } else {
+            let value = if constant.type_text == "i64" { constant.name.clone() } else { "${constant.name}.to_i64()" }
+            // Before the methods.
+            classes[c].members.push(ListLine {
+                sort_key: " $name"
+                text: "m.constant(\"$name\", $value) // ${file_name(file.path)}"
+                is_callable: false
+            })
+        }
+    }
+    // Godot keeps the constants of a class and the values of all its enums under one set of names.
+    let taken: Map<str, str> = Map.new()
+    for constant in source.declared.constants {
+        if !constant.markers.is_empty() && constant.markers[0].word == "constant" { taken.insert("${constant.namespace_name}.${constant.name}", constant.name.clone()) }
+    }
+    for declared in source.declared.types {
+        if declared.is_struct || declared.is_alias || declared.is_private || !has_derive(declared, "GodotType") { continue }
+        let (owner, name) = split_owner(declared.name)
+        let c = source.class_named(declared.namespace_name, owner, classes) ?? continue
+        let file = source.files[declared.file]
+        for variant in declared.variants {
+            let constant = constant_name_of(variant)
+            let key = "${declared.namespace_name}.$owner.$constant"
+            if taken.lookup(key) is .Some(other) {
+                plan.report(file, declared.line, "Godot would call both `$other` and `${declared.name}.$variant` `$owner.$constant`. Give one of them another name, or move the enum out of `$owner`.")
+            } else {
+                taken.insert(key, "${declared.name}.$variant")
+            }
+        }
+        classes[c].members.push(ListLine {
+            sort_key: " $name"
+            text: "m.enum_constants<$owner, ${declared.name}>(\"$name\") // ${file_name(file.path)}"
+            is_callable: false
+        })
+    }
+}
+
+/// `VERY_RARE` for the variant `VeryRare`, as gdblood writes it for Godot.
+priv fn constant_name_of(variant: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..variant.len() {
+        let c = variant.byte(i)
+        if c >= 'A' && c <= 'Z' && i > 0 && variant.byte(i - 1) >= 'a' { out.push_byte('_') }
+        out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    out.into_str_lossy()
+}
+
+/// The first class in a type that does not run in the editor: `Item` in `Vec<Item>`.
+///
+/// The editor only has a placeholder of such a class, with no Blood state. A
+/// field of a `@tool` class would lose it, and saving the scene would then delete it from the file.
+priv fn Source.game_class_in(source: Source, namespace_name: str, type_text: str, mut seen: Vec<u64>) -> Option<str> {
+    for part in names_in_type(type_text) {
+        let index = source.find_type(namespace_name, part) ?? continue
+        if seen.contains(index) { continue }
+        seen.push(index)
+        let declared = source.declared.types[index]
+        if has_derive(declared, "Class") {
+            if !is_tool(declared) { return .Some(declared.name.clone()) }
+            continue
+        }
+        for field in declared.fields {
+            if source.game_class_in(declared.namespace_name, field.type_text, mut seen) is .Some(found) { return .Some(found) }
+        }
+        for mention in declared.mentions {
+            if source.game_class_in(declared.namespace_name, mention, mut seen) is .Some(found) { return .Some(found) }
+        }
+    }
+    .None
+}
+
+/// Reports a property of a `@tool` class that the editor could not hold.
+priv fn Source.check_tool_property(
+    source: Source,
+    class: TypeDeclaration,
+    name: str,
+    type_text: str,
+    file: SourceFile,
+    line: u64,
+    mut plan: GeneratedPlan,
+) {
+    if !is_tool(class) { return }
+    let seen: Vec<u64> = []
+    let .Some(found) = source.game_class_in(class.namespace_name, type_text, mut seen) else { return }
+    plan.report(file, line, "`${class.name}` runs in the editor, but `$found` does not, so the editor could not keep `$name` and would save the scene without it. Mark `$found` `/// @tool` too, or give `$name` the engine class that `$found` extends.")
+}
+
+priv fn Source.class_named(source: Source, namespace_name: str, name: str, classes: Vec<ClassLines>) -> Option<u64> {
+    if name.is_empty() { return .None }
+    let found = source.find_type(namespace_name, name) ?? return .None
+    for i in 0..classes.len() { if classes[i].class == found { return .Some(i) } }
+    .None
+}
+
+/// Whether the class also runs in the editor.
+priv fn is_tool(class: TypeDeclaration) -> bool {
+    for marker in class.markers { if marker.word == "tool" { return true } }
+    false
+}
+
+/// The class a function belongs to, as a place in `classes`.
+pub fn Source.class_of(source: Source, function: FunctionDeclaration, classes: Vec<ClassLines>) -> Option<u64> {
+    source.class_named(function.namespace_name, function.owner, classes)
+}
+
+/// Whether the first parameter is the running object: `me: ClickCounter`.
+pub fn Source.receives_object(source: Source, function: FunctionDeclaration, class: u64) -> bool {
+    if function.parameters.is_empty() { return false }
+    source.class_of_object(function.namespace_name, function.parameters[0].type_text) == .Some(class)
+}
+
+/// Why Godot cannot call a function of the state, such as `Counter.State.add`.
+priv fn refuse_state_function(function: FunctionDeclaration) -> Option<str> {
+    let object = class_of_state(function.owner) ?? return .None
+    let cure = "To receive the object, name it `$object.${function.name}`, with `me: ${object_type(object)}`."
+    .Some("Godot cannot call `${function.owner}.${function.name}`, a function of the state. $cure")
+}
+
+priv fn Source.list_function(source: Source, index: u64, mut classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    let class = source.class_of(function, classes)
+    let is_member = if class is .Some(c) { source.receives_object(function, classes[c].class) } else { false }
+
+    let marker: Option<Marker> = .None
+    for candidate in function.markers {
+        if !is_marker_word(candidate.word) {
+            source.report_misplaced(function.file, candidate, mut plan)
+            continue
+        }
+        if marker is .Some(first) {
+            plan.report(file, candidate.line, "this function is already marked `@${first.word}`; one marker is enough")
+            return
+        }
+        marker = .Some(candidate.clone())
+    }
+    let engine: Option<EngineVirtual> = .None
+    if class is .Some(c) && function.name.starts_with("_") { engine = source.bindings.find(source.engine_base(classes[c]), function.name) }
+    if marker is .None && class is .Some(c) && function.name.starts_with("_") && !file.is_test() {
+        // Godot's own methods need no marker. An author's helper may be `priv`, whatever its name.
+        if engine is .Some(_) {
+            marker = .Some(Marker { word: "override", rest: "", line: function.line })
+        } else if !function.is_private {
+            source.report_unknown_virtual(function, source.engine_base(classes[c]), mut plan)
+            return
+        }
+    }
+    let .Some(found) = marker else { return }
+    if engine is .Some(virtual) && found.word != "override" {
+        plan.report(file, found.line, "`${function.name}` is Godot's own method of a `${virtual.class_name}`, which Godot calls without a marker. Delete `@${found.word}`, or choose a name without `_`")
+        return
+    }
+    // `find_jobs` lists it.
+    if found.word == "background" { return }
+
+    let name = if function.owner.is_empty() { function.name.clone() } else { "${function.owner}.${function.name}" }
+    if refuse_state_function(function) is .Some(reason) {
+        plan.report(file, function.line, reason)
+        return
+    }
+    let .Some(c) = class else {
+        plan.report(file, function.line, "`$name` is marked `@${found.word}` but belongs to no class. Name it `Class.${function.name}`, where `Class` is a struct with `@derive(gdblood.Class)`.")
+        return
+    }
+    if file.is_test() {
+        plan.report(file, function.line, "Blood leaves test files out of a build, so Godot could not call `$name`. Move it to another file.")
+        return
+    }
+    if found.word == "static" {
+        if !source.refuses_shape(function, name, file, mut plan) { source.list_static(index, found, name, mut classes[c], mut plan) }
+        return
+    }
+    if !is_member {
+        plan.report(file, function.line, "Godot calls `$name` on an object, so its first parameter has to be `me: ${object_type(function.owner)}`${if found.word == "method" { ". Mark it `@static` if it needs no object." } else { "" }}")
+        return
+    }
+    if source.refuses_shape(function, name, file, mut plan) { return }
+    match found.word {
+        "override" => source.list_override(index, name, mut classes[c], mut plan)
+        "property" => source.list_property(index, found, name, mut classes[c], mut plan)
+        "steps" => source.list_steps(index, found, name, mut classes[c], mut plan)
+        "handler" => source.list_handler(index, found, name, mut classes[c], mut plan)
+        _ => source.list_method(index, found, name, mut classes[c], mut plan)
+    }
+}
+
+/// Reports a name that looks like one of Godot's methods and is none, so that `_raedy` does not go unnoticed.
+priv fn Source.report_unknown_virtual(source: Source, function: FunctionDeclaration, base: str, mut plan: GeneratedPlan) {
+    let file = source.files[function.file]
+    if !source.bindings.has_class(base) {
+        plan.report(file, function.line, "gdblood does not know what a `$base` can override. Is it the engine class in the first field, and are its bindings generated?")
+        return
+    }
+    let hint = if source.bindings.nearest_name(base, function.name) is .Some(near) { " Did you mean `$near`?" } else { "" }
+    plan.report(file, function.line, "Godot has no method `${function.name}` that a `$base` can override.$hint If only your own code calls it, make it `priv` or leave out the `_`")
+}
+
+/// Lists the functions marked `@background`, by name. They need no class.
+priv fn Source.find_jobs(source: Source, mut plan: GeneratedPlan) -> Vec<JobLine> {
+    let jobs: Vec<JobLine> = []
+    for i in 0..source.declared.functions.len() {
+        let function = source.declared.functions[i]
+        for marker in function.markers {
+            if marker.word == "background" && !source.refuses_job(function, marker, mut plan) { jobs.push(source.job_line(i)) }
+        }
+    }
+    jobs.sort_by() { a, b => std.text.cmp(a.call.sort_key, b.call.sort_key) }
+    jobs
+}
+
+priv fn Source.refuses_job(source: Source, function: FunctionDeclaration, marker: Marker, mut plan: GeneratedPlan) -> bool {
+    let file = source.files[function.file]
+    let name = own_name(function)
+    let input = if function.parameters.is_empty() { "" } else { function.parameters[0].type_text.clone() }
+    let problem = if marker.rest != "" {
+        "nothing can follow `@background`"
+    } else if file.is_test() {
+        "Blood leaves test files out of a build, so `$name` could not run. Move it to another file."
+    } else if function.is_private {
+        "`$name` cannot be `priv`: the code that runs it is in another file"
+    } else if function.is_generic {
+        "`$name` cannot run in the background with type parameters: call it from a function without any"
+    } else if function.can_fail {
+        "`$name` cannot have `fails`. Return a `Result`, which its handler gets as it is."
+    } else if function.parameters.len() > 2 {
+        "a background job has one input, or a frozen value and an input. Put what `$name` needs in one struct."
+    } else if function.parameters.len() == 2 && function.parameters[0].convention != "" {
+        "the first of two parameters is a frozen value, which `$name` shares with others and cannot `${function.parameters[0].convention}`"
+    } else if source.names_object(function.namespace_name, input) {
+        "`$name` runs beside the game, so it cannot have the object. Give it a copy of the values it needs."
+    } else if !function.parameters.is_empty() && function.parameters[function.parameters.len() - 1].convention == "mut" {
+        "nobody would see how `$name` changes `${function.parameters[function.parameters.len() - 1].name}`. Return the new value."
+    } else {
+        ""
+    }
+    if problem != "" { plan.report(file, function.line, problem) }
+    problem != ""
+}
+
+priv fn own_name(function: FunctionDeclaration) -> str {
+    if function.owner.is_empty() { function.name.clone() } else { "${function.owner}.${function.name}" }
+}
+
+priv fn Source.job_line(source: Source, index: u64) -> JobLine {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    let plain = plain_name(function.name)
+    let constant = if function.owner.is_empty() { constant_name(plain) } else { "${function.owner}.${constant_name(plain)}" }
+    let path = full_name(function.namespace_name, own_name(function))
+    let count = function.parameters.len()
+    let input = if count == 0 { "()" } else { function.parameters[count - 1].type_text.clone() }
+    let argument = if count == 0 { "" } else if function.parameters[count - 1].convention == "move" { "move input" } else { "input" }
+    let shares = count == 2
+    let frozen = if shares { function.parameters[0].type_text.clone() } else { "" }
+    let kind = if shares { "gdblood.BackgroundSharing<$frozen, $input, ${function.result}>" } else { "gdblood.Background<$input, ${function.result}>" }
+    let frozen_field = if shares { "pub frozen: $frozen, " } else { "" }
+    let run = if shares { "{ frozen, move input => $path(frozen, $argument) }" } else { "{ move input => $path($argument) }" }
+    let call = if shares { "job_sharing" } else { "job" }
+    JobLine {
+        package: file.package.clone()
+        namespace_name: function.namespace_name.clone()
+        constant: ListLine {
+            sort_key: constant.clone()
+            text: "pub const $constant: $kind = ${if shares { "gdblood.BackgroundSharing" } else { "gdblood.Background" }} { id: ${job_id(path)}, name: \"$path\" } // ${file_name(file.path)}"
+            function: .Some(index)
+        }
+        values: ListLine {
+            sort_key: constant.clone()
+            text: "@derive(gdblood.JobValues) pub struct ${values_name(function)} { ${frozen_field}pub input: $input, pub result: ${function.result} } // ${file_name(file.path)}"
+            function: .Some(index)
+        }
+        check: ListLine {
+            sort_key: path.clone()
+            text: "gdblood.refuse_objects_in<${full_name(function.namespace_name, values_name(function))}>() // ${file_name(file.path)}"
+            function: .Some(index)
+        }
+        call: ListLine {
+            sort_key: path.clone()
+            text: "call.$call(${full_name(function.namespace_name, constant)}, $run) // ${file_name(file.path)}"
+            function: .Some(index)
+        }
+    }
+}
+
+/// `PlaySeasonJobValues` for `play_season`.
+priv fn values_name(function: FunctionDeclaration) -> str {
+    let name = if function.owner.is_empty() { "" } else { "${function.owner}." }
+    for word in plain_name(function.name).split("_") {
+        if !word.is_empty() { name.push("${std.text.upper(word[0..1])}${word[1..word.len()]}") }
+    }
+    "${name}JobValues"
+}
+
+/// The same number in every build, so that a recording can name the job.
+priv fn job_id(path: str) -> u64 {
+    let id: u64 = 14695981039346656037
+    for i in 0..path.len() { id = (id ^ path.byte(i).to_u64()).wrapping_mul(1099511628211) }
+    id
+}
+
+/// Reports what no function called by Godot can have.
+priv fn Source.refuses_shape(source: Source, function: FunctionDeclaration, name: str, file: SourceFile, mut plan: GeneratedPlan) -> bool {
+    if function.is_private {
+        plan.report(file, function.line, "`$name` cannot be `priv`: the code that gives it to Godot is in another file")
+        return true
+    }
+    if function.is_generic {
+        plan.report(file, function.line, "Godot cannot call `$name`, which has type parameters")
+        return true
+    }
+    if function.can_fail {
+        plan.report(file, function.line, "`$name` cannot have `fails`: Godot would not know what to do with the error. Handle it with `catch`.")
+        return true
+    }
+    for parameter in function.parameters {
+        if parameter.convention != "" && !takes_job_result(function, parameter) {
+            plan.report(file, function.line, "Godot lends `$name` its arguments, so `${parameter.name}` cannot be `${parameter.convention}`; `clone()` it to keep or change it")
+            return true
+        }
+    }
+    false
+}
+
+/// Whether it is the `move result: gdblood.JobResult<..>` of a handler. Godot only carried the number of the result.
+priv fn takes_job_result(function: FunctionDeclaration, parameter: Parameter) -> bool {
+    if parameter.convention != "move" || function.parameters.len() < 2 || function.parameters[1].name != parameter.name { return false }
+    for marker in function.markers { if marker.word == "handler" { return parameter.type_text.starts_with("gdblood.JobResult<") } }
+    false
+}
+
+/// Reports a parameter or result that Godot has no type for, as far as the source shows it. The
+/// compiler finds the rest.
+priv fn Source.refuses_types(source: Source, function: FunctionDeclaration, name: str, first: u64, end: u64, mut plan: GeneratedPlan) -> bool {
+    let file = source.files[function.file]
+    for i in first..end {
+        let parameter = function.parameters[i]
+        if source.refusal_of(function.namespace_name, parameter.type_text) is .Some(reason) {
+            plan.report(file, function.line, "Godot cannot pass `${parameter.name}` to `$name`: $reason")
+            return true
+        }
+    }
+    if source.refusal_of(function.namespace_name, function.result) is .Some(reason) {
+        plan.report(file, function.line, "Godot cannot take the result of `$name`: $reason")
+        return true
+    }
+    false
+}
+
+priv fn Source.refusal_of(source: Source, namespace_name: str, type_text: str) -> Option<str> {
+    // Never leaves Blood: Godot only carries the number of the job.
+    if type_text.starts_with("gdblood.JobResult<") { return .None }
+    for part in names_in_type(type_text) {
+        if source.class_of_object(namespace_name, part) is .Some(_) { continue }
+        let index = source.find_type(namespace_name, part) ?? continue
+        let declared = source.declared.types[index]
+        if has_derive(declared, "Class") { return .Some("`$part` is the state of a class, which stays with its object. Pass the object, a `${object_type(declared.name)}`") }
+        if has_derive(declared, "GodotType") || declared.is_alias { continue }
+        if source.declared.converted_types.contains(part) || source.declared.converted_types.contains(declared.name) { continue }
+        if has_derive(declared, "Signal") { return .Some("`$part` is a signal, which only a `@handler` receives, before any value bound `with` it") }
+        if !declared.is_struct { return .Some("give the enum `$part` `@derive(gdblood.GodotType)`, or pass a number or a string") }
+        return .Some("give `$part` `@derive(gdblood.GodotType)`")
+    }
+    .None
+}
+
+pub fn names_in_type(type_text: str) -> Vec<str> {
+    let names: Vec<str> = []
+    let start: u64 = 0
+    for i in 0..type_text.len() + 1 {
+        let is_part = i < type_text.len() && (is_name_start(type_text.byte(i)) || is_digit(type_text.byte(i)) || type_text.byte(i) == '.')
+        if is_part { continue }
+        // The `4` of `[u8; 4]` names nothing.
+        if i > start && !is_digit(type_text.byte(start)) { names.push(type_text[start..i].clone()) }
+        start = i + 1
+    }
+    names
+}
+
+/// Adds the line that registers a function with `m.method1("name", ["argument"], Class.function)`, and one
+/// before it with the default values of its arguments.
+priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    let line = method_line(function, file, index, "")
+    let defaults: Vec<str> = []
+    for parameter in function.parameters {
+        if parameter.default_text != "" {
+            defaults.push("m.add_default<${function.owner}, ${parameter.type_text}>(${parameter.default_text})")
+        } else if !defaults.is_empty() {
+            plan.report(file, function.line, "`${parameter.name}` needs a default value too: Godot can only leave out the last arguments of `${function.owner}.${function.name}`")
+            return
+        }
+    }
+    if !defaults.is_empty() {
+        lines.members.push(ListLine {
+            sort_key: line.sort_key.clone()
+            text: "if m.is_registering() { ${std.text.join(defaults, "; ")} }"
+            function: .Some(index)
+            is_callable: false
+        })
+        line.sort_key.push(" ")
+    }
+    lines.members.push(line)
+}
+
+/// What the names of a property's two methods begin with, as `gdblood.Members.property` expects.
+priv const ACCESSOR_START: str = "_gdblood_"
+
+/// `start` comes before the name that Godot gets.
+priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64, start: str) -> ListLine {
+    let is_static = false
+    for marker in function.markers { if marker.word == "static" { is_static = true } }
+    let first: u64 = if is_static { 0 } else { 1 }
+    let names: Vec<str> = []
+    for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\"") }
+    let listed = if names.is_empty() { "" } else { "[${std.text.join(names, ", ")}], " }
+    let call = "m.${if is_static { "static" } else { "method" }}${function.parameters.len() - first}(\"$start${plain_name(function.name)}\", $listed${function.owner}.${function.name})"
+    ListLine { sort_key: "$start${function.name}", text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: "$start${plain_name(function.name)}" }
+}
+
+priv fn file_name(path: str) -> str {
+    let parts = path.split("/")
+    parts[parts.len() - 1].clone()
+}
+
+priv fn Source.has_too_many(source: Source, function: FunctionDeclaration, name: str, count: u64, mut plan: GeneratedPlan) -> bool {
+    if count <= MAX_ARGUMENTS { return false }
+    plan.report(source.files[function.file], function.line, "`$name` has $count arguments, and a method for Godot can have $MAX_ARGUMENTS")
+    true
+}
+
+/// Lists a function that Godot calls without an object: `Hero.create("Ada")`.
+priv fn Source.list_static(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    if marker.rest != "" {
+        plan.report(source.files[function.file], marker.line, "nothing can follow `@static`")
+        return
+    }
+    if source.has_too_many(function, name, function.parameters.len(), mut plan) { return }
+    if source.refuses_types(function, name, 0, function.parameters.len(), mut plan) { return }
+    source.push_method(index, mut lines, mut plan)
+}
+
+priv fn Source.list_method(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    if marker.rest != "" {
+        plan.report(file, marker.line, "nothing can follow `@method`; for a value bound to a signal, mark the function `@handler with name`")
+        return
+    }
+    if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
+    if source.refuses_types(function, name, 1, function.parameters.len(), mut plan) { return }
+    source.push_method(index, mut lines, mut plan)
+}
+
+priv fn tuple_type(parameters: Vec<Parameter>, first: u64, end: u64) -> str {
+    let types: Vec<str> = []
+    for i in first..end { types.push(parameters[i].type_text.clone()) }
+    if types.len() == 1 { types[0].clone() } else { "(${std.text.join(types, ", ")})" }
+}
+
+/// How many values come with the connection: the names after `with`, which have to be the last
+/// parameters.
+priv fn Source.bound_values(source: Source, function: FunctionDeclaration, marker: Marker, mut plan: GeneratedPlan) -> Option<u64> {
+    if marker.rest == "" { return .Some(0) }
+    let file = source.files[function.file]
+    if !marker.rest.starts_with("with ") {
+        plan.report(file, marker.line, "write `@handler`, or `@handler with name` for a value given where the signal is connected")
+        return .None
+    }
+    let names: Vec<str> = []
+    let listed: str = marker.rest[5..marker.rest.len()].clone()
+    for part in listed.split(",") { names.push(part.trim()) }
+    if names.len() > MAX_BOUND_VALUES {
+        plan.report(file, marker.line, "a signal can be connected with $MAX_BOUND_VALUES values at most. Put more in a struct with `@derive(gdblood.GodotType)`.")
+        return .None
+    }
+    let count = function.parameters.len()
+    let fits = names.len() < count
+    if fits { for i in 0..names.len() { if plain_name(function.parameters[count - names.len() + i].name) != plain_name(names[i]) { fits = false } } }
+    if !fits {
+        plan.report(file, marker.line, "`with ${std.text.join(names, ", ")}` has to name the last parameters of the function, in order")
+        return .None
+    }
+    .Some(names.len())
+}
+
+priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    let bound = source.bound_values(function, marker, mut plan) ?? return
+    if source.has_too_many(function, name, function.parameters.len() - 1, mut plan) { return }
+    let count = function.parameters.len()
+    let first_bound = count - bound
+    let blood_signal = first_bound == 2 && source.is_signal(function.namespace_name, function.parameters[1].type_text)
+    if source.refuses_types(function, name, if blood_signal { 2 } else { 1 }, count, mut plan) { return }
+
+    let constant = "${function.owner}.${constant_name(function.name)}"
+    let bound_type = if bound == 0 { "" } else { ", ${tuple_type(function.parameters, first_bound, count)}" }
+    let handler_type = "gdblood.Handler<${function.owner}, ${tuple_type(function.parameters, 1, first_bound)}$bound_type>"
+    lines.constants.push(ListLine {
+        sort_key: constant.clone()
+        text: "pub const $constant: $handler_type = gdblood.Handler { name: \"${plain_name(function.name)}\" } // ${file_name(file.path)}"
+        function: .Some(index)
+    })
+    let takes_result = count > 1 && function.parameters[1].convention == "move"
+    if !blood_signal && !takes_result {
+        source.push_method(index, mut lines, mut plan)
+        return
+    }
+    let kind = if takes_result { "job_handler" } else { "signal_handler" }
+    let form = match bound {
+        0 => kind
+        1 => "${kind}_with"
+        _ => "${kind}_with$bound"
+    }
+    lines.members.push(ListLine {
+        sort_key: function.name.clone()
+        text: "m.$form($constant, ${function.owner}.${function.name}) // ${file_name(file.path)}"
+        function: .Some(index)
+        member_name: plain_name(function.name)
+    })
+}
+
+priv fn Source.list_steps(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    if marker.rest != "" {
+        plan.report(file, marker.line, "nothing can follow `@steps`")
+        return
+    }
+    if function.parameters.len() != 2 || function.parameters[1].type_text != "i64" || function.result != "gdblood.Wait" {
+        plan.report(file, function.line, "`$name` has to be `pub fn $name(me: ${object_type(function.owner)}, step: i64) -> gdblood.Wait`")
+        return
+    }
+    lines.has_steps = true
+    let constant = "${function.owner}.${constant_name(function.name)}"
+    lines.constants.push(ListLine {
+        sort_key: constant.clone()
+        text: "pub const $constant: gdblood.Steps<${function.owner}> = gdblood.Steps { name: \"${plain_name(function.name)}\" } // ${file_name(file.path)}"
+        function: .Some(index)
+    })
+    lines.members.push(ListLine {
+        sort_key: function.name.clone()
+        text: "m.steps($constant, ${function.owner}.${function.name}) // ${file_name(file.path)}"
+        function: .Some(index)
+        member_name: plain_name(function.name)
+    })
+}
+
+priv fn Source.is_signal(source: Source, namespace_name: str, type_text: str) -> bool {
+    let found = source.find_type(namespace_name, type_text) ?? return false
+    has_derive(source.declared.types[found], "Signal")
+}
+
+/// `cut_player` is `CUT_PLAYER`.
+priv fn constant_name(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let plain = plain_name(name)
+    for i in 0..plain.len() {
+        let c = plain.byte(i)
+        out.push_byte(if c >= 'a' && c <= 'z' { c - 32 } else { c })
+    }
+    out.into_str_lossy()
+}
+
+/// The engine class in `node: gdblood.Button`.
+pub fn Source.engine_base(source: Source, lines: ClassLines) -> str {
+    let declared = source.declared.types[lines.class]
+    if declared.fields.is_empty() { return "" }
+    let base = declared.fields[0].type_text.clone()
+    if base.starts_with("gdblood.") { base["gdblood.".len()..base.len()].clone() } else { "" }
+}
+
+/// A type as the bindings write it, where everything is in the namespace `gdblood`.
+priv fn unqualified(type_text: str) -> str { type_text.replace("gdblood.", "") }
+
+/// A type from the bindings as an extension has to write it.
+priv fn qualified(type_text: str) -> str {
+    let out = ""
+    let start: u64 = 0
+    for i in 0..type_text.len() + 1 {
+        if i < type_text.len() && (is_name_start(type_text.byte(i)) || is_digit(type_text.byte(i)) || type_text.byte(i) == '.') { continue }
+        let name: str = type_text[start..i].clone()
+        let is_plain = name.is_empty() || name == "Vec" || name == "Option" || name.byte(0) >= 'a'
+        if !is_plain { out.push("gdblood.") }
+        out.push(name)
+        if i < type_text.len() { out.push(type_text[i..i + 1].clone()) }
+        start = i + 1
+    }
+    out
+}
+
+/// The function an author has to write for `engine`.
+priv fn expected_signature(engine: EngineVirtual, owner: str) -> str {
+    let parameters = "me: ${object_type(owner)}"
+    if engine.parameters != "" {
+        for parameter in split_parameters(engine.parameters) { parameters.push(", ${parameter.name}: ${qualified(parameter.type_text)}") }
+    }
+    let result = if engine.result == "()" { "" } else { " -> ${qualified(engine.result)}" }
+    "pub fn $owner.${engine.name}($parameters)$result"
+}
+
+/// Splits `at_position: Vector2, data: Variant`. No type in the bindings' overrides has a comma of its own.
+priv fn split_parameters(text: str) -> Vec<Parameter> {
+    let parameters: Vec<Parameter> = []
+    if text == "" { return [] }
+    for part in text.split(", ") {
+        let halves = part.split(": ")
+        parameters.push(Parameter { name: halves[0].clone(), convention: "", type_text: halves[halves.len() - 1].clone() })
+    }
+    parameters
+}
+
+priv fn Source.list_override(source: Source, index: u64, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let function = source.declared.functions[index]
+    let file = source.files[function.file]
+    let .Some(engine) = source.bindings.find(source.engine_base(lines), function.name) else { return }
+    if engine.unbound_reason != "" {
+        plan.report(file, function.line, "gdblood cannot override `${engine.class_name}.${engine.name}`: it ${engine.unbound_reason}")
+        return
+    }
+    let expected = split_parameters(engine.parameters)
+    let fits = expected.len() == function.parameters.len() - 1 && unqualified(function.result) == engine.result
+    if fits { for i in 0..expected.len() { if unqualified(function.parameters[i + 1].type_text) != expected[i].type_text { fits = false } } }
+    if !fits {
+        plan.report(file, function.line, "`$name` does not fit Godot's `${engine.name}`. Write `${expected_signature(engine, function.owner)}`.")
+        return
+    }
+    lines.members.push(ListLine {
+        sort_key: function.name.clone()
+        text: "m.${engine.member}(${function.owner}.${function.name}) // ${file_name(file.path)}"
+        function: .Some(index)
+    })
+}
+
+/// Lists `get_fill` and `set_fill` as the property `fill`. The marker is above `get_fill`.
+priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
+    let getter = source.declared.functions[index]
+    let file = source.files[getter.file]
+    let range = ""
+    if marker.rest.starts_with("range ") {
+        range = marker.rest[6..marker.rest.len()].trim()
+        for i in 0..range.len() {
+            let c = range.byte(i)
+            if c == '"' || c == '\\' || c == '$' {
+                plan.report(file, marker.line, "write the range as Godot does, such as `@property range 0,100,0.1`")
+                return
+            }
+        }
+    } else if marker.rest != "" {
+        plan.report(file, marker.line, "write `@property`, or `@property range 0,100,0.1` for a slider in the inspector")
+        return
+    }
+    if !getter.name.starts_with("get_") || getter.parameters.len() != 1 || getter.result == "()" {
+        plan.report(file, getter.line, "`@property` belongs above the function that returns the value, such as `get_fill(me) -> f64` with `set_fill(me, value: f64)` beside it")
+        return
+    }
+    let property = getter.name[4..getter.name.len()].clone()
+    let setter_index: Option<u64> = .None
+    for i in 0..source.declared.functions.len() {
+        let other = source.declared.functions[i]
+        if other.name == "set_$property" && other.owner == getter.owner && other.namespace_name == getter.namespace_name { setter_index = .Some(i) }
+    }
+    let .Some(at) = setter_index else {
+        plan.report(file, getter.line, "the property `$property` needs `pub fn ${getter.owner}.set_$property(me: ${object_type(getter.owner)}, value: ${getter.result})`")
+        return
+    }
+    let setter = source.declared.functions[at]
+    let setter_file = source.files[setter.file]
+    let setter_name = "${setter.owner}.${setter.name}"
+    if setter.parameters.len() != 2 || setter.parameters[1].type_text != getter.result || !source.receives_object(setter, lines.class) {
+        plan.report(setter_file, setter.line, "the property `$property` needs `pub fn $setter_name(me: ${object_type(setter.owner)}, value: ${getter.result})`")
+        return
+    }
+    if source.refuses_shape(setter, setter_name, setter_file, mut plan) { return }
+    if source.refuses_types(getter, name, 1, 1, mut plan) { return }
+    source.check_tool_property(source.declared.types[lines.class], property, getter.result, file, getter.line, mut plan)
+    source.refuse_name_of_base(source.declared.types[lines.class], property, file, getter.line, mut plan)
+    // Under names that hide nothing of the engine's. Scripts use the property.
+    lines.members.push(method_line(getter, file, index, ACCESSOR_START))
+    lines.members.push(method_line(setter, setter_file, at, ACCESSOR_START))
+    lines.members.push(ListLine {
+        // After every method, since Godot looks for both when it learns of the property.
+        sort_key: "~$property"
+        text: "m.property<${getter.owner}, ${getter.result}>(\"$property\", \"$range\") // ${file_name(file.path)}"
+        function: .Some(index)
+        member_name: property.clone()
+        is_callable: false
+    })
+}
+
+/// Reports two members of a class with one name. Godot 4.7 takes a signal and a method called `counted`;
+/// 4.8 leaves the second out.
+priv fn Source.check_shared_names(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    for lines in classes {
+        let taken: Set<str> = Set.new()
+        for line in lines.members {
+            let index = line.function ?? continue
+            if line.member_name == "" || taken.insert(line.member_name.clone()) { continue }
+            let function = source.declared.functions[index]
+            plan.report(source.files[function.file], function.line, shared_name_text(function.owner, line.member_name))
+        }
+        for declared in source.declared.types {
+            if !has_derive(declared, "Signal") || source.signal_owner(declared) != .Some(lines.class) { continue }
+            let (owner, name) = split_owner(declared.name)
+            let signal = signal_name(name)
+            if taken.insert(signal.clone()) { continue }
+            plan.report(source.files[declared.file], declared.line, shared_name_text(owner, signal))
+        }
+        let class = source.declared.types[lines.class]
+        for field in class.fields {
+            if !field.is_exported { continue }
+            source.check_tool_property(class, field.name, field.type_text, source.files[class.file], field.line, mut plan)
+            let name = plain_name(field.name)
+            if !taken.insert(name.clone()) { plan.report(source.files[class.file], field.line, shared_name_text(class.name, name)) }
+            source.refuse_name_of_base(class, name, source.files[class.file], field.line, mut plan)
+        }
+    }
+}
+
+/// Reports a property with the name of a member of the engine class. Godot 4.8 does not take it, nor does GDScript in a
+/// class of its own.
+priv fn Source.refuse_name_of_base(source: Source, class: TypeDeclaration, property: str, file: SourceFile, line: u64, mut plan: GeneratedPlan) {
+    let owner = source.bindings.owner_of(source.base_of(class), property) ?? return
+    plan.report(file, line, "Godot's `$owner` has a `$property` already, so `${class.name}` cannot have a property of that name. Rename yours")
+}
+
+/// Reports a name of the author's that a generated file needs, which Blood would report in both places.
+priv fn Source.check_generated_names(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let needed: Map<str, str> = Map.new()
+    for lines in classes {
+        let class = source.declared.types[lines.class]
+        for name in [object_type(class.name), "${class.name}.$STATE_CONSTANT", "${class.name}.$STATE_CODE", "${class.name}.$MEMBERS_FUNCTION", "${class.name}.$CALL_FUNCTION"] {
+            needed.insert(full_name(class.namespace_name, name), "gdblood writes something of its own")
+        }
+        for name in lines.object_members() { needed.insert(full_name(class.namespace_name, "${class.name}.$name"), "gdblood writes a function of its own") }
+        for constant in lines.constants {
+            needed.insert(full_name(class.namespace_name, constant.sort_key), "the marker of a function makes a constant")
+        }
+    }
+    let refuse = "with the name"
+    for found in source.declared.types {
+        if found.is_state { continue }
+        if needed.lookup(full_name(found.namespace_name, found.name)) is .Some(what) {
+            plan.report(source.files[found.file], found.line, "$what $refuse `${found.name}`. Rename this one.")
+        }
+    }
+    for found in source.declared.constants {
+        if needed.lookup(full_name(found.namespace_name, found.name)) is .Some(what) {
+            plan.report(source.files[found.file], found.line, "$what $refuse `${found.name}`. Rename this one.")
+        }
+    }
+    for found in source.declared.functions {
+        let name = "${found.owner}.${found.name}"
+        if needed.lookup(full_name(found.namespace_name, name)) is .Some(what) {
+            plan.report(source.files[found.file], found.line, "$what $refuse `$name`. Rename this one.")
+        }
+    }
+}
+
+/// Refuses a function of a class with the name of a method that a trait gives the same type. Blood takes the function
+/// for `s.weaken(..)` and says nothing. In that function itself, `s.weaken(..)` was meant to be the trait's, and never ends.
+priv fn Source.check_trait_names(source: Source, mut plan: GeneratedPlan) {
+    // The functions of the states and the objects of classes, by type and name.
+    let functions: Map<str, u64> = Map.new()
+    for i in 0..source.declared.functions.len() {
+        let found = source.declared.functions[i]
+        if found.owner != "" { functions.insert("${full_name(found.namespace_name, found.owner)}.${found.name}", i) }
+    }
+    for written in source.declared.traits {
+        if written.target == "" { continue }
+        let class_name = class_of_state(written.target) ?? written.target.clone()
+        let class = source.find_type(written.namespace_name, class_name) ?? continue
+        let declared = source.declared.types[class]
+        if !has_derive(declared, "Class") { continue }
+        let owner = if class_of_state(written.target) is .Some(_) { state_type(declared.name) } else { object_type(declared.name) }
+        let methods = written.methods.clone()
+        for other in source.declared.traits {
+            // An `impl` may be in another namespace than the trait, and then has its whole name.
+            let is_same = full_name(other.namespace_name, other.name) == full_name(written.namespace_name, written.name) || full_name(other.namespace_name, other.name) == written.name
+            if other.target == "" && is_same { for name in other.methods { if !methods.contains(name) { methods.push(name.clone()) } } }
+        }
+        for name in methods {
+            let found = functions.get_cloned("${full_name(declared.namespace_name, owner)}.$name") ?? continue
+            let function = source.declared.functions[found]
+            plan.report(source.files[function.file], function.line, "`$owner` also has `$name` from the trait `${written.name}`. Blood would take this function for every `.$name(..)` without a word, also in the function itself, which then never ends. Rename one of the two.")
+        }
+    }
+}
+
+priv fn shared_name_text(class_name: str, name: str) -> str {
+    "`$class_name` has two members that Godot would call `$name`, and Godot 4.8 only takes one, whether signal, method or property. Rename one."
+}
+
+/// `RowChosen` is `row_chosen`, as `@derive(gdblood.Signal)` names it.
+priv fn signal_name(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c = name.byte(i)
+        let is_upper = c >= 'A' && c <= 'Z'
+        if is_upper && i > 0 { out.push_byte('_') }
+        out.push_byte(if is_upper { c + 32 } else { c })
+    }
+    out.into_str_lossy()
+}
+
+/// Reports `ClickCounter.CLICKED` when nothing makes that constant, which Blood would explain poorly.
+priv fn Source.check_constant_uses(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let known: Set<str> = Set.new()
+    for constant in source.declared.constants { known.insert(full_name(constant.namespace_name, constant.name)) }
+    for lines in classes {
+        let namespace_name = source.declared.types[lines.class].namespace_name
+        for constant in lines.constants { known.insert(full_name(namespace_name, constant.sort_key)) }
+    }
+    // A function with an error of its own is reported once, not again at each use.
+    let marked: Set<str> = Set.new()
+    let unmarked: Set<str> = Set.new()
+    for function in source.declared.functions {
+        let name = full_name(function.namespace_name, "${function.owner}.${constant_name(function.name)}")
+        let is_marked = false
+        for marker in function.markers { if marker.word == "handler" || marker.word == "steps" { is_marked = true } }
+        if is_marked { marked.insert(name) } else { unmarked.insert(name) }
+    }
+    for used in source.declared.constant_uses {
+        let index = source.find_type(used.namespace_name, used.owner) ?? continue
+        let class = source.declared.types[index]
+        if !has_derive(class, "Class") { continue }
+        let name = full_name(class.namespace_name, "${class.name}.${used.name}")
+        if known.contains(name) || marked.contains(name) { continue }
+        let text = if unmarked.contains(name) {
+            "`${used.owner}.${used.name}` needs a function marked `/// @handler`, and the one with that name is not"
+        } else {
+            "`${used.owner}` has no handler or constant `${used.name}`. `/// @handler` above a function makes a constant with its name in capitals."
+        }
+        plan.report(source.files[used.file], used.line, text)
+    }
+}
+
+/// Warns about functions that look as if a marker was forgotten, because nothing calls them.
+priv fn Source.warn_unused(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    let candidates: Vec<u64> = []
+    let hints: Map<u64, str> = Map.new()
+    let declared_times: Map<str, u64> = Map.new()
+    for i in 0..source.declared.functions.len() {
+        let function = source.declared.functions[i]
+        let file = source.files[function.file]
+        declared_times.insert(function.name.clone(), (declared_times.get_cloned(function.name) ?? 0) + 1)
+        let is_marked = false
+        for marker in function.markers { if is_marker_word(marker.word) { is_marked = true } }
+        if is_marked || file.is_test() { continue }
+        let c = source.class_of(function, classes) ?? continue
+        if !source.receives_object(function, classes[c].class) { continue }
+        // These have been listed or reported.
+        let is_engines = source.bindings.find(source.engine_base(classes[c]), function.name) is .Some(_)
+        if function.name.starts_with("_") && (is_engines || !function.is_private) { continue }
+        let engine_name = "_${function.name}"
+        if source.bindings.find(source.engine_base(classes[c]), engine_name) is .Some(_) && !function.is_private {
+            hints.insert(i, " Godot's own method is `$engine_name`.")
+        }
+        candidates.push(i)
+    }
+    if candidates.is_empty() { return }
+
+    let mentions: Map<str, u64> = Map.new()
+    for i in candidates { mentions.insert(source.declared.functions[i].name.clone(), 0) }
+    for file in source.files {
+        for token in file.tokens {
+            if token.kind != .Name { continue }
+            if mentions.index_of_str_opt(file.text[token.start..token.end]) is .Some(at) {
+                mentions.with_value_mut(at) { mut count => count += 1 }
+            }
+        }
+    }
+    let setters: Set<str> = Set.new()
+    for lines in classes { for member in lines.members {
+        if member.function is .Some(at) {
+            let function = source.declared.functions[at]
+            setters.insert(full_name(function.namespace_name, "${function.owner}.${function.name}"))
+        }
+    } }
+    for i in candidates {
+        let function = source.declared.functions[i]
+        if setters.contains(full_name(function.namespace_name, "${function.owner}.${function.name}")) { continue }
+        if (mentions.get_cloned(function.name) ?? 0) > (declared_times.get_cloned(function.name) ?? 0) { continue }
+        plan.report(
+            source.files[function.file],
+            function.line,
+            "nothing calls `${function.owner}.${function.name}`. If Godot should, mark it `/// @handler` or `/// @method`.${hints.lookup(i) ?? ""}",
+            true,
+        )
+    }
+}
+
+pub fn begin_file(package: str, file_name: str, namespace_name: str) -> GeneratedFile {
+    let list = GeneratedFile { package: package.clone(), file_name: file_name.clone() }
+    list.push_line("$GENERATED_BANNER Do not edit or commit it: every build writes it again from the source.")
+    list.push_line("namespace $namespace_name")
+    list
+}
+
+/// Writes the list of members of each class, in a file of its own: in one for several, a new method would move the lines
+/// of the classes below, and Blood would compile those again.
+priv fn Source.write_members(source: Source, classes: Vec<ClassLines>, mut plan: GeneratedPlan) {
+    for i in source.order_classes(classes) {
+        let declared = source.declared.types[classes[i].class]
+        let path = full_name(declared.namespace_name, declared.name)
+        let file = begin_file(source.files[declared.file].package, "${path}_members.blood", declared.namespace_name)
+        source.write_class(classes[i], declared.name, mut file)
+        plan.files.push(move file)
+    }
+}
+
+/// Places in `classes`, by package and then by name, so that moving code between files changes nothing.
+pub fn Source.order_classes(source: Source, classes: Vec<ClassLines>) -> Vec<u64> {
+    let keyed: Vec<(str, u64)> = []
+    for i in 0..classes.len() {
+        let declared = source.declared.types[classes[i].class]
+        keyed.push(("${source.files[declared.file].package} ${declared.namespace_name} ${declared.name}", i))
+    }
+    keyed.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    let order: Vec<u64> = []
+    for entry in keyed { order.push(entry.1) }
+    order
+}
+
+/// Writes the constants of the jobs of each namespace.
+priv fn Source.write_jobs(source: Source, jobs: Vec<JobLine>, mut plan: GeneratedPlan) {
+    for job in jobs {
+        let file_name = "${job.namespace_name}_jobs.blood"
+        let place = plan.files.len()
+        for i in 0..plan.files.len() { if plan.files[i].package == job.package && plan.files[i].file_name == file_name { place = i } }
+        if place == plan.files.len() { plan.files.push(begin_file(job.package, file_name, job.namespace_name)) }
+        plan.files[place].push_line("")
+        source.write_line(job.constant, "", mut plan.files[place])
+        source.write_line(job.values, "", mut plan.files[place])
+    }
+}
+
+/// The `needs` of the functions that list a class and call its functions. The rest of the system is only there if one of
+/// those needs it, because Blood takes some memory for each service in each of these functions.
+priv fn Source.needs_of(source: Source, lines: ClassLines) -> str {
+    for member in lines.members {
+        let index = member.function ?? continue
+        let function = source.declared.functions[index]
+        // A call in a default value may need anything.
+        let has_call = function.parameters.any({ parameter => parameter.default_text.contains("(") })
+        if has_call || source.needs_system(function.namespace_name, function.needs, MAX_BUNDLES) { return "needs { gdblood.Godot, gdblood.System }" }
+    }
+    "needs { gdblood.Godot }"
+}
+
+/// Whether `services` may have more than the engine. Of a name that is not in the workspace nobody knows, so it may.
+priv fn Source.needs_system(source: Source, namespace_name: str, services: Vec<str>, depth: u64) -> bool {
+    for service in services {
+        if ENGINE_SERVICES.contains(service) { continue }
+        if depth == 0 { return true }
+        let found: Option<u64> = .None
+        for i in 0..source.declared.bundles.len() {
+            let bundle = source.declared.bundles[i]
+            let name = full_name(bundle.namespace_name, bundle.name)
+            // The nearer one counts.
+            if name == full_name(namespace_name, service) || (found is .None && name == service) { found = .Some(i) }
+        }
+        let place = found ?? return true
+        let bundle = source.declared.bundles[place]
+        if source.needs_system(bundle.namespace_name, bundle.services, depth - 1) { return true }
+    }
+    false
+}
+
+priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, mut list: GeneratedFile) {
+    let constants = lines.constants.clone()
+    constants.sort_by() { a, b => std.text.cmp(a.sort_key, b.sort_key) }
+    list.push_line("")
+    for line in constants { source.write_line(line, "", mut list) }
+    if !constants.is_empty() { list.push_line("") }
+
+    let members = lines.members.clone()
+    members.sort_by() { a, b => std.text.cmp(a.sort_key, b.sort_key) }
+    let signals: Vec<str> = []
+    for declared in source.declared.types {
+        if !has_derive(declared, "Signal") { continue }
+        if source.signal_owner(declared) == .Some(lines.class) { signals.push(declared.name.clone()) }
+    }
+    signals.sort()
+    let needs = source.needs_of(lines)
+    let receiver = if members.is_empty() && signals.is_empty() { "mut _m" } else { "mut m" }
+    list.push_line("pub fn $class_name.$MEMBERS_FUNCTION($receiver: gdblood.Members<$class_name>) $needs {")
+    let is_split = members.len() > MAX_LISTED
+    let parts = part_count(members.len())
+    if is_split {
+        for part in 0..parts { list.push_line("    $class_name.$MEMBERS_FUNCTION$part(mut m)") }
+    } else {
+        for line in members { source.write_line(line, "    ", mut list) }
+    }
+    for signal in signals { list.push_line("    m.signals.add<$signal>()") }
+    list.push_line("}")
+    if !is_split {
+        if has_calls(lines) { source.write_calls(members, 0, "pub fn $class_name.$CALL_FUNCTION", class_name, needs, mut list) }
+        return
+    }
+
+    let first: i64 = 0
+    let ends: Vec<i64> = []
+    for part in 0..parts {
+        let listed = members.slice(part * MAX_LISTED, std.num.min((part + 1) * MAX_LISTED, members.len()))
+        list.push_line("\npriv fn $class_name.$MEMBERS_FUNCTION$part(mut m: gdblood.Members<$class_name>) $needs {")
+        for line in listed { source.write_line(line, "    ", mut list) }
+        list.push_line("}")
+        source.write_calls(listed, first, "priv fn $class_name.$CALL_FUNCTION$part", class_name, needs, mut list)
+        for line in listed { if line.is_callable { first += 1 } }
+        ends.push(first)
+    }
+    if !has_calls(lines) { return }
+    list.push_line("\npub fn $class_name.$CALL_FUNCTION(member: i64, instance: u64, object: u64, cell: u64) $needs {")
+    for part in 0..parts { list.push_line("    if member <= ${ends[part]} { return $class_name.$CALL_FUNCTION$part(member, instance, object, cell) }") }
+    list.push_line("}")
+}
+
+/// Writes the function that goes straight to one of `members`, of which the first has the number after `before`.
+priv fn Source.write_calls(source: Source, members: Vec<ListLine>, before: i64, start: str, class_name: str, needs: str, mut list: GeneratedFile) {
+    list.push_line("\n$start(member: i64, instance: u64, object: u64, cell: u64) $needs {")
+    list.push_line("    let m: gdblood.Members<$class_name> = gdblood.member_call(member, instance, object, cell)")
+    list.push_line("    match member {")
+    let number = before
+    for line in members {
+        if !line.is_callable { continue }
+        number += 1
+        source.write_line(line, "        $number => ", mut list)
+    }
+    list.push_line("        _ => {}\n    }\n}")
+}
+
+/// Whether Godot can call anything of the class. A property is there through its two methods.
+priv fn has_calls(lines: ClassLines) -> bool {
+    for line in lines.members { if line.is_callable { return true } }
+    false
+}
+
+priv fn Source.write_line(source: Source, line: ListLine, indent: str, mut list: GeneratedFile) {
+    list.push_line("$indent${line.text}")
+    let index = line.function ?? return
+    let function = source.declared.functions[index]
+    let marker = ""
+    let is_job = false
+    for candidate in function.markers {
+        if is_marker_word(candidate.word) { marker = ", marked `@${candidate.word}`" }
+        if candidate.word == "background" { is_job = true }
+    }
+    list.sources.push(GeneratedLine {
+        number: list.line_count
+        path: source.files[function.file].path.clone()
+        line: function.line
+        meaning: if is_job {
+            "`${own_name(function)}`, marked `@background`: it cannot run beside the game as it is written. A job has threads and files, but neither the engine nor an object, not even inside its input or result"
+        } else {
+            "`${function.owner}.${function.name}`$marker: Godot cannot call it as it is written"
+        }
+    })
+}
+
+/// Writes the functions Godot and gdblood's C layer call. Blood only exports functions of the package
+/// a library is built from, so every game needs its own.
+priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<JobLine>, game: GamePackages, mut plan: GeneratedPlan) {
+    let list = begin_file(game.packages[0], "library_entry.blood", "${game.packages[0]}.gdblood_entry")
+    list.push_line(ENTRY_START.replace("SYSTEM_LAYERS", SYSTEM_LAYERS))
+    let entered: Vec<str> = []
+    list.push_line("        if gdblood.is_member_call(event, member) {\n            match class_id {")
+    for i in source.order_classes(classes) {
+        let declared = source.declared.types[classes[i].class]
+        if !game.packages.contains(source.files[declared.file].package) { continue }
+        let name = full_name(declared.namespace_name, declared.name)
+        let form = if is_tool(declared) { "tool_class" } else { "class" }
+        let line = "ext.$form<${object_type(name)}, ${state_type(name)}>($name.$MEMBERS_FUNCTION)"
+        if declared.fields.any({ field => field.is_exported }) { line.push("; ext.properties<${state_type(name)}>()") }
+        if declared.fields.any({ field => field.node_path != "" }) { line.push("; ext.scene_fields<${state_type(name)}>()") }
+        entered.push(line)
+        if !has_calls(classes[i]) { continue }
+        list.push_line("                ${entered.len()} => $name.$CALL_FUNCTION(member, instance, object, cell)")
+    }
+    list.push_line("                _ => {}\n            }\n            return 0\n        }")
+    list.push_line("        let ext = gdblood.Extension.from_callback(event, class_id, member, instance, object, cell)")
+    let class_parts = if entered.len() > MAX_LISTED { part_count(entered.len()) } else { 0 }
+    for part in 0..class_parts { list.push_line("        classes$part(mut ext)") }
+    if class_parts == 0 { for line in entered { list.push_line("        $line") } }
+    for line in ["        ext.jobs()", "        ext.answer()", "    }", "}"] { list.push_line(line) }
+
+    let own_jobs: Vec<JobLine> = []
+    for job in jobs { if game.packages.contains(job.package) { own_jobs.push(job.clone()) } }
+    let job_parts = if own_jobs.len() > MAX_LISTED { part_count(own_jobs.len()) } else { 0 }
+    for line in BACKGROUND_START.replace("SYSTEM_LAYERS", SYSTEM_LAYERS).split("\n") { list.push_line(line) }
+    for part in 0..job_parts { list.push_line("        jobs$part(mut call)") }
+    if job_parts == 0 { source.write_job_calls(own_jobs, "        ", mut list) }
+    for line in ["        call.answer()", "    }", "}"] { list.push_line(line) }
+
+    for part in 0..class_parts {
+        let first = part * MAX_LISTED
+        list.push_line("\npriv fn classes$part(mut ext: gdblood.Extension) needs { gdblood.Godot, gdblood.System } {")
+        for i in first..std.num.min(first + MAX_LISTED, entered.len()) { list.push_line("    ${entered[i]}") }
+        list.push_line("}")
+    }
+    for part in 0..job_parts {
+        let first = part * MAX_LISTED
+        list.push_line("\npriv fn jobs$part(mut call: gdblood.JobCall) needs { gdblood.JobThreads, gdblood.Progress, gdblood.System } {")
+        source.write_job_calls(own_jobs.slice(first, std.num.min(first + MAX_LISTED, own_jobs.len())), "    ", mut list)
+        list.push_line("}")
+    }
+    plan.files.push(list)
+}
+
+priv fn Source.write_job_calls(source: Source, jobs: Vec<JobLine>, indent: str, mut list: GeneratedFile) {
+    for job in jobs {
+        source.write_line(job.check, indent, mut list)
+        source.write_line(job.call, indent, mut list)
+    }
+}
+
+priv fn part_count(length: u64) -> u64 { (length + MAX_LISTED - 1) / MAX_LISTED }

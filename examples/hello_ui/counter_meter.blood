@@ -7,27 +7,26 @@ priv const COLOR_CAPTION: gdblood.Color = gdblood.Color { r: 0.62, g: 0.66, b: 0
 
 /// Emitted when a click on the meter picks a count.
 @derive(gdblood.Signal)
-pub struct CountPicked {
+pub struct CounterMeter.CountPicked {
     pub count: i64
 }
 
 /// A segmented bar that draws itself and turns clicks into counts.
 @derive(gdblood.Class)
-pub struct CounterMeter {
+pub struct CounterMeter.State {
     pub node: gdblood.Control
     pub fill: f64 = 0.0
     pub draw_count: i64 = 0
 }
 
-pub fn CounterMeter.members(mut m: gdblood.Members<CounterMeter>) needs { gdblood.Godot } {
-    m.draw(CounterMeter.draw)
-    m.gui_input(CounterMeter.pick_count)
-    m.get_minimum_size() { _me => gdblood.Vector2.new(320.0, 48.0) }
-    m.method1("set_fill", "fill", CounterMeter.set_fill)
-    m.method0("get_fill") { me => me.read() { s => s.fill } }
-    m.property("fill", .Float, "0.0,10.0,0.1")
-    m.method0("get_draw_count") { me => me.read() { s => s.draw_count } }
-    m.signals.add<CountPicked>()
+/// @property range 0,10,0.1
+pub fn CounterMeter.get_fill(me: CounterMeter) -> f64 needs { gdblood.Godot } {
+    me.fill()
+}
+
+/// @method
+pub fn CounterMeter.get_draw_count(me: CounterMeter) -> i64 needs { gdblood.Godot } {
+    me.draw_count()
 }
 
 /// Rectangle of one of the `COUNT_LIMIT` segments in a bar of the given size.
@@ -45,15 +44,20 @@ pub fn count_at(x: f32, width: f32) -> i64 {
     clamp_count((x / width * COUNT_LIMIT.to_f32()).to_i64() + 1)
 }
 
-pub fn CounterMeter.set_fill(me: gdblood.Instance<CounterMeter>, fill: f64) needs { gdblood.Godot } {
-    let control = me.edit() { mut s => s.fill = fill; s.node }
-    control.queue_redraw()
+pub fn CounterMeter.set_fill(me: CounterMeter, fill: f64) needs { gdblood.Godot } {
+    me.edit() { mut s => s.fill = fill }
+    me.node().queue_redraw()
+}
+
+pub fn CounterMeter._get_minimum_size(_me: CounterMeter) -> gdblood.Vector2 needs { gdblood.Godot } {
+    gdblood.Vector2.new(320.0, 48.0)
 }
 
 /// Draws the segments with a caption below them.
-pub fn CounterMeter.draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.Godot } {
-    let (control, exact_fill) = me.edit() { mut s => s.draw_count += 1; (s.node, s.fill) }
-    let fill = exact_fill.to_f32()
+pub fn CounterMeter._draw(me: CounterMeter) needs { gdblood.Godot } {
+    me.add_draw_count(1)
+    let control = me.node()
+    let fill = me.fill().to_f32()
     let size = control.get_size()
 
     let .Some(owned_font) = control.get_theme_default_font() else {
@@ -78,7 +82,7 @@ pub fn CounterMeter.draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.God
         font,
         gdblood.Vector2.new(0.0, baseline),
         "Drawn by _draw(). Click to set the count.",
-        gdblood.HORIZONTAL_ALIGNMENT_LEFT,
+        .LEFT,
         size.x.to_f64(),
         CAPTION_FONT_SIZE,
         COLOR_CAPTION,
@@ -86,20 +90,20 @@ pub fn CounterMeter.draw(me: gdblood.Instance<CounterMeter>) needs { gdblood.God
 }
 
 /// A left click picks a count.
-pub fn CounterMeter.pick_count(
-    me: gdblood.Instance<CounterMeter>,
+pub fn CounterMeter._gui_input(
+    me: CounterMeter,
     event: gdblood.InputEvent,
 ) needs { gdblood.Godot } {
     let .Some(click) = gdblood.InputEventMouseButton.downcast(event.as_object()) else {
         return
     }
-    if !event.is_pressed() || click.get_button_index() != gdblood.MOUSE_BUTTON_LEFT {
+    if !event.is_pressed() || click.get_button_index() != .LEFT {
         return
     }
-    let control = me.read() { s => s.node }
+    let control = me.node()
     let position = click.get_position()
     control.accept_event()
-    me.emit(CountPicked { count: count_at(position.x, control.get_size().x) })
+    me.emit(CounterMeter.CountPicked { count: count_at(position.x, control.get_size().x) })
 }
 
 test "segments span the bar and clicks map to their segment" {

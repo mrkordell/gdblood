@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Both Blood (`0.0.19`) and `gdblood` (`0.1.0`) are **highly experimental,
+Both Blood (`0.0.26`) and `gdblood` (`0.1.0`) are **highly experimental,
 pre-1.0 proof-of-concept** software. Do not rely on `gdblood` in
 security-sensitive production builds. Fixes land on `dev` only; older
 snapshots do not receive backports.
@@ -53,14 +53,12 @@ describes. This fork cannot fix it there.
 
 ### Current gaps and caveats
 
-- Per-instance raw byte buffers (`gdblood_sys_mem_alloc`) rely on the extension
-  keeping field byte offsets synchronized between `load_state`/`store_state`
-  and `INSTANCE_BUFFER_BYTES`.
+- The low-level slot accessors (`gdblood_sys_slot_*`) trust the byte offsets they are
+  given. Classes made with `@derive(gdblood.Class)` do not use them.
 - Blood's cryptographic, TLS, and pre-alpha compiler runtime components are
   explicitly unaudited upstream; treat the entire toolchain as experimental.
-- Calling into Blood from foreign Godot worker threads requires wrapping entry
-  with `blood_thread_enter` / `blood_thread_leave` (not yet exercised by
-  `examples/hello_gdblood`).
+- Godot calls Blood classes from its worker threads too. `examples/callback_checks`
+  tests that, on Linux only.
 - Traps across the C boundary should be checked via `blood_cdylib_last_trap` /
   `blood_last_trap_code` / `blood_last_trap_msg`; Blood traps do not unwind
   through C++.

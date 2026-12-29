@@ -17,22 +17,22 @@ pub fn AnimationNode.from_id(id: u64) -> AnimationNode { AnimationNode { id } }
 pub fn AnimationNode.none() -> AnimationNode { AnimationNode { id: 0 } }
 pub fn AnimationNode.is_null(obj: AnimationNode) -> bool { obj.id == 0 }
 /// Whether the object still exists: false for null and for an object that has been freed.
-pub fn AnimationNode.is_alive(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimationNode.is_alive(obj: AnimationNode) -> bool needs { Godot } {
     gdblood_sys.GdExtensionDispatch.object_is_alive(obj.id) != 0
 }
 pub fn AnimationNode.as_gd(obj: AnimationNode) -> Gd<AnimationNode> { Gd.from_id(obj.id) }
 pub fn AnimationNode.from_gd(handle: Gd<AnimationNode>) -> AnimationNode { AnimationNode { id: handle.id } }
-pub fn AnimationNode.new() -> Ref<AnimationNode> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimationNode.new() -> Ref<AnimationNode> needs { Godot } {
     let _id = construct_id("AnimationNode")
     adopt_ref(AnimationNode.from_id(_id), _id)
 }
 /// Takes an owned reference, so the object outlives the call or container it was borrowed from.
-pub fn AnimationNode.retain(obj: AnimationNode) -> Ref<AnimationNode> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimationNode.retain(obj: AnimationNode) -> Ref<AnimationNode> needs { Godot } {
     retain_refcounted(obj.id)
     adopt_ref(obj, obj.id)
 }
 /// Returns the object as `AnimationNode` if it is one.
-pub fn AnimationNode.downcast(obj: Object) -> Option<AnimationNode> needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimationNode.downcast(obj: Object) -> Option<AnimationNode> needs { Godot } {
     if !obj.is_null() && obj.is_class("AnimationNode") { .Some(AnimationNode { id: obj.id }) } else { .None }
 }
 pub fn AnimationNode.as_resource(obj: AnimationNode) -> Resource { Resource { id: obj.id } }
@@ -45,18 +45,18 @@ impl IsAnimationNode for AnimationNode { fn to_animation_node(x: AnimationNode) 
 impl IsResource for AnimationNode { fn to_resource(x: AnimationNode) -> Resource { AnimationNode.as_resource(x) } }
 impl IsObject for AnimationNode { fn to_object(x: AnimationNode) -> Object { AnimationNode.as_object(x) } }
 impl GodotType for AnimationNode {
-    fn variant_type() -> Option<gdblood_sys.VariantType> { .Some(.Object) }
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
     fn object_class() -> str { "AnimationNode" }
     fn to_variant(move x: AnimationNode) -> Variant { .Object(AnimationNode.as_object(x)) }
     fn from_variant(move value: Variant) -> Option<AnimationNode> {
-        if GodotType.from_variant<Object>(move value) is .Some(_x) { .Some(AnimationNode.from_id(_x.id)) } else { .None }
+        GodotType.from_godot<AnimationNode>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<AnimationNode> {
+        let .Some(_id) = checked_object(value, "AnimationNode", find) else { return .None }
+        .Some(AnimationNode.from_id(_id))
     }
 }
 
-pub const ANIMATION_NODE_FILTER_IGNORE: i64 = 0
-pub const ANIMATION_NODE_FILTER_PASS: i64 = 1
-pub const ANIMATION_NODE_FILTER_STOP: i64 = 2
-pub const ANIMATION_NODE_FILTER_BLEND: i64 = 3
 pub const SIGNAL_ANIMATION_NODE_TREE_CHANGED: str = "tree_changed"
 pub const SIGNAL_ANIMATION_NODE_NODE_UPDATED: str = "node_updated"
 pub const SIGNAL_ANIMATION_NODE_ANIMATION_NODE_RENAMED: str = "animation_node_renamed"
@@ -69,174 +69,148 @@ pub const VIRTUAL_HASH_ANIMATION_NODE_IS_PARAMETER_READ_ONLY: u32 = 2619796661
 pub const VIRTUAL_HASH_ANIMATION_NODE_PROCESS: u32 = 2139827523
 pub const VIRTUAL_HASH_ANIMATION_NODE_GET_CAPTION: u32 = 201670096
 pub const VIRTUAL_HASH_ANIMATION_NODE_HAS_FILTER: u32 = 36873697
-pub fn AnimationNode.add_input(obj: AnimationNode, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("add_input").view_of(), 2323990056)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimationNode.add_input(obj: AnimationNode, name: str) -> bool needs { Godot } {
+    GodotCalls.begin(1248, "AnimationNode.add_input", 2323990056, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn AnimationNode.remove_input(obj: AnimationNode, index: i64) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("remove_input").view_of(), 1286410249)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_i64(_mb, obj.id, index)
+pub fn AnimationNode.remove_input(obj: AnimationNode, index: i64) needs { Godot } {
+    GodotCalls.call1_i64(1249, "AnimationNode.remove_input", 1286410249, obj.id, index)
 }
-pub fn AnimationNode.set_input_name(obj: AnimationNode, input: i64, name: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("set_input_name").view_of(), 215573526)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn AnimationNode.set_input_name(obj: AnimationNode, input: i64, name: str) -> bool needs { Godot } {
+    GodotCalls.begin(1250, "AnimationNode.set_input_name", 215573526, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(input)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn AnimationNode.get_input_name(obj: AnimationNode, input: i64) -> str needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("get_input_name").view_of(), 844755477)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn AnimationNode.get_input_name(obj: AnimationNode, input: i64) -> str needs { Godot } {
+    GodotCalls.begin(1251, "AnimationNode.get_input_name", 844755477, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(input)
     let _len = gdblood_sys.GdExtensionDispatch.ptrcall_commit_string_last()
     take_last_utf8(_len)
 }
-pub fn AnimationNode.get_input_count(obj: AnimationNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("get_input_count").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn AnimationNode.get_input_count(obj: AnimationNode) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(1252, "AnimationNode.get_input_count", 3905245786, obj.id)
 }
-pub fn AnimationNode.find_input(obj: AnimationNode, name: str) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("find_input").view_of(), 1321353865)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimationNode.find_input(obj: AnimationNode, name: str) -> i64 needs { Godot } {
+    GodotCalls.begin(1253, "AnimationNode.find_input", 1321353865, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(name)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64()
 }
-pub fn AnimationNode.set_filter_path(obj: AnimationNode, path: str, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("set_filter_path").view_of(), 3868023870)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn AnimationNode.set_filter_path(obj: AnimationNode, path: str, enable: bool) needs { Godot } {
+    GodotCalls.begin(1254, "AnimationNode.set_filter_path", 3868023870, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if enable { 1 } else { 0 })
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimationNode.is_path_filtered(obj: AnimationNode, path: str) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("is_path_filtered").view_of(), 861721659)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
+pub fn AnimationNode.is_path_filtered(obj: AnimationNode, path: str) -> bool needs { Godot } {
+    GodotCalls.begin(1255, "AnimationNode.is_path_filtered", 861721659, obj.id)
     push_value_node_path(path)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(22)
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_bool() != 0
 }
-pub fn AnimationNode.set_filter_enabled(obj: AnimationNode, enable: bool) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("set_filter_enabled").view_of(), 2586408642)
-    gdblood_sys.GdExtensionDispatch.ptrcall_void_bool(_mb, obj.id, if enable { 1 } else { 0 })
+pub fn AnimationNode.set_filter_enabled(obj: AnimationNode, enable: bool) needs { Godot } {
+    GodotCalls.call4_void(1256, "AnimationNode.set_filter_enabled", 2586408642, obj.id, 1, cell_bool(enable), 0, 0, 0)
 }
-pub fn AnimationNode.is_filter_enabled(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("is_filter_enabled").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn AnimationNode.is_filter_enabled(obj: AnimationNode) -> bool needs { Godot } {
+    GodotCalls.call0_i64(1257, "AnimationNode.is_filter_enabled", 36873697, obj.id) != 0
 }
-pub fn AnimationNode.get_processing_animation_tree_instance_id(obj: AnimationNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("get_processing_animation_tree_instance_id").view_of(), 3905245786)
-    gdblood_sys.GdExtensionDispatch.ptrcall_i64_0(_mb, obj.id)
+pub fn AnimationNode.get_processing_animation_tree_instance_id(obj: AnimationNode) -> i64 needs { Godot } {
+    GodotCalls.call0_i64(1258, "AnimationNode.get_processing_animation_tree_instance_id", 3905245786, obj.id)
 }
-pub fn AnimationNode.is_process_testing(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("is_process_testing").view_of(), 36873697)
-    gdblood_sys.GdExtensionDispatch.ptrcall_bool_0(_mb, obj.id) != 0
+pub fn AnimationNode.is_process_testing(obj: AnimationNode) -> bool needs { Godot } {
+    GodotCalls.call0_i64(1259, "AnimationNode.is_process_testing", 36873697, obj.id) != 0
 }
-pub fn AnimationNode.blend_animation(obj: AnimationNode, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("blend_animation").view_of(), 1630801826)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(animation).view_of())
+pub fn AnimationNode.blend_animation(obj: AnimationNode, animation: str, time: f64, delta: f64, seeked: bool, is_external_seeking: bool, blend: f64, looped_flag: Animation.LoopedFlag = .NONE) needs { Godot } {
+    GodotCalls.begin(1260, "AnimationNode.blend_animation", 1630801826, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(animation)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(delta)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if seeked { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if is_external_seeking { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(blend)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(looped_flag)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(looped_flag.to_i64())
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimationNode.blend_node<A1: IsAnimationNode>(obj: AnimationNode, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
+pub fn AnimationNode.blend_node<A1: IsAnimationNode>(obj: AnimationNode, name: str, node: A1, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode.FilterAction = .IGNORE, sync: bool = true, test_only: bool = false) -> f64 needs { Godot } {
     let _node = IsAnimationNode.to_animation_node(node)
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("blend_node").view_of(), 1746075988)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
+    GodotCalls.begin(1261, "AnimationNode.blend_node", 1746075988, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_node.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if seek { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if is_external_seeking { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(blend)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(filter)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(filter.to_i64())
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if sync { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if test_only { 1 } else { 0 })
     gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
 }
-pub fn AnimationNode.blend_input(obj: AnimationNode, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: i64 = 0, sync: bool = true, test_only: bool = false) -> f64 needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("blend_input").view_of(), 1361527350)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(input_index)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(time)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if seek { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if is_external_seeking { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(blend)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(filter)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if sync { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if test_only { 1 } else { 0 })
-    gdblood_sys.GdExtensionDispatch.ptrcall_commit_f64()
+pub fn AnimationNode.blend_input(obj: AnimationNode, input_index: i64, time: f64, seek: bool, is_external_seeking: bool, blend: f64, filter: AnimationNode.FilterAction = .IGNORE, sync: bool = true, test_only: bool = false) -> f64 needs { Godot } {
+    GodotCalls.call8_f64(1262, "AnimationNode.blend_input", 1361527350, obj.id, 21845, cell_i64(input_index), cell_f64(time), cell_bool(seek), cell_bool(is_external_seeking), cell_f64(blend), cell_i64(filter.to_i64()), cell_bool(sync), cell_bool(test_only))
 }
-pub fn AnimationNode.set_parameter(obj: AnimationNode, name: str, value: Variant) needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("set_parameter").view_of(), 3776071444)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimationNode.set_parameter(obj: AnimationNode, name: str, value: Variant) needs { Godot } {
+    GodotCalls.begin(1263, "AnimationNode.set_parameter", 3776071444, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
     push_value_variant(value)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(0)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn AnimationNode.get_parameter(obj: AnimationNode, name: str) -> Held<Variant> needs { gdblood_sys.GdExtensionDispatch } {
-    let _mb = gdblood_sys.GdExtensionDispatch.get_method_bind(std.bytes.of_str("AnimationNode").view_of(), std.bytes.of_str("get_parameter").view_of(), 2760726917)
-    gdblood_sys.GdExtensionDispatch.ptrcall_begin(_mb, obj.id)
-    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(std.bytes.of_str(name).view_of())
+pub fn AnimationNode.get_parameter(obj: AnimationNode, name: str) -> Held<Variant> needs { Godot } {
+    GodotCalls.begin(1264, "AnimationNode.get_parameter", 2760726917, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_string_name_utf8(name)
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
 /// Runs `handler` of `me` on every `tree_changed()`.
-pub fn AnimationNode.on_tree_changed<T: Class + std.Storable + std.Portable>(obj: AnimationNode, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "tree_changed", me, handler, flags) }
+pub fn AnimationNode.on_tree_changed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "tree_changed", me, handler, flags) }
 /// Runs `handler` of `me` on every `node_updated(object_id)`.
-pub fn AnimationNode.on_node_updated<T: Class + std.Storable + std.Portable>(obj: AnimationNode, me: Instance<T>, handler: Handler<T, i64>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, i64>(AnimationNode.as_object(obj), "AnimationNode", "node_updated", me, handler, flags) }
+pub fn AnimationNode.on_node_updated<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, i64>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, i64>(AnimationNode.as_object(obj), "AnimationNode", "node_updated", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_node_renamed(object_id, old_name, new_name)`.
-pub fn AnimationNode.on_animation_node_renamed<T: Class + std.Storable + std.Portable>(obj: AnimationNode, me: Instance<T>, handler: Handler<T, (i64, str, str)>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, (i64, str, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_renamed", me, handler, flags) }
+pub fn AnimationNode.on_animation_node_renamed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, (i64, str, str)>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, (i64, str, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_renamed", me, handler, flags) }
 /// Runs `handler` of `me` on every `animation_node_removed(object_id, node_name)`.
-pub fn AnimationNode.on_animation_node_removed<T: Class + std.Storable + std.Portable>(obj: AnimationNode, me: Instance<T>, handler: Handler<T, (i64, str)>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, (i64, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_removed", me, handler, flags) }
-pub fn AnimationNode.on_changed<T: Class + std.Storable + std.Portable>(obj: AnimationNode, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "changed", me, handler, flags) }
-pub fn AnimationNode.on_setup_local_to_scene_requested<T: Class + std.Storable + std.Portable>(obj: AnimationNode, me: Instance<T>, handler: Handler<T, ()>, flags: i64 = 0) needs { gdblood_sys.GdExtensionDispatch } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "setup_local_to_scene_requested", me, handler, flags) }
+pub fn AnimationNode.on_animation_node_removed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, (i64, str)>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, (i64, str)>(AnimationNode.as_object(obj), "AnimationNode", "animation_node_removed", me, handler, flags) }
 
 // Inherited from Resource.
-pub fn AnimationNode.set_path(obj: AnimationNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path(Resource.from_id(obj.id), path) }
-pub fn AnimationNode.take_over_path(obj: AnimationNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.take_over_path(Resource.from_id(obj.id), path) }
-pub fn AnimationNode.get_path(obj: AnimationNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_path(Resource.from_id(obj.id)) }
-pub fn AnimationNode.set_path_cache(obj: AnimationNode, path: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
-pub fn AnimationNode.set_name(obj: AnimationNode, name: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_name(Resource.from_id(obj.id), name) }
-pub fn AnimationNode.get_name(obj: AnimationNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_name(Resource.from_id(obj.id)) }
-pub fn AnimationNode.get_rid(obj: AnimationNode) -> RID needs { gdblood_sys.GdExtensionDispatch } { Resource.get_rid(Resource.from_id(obj.id)) }
-pub fn AnimationNode.set_local_to_scene(obj: AnimationNode, enable: bool) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
-pub fn AnimationNode.is_local_to_scene(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
-pub fn AnimationNode.get_local_scene(obj: AnimationNode) -> Option<Node> needs { gdblood_sys.GdExtensionDispatch } { Resource.get_local_scene(Resource.from_id(obj.id)) }
-pub fn AnimationNode.setup_local_to_scene(obj: AnimationNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
-pub fn AnimationNode.reset_state(obj: AnimationNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.reset_state(Resource.from_id(obj.id)) }
-pub fn AnimationNode.set_id_for_path(obj: AnimationNode, path: str, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
-pub fn AnimationNode.get_id_for_path(obj: AnimationNode, path: str) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
-pub fn AnimationNode.is_built_in(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { Resource.is_built_in(Resource.from_id(obj.id)) }
-pub fn AnimationNode.set_scene_unique_id(obj: AnimationNode, id: str) needs { gdblood_sys.GdExtensionDispatch } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
-pub fn AnimationNode.get_scene_unique_id(obj: AnimationNode) -> str needs { gdblood_sys.GdExtensionDispatch } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
-pub fn AnimationNode.emit_changed(obj: AnimationNode) needs { gdblood_sys.GdExtensionDispatch } { Resource.emit_changed(Resource.from_id(obj.id)) }
-pub fn AnimationNode.duplicate(obj: AnimationNode, deep: bool = false) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate(Resource.from_id(obj.id), deep) }
-pub fn AnimationNode.duplicate_deep(obj: AnimationNode, deep_subresources_mode: i64 = 1) -> Option<Ref<Resource>> needs { gdblood_sys.GdExtensionDispatch } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
-pub fn AnimationNode.copy_from_resource<A0: IsResource>(obj: AnimationNode, resource: A0) -> i64 needs { gdblood_sys.GdExtensionDispatch } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
+pub fn AnimationNode.on_changed<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "changed", me, handler, flags) }
+pub fn AnimationNode.on_setup_local_to_scene_requested<T: ClassHandle>(obj: AnimationNode, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(AnimationNode.as_object(obj), "AnimationNode", "setup_local_to_scene_requested", me, handler, flags) }
+pub fn AnimationNode.set_path(obj: AnimationNode, path: str) needs { Godot } { Resource.set_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNode.take_over_path(obj: AnimationNode, path: str) needs { Godot } { Resource.take_over_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNode.get_path(obj: AnimationNode) -> str needs { Godot } { Resource.get_path(Resource.from_id(obj.id)) }
+pub fn AnimationNode.set_path_cache(obj: AnimationNode, path: str) needs { Godot } { Resource.set_path_cache(Resource.from_id(obj.id), path) }
+pub fn AnimationNode.set_name(obj: AnimationNode, name: str) needs { Godot } { Resource.set_name(Resource.from_id(obj.id), name) }
+pub fn AnimationNode.get_name(obj: AnimationNode) -> str needs { Godot } { Resource.get_name(Resource.from_id(obj.id)) }
+pub fn AnimationNode.get_rid(obj: AnimationNode) -> RID needs { Godot } { Resource.get_rid(Resource.from_id(obj.id)) }
+pub fn AnimationNode.set_local_to_scene(obj: AnimationNode, enable: bool) needs { Godot } { Resource.set_local_to_scene(Resource.from_id(obj.id), enable) }
+pub fn AnimationNode.is_local_to_scene(obj: AnimationNode) -> bool needs { Godot } { Resource.is_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNode.get_local_scene(obj: AnimationNode) -> Option<Node> needs { Godot } { Resource.get_local_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNode.setup_local_to_scene(obj: AnimationNode) needs { Godot } { Resource.setup_local_to_scene(Resource.from_id(obj.id)) }
+pub fn AnimationNode.reset_state(obj: AnimationNode) needs { Godot } { Resource.reset_state(Resource.from_id(obj.id)) }
+pub fn AnimationNode.set_id_for_path(obj: AnimationNode, path: str, id: str) needs { Godot } { Resource.set_id_for_path(Resource.from_id(obj.id), path, id) }
+pub fn AnimationNode.get_id_for_path(obj: AnimationNode, path: str) -> str needs { Godot } { Resource.get_id_for_path(Resource.from_id(obj.id), path) }
+pub fn AnimationNode.is_built_in(obj: AnimationNode) -> bool needs { Godot } { Resource.is_built_in(Resource.from_id(obj.id)) }
+pub fn AnimationNode.set_scene_unique_id(obj: AnimationNode, id: str) needs { Godot } { Resource.set_scene_unique_id(Resource.from_id(obj.id), id) }
+pub fn AnimationNode.get_scene_unique_id(obj: AnimationNode) -> str needs { Godot } { Resource.get_scene_unique_id(Resource.from_id(obj.id)) }
+pub fn AnimationNode.emit_changed(obj: AnimationNode) needs { Godot } { Resource.emit_changed(Resource.from_id(obj.id)) }
+pub fn AnimationNode.duplicate(obj: AnimationNode, deep: bool = false) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate(Resource.from_id(obj.id), deep) }
+pub fn AnimationNode.duplicate_deep(obj: AnimationNode, deep_subresources_mode: Resource.DeepDuplicateMode = .INTERNAL) -> Option<Ref<Resource>> needs { Godot } { Resource.duplicate_deep(Resource.from_id(obj.id), deep_subresources_mode) }
+pub fn AnimationNode.copy_from_resource<A0: IsResource>(obj: AnimationNode, resource: A0) -> Error needs { Godot } { Resource.copy_from_resource(Resource.from_id(obj.id), resource) }
 
 // Inherited from RefCounted.
-pub fn AnimationNode.init_ref(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
-pub fn AnimationNode.reference(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.reference(RefCounted.from_id(obj.id)) }
-pub fn AnimationNode.unreference(obj: AnimationNode) -> bool needs { gdblood_sys.GdExtensionDispatch } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
-pub fn AnimationNode.get_reference_count(obj: AnimationNode) -> i64 needs { gdblood_sys.GdExtensionDispatch } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
+pub fn AnimationNode.init_ref(obj: AnimationNode) -> bool needs { Godot } { RefCounted.init_ref(RefCounted.from_id(obj.id)) }
+pub fn AnimationNode.reference(obj: AnimationNode) -> bool needs { Godot } { RefCounted.reference(RefCounted.from_id(obj.id)) }
+pub fn AnimationNode.unreference(obj: AnimationNode) -> bool needs { Godot } { RefCounted.unreference(RefCounted.from_id(obj.id)) }
+pub fn AnimationNode.get_reference_count(obj: AnimationNode) -> i64 needs { Godot } { RefCounted.get_reference_count(RefCounted.from_id(obj.id)) }
 
 /// Overrides `AnimationNode._get_child_nodes()`.
 @inline(always)
-pub fn Members.animation_node_get_child_nodes<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_get_child_nodes<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> Vec<DictionaryEntry>,
+    body: |T| -> Vec<DictionaryEntry>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(running_instance(m.instance))
+        let _result = body(running_object(m))
         push_value_dictionary(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(27)
     }
@@ -245,12 +219,12 @@ pub fn Members.animation_node_get_child_nodes<T: Class + std.Storable + std.Port
 
 /// Overrides `AnimationNode._get_parameter_list()`.
 @inline(always)
-pub fn Members.animation_node_get_parameter_list<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_get_parameter_list<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> Vec<Variant>,
+    body: |T| -> Vec<Variant>,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(running_instance(m.instance))
+        let _result = body(running_object(m))
         push_value_array(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(28)
     }
@@ -259,15 +233,15 @@ pub fn Members.animation_node_get_parameter_list<T: Class + std.Storable + std.P
 
 /// Overrides `AnimationNode._get_child_by_name(name)`.
 @inline(always)
-pub fn Members.animation_node_get_child_by_name<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_get_child_by_name<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> Option<Ref<AnimationNode>>,
+    body: |T, str| -> Option<Ref<AnimationNode>>,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        if body(running_instance(m.instance), _a0) is .Some(_result) {
+        if body(running_object(m), _a0) is .Some(_result) {
             gdblood_sys.GdExtensionDispatch.frame_return_ref(_result.object.id)
             _result.release()
         }
@@ -277,15 +251,15 @@ pub fn Members.animation_node_get_child_by_name<T: Class + std.Storable + std.Po
 
 /// Overrides `AnimationNode._get_parameter_default_value(parameter)`.
 @inline(always)
-pub fn Members.animation_node_get_parameter_default_value<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_get_parameter_default_value<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> Variant,
+    body: |T, str| -> Variant,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        let _result = body(running_instance(m.instance), _a0)
+        let _result = body(running_object(m), _a0)
         push_value_variant(_result)
         gdblood_sys.GdExtensionDispatch.frame_return_value(0)
     }
@@ -294,56 +268,56 @@ pub fn Members.animation_node_get_parameter_default_value<T: Class + std.Storabl
 
 /// Overrides `AnimationNode._is_parameter_read_only(parameter)`.
 @inline(always)
-pub fn Members.animation_node_is_parameter_read_only<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_is_parameter_read_only<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, str| -> bool,
+    body: |T, str| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _box0 = gdblood_sys.GdExtensionDispatch.frame_arg_box(0, 21)
         let _a0 = read_variant_str(std.ffi.Ptr.as_const(_box0))
         gdblood_sys.GdExtensionDispatch.variant_box_free(_box0)
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance), _a0) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_object(m), _a0) { 1 } else { 0 })
     }
     match_virtual(mut m, "AnimationNode", "_is_parameter_read_only", VIRTUAL_HASH_ANIMATION_NODE_IS_PARAMETER_READ_ONLY)
 }
 
 /// Overrides `AnimationNode._process(time, seek, is_external_seeking, test_only)`.
 @inline(always)
-pub fn Members.animation_node_process<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_process<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>, f64, bool, bool, bool| -> f64,
+    body: |T, f64, bool, bool, bool| -> f64,
 ) needs { Godot } {
     if take_turn(mut m) {
         let _a0 = gdblood_sys.GdExtensionDispatch.frame_arg_f64(0)
         let _a1 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(1) != 0
         let _a2 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(2) != 0
         let _a3 = gdblood_sys.GdExtensionDispatch.frame_arg_bool(3) != 0
-        gdblood_sys.GdExtensionDispatch.frame_return_f64(body(running_instance(m.instance), _a0, _a1, _a2, _a3))
+        gdblood_sys.GdExtensionDispatch.frame_return_f64(body(running_object(m), _a0, _a1, _a2, _a3))
     }
     match_virtual(mut m, "AnimationNode", "_process", VIRTUAL_HASH_ANIMATION_NODE_PROCESS)
 }
 
 /// Overrides `AnimationNode._get_caption()`.
 @inline(always)
-pub fn Members.animation_node_get_caption<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_get_caption<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> str,
+    body: |T| -> str,
 ) needs { Godot } {
     if take_turn(mut m) {
-        let _result = body(running_instance(m.instance))
-        gdblood_sys.GdExtensionDispatch.frame_return_utf8(std.bytes.of_str(_result).view_of())
+        let _result = body(running_object(m))
+        gdblood_sys.GdExtensionDispatch.frame_return_utf8(_result)
     }
     match_virtual(mut m, "AnimationNode", "_get_caption", VIRTUAL_HASH_ANIMATION_NODE_GET_CAPTION)
 }
 
 /// Overrides `AnimationNode._has_filter()`.
 @inline(always)
-pub fn Members.animation_node_has_filter<T: Class + std.Storable + std.Portable>(
+pub fn Members.animation_node_has_filter<T: ClassHandle>(
     mut m: Members<T>,
-    body: |Instance<T>| -> bool,
+    body: |T| -> bool,
 ) needs { Godot } {
     if take_turn(mut m) {
-        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_instance(m.instance)) { 1 } else { 0 })
+        gdblood_sys.GdExtensionDispatch.frame_return_bool(if body(running_object(m)) { 1 } else { 0 })
     }
     match_virtual(mut m, "AnimationNode", "_has_filter", VIRTUAL_HASH_ANIMATION_NODE_HAS_FILTER)
 }
