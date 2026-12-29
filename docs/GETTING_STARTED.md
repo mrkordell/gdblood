@@ -10,6 +10,8 @@ cd my-game
 gdblood/gdblood watch       # a button that counts its clicks
 ```
 
+[A small game, whole](SMALL_GAME.md) is one page with all files of one: rules, tests, a menu, a saved file and the scene.
+
 `watch` builds the game and starts it. When you save a file it builds again and restarts the game. **To tune a number
 while the game runs, [put it in a resource](#tuning-numbers-while-the-game-runs)**: the running game takes the values of
 a changed `.tres` file. If the build fails, you see the error and the running game stays. Ctrl-C ends both.
@@ -31,7 +33,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
-| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs guides` lists them |
+| `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
 | `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen) |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
@@ -362,7 +364,12 @@ into them for assets. Without a name, the package is named after that folder.
 
 `--root` names the folder of your git repository. You can leave it out if you start `add` in that folder, or if it is the Godot project
 itself. `add` says where it writes before it does, and stops before that if the folder has files that are not committed. A copy of a
-project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them.
+project in a folder that git ignores, a worktree and a submodule are projects of their own: nothing is written around them. Where such a
+copy has no `.git` of its own, nothing tells how far it goes. Then everything goes into the Godot project, unless `--root` names the copy.
+
+If your project has a command of its own that starts gdblood, such as `./gd`, name it with `--command ./gd`: BLOOD.md and every message then
+call it so. `add` and `upgrade` find a script beside `workspace.blood` that hands on what it gets, with `gdblood/gdblood "$@"`. The name stands in the
+first line of `workspace.blood`, where you can change it: `// @command ./gd`.
 
 **For another package of rules** make a folder in `blood/` with a `package.blood`, and add it to the `deps` in `blood/farm/package.blood`.
 

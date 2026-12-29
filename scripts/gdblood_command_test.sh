@@ -224,6 +224,9 @@ import pathlib, re, sys
 root, out = map(pathlib.Path, sys.argv[1:])
 out.mkdir()
 for page in [root / "README.md", *(root / "docs").glob("*.md")]:
+    # Its files need each other. `check_docs_test.py` builds them together, and plays the game.
+    if page.name == "SMALL_GAME.md":
+        continue
     text = page.read_text()
     for block in re.finditer(r"^```blood\n(namespace my_game\n.*?)^```$", text, re.M | re.S):
         line = text.count("\n", 0, block.start()) + 2

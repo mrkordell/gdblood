@@ -226,6 +226,10 @@ FORMS = {"forms that Blood cannot read": {
     "strip_edges": ("pub fn f(a: str) -> str { a.strip_edges() }", "`text.trim()`", "pub fn f(a: str) -> str { a.trim() }"),
     "push_str": ("pub fn f(mut a: str) { a.push_str(\"b\") }", "`text.push(other)`", "pub fn f(mut a: str) { a.push(\"b\") }"),
     "to_usize": ("pub fn f(a: Vec<i64>, i: i64) -> i64 { a[i.to_usize()] }", "`i.to_u64()`", "pub fn f(a: Vec<i64>, i: i64) -> u64 { a[i.to_u64()].cast_unsigned() }"),
+    "another ending": ("pub struct Pot { pub n: i64 }\npub fn Pot.fill(mut p: Pot) { p.n = 1 }\npub fn f(mut p: Pot) { p.filled() }", "did you mean `fill`?", "pub struct Pot { pub n: i64 }\npub fn Pot.fill(mut p: Pot) { p.n = 1 }\npub fn f(mut p: Pot) { p.fill() }"),
+    "another ending of Blood's": ("pub fn f(mut a: Vec<i64>) { a.sorted() }", "did you mean `sort`", "pub fn f(mut a: Vec<i64>) { a.sort() }"),
+    "function of a slice": ("pub fn f(mut a: Vec<i64>) { a.fill(3) }", "`std.slice.fill(mut list[..], ..)`", "pub fn f(mut a: Vec<i64>) { std.slice.fill(mut a[..], 3) }"),
+    "Vec.fill": ("pub fn f() -> Vec<i64> { Vec.fill(3, 0) }", "`std.Vec.filled`", "pub fn f() -> Vec<i64> { Vec.filled(3, 0) }"),
     "smaller of two": ("pub fn f(a: i64) -> i64 { a.min(3) }", "`std.num.min(a, b)`", "pub fn f(a: i64) -> i64 { std.num.clamp(std.num.min(a, 3), 0, std.num.max(a, 1)) }"),
     "iter": ("pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a.iter() { n += x }; n }", "`for x in xs { .. }`", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for x in a { n += x }; n }"),
     "enumerate": ("pub fn f(a: Vec<i64>) { for (i, x) in a.enumerate() { } }", "`for i in 0..xs.len() {", "pub fn f(a: Vec<i64>) -> i64 { let n: i64 = 0; for i in 0..a.len() { n += a[i] }; n }"),
@@ -546,8 +550,12 @@ def judge(game: Path, mistake: tuple, status: int, answer: dict) -> str:
     lines = (game / file).read_text().split("\n")
     if first["line"] == 0 or part and part not in lines[first["line"] - 1]:
         return f"said to be in line {first['line']}, which does not contain `{part}`"
-    if stage == "types" and "] rejected " not in first["message"]:
+    if stage == "types" and "] rejected " not in first.get("blood_says", first["message"]):
         return "Blood's own text is gone"
+    if "blood_says" in first:
+        call = re.sub(r"^let _ = |^if | is \.Some\(it\).*|\.release\(\)$", "", first["fix"].split("`")[1])
+        if not lines[first["line"] - 1][first["column"] - 1:].startswith(call):
+            return f"said to be in column {first['column']}, where `{call}` does not begin"
     if contains not in first["message"] + first["fix"]:
         return f"the answer does not contain {contains}"
     return ""

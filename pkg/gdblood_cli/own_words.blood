@@ -1,10 +1,11 @@
 namespace gdblood_cli
 
-// Two errors of Blood's that everybody new to it meets, explained at the line to change. Blood's own text stays above.
+// Two errors of Blood's that everybody new to it meets, explained at the line to change.
 //
 // The first is a call as the last line of a function that returns nothing, such as `body.move_and_slide()` in
 // `_physics_process`. Blood takes the last line for the result, points at the start of the function, and advises `-> bool` first, which is
-// wrong wherever Godot decides what a function returns. The second is a number that nothing gives a type to. About it Blood
+// wrong wherever Godot decides what a function returns. So where the finished line is certain, that comes first and Blood's text below
+// it. The second is a number that nothing gives a type to. About it Blood
 // speaks of its type variables.
 //
 // A finished line is only given where it is certain: the statement stands on one line and ends its block, and its kind is known. Otherwise
@@ -18,6 +19,8 @@ pub struct OwnWords {
     pub fix: str
     /// The statement whose result nobody takes, if that is the error and it stands on one line.
     pub call: str = ""
+    /// What is wrong, to say in place of Blood's text, which leads astray. Empty if Blood's text stays the first.
+    pub message: str = ""
 }
 
 /// gdblood's words for this error, if it is one of the two and the code leaves no doubt about it.
@@ -26,7 +29,7 @@ pub fn GameKnowledge.own_words(mut k: GameKnowledge, r: Rejection) -> Option<Own
     if r.code == "type_mismatch" && words.call != "" {
         let kind = text_between(r.message, "found `", "`") ?? ""
         if kind == "" || kind == "()" { kind = k.type_at(r.path, words.line, words.column)? }
-        if give_back(words.call, kind) is .Some(code) { words.fix = "line ${words.line} has a result that has to be given back. Write `$code`" }
+        if give_back(words.call, kind) is .Some(code) { words.fix = "it has to be given back: write `$code`" }
     }
     .Some(words)
 }
@@ -76,13 +79,16 @@ priv fn AuthorSource.explain_result(source: AuthorSource, f: FunctionDeclaration
     let is_fixed = is_handler || (source.class_of(f.owner) != "" && (f.name.starts_with("_") || f.name == "changed"))
     let or_return = if is_fixed || is_inside { "" } else { ". Or give `${f.name}` a result with `->`, if its caller should get this one" }
     let call = file.code_on_one_line(statement, end)
-    let how = if call == "" { "Nobody takes it: put `let _ =` before the statement, or `release()` it if it is a `Ref`" } else { "Write `let _ = $call`" }
-    OwnWords {
-        line: token.line
-        column: column_of(file, token.start)
-        fix: "`${f.name}` returns nothing, and what ends it in line ${token.line} gives a result. $how$or_return"
-        call
+    let column = column_of(file, token.start)
+    if call != "" {
+        return OwnWords {
+            line: token.line, column, call: call.clone()
+            message: "`${f.name}` returns nothing, and its last line gives a result that nobody takes"
+            fix: "write `let _ = $call`$or_return"
+        }
     }
+    let how = "Nobody takes it: put `let _ =` before the statement, or `release()` it if it is a `Ref`"
+    OwnWords { line: token.line, column, fix: "`${f.name}` returns nothing, and what ends it in line ${token.line} gives a result. $how$or_return" }
 }
 
 /// Whether a `return` between the bracket at `opening` and its end has a value.
