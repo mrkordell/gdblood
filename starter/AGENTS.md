@@ -1,12 +1,12 @@
 # My Game: how to work here
 
-This page is enough to begin: copy its forms, and look names up, don't guess. Read no guide first.
+This page is enough to begin: copy its forms, and look names up. Read no guide first.
 The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn` has a node of the class `Main` in
 `my_game/main.blood`: put your game in place of both. GDScript and C# work beside it.
 
 | | |
 |---|---|
-| `gdblood/gdblood check --quick` | **After every change:** all mistakes in the code at once, with what to write instead, and the tests. In between `blood test -k NAME` runs one test; if that says `run_gdblood_generate`, run this |
+| `gdblood/gdblood check --quick` | **After every change:** all mistakes at once, with what to write instead, and tests. In between `blood test -k NAME` runs one test. If it says `run_gdblood_generate`, run this |
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
