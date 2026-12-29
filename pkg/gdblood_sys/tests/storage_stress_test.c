@@ -33,6 +33,7 @@ typedef struct {
     _Atomic uintptr_t instance;  // Its lowest bit is the number of the build that made it.
     _Atomic(void *) binding;
     _Atomic int alive;
+    _Atomic int is_tally;  // And not the object that the library has for itself.
 } object_t;
 
 static object_t *g_objects;
@@ -48,6 +49,7 @@ static _Thread_local char t_error[512];
 static int g_is_frozen_test;
 static _Atomic long g_mixed_pages;  // Jobs that found one.
 static void run_hook(void);
+static void report_bad(const char *format, ...);
 
 static GDExtensionObjectPtr stress_get_instance_from_id(GDObjectInstanceID id) {
     if (id >> 63) {
@@ -88,6 +90,7 @@ static void stress_set_instance(
     const char *name = NULL;
     memcpy(&name, class_name, sizeof(name));
     if (strcmp(name, "Tally") == 0) {
+        atomic_store(&((object_t *)object)->is_tally, 1);
         atomic_store(&((object_t *)object)->instance, (uintptr_t)instance | (uintptr_t)g_build);
     }
 }
@@ -170,7 +173,10 @@ static void stress_print_error(
 static void stress_print_warning(
     const char *text, const char *function, const char *file, int32_t line, GDExtensionBool notify) {
     (void)function; (void)file; (void)line; (void)notify;
-    printf("warning: %s\n", text);
+    // A reload has one for each value that is lost. The one about copies comes from a slow machine.
+    if (!strstr(text, "copied the state of")) {
+        report_bad("a warning: %s", text);
+    }
 }
 
 static void stress_call(
@@ -226,6 +232,63 @@ static void stress_variant_construct(
     error->error = GDEXTENSION_CALL_OK;
 }
 
+// A PackedInt64Array, whose numbers are read and written in one go. Its `list` has bytes, and no items.
+static void ints_from(GDExtensionUninitializedVariantPtr to, GDExtensionTypePtr from) {
+    mock_from_array(to, from);
+    mock_variant_t *made = NULL;
+    memcpy(&made, to, sizeof(made));
+    made->type = GDEXTENSION_VARIANT_TYPE_PACKED_INT64_ARRAY;
+}
+static void ints_size(GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr result, int count) {
+    (void)args; (void)count;
+    const mock_list_t *list = NULL;
+    memcpy(&list, base, sizeof(list));
+    const int64_t size = list->byte_count / (int64_t)sizeof(int64_t);
+    memcpy(result, &size, sizeof(size));
+}
+static void ints_resize(GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr result, int count) {
+    mock_list_t *list = NULL;
+    memcpy(&list, base, sizeof(list));
+    assert(count == 1 && !list->bytes);
+    memcpy(&list->byte_count, args[0], sizeof(list->byte_count));
+    list->byte_count *= (int64_t)sizeof(int64_t);
+    list->bytes = calloc(1, (size_t)list->byte_count);
+    assert(list->bytes);
+    memset(result, 0, sizeof(int64_t));
+}
+static uint8_t *ints_at(GDExtensionTypePtr base, GDExtensionInt index) {
+    const mock_list_t *list = NULL;
+    memcpy(&list, base, sizeof(list));
+    assert(index >= 0 && index < list->byte_count / (int64_t)sizeof(int64_t));
+    return list->bytes + (size_t)index * sizeof(int64_t);
+}
+static const uint8_t *ints_at_const(GDExtensionConstTypePtr base, GDExtensionInt index) {
+    return ints_at((GDExtensionTypePtr)(uintptr_t)base, index);
+}
+
+#define IS_INTS(type) ((type) == GDEXTENSION_VARIANT_TYPE_PACKED_INT64_ARRAY)
+static GDExtensionVariantFromTypeConstructorFunc stress_get_from_type(GDExtensionVariantType type) {
+    return IS_INTS(type) ? ints_from : mock_get_from_type(type);
+}
+static GDExtensionPtrConstructor stress_get_constructor(GDExtensionVariantType type, int32_t index) {
+    return mock_get_constructor(IS_INTS(type) ? GDEXTENSION_VARIANT_TYPE_ARRAY : type, index);
+}
+static GDExtensionPtrDestructor stress_get_destructor(GDExtensionVariantType type) {
+    return mock_get_destructor(IS_INTS(type) ? GDEXTENSION_VARIANT_TYPE_ARRAY : type);
+}
+static GDExtensionVariantGetInternalPtrFunc stress_get_internal_getter(GDExtensionVariantType type) {
+    return IS_INTS(type) ? mock_array_in_variant : mock_get_internal_getter(type);
+}
+static GDExtensionPtrBuiltInMethod stress_get_builtin_method(
+    GDExtensionVariantType type, GDExtensionConstStringNamePtr method, GDExtensionInt hash) {
+    const char *name = NULL;
+    memcpy(&name, method, sizeof(name));
+    if (IS_INTS(type)) {
+        return strcmp(name, "size") == 0 ? ints_size : strcmp(name, "resize") == 0 ? ints_resize : NULL;
+    }
+    return mock_get_builtin_method(type, method, hash);
+}
+
 // Saved fields are in a dictionary with their names.
 static void stress_variant_get(
     GDExtensionConstVariantPtr variant, GDExtensionConstVariantPtr key, GDExtensionUninitializedVariantPtr result,
@@ -265,6 +328,13 @@ static GDExtensionInterfaceFunctionPtr stress_get_proc_address(const char *name)
         {"classdb_unregister_extension_class", (GDExtensionInterfaceFunctionPtr)stress_unregister_class},
         {"print_error", (GDExtensionInterfaceFunctionPtr)stress_print_error},
         {"print_warning", (GDExtensionInterfaceFunctionPtr)stress_print_warning},
+        {"get_variant_from_type_constructor", (GDExtensionInterfaceFunctionPtr)stress_get_from_type},
+        {"variant_get_ptr_constructor", (GDExtensionInterfaceFunctionPtr)stress_get_constructor},
+        {"variant_get_ptr_destructor", (GDExtensionInterfaceFunctionPtr)stress_get_destructor},
+        {"variant_get_ptr_internal_getter", (GDExtensionInterfaceFunctionPtr)stress_get_internal_getter},
+        {"variant_get_ptr_builtin_method", (GDExtensionInterfaceFunctionPtr)stress_get_builtin_method},
+        {"packed_int64_array_operator_index", (GDExtensionInterfaceFunctionPtr)ints_at},
+        {"packed_int64_array_operator_index_const", (GDExtensionInterfaceFunctionPtr)ints_at_const},
         {"variant_get", (GDExtensionInterfaceFunctionPtr)stress_variant_get},
         {"variant_construct", (GDExtensionInterfaceFunctionPtr)stress_variant_construct},
         {"object_method_bind_call", (GDExtensionInterfaceFunctionPtr)stress_call},
@@ -294,7 +364,7 @@ static void free_object(object_t *object) {
 enum {
     SET_TAG, EDIT, EDIT_IN_PLACE, ADD_BY_FIELD, READ, GET_TAG, GET_COUNT, EDIT_TWO, TRAP_IN_EDIT, TRAP_IN_PLACE,
     SET_PARTNER, READ_PARTNER, EDIT_PARTNER, ADD_TO_PARTNER, ADD_WHILE_READ, HOOK_IN_EDIT, HOOK_IN_READ, HOOK_IN_PLACE,
-    KEEP_STYLE, EDIT_STYLE,
+    KEEP_STYLE, EDIT_STYLE, GET_LENGTH,
 };
 #define NO_ANSWER (-9999)
 
@@ -832,7 +902,7 @@ static void replace_build(const char *second_library, GDExtensionInitialization 
     open_library(second_library, init);
     for (uint64_t id = FIRST_ID; id < atomic_load(&g_next_id); ++id) {
         object_t *object = &g_objects[id];
-        if (!atomic_load(&object->alive)) {
+        if (!atomic_load(&object->alive) || !atomic_load(&object->is_tally)) {
             continue;
         }
         void *instance = g_tally[1].recreate_instance_func(g_tally[1].class_userdata, object);
@@ -853,8 +923,23 @@ static void test_reload_under_load(const char *second_library, GDExtensionInitia
     worker_t workers[MAX_THREADS] = {0}, main_worker = {.number = -1};
     pthread_t threads[MAX_THREADS];
     t_worker = &main_worker;
+    // Nobody calls these meanwhile, so all that they hold is known.
+    model_t still[50];
+    const int still_count = (int)(sizeof(still) / sizeof(still[0]));
+    for (int i = 0; i < still_count; ++i) {
+        start_model(&still[i]);
+        for (int length = 0; length < i % 7; ++length) {
+            still[i].a = 1000 * i + length;
+            op(still[i].object, EDIT, still[i].a, 0);
+        }
+    }
     start_threads(run_through_reload, workers, threads);
     replace_build(second_library, init);
+    for (int i = 0; i < still_count; ++i) {
+        check_model(&still[i], "an object that waited for the reload");
+        expect(op(still[i].object, GET_LENGTH, 0, 0), i % 7, "the length of its list");
+        free_object(still[i].object);
+    }
     long frees = 0, refused = 0, calls = 0;
     for (int i = 0; i < g_threads; ++i) {
         assert(pthread_join(threads[i], NULL) == 0);
