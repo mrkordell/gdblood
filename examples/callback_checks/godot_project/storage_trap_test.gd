@@ -9,8 +9,10 @@ class ErrorLog extends Logger:
 	var errors: PackedStringArray = []
 
 	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
-			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
-		errors.append(rationale if rationale else code)
+			_editor_notify: bool, error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
+		# On a slow machine gdblood advises against edits in a loop. That is no error, and memory isn't out yet.
+		if error_type != ERROR_TYPE_WARNING:
+			errors.append(rationale if rationale else code)
 
 var _failures := 0
 var _others: Array[Hoard] = []
