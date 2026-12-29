@@ -3115,18 +3115,20 @@ static void test_blood_classes(void) {
     int warnings = g_warnings;
     uint64_t now = 5000000000u;
     for (int i = 0; i < 100; ++i) {
-        gdblood_sys_state_copied(adder, 5, now += 1000000u, 90000u);  // 9 ms in 0.1 s
+        assert(gdblood_sys_state_copied(adder, 5, now += 1000000u, 90000u) == 0);  // 9 ms in 0.1 s
     }
     for (int i = 0; i < 19; ++i) {
-        gdblood_sys_state_copied(adder, 5, now += 2000000000u, 9000000u);  // each in a second of its own
+        assert(gdblood_sys_state_copied(adder, 5, now += 2000000000u, 9000000u) == 0);  // each in a second of its own
     }
-    gdblood_sys_state_copied((const uint8_t *)"Unknown", 7, now, 9000000000u);
-    assert(g_warnings == warnings);
+    assert(gdblood_sys_state_copied((const uint8_t *)"Unknown", 7, now, 9000000000u) == 0);
     now += 2000000000u;
     for (int i = 0; i < 300; ++i) {
-        gdblood_sys_state_copied(adder, 5, now += 3000000u, 100000u);
+        const uint64_t told = gdblood_sys_state_copied(adder, 5, now += 3000000u, 100000u);
+        assert(told == (i == 99 ? ((uint64_t)100 << 32 | 10) : 0));
     }
-    assert(g_warnings == warnings + 1 && strstr(g_last_warning, "state of `Adder` 100 times within a second, which took 10 ms"));
+    assert(g_warnings == warnings);
+    gdblood_sys_warn_of_copies((const uint8_t *)"copied it, twice", 9);
+    assert(g_warnings == warnings + 1 && strcmp(g_last_warning, "`edit` copied it") == 0);
     // Time that a thread waited is not time spent on a copy, and copies are measured only after a long one.
     assert(gdblood_sys_state_copy_begins(now) == 0);
     assert(gdblood_sys_state_copy_ends(now, 0, 10000u) == 0);

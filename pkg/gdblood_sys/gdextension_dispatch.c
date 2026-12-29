@@ -9079,7 +9079,7 @@ uint64_t gdblood_sys_state_copy_ends(uint64_t now_ns, uint64_t begun_ns, uint64_
     return spent_ns >= long_ns ? spent_ns : 0;
 }
 
-void gdblood_sys_state_copied(
+uint64_t gdblood_sys_state_copied(
     const uint8_t *class_name, size_t class_len, uint64_t now_ns, uint64_t spent_ns) {
     static atomic_flag lock = ATOMIC_FLAG_INIT;
     gdblood_class_t *cls = NULL;
@@ -9090,7 +9090,7 @@ void gdblood_sys_state_copied(
         }
     }
     if (!cls) {
-        return;
+        return 0;
     }
     while (atomic_flag_test_and_set_explicit(&lock, memory_order_acquire)) {
         gdblood_yield();
@@ -9108,16 +9108,30 @@ void gdblood_sys_state_copied(
     uint8_t reports = !cls->copies_reported && copies >= 20 && total_ns >= 10000000u;
     cls->copies_reported |= reports;
     atomic_flag_clear_explicit(&lock, memory_order_release);
-    if (reports) {
-        char text[GDBLOOD_MAX_NAME_BYTES + 384];
-        snprintf(text, sizeof(text),
-            "`edit` copied the state of `%.*s` %u times within a second, which took %llu ms. For one "
-            "field use its own method, such as `me.push_rows(row)`. For many changes, put the loop inside "
-            "one `edit`, or use `edit_in_place`. This is said once for each class.",
-            (int)(class_len < GDBLOOD_MAX_NAME_BYTES ? class_len : GDBLOOD_MAX_NAME_BYTES),
-            (const char *)class_name, copies, (unsigned long long)(total_ns / 1000000u));
-        gdblood_print_in_frame(g_rt.print_warning, text, g_frame, NULL);
+    if (!reports) {
+        return 0;
     }
+    const uint64_t total_ms = total_ns / 1000000u;
+    return ((uint64_t)copies << 32) | (total_ms < UINT32_MAX ? total_ms : UINT32_MAX);
+}
+
+void gdblood_sys_warn_of_copies(const uint8_t *utf8, size_t len) {
+    const char *class_name = g_frame && g_frame->class_id > 0 && g_frame->class_id < GDBLOOD_MAX_CLASSES
+        ? g_classes[g_frame->class_id].name : NULL;
+    char *member = class_name && g_frame->event == GDBLOOD_EVENT_CALL
+        ? gdblood_member_text(g_frame->class_id, g_frame->member) : NULL;
+    const size_t size = len + 2 * GDBLOOD_MAX_NAME_BYTES + 32;
+    char *message = (char *)malloc(size);
+    if (message) {
+        if (member) {
+            snprintf(message, size, "`edit` in `%s.%s` %.*s", class_name, member, (int)len, (const char *)utf8);
+        } else {
+            snprintf(message, size, "`edit` %.*s", (int)len, (const char *)utf8);
+        }
+        gdblood_print_in_frame(g_rt.print_warning, message, g_frame, NULL);
+        free(message);
+    }
+    free(member);
 }
 
 // Takes over one reference to a RefCounted object and gives it back when the callback returns, by

@@ -41,12 +41,15 @@ default, because it can crash the editor when scripts call scene objects from th
 The variables `GODOT` and `BLOOD` name the programs, if they are not on your `PATH`. `gdblood` gives each build of Godot
 a [cache folder of its own](RULES.md#when-godots-import-crashes); `GODOT_CACHE` names another, and Godot's usual one if it is empty.
 
-`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine. It
-gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the launcher
-is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it right before it
-starts Godot. The time until then counts against no limit of `check` and `play`. Without the file, `play` gives up after 120
-seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`, `build` and
-`test` do not.
+`GODOT` may also be a launcher: a script of yours that starts Godot, for example when it is its turn on a busy machine.
+It gets Godot's arguments and the environment, and has to hand on both, Godot's output and its exit code. When the
+launcher is ended, so must its Godot be. While it waits, it makes the file that `GDBLOOD_WAITING` names, and removes it
+right before it starts Godot. One that gives up leaves the file there or ends with code 75, and gdblood says that no
+Godot started. The wait counts against no limit of `check` and `play`. The file may hold one
+line for the author, such as `number 4 in line`, with a line break at its end; gdblood shows it, and the newest one
+again every 30 seconds. Write each beside the file and rename it over the old one. Without the file, `play` gives up
+after 120 seconds and `check` after 20 minutes. `check`, `play`, `run` and `watch` start Godot, while `check --quick`,
+`build` and `test` do not.
 
 | | |
 |---|---|
@@ -360,6 +363,58 @@ var main: Main = $Main
 main.counted.connect(func(count: int): print(count))
 main.reset()
 ```
+
+### Many values at once
+
+A function that gives or takes more than one value has a struct for them:
+
+```blood
+@derive(gdblood.GodotType) @gdblood.GodotType(by_name)
+pub struct Loot {
+    pub coins: Vec<i32>
+    pub gems: Vec<i32>
+    pub note: Option<str>
+    pub weight: f64 = 1.0
+}
+
+/// @static
+pub fn Barrel.loot() -> Loot { Loot { coins: [5, 5], gems: [1], note: .None } }
+
+/// @static
+pub fn Barrel.worth(loot: Loot) -> i64 { (loot.coins.len() * 5 + loot.gems.len() * 100).to_i64() }
+```
+
+GDScript and C# get a `Dictionary` with the names of the fields, and give one:
+
+```gdscript
+var loot := Barrel.loot()
+print(loot.coins, loot.gems)
+Barrel.worth({ "coins": [5, 5], "gems": loot.gems })
+```
+
+A list may be an ordinary `Array`, an `Array[int]` or a `PackedInt32Array`, as long as every item fits.
+
+Fields may change places and new ones may come, and scripts still read the right one. After you rename `gems`, `loot.gems` is an
+error on the line that says it. `loot.get("gems")` is not: it gives null, so write `loot.gems` or `loot["gems"]`.
+In the other direction a name that `Loot` does not have is an error, and so is a missing field, unless it is an `Option` or has a
+default. The error says where, and what is there: `[3].gems[0]: expected an int from -2147483648 to 2147483647, got String "ruby"` for the
+fourth of a list.
+
+Without `(by_name)` Godot gets an `Array`, and scripts read `loot[1]`. By name takes 3 to 5 times as long and twice the memory. That
+matters for thousands of structs in one frame, and not for the few that most calls hand over:
+
+| | by name | by place |
+|---|---|---|
+| one struct with 25 fields, to Godot | 8.5 µs | 2.4 µs |
+| the same, from Godot | 6.5 µs | 2.2 µs |
+| 3000 structs with 5 fields, to Godot | 4.2 ms | 0.8 ms |
+| the same, from Godot | 4.4 ms | 0.8 ms |
+
+Take names for a struct with three or more fields of one type. By place, `loot[0]` and `loot[1]` are both a list of numbers: if `gems`
+moves in front of `coins`, scripts go on with the wrong one, and nothing says so. By place is right for a pair whose order is
+clear, as `min` and `max`, and for thousands of structs at a time. For those, one struct with a list for each field is better still.
+
+### When you change something
 
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked
 function that Godot cannot call, at a marker it does not know, and at a constant whose function is not marked. It warns about an
@@ -785,8 +840,9 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
 - **If something in an `edit` goes wrong, none of it happened.** For that, `edit` works on a copy of the
   struct. You will not notice, except with thousands of rows of text or structs.
   `push_rows` and the other methods copy nothing. For many changes put the loop inside one `edit`. Godot's
-  log warns about a class that spends 10 ms of a second on such copies. `edit_in_place` makes no copy, but
-  an error in it puts the object back to its default values.
+  log warns about a class that spends 10 ms of a second on such copies, and names the field that takes the time. If you
+  mostly read it, [freeze it](#large-data-that-jobs-only-read): a `gdblood.Frozen` is not copied. `edit_in_place` makes no
+  copy either, but an error in it puts the object back to its default values.
 - **To use up what a list holds**, such as the results of a job, take it: `for row in me.take_rows() { .. }`. The field has the
   default of its type afterwards, `[]` or `.None`, not the one you declared. A struct of your own needs
   `@derive(Default)` for it. Resources in the value live until the method returns. If that goes wrong afterwards, the field stays

@@ -11,7 +11,7 @@ class ErrorLog extends Logger:
 	func _log_error(_function: String, _file: String, _line: int, code: String, rationale: String,
 			_editor_notify: bool, _error_type: int, _backtraces: Array[ScriptBacktrace]) -> void:
 		# On a slow machine gdblood advises against edits in a loop. That is no error.
-		if rationale.begins_with("`edit` copied the state of ") or code.begins_with("`edit` copied the state of "):
+		if (rationale if rationale else code).contains(" copied the state of "):
 			return
 		_lock.lock()
 		_messages.append(rationale if rationale else code)
