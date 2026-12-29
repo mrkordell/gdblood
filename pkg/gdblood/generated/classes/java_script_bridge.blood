@@ -22,6 +22,7 @@ pub fn JavaScriptBridge.is_alive(obj: JavaScriptBridge) -> bool needs { Godot } 
 }
 pub fn JavaScriptBridge.as_gd(obj: JavaScriptBridge) -> Gd<JavaScriptBridge> { Gd.from_id(obj.id) }
 pub fn JavaScriptBridge.from_gd(handle: Gd<JavaScriptBridge>) -> JavaScriptBridge { JavaScriptBridge { id: handle.id } }
+/// The object itself, for its signals and to pass it on. Its methods need none: `JavaScriptBridge.method(..)`.
 pub fn JavaScriptBridge.singleton() -> JavaScriptBridge needs { Godot } {
     JavaScriptBridge.from_id(GodotCalls.singleton(29, "JavaScriptBridge"))
 }
@@ -46,31 +47,36 @@ impl GodotType for JavaScriptBridge {
 }
 
 pub const SIGNAL_JAVA_SCRIPT_BRIDGE_PWA_UPDATE_AVAILABLE: str = "pwa_update_available"
-pub fn JavaScriptBridge.eval(obj: JavaScriptBridge, code: str, use_global_execution_context: bool = false) -> Held<Variant> needs { Godot } {
+pub fn JavaScriptBridge.eval(code: str, use_global_execution_context: bool = false) -> Held<Variant> needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     GodotCalls.begin(6764, "JavaScriptBridge.eval", 218087648, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(code)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_global_execution_context { 1 } else { 0 })
     let _box = gdblood_sys.GdExtensionDispatch.ptrcall_commit_value(0)
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn JavaScriptBridge.get_interface(obj: JavaScriptBridge, interface: str) -> Option<Ref<JavaScriptObject>> needs { Godot } {
+pub fn JavaScriptBridge.get_interface(interface: str) -> Option<Ref<JavaScriptObject>> needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     GodotCalls.begin(6765, "JavaScriptBridge.get_interface", 1355533281, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(interface)
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(JavaScriptObject.from_id(_id), _id)) }
 }
-pub fn JavaScriptBridge.create_callback(obj: JavaScriptBridge, callable: Callable) -> Option<Ref<JavaScriptObject>> needs { Godot } {
+pub fn JavaScriptBridge.create_callback(callable: Callable) -> Option<Ref<JavaScriptObject>> needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     GodotCalls.begin(6766, "JavaScriptBridge.create_callback", 422818440, obj.id)
     push_value_callable(callable)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(25)
     let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
     if _id == 0 { .None } else { .Some(adopt_ref(JavaScriptObject.from_id(_id), _id)) }
 }
-pub fn JavaScriptBridge.is_js_buffer<A0: IsJavaScriptObject>(obj: JavaScriptBridge, javascript_object: A0) -> bool needs { Godot } {
+pub fn JavaScriptBridge.is_js_buffer<A0: IsJavaScriptObject>(javascript_object: A0) -> bool needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     let _javascript_object = IsJavaScriptObject.to_java_script_object(javascript_object)
     GodotCalls.call4_i64(6767, "JavaScriptBridge.is_js_buffer", 821968997, obj.id, 2, _javascript_object.id, 0, 0, 0) != 0
 }
-pub fn JavaScriptBridge.js_buffer_to_packed_byte_array<A0: IsJavaScriptObject>(obj: JavaScriptBridge, javascript_buffer: A0) -> Vec<u8> needs { Godot } {
+pub fn JavaScriptBridge.js_buffer_to_packed_byte_array<A0: IsJavaScriptObject>(javascript_buffer: A0) -> Vec<u8> needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     let _javascript_buffer = IsJavaScriptObject.to_java_script_object(javascript_buffer)
     GodotCalls.begin(6768, "JavaScriptBridge.js_buffer_to_packed_byte_array", 64409880, obj.id)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_obj(_javascript_buffer.id)
@@ -79,7 +85,8 @@ pub fn JavaScriptBridge.js_buffer_to_packed_byte_array<A0: IsJavaScriptObject>(o
     gdblood_sys.GdExtensionDispatch.variant_box_free(_box)
     _value
 }
-pub fn JavaScriptBridge.create_object(obj: JavaScriptBridge, object: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } {
+pub fn JavaScriptBridge.create_object(object: str, varargs: Vec<Variant> = []) -> Held<Variant> needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     let _mb = GodotCalls.find(6769, "JavaScriptBridge.create_object", 3093893586)
     push_value_str(object)
     for _arg in varargs {
@@ -88,7 +95,8 @@ pub fn JavaScriptBridge.create_object(obj: JavaScriptBridge, object: str, vararg
     let _box = gdblood_sys.GdExtensionDispatch.object_call_values(_mb, obj.id, 1 + varargs.len().to_i64())
     hold_value(read_variant(std.ffi.Ptr.as_const(_box)), _box)
 }
-pub fn JavaScriptBridge.download_buffer(obj: JavaScriptBridge, buffer: Vec<u8>, name: str, mime: str = "application/octet-stream") needs { Godot } {
+pub fn JavaScriptBridge.download_buffer(buffer: Vec<u8>, name: str, mime: str = "application/octet-stream") needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     GodotCalls.begin(6770, "JavaScriptBridge.download_buffer", 3352272093, obj.id)
     push_value_packed_byte_array(buffer)
     gdblood_sys.GdExtensionDispatch.ptrcall_push_value(29)
@@ -96,13 +104,16 @@ pub fn JavaScriptBridge.download_buffer(obj: JavaScriptBridge, buffer: Vec<u8>, 
     gdblood_sys.GdExtensionDispatch.ptrcall_push_string_utf8(mime)
     let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
 }
-pub fn JavaScriptBridge.pwa_needs_update(obj: JavaScriptBridge) -> bool needs { Godot } {
+pub fn JavaScriptBridge.pwa_needs_update() -> bool needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     GodotCalls.call0_i64(6771, "JavaScriptBridge.pwa_needs_update", 36873697, obj.id) != 0
 }
-pub fn JavaScriptBridge.pwa_update(obj: JavaScriptBridge) -> Error needs { Godot } {
+pub fn JavaScriptBridge.pwa_update() -> Error needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     Error.from_i64(GodotCalls.call0_i64(6772, "JavaScriptBridge.pwa_update", 166280745, obj.id))
 }
-pub fn JavaScriptBridge.force_fs_sync(obj: JavaScriptBridge) needs { Godot } {
+pub fn JavaScriptBridge.force_fs_sync() needs { Godot } {
+    let obj = JavaScriptBridge.singleton()
     GodotCalls.call0_void(6773, "JavaScriptBridge.force_fs_sync", 3218959716, obj.id)
 }
 /// Runs `handler` of `me` on every `pwa_update_available()`.

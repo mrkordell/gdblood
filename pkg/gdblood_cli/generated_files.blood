@@ -68,7 +68,11 @@ priv fn update_generated(workspace: GameWorkspace, gdblood: str, needed: Vec<str
         said.push(problem.show())
     }
     if plan.scene_classes.fields.is_empty() { return plan }
-    for fault in workspace.check_scenes(plan.scene_classes, needed)? { said.push(fault.show()) }
+    for fault in workspace.check_scenes(plan.scene_classes, needed)? {
+        let problem = fault.clone()
+        if problem.is_error() { problem.kind = "warning" }
+        said.push(problem.show())
+    }
     plan
 }
 
@@ -169,7 +173,7 @@ pub fn GeneratedPlan.explain_engine_in_trait(plan: GeneratedPlan, line: str) -> 
 /// What to say about more calls of `edit` than Blood expands in one function. Blood says that `edit` calls itself.
 /// Reads "rejected block_expand: shop.Barrel.edit takes a block and reaches itself; .. at shop/barrel.blood:14:5".
 pub fn explain_many_edits(line: str) -> Option<str> {
-    if !line.contains("edit takes a block and reaches itself") && !line.contains("edit_in_place takes a block and reaches itself") { return .None }
+    if !["edit", "edit_in_place"].any({ name => line.contains(".$name takes a block and reaches itself") }) { return .None }
     let (path, number) = error_place(line) ?? return .None
     .Some("$path:$number: error: this function calls `edit` too often: Blood takes at most 256 calls of it in one function, and says something else about that below. Change several fields in one `edit`, use a loop, or split the function.")
 }
@@ -210,13 +214,18 @@ pub fn explain_errors(workspace: GameWorkspace, plan: GeneratedPlan, output: str
 pub fn explain_missing_method(plan: GeneratedPlan, line: str) -> Option<str> {
     let missing = text_between(line, "no method `.", "`") ?? return .None
     let path = text_between(line, "` on `", "`") ?? return .None
+    if plan.explain_missing_on_state(path, missing, plan.state_name_in(line)) is .Some(why) { return .Some(at_place_of(line, why)) }
     for offer in plan.offers {
-        let is_state = state_type(offer.path) == path
-        if offer.path != path && !is_state { continue }
-        let found = if is_state { offer.explain_missing_on_state(missing, plan.state_name_in(line)) } else { offer.explain_missing(missing) }
-        let why = found ?? return .None
+        if offer.path != path { continue }
+        let why = offer.explain_missing(missing) ?? return .None
         return .Some(at_place_of(line, why))
     }
+    .None
+}
+
+/// What to do about `s.<missing>()`, where `path` is the type of `s` with or without its namespace, or nothing if that is no state of a class.
+pub fn GeneratedPlan.explain_missing_on_state(plan: GeneratedPlan, path: str, missing: str, state: str) -> Option<str> {
+    for offer in plan.offers { if state_type(offer.path) == path || state_type(offer.name) == path { return offer.explain_missing_on_state(missing, state) } }
     .None
 }
 

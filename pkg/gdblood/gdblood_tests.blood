@@ -208,6 +208,7 @@ test "a derived class lists the resources in generic types, also in one inside a
 priv struct TestArchive.State {
     pub node: Node
     pub seasons: Pool<Frozen<i64>> = Pool.new()
+    pub ready: Pool<GodotValue<Vec<i32>>> = Pool.new()
 }
 
 @derive(StateCode)
@@ -235,6 +236,27 @@ test "frozen values are found in generic types, and a job can have such types" {
     Class.drop_frozen<TestArchive.State>(mut is_dropped, ids[0])
     assert is_dropped
     refuse_objects_in<TestSorting>()
+}
+
+priv layer KeepsNine: ForGodot {
+    fn push(value: Variant, count: i64, item_type: VariantType) {}
+    fn keep() -> u64 { (1 << 63) | 9 }
+}
+
+priv struct TestAnswer { result: Pool<GodotValue<Vec<i32>>> }
+
+@derive(gdblood.JobValues)
+priv struct TestAnswerValues { input: i64, result: TestAnswer }
+
+test "a field keeps a value that a job made ready for Godot" {
+    refuse_objects_in<TestAnswerValues>()
+    let archive: TestArchive.State = Class.create<TestArchive.State>(Object.none())
+    let ready: GodotValue<Vec<i32>> = provide { KeepsNine } { GodotValue.new<Vec<i32>>([1, 2]) }
+    assert !ready.is_none()
+    archive.ready.spares.push(ready)
+    let ids: Vec<u64> = []
+    Class.resources<TestArchive.State>(archive, mut ids)
+    assert ids == [(1 << 63) | 9]
 }
 
 test "the next build takes the saved values of generic types" {
@@ -309,6 +331,7 @@ priv struct OldGate.State {
     pub tag: str = ""
     pub depth: i64 = 0
     pub seed: u64 = 0
+    pub dice: gdblood_state.RandomNumberGenerator = gdblood_state.RandomNumberGenerator.with_seed(1)
 }
 
 @derive(StateCode)
@@ -338,6 +361,7 @@ priv struct NewGate.State {
     pub name: i64 = 7
     pub depth: u64 = 4
     pub seed: i64 = 2
+    pub dice: gdblood_state.RandomNumberGenerator = gdblood_state.RandomNumberGenerator.with_seed(1)
 }
 
 @derive(StateCode)
@@ -365,6 +389,8 @@ test "the next build takes the saved fields it still has a place for and notes t
     old.tag = "x"
     old.depth = -1
     old.seed = std.u64.MAX
+    old.dice.set_seed(-7)
+    let _ = old.dice.randi()
     let entries: Vec<DictionaryEntry> = []
     Class.save<OldGate.State>(old, mut entries)
 
@@ -382,6 +408,7 @@ test "the next build takes the saved fields it still has a place for and notes t
     assert new.doors.get_view("oak") is .Some(shelf) && shelf.icon is .Some(icon) && icon.id == 8
     let all = SavedFields { type_name: "", entries: [] }
     close_saved(mut all, fields)
+    assert new.dice == old.dice && new.dice.randi() == old.dice.randi()
     // Neither has a number that the other type could be.
     assert new.depth == 4 && new.seed == 2
     assert all.notes.any() { note => note.contains("`Gate.depth` does not fit") } && all.notes.any() { note => note.contains("`Gate.seed` does not fit") }

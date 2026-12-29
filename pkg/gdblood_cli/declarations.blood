@@ -303,7 +303,7 @@ priv fn Preamble.add_doc_line(mut above: Preamble, file: SourceFile, at: u64) {
     above.doc.push(text)
 }
 
-priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "tool", "constant", "command"]
+priv const MARKER_WORDS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "pointed", "places", "load_save", "tool", "constant", "command"]
 
 // Tags of other documentation, which stand alone on a line too. Godot's own help has the first two.
 priv const DOCUMENTATION_TAGS: Vec<str> = [
@@ -669,7 +669,8 @@ priv fn after_value(file: SourceFile, first: u64, end: u64) -> u64 {
 }
 
 pub fn SourceFile.starts_line(file: SourceFile, at: u64) -> bool {
-    at > 0 && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
+    // A text comes behind the code in its `${..}`, and begins before that.
+    at > 0 && file.tokens[at - 1].end <= file.tokens[at].start && file.text[file.tokens[at - 1].end..file.tokens[at].start].contains("\n")
 }
 
 /// Reads a struct, an enum or a `type` up to its body, and returns the place of the body.

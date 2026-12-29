@@ -14,10 +14,12 @@ pub struct Fixtures { pub venues: Vec<str>, pub capacity: Map<str, i64> }
 pub struct JobRunner.State {
     pub node: gdblood.Node
     pub run: gdblood.Run = gdblood.Run.none()
+    pub other_run: gdblood.Run = gdblood.Run.none()
     /// What the handlers heard, in order.
     pub heard: Vec<str> = []
     pub days: Vec<Matchday> = []
     pub fixtures: gdblood.Frozen<Fixtures> = gdblood.Frozen.none()
+    pub paths: gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> = gdblood.GodotValue.none()
 }
 
 /// Knows nothing of Godot, so a test can call it too.
@@ -38,8 +40,21 @@ pub fn play_season(season: Season) -> Vec<Matchday> needs { std.tasks.Tasks, gdb
 ///
 /// @background
 pub fn go_wrong(index: i64) -> i64 needs { std.tasks.Tasks } {
+    if index < 0 { return gdblood_state.must_fit_u32(index).to_i64() }
     let short: Vec<i64> = [1]
     if index > 5 { std.tasks.par_map([1u64, 2, 3, 4], { i => short[i] })[0] } else { short[index.to_u64()] }
+}
+
+/// Two of these at once have their errors at two places, at about the same time.
+///
+/// @background
+pub fn go_wrong_with_others(which: i64) -> i64 needs { std.tasks.Tasks } {
+    let short: Vec<i64> = [1]
+    if which == 0 {
+        std.tasks.par_map([1u64, 2, 3, 4], { i => short[i] })[0]
+    } else {
+        std.tasks.par_map([5u64, 6, 7, 8], { i => short[i] + 1 })[0]
+    }
 }
 
 /// @background
@@ -130,6 +145,24 @@ pub fn JobRunner.trap(me: JobRunner, index: i64) needs { gdblood.Godot } {
     let _ = me.start_job(GO_WRONG, index, JobRunner.NUMBER_DONE.with("trap"))
 }
 
+/// `trap` in `par_map`, in two jobs at once.
+///
+/// @method
+pub fn JobRunner.trap_together(me: JobRunner) needs { gdblood.Godot } {
+    let _ = me.start_job(GO_WRONG_WITH_OTHERS, 0, JobRunner.NUMBER_DONE.with("first"))
+    let _ = me.start_job(GO_WRONG_WITH_OTHERS, 1, JobRunner.NUMBER_DONE.with("second"))
+}
+
+/// Starts a job while everything that could hold its input is taken.
+///
+/// @method
+pub fn JobRunner.start_without_room(me: JobRunner) needs { gdblood.Godot } {
+    let boxes: Vec<u64> = []
+    while std.hot.try_box_new_shared<u64>(1) is .Ok(box) { boxes.push(box) }
+    me.set_run(me.start_job(SQUARE, 2, JobRunner.NUMBER_DONE.with("no room")))
+    for box in boxes { let _ = std.hot.try_box_drop<u64>(box) }
+}
+
 /// @method
 pub fn JobRunner.freeze(me: JobRunner, venues: i64) needs { gdblood.Godot } {
     let fixtures = Fixtures { venues: ["venue $i" for i in 0..venues], capacity: [] }
@@ -200,6 +233,96 @@ pub fn JobRunner.text_done(me: JobRunner, result: gdblood.JobResult<str>) needs 
     me.push_heard(if result is .Done(text) { text.clone() } else { "nothing" })
 }
 
+/// A number for Blood, and lists that only GDScript reads.
+pub struct Paths { pub steps: u64, pub cells: gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>>, pub names: gdblood.GodotValue<Vec<str>> }
+
+/// @background
+pub fn find_paths(count: i64) -> Paths needs { gdblood.ForGodot } {
+    let cells: Vec<Vec<gdblood.Vector3i>> = [[gdblood.Vector3i { x: i.to_i32(), y: step, z: 0 } for step in 0i32..3] for i in 0..count]
+    if count == 13 { cells[13].clear() }
+    Paths { steps: cells.len() * 3, cells: gdblood.GodotValue.new(move cells), names: gdblood.GodotValue.new(["one", "two"]) }
+}
+
+/// @method
+pub fn JobRunner.find_paths(me: JobRunner, count: i64) needs { gdblood.Godot } {
+    let _ = me.start_job(FIND_PATHS, count, JobRunner.PATHS_FOUND)
+}
+
+/// @handler
+pub fn JobRunner.paths_found(me: JobRunner, result: gdblood.JobResult<Paths>) needs { gdblood.Godot } {
+    let .Done(found) = result else { me.push_heard("no paths"); return }
+    me.set_paths(found.cells)
+    me.push_heard("${found.steps} steps")
+    me.emit(JobRunner.Named { names: found.names })
+}
+
+/// `between` makes the field let go of the paths.
+///
+/// @method
+pub fn JobRunner.give_paths_after(me: JobRunner, between: gdblood.Callable) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    between.call([]).release()
+    paths
+}
+
+/// `between` frees `other`, whose paths these are.
+///
+/// @method
+pub fn JobRunner.give_paths_of(_me: JobRunner, other: JobRunner, between: gdblood.Callable) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.Godot } {
+    let paths = other.paths()
+    between.call([]).release()
+    paths
+}
+
+/// @method
+pub fn JobRunner.paths_and_none(me: JobRunner) -> Vec<gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>>> needs { gdblood.Godot } {
+    [me.paths(), gdblood.GodotValue.none()]
+}
+
+/// @method
+pub fn JobRunner.name_nobody(me: JobRunner) needs { gdblood.Godot } { me.emit(JobRunner.Named { names: gdblood.GodotValue.none() }) }
+
+/// @background
+pub fn hide_object(id: i64) -> gdblood.GodotValue<gdblood.Variant> needs { gdblood.ForGodot } {
+    let object = gdblood.Object.from_id(id.to_u64())
+    gdblood.GodotValue.new(.Array([.Int(1), .Object(object), .Callable(gdblood.Callable { object, method: "free" })]))
+}
+
+/// @method
+pub fn JobRunner.hide_object(me: JobRunner, id: i64) needs { gdblood.Godot } {
+    let _ = me.start_job(HIDE_OBJECT, id, JobRunner.DEEP_MADE)
+}
+
+/// @background
+pub fn make_deep(levels: i64) -> gdblood.GodotValue<gdblood.Variant> needs { gdblood.ForGodot } {
+    let deep: gdblood.Variant = .Int(1)
+    for _ in 0..levels { deep = .Array([deep]) }
+    gdblood.GodotValue.new(move deep)
+}
+
+/// @method
+pub fn JobRunner.make_deep(me: JobRunner, levels: i64) needs { gdblood.Godot } {
+    let _ = me.start_job(MAKE_DEEP, levels, JobRunner.DEEP_MADE)
+}
+
+/// @handler
+pub fn JobRunner.deep_made(me: JobRunner, result: gdblood.JobResult<gdblood.GodotValue<gdblood.Variant>>) needs { gdblood.Godot } {
+    me.push_heard(if result is .Done(_) { "deep" } else { "not deep" })
+}
+
+@derive(gdblood.Signal)
+pub struct JobRunner.Named { pub names: gdblood.GodotValue<Vec<str>> }
+
+/// @method
+pub fn JobRunner.see_paths(me: JobRunner) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.Godot } { me.paths() }
+
+/// @method
+pub fn JobRunner.take_paths(me: JobRunner) -> gdblood.GodotValue<Vec<Vec<gdblood.Vector3i>>> needs { gdblood.Godot } {
+    let paths = me.paths()
+    me.set_paths(gdblood.GodotValue.none())
+    paths
+}
+
 /// @method
 pub fn JobRunner.sleep(me: JobRunner, milliseconds: i64) needs { gdblood.Godot } {
     me.set_run(me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with("sleeper")))
@@ -207,7 +330,42 @@ pub fn JobRunner.sleep(me: JobRunner, milliseconds: i64) needs { gdblood.Godot }
 
 /// @method
 pub fn JobRunner.wait_for_cancel(me: JobRunner) needs { gdblood.Godot } {
-    me.set_run(me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter")))
+    let _ = me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter"))
+}
+
+/// Starts a job in place of the one in the field. It takes so long, whether or not it is asked to stop.
+///
+/// @method
+pub fn JobRunner.restart(me: JobRunner, milliseconds: i64, label: str) needs { gdblood.Godot } {
+    me.set_run(me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with(label.clone())))
+}
+
+/// `restart` as part of a larger change.
+///
+/// @method
+pub fn JobRunner.restart_in_edit(me: JobRunner, milliseconds: i64, label: str) needs { gdblood.Godot } {
+    let run = me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with(label.clone()))
+    me.edit() { mut s => s.run = run }
+}
+
+/// The job goes to the other field, and is as good there.
+///
+/// @method
+pub fn JobRunner.move_run(me: JobRunner) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.other_run = s.run
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @method
+pub fn JobRunner.never_mind(me: JobRunner) needs { gdblood.Godot } { me.set_run(gdblood.Run.none()) }
+
+/// Waits for a job that asks whether it should stop, and says so if it was.
+///
+/// @method
+pub fn JobRunner.wait_in_field(me: JobRunner) needs { gdblood.Godot } {
+    me.set_run(me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter in the field")))
 }
 
 /// Several threads in a method that waits for them.
