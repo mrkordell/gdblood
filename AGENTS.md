@@ -43,7 +43,7 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
   (see "Supported Godot versions" in `docs/CODEGEN.md`).
 - `scripts/check_invariants.py` — Automated repository invariant checker (including that extensions contain no C).
 - `scripts/check_signatures.py` — Compares each generated method with `extension_api.json`: argument and result types, order, layout and hash.
-- `scripts/made_up_properties.sh` — Asks Godot which classes make up properties that `extension_api.json` lacks. Its answer is `pkg/gdblood_codegen/made_up_properties.tsv`.
+- `scripts/made_up_properties.sh` — Asks Godot which classes make up properties that `extension_api.json` lacks, and which names they take without listing them. `words_in_program.py` finds the words to try. Its answer is `pkg/gdblood_codegen/made_up_properties.tsv`.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/commands_at_once_test.sh` — Runs `watch`, `build`, `test` and Blood at the same time while the source changes.
 - `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.

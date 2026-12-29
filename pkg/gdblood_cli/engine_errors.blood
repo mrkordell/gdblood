@@ -138,14 +138,38 @@ priv fn GameKnowledge.explain_message(k: GameKnowledge, e: EngineError, mut p: P
         return
     }
     if text_between(text, "nonexistent signal '", "'") is .Some(name) {
-        p.fix = "declare it: `@derive(gdblood.Signal) pub struct Class.Name { .. }`"
+        p.fix = k.source.cure_signal(text_between(text, "Object of type '", "'") ?? "", name)
         if k.find_in_scenes("signal=\"$name\"")? is .Some(place) {
             p.file = place.0.clone()
             p.line = place.1
         }
         return
     }
+    if text.contains(", and ") && text.contains(" has no such method") {
+        let new_name = text_between(text, "Did you mean `", "`")
+        p.fix = if new_name is .Some(name) { "connect it to `$name`: write `method=\"$name\"` in this line" } else { "write a method that is there after `method=` in this line, or add this one" }
+        return
+    }
     k.explain_csharp(text, mut p)
+}
+
+/// `ScoreChanged` for `score_changed`.
+priv fn signal_type(name: str) -> str {
+    let out = ""
+    for word in name.split("_") { if word != "" { out.push("${word[0..1].upper()}${word[1..word.len()]}") } }
+    out
+}
+
+/// What to do about a connection to the signal `name`, which objects of the class do not have.
+priv fn AuthorSource.cure_signal(source: AuthorSource, class_name: str, name: str) -> str {
+    if source.class_of(class_name) == "" { return "change `$name` to a signal that a `$class_name` has, or give it one" }
+    let declare = "declare it: `@derive(gdblood.Signal) pub struct $class_name.${signal_type(name)} { .. }`"
+    let own: Vec<str> = []
+    for found in source.declared.types {
+        let (owner, signal) = split_owner(found.name)
+        if owner == class_name && has_derive(found, "Signal") { own.push("`${snake(signal)}`") }
+    }
+    if own.is_empty() { declare } else { "if it has another name now, write that in the scene: `$class_name` has ${std.text.join(own, ", ")}. If it is new, $declare" }
 }
 
 /// An exception of C#: "System.X: text" and lines with "   at Shop.Buy() in /game/Shop.cs:line 12".
