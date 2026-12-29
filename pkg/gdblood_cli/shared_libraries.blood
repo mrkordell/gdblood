@@ -62,7 +62,7 @@ pub fn share_library(library: str, shared: str) needs { std.sys.Fs } fails { std
 /// Whether git has all of the source as it is, so that others can come to have the same.
 pub fn is_committed(root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let git = std.sys.which("git", .AllowScripts) ?? return false
-    let state = std.sys.Process.run_status(command_in(root, git, ["status", "--porcelain", "--", "."])) catch { std.sys.IoError { .. } => return false }
+    let state = std.sys.Process.run_status(git_command(root, git, ["status", "--porcelain", "--", "."])) catch { std.sys.IoError { .. } => return false }
     if !(state.status is .Code { code: 0 }) { return false }
     // Godot rewrites files of the project, which are no source of a library.
     !state.stdout.lines().any({ line => line.contains(".blood") })
