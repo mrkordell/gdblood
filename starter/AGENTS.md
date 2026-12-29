@@ -73,7 +73,7 @@ test "a ship is sent" {
 ```
 
 - **A rule, `mut s: Harbour.State`,** changes the fields. It has no engine, so tests can call it. Write most of the game so.
-  With many rules, make them a package that cannot call Godot at all: `docs rules-in-a-package`.
+  With many, make them a package without Godot: `docs rules-in-a-package`. Slow work: `docs heavy-work-on-other-threads`.
   Your own `Harbour.State.set_sent(mut s, sent: i64)` runs for `me.set_sent(5)`: mark it `/// @method`.
 - **`changed`** shows them. It runs after `_ready`, and before a frame whenever a field changed. Never call it.
   What a player types is shown with `line.show_text(s.name)`: `set_text` moves the caret. One `show_rows` for each container.
