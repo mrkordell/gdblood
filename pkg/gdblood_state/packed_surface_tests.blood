@@ -1,0 +1,54 @@
+namespace gdblood_state
+
+// `examples/callback_checks/godot_project/packed_surface_test.gd` compares the bytes with Godot's.
+
+priv const CORNER: Vec<(f32, f32, f32)> = [(0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (0.0, 0.0, -1.0)]
+
+priv fn problem_of(parts: SurfaceParts) -> str {
+    match try pack_surface(parts) {
+        .Ok(_) => "none"
+        .Err(error) => error.message()
+    }
+}
+
+test "a triangle, its box and its colors" {
+    let surface = pack_surface(SurfaceParts {
+        positions: CORNER
+        colors: [(1.0, 0.5, 0.0, 1.0), (2.0, -1.0, 0.2, 0.999), (0.0, 0.0, 0.0, 0.0)]
+        indices: .Some([2, 1, 0])
+    })?
+    assert surface.vertex_count() == 3
+    assert surface.index_count() == 3
+    assert surface.bounds() == ((0.0f32, 0.0f32, -1.0f32), (2.0f32, 0.00001f32, 1.0f32))
+    let (vertices, attributes, indices) = PackedSurface.into_data(move surface)
+    assert vertices.len() == 36
+    assert attributes == [255u8, 127, 0, 255, 255, 0, 51, 254, 0, 0, 0, 0]
+    assert indices == [2u8, 0, 1, 0, 0, 0]
+}
+
+test "indices take four bytes once two are too few" {
+    for count in [65535u64, 65538] {
+        let surface = pack_surface(SurfaceParts { positions: [(0.0f32, 0.0f32, 0.0f32) for _ in 0..count], indices: .Some([0, 1, 2]) })?
+        let (_, _, indices) = PackedSurface.into_data(move surface)
+        assert indices.len() == if count == 65535 { 6 } else { 12 }
+    }
+}
+
+test "nothing to draw is no error" {
+    assert pack_surface(SurfaceParts {})?.is_empty()
+    assert pack_surface(SurfaceParts { indices: .Some([]) })?.is_empty()
+    assert pack_surface(SurfaceParts { positions: CORNER, indices: .Some([]) })?.is_empty()
+}
+
+test "a wrong part is named" {
+    let zero: f32 = 0.0
+    assert problem_of(SurfaceParts { positions: CORNER, uv2: [(0.0, 0.0)] }).contains("`uv2`")
+    assert problem_of(SurfaceParts { colors: [(0.0, 0.0, 0.0, 0.0)] }).contains("`colors`")
+    assert problem_of(SurfaceParts { positions: CORNER, indices: .Some([0, 1, 3]) }).contains("`indices[2]`")
+    assert problem_of(SurfaceParts { positions: CORNER, indices: .Some([0, -1, 2]) }).contains("`indices[1]`")
+    assert problem_of(SurfaceParts { indices: .Some([0, 1, 2]) }).contains("`indices[0]`")
+    assert problem_of(SurfaceParts { positions: CORNER, indices: .Some([0, 1]) }).contains("`indices`")
+    assert problem_of(SurfaceParts { positions: CORNER[0..2].to_vec() }).contains("`positions`")
+    assert problem_of(SurfaceParts { positions: CORNER, normals: [(0.0, 1.0, 0.0), (0.0, zero / zero, 0.0), (0.0, 1.0, 0.0)] }).contains("`normals[1]`")
+    assert problem_of(SurfaceParts { positions: CORNER, custom1: [(0.0, 0.0, 0.0, 1.0f32 / zero) for _ in 0..3] }).contains("`custom1[0]`")
+}
