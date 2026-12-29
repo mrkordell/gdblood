@@ -21,6 +21,95 @@ fail() {
 }
 commit() { git add . && git -c user.name=test -c user.email=test@example.com commit -qm "$1"; }
 
+echo "A command writes to the folder it was started in or given, and to no project around that"
+around="$folder/around"
+mkdir -p "$around/game" "$around/copies/farm/client" "$folder/library"
+printf 'config_version=5\n' | tee "$around/game/project.godot" >"$around/copies/farm/client/project.godot"
+cp "$around/game/project.godot" "$folder/library"
+(cd "$folder/library" && git init -q && commit "A library")
+cd "$around"
+git init -q
+echo "copies/" >.gitignore
+commit "A game"
+git worktree add -q copies/tree
+git -c protocol.file.allow=always submodule add -q "$folder/library" library
+commit "A submodule"
+echo "not committed" >game/note.txt
+state() { git -C "$around" status --porcelain --ignored --untracked-files=all; }
+# All that `stops WORDS.. -- COMMAND..` runs has to fail, say every one of WORDS, and leave everything as it was.
+stops() {
+  local words=() word before
+  while [[ "$1" != -- ]]; do words+=("$1") && shift; done
+  shift
+  before="$(state)"
+  if "$ROOT/gdblood" "$@" >"$folder/log" 2>&1; then fail "\`$*\` did not stop"; fi
+  for word in "${words[@]}"; do grep -qF -- "$word" "$folder/log" || fail "\`$*\` does not say: $word"; done
+  [[ "$(state)" == "$before" ]] || fail "\`$*\` stopped, and wrote: $(state)"
+}
+into() { grep -qxF "gdblood: writing into $1" <(head -n 1 "$folder/log") || fail "did not say first that it writes into $1"; }
+# What is not committed counts where it writes.
+stops "commit what is in $around first" "game/note.txt" -- add game
+rm game/note.txt
+stops "$around/game" "--root $around" -- add . --in game
+stops "$folder" "--root $around" -- add around/game --in "$folder"
+stops "is not in $around/copies" -- add game --root copies
+stops "git ignores $around/copies/farm/client" -- add copies/farm/client --root .
+stops "$around/copies/tree is a git repository or worktree of its own" -- add copies/tree/game --root .
+stops "$around/library is a git repository or worktree of its own" -- add library --root .
+echo "not committed" >copies/tree/note.txt
+stops "commit what is in $around/copies/tree first" "note.txt" -- add game --in copies/tree
+rm copies/tree/note.txt
+echo "not committed" >library/note.txt
+stops "commit what is in $around/library first" -- add library
+rm library/note.txt
+# And then the same projects do get Blood, while the one around them is in the middle of something.
+echo "not committed" >game/note.txt
+before="$(git status --porcelain)"
+(cd copies/farm && "$ROOT/gdblood" add client farm) 2>"$folder/log" || fail "no Blood for a copy that git ignores"
+into "$around/copies/farm/client"
+grep -q "No git repository keeps this folder" "$folder/log" || fail "did not say that there is no way back"
+"$ROOT/gdblood" add copies/tree/game tree --root copies/tree 2>"$folder/log" || fail "no Blood for a worktree"
+into "$around/copies/tree"
+[[ "$(git status --porcelain)" == "$before" ]] || fail "\`add\` wrote into the project around a copy or a worktree: $(git status --porcelain)"
+"$ROOT/gdblood" add library 2>"$folder/log" || fail "no Blood for a submodule"
+into "$around/library"
+[[ "$(git status --porcelain --ignore-submodules=all)" == "$before" ]] || fail "\`add\` wrote into the project around a submodule: $(git status --porcelain)"
+rm game/note.txt
+(cd library && commit "Blood")
+commit "Blood in the submodule"
+# Now with Blood in the project around them.
+"$ROOT/gdblood" add game 2>"$folder/log" || fail "no Blood for the game around them"
+into "$around"
+rm -rf copies/farm/client library
+mkdir -p copies/farm/client
+cp game/project.godot copies/farm/client
+for command in setup upgrade generate "rename Hello Bye" build "check --quick" "play start" "docs Button" test; do
+  # shellcheck disable=SC2086
+  stops "$around/copies/farm" "Git ignores" "--root $around" -- $command --in copies/farm
+done
+for command in setup upgrade generate "rename Hello Bye"; do
+  # shellcheck disable=SC2086
+  stops "$around/game" "--root $around" -- $command --in game
+done
+stops "no workspace.blood in $around/game" -- generate --root game
+"$ROOT/gdblood" generate --root . --in game >"$folder/log" 2>&1 || fail "\`generate\` refused the folder that --root names"
+grep -qF "\`generate\` writes into $around:" <(head -n 1 "$folder/log") || fail "\`generate\` did not say first where it writes"
+"$ROOT/gdblood" docs Button.pressed --in game >"$folder/log" 2>&1 || fail "\`docs\` does not work in a folder of the game"
+grep -qF "works in $around" "$folder/log" || fail "\`docs\` did not say where it works"
+# `play` needs no Blood, and plays a project of its own there. This Godot does not start, which comes after the folder.
+for words in "--in copies/farm/client" "--root copies/farm/client"; do
+  # shellcheck disable=SC2086
+  if GODOT=/nowhere "$ROOT/gdblood" play start --headless $words >"$folder/log" 2>&1; then fail "played without a Godot"; fi
+  if grep -q "Git ignores" "$folder/log"; then fail "\`play\` refused a project without Blood in an ignored folder"; fi
+  [[ -d copies/farm/client/.gdblood/play && ! -e .gdblood/play ]] || fail "\`play\` works in another folder than the project's"
+  rm -r copies/farm/client/.gdblood
+done
+"$ROOT/gdblood" add copies/farm/client 2>"$folder/log" || fail "took the Blood of the project around it for the copy's own"
+into "$around/copies/farm/client"
+(cd "$folder" && "$ROOT/gdblood" new fresh --in around/copies) 2>"$folder/log" || fail "\`new\` failed"
+grep -qF "writing into $around/copies/fresh:" <(head -n 1 "$folder/log") || fail "\`new\` did not say first where it writes"
+[[ -f copies/fresh/workspace.blood && ! -e "$folder/fresh" ]] || fail "\`new\` did not write where it said"
+
 mkdir -p "$repo/client/fields" "$repo/client/addons/other" "$repo/tests" "$repo/old/client"
 cd "$repo"
 git init -q
@@ -88,7 +177,7 @@ mkdir "$folder/whole"
 cp -r client/. "$folder/whole"
 rm -rf "$folder"/whole/{farm.gdextension,bin,.godot,addons/gdblood}
 sed -i 's|"res://addons/gdblood/plugin.cfg", ||' "$folder/whole/project.godot"
-(cd "$folder/whole" && git init -q && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
+(cd "$folder/whole" && git init -q && commit "A project" && "$ROOT/gdblood" add . farm && gdblood/gdblood check --quick)
 [[ -f "$folder/whole/blood/.gdignore" && -f "$folder/whole/gdblood/.gdignore" ]] || fail "Godot looks for assets in Blood's folders"
 
 echo "A project without git, in a folder with a space"
