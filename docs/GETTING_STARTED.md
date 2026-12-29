@@ -587,6 +587,9 @@ pub struct Hero.State {
 }
 ```
 
+No export is a `u64`: Godot has no such number, and would lose a large one when it saves the scene. Methods and handlers may take
+and return one, for places in a list. A negative number from Godot is refused, and one that is too large for Godot ends the call.
+
 The enum is a list of names, and `weapon` only takes an `Item`. An `Item` can be saved as a `.tres` file, as in GDScript.
 
 | GDScript | Blood |

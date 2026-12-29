@@ -4,6 +4,9 @@ namespace gdblood_state
 /// Godot takes no value that is nested deeper.
 pub const DEEPEST_NESTING: u64 = 100
 
+/// Stands before the bits of a number that is too large for Godot.
+pub const LARGE: str = "large number"
+
 /// A saved value that does not fit the type its field has now.
 @derive(Copy)
 pub struct NotKept {}
@@ -12,6 +15,10 @@ pub struct NotKept {}
 pub trait SavedNumber {
     fn save(x: Self) -> i64
     fn load(value: i64) -> Option<Self>
+    /// Whether `save` had to make a negative number of it. It is then saved together with `LARGE`, so that no field with
+    /// another type takes it for a number.
+    fn is_large(_x: Self) -> bool { false }
+    fn load_large(_value: i64) -> Option<Self> { .None }
 }
 
 impl SavedNumber for u8 {
@@ -29,10 +36,12 @@ impl SavedNumber for u32 {
     fn load(value: i64) -> Option<u32> { if value >= 0 && value <= 4294967295 { .Some(value.to_u32()) } else { .None } }
 }
 
-/// Bit for bit: the upper half is negative in Godot.
+/// Godot has no numbers for the upper half.
 impl SavedNumber for u64 {
     fn save(x: u64) -> i64 { x.to_i64() }
-    fn load(value: i64) -> Option<u64> { .Some(value.to_u64()) }
+    fn load(value: i64) -> Option<u64> { if value >= 0 { .Some(value.to_u64()) } else { .None } }
+    fn is_large(x: u64) -> bool { x > 9223372036854775807 }
+    fn load_large(value: i64) -> Option<u64> { .Some(value.to_u64()) }
 }
 
 impl SavedNumber for i8 {

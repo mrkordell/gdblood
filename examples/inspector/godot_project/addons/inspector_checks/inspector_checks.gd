@@ -154,7 +154,6 @@ const HERO_PROPERTIES := [
 	["elements", TYPE_INT, &"", PROPERTY_HINT_FLAGS, "Fire,Water,Earth"],
 	["hits", TYPE_INT, &"", PROPERTY_HINT_LAYERS_2D_PHYSICS, ""],
 	["level", TYPE_INT, &"", PROPERTY_HINT_RANGE, "0,255"],
-	["place", TYPE_INT, &"", PROPERTY_HINT_RANGE, "0,100,or_greater"],
 	["odds", TYPE_PACKED_FLOAT64_ARRAY, &"", PROPERTY_HINT_TYPE_STRING, "3/1:0,1,0.05"],
 	["focus", TYPE_INT, &"Control.FocusMode", PROPERTY_HINT_ENUM, "None:0,Click:1,All:2,Accessibility:3"],
 	["grows", TYPE_INT, &"Control.SizeFlags", PROPERTY_HINT_FLAGS, "Fill:1,Expand:2,Expand Fill:3,Shrink Center:4,Shrink End:8"],

@@ -30,12 +30,13 @@ priv fn method_habits() -> Vec<MethodHabit> {
         MethodHabit { on: "Vec", names: ["join"], cure: "write `std.text.join(xs, \", \")`" }
         MethodHabit { on: "Vec", names: ["first", "front"], cure: "write `xs[0]`, or `xs.get_cloned(0)` for an `Option` if the list may be empty" }
         MethodHabit { on: "Vec", names: ["last", "back"], cure: "write `xs[xs.len() - 1]`, after asking `xs.is_empty()`" }
-        MethodHabit { on: "Vec", names: ["append", "push_back", "add"], cure: "write `xs.push(x)`" }
+        MethodHabit { on: "Vec", names: ["append", "append_array", "push_back", "add"], cure: "write `xs.push(x)` for one element, or `xs.append_cloned(other)` for all of another list" }
         MethodHabit { on: "Vec", names: ["position", "find_custom"], cure: "write `xs.find_index() { x => x > 1 }`, or `xs.index_of(x)` for a value. Both give an `Option<u64>`" }
         MethodHabit { on: "Vec", names: ["remove_at", "erase", "swap_remove"], cure: "write `let _ = try xs.remove(i)` for a place, or `xs.retain() { x => x != gone }`" }
         MethodHabit { on: "Vec", names: ["sum"], cure: "write `xs.fold(0) { sum, x => sum + x }`, with `0.0` for floats" }
         MethodHabit { on: "Vec", names: ["collect", "to_list", "to_array"], cure: "`filter` and `map` give a list already" }
-        MethodHabit { on: "any", names: ["size", "length", "count"], cure: "write `.len()`, a `u64`. For the `i64` of Godot and most fields: `.len().to_i64()`" }
+        MethodHabit { on: "str", names: ["size", "length"], cure: "write `text.len()`, a `u64`. It counts bytes, and a letter such as `é` has two" }
+        MethodHabit { on: "any", names: ["size", "length"], cure: "write `.len()`, a `u64`. For the `i64` of Godot and most fields: `.len().to_i64()`" }
         MethodHabit { on: "any", names: ["has", "contains_key", "containskey"], cure: "write `.contains(..)`" }
         MethodHabit { on: "Map", names: ["iter", "items", "entries", "enumerate"], cure: "write `for key in m.keys() { .. }` and `m.get_cloned(key)`, or `m.for_each() { key, value => .. }`" }
         MethodHabit { on: "Option", names: ["unwrap", "expect"], cure: "write `let .Some(value) = found else { return }`, or `found ?? other`" }
@@ -79,7 +80,7 @@ pub fn AuthorSource.advise_blood(source: AuthorSource, r: Rejection) -> str {
         }
         "trait_impl" => source.advise_derive(r)
         "invalid_index_type" if r.message.contains("expected `u64`, found `i64`") => "a place in a list is a `u64`: `xs[i.to_u64()]`. Ask first whether `i` is below 0 or past the end"
-        "literal_out_of_range" if line.contains("[-1]") => "there are no negative places: write `xs[xs.len() - 1]`, after asking `xs.is_empty()`"
+        "literal_out_of_range" if is_last_place(line, r.column) => "there are no negative places: write `xs[xs.len() - 1]`, after asking `xs.is_empty()`"
         "view_escapes" => {
             // Whoever promises a view has to return one, and a copy would not help.
             let f = source.function_at(r.path, r.line) ?? return ""
@@ -88,12 +89,29 @@ pub fn AuthorSource.advise_blood(source: AuthorSource, r: Rejection) -> str {
             }
         }
         "cannot_mutate_immutable_borrow" => source.advise_loop(r)
-        "untyped_literal" if line.contains(" ?? ") && line.contains(" == ") => "`==` binds more tightly than `??`: write `(x ?? 0) == y`"
+        "untyped_literal" if compares_default(line) => "`==` binds more tightly than `??`: write `(x ?? 0) == y`"
         "type_mismatch" if r.message.starts_with("`try` wraps exactly one failure") && line.contains(" catch ") => "`catch` needs no `try` before it: write `f(..) catch { _ => .. }`"
         "type_mismatch" if r.message.starts_with("expected `std.Vec<()>`") && (line.contains(".remove(") || line.contains(".pop(")) =>
             "what this returns has to go somewhere, and it fails if there is nothing: `let _ = try xs.remove(i)`"
         _ => ""
     }
+}
+
+/// Whether the `-1` at `column` is in `xs[-1]`, and not in the list `[-1]`.
+priv fn is_last_place(line: str, column: u64) -> bool {
+    if column < 3 || column > line.len() || !line[column - 1..].starts_with("-1]") || line.byte(column - 2) != '[' { return false }
+    let before = line.byte(column - 3)
+    before == ')' || before == ']' || before == '_' || (before >= 'a' && before <= 'z') || (before >= 'A' && before <= 'Z') || (before >= '0' && before <= '9')
+}
+
+/// Whether a line has `x ?? 0 == y`, with one word between the two.
+priv fn compares_default(line: str) -> bool {
+    let parts = line.split(" ?? ")
+    for i in 1..parts.len() {
+        let words = parts[i].split(" ")
+        if words.len() > 2 && words[1] == "==" && !words[0].contains(")") { return true }
+    }
+    false
 }
 
 priv fn AuthorSource.advise_syntax(source: AuthorSource, r: Rejection, line: str) -> str {
@@ -152,10 +170,13 @@ priv fn AuthorSource.advise_untyped(source: AuthorSource, r: Rejection) -> str {
 
 /// `.Equal` where nothing says which enum it is of.
 priv fn AuthorSource.advise_variant(source: AuthorSource, r: Rejection, variant: str) -> str {
-    if variant == "Less" || variant == "Equal" || variant == "Greater" { return "write `Ordering.$variant`" }
     let here = source.function_at(r.path, r.line) ?? return ""
     let owners: Vec<str> = []
     for declared in source.declared.types { if declared.namespace_name == here.namespace_name && declared.variants.contains(variant) { owners.push(declared.name.clone()) } }
+    let is_order = variant == "Less" || variant == "Equal" || variant == "Greater"
+    // It may be any of them.
+    if owners.len() > 1 || (is_order && !owners.is_empty()) { return "" }
+    if is_order { return "write `Ordering.$variant`" }
     if owners.len() == 1 { "write `${owners[0]}.$variant`" } else { "" }
 }
 

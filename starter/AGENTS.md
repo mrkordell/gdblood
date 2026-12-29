@@ -10,7 +10,7 @@ The game is Blood in `my_game/`. Its Godot project is `godot/`, whose `main.tscn
 | `gdblood/gdblood check` | **Before you are done.** Also opens every scene and runs the game |
 | `gdblood/gdblood docs Button.pressed Vec.sort_by` | Signature and example of any name of Godot, Blood or this game. `docs Button` lists, `docs --find WORD` searches. `docs save`, `await`, `random`, `load`, `input` show whole answers, `docs guides` the longer ones |
 | `gdblood/gdblood play start "press Start" "step 60" "get Main" "shot a.png"` | Plays the game unseen, which waits between commands; `step 60` is one second. Then `play "tree"`, `play again` after a change, `play stop` |
-| `blood show --callers Harbour.State.send` | Who uses a function, by its whole name |
+| `blood show --callers Harbour.State.send` | Who uses a function |
 
 `check` and `play` build it. Don't edit `gdblood/`, `gdblood_generated/`.
 
@@ -117,7 +117,7 @@ pub fn forms(text: str, mut cranes: Vec<Crane>) -> Option<str> {
 }
 ```
 
-Places and `len()` are `u64`, which handlers and methods take too. Godot's calls have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`.
+Places and `len()` are `u64`, which handlers and methods take too, but no export. Godot's calls have `i64`: `xs[i.to_u64()]`, `xs.len().to_i64()`.
 `Vector2` holds `f32`: `x.to_f32()`. Vectors have `a.add(b)`, `a.scale(2.0)`, `get_x()`, `set_x(v)`. A missing node is
 `gdblood.Label.none()`, asked with `is_alive()`. Your own signal is `@derive(gdblood.Signal) pub struct Harbour.Left { pub id: i64 }`,
-sent with `me.emit(Harbour.Left { id })`. A mistake at run time ends one call and is logged: look with `play`.
+sent with `me.emit(Harbour.Left { id })`. A mistake at run time ends one call: look with `play`.

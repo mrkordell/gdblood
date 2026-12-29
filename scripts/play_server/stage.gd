@@ -113,6 +113,10 @@ func add_more() -> void:
 		sound.hide())
 	button("Again", Vector2(230, 400)).pressed.connect(get_tree().reload_current_scene)
 	button("Nothing", Vector2(340, 400))
+	button("Don't Save Game", Vector2(450, 400))
+	button("Save Game (F5)", Vector2(560, 400)).hide()
+	button("Load Game (F9)", Vector2(560, 400)).disabled = true
+	button("Quit (Esc)", Vector2(340, 350))
 	cover("Screen", Rect2(1000, 300, 100, 100))
 	var filled := SubViewport.new()
 	filled.name = "Filled"

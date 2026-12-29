@@ -93,6 +93,8 @@ MISTAKES = {
         "types", COUNTER, "set_h_size_flags", "`[.EXPAND]`"),
     "get on a reference": ([(COUNTER, COUNT, COUNT + '    let .Some(file) = gdblood.FileAccess.open("user://a", .READ) else { return }\n    file.get().close()\n    file.release()\n')],
         "types", COUNTER, "file.get()", "`.object`"),
+    "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
+        "types", COUNTER, "", "Export an `i64`, or keep the field without `export`"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
         "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
     "enum of objects used like an object": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found { Label(gdblood.Label) }\n\n'
@@ -142,6 +144,8 @@ NOT_OURS = {
     "borrowed result": 'pub fn first_part(a: str) -> view str { let b = "$a!"; b[0..1] }',
     "print in plain code": 'pub fn shout(a: i64) { print("$a") }',
     "function of Godot's in plain code": "pub fn limit(a: i64) -> i64 { clamp(a, 0, 10) }",
+    "minus one in a list": "pub fn bytes() -> u64 { let a: Vec<u8> = [-1]; a.len() }",
+    "own enum with Less": "pub enum Size { Less, More }\npub fn f() -> bool { let size = .Less; size is .More }",
     "lent value kept": "pub fn keep(mut a: Vec<str>, b: str) { a.push(b) }",
 }
 
@@ -190,7 +194,7 @@ FORMS = {"forms that Blood cannot read": {
     "join": ('pub fn f(a: Vec<str>) -> str { a.join(", ") }', '`std.text.join(xs, ", ")`', 'pub fn f(a: Vec<str>) -> str { std.text.join(a, ", ") }'),
     "first": ("pub fn f(a: Vec<i64>) -> i64 { a.first() ?? 0 }", "`xs.get_cloned(0)`", "pub fn f(a: Vec<i64>) -> i64 { a.get_cloned(0) ?? a[0] }"),
     "last": ("pub fn f(a: Vec<i64>) -> i64 { a.last() ?? 0 }", "`xs[xs.len() - 1]`", "pub fn f(a: Vec<i64>) -> i64 { if a.is_empty() { 0 } else { a[a.len() - 1] } }"),
-    "append": ("pub fn f(mut a: Vec<i64>) { a.append(1) }", "`xs.push(x)`", "pub fn f(mut a: Vec<i64>) { a.push(1) }"),
+    "append": ("pub fn f(mut a: Vec<i64>, b: Vec<i64>) { a.append(b) }", "`xs.append_cloned(other)`", "pub fn f(mut a: Vec<i64>, b: Vec<i64>) { a.push(1); a.append_cloned(b) }"),
     "position": ("pub fn f(a: Vec<i64>) -> u64 { a.position() { x => x > 1 } ?? 0 }", "`xs.find_index() { x => x > 1 }`", "pub fn f(a: Vec<i64>) -> u64 { a.find_index() { x => x > 1 } ?? a.index_of(3) ?? 0 }"),
     "remove_at": ("pub fn f(mut a: Vec<i64>) { a.remove_at(1) }", "`let _ = try xs.remove(i)`", "pub fn f(mut a: Vec<i64>) { let _ = try a.remove(1); a.retain() { x => x != 3 } }"),
     "sum": ("pub fn f(a: Vec<i64>) -> i64 { a.sum() }", "`xs.fold(0) { sum, x => sum + x }`", "pub fn f(a: Vec<i64>) -> i64 { a.fold(0) { sum, x => sum + x } }"),

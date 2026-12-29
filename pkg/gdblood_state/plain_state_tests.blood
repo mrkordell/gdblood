@@ -81,3 +81,11 @@ test "what holds a type that nothing can save starts fresh, and the rest is kept
     let .Some(later) = ClubLater.GdbloodStateCode.load(Club.GdbloodStateCode.save(club, 1), mut outer, mut limits) else { assert false; return }
     assert later.founded == 1900 && later.pitches.is_empty() && outer.notes.len() == 1
 }
+
+test "a number that the field's new type does not have is not kept as another one" {
+    let largest = save_number(std.u64.MAX)
+    assert (try load_number<u64>(largest)).ok() == .Some(std.u64.MAX)
+    assert (try load_number<u32>(largest)).ok() is .None && SavedAsIs.load<i64>(largest) is .None
+    assert (try load_number<u64>(save_value(-1i64))).ok() is .None
+    assert (try load_number<u64>(save_value(7i64))).ok() == .Some(7)
+}

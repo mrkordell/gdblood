@@ -116,7 +116,10 @@ pub fn drop_saved_run(mut fields: SavedFields, name: str) {
 pub fn save_nothing() -> Variant { .StringName("not kept") }
 
 @cold
-pub fn save_number<T: gdblood_state.SavedNumber>(value: T) -> Variant { .Int(gdblood_state.SavedNumber.save<T>(value)) }
+pub fn save_number<T: gdblood_state.SavedNumber>(value: T) -> Variant {
+    let number = Variant.Int(gdblood_state.SavedNumber.save<T>(value))
+    if gdblood_state.SavedNumber.is_large<T>(value) { .Array([.StringName(gdblood_state.LARGE.clone()), move number]) } else { move number }
+}
 
 @cold
 pub fn save_value<T: GodotType>(move value: T) -> Variant { GodotType.to_variant<T>(move value) }
@@ -264,8 +267,9 @@ pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T 
 
 @cold
 pub fn load_number<T: gdblood_state.SavedNumber>(value: Variant) -> T fails { gdblood_state.NotKept } {
-    let .Int(number) = value else { fail gdblood_state.NotKept {} }
-    gdblood_state.SavedNumber.load<T>(number) ?? fail gdblood_state.NotKept {}
+    if value is .Int(number) { return gdblood_state.SavedNumber.load<T>(number) ?? fail gdblood_state.NotKept {} }
+    if value is .Array(parts) && parts.len() == 2 && parts[0] is .StringName(word) && word == gdblood_state.LARGE && parts[1] is .Int(bits) { return gdblood_state.SavedNumber.load_large<T>(bits) ?? fail gdblood_state.NotKept {} }
+    fail gdblood_state.NotKept {}
 }
 
 /// Every object has its new struct by now, so this is the cell the new build has it in.

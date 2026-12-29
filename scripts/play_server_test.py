@@ -212,11 +212,14 @@ def check_menus_and_scrolling() -> None:
 
 
 def check_choices() -> None:
-    says("a part of a text", "press", "ow 15", text="pressed Scroll/Rows/Row 15")
-    expect("which text it was", 'which said "Row 15"' in ask("press", "ow 15").get("text", ""), True)
-    refuses('nothing is called "ow 1", and ', "press", "ow 1")
-    refuses('Scroll/Rows/Row 1 "Row 1", Scroll/Rows/Row 10 "Row 10"', "press", "ow 1")
-    says("a part of a row's text", "press", "tem 25", text="pressed Item 25 in Items: ")
+    says("the first word of a text", "press", "Quit", text='pressed Quit (Esc), which said "Quit (Esc)"')
+    refuses('one text that a player can press. Name one of these: Save Game (F5) "Save Game (F5)" (hidden)', "press", "Save Game")
+    refuses('Load Game (F9) "Load Game (F9)" (disabled)', "press", "Load Game")
+    refuses('no button, menu item, tab or row is called or says "Game"', "press", "Game")
+    refuses('is called or says "Don"', "press", "Don")
+    refuses('Items "Item 1", Items "Item 2"', "press", "Item")
+    refuses(", .. 30 in all", "press", "Item")
+    expect("none of these pressed anything", value("$Stage.done[-1]"), "Quit (Esc)")
     says("a tab", "press", "Armour", text="pressed Armour in Tabs: ", changed=["Tabs/Weapons is hidden", "Tabs/Armour is shown"])
     says("a row in sight", "press", "Item 1", text="pressed Item 1 in Items: ")
     says("a row out of sight", "press", "Items/Item 25", text="pressed Item 25 in Items: ")

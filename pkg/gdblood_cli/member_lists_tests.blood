@@ -770,6 +770,16 @@ test "only a class with a function that needs the rest of the system has it" {
     assert needs_of("pub fn Counter._ready(me: Counter) needs { gdblood.Godot, std.sys.Fs } {}") == "system"
 }
 
+test "an exported field has no `u64` in a struct that Godot would copy" {
+    let spot = "\n@derive(Eq, gdblood.GodotType)\npub struct Spot { pub place: u64 = 0 }\n@derive(gdblood.GodotType)\npub struct Path { pub spots: Vec<Spot> = [] }\n"
+    let source = "${COUNTER.replace("pub count: i64 = 0", "@gdblood.Class(export) pub path: Path = Path {}")}$spot"
+    assert only_says(plan_files([("shop/counter.blood", "shop", source.clone())]), "`Spot` has a `u64`, which Godot does not have")
+    // Its fields may be anything if it converts itself, or stays in Blood.
+    let own = source.replace("@derive(Eq, gdblood.GodotType)", "@derive(Eq)")
+    assert plan_files([("shop/counter.blood", "shop", own)]).problems.is_empty()
+    assert plan_files([("shop/counter.blood", "shop", source.replace("@gdblood.Class(export) ", ""))]).problems.is_empty()
+}
+
 test "an exported field cannot hide a name of the engine class" {
     for name in ["theme", "pressed", "show", "script"] {
         let source = COUNTER.replace("pub count: i64 = 0", "@gdblood.Class(export) pub $name: i64 = 0")

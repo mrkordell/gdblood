@@ -279,13 +279,14 @@ impl GodotType for u32 {
     }
 }
 
-/// For places in a list. Godot's integers have a sign, so it refuses one below zero, and Blood's numbers that are too large
-/// for Godot end the call instead of turning negative.
+/// For places in a list, as arguments and results. Godot's integers have a sign, so this refuses one below zero, and a number
+/// that is too large for Godot ends the call instead of turning negative. No exported field is one: what Godot copies and
+/// saves would lose such a number.
 impl GodotType for u64 {
     fn variant_type() -> Option<VariantType> { .Some(.Int) }
     fn shape() -> TypeShape { TypeShape { variant_type: .Some(.Int), is_unsigned: true } }
     fn to_variant(move x: u64) -> Variant {
-        assert x <= 9223372036854775807
+        if x > 9223372036854775807 { trap_with("$x is too large for Godot, whose numbers end at 9223372036854775807. Hand it over as a text") }
         .Int(x.to_i64())
     }
     fn from_variant(move value: Variant) -> Option<u64> {
@@ -604,6 +605,8 @@ priv fn report_misfit(shape: TypeShape, wrong: Option<WrongObject>, number: Opti
 
 /// Logs a misfit inside an argument, and refuses the argument.
 priv fn refuse_value(index: i64, shape: TypeShape, wrong: Option<WrongObject>) needs { Godot } {
+    // Godot would only say that it cannot make an int of an int.
+    if shape.is_unsigned || shape.range != "" { report_misfit(shape, .None, .Some(gdblood_sys.GdExtensionDispatch.frame_arg_i64(index)), "gdblood") }
     // A struct is an `Array` too, but of no one type of item. Of an object Godot names the class itself.
     if shape.object_class == "" && (wrong is .Some(_) || !shape.parts.is_empty()) { report_misfit(shape, wrong, .None, "gdblood") }
     refuse_argument(index, shape.variant_type)

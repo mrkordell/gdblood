@@ -227,7 +227,10 @@ pub fn save_value<T: SavedAsIs>(move value: T) -> SavedValue { SavedAsIs.save<T>
 pub fn save_known_field<T: SavedAsIs>(mut out: Vec<SavedEntry>, name: str, move value: T) { save_field(mut out, name, SavedAsIs.save<T>(move value)) }
 
 @cold
-pub fn save_number<T: SavedNumber>(value: T) -> SavedValue { .Int(SavedNumber.save<T>(value)) }
+pub fn save_number<T: SavedNumber>(value: T) -> SavedValue {
+    let number = SavedValue.Int(SavedNumber.save<T>(value))
+    if SavedNumber.is_large<T>(value) { .List([.Text(LARGE.clone()), move number]) } else { move number }
+}
 
 @cold
 pub fn save_list(move items: Vec<SavedValue>) -> SavedValue { .List(move items) }
@@ -285,8 +288,9 @@ pub fn load_value<T: SavedAsIs>(value: SavedValue, mut _limits: SavedLimits) -> 
 
 @cold
 pub fn load_number<T: SavedNumber>(value: SavedValue) -> T fails { NotKept } {
-    let .Int(number) = value else { fail NotKept {} }
-    SavedNumber.load<T>(number) ?? fail NotKept {}
+    if value is .Int(number) { return SavedNumber.load<T>(number) ?? fail NotKept {} }
+    if value is .List(parts) && parts.len() == 2 && parts[0] is .Text(word) && word == LARGE && parts[1] is .Int(bits) { return SavedNumber.load_large<T>(bits) ?? fail NotKept {} }
+    fail NotKept {}
 }
 
 @cold

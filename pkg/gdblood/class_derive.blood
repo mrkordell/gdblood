@@ -304,8 +304,22 @@ priv fn check_scene_field(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.F
     fail refuse(f.name, "a node of the scene is a `gdblood.` class such as `gdblood.Label`, a class of yours such as `HealthBar`, or an `Option` of one")
 }
 
+/// The `gdblood` command says the same of a struct with such a field.
+priv const NO_UNSIGNED_EXPORT: str = "Godot has no `u64`, and would lose a large one when it saves or copies the object. Export an `i64`, or keep the field without `export`"
+
+/// Whether a `u64` is in the type itself, or in its list or map.
+priv fn holds_unsigned(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    match gdblood_state.type_node(b, ty) {
+        .Scalar { kind } => kind is .U64
+        .Tuple { items } => items.any() { item => holds_unsigned(s, b, item) }
+        .Named { def, args } => std.meta.def_info(s, def).path.starts_with("std.") && args.any() { arg => holds_unsigned(s, b, arg) }
+        _ => false
+    }
+}
+
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
 priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
+    if holds_unsigned(s, b, f.ty) { fail refuse(f.name, NO_UNSIGNED_EXPORT) }
     let .Named { def, args } = gdblood_state.type_node(b, f.ty) else { return }
     if std.meta.def_info(s, def).path != "std.Option" { return }
     if gdblood_state.engine_class(s, b, args[0]) is .Some(_) { return }
