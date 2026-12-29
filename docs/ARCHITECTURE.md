@@ -246,6 +246,9 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
 - **Every end is the same.** The job's thread writes the result or the error, then the state `HAS_ENDED`, both under
   the lock that the main thread reads them with. If the object is gone, the result is dropped by the job's own
   function, which knows its type.
+- **A job's place is its field.** After each change of a state with fields of the type `Run`, `gdblood_sys_job_fields` gets
+  what they have. A job that was in one and is in none now is cancelled and marked `is_let_go`. `gdblood_answer_job`
+  looks at that last, on the main thread, so it does not matter how far the job had come.
 - **Unloading** cancels all jobs, waits up to five seconds, and lets the objects that are left hear of it. A job that
   goes on is named in the log, and keeps its thread and its record. The library stays mapped, and nothing of Godot's is
   in reach.

@@ -571,6 +571,9 @@ uint64_t gdblood_sys_job_start(
 uint8_t gdblood_sys_job_is_running(uint64_t run);
 double gdblood_sys_job_progress(uint64_t run);
 void gdblood_sys_job_cancel(uint64_t run);
+// What the object's fields for a run now have. A job that was in one of them and is in none now is let go: it is cancelled,
+// and nobody hears of its end.
+void gdblood_sys_job_fields(uint64_t object_id, const uint64_t *runs, size_t count);
 // Runs jobs on a thread of their own until none waits.
 void gdblood_sys_job_work(uint64_t thread);
 // The same job as its own thread sees it.

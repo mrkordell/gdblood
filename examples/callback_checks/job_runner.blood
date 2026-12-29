@@ -14,6 +14,7 @@ pub struct Fixtures { pub venues: Vec<str>, pub capacity: Map<str, i64> }
 pub struct JobRunner.State {
     pub node: gdblood.Node
     pub run: gdblood.Run = gdblood.Run.none()
+    pub other_run: gdblood.Run = gdblood.Run.none()
     /// What the handlers heard, in order.
     pub heard: Vec<str> = []
     pub days: Vec<Matchday> = []
@@ -204,7 +205,42 @@ pub fn JobRunner.sleep(me: JobRunner, milliseconds: i64) needs { gdblood.Godot }
 
 /// @method
 pub fn JobRunner.wait_for_cancel(me: JobRunner) needs { gdblood.Godot } {
-    me.set_run(me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter")))
+    let _ = me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter"))
+}
+
+/// Starts a job in place of the one in the field. It takes so long, whether or not it is asked to stop.
+///
+/// @method
+pub fn JobRunner.restart(me: JobRunner, milliseconds: i64, label: str) needs { gdblood.Godot } {
+    me.set_run(me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with(label.clone())))
+}
+
+/// `restart` as part of a larger change.
+///
+/// @method
+pub fn JobRunner.restart_in_edit(me: JobRunner, milliseconds: i64, label: str) needs { gdblood.Godot } {
+    let run = me.start_job(SLEEP, milliseconds, JobRunner.NUMBER_DONE.with(label.clone()))
+    me.edit() { mut s => s.run = run }
+}
+
+/// The job goes to the other field, and is as good there.
+///
+/// @method
+pub fn JobRunner.move_run(me: JobRunner) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.other_run = s.run
+        s.run = gdblood.Run.none()
+    }
+}
+
+/// @method
+pub fn JobRunner.never_mind(me: JobRunner) needs { gdblood.Godot } { me.set_run(gdblood.Run.none()) }
+
+/// Waits for a job that asks whether it should stop, and says so if it was.
+///
+/// @method
+pub fn JobRunner.wait_in_field(me: JobRunner) needs { gdblood.Godot } {
+    me.set_run(me.start_job(WAIT_FOR_CANCEL, (), JobRunner.NUMBER_DONE.with("waiter in the field")))
 }
 
 /// Several threads in a method that waits for them.

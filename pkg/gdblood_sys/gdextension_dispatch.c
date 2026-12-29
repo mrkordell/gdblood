@@ -6683,6 +6683,8 @@ typedef struct gdblood_job {
     _Atomic uint64_t total;
     _Atomic uint64_t steps;
     _Atomic uint8_t is_cancelled;
+    uint8_t is_let_go;  // It was in a field of its object and is in none now. It is cancelled too.
+    uint8_t is_in_field;
     // ---
     uint8_t has_run;  // Whether `box` is the result, and not the input any more.
     uint64_t box;
@@ -6821,7 +6823,7 @@ static gdblood_job_t *gdblood_find_job(uint64_t run) {
 uint8_t gdblood_sys_job_is_running(uint64_t run) {
     gdblood_lock(&g_jobs_lock);
     const gdblood_job_t *job = gdblood_find_job(run);
-    uint8_t is_running = job && !job->is_answering;
+    uint8_t is_running = job && !job->is_answering && !job->is_let_go;
     gdblood_unlock(&g_jobs_lock);
     return is_running;
 }
@@ -6830,7 +6832,7 @@ double gdblood_sys_job_progress(uint64_t run) {
     gdblood_lock(&g_jobs_lock);
     gdblood_job_t *job = gdblood_find_job(run);
     double progress = run ? 1.0 : 0.0;
-    if (job && job->state != GDBLOOD_JOB_HAS_ENDED) {
+    if (job && job->state != GDBLOOD_JOB_HAS_ENDED && !job->is_let_go) {
         uint64_t total = atomic_load_explicit(&job->total, memory_order_relaxed);
         uint64_t steps = atomic_load_explicit(&job->steps, memory_order_relaxed);
         progress = total == 0 ? 0.0 : steps >= total ? 1.0 : (double)steps / (double)total;
@@ -6844,6 +6846,28 @@ void gdblood_sys_job_cancel(uint64_t run) {
     gdblood_job_t *job = gdblood_find_job(run);
     if (job) {
         atomic_store(&job->is_cancelled, 1);
+    }
+    gdblood_unlock(&g_jobs_lock);
+}
+
+void gdblood_sys_job_fields(uint64_t object_id, const uint64_t *runs, size_t count) {
+    if (atomic_load_explicit(&g_jobs_and_threads, memory_order_relaxed) == 0) {
+        return;
+    }
+    gdblood_lock(&g_jobs_lock);
+    for (gdblood_job_t *job = g_jobs; job; job = job->next) {
+        if (job->object_id != object_id) {
+            continue;
+        }
+        uint8_t is_in_field = 0;
+        for (size_t i = 0; i < count; ++i) {
+            is_in_field |= runs[i] == job->run;
+        }
+        if (job->is_in_field && !is_in_field) {
+            job->is_let_go = 1;
+            atomic_store(&job->is_cancelled, 1);
+        }
+        job->is_in_field = is_in_field;
     }
     gdblood_unlock(&g_jobs_lock);
 }
@@ -6903,13 +6927,16 @@ uint8_t gdblood_sys_job_step(uint64_t handle) {
     return !gdblood_sys_job_is_cancelled(handle);
 }
 
-// The job's object hears of the end, if it is still there. The job stays on the list meanwhile, for its progress.
+// The job's object hears of the end, if it is still there and has not let go of the job. The job stays on the list meanwhile, for its progress.
 static void gdblood_answer_job(gdblood_job_t *job) {
+    gdblood_lock(&g_jobs_lock);
+    const uint8_t is_let_go = job->is_let_go;
+    gdblood_unlock(&g_jobs_lock);
     const uint8_t is_cancelled = atomic_load(&job->is_cancelled);
     if (job->problem) {
         gdblood_print_with_place(g_rt.print_error, job->problem, job->name, &job->trap);
     }
-    if (gdblood_find_object(job->object_id)) {
+    if (!is_let_go && gdblood_find_object(job->object_id)) {
         gdblood_variant_t answer = {{0}};
         gdblood_variant_t ignored = {{0}};
         // 0 and 1 are `RESULT_FAILED` and `RESULT_CANCELLED` in background_job.blood.

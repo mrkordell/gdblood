@@ -112,6 +112,8 @@ It does not see everything. This is up to you:
 - **Keep a `Frozen` in a field.** One that no field has is gone when the method returns. An error inside its `read`, or in
   a job that shares it, costs its memory until the game quits. That happens once for each value, however many errors
   follow.
+- **A job is let go when its `Run` leaves the object's fields**: no handler hears of it, not even with `.Cancelled`. That
+  goes for fields of the type `gdblood.Run`. One in a list, a struct or a variable is only a number, and its job is heard.
 - **C functions of your own** and an `@export` that provides the engine itself go around all of this.
 
 An error in a `par_map` closure ends the job, not the game. A live reload cancels the jobs of the old build, and

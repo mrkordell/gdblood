@@ -2423,6 +2423,39 @@ static void test_jobs(void) {
     g_no_thread = 0;
     assert(g_last_answer == 0 && g_error_reports == reports + 2 && g_inputs_dropped == 1);
 
+    // A field has room for one job. The one before is not heard, whether it runs, waits or has ended.
+    const int64_t before = g_answers;
+    for (int round = 0; round < 300; ++round) {
+        const uint64_t first = start_job(round % 2 ? JOB_WAITS : JOB_DOUBLES, 21);
+        gdblood_sys_job_fields(MOCK_NODE, (const uint64_t[]){0, first}, 2);
+        nanosleep(&(struct timespec){0, round % 7 * 20000}, NULL);
+        const uint64_t second = start_job(JOB_DOUBLES, 30);
+        // In the other field too it is the same job.
+        gdblood_sys_job_fields(MOCK_NODE, (const uint64_t[]){first, second}, 2);
+        assert(gdblood_sys_job_is_running(first));
+        gdblood_sys_job_fields(MOCK_NODE + 1, NULL, 0);
+        assert(gdblood_sys_job_is_running(first));
+        gdblood_sys_job_fields(MOCK_NODE, (const uint64_t[]){0, second}, 2);
+        assert(!gdblood_sys_job_is_running(first) && gdblood_sys_job_progress(first) == 1.0);
+        run_frames_until(before + round + 1);
+        assert(g_last_answer == 60);
+    }
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    // A trap in a job that nobody hears of is reported all the same.
+    run = start_job(JOB_TRAPS, 21);
+    gdblood_sys_job_fields(MOCK_NODE, &run, 1);
+    gdblood_sys_job_fields(MOCK_NODE, NULL, 0);
+    while (g_threads > 0) {
+        g_after_frame();
+        sched_yield();
+    }
+    assert(g_answers == before + 300);
+    g_answers = before;
+    g_inputs_dropped = 1;
+
     // Many, one of which starts another as it ends.
     g_start_in_answer = 100;
     for (uint64_t i = 1; i <= 8; ++i) {

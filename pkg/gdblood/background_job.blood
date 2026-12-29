@@ -28,8 +28,8 @@ pub shareable service Progress {
     fn total(steps: u64)
     /// One step is done. False once the job should stop.
     fn step() -> bool
-    /// Whether the job should stop: `Run.cancel` was called, the object that started it was freed, or the
-    /// game closes. The result is not used any more, so any will do.
+    /// Whether the job should stop: `Run.cancel` was called, its field got another, the object that started it
+    /// was freed, or the game closes. The result is not used any more, so any will do.
     fn is_cancelled() -> bool
 }
 
@@ -77,16 +77,23 @@ pub enum JobResult<T> {
 }
 
 /// One job that was started, to watch or to stop it.
+///
+/// A field of this type has room for one job: once it gets another, or `Run.none()`, the job that was in it is asked to
+/// stop and its handler is never called, even if it had already finished. To hear from both, give each its own field, or
+/// keep none of them: `let _ = me.start_job(..)`.
 @derive(Copy, Eq)
 pub struct Run {
     // Not `id`, by which `@derive(gdblood.Class)` knows an object of the engine.
     priv number: u64 = 0
 }
 
-/// No run, for a field that has none yet.
+/// Called by derived code.
+pub fn push_run(mut out: Vec<u64>, run: Run) { out.push(run.number) }
+
+/// No run, for a field that has none yet, or that lets go of its job.
 pub fn Run.none() -> Run { Run {} }
 
-/// Whether the handler is still to be called.
+/// Whether the handler is still to be called. False once the field with the job has got another.
 pub fn Run.is_running(run: Run) -> bool needs { Godot } { gdblood_sys.GdExtensionDispatch.job_is_running(run.number) != 0 }
 
 /// The steps done, from 0 to 1. It is 1 once the run is over, and 0 for `Run.none()`.
