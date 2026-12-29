@@ -1,0 +1,34 @@
+namespace gdblood_cli
+
+priv fn row_of(numbers: str, names: Vec<str>) -> str {
+    let input = RowInput { path: "input.houses", fields: [
+        RowField { path: "cell.x", kind: .Number, is_optional: false }
+        RowField { path: "cell.y", kind: .Number, is_optional: true }
+        RowField { path: "kind", kind: .Choice(["Farm", "Mill"]), is_optional: true }
+        RowField { path: "empty", kind: .Flag, is_optional: false }
+    ] }
+    let columns = Columns { names: names.clone(), key: 2, values: Map.new(), none: Map.new() }
+    columns.values.insert("kind", ["Farm", "Mill", "Church"])
+    columns.none.insert("*", .Some(-1))
+    try {
+        let row = CaseResult.from_text("row", "{\"row\":$numbers}", [])?
+        columns.check_fields(input)?
+        row.show_json(columns.to_struct(row.root.items[0], input)?)
+    } catch { Stopped { .. } => "refused" }
+}
+
+test "a row becomes the struct, and nothing gets a default" {
+    let names: Vec<str> = ["empty", "cell.x", "cell.y", "kind"]
+    for (numbers, wanted) in [
+        ("[1,3,4,1]", "{\"cell\":{\"x\":3,\"y\":4},\"kind\":\"Mill\",\"empty\":true}")
+        ("[-1,3,-1,-1]", "{\"cell\":{\"x\":3,\"y\":null},\"kind\":null,\"empty\":false}")
+        ("[2,3,4,1]", "refused")
+        ("[1,-1,4,1]", "refused")
+        ("[1,3,4,2]", "refused")
+        ("[1,3,4,3]", "refused")
+        ("[1,3,4]", "refused")
+        ("[1,\"3\",4,1]", "refused")
+    ] { assert row_of(numbers, names) == wanted }
+    assert row_of("[1,3,4]", ["empty", "cell.x", "cell.y"]) == "refused"
+    assert row_of("[1,3,4,1,9]", ["empty", "cell.x", "cell.y", "kind", "roof"]) == "refused"
+}

@@ -1,0 +1,177 @@
+namespace gdblood_cli
+
+// Rows of numbers as the structs of an argument. Each field needs a column and each column a field: a default that nobody
+// asked for would make another case of it.
+
+/// What a field of a row's struct holds.
+pub enum FieldKind {
+    Number
+    Flag
+    Text
+    /// One of these names.
+    Choice(Vec<str>)
+    /// Nothing that a number can say.
+    Other(str)
+}
+
+pub struct RowField {
+    /// `cell.x`
+    pub path: str
+    pub kind: FieldKind
+    pub is_optional: bool
+}
+
+/// A list of structs somewhere in the arguments of a command.
+pub struct RowInput {
+    /// `input.plan.days[]`
+    pub path: str
+    pub fields: Vec<RowField>
+}
+
+// Deeper than this, a type contains itself.
+priv const MOST_LEVELS: u64 = 8
+
+/// Finds the lists of structs in a type, for the argument at `path`.
+pub fn Source.find_row_inputs(source: Source, namespace_name: str, type_text: str, path: str, level: u64, mut out: Vec<RowInput>) {
+    if level == MOST_LEVELS { return }
+    let (space, text) = source.without_alias(namespace_name, type_text)
+    if type_arguments(text, "Option") is .Some(inner) {
+        source.find_row_inputs(space, inner[0], path, level, mut out)
+        return
+    }
+    if item_type(text) is .Some(item) {
+        let (its_space, its_text) = source.without_alias(space, item)
+        if source.plain_struct(its_space, its_text) is .Some(found) {
+            let fields: Vec<RowField> = []
+            source.find_row_fields(found, "", 0, mut fields)
+            out.push(RowInput { path: path.clone(), fields })
+        }
+        source.find_row_inputs(its_space, its_text, "$path[]", level + 1, mut out)
+        return
+    }
+    let declared = source.declared.types[source.plain_struct(space, text) ?? return]
+    for field in declared.fields { source.find_row_inputs(declared.namespace_name, field.type_text, "$path.${plain_name(field.name)}", level + 1, mut out) }
+}
+
+priv fn Source.find_row_fields(source: Source, found: u64, prefix: str, level: u64, mut out: Vec<RowField>) {
+    let declared = source.declared.types[found]
+    for field in declared.fields {
+        let path = "$prefix${plain_name(field.name)}"
+        let (space, text) = source.without_alias(declared.namespace_name, field.type_text)
+        let is_optional = false
+        if type_arguments(text, "Option") is .Some(inner) {
+            is_optional = true
+            let (its_space, its_text) = source.without_alias(space, inner[0])
+            space = its_space
+            text = its_text
+        }
+        let plain = without_std(text)
+        if !is_optional && level < MOST_LEVELS && source.plain_struct(space, text) is .Some(part) {
+            source.find_row_fields(part, "$path.", level + 1, mut out)
+            continue
+        }
+        let kind: FieldKind = if is_number(plain) { .Number } else if plain == "bool" { .Flag } else if plain == "str" { .Text } else { .Other(field.type_text.clone()) }
+        if source.find_type(space, text) is .Some(named) {
+            let choice = source.declared.types[named]
+            if !choice.is_struct && !choice.is_alias && choice.payloads.all({ parts => parts.is_empty() }) { kind = .Choice(choice.variants.clone()) }
+        }
+        out.push(RowField { path, kind, is_optional })
+    }
+}
+
+/// `input.days[3].built` is a place of `input.days[].built`.
+priv fn GameCommand.row_input(command: GameCommand, path: str) -> Option<RowInput> {
+    let general = general_path(path)
+    for input in command.row_inputs { if input.path == general { return .Some(input.clone()) } }
+    .None
+}
+
+/// Whether every `rows` of the first line that is about an argument is about a list of structs.
+pub fn RowNames.check_inputs(rows: RowNames, path: str, command: GameCommand) fails { Stopped } {
+    for row in rows.rows {
+        if !row.0.starts_with("input.") || command.row_input(row.0) is .Some(_) { continue }
+        let known: Vec<str> = [input.path.clone() for input in command.row_inputs]
+        fail Stopped { reason: "$path:1: `rows` has `${row.0}`, and `${command.name}` takes no list of structs there. ${if known.is_empty() { "None of its arguments has one" } else { "It takes `${std.text.join(known, "`, `")}`" }}" }
+    }
+}
+
+/// `node` with the structs that its rows stand for.
+pub fn CaseResult.with_structs(line: CaseResult, node: Node, path: str, command: GameCommand, rows: RowNames) -> Node fails { Stopped } {
+    if (node.kind is .List || node.kind is .Raw) && rows.find(path) is .Some(columns) {
+        let input = command.row_input(path) ?? fail Stopped { reason: "${line.path}: `$path` is no list of structs" }
+        columns.check_fields(input) catch { Stopped { reason } => fail Stopped { reason: "${line.path}: `$path`: $reason" } }
+        let list = Node { kind: .List }
+        for i in 0..list_length(node) {
+            list.items.push(columns.to_struct(line.item(node, i), input) catch { Stopped { reason } => fail Stopped { reason: "${line.path}: `$path[$i]`: $reason" } })
+        }
+        return list
+    }
+    let out = node.clone()
+    for i in 0..out.items.len() {
+        out.items[i] = line.with_structs(node.items[i], if node.kind is .Object { "$path.${node.names[i]}" } else { "$path[$i]" }, command, rows)?
+    }
+    out
+}
+
+/// Whether the columns are the fields of the struct, all of them and no others.
+pub fn Columns.check_fields(columns: Columns, input: RowInput) fails { Stopped } {
+    let known: Vec<str> = [field.path.clone() for field in input.fields]
+    for name in columns.names { if !known.contains(name) { fail Stopped { reason: "the column `$name` is no field. There are ${std.text.join(known, ", ")}" } } }
+    for name in known { if !columns.names.contains(name) { fail Stopped { reason: "the field `$name` has no column" } } }
+}
+
+pub fn Columns.to_struct(columns: Columns, row: Node, input: RowInput) -> Node fails { Stopped } {
+    if row.items.len() != columns.names.len() { fail Stopped { reason: "a row has ${row.items.len()} numbers, and there are ${columns.names.len()} columns" } }
+    let out = Node { kind: .Object }
+    for field in input.fields {
+        let number = row.items[columns.names.index_of(field.path) ?? fail Stopped { reason: "the field `${field.path}` has no column" }].clone()
+        let value = columns.to_field(number, field) catch { Stopped { reason } => fail Stopped { reason: "the column `${field.path}` has ${number.text}, $reason" } }
+        out.put(field.path.split("."), 0, value)
+    }
+    out
+}
+
+priv fn Columns.to_field(columns: Columns, number: Node, field: RowField) -> Node fails { Stopped } {
+    let whole: Option<i64> = whole_number(number.text)
+    if whole is .Some(_) && whole == columns.none_of(field.path) {
+        if field.is_optional { return Node { kind: .Null } }
+        if field.kind is .Flag { return Node { kind: .Flag, text: "false" } }
+        fail Stopped { reason: "which means that there is none, and the field is no `Option`" }
+    }
+    match field.kind {
+        .Number if number.kind is .Number => number.clone()
+        .Text if number.kind is .Text => number.clone()
+        .Flag => match number.text {
+            "0" | "false" => Node { kind: .Flag, text: "false" }
+            "1" | "true" => Node { kind: .Flag, text: "true" }
+            _ => fail Stopped { reason: "and a `bool` is 0 or 1" }
+        }
+        .Choice(variants) => {
+            let name = if number.kind is .Text { number.text.clone() } else {
+                let names = columns.values.get_cloned(field.path) ?? fail Stopped { reason: "and the first line has no `values` for it" }
+                let place = whole ?? fail Stopped { reason: "which is no whole number" }
+                if place < 0 || place.to_u64() >= names.len() { fail Stopped { reason: "and `values` has no name for it" } }
+                names[place.to_u64()].clone()
+            }
+            if !variants.contains(name) { fail Stopped { reason: "which is `$name`, and there is ${std.text.join(variants, ", ")}" } }
+            Node { kind: .Text, text: name }
+        }
+        .Other(type_text) => fail Stopped { reason: "and gdblood cannot make a `$type_text` of a number" }
+        _ => fail Stopped { reason: "which does not fit the field" }
+    }
+}
+
+/// Puts `value` where the names lead, with the objects on the way.
+priv fn Node.put(mut parent: Node, names: Vec<str>, at: u64, value: Node) {
+    if at + 1 == names.len() {
+        parent.names.push(names[at].clone())
+        parent.items.push(value.clone())
+        return
+    }
+    let place = parent.names.index_of(names[at]) catch { NotFound { .. } => parent.names.len() }
+    if place == parent.names.len() {
+        parent.names.push(names[at].clone())
+        parent.items.push(Node { kind: .Object })
+    }
+    parent.items[place].put(names, at + 1, value)
+}

@@ -214,6 +214,7 @@ pub fn CaseLines.marks(file: CaseLines, index: u64) -> Vec<str> fails { Stopped 
 /// Writes the arguments of a case into files that start with `place`, for a program to read.
 pub fn CaseLines.arguments(file: CaseLines, index: u64, command: GameCommand, place: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stopped } {
     let line = file.read(index)?
+    file.rows.check_inputs(file.path, command)?
     let found: Vec<(str, str)> = []
     let input = if (try line.root.names.index_of("input")) is .Ok(at) { line.root.items[at].clone() } else { Node { kind: .Object } }
     if !(input.kind is .Object) { fail Stopped { reason: "${line.path}: `input` has to have the arguments by their names" } }
@@ -233,6 +234,7 @@ pub fn CaseLines.arguments(file: CaseLines, index: u64, command: GameCommand, pl
             found.push((argument.name.clone(), path))
             continue
         }
+        if (try input.names.index_of(argument.name)) is .Ok(_) { value = line.with_structs(value, "input.${argument.name}", command, file.rows)? }
         let path = "$place.${argument.name}.json"
         write_file(path, line.show_json(value))?
         found.push((argument.name.clone(), path))
