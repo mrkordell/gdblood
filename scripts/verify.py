@@ -620,6 +620,11 @@ def run_check(part: Part, check: Check, godot: str, work: pathlib.Path, piece: s
     if not problem and skipped and IS_CI:
         result.problem = "it skipped something, which nobody would see in CI"
         result.lines = skipped
+    # A mistake in a script ends the function it is in, and what is left of that function is not checked. The script goes on and
+    # counts no failure. Other checks have scripts with mistakes on purpose, and keep Godot's output to themselves.
+    ended_early = [line for line in lines if line.startswith("SCRIPT ERROR:")]
+    if not result.problem and ended_early and '"$GODOT" --' in check.run:
+        result.problem = "a mistake in its script ended a part of it early"
     if result.problem:
         result.places = places_in(lines)
         if failed_at.exists():
