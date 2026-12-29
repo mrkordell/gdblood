@@ -183,6 +183,7 @@ def main() -> int:
         expect(status == 1 and "$Walker.steps is 10" in answers[0]["error"], "`wait` does not fail", answers)
         frame = answers[0]["frame"]
         status, answers, said = play("status", "log 3", "log", "status")
+        expect(answers[0]["build"] == "debug", "`status` names another build than runs", answers[0])
         expect(status == 0 and len(answers) == 4 and 0 < len(answers[1]["text"].splitlines()) <= 3, "`log` does not stand among other commands", (answers, said))
         time.sleep(0.3)
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")

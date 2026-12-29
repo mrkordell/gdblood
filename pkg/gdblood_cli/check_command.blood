@@ -56,6 +56,8 @@ priv struct CheckState {
     scenes: Vec<str> = []
     main_scene: str = ""
     frames: u64 = 0
+    /// `debug` or `release`, as the library that ran says itself.
+    build: str = ""
     /// Whether some mistakes in the code may still be hidden by others.
     may_be_more: bool = false
 }
@@ -162,7 +164,7 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}}"
 }
 
 // Of a long list, the first ones are causes and the rest are consequences.
@@ -185,7 +187,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
         what.push(match step {
             "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}${if state.skipped.is_empty() { "" } else { " (${count_skipped(state.skipped)} skipped)" }}"
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
-            "run" => "${state.main_scene} ran ${state.frames} frames"
+            "run" => "${state.main_scene} ran ${state.frames} frames${if state.build == "" { "" } else { " (${state.build} build)" }}"
             _ => step.clone()
         })
     }
@@ -698,6 +700,7 @@ priv fn GameKnowledge.read_report_line(k: GameKnowledge, line: str, log: str, sa
         is_done = true
         state.frames = whole(c, "frames")? ?? 0
         state.main_scene = k.workspace_path(c.str_or("main_scene", "")?)
+        state.build = c.str_or("build", "")?
         let scenes = c.field("scenes")?
         while scenes.next_elem()? is .Some(scene) { state.scenes.push(k.workspace_path(scene.as_str()?)) }
         if c.get_field("called")? is .Some(called) && (try called.as_str()) is .Ok(names) {

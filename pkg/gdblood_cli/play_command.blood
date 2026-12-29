@@ -110,6 +110,8 @@ pub struct PlayAnswer {
     /// The same for what has changed without input before.
     @std.Json(omit_empty) pub meanwhile: Vec<str> = []
     @std.Json(omit_empty) pub hint: str = ""
+    /// `debug` or `release`, as the library that runs says itself. In the answers to `start` and `status`.
+    @std.Json(omit_empty) pub build: str = ""
     /// What the game printed.
     @std.Json(omit_empty) pub printed: Vec<str> = []
     pub problems: Vec<Problem> = []
@@ -553,6 +555,7 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
         frame: whole(c, "frame")?
         text: c.str_or("text", "")?
         hint: c.str_or("hint", "")?
+        build: c.str_or("build", "")?
         waited: whole(c, "frames")?
         error: c.str_or("error", "")?
         is_unchanged: if c.get_field("nothing")? is .None { .None } else { .Some(true) }
@@ -590,6 +593,7 @@ priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails
     }
     let out = "> ${answer.command}${if answer.frame is .Some(frame) { "   [frame $frame]" } else { "" }}\n"
     if answer.text != "" && answer.error == "" { out.push("${answer.text}\n") }
+    if answer.build != "" { out.push("${answer.build} build\n") }
     if answer.waited is .Some(frames) && answer.error == "" { out.push("true after $frames frames\n") }
     for line in answer.changed { out.push("  changed: $line\n") }
     if answer.is_unchanged is .Some(_) && answer.error == "" { out.push("  changed: nothing that `play` can see. Colours, places and what the game draws itself are for `shot` and `get`\n") }

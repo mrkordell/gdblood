@@ -458,6 +458,7 @@ static void mock_variant_construct(
 }
 // What an extension keeps in the metadata of the `Engine` singleton.
 static GDExtensionBool g_has_engine_meta = 0;
+static uint8_t g_told_kind = 0;  // Whether the right kind of build was told.
 static gdblood_variant_t g_engine_meta;
 static void mock_answered_job(int64_t result);
 // A dictionary is a list of keys and values in turn. Returns the place of the key, or -1.
@@ -495,6 +496,15 @@ static void mock_variant_call(
         memcpy(&result, args[0], sizeof(result));
         assert(argc == 1);
         mock_answered_job(result->data.i64);
+        mock_variant_new_nil(r_return);
+    } else if (strcmp(method, "set_meta") == 0 && mock_variant_get_type(args[1]) == GDEXTENSION_VARIANT_TYPE_STRING) {
+        const mock_variant_t *kind = NULL;
+        memcpy(&kind, args[1], sizeof(kind));
+#ifdef __OPTIMIZE__
+        g_told_kind = strcmp(kind->data.str, "release") == 0;
+#else
+        g_told_kind = strcmp(kind->data.str, "debug") == 0;
+#endif
         mock_variant_new_nil(r_return);
     } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
@@ -1971,7 +1981,7 @@ static void test_reload(GDExtensionInitialization *init) {
     assert(setenv("GDBLOOD_INSPECT", "1", 1) == 0);
     assert(gdblood_sys_library_init((void *)mock_get_proc_address, NULL, init) == 1);
     init->initialize(init->userdata, GDEXTENSION_INITIALIZATION_SCENE);
-    assert(!g_has_engine_meta);
+    assert(!g_has_engine_meta && g_told_kind);
     void *instance = g_last_class_info.recreate_instance_func(class_tag, object);
     assert(instance && instance != old_instance && g_restored == 0);
     // The state is back before the first call.

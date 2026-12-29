@@ -72,7 +72,7 @@ func _finalize() -> void:
 	for error in unmade_connections:
 		if not missing_methods.has(missing_method_in(error)):
 			write(error)
-	write({"done": true, "called": called(), "scenes": opened_scenes, "main_scene": scene, "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
+	write({"done": true, "called": called(), "build": Engine.get_meta("gdblood_build", ""), "scenes": opened_scenes, "main_scene": scene, "frames": frames - maxi(left, 0), "frames_left": maxi(left, 0)})
 	OS.remove_logger(catcher)
 	watch.stop()
 

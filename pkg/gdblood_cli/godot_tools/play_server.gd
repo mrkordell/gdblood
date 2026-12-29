@@ -200,7 +200,7 @@ func run(ask: Dictionary) -> void:
 	var count := int(ask.get("frames", 0))
 	match words[0]:
 		"status":
-			pass
+			reply.build = Engine.get_meta("gdblood_build", "")
 		"stop":
 			reply.stops = true
 		"step":
