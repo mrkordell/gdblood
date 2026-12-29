@@ -83,7 +83,7 @@ priv fn plan_memory_use(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     std.meta.items(b, [state_function("$name.memory_use", [parameter("x", whole, .Read)], answer, body)])
 }
 
-// Each is a call within the last one, and Blood takes only so many.
+// Each is a call within the last one, and Blood takes only so many. A field with a `gdblood.Frozen` is two.
 priv const MOST_FIELDS: u64 = 250
 
 /// `add(add(found, "a", x.a), "b", x.b)`
@@ -105,7 +105,8 @@ priv fn add_fields(
             all = add_fields(s, mut b, all, part, inner, "$name.", mut count, within.inside(s, b, f.ty))?
             continue
         }
-        count += 1
+        let is_shared = has_frozen(s, mut b, f.ty, within)
+        count += if is_shared { 2 } else { 1 }
         if count > MOST_FIELDS { fail refuse("with the structs in it, it has more than $MOST_FIELDS fields. Derive it for those structs instead; `gdblood_state.bytes_of(x)` measures any value") }
         let (add, types): (str, Vec<std.meta.Ty>) = match type_node(b, f.ty) {
             .Named { def, args } => match std.meta.def_info(s, def).path {
@@ -116,7 +117,7 @@ priv fn add_fields(
         }
         let label = text(mut b, name)
         all = call_fn(s, mut b, add, types, [move_arg(all), label, std.meta.read_arg(part)])?
-        if has_frozen(s, mut b, f.ty, within) { all = call_fn(s, mut b, "mark_shared", [], [move_arg(all)])? }
+        if is_shared { all = call_fn(s, mut b, "mark_shared", [], [move_arg(all)])? }
     }
     all
 }
