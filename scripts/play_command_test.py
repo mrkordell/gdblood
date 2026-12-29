@@ -68,17 +68,25 @@ def games() -> list[str]:
 def try_launcher() -> None:
     """GODOT is a script that waits for its turn, and says so."""
     launcher, godot = GAME.parent / "launcher", os.environ.get("GODOT", "godot")
-    launcher.write_text(f'#!/usr/bin/env bash\ntouch "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n')
+    launcher.write_text(f'#!/usr/bin/env bash\nsleep 2\ntouch "$GDBLOOD_WAITING"\nsleep 4\nrm "$GDBLOOD_WAITING"\nexec {shlex.quote(godot)} "$@"\n')
     launcher.chmod(0o755)
-    os.environ["GODOT"] = str(launcher)
+    # What waits for gdblood itself has a file of its own, and that must not be taken for the launcher's.
+    other = GAME.parent / "other_waiting"
+    os.environ |= {"GODOT": str(launcher), "GDBLOOD_WAITING": str(other)}
     try:
         status, _, said = play("start", "--headless", "step 1")
         expect(status == 0 and "waits for its turn" in said and "seconds in line" in said, "does not wait for a launcher", said)
         play("stop")
         run = subprocess.run([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, capture_output=True, text=True, timeout=1500)
         expect(run.returncode == 0 and "seconds in line" in run.stderr, "`check` does not wait for a launcher", run.stdout + run.stderr)
+        # Two at once do not take each other's files.
+        both = [subprocess.Popen([GAME / "gdblood/gdblood", "check", "--json", "--frames", "2"], cwd=GAME, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) for _ in range(2)]
+        said = [one.communicate(timeout=1500) for one in both]
+        expect(all(one.returncode == 0 and "seconds in line" in text[1] for one, text in zip(both, said)), "two checks at once disturb each other", said)
+        expect(not other.exists() and not list((GAME / ".gdblood").glob("godot-*")), "leaves files", os.listdir(GAME / ".gdblood"))
     finally:
         os.environ["GODOT"] = godot
+        del os.environ["GDBLOOD_WAITING"]
 
 
 def main() -> int:
