@@ -353,6 +353,11 @@ if it could not check.
 The run never opens a window, and makes a debug build. If your `.gdextension` names one file for `linux.debug` and
 `linux.release`, it makes a release build, whose fields nobody can read.
 
+`gdblood/gdblood check-tests` checks whether the tests of your engine-free rules packages notice small mistakes — flipped
+signs, off-by-one limits, or slightly changed numbers. It works inside a private copy under `.gdblood/check-tests/`
+without Godot and never touches your files, listing only the mistakes no test noticed and the functions no test reached.
+With `--seconds`, `--max`, `--memory`, `--timeout`, `--seed`, or `--json`.
+
 ## Playing without a screen
 
 `gdblood/gdblood play` runs the game in a window that nobody sees, for agents, scripts and tests. The game stands still

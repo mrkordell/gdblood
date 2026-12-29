@@ -218,6 +218,7 @@ PARTS = [
         Check("command: check", 'cd pkg/gdblood_cli && "$BLOOD" check'),
         Check("command: lint", 'cd pkg/gdblood_cli && "$BLOOD" lint'),
         Check("command: tests", 'cd pkg/gdblood_cli && "$BLOOD" test'),
+        Check("command: check-tests", 'python3 scripts/check_tests_command_test.py "$work/check_tests"', ("cli", "scripts/check_tests_command_test.py"), 300),
     ]),
     Part("blood-examples", "Blood: the examples", [
         # The examples are a workspace of their own, like any game's.

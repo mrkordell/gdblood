@@ -1,0 +1,110 @@
+namespace gdblood_cli
+
+test "rule mutations cover signs, comparisons, booleans and numbers" {
+    let code = """
+        namespace rules
+
+        pub fn score(a: i64, b: i64, rate: f64, flag: bool) -> f64 {
+            let total = a + b
+            if total <= 10 && !flag {
+                let neg = -total
+                return (neg * 2).to_f64() * rate * 1.05
+            }
+            if flag == true { return 0.0 }
+            let k: i32 = 0i32
+            let m: i32 = 1i32
+            (k + m).to_f64()
+        }
+
+        test "never mutated" {
+            assert score(1, 2, 1.0, false) < 0.0
+        }
+        """
+    let file = SourceFile.read("rules/score.blood", "rules", code)
+    let found = find_rule_mutations([file])
+    let pairs: Vec<str> = ["${m.before}->${m.after}" for m in found]
+    assert pairs.contains("+->-")
+    assert pairs.contains("<=-> <".replace(" ", ""))
+    assert pairs.contains("&&->||")
+    assert pairs.contains("!->")
+    assert pairs.contains("-->")
+    assert pairs.contains("*->/")
+    assert pairs.contains("2->3")
+    assert found.any({ m => m.before == "1.05" && m.after.starts_with("1.050001") })
+    assert pairs.contains("==->!=")
+    assert pairs.contains("true->false")
+    assert pairs.contains("0.0->0.000001")
+    assert pairs.contains("0i32->1i32")
+    assert pairs.contains("1i32->0i32")
+    // Nothing from the `test "..."` block is mutated.
+    for m in found { assert m.function_name == "score" }
+}
+
+test "rule mutations skip generics, tuple indices, ranges, asserts and test files" {
+    let code = """
+        namespace rules
+
+        pub fn keep_clean(items: Vec<i64>, pair: (i64, i64)) -> i64 {
+            assert pair.0 >= 0
+            let sum: i64 = 0
+            for i in 0..items.len() { sum += items[i] }
+            let ch = 'a'
+            let _ = ch
+            sum + pair.1
+        }
+        """
+    let file = SourceFile.read("rules/clean.blood", "rules", code)
+    let found = find_rule_mutations([file])
+    // Only `0` (in `sum: i64 = 0`), `0` (in `0..`), `+=` -> `-=`, and `+` -> `-`. No `<`/`>` from `Vec<i64>`, no `.0`/`.1`, no `'a'`, no `assert` line.
+    for m in found {
+        assert m.line != 4
+        assert m.before != "<" && m.before != ">" && m.before != "'a'" && m.before != ".."
+        assert !m.line_before.starts_with("assert")
+        assert !(m.before == "1" && m.line_before.contains("pair.1"))
+    }
+    let test_file = SourceFile.read("rules/clean_tests.blood", "rules", code)
+    assert find_rule_mutations([test_file]).is_empty()
+}
+
+test "pick_mutations samples round-robin across functions deterministically" {
+    let code = """
+        namespace rules
+        pub fn alpha(x: i64) -> i64 { x + 1 + 2 + 3 }
+        pub fn beta(x: i64) -> i64 { x - 4 - 5 - 6 }
+        """
+    let file = SourceFile.read("rules/two.blood", "rules", code)
+    let all = find_rule_mutations([file])
+    let picked = pick_mutations(all, 7)
+    assert picked.len() == all.len()
+    assert picked[0].function_name != picked[1].function_name
+    let again = pick_mutations(all, 7)
+    assert picked[0].line == again[0].line && picked[0].start == again[0].start
+}
+
+test "classify_mutant_outcome distinguishes compile errors, timeouts, oom, unreached and unnoticed" {
+    assert classify_mutant_outcome(LimitedTestRun { timed_out: true }) == .TimedOut
+    assert classify_mutant_outcome(LimitedTestRun { out_of_memory: true }) == .OutOfMemory
+    assert classify_mutant_outcome(LimitedTestRun { refusals: 1, failures: 0 }) == .CompileError
+    assert classify_mutant_outcome(LimitedTestRun { picked: 5, passed: 4, failures: 1 }) == .Noticed
+    assert classify_mutant_outcome(LimitedTestRun { is_ok: true, picked: 5, passed: 5, executed: 0 }) == .Unreached
+    assert classify_mutant_outcome(LimitedTestRun { is_ok: true, picked: 5, passed: 5, executed: 3 }) == .Unnoticed { tests_ran: 3 }
+}
+
+test "format_check_tests_text groups unreached functions and separates timeout and oom counts" {
+    let summary = MutantRunSummary {
+        baseline_tests: 10
+        checked: 8
+        noticed: 7
+        timed_out: 1
+        out_of_memory: 2
+        skipped_compile: 3
+        remaining: 12
+        elapsed_ms: 4200
+        unnoticed: [UnnoticedMistake { file: "rules/a.blood", line: 9, function: "calc", before: "+", after: "-", line_before: "x + 1", line_after: "x - 1", kind: "sign", tests_ran: 2 }]
+        unreached_functions: [UnreachedFunction { file: "rules/b.blood", line: 20, function: "unused_rule" }]
+    }
+    let text = format_check_tests_text(summary)
+    assert text.contains("UNNOTICED:\n  rules/a.blood:9  (calc)  `x + 1` -> `x - 1`  (2 tests ran, all passed)")
+    assert text.contains("NO TEST REACHED:\n  rules/b.blood:20  unused_rule")
+    assert text.contains("7 noticed (1 timed out, 2 out of memory), 1 unnoticed, 1 function unreached, 3 did not compile (12 more")
+}

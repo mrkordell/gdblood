@@ -1,0 +1,616 @@
+namespace gdblood_cli
+
+// `gdblood check-tests`: plants small mistakes one at a time in a warm copy of the game's engine-free rules packages
+// under `.gdblood/check-tests/`, runs only the tests Blood's verdict cache says can reach each mistake, and lists the
+// mistakes no test noticed. Never touches the author's files and never starts Godot.
+
+pub const CHECK_TESTS_USAGE: str = """
+    Usage: gdblood check-tests [PACKAGE|FILE ...] [--seconds 60] [--max 50] [--seed 1] [--memory 2048] [--timeout 10] [--json]
+
+    Plants small mistakes in your engine-free rules packages (in a private copy under `.gdblood/check-tests/`, never
+    touching your files) and runs only the tests that can reach each one, without Godot.
+
+      --seconds N   stop starting new checks after N seconds (default 60)
+      --max N       check at most N runnable mistakes; compile errors do not count (default 50)
+      --seed N      order of sampling across files and functions (default 1)
+      --memory MB   memory limit per check in MiB (default 2048)
+      --timeout N   time limit per check in seconds (default 10)
+      --json        machine-readable JSON output
+
+    Exit codes: 0 when every checked mistake was noticed and every checked function was reached; 1 when unnoticed
+    mistakes or unreached functions remain; 2 when baseline tests fail, source files change mid-run, or checks cannot start.
+    """
+
+priv const MUTANT_COPY_FOLDER: str = ".gdblood/check-tests"
+priv const MUTANT_LOCK_FILE: str = ".gdblood/check-tests.lock"
+priv const MUTANT_JOBS: str = "2"
+
+pub struct CheckTestsOptions {
+    pub targets: Vec<str> = []
+    pub seconds: u64 = 60
+    pub max_checked: u64 = 50
+    pub seed: u64 = 1
+    pub memory_mb: u64 = 2048
+    pub timeout_seconds: u64 = 10
+    pub is_json: bool = false
+}
+
+pub struct UnnoticedMistake {
+    pub file: str
+    pub line: u64
+    pub function: str
+    pub before: str
+    pub after: str
+    pub line_before: str
+    pub line_after: str
+    pub kind: str
+    pub tests_ran: u64
+}
+
+pub struct UnreachedFunction {
+    pub file: str
+    pub line: u64
+    pub function: str
+}
+
+pub struct MutantRunSummary {
+    pub baseline_tests: u64 = 0
+    pub checked: u64 = 0
+    pub noticed: u64 = 0
+    pub timed_out: u64 = 0
+    pub out_of_memory: u64 = 0
+    pub skipped_compile: u64 = 0
+    pub remaining: u64 = 0
+    pub elapsed_ms: u64 = 0
+    pub unnoticed: Vec<UnnoticedMistake> = []
+    pub unreached_functions: Vec<UnreachedFunction> = []
+}
+
+@derive(Copy, Eq)
+pub enum MutantOutcome {
+    Noticed
+    TimedOut
+    OutOfMemory
+    CompileError
+    Unreached
+    Unnoticed { tests_ran: u64 }
+}
+
+pub fn read_check_tests_options(words: Vec<str>) -> CheckTestsOptions fails { Stopped } {
+    let options = CheckTestsOptions {}
+    let i: u64 = 0
+    while i < words.len() {
+        let word = words[i].clone()
+        i += 1
+        if word == "--json" {
+            options.is_json = true
+        } else if word == "--seconds" && i < words.len() {
+            options.seconds = number_in(words[i]) ?? fail Stopped { reason: "--seconds needs a number" }
+            i += 1
+        } else if word == "--max" && i < words.len() {
+            options.max_checked = number_in(words[i]) ?? fail Stopped { reason: "--max needs a number" }
+            i += 1
+        } else if word == "--seed" && i < words.len() {
+            options.seed = number_in(words[i]) ?? fail Stopped { reason: "--seed needs a number" }
+            i += 1
+        } else if word == "--memory" && i < words.len() {
+            options.memory_mb = number_in(words[i]) ?? fail Stopped { reason: "--memory needs a number of MiB" }
+            i += 1
+        } else if word == "--timeout" && i < words.len() {
+            options.timeout_seconds = number_in(words[i]) ?? fail Stopped { reason: "--timeout needs a number of seconds" }
+            i += 1
+        } else if word.starts_with("-") {
+            fail Stopped { reason: "`check-tests` does not know `$word`\n$CHECK_TESTS_USAGE" }
+        } else {
+            options.targets.push(word)
+        }
+    }
+    if options.timeout_seconds == 0 { fail Stopped { reason: "--timeout must be at least 1 second" } }
+    if options.memory_mb < 128 { fail Stopped { reason: "--memory must be at least 128 MiB" } }
+    options
+}
+
+pub fn check_rule_tests(here: str, gdblood: str, words: Vec<str>) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { std.sys.IoError } {
+    if words.contains("--help") || words.contains("help") || words.contains("-h") {
+        std.sys.Stdio.write_out("$CHECK_TESTS_USAGE\n")?
+        return 0
+    }
+    let is_json = words.contains("--json")
+    let summary = run_check_tests(here, gdblood, words) catch {
+        Stopped { reason } => {
+            if is_json {
+                std.sys.Stdio.write_out("{\"ok\":false,\"error\":${std.json.encode<str>(reason)}}\n")?
+            } else {
+                std.sys.Stdio.eprintln("gdblood: check-tests: $reason")
+            }
+            return 2
+        }
+    }
+    let ok = summary.unnoticed.is_empty() && summary.unreached_functions.is_empty()
+    if is_json {
+        std.sys.Stdio.write_out("${format_check_tests_json(summary, ok)}\n")?
+    } else {
+        std.sys.Stdio.write_out(format_check_tests_text(summary))?
+    }
+    if ok { 0 } else { 1 }
+}
+
+priv fn run_check_tests(here: str, gdblood: str, words: Vec<str>) -> MutantRunSummary needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+} fails { Stopped } {
+    let options = read_check_tests_options(words)?
+    let root = find_workspace(here)?
+    let (workspace, rules_packages) = open_rules_packages(root)?
+    if rules_packages.is_empty() {
+        fail Stopped { reason: "this workspace has no engine-free rules packages (packages without a dependency on `gdblood`)" }
+    }
+    let selected_files = select_rule_files(workspace, rules_packages, options.targets)?
+    let _ = own_folder(root, ".gdblood")?
+    let lock_path = std.path.join(root, MUTANT_LOCK_FILE)
+    try {
+        std.sys.Fs.with_lock(lock_path, .Exclusive) {
+            run_under_lock(root, gdblood, workspace, rules_packages, selected_files, options)?
+        }?
+    } catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+        _ => ?
+    }
+}
+
+/// Opens either a gdblood game workspace or a standalone rules workspace, returning all engine-free packages.
+priv fn open_rules_packages(root: str) -> (GameWorkspace, Vec<Package>) needs { std.sys.Fs } fails { Stopped } {
+    let manifest_text = read_file(std.path.join(root, "workspace.blood"))?
+    let members = members_in(SourceFile.read("workspace.blood", "", manifest_text))
+    let workspace = GameWorkspace.with_members(root, members)?
+    let rules: Vec<Package> = []
+    for package in workspace.packages {
+        if package.name == STATE_PACKAGE || package.is_extension_code() { continue }
+        rules.push(package.clone())
+    }
+    (workspace, rules)
+}
+
+/// Resolves positional PACKAGE or FILE arguments against the engine-free rules packages.
+priv fn select_rule_files(workspace: GameWorkspace, rules: Vec<Package>, targets: Vec<str>) -> Vec<(str, str)> needs { std.sys.Fs } fails { Stopped } {
+    let all_files: Vec<(str, str)> = []
+    for package in rules {
+        for path in workspace.blood_files_of(package, GENERATED_FOLDER)? { all_files.push((path.clone(), package.name.clone())) }
+    }
+    all_files.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    if targets.is_empty() { return all_files }
+
+    let selected: Vec<(str, str)> = []
+    for target in targets {
+        let clean = if target.ends_with("/") && target.len() > 1 { target[0..target.len() - 1].clone() } else { target.clone() }
+        let matched = for package in workspace.packages {
+            if package.name == clean || package.folder == clean {
+                if package.is_extension_code() {
+                    fail Stopped { reason: "`${package.name}` depends on `gdblood` (Godot). `check-tests` only runs on engine-free rules packages" }
+                }
+                for entry in all_files {
+                    if entry.1 == package.name && !selected.any({ one => one.0 == entry.0 }) { selected.push(entry.clone()) }
+                }
+                break true
+            }
+        } else { false }
+        if matched { continue }
+        for entry in all_files {
+            if entry.0 == clean || entry.0.starts_with("$clean/") {
+                if !selected.any({ one => one.0 == entry.0 }) { selected.push(entry.clone()) }
+                matched = true
+            }
+        }
+        if !matched {
+            fail Stopped { reason: "`$target` matches no engine-free rules package or `.blood` file in this workspace" }
+        }
+    }
+    selected
+}
+
+priv fn run_under_lock(
+    root: str,
+    gdblood: str,
+    workspace: GameWorkspace,
+    rules_packages: Vec<Package>,
+    selected_files: Vec<(str, str)>,
+    options: CheckTestsOptions,
+) -> MutantRunSummary needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+} fails { Stopped, std.sys.IoError } {
+    let started_ns = std.sys.Clock.now()
+    let snapshot_before = rules_snapshot(root, workspace, rules_packages)?
+    let sources: Vec<SourceFile> = []
+    let original_texts: Map<str, str> = Map.new()
+    for entry in selected_files {
+        let text = read_file(std.path.join(root, entry.0))?
+        original_texts.insert(entry.0.clone(), text.clone())
+        sources.push(SourceFile.read(entry.0, entry.1, text))
+    }
+    for file in sources {
+        if file.fault != "" { fail Stopped { reason: "cannot read ${file.path}: ${file.fault}" } }
+    }
+
+    let copy_root = sync_rules_copy(root, gdblood, workspace, rules_packages)?
+    let blood = blood_program()?
+
+    // Warm the private copy's own `.blood/` store and verify baseline tests pass.
+    let empty_cones: Map<str, str> = Map.new()
+    let baseline = run_blood_test_limited(copy_root, blood, false, options.memory_mb, std.num.max(options.timeout_seconds * 6, 120), empty_cones)?
+    if baseline.timed_out { fail Stopped { reason: "baseline tests timed out before any mistake was planted" } }
+    if baseline.out_of_memory { fail Stopped { reason: "baseline tests exceeded the ${options.memory_mb} MiB memory limit" } }
+    if !baseline.is_ok {
+        fail Stopped { reason: "baseline tests must pass before planting mistakes:\n${baseline.detail}" }
+    }
+    if baseline.picked == 0 {
+        fail Stopped { reason: "no tests found in the rules packages" }
+    }
+    let baseline_cones = baseline.cones.clone()
+    if rules_snapshot(root, workspace, rules_packages)? != snapshot_before {
+        fail Stopped { reason: "source files changed during `check-tests`. Run it again once your edits are saved" }
+    }
+
+    let candidates = pick_mutations(find_rule_mutations(sources), options.seed)
+    let summary = MutantRunSummary { baseline_tests: baseline.picked }
+    let skipped_functions: Set<str> = Set.new()
+    let visited: u64 = 0
+
+    for i in 0..candidates.len() {
+        let m = candidates[i]
+        let fn_key = "${m.file}:${m.function_line}:${m.function_name}"
+        if skipped_functions.contains(fn_key) {
+            visited = i + 1
+            continue
+        }
+        let elapsed_ms = (std.sys.Clock.now() - started_ns) / 1000000
+        if summary.checked >= options.max_checked || (options.seconds > 0 && elapsed_ms >= options.seconds * 1000) { break }
+        if rules_snapshot(root, workspace, rules_packages)? != snapshot_before {
+            fail Stopped { reason: "source files changed during `check-tests`. Run it again once your edits are saved" }
+        }
+        visited = i + 1
+
+        let original = original_texts.get_cloned(m.file) ?? continue
+        let copy_file = std.path.join(copy_root, m.file)
+        let mutated = apply_mutation(original, m)
+        write_file(copy_file, mutated)?
+        let run_result = try run_blood_test_limited(copy_root, blood, true, options.memory_mb, options.timeout_seconds, baseline_cones)
+        // Always restore the clean file in the warm copy so the next mutant and future runs start clean.
+        write_file(copy_file, original)?
+        let run = run_result?
+
+        match classify_mutant_outcome(run) {
+            .Noticed => {
+                summary.checked += 1
+                summary.noticed += 1
+            }
+            .TimedOut => {
+                summary.checked += 1
+                summary.noticed += 1
+                summary.timed_out += 1
+            }
+            .OutOfMemory => {
+                summary.checked += 1
+                summary.noticed += 1
+                summary.out_of_memory += 1
+            }
+            .CompileError => {
+                // Does not count toward `--max`.
+                summary.skipped_compile += 1
+            }
+            .Unreached => {
+                skipped_functions.insert(fn_key)
+                summary.unreached_functions.push(UnreachedFunction { file: m.file.clone(), line: m.function_line, function: m.function_name.clone() })
+            }
+            .Unnoticed { tests_ran } => {
+                summary.checked += 1
+                summary.unnoticed.push(UnnoticedMistake {
+                    file: m.file.clone()
+                    line: m.line
+                    function: m.function_name.clone()
+                    before: m.before.clone()
+                    after: m.after.clone()
+                    line_before: m.line_before.clone()
+                    line_after: m.line_after.clone()
+                    kind: m.kind.clone()
+                    tests_ran
+                })
+            }
+        }
+    }
+
+    // Count remaining unchecked candidates outside skipped unreached functions.
+    let remaining: u64 = 0
+    for i in visited..candidates.len() {
+        let fn_key = "${candidates[i].file}:${candidates[i].function_line}:${candidates[i].function_name}"
+        if !skipped_functions.contains(fn_key) { remaining += 1 }
+    }
+    summary.remaining = remaining
+    summary.elapsed_ms = (std.sys.Clock.now() - started_ns) / 1000000
+    summary
+}
+
+/// Content-and-metadata fingerprint of all rules files and manifests in the author's workspace.
+priv fn rules_snapshot(root: str, workspace: GameWorkspace, rules_packages: Vec<Package>) -> str needs { std.sys.Fs } fails { Stopped } {
+    let out = ""
+    let paths: Vec<str> = ["workspace.blood"]
+    for package in rules_packages {
+        paths.push(std.path.join(package.folder, "package.blood"))
+        for file in workspace.blood_files_of(package, GENERATED_FOLDER)? { paths.push(file.clone()) }
+    }
+    paths.sort()
+    for path in paths {
+        let text = read_file(std.path.join(root, path))?
+        out.push("$path\t${text.len()}\t${hash_bytes(text)}\n")
+    }
+    out
+}
+
+/// Fast FNV-1a 64-bit hash for change detection.
+@overflow(wrap)
+priv fn hash_bytes(text: str) -> u64 {
+    let h: u64 = 14695981039346656037u64
+    for i in 0..text.len() {
+        h = (h ^ text.byte(i).to_u64()) * 1099511628211u64
+    }
+    h
+}
+
+/// Keeps ONE warm rules-only workspace copy under `.gdblood/check-tests/` (never copying `.blood/`).
+/// Unchanged files are left untouched so the copy's own `.blood/` store stays warm across runs.
+priv fn sync_rules_copy(root: str, gdblood: str, workspace: GameWorkspace, rules_packages: Vec<Package>) -> str needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let copy_root = own_folder(root, MUTANT_COPY_FOLDER)?
+    let state_src = find_state_source(root, gdblood)?
+    let state_dst = std.path.join(copy_root, STATE_PACKAGE)
+    sync_tree(state_src, state_dst, true)?
+
+    let members: Vec<str> = ["\"$STATE_PACKAGE\""]
+    for package in rules_packages {
+        let src = std.path.join(root, package.folder)
+        let dst = std.path.join(copy_root, package.folder)
+        sync_tree(src, dst, false)?
+        members.push("\"${package.folder}\"")
+    }
+    let toolchain = read_toolchain_line(read_file(std.path.join(root, "workspace.blood"))?)
+    let manifest = "Workspace {\n"
+    if toolchain != "" { manifest.push("    $toolchain\n") }
+    manifest.push("    members: [\n")
+    for member in members { manifest.push("        $member\n") }
+    manifest.push("    ]\n}\n")
+    write_if_changed(std.path.join(copy_root, "workspace.blood"), manifest)?
+    copy_root
+}
+
+priv fn find_state_source(root: str, gdblood: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    for candidate in [
+        std.path.join(root, "$ENGINE_FOLDER/$STATE_PACKAGE")
+        std.path.join(root, STATE_PACKAGE)
+        std.path.join(gdblood, "pkg/$STATE_PACKAGE")
+    ] {
+        if exists(std.path.join(candidate, "package.blood")) { return candidate.clone() }
+    }
+    fail Stopped { reason: "cannot find `$STATE_PACKAGE` to build rules tests" }
+}
+
+priv fn read_toolchain_line(manifest: str) -> str {
+    for line in manifest.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with("toolchain:") { return trimmed }
+    }
+    ""
+}
+
+/// Syncs `src` into `dst` without touching unchanged files and never touching `.blood` or `.gdblood`.
+priv fn sync_tree(src: str, dst: str, skip_tests: bool) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dst)?
+    let keep: Set<str> = Set.new()
+    for entry in list_folder(src)? {
+        if entry.name == ".blood" || entry.name == ".gdblood" || entry.name == GENERATED_FOLDER { continue }
+        if skip_tests && entry.name.ends_with("_tests.blood") { continue }
+        keep.insert(entry.name.clone())
+        let from = std.path.join(src, entry.name)
+        let to = std.path.join(dst, entry.name)
+        if entry.kind is .Dir {
+            sync_tree(from, to, skip_tests)?
+        } else if entry.kind is .File {
+            let text = read_file(from)?
+            write_if_changed(to, text)?
+        }
+    }
+    for entry in list_folder(dst)? {
+        if entry.name == ".blood" || entry.name == ".gdblood" || keep.contains(entry.name) { continue }
+        let stale = std.path.join(dst, entry.name)
+        if entry.kind is .Dir { std.sys.Fs.remove_tree(stale)? } else { remove_file(stale)? }
+    }
+}
+
+priv fn write_if_changed(path: str, text: str) needs { std.sys.Fs } fails { Stopped } {
+    if exists(path) && read_file(path)? == text { return }
+    write_file(path, text)?
+}
+
+pub struct LimitedTestRun {
+    pub is_ok: bool = false
+    pub timed_out: bool = false
+    pub out_of_memory: bool = false
+    pub picked: u64 = 0
+    pub executed: u64 = 0
+    /// Tests whose dependency cone changed compared to the baseline run (even if Blood reused a cached verdict).
+    pub reached: u64 = 0
+    pub passed: u64 = 0
+    pub refusals: u64 = 0
+    pub failures: u64 = 0
+    pub detail: str = ""
+    pub cones: Map<str, str> = Map.new()
+}
+
+/// Runs `blood test [--json] [-x]` with mild CPU priority, `BLOOD_JOBS=2`, a virtual-memory cap, and a timeout.
+priv fn run_blood_test_limited(
+    copy_root: str,
+    blood: str,
+    fail_fast: bool,
+    memory_mb: u64,
+    timeout_seconds: u64,
+    baseline_cones: Map<str, str>,
+) -> LimitedTestRun needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let args: Vec<str> = ["--db", std.path.join(copy_root, ".blood"), "test", "--json"]
+    if fail_fast { args.push("-x") }
+    let command = command_in(copy_root, blood, args)
+    command.env = .Some(environment_with([("BLOOD_JOBS", MUTANT_JOBS.clone())]))
+    command = wrap_mild_limited(command, memory_mb)
+    command = tied_to_us(command)
+    command.timeout_ns = timeout_seconds * 1000000000
+
+    let output = std.sys.Process.run_status(command) catch {
+        std.sys.IoError { kind: .TimedOut, .. } => return LimitedTestRun { timed_out: true }
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let combined = "${output.stdout}${output.stderr}"
+    let is_killed = output.status is .Signal { .. }
+    if is_oom_output(combined, is_killed) {
+        return LimitedTestRun { out_of_memory: true, detail: combined.trim() }
+    }
+    let trimmed = output.stdout.trim()
+    let ok = output.status is .Code { code: 0 }
+    if trimmed.starts_with("{") {
+        let parsed = parse_limited_json(trimmed, ok, baseline_cones) catch { std.json.Bad { .. } => return LimitedTestRun { is_ok: false, refusals: 1, detail: combined.trim() } }
+        return parsed
+    }
+    // Non-JSON non-zero exit is a load/check/compile refusal or fatal crash.
+    LimitedTestRun { is_ok: ok, refusals: if ok { 0 } else { 1 }, detail: combined.trim() }
+}
+
+priv fn wrap_mild_limited(command: std.sys.Command, memory_mb: u64) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
+    let wrapped = command.clone()
+    if std.sys.which("prlimit", .AllowScripts) is .Some(prlimit) {
+        let bytes = memory_mb * 1048576
+        let args: Vec<str> = ["--as=$bytes", "--", wrapped.program.clone()]
+        for arg in wrapped.args { args.push(arg.clone()) }
+        wrapped.program = prlimit
+        wrapped.args = args
+    }
+    if std.sys.which("nice", .AllowScripts) is .Some(nice) {
+        let args: Vec<str> = ["-n", "10", wrapped.program.clone()]
+        for arg in wrapped.args { args.push(arg.clone()) }
+        wrapped.program = nice
+        wrapped.args = args
+    }
+    wrapped
+}
+
+priv fn is_oom_output(text: str, is_killed: bool) -> bool {
+    if text.contains("out_of_memory") || text.contains("OutOfMemory") || text.contains("Cannot allocate memory") || text.contains("memory allocation") {
+        return true
+    }
+    is_killed && (text.contains("alloc") || text.contains("oom") || text.contains("bad_alloc"))
+}
+
+priv fn parse_limited_json(text: str, is_ok: bool, baseline_cones: Map<str, str>) -> LimitedTestRun fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let root = std.json.Cursor.new(bytes.view_of())
+    let picked = root.field("picked")?.as_u64()?
+    let passed = root.field("passed")?.as_u64()?
+    let executed = match root.opt_field("executed")? {
+        .Some(v) => v.as_u64()?
+        .None => picked
+    }
+    let cones: Map<str, str> = Map.new()
+    let reached: u64 = 0
+    let choices = root.field("choices")?
+    while choices.next_elem()? is .Some(choice) {
+        let name = choice.str_or("name", "")?
+        let cone = choice.str_or("cone", "")?
+        if name != "" && cone != "" {
+            if baseline_cones.get_view(name) is .Some(base_cone) {
+                if base_cone != cone { reached += 1 }
+            }
+            cones.insert(name, cone)
+        }
+    }
+    if baseline_cones.is_empty() { reached = executed }
+    let report = read_test_report(text)?
+    // Check if any failure detail was OOM inside the test binary itself.
+    for failure in report.failures {
+        if failure.detail.contains("out_of_memory") || failure.detail.contains("OutOfMemory") {
+            return LimitedTestRun { out_of_memory: true, picked, executed, reached, passed, detail: failure.detail.clone(), cones }
+        }
+    }
+    LimitedTestRun {
+        is_ok: is_ok && report.refusals.is_empty() && report.failures.is_empty() && passed == picked
+        picked
+        executed
+        reached
+        passed
+        refusals: report.refusals.len()
+        failures: report.failures.len()
+        detail: if !report.failures.is_empty() { report.failures[0].detail.clone() } else if !report.refusals.is_empty() { report.refusals[0].clone() } else { "" }
+        cones
+    }
+}
+
+pub fn classify_mutant_outcome(run: LimitedTestRun) -> MutantOutcome {
+    if run.timed_out { return .TimedOut }
+    if run.out_of_memory { return .OutOfMemory }
+    if run.refusals > 0 && run.failures == 0 { return .CompileError }
+    if !run.is_ok || run.failures > 0 || run.passed < run.picked { return .Noticed }
+    let tests_reached = std.num.max(run.executed, run.reached)
+    if tests_reached == 0 { return .Unreached }
+    .Unnoticed { tests_ran: tests_reached }
+}
+
+pub fn format_check_tests_text(summary: MutantRunSummary) -> str {
+    let out = ""
+    if !summary.unnoticed.is_empty() {
+        out.push("UNNOTICED:\n")
+        for m in summary.unnoticed {
+            let word = if m.tests_ran == 1 { "test" } else { "tests" }
+            out.push("  ${m.file}:${m.line}  (${m.function})  `${m.line_before}` -> `${m.line_after}`  (${m.tests_ran} $word ran, all passed)\n")
+        }
+    }
+    if !summary.unreached_functions.is_empty() {
+        if !out.is_empty() { out.push("\n") }
+        out.push("NO TEST REACHED:\n")
+        for f in summary.unreached_functions {
+            out.push("  ${f.file}:${f.line}  ${f.function}\n")
+        }
+    }
+    let seconds = (summary.elapsed_ms + 500) / 1000
+    let notes: Vec<str> = []
+    if summary.timed_out > 0 { notes.push("${summary.timed_out} timed out") }
+    if summary.out_of_memory > 0 { notes.push("${summary.out_of_memory} out of memory") }
+    let detail = if notes.is_empty() { "" } else { " (${std.text.join(notes, ", ")})" }
+    let parts: Vec<str> = [
+        "${summary.noticed} noticed$detail"
+        "${summary.unnoticed.len()} unnoticed"
+    ]
+    if !summary.unreached_functions.is_empty() {
+        let fword = if summary.unreached_functions.len() == 1 { "function" } else { "functions" }
+        parts.push("${summary.unreached_functions.len()} $fword unreached")
+    }
+    if summary.skipped_compile > 0 { parts.push("${summary.skipped_compile} did not compile") }
+    let more = if summary.remaining > 0 { " (${summary.remaining} more; raise --seconds or --max, or name a file)" } else { "" }
+    out.push("checked ${summary.checked} ${if summary.checked == 1 { "mistake" } else { "mistakes" }} in ${seconds}s: ${std.text.join(parts, ", ")}$more\n")
+    out
+}
+
+pub fn format_check_tests_json(summary: MutantRunSummary, ok: bool) -> str {
+    let unnoticed_json: Vec<str> = []
+    for m in summary.unnoticed {
+        unnoticed_json.push("{\"file\":${std.json.encode<str>(m.file)},\"line\":${m.line},\"function\":${std.json.encode<str>(m.function)},\"before\":${std.json.encode<str>(m.before)},\"after\":${std.json.encode<str>(m.after)},\"line_before\":${std.json.encode<str>(m.line_before)},\"line_after\":${std.json.encode<str>(m.line_after)},\"kind\":${std.json.encode<str>(m.kind)},\"tests_ran\":${m.tests_ran}}")
+    }
+    let unreached_json: Vec<str> = []
+    for f in summary.unreached_functions {
+        unreached_json.push("{\"file\":${std.json.encode<str>(f.file)},\"line\":${f.line},\"function\":${std.json.encode<str>(f.function)}}")
+    }
+    "{\"ok\":$ok,\"baseline_tests\":${summary.baseline_tests},\"checked\":${summary.checked},\"noticed\":${summary.noticed},\"timed_out\":${summary.timed_out},\"out_of_memory\":${summary.out_of_memory},\"skipped_compile\":${summary.skipped_compile},\"remaining\":${summary.remaining},\"elapsed_ms\":${summary.elapsed_ms},\"unnoticed\":[${std.text.join(unnoticed_json, ",")}],\"unreached_functions\":[${std.text.join(unreached_json, ",")}]}"
+}

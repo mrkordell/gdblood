@@ -1,0 +1,447 @@
+namespace gdblood_cli
+
+// Plants small, single-site mistakes in pure Blood rule functions so `gdblood check-tests` can see whether the tests
+// notice them. Everything here is pure (no filesystem, no processes) and uses `SourceFile` tokens directly.
+
+/// One planted mistake in a rule function body.
+pub struct RuleMutation {
+    pub file: str
+    pub package: str
+    pub function_name: str
+    pub function_line: u64
+    pub line: u64
+    pub start: u64
+    pub end: u64
+    pub before: str
+    pub after: str
+    /// `sign`, `comparison`, `boolean`, or `number`.
+    pub kind: str
+    /// The original source line (trimmed) and the mutated line (trimmed) for display.
+    pub line_before: str
+    pub line_after: str
+}
+
+/// All candidate single-site mistakes across non-test rule functions in `files`.
+pub fn find_rule_mutations(files: Vec<SourceFile>) -> Vec<RuleMutation> {
+    let declared = read_declarations(files)
+    let mutations: Vec<RuleMutation> = []
+    for function in declared.functions {
+        let file = files[function.file]
+        if file.is_test() || file.fault != "" { continue }
+        let name = if function.owner == "" { function.name.clone() } else { "${function.owner}.${function.name}" }
+        let .Some((body_open, body_close)) = find_body_tokens(file, function.line, function.last_line) else { continue }
+        collect_body_mutations(file, name, function.line, body_open + 1, body_close, mut mutations)
+    }
+    mutations
+}
+
+/// Applies one mutation to the full source text of its file.
+pub fn apply_mutation(text: str, mutation: RuleMutation) -> str {
+    "${text[0..mutation.start]}${mutation.after}${text[mutation.end..text.len()]}"
+}
+
+/// Orders candidates deterministically so a bounded run samples across all files and functions instead of spending its
+/// whole budget in the first function.
+pub fn pick_mutations(candidates: Vec<RuleMutation>, seed: u64) -> Vec<RuleMutation> {
+    if candidates.len() <= 1 { return candidates.clone() }
+    // Group by function key, shuffle each bucket and the bucket list, then deal round-robin.
+    let keys: Vec<str> = []
+    let buckets: Map<str, Vec<u64>> = Map.new()
+    for i in 0..candidates.len() {
+        let key = "${candidates[i].file}:${candidates[i].function_line}:${candidates[i].function_name}"
+        if buckets.get_cloned(key) is .Some(list) {
+            list.push(i)
+            buckets.insert(key, list)
+        } else {
+            keys.push(key.clone())
+            buckets.insert(key, [i])
+        }
+    }
+    let state = if seed == 0 { 0x9E3779B97F4A7C15u64 } else { seed }
+    shuffle_strings(mut keys, mut state)
+    let lists: Vec<Vec<u64>> = []
+    for key in keys {
+        let list = buckets.get_cloned(key) ?? []
+        shuffle_indices(mut list, mut state)
+        lists.push(list)
+    }
+    let ordered: Vec<RuleMutation> = []
+    let round: u64 = 0
+    loop {
+        let added = false
+        for list in lists {
+            if round < list.len() {
+                ordered.push(candidates[list[round]].clone())
+                added = true
+            }
+        }
+        if !added { break }
+        round += 1
+    }
+    ordered
+}
+
+@overflow(wrap)
+priv fn next_random(mut state: u64) -> u64 {
+    state = state + 0x9E3779B97F4A7C15u64
+    let z = state
+    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9u64
+    z = (z ^ (z >> 27)) * 0x94D049BB133111EBu64
+    z ^ (z >> 31)
+}
+
+priv fn shuffle_indices(mut items: Vec<u64>, mut state: u64) {
+    let n = items.len()
+    if n <= 1 { return }
+    let i = n - 1
+    while i > 0 {
+        let j = next_random(mut state) % (i + 1)
+        let tmp = items[i]
+        items[i] = items[j]
+        items[j] = tmp
+        i -= 1
+    }
+}
+
+priv fn shuffle_strings(mut items: Vec<str>, mut state: u64) {
+    let n = items.len()
+    if n <= 1 { return }
+    let i = n - 1
+    while i > 0 {
+        let j = next_random(mut state) % (i + 1)
+        let tmp = items[i].clone()
+        items[i] = items[j].clone()
+        items[j] = tmp
+        i -= 1
+    }
+}
+
+/// Finds the `{` and matching `}` of a function starting on `first_line`.
+priv fn find_body_tokens(file: SourceFile, first_line: u64, last_line: u64) -> Option<(u64, u64)> {
+    let at: u64 = 0
+    while at < file.tokens.len() && file.tokens[at].line < first_line { at += 1 }
+    while at < file.tokens.len() && file.tokens[at].line <= last_line && !file.token_is(at, "fn") { at += 1 }
+    if at >= file.tokens.len() || !file.token_is(at, "fn") { return .None }
+    // Skip past parameter list `(...)`.
+    while at < file.tokens.len() && file.tokens[at].line <= last_line && !file.token_is(at, "(") {
+        if file.token_is(at, "<") {
+            at = after_brackets(file, at)
+            continue
+        }
+        at += 1
+    }
+    if at >= file.tokens.len() || !file.token_is(at, "(") { return .None }
+    at = after_brackets(file, at)
+    // Skip return type, `needs { ... }`, `fails { ... }`, `from { ... }`, `where ...` until the body `{`.
+    while at < file.tokens.len() && file.tokens[at].line <= last_line {
+        if file.token_is(at, "needs") || file.token_is(at, "fails") || file.token_is(at, "from") {
+            at += 1
+            if file.token_is(at, "{") { at = after_brackets(file, at) }
+            continue
+        }
+        if file.token_is(at, "{") {
+            let end = after_brackets(file, at)
+            if end > at + 1 { return .Some((at, end - 1)) }
+            return .None
+        }
+        if file.token_is(at, ";") { return .None }
+        at += 1
+    }
+    .None
+}
+
+priv fn collect_body_mutations(
+    file: SourceFile,
+    function_name: str,
+    function_line: u64,
+    first: u64,
+    last: u64,
+    mut out: Vec<RuleMutation>,
+) {
+    let i = first
+    while i < last {
+        // Never mutate `assert` / `debug_assert` lines or nested `test "..." { ... }` blocks.
+        if file.token_is(i, "test") && file.kind_at(i + 1) is .Some(.Text) {
+            let at = i + 2
+            while at < last && !file.token_is(at, "{") { at += 1 }
+            i = if at < last { after_brackets(file, at) } else { last }
+            continue
+        }
+        if file.token_is(i, "assert") || file.token_is(i, "debug_assert") {
+            let line = file.tokens[i].line
+            while i < last && file.tokens[i].line == line { i += 1 }
+            continue
+        }
+
+        // Boolean literal flips.
+        if file.token_is(i, "true") {
+            add_mutation(file, function_name, function_line, file.tokens[i].start, file.tokens[i].end, file.tokens[i].line, "false", "boolean", mut out)
+            i += 1
+            continue
+        }
+        if file.token_is(i, "false") {
+            add_mutation(file, function_name, function_line, file.tokens[i].start, file.tokens[i].end, file.tokens[i].line, "true", "boolean", mut out)
+            i += 1
+            continue
+        }
+
+        // Numbers (integers and floats), skipping char literals and `.0` tuple field indices.
+        if file.kind_at(i) is .Some(.Number) {
+            if i > first && file.token_is(i - 1, ".") {
+                i += 1
+                continue
+            }
+            let (end_tok, span_end, is_float) = read_number_span(file, i, last)
+            let raw = file.text[file.tokens[i].start..span_end]
+            if !raw.starts_with("'") {
+                let replacement = if is_float { mutate_float_text(raw) } else { mutate_int_text(raw) }
+                if replacement is .Some(after) && after != raw {
+                    add_mutation(file, function_name, function_line, file.tokens[i].start, span_end, file.tokens[i].line, after, "number", mut out)
+                }
+            }
+            i = end_tok + 1
+            continue
+        }
+
+        // Two-character adjacent symbol operators.
+        if i + 1 < last && are_adjacent_symbols(file, i) {
+            let a = file.token_text(i)
+            let b = file.token_text(i + 1)
+            let pair = "$a$b"
+            let start = file.tokens[i].start
+            let end = file.tokens[i + 1].end
+            let line = file.tokens[i].line
+            if pair == "<=" {
+                add_mutation(file, function_name, function_line, start, end, line, "<", "comparison", mut out)
+                i += 2
+                continue
+            }
+            if pair == ">=" {
+                add_mutation(file, function_name, function_line, start, end, line, ">", "comparison", mut out)
+                i += 2
+                continue
+            }
+            if pair == "==" {
+                add_mutation(file, function_name, function_line, start, end, line, "!=", "comparison", mut out)
+                i += 2
+                continue
+            }
+            if pair == "!=" {
+                add_mutation(file, function_name, function_line, start, end, line, "==", "comparison", mut out)
+                i += 2
+                continue
+            }
+            if pair == "&&" {
+                add_mutation(file, function_name, function_line, start, end, line, "||", "boolean", mut out)
+                i += 2
+                continue
+            }
+            if pair == "||" {
+                add_mutation(file, function_name, function_line, start, end, line, "&&", "boolean", mut out)
+                i += 2
+                continue
+            }
+            if pair == "+=" {
+                add_mutation(file, function_name, function_line, start, end, line, "-=", "sign", mut out)
+                i += 2
+                continue
+            }
+            if pair == "-=" {
+                add_mutation(file, function_name, function_line, start, end, line, "+=", "sign", mut out)
+                i += 2
+                continue
+            }
+            if pair == "*=" {
+                add_mutation(file, function_name, function_line, start, end, line, "/=", "sign", mut out)
+                i += 2
+                continue
+            }
+            if pair == "/=" {
+                add_mutation(file, function_name, function_line, start, end, line, "*=", "sign", mut out)
+                i += 2
+                continue
+            }
+            // Skip range `..`, shifts `<<` / `>>`, `::`, etc. without mutating their halves.
+            if pair == ".." || pair == "<<" || pair == ">>" || pair == "::" {
+                i += 2
+                continue
+            }
+        }
+
+        // Single-character operators.
+        if file.kind_at(i) is .Some(.Symbol) {
+            let sym = file.token_text(i)
+            let start = file.tokens[i].start
+            let end = file.tokens[i].end
+            let line = file.tokens[i].line
+            if sym == "<" && is_spaced_operator(file, i) {
+                add_mutation(file, function_name, function_line, start, end, line, "<=", "comparison", mut out)
+            } else if sym == ">" && is_spaced_operator(file, i) {
+                add_mutation(file, function_name, function_line, start, end, line, ">=", "comparison", mut out)
+            } else if sym == "+" && is_spaced_operator(file, i) {
+                add_mutation(file, function_name, function_line, start, end, line, "-", "sign", mut out)
+            } else if sym == "-" && is_spaced_operator(file, i) {
+                add_mutation(file, function_name, function_line, start, end, line, "+", "sign", mut out)
+            } else if sym == "-" && is_unary_minus(file, i, first, last) {
+                add_mutation(file, function_name, function_line, start, end, line, "", "sign", mut out)
+            } else if sym == "*" && is_spaced_operator(file, i) {
+                add_mutation(file, function_name, function_line, start, end, line, "/", "sign", mut out)
+            } else if sym == "/" && is_spaced_operator(file, i) {
+                add_mutation(file, function_name, function_line, start, end, line, "*", "sign", mut out)
+            } else if sym == "!" && is_unary_not(file, i, last) {
+                add_mutation(file, function_name, function_line, start, end, line, "", "boolean", mut out)
+            }
+        }
+        i += 1
+    }
+}
+
+priv fn are_adjacent_symbols(file: SourceFile, i: u64) -> bool {
+    file.kind_at(i) is .Some(.Symbol) && file.kind_at(i + 1) is .Some(.Symbol) && file.tokens[i].end == file.tokens[i + 1].start
+}
+
+/// Spaces on both sides distinguish binary `<`, `>`, `+`, `-`, `*`, `/` from generics (`Vec<i64>`), unary signs, and
+/// pointer/range punctuation.
+priv fn is_spaced_operator(file: SourceFile, i: u64) -> bool {
+    let start = file.tokens[i].start
+    let end = file.tokens[i].end
+    if start == 0 || end >= file.text.len() { return false }
+    let before = file.text.byte(start - 1)
+    let after = file.text.byte(end)
+    let has_before = before == ' ' || before == '\t' || before == '\n'
+    let has_after = after == ' ' || after == '\t' || after == '\n' || after == '\r'
+    has_before && has_after
+}
+
+/// Unary `-x` or `-(...)`: `-` directly before a value token, after an opener, comma, keyword, or operator.
+priv fn is_unary_minus(file: SourceFile, i: u64, first: u64, last: u64) -> bool {
+    if i + 1 >= last || file.tokens[i].end != file.tokens[i + 1].start { return false }
+    let next_ok = file.kind_at(i + 1) is .Some(.Name) || file.kind_at(i + 1) is .Some(.Number) || file.token_is(i + 1, "(")
+    if !next_ok { return false }
+    if i == first { return true }
+    let prev = file.token_text(i - 1)
+    prev == "(" || prev == "[" || prev == "{" || prev == "," || prev == "=" || prev == ":" || prev == "return" ||
+        prev == "+" || prev == "-" || prev == "*" || prev == "/" || prev == "<" || prev == ">" || prev == "=>"
+}
+
+/// Unary `!expr` (not `!=` and not inside macro-like punctuation).
+priv fn is_unary_not(file: SourceFile, i: u64, last: u64) -> bool {
+    if i + 1 >= last || file.tokens[i].end != file.tokens[i + 1].start { return false }
+    file.kind_at(i + 1) is .Some(.Name) || file.token_is(i + 1, "(")
+}
+
+/// Reads an integer or floating-point literal spanning one or more adjacent tokens (`1.05`, `1.5e-6`, `0i32`).
+/// Returns `(last_token_index, byte_end, is_float)`.
+priv fn read_number_span(file: SourceFile, i: u64, last: u64) -> (u64, u64, bool) {
+    let end_tok = i
+    let is_float = false
+    // Fraction part: `123` followed immediately by `.` and digits (not `.to_f64()` and not `..`).
+    if end_tok + 2 < last &&
+        file.token_is(end_tok + 1, ".") &&
+        file.tokens[end_tok].end == file.tokens[end_tok + 1].start &&
+        file.tokens[end_tok + 1].end == file.tokens[end_tok + 2].start &&
+        file.kind_at(end_tok + 2) is .Some(.Number)
+    {
+        end_tok += 2
+        is_float = true
+    }
+    let tail = file.token_text(end_tok)
+    if !tail.starts_with("0x") && !tail.starts_with("0X") && (tail.ends_with("e") || tail.ends_with("E")) {
+        if end_tok + 2 < last &&
+            (file.token_is(end_tok + 1, "+") || file.token_is(end_tok + 1, "-")) &&
+            file.tokens[end_tok].end == file.tokens[end_tok + 1].start &&
+            file.tokens[end_tok + 1].end == file.tokens[end_tok + 2].start &&
+            file.kind_at(end_tok + 2) is .Some(.Number)
+        {
+            end_tok += 2
+            is_float = true
+        }
+    }
+    if !tail.starts_with("0x") && !tail.starts_with("0X") && (tail.contains("f32") || tail.contains("f64")) {
+        is_float = true
+    }
+    (end_tok, file.tokens[end_tok].end, is_float)
+}
+
+/// Splits a numeric literal into `(digits_and_exp, type_suffix)`.
+priv fn split_number_suffix(raw: str) -> (str, str) {
+    for suffix in ["i128", "u128", "i64", "u64", "i32", "u32", "i16", "u16", "i8", "u8", "f64", "f32"] {
+        if raw.ends_with(suffix) { return (raw[0..raw.len() - suffix.len()].clone(), suffix.clone()) }
+    }
+    (raw.clone(), "")
+}
+
+/// Changes an integer literal slightly: `0 -> 1`, `1 -> 0`, `n -> n + 1`. Preserves type suffixes.
+pub fn mutate_int_text(raw: str) -> Option<str> {
+    if raw.starts_with("0x") || raw.starts_with("0X") || raw.starts_with("0b") || raw.starts_with("0B") || raw.starts_with("0o") || raw.starts_with("0O") {
+        return .None
+    }
+    let (digits, suffix) = split_number_suffix(raw)
+    let clean = digits.replace("_", "")
+    let value = std.num.parse_u64(clean) catch { std.Malformed { .. } | std.Overflow { .. } => return .None }
+    let changed = if value == 0 {
+        1u64
+    } else if value == 1 {
+        0u64
+    } else if value < 9223372036854775807u64 {
+        value + 1
+    } else {
+        value - 1
+    }
+    // Keep within small typed integer ranges.
+    if (suffix == "u8" && changed > 255) || (suffix == "i8" && changed > 127) || (suffix == "u16" && changed > 65535) || (suffix == "i16" && changed > 32767) {
+        changed = value - 1
+    }
+    .Some("$changed$suffix")
+}
+
+/// Changes a floating-point literal by one part in a million (`x * (1 + 1e-6)`, or `0.000001` for zero).
+pub fn mutate_float_text(raw: str) -> Option<str> {
+    let (digits, suffix) = split_number_suffix(raw)
+    let clean = digits.replace("_", "")
+    let value = std.num.parse_f64(clean) catch { std.Malformed { .. } => return .None }
+    if !std.f64.is_finite(value) { return .None }
+    if value == 0.0 { return .Some("0.000001$suffix") }
+    let changed = value * 1.000001
+    let shown = "$changed"
+    if !shown.contains(".") && !shown.contains("e") && !shown.contains("E") { shown.push(".0") }
+    .Some("$shown$suffix")
+}
+
+priv fn add_mutation(
+    file: SourceFile,
+    function_name: str,
+    function_line: u64,
+    start: u64,
+    end: u64,
+    line: u64,
+    after: str,
+    kind: str,
+    mut out: Vec<RuleMutation>,
+) {
+    let (line_start, line_end) = line_bounds(file.text, start)
+    let line_before = file.text[line_start..line_end].trim()
+    let line_after = "${file.text[line_start..start]}$after${file.text[end..line_end]}".trim()
+    out.push(RuleMutation {
+        file: file.path.clone()
+        package: file.package.clone()
+        function_name: function_name.clone()
+        function_line
+        line
+        start
+        end
+        before: file.text[start..end].clone()
+        after: after.clone()
+        kind: kind.clone()
+        line_before
+        line_after
+    })
+}
+
+priv fn line_bounds(text: str, at: u64) -> (u64, u64) {
+    let start = at
+    while start > 0 && text.byte(start - 1) != '\n' { start -= 1 }
+    let end = at
+    while end < text.len() && text.byte(end) != '\n' && text.byte(end) != '\r' { end += 1 }
+    (start, end)
+}
