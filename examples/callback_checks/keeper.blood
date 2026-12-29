@@ -174,6 +174,36 @@ pub fn Keeper.icons_width(me: Keeper) -> i64 needs { gdblood.Godot } {
     width
 }
 
+/// The icons live until the method returns, though the object has let go of them.
+///
+/// @method
+pub fn Keeper.take_icons_width(me: Keeper) -> i64 needs { gdblood.Godot } {
+    let icons = me.take_icons()
+    if me.icons_len() != 0 { return -1 }
+    let width = 0
+    for icon in icons { width += icon.get_width() }
+    width
+}
+
+/// Uses the one spare style after the field has let go of it, though nobody else may keep it.
+///
+/// @method
+pub fn Keeper.take_spare_margin(me: Keeper) -> f64 needs { gdblood.Godot } {
+    let .Some(spare) = me.take_spare() else { return -1.0 }
+    if me.spare() is .Some(_) { return -2.0 }
+    spare.get_content_margin(.LEFT)
+}
+
+/// @method
+pub fn Keeper.keep_spare(me: Keeper, margin: f64) needs { gdblood.Godot } {
+    let spare = gdblood.StyleBoxFlat.new().until_return()
+    spare.set_content_margin(.LEFT, margin)
+    me.set_spare(.Some(spare.as_style_box()))
+}
+
+/// @method
+pub fn Keeper.first_icon(me: Keeper) -> gdblood.Texture2D needs { gdblood.Godot } { me.icons_at(0) }
+
 /// @method
 pub fn Keeper.reverse_icons(me: Keeper) needs { gdblood.Godot } {
     me.edit() { mut s => s.icons.reverse() }
