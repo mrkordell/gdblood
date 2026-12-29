@@ -116,6 +116,8 @@ pub struct PlayAnswer {
     /// Why the command failed.
     @std.Json(omit_empty) pub error: str = ""
     @std.Json(omit_empty) pub ended: Option<bool> = .None
+    /// Whom `start` waited for.
+    @std.Json(omit_empty) pub waits: Vec<Wait> = []
 }
 
 /// What all of `play` needs.
@@ -197,7 +199,15 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
         if verb != "start" && verb != "again" && was_started && !player.session.is_stopped {
             std.sys.Stdio.eprintln("gdblood: the last game ended by itself. This is a new one, from the beginning. The last lines of the old one:\n${player.log(8)?}")
         }
-        let first = player.start()?
+        let waits: Vec<Wait> = []
+        let first = player.start(mut waits) catch {
+            Stopped { reason } => {
+                if is_json { player.show(PlayAnswer { command: verb.clone(), error: reason.clone(), ended: .Some(true), waits })? }
+                fail Stopped { reason }
+            }
+            std.sys.IoError { kind, path } => fail std.sys.IoError { kind, path }
+        }
+        first.waits = waits
         player.show(first)?
         if first.ended == .Some(true) { return 1 }
     } else if player.knowledge.project_state()? != player.session.state {
@@ -260,7 +270,7 @@ priv fn has_extension(project: str) -> bool needs { std.sys.Fs } {
 }
 
 /// Makes a project without Blood ready to start: C# is built, and a fresh copy is imported.
-priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn Player.prepare_plain(p: Player, mut waits: Vec<Wait>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let faults = check_csharp(p.knowledge)?
     if !faults.is_empty() {
         let lines: Vec<str> = []
@@ -269,7 +279,7 @@ priv fn Player.prepare_plain(p: Player) needs { std.sys.Env, std.sys.Fs, std.sys
     }
     // Scripts do not know each other's classes before. The build of C# makes `.godot` too, but only an import this file.
     if !exists(std.path.join(p.root(), ".godot/uid_cache.bin")) {
-        let _ = run_step(quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import")?
+        let _ = run_godot(p.root(), quiet_godot(p.root(), find_godot()?, ["--headless", "--path", p.root(), "--import"], []), "godot --import", mut waits)?
     }
 }
 
@@ -382,32 +392,39 @@ priv const PAUSE_MS: u64 = 20
 priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns: (PAUSE_MS * MILLISECOND).to_i64() }) }
 
 /// Builds the game and starts it over.
-priv fn Player.start(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+priv fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
     let game = p.knowledge.game.clone()
-    if game.package == "" { p.prepare_plain()? } else {
+    if game.package == "" { p.prepare_plain(mut waits)? } else {
         let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
             Stopped { reason } => fail Stopped { reason: "$reason. The game was not started. `gdblood check` explains more" }
         }
     }
     let godot = find_godot()?
     let project = std.path.join(p.root(), game.project_folder)
-    import_if_needed(p.root(), game.project_folder)?
+    import_if_needed(p.root(), game.project_folder, mut waits)?
     p.launch(godot, project)?
     let left = START_TIMEOUT_MS / PAUSE_MS
     let line = LauncherLine { file: "${p.session.folder}/waiting" }
     while left > 0 {
         if p.is_running() {
-            line.note_start()
+            line.note_start(mut waits)
             return p.ask("status")?
         }
         if is_session_over(p.session.folder) {
+            line.note_wait(mut waits)
             if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
             fail Stopped { reason: "the game did not start. Its last lines:\n${p.log(15)?}" }
         }
         pause()
-        // `play_session_linux.sh` gives a launcher this file.
-        if !line.is_waiting(PAUSE_MS * MILLISECOND) { left -= 1 }
+        // `play_session_linux.sh` gives a launcher this file. It is also gone when the launcher has ended, and then the session
+        // is over in a moment.
+        if line.has_waited() && !exists(line.file) {
+            for _wait in 0..5 { pause() }
+            if is_session_over(p.session.folder) { continue }
+        }
+        if !line.is_waiting(PAUSE_MS * MILLISECOND, mut waits) { left -= 1 }
     }
+    line.note_wait(mut waits)
     p.stop()?
     fail Stopped { reason: "the game did not start within ${START_TIMEOUT_MS / 1000} seconds. Its last lines:\n${p.log(15)?}" }
 }

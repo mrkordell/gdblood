@@ -202,7 +202,8 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         "add" => run_add(arguments.gdblood, here, arguments.passed_on)?
         "setup" => {
             let built = build_and_say(wanted)?
-            import_if_needed(built.root, built.game.project_folder)?
+            let waits: Vec<Wait> = []
+            import_if_needed(built.root, built.game.project_folder, mut waits)?
             std.sys.Stdio.eprintln("gdblood: ready. `gdblood/gdblood run` starts the game, `run -- res://some_scene.tscn` another scene")
             0
         }
@@ -301,8 +302,8 @@ pub fn run_blood(
     for package in packages { blood_arguments.push(package.clone()) }
     for argument in passed_on { blood_arguments.push(argument.clone()) }
     let command = command_in(workspace.root, blood_program()?, blood_arguments)
-    command.stdout = .Inherit
-    let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let waits: Vec<Wait> = []
+    let output = run_long(command, Watched { what: "blood $verb", folder: own_folder(workspace.root, ".gdblood")?, is_shown: true }, mut waits)?
     let errors = with_real_names(output.stderr)
     explain_first(plan, errors, mut said)
     if errors != "" { said.push(errors.trim_end()) }
