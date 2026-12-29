@@ -127,7 +127,7 @@ Package {
 `my_game/package.blood`. The game writes `my_game_rules.Stock`.
 
 `assert got == wanted` says nothing about where two large values differ. `@derive(gdblood_state.Difference)` on the outermost type
-does, bit by bit and with the types inside it:
+does, with the types inside it. Unlike for `==`, `0.0` is not `-0.0`, and NaN is the same as NaN:
 
 ```blood
 @derive(Eq, gdblood_state.Difference)
@@ -136,7 +136,7 @@ pub struct Plan { pub add: Vec<House> = [] }
 test "the plan is the recorded one" { assert plan_street(town()).difference(recorded()) == "" }
 ```
 
-A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`. A field of a type
+A failed test then shows `"add[37].door: Out, wanted Auto, and 1 more" != ""`, or that `only the order differs`, which `==` allows in a `Map` or a `Set`. A field of a type
 that it cannot read, such as a node, is named and never counts as the same.
 
 ### How much memory a value takes

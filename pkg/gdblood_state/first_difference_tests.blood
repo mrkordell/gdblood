@@ -48,3 +48,46 @@ test "keys that cannot be read are never the same" {
     let one = save_map([.List([.List([.Int(1), .NotKept]), .List([.Int(2), .NotKept])]), .Ints([10, 20])])
     assert say_difference(one, one) == "not compared, since gdblood cannot read the type: the value"
 }
+
+@derive(Difference)
+priv struct Measures {
+    wide: f32 = 0.0
+    far: f64 = 0.0
+    all: Vec<f64> = []
+    names: Map<str, i64> = Map.new()
+    seen: Set<i64> = Set.new()
+}
+
+priv fn in_order(first: i64, second: i64) -> Measures {
+    let m = Measures {}
+    for n in [first, second] {
+        m.names.insert("n$n", n)
+        let _ = m.seen.insert(n)
+    }
+    m
+}
+
+test "floats are compared by their bits, and any NaN is the same as another" {
+    let zero = Measures { all: [0.0] }
+    assert zero.difference(Measures { all: [0.0] }) == ""
+    assert zero.difference(Measures { all: [0.0], wide: -0.0 }) == "wide: 0.0, wanted -0.0"
+    assert zero.difference(Measures { all: [0.0], far: -0.0 }) == "far: 0.0, wanted -0.0"
+    assert zero.difference(Measures { all: [-0.0] }) == "all[0]: 0.0, wanted -0.0"
+    let nan = 0.0 / 0.0
+    let lost = Measures { far: nan, all: [nan, 1.0] }
+    assert lost.difference(Measures { far: nan, all: [nan, 1.0] }) == ""
+    assert lost.difference(Measures { far: std.f64.from_bits(nan.to_bits() ^ 1), all: [nan, 1.0] }) == ""
+    assert lost.difference(Measures { far: nan, all: [nan, 2.0] }) == "all[1]: 1.0, wanted 2.0"
+}
+
+test "another order of a map or a set is a difference, and spare room in a list is none" {
+    assert in_order(1, 2).difference(in_order(1, 2)) == ""
+    let other = in_order(2, 1)
+    assert in_order(1, 2).difference(other) == "names: only the order differs, from the key \"n1\" on, wanted \"n2\", and 1 more"
+    other.names = in_order(1, 2).names.clone()
+    assert in_order(1, 2).difference(other) == "seen: only the order differs, from [0] on: 1, wanted 2"
+    let roomy = Measures {}
+    for i in 0..100 { roomy.all.push(i.to_f64()) }
+    for _i in 0..99 { let _ = roomy.all.pop()? }
+    assert roomy.difference(Measures { all: [0.0] }) == ""
+}
