@@ -174,6 +174,9 @@ list:
 | `hash(Vector2i(1, 2))` | `gdblood_state.hash_of((1i32, 2i32))` |
 | `hash([1, 2])` | `gdblood_state.hash_of_list((1i64, 2i64))` |
 | `hash([Vector3i(x, y, z), i])` | `gdblood_state.hash_of_list(((x, y, z), i))`, with `x`, `y` and `z` in `i32` and `i` in `i64` |
+| `hash(points.to_byte_array())` | `gdblood_state.hash_of_bits(points)`, for a list of `f32`, `f64`, `i32`, `i64`, `Vector2`, `Vector3`, `Vector4` or `Color` |
+
+The last one compares two long lists by one number, and by their bits: `-0.0` is not `0.0`. GDScript's `hash(points)` takes those for the same.
 
 ### Rules without a game
 

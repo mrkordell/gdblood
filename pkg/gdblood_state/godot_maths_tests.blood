@@ -26,3 +26,13 @@ test "a list has one hash, however it is put together" {
     // Two whole numbers are no `Vector2i`.
     assert hash_of_list((1i64, 2i64)) != hash_of((1i32, 2i32))
 }
+
+test "a hash of bits tells apart what `==` does not" {
+    assert hash_of_bits([0.0f32]) != hash_of_bits([-0.0f32])
+    let (one, other) = (std.f32.from_bits(0x7fc00000), std.f32.from_bits(0x7fc00001))
+    assert hash_of_bits([one]) == hash_of_bits([one]) && hash_of_bits([one]) != hash_of_bits([other])
+    assert hash_of_bits([1.0f32, 2.0]) != hash_of_bits([2.0f32, 1.0]) && hash_of_bits([0i32]) != hash_of_bits([0i32, 0])
+    // `hash(PackedByteArray())` in Godot 4.7.
+    let none: Vec<f32> = []
+    assert hash_of_bits(none) == 546098158
+}

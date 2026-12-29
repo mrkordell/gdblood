@@ -1,0 +1,28 @@
+namespace gdblood
+
+impl gdblood_state.HashedBits for Vector2 {
+    fn byte_count() -> u64 { 8 }
+    fn add_bits(value: Vector2, hash: u32) -> u32 { mix_floats([value.x, value.y], hash) }
+}
+
+impl gdblood_state.HashedBits for Vector3 {
+    fn byte_count() -> u64 { 12 }
+    fn add_bits(value: Vector3, hash: u32) -> u32 { mix_floats([value.x, value.y, value.z], hash) }
+}
+
+impl gdblood_state.HashedBits for Vector4 {
+    fn byte_count() -> u64 { 16 }
+    fn add_bits(value: Vector4, hash: u32) -> u32 { mix_floats([value.x, value.y, value.z, value.w], hash) }
+}
+
+impl gdblood_state.HashedBits for Color {
+    fn byte_count() -> u64 { 16 }
+    fn add_bits(value: Color, hash: u32) -> u32 { mix_floats([value.r, value.g, value.b, value.a], hash) }
+}
+
+@inline
+priv fn mix_floats(values: [f32], hash: u32) -> u32 {
+    let mixed = hash
+    for i in 0..values.len() { mixed = gdblood_state.mix_bits(values[i].to_bits(), mixed) }
+    mixed
+}
