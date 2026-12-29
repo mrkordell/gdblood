@@ -1075,6 +1075,9 @@ expect_status 0 "same: 5 cases" compare mills mills.jsonl
 expect_status 2 'the column `sort` is no field' compare mills other.jsonl
 cp streets.jsonl streets_2.jsonl
 expect_status 2 "streets.jsonl is not among" compare street streets_2.jsonl
+cp streets_2.jsonl streets_02.jsonl
+expect_status 2 "streets_02.jsonl is part 2 of streets.jsonl" compare street streets_02.jsonl
+rm streets_02.jsonl
 cp streets.jsonl streets_3.jsonl
 sed -i 's/{"case": /{"case": 3000/' streets_3.jsonl
 mv streets_2.jsonl away.jsonl

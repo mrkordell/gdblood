@@ -100,7 +100,7 @@ pub fn CaseLines.open(path: str) -> CaseLines needs { std.sys.Fs } fails { Stopp
         let name = (try at.field("case")).ok()
         if name is .Some(value) {
             // Its values take 150 times as much memory.
-            if line.len() > LONGEST_LINE { fail Stopped { reason: "$path:$number: this line has ${line.len() / 1000000} MB, and ${LONGEST_LINE / 1000000} MB is the most. Split the case into several lines, or put its long lists into the .bin" } }
+            if line.len() > LONGEST_LINE { fail Stopped { reason: "$path:$number: this line has ${line.len()} bytes, and $LONGEST_LINE are the most. Split the case into several lines, or put its long lists into the .bin" } }
             let label = std.text.from_utf8_lossy(value.raw() catch { std.json.Bad { .. } => fail Stopped { reason: "$path:$number: this line is no JSON" } }).replace("\"", "")
             if !known.insert(label.clone()) { fail Stopped { reason: "$path:$number: there are two cases $label" } }
             file.names.push(label)
@@ -205,16 +205,17 @@ pub fn CaseLines.check_bytes(file: CaseLines) fails { Stopped } {
     if file.bytes.is_empty() { return }
     let spans: Vec<(u64, u64)> = []
     for line in file.lines {
-        let lists = std.json.Cursor.new(line).field("lists") catch { std.json.Bad { .. } => continue }
-        let text = std.text.from_utf8_lossy(lists.raw() catch { std.json.Bad { .. } => continue })
+        // A line that cannot be read is an error with a better reason, which comes when it is.
+        let is_there = std.json.Cursor.new(line).opt_field("lists") catch { std.json.Bad { .. } => return }
+        let lists = is_there ?? continue
+        let text = std.text.from_utf8_lossy(lists.raw() catch { std.json.Bad { .. } => return })
         for about in read_text("${file.path}: `lists`", text)?.items {
-            // What is wrong with one is said when its line is read.
-            let list = (try read_raw_list(about)).ok() ?? continue
-            if list.at > file.bytes.len() || list.length > file.bytes.len() { continue }
+            let list = (try read_raw_list(about)).ok() ?? return
+            if list.at > file.bytes.len() || list.length > (file.bytes.len() - list.at) / raw_size(list.text) { return }
             spans.push((list.at, list.at + list.length * raw_size(list.text)))
         }
     }
-    if find_unknown_bytes(spans, file.bytes.len()) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${file.path} has $count bytes at $at that no line mentions" } }
+    if find_unknown_bytes(spans, file.bytes) is .Some((at, count)) { fail Stopped { reason: "the .bin of ${file.path} has $count bytes at $at that no line mentions" } }
 }
 
 pub fn CaseLines.checksum(file: CaseLines, index: u64) -> str { sha256_text(file.lines[index]) }

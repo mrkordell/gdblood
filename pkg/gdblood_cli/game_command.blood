@@ -263,6 +263,8 @@ priv fn part_of(path: str) -> (str, u64) {
     if number < 2 { (stem, 1) } else { (stem[0..stem.len() - last.len() - 1].clone(), number) }
 }
 
+priv fn part_path(stem: str, number: u64) -> str { if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" } }
+
 /// Whether the parts of each file are all there and belong together, if whole files were asked for.
 pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } {
     let stems: Vec<str> = []
@@ -287,19 +289,22 @@ pub fn CaseSet.check_parts(mut set: CaseSet, asked: Vec<str>) fails { Stopped } 
                 seen.insert(name.clone(), file.path.clone())
             }
         }
+        // As they were typed: the second part may be called `cases_02.jsonl`.
+        let names: Map<u64, str> = Map.new()
+        for i in files { names.insert(part_of(set.files[i].path).1, set.files[i].path.clone()) }
         for number in 1..last {
-            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
-            if !asked.contains(path) { fail Stopped { reason: "${stem}_$last.jsonl is part $last of $stem.jsonl, and $path is not among the files. If it is no part, its name should not end with `_$last`" } }
+            if names.contains(number) { continue }
+            let highest = names.get_cloned(last) ?? ""
+            fail Stopped { reason: "$highest is part $last of $stem.jsonl, and ${part_path(stem, number)} is not among the files. If it is no part, its name should not end with a number after `_`" }
         }
         let .Some(parts) = count else {
             if last > 1 { set.notes.push("none of the $last parts of $stem.jsonl says in its first line how many `parts` there are, so nobody can tell whether the last one is missing") }
             continue
         }
         if !silent.is_empty() { set.notes.push("${std.text.join(silent, ", ")} does not say how many `parts` there are, and others do") }
-        if last > parts { fail Stopped { reason: "${stem}_$last.jsonl is one part too many, there are only $parts" } }
+        if last > parts { fail Stopped { reason: "${names.get_cloned(last) ?? ""} is one part too many, there are only $parts" } }
         for number in 1..parts + 1 {
-            let path = if number == 1 { "$stem.jsonl" } else { "${stem}_$number.jsonl" }
-            if !asked.contains(path) { fail Stopped { reason: "$stem.jsonl has $parts parts, and $path is not among the files" } }
+            if !names.contains(number) { fail Stopped { reason: "$stem.jsonl has $parts parts, and ${part_path(stem, number)} is not among the files" } }
         }
     }
 }
