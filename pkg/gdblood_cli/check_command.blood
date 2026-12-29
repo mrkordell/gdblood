@@ -464,6 +464,13 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
     if !found.is_empty() { return found }
     for failure in report.failures {
         let (path, line) = failure.place()
+        let detail: str = failure.detail.trim().clone()
+        if find_unfit_stop(detail) is .Some(stop) {
+            detail = stop.text()
+            let place: (str, u64) = k.plan.place_of_stop(k.workspace.root, stop) ?? ("", 0)
+            path = place.0.clone()
+            line = place.1
+        }
         // A crash has no line, but the test has one.
         if path == "" && k.source.find_test(failure.name) is .Some(place) {
             path = place.0.clone()
@@ -472,7 +479,7 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
         found.push(Problem {
             file: path.clone()
             line
-            message: "the test \"${failure.name}\" fails: ${failure.detail.trim()}"
+            message: "the test \"${failure.name}\" fails: $detail"
             kind: "test_failed"
             stage: "tests"
             source: k.source.line(path, line).trim()

@@ -321,9 +321,16 @@ priv fn Source.write_command(source: Source, command: GameCommand, index: u64, m
     if source.failure_with_json(function) is .Some(failure) {
         // With what the variant holds.
         run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $failure $${std.json.encode<$failure>(failure)}\", status: 1 }\n    }"
+    } else if function.failures.len() == 1 && source.is_misfit(function, 0) {
+        run = "match try $run {\n        .Ok(result) => result\n        .Err(failure) => fail gdblood.CaseStopped { why: \"failed: $${failure.text()}\", status: 1 }\n    }"
     } else if !function.failures.is_empty() {
         run.push(" catch {")
-        for failure in function.failures { for line in source.catch_lines(function.namespace_name, failure, command.name) { run.push("\n        $line") } }
+        let has_misfit = false
+        for i in 0..function.failures.len() {
+            if source.is_misfit(function, i) { has_misfit = true; continue }
+            for line in source.catch_lines(function.namespace_name, function.failures[i], command.name) { run.push("\n        $line") }
+        }
+        if has_misfit { run.push("\n        _ => fail gdblood.CaseStopped { why: \"failed: a number does not fit (gdblood_state.DoesNotFit)\", status: 1 }") }
         run.push("\n    }")
     }
     code.push(command, source, if command.changes_first { "    $run" } else { "    let result: ${command.full_result} = $run" })
@@ -396,6 +403,12 @@ priv fn Source.failure_with_json(source: Source, function: FunctionDeclaration) 
     let declared = source.declared.types[index]
     if declared.is_struct || !declared.derives.contains("std.Json") { return .None }
     .Some(source.full_names(function.namespace_name, function.failures[0]))
+}
+
+/// Whether the function fails with a number that did not fit. Only the package of the rules may name that type, so the
+/// program of the commands goes without its name.
+priv fn Source.is_misfit(source: Source, function: FunctionDeclaration, index: u64) -> bool {
+    source.full_names(function.namespace_name, function.failures[index]) == "gdblood_state.DoesNotFit"
 }
 
 /// The arms of a `catch` for one type that a command fails with.
