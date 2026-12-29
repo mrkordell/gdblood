@@ -1041,6 +1041,8 @@ expect_status 0 "\`street\` does not take one" compare street towns.jsonl
 sed 's/{"case": 137,/{"case": 137, "marks": {"order_may_differ": true, "seen": false},/' changed.jsonl > marked.jsonl
 expect_status 1 "  marked: order may differ" compare street marked.jsonl
 expect_status 2 "has no name for it" compare street unnamed.jsonl
+expect_status 0 "same: 200 cases; not compared: result[].kind" compare street changed.jsonl --skip 'result[].kind'
+expect_status 2 "there is no \`result[].roof\` to compare or to skip" compare street streets.jsonl --skip 'result[].roof'
 python3 - <<'EOF'
 import json
 columns = {"names": ["cell.x", "cell.y", "kind"], "key": 2}
