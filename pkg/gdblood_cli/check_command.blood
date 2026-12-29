@@ -339,29 +339,17 @@ priv fn blood_answer(root: str, words: Vec<str>) -> (str, bool) needs { std.sys.
 
 /// Runs a program whose files may go to `folder`, again if Blood was stopped by another command.
 pub fn run_step(folder: str, command: std.sys.Command, what: str) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let tied = tied_to_us(command)
     let watched = Watched { what: what.clone(), folder: folder.clone() }
     let waits: Vec<Wait> = []
-    let output = run_long(tied, watched, mut waits)?
+    let output = run_long(command, watched, mut waits)?
     for _try in 0..MAX_TRIES {
         if !has_no_answer(output.stderr) { break }
-        output = run_long(tied, watched, mut waits)?
+        output = run_long(command, watched, mut waits)?
     }
     output
 }
 
 pub fn took_too_long(what: str) -> str { "`$what` took over 20 minutes and was stopped. The machine may be too busy, or a loop never ends." }
-
-/// The same command, ended when this process is: whoever stops `gdblood check` stops the game it runs too. Linux only,
-/// where every distribution has the program.
-pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
-    let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
-    let tied = command.clone()
-    tied.args = ["--pdeathsig", "KILL", command.program.clone()]
-    for argument in command.args { tied.args.push(argument.clone()) }
-    tied.program = program
-    tied
-}
 
 priv fn unexpected(what: str, text: str) -> Stopped {
     let some = text[0..text.floor_char_boundary(std.num.min(text.len(), 500))]
