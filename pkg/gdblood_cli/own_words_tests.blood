@@ -12,7 +12,7 @@ priv fn words_for(code: str, place: str, error: str, message: str) -> Option<Own
 }
 
 /// The code that a fix says to write, or nothing if it only explains.
-priv fn line_in(fix: str) -> str { text_between("$fix\n", "Write `", "`") ?? "" }
+priv fn line_in(fix: str) -> str { text_between(fix, "Write `", "`") ?? text_between(fix, "write `", "`") ?? "" }
 
 priv fn unused(code: str, place: str, message: str = "expected `()`, found `bool`; this function's return type is `()` (omitting ..)") -> str {
     if words_for(code, place, "type_mismatch", message) is .Some(words) { "${words.line}: ${line_in(words.fix)}" } else { "" }
@@ -25,7 +25,9 @@ test "a call as the last line is named where it stands" {
     assert unused("$head    // It falls.\n    f({ x => x }); me.slide() }", "{\n    //") == "8: let _ = me.slide()"
     assert unused("$head    if a { g() } else { h() }\n}", "{\n    if") == "7: let _ = if a { g() } else { h() }"
     assert unused("$head    if a { return }\n    g()\n}", "{\n    if") == "8: let _ = g()"
-    // Over several lines there is only the explanation.
+    assert words_for("$head    g()\n}", "{\n    g", "type_mismatch", "this function's return type is `()`") is .Some(certain) && certain.message.contains("`_process` returns nothing")
+    // Over several lines there is only the explanation, and Blood's text stays the first.
+    assert words_for("$head    me.node()\n        .slide()\n}", "{\n    me", "type_mismatch", "this function's return type is `()`") is .Some(open) && open.message == ""
     assert unused("$head    let a = 1\n    me.node()\n        .slide()  // on\n}", "{\n    let") == "8: "
     // Here Blood may mean the `return`.
     assert unused("$head    if a { return 1 }\n    g()\n}", "{\n    if") == "" && unused("fn move_on() { return 1 }", "{ return") == ""

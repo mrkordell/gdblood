@@ -398,6 +398,7 @@ priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckS
         if errors.texts.any({ text => hides_others(text) }) { k.find_hidden(mut errors, false)? }
     }
     state.may_be_more = !errors.are_all
+    k.learn_library(errors.texts)
     let own: Vec<Problem> = []
     let others: Vec<Problem> = []
     for rejection in errors.texts {
@@ -491,6 +492,7 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
     state.skipped = skip_reasons(report.skipped, packages)
     let found: Vec<Problem> = []
+    k.learn_library(report.refusals)
     for refusal in report.refusals { found.push(k.explain_rejection(refusal, "tests")?) }
     if !found.is_empty() { return found }
     for failure in report.failures {
@@ -807,4 +809,3 @@ pub fn describe_crash(output: std.sys.Output, waits: [Wait]) -> Problem {
     }
     Problem { message: "$what. Its last lines:\n${std.text.join(lines.slice(first, lines.len()), "\n")}", kind: "crash", stage: "run" }
 }
-

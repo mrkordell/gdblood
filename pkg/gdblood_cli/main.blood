@@ -192,6 +192,21 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         std.sys.Stdio.write_out("${if usage == "" { USAGE.clone() } else { usage }}\n")?
         return 0
     }
+    // A new game is not called as the one around it.
+    let command = if arguments.command == "new" || arguments.command == "add" { USUAL_COMMAND.clone() } else { command_of(std.sys.Fs.resolve(arguments.folder)?) }
+    provide { std.sys.Stdio.CallingIt(command) } { run_arguments(arguments)? }
+}
+
+priv fn run_arguments(move arguments: Arguments) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Net
+    std.sys.Process
+    std.sys.Signals
+    std.sys.Stdio
+    std.sys.Unix
+} fails { Stopped, std.sys.IoError } {
     let here = std.sys.Fs.resolve(arguments.folder)?
     here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
     if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = std.path.join(here, arguments.name) }

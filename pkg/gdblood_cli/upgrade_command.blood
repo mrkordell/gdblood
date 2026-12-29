@@ -121,6 +121,7 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
     let upgrade = Upgrade {}
     let before = read_file(std.path.join(root, "workspace.blood"))?
     let after = with_blood(add_state_member(before) ?? before.clone(), wanted_blood(gdblood)?)
+    if find_wrapper(root)? is .Some(command) { after = with_command(after, command) }
     let members = members_in(SourceFile.read("workspace.blood", "", after))
     // Without these, nothing says which packages are the author's.
     try { check_engine_members(members)? } catch {

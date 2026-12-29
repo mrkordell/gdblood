@@ -84,6 +84,28 @@ def names_of(api: dict) -> list[str]:
     return names
 
 
+def play_the_small_game(game: Path, package: Path, guide: str, run) -> str:
+    """Puts the files of SMALL_GAME.md into the game, checks it, and plays as the page says. Returns what goes wrong, or nothing."""
+    files = re.findall(r"`((?:my_game|godot)/[^`]+)`[^`]*\n\n```\w*\n(.*?)```", guide, re.S)
+    if len(files) != 3:
+        return f"SMALL_GAME.md names {len(files)} files with their text, and not three"
+    written = {game / name.replace("my_game", package.name): text.replace("my_game", package.name) for name, text in files}
+    before = {path: path.read_text() if path.exists() else None for path in written}
+    line = re.search(r"^gdblood/gdblood (play start .*)$", guide, re.M)[1]
+    try:
+        for path, text in written.items():
+            path.write_text(text)
+        for words in (["check"], shlex.split(line)):
+            said = run(*words)
+            if said.returncode != 0:
+                return f"the small game fails in `{shlex.join(words)}`:\n{said.stdout[-4000:]}\n{said.stderr[-2000:]}"
+    finally:
+        run("play", "stop")
+        for path, text in before.items():
+            path.unlink() if text is None else path.write_text(text)
+    return ""
+
+
 def fault_of_page(page: str) -> str:
     """Returns that the page is too long, or nothing."""
     if len(page) <= MOST_OF_THE_PAGE:
@@ -143,7 +165,7 @@ def follow_the_guides(game: Path, package: Path, guides: dict[str, str], run) ->
         run("play", "stop")
     if played.returncode != 0:
         return f"`{line}` fails in a new game:\n{played.stdout}\n{played.stderr}"
-    return ""
+    return play_the_small_game(game, package, guides["SMALL_GAME.md"], run)
 
 
 def main() -> int:

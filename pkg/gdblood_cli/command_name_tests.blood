@@ -1,0 +1,36 @@
+namespace gdblood_cli
+
+test "a project's own name for the command replaces gdblood's in every message" {
+    for (before, after) in [
+        ("gdblood: ready. `gdblood/gdblood run` starts the game", "gdblood: ready. `./gd run` starts the game"),
+        ("gdblood/gdblood check\n  gdblood/gdblood", "./gd check\n  ./gd"),
+        ("Now run `gdblood check`. `gdblood/gdblood.", "Now run `./gd check`. `./gd."),
+        ("Usage: gdblood COMMAND", "Usage: ./gd COMMAND"),
+        // Another gdblood, a file, the package and a class.
+        ("`~/gdblood/gdblood --in my-game upgrade` new/gdblood", "`~/gdblood/gdblood --in my-game upgrade` new/gdblood"),
+        ("/a/gdblood/gdblood/pkg gdblood/gdblood/x `gdblood.Label` `gdblood`", "/a/gdblood/gdblood/pkg gdblood/gdblood/x `gdblood.Label` `gdblood`"),
+        ("für `gdblood docs Ä`", "für `./gd docs Ä`"),
+    ] {
+        assert call_command(before, "./gd") == after
+        assert call_command(before, USUAL_COMMAND) == before
+    }
+}
+
+test "workspace.blood names the command once" {
+    let text = "Workspace {\n    members: []\n}\n"
+    let named = with_command(text, "./gd")
+    assert named == "// @command ./gd\n$text"
+    assert with_command(named, "./other") == named
+    assert with_command(text, USUAL_COMMAND) == text
+    assert command_in_workspace(named) == .Some("./gd")
+    assert command_in_workspace(text) is .None
+    assert command_in_workspace("// @command \nWorkspace {}") is .None
+}
+
+test "a script that hands on what it gets is the project's command" {
+    assert is_wrapper("#!/bin/sh\nexec \"$$here/gdblood/gdblood\" \"$$@\"\n")
+    assert is_wrapper("#!/bin/sh\ngdblood/gdblood \"$$@\"\n")
+    assert !is_wrapper("#!/bin/sh\ngdblood/gdblood build\n")
+    assert !is_wrapper("#!/bin/sh\n# gdblood/gdblood \"$$@\"\n")
+    assert !is_wrapper("Write gdblood/gdblood \"$$@\"\n")
+}

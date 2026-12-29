@@ -24,6 +24,14 @@ priv struct GeneratedFile {
     source: str
 }
 
+/// The text without spaces and tabs at the end of a line, and without empty lines at its end: `git diff --check` reports both,
+/// in every game that keeps a copy.
+priv fn tidy(text: str) -> str {
+    let out: Vec<str> = text.lines().map { line => line.trim_end().clone() }
+    while !out.is_empty() && out[out.len() - 1] == "" { let _: Option<str> = try out.remove(out.len() - 1) }
+    "${std.text.join(out, "\n")}\n"
+}
+
 /// Class files from an earlier run with more classes. Any other file in that folder is somebody's own.
 priv fn stale_files(out_dir: str, files: Vec<GeneratedFile>) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
     let stale: Vec<str> = []
@@ -160,6 +168,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
             })
         }
         files.push(GeneratedFile { name: "class_names.tsv", source: class_names })
+        for file in mut files { file.source = tidy(file.source) }
         let stale = stale_files(out_dir, files)?
 
         if check_only {
