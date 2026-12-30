@@ -201,7 +201,7 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
 
     let builds = libraries.plan(wanted.builds)
     // Before the long part.
-    for build in builds { for path in build.paths { stop_unless_agreed(["own", std.path.join(root, path)])? } }
+    for build in builds { for path in build.paths { stop_unless_own(std.path.join(root, path))? } }
     let compiled: Vec<Option<str>> = []
     for build in builds {
         // Blood skips the work when nothing changed since it wrote this file, so it stays where it is.
@@ -414,10 +414,10 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
                 if !exists(library) || std.sys.Fs.read(library)?.view_of() != bytes.view_of() {
                     is_new = true
                     std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
-                    stop_unless_agreed(["claim", library.clone(), library_hash.clone()])?
+                    claim_library(library, library_hash)?
                     std.sys.Fs.write_atomic(library, bytes.view_of())?
                 }
-                stop_unless_agreed(["note", library, compiled.builds[i].kind_name(), source.clone(), library_hash.clone()])?
+                note_library(library, compiled.builds[i].kind_name(), source, library_hash)?
             }
         }
         if !is_for_export { compiled.forget_outdated(root, source)? }
@@ -428,19 +428,13 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
-/// The scripts know from the notes beside a library whether gdblood made it.
-priv fn stop_unless_agreed(arguments: Vec<str>) needs { std.sys.Env, std.sys.Process } fails { Stopped } {
-    let output = ask_library_source(arguments)?
-    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "${output.stdout}${output.stderr}".trim().clone() } }
-}
-
 /// Deletes the libraries of exported games that this build leaves outdated. Without the plugin Godot would ship one and say
 /// nothing. An export without a library fails.
 priv fn CompiledGame.forget_outdated(compiled: CompiledGame, root: str, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     for path in compiled.libraries.for_exports {
         let library = std.path.join(root, path)
         if compiled.builds.any({ build => build.paths.contains(path) }) || !exists(library) { continue }
-        stop_unless_agreed(["forget", root.clone(), library.clone(), source.clone()])?
+        forget_library(library, source)?
         if !exists(library) { tell("gdblood: deleted $path, which was made from older source. An export makes a new one") }
     }
 }
@@ -452,13 +446,13 @@ priv fn file_number(path: str) -> u64 needs { std.sys.Fs } {
     found.inode
 }
 
-/// Runs `library_source.sh`, which an export asks too.
+/// Runs `library_source.sh`, which finds the commit of a build.
 pub fn ask_library_source(arguments: Vec<str>) -> std.sys.Output needs { std.sys.Env, std.sys.Process } fails { Stopped } {
     let command = gdblood_script("library_source.sh", arguments)?
     std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }
 
-priv fn gdblood_folder() -> str needs { std.sys.Env } fails { Stopped } {
+pub fn gdblood_folder() -> str needs { std.sys.Env } fails { Stopped } {
     std.sys.Env.var("GDBLOOD_FOLDER") ?? fail Stopped { reason: "start this with the script `gdblood`" }
 }
 
@@ -468,19 +462,10 @@ priv fn gdblood_script(name: str, arguments: Vec<str>) -> std.sys.Command needs 
     command
 }
 
-priv fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Process } fails { Stopped } {
-    let output = ask_library_source(["hash", root.clone()])?
-    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: output.stderr.trim().clone() } }
-    output.stdout.trim().clone()
-}
-
 priv fn PlannedBuild.kind_name(build: PlannedBuild) -> str { match build.kind { .Debug => "debug", .Debugger => "debugger", .Release => "release" } }
 
-priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str) -> bool needs { std.sys.Env, std.sys.Process } fails { Stopped } {
-    for path in build.paths {
-        let output = ask_library_source(["check", root.clone(), std.path.join(root, path), build.kind_name(), source.clone()])?
-        if !(output.status is .Code { code: 0 }) { return false }
-    }
+priv fn PlannedBuild.is_up_to_date(build: PlannedBuild, root: str, source: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    for path in build.paths { if !(check_library(std.path.join(root, path), build.kind_name(), source)? is .UpToDate) { return false } }
     true
 }
 

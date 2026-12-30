@@ -1,0 +1,165 @@
+namespace gdblood_cli
+
+// Says whether a library was made from the source that is there now, by the notes beside it. Builds, the editor and exports all ask
+// this, so that they never disagree. `scripts/library_source.sh` answers in the same words for whoever has no Blood.
+
+/// Whoever has no Blood trusts libraries of the one that this gdblood is made for.
+pub const WANTED_BLOOD: str = "0.0.26"
+
+/// What `check_library` finds.
+pub enum LibraryState {
+    UpToDate
+    /// A build may replace it.
+    Outdated { why: str }
+    /// Nothing shows that gdblood made it.
+    NotOurs { why: str }
+    /// It was made with a compiler that the author chose, and now there is no choice.
+    OtherCompiler { why: str }
+}
+
+/// The file beside a library: a first line with the mark, and what the library was made from.
+priv struct LibraryNotes {
+    /// Whether there is one.
+    is_there: bool = false
+    is_marked: bool = false
+    lines: Vec<str> = []
+}
+
+priv fn LibraryNotes.read(library: str) -> LibraryNotes needs { std.sys.Fs } {
+    let bytes = (try std.sys.Fs.read("$library.made-from")).ok() ?? return LibraryNotes {}
+    let lines = std.text.from_utf8_lossy(bytes.view_of()).split("\n")
+    LibraryNotes { is_there: true, is_marked: lines[0].contains(OWN_MARK), lines }
+}
+
+/// What stands behind the first `name`, or nothing.
+priv fn LibraryNotes.field(notes: LibraryNotes, name: str) -> str {
+    for line in notes.lines { if line.starts_with("$name ") { return line[name.len() + 1..line.len()].clone() } }
+    ""
+}
+
+/// Fails unless gdblood made the library that is there, or there is none. The notes have the hash of what gdblood wrote, and
+/// under `next` of what it was about to write, in case it was stopped then.
+pub fn stop_unless_own(library: str) needs { std.sys.Fs } fails { Stopped } {
+    let notes = LibraryNotes.read(library)
+    if !is_link(library) && !is_link("$library.made-from") {
+        if (try std.sys.Fs.read(library)).ok() is .Some(bytes) {
+            let hash = sha256_of(bytes.view_of())
+            if notes.lines.any({ line => line == "library $hash" || line == "next $hash" }) { return }
+        }
+        if !exists(library) && (notes.is_marked || !exists("$library.made-from")) { return }
+    }
+    if notes.is_marked {
+        fail Stopped { reason: "$library is not the library that gdblood put there, so it stays as it is. If it was a build of this game, move it to another place and build again." }
+    }
+    fail Stopped { reason: "$library or ${file_name(library)}.made-from is not a file of gdblood's, so it stays as it is. Name another file for the library of this game, after `--to` or in the `.gdextension` file." }
+}
+
+/// Notes the hash of what is about to be written, if gdblood may.
+pub fn claim_library(library: str, library_hash: str) needs { std.sys.Fs } fails { Stopped } {
+    stop_unless_own(library)?
+    let text = "$OWN_MARK\n"
+    for line in LibraryNotes.read(library).lines {
+        if line != "" && !line.contains(OWN_MARK) && !line.starts_with("next ") { text.push("$line\n") }
+    }
+    write_file("$library.made-from", "${text}next $library_hash\n")?
+}
+
+/// Writes beside the library what it was made from. `library_hash` is that of what was written, since another build may have
+/// replaced it.
+pub fn note_library(library: str, kind: str, source: str, library_hash: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    stop_unless_own(library)?
+    let compiler = file_name(std.sys.Env.var("BLOOD_CC") ?? "")
+    write_file("$library.made-from", "$OWN_MARK\nlibrary $library_hash\nsource $source\nkind $kind\nblood ${version_line(blood_program()?)?}\ncompiler $compiler\n")?
+}
+
+/// What the program says about itself: "blood 0.0.26 (#9278c48e, store vintage #33f2e756)".
+pub fn version_line(blood: str) -> str needs { std.sys.Process } fails { Stopped } {
+    let output = std.sys.Process.run_status(command_in(".", blood, ["--version"])) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    output.stdout.trim_end()
+}
+
+/// Whether the library is there and made from `source`, the hash of what is there now. `kind` is `debug`, `debugger` or
+/// `release`, or `any` for the library of the editor.
+pub fn check_library(library: str, kind: str, source: str) -> LibraryState needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let notes = LibraryNotes.read(library)
+    let compiler = notes.field("compiler")
+    let wanted_compiler = file_name(std.sys.Env.var("BLOOD_CC") ?? "")
+    if !exists(library) {
+        // `forget_library` leaves the notes of such a library, or an export would build a plain one in its place.
+        if kind == "release" && wanted_compiler == "" && compiler != "" {
+            return .OtherCompiler { why: "$library was built with BLOOD_CC=$compiler, which is not set now. Run `gdblood build --exports` as you did then, and export again. Or delete ${file_name(library)}.made-from for a plain one." }
+        }
+        return .Outdated { why: "There is no $library." }
+    }
+    let bytes = std.sys.Fs.read(library) catch { std.sys.IoError { kind: why, path } => fail stop_on_io(std.sys.IoError { kind: why, path }) }
+    if !notes.is_there || notes.field("library") != sha256_of(bytes.view_of()) {
+        let name = "${file_name(library)}.made-from"
+        return .NotOurs { why: "Nothing says what $library was made from, so it may be old. If you copied it here, copy the file $name that was beside it too. If it is an old build of this game, move it to another place and build again." }
+    }
+    let blood = notes.field("blood")
+    let program = std.sys.which(std.sys.Env.var("BLOOD") ?? "", .AllowScripts)
+    let has_right_blood = if program is .Some(chosen) { blood == version_line(chosen)? } else { "$blood ".starts_with("blood $WANTED_BLOOD ") }
+    let is_any = kind == "any"
+    let is_right_kind = is_any || notes.field("kind") == kind
+    let is_right_compiler = is_any || wanted_compiler == "" || wanted_compiler == compiler
+    if has_right_blood && is_right_kind && is_right_compiler && notes.field("source") == source { return .UpToDate }
+    if !is_any && compiler != "" && wanted_compiler == "" {
+        return .OtherCompiler { why: "$library is outdated, and was built with BLOOD_CC=$compiler, which is not set now. Run `gdblood build --exports` as you did then, and export again." }
+    }
+    .Outdated { why: "$library was made from other source than what is there now." }
+}
+
+/// Deletes a release library that is outdated, if it is gdblood's.
+pub fn forget_library(library: str, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    if (try stop_unless_own(library)).is_err() { return }
+    match check_library(library, "release", source)? {
+        .Outdated { .. } | .OtherCompiler { .. } => {}
+        _ => return
+    }
+    let has_compiler = LibraryNotes.read(library).field("compiler") != ""
+    let gone: Vec<str> = [library.clone()]
+    if !has_compiler { gone.push("$library.made-from") }
+    for path in gone {
+        if exists(path) { std.sys.Fs.remove(path) catch { std.sys.IoError { kind, path: named } => fail stop_on_io(std.sys.IoError { kind, path: named }) } }
+    }
+}
+
+/// `gdblood library ..`, for the plugin in Godot's editor and for tests. Not in the usage, because nobody types it. Says why
+/// on the standard output, and answers with the codes of `library_source.sh`.
+///
+///   hash                             the hash of everything that the libraries are made from
+///   own LIBRARY                      0 if gdblood made the library that is there, or there is none
+///   claim LIBRARY HASH               notes what is about to be written
+///   note LIBRARY KIND SOURCE HASH    notes what the library was made from
+///   check LIBRARY KIND               0 if it is up to date, 3 if a build may replace it, 4 if it is not ours, 5 if another
+///                                    compiler made it
+pub fn answer_about_library(here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let verb = if words.is_empty() { "" } else { words[0].clone() }
+    if verb == "hash" && words.len() == 1 {
+        std.sys.Stdio.write_out("${hash_source(find_workspace(here)?)?}\n")?
+        return 0
+    }
+    if verb == "check" && words.len() == 3 {
+        let (code, why) = match check_library(words[1], words[2], hash_source(find_workspace(here)?)?)? {
+            .UpToDate => return 0
+            .Outdated { why } => (3u8, why)
+            .NotOurs { why } => (4u8, why)
+            .OtherCompiler { why } => (5u8, why)
+        }
+        std.sys.Stdio.write_out("$why\n")?
+        return code
+    }
+    try {
+        if verb == "own" && words.len() == 2 {
+            stop_unless_own(words[1])?
+        } else if verb == "claim" && words.len() == 3 {
+            claim_library(words[1], words[2])?
+        } else if verb == "note" && words.len() == 5 {
+            note_library(words[1], words[2], words[3], words[4])?
+        } else { fail Stopped { reason: "`library` does not know `${std.text.join(words, " ")}`" } }
+        0
+    } catch { Stopped { reason } => {
+        std.sys.Stdio.write_out("$reason\n")?
+        1
+    } }
+}

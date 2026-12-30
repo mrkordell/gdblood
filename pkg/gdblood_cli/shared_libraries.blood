@@ -110,8 +110,10 @@ pub fn is_committed(root: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.
     !state.stdout.lines().any({ line => line.contains(".blood") })
 }
 
-pub fn sha256_of(bytes: view [u8]) -> str {
-    let hash = std.bytes.Bytes.new()
-    for byte in std.crypto.sha256(bytes) { hash.push_hex(byte.to_u64(), 2, .Lower) }
-    hash.into_str_lossy()
+pub fn sha256_of(bytes: view [u8]) -> str { hex_of(std.crypto.sha256(bytes)) }
+
+pub fn hex_of(hash: [u8; 32]) -> str {
+    let text = std.bytes.Bytes.new()
+    for byte in hash { text.push_hex(byte.to_u64(), 2, .Lower) }
+    text.into_str_lossy()
 }
