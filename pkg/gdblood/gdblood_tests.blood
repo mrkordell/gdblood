@@ -1006,7 +1006,7 @@ test "Frozen GodotType round-trips live handles and rejects forged or mistyped h
     assert GodotType.from_variant<Frozen<FrozenSnap>>(move encoded) is .None
 }
 
-@derive(Copy, Eq)
+@derive(Copy, Eq, GodotType)
 priv struct FakeWall { priv place: ObjectPlace }
 impl ClassHandle for FakeWall {
     fn class_name() -> str { "FakeWall" }
@@ -1209,4 +1209,116 @@ test "a derived signal carries payload enums and reports malformed ones" {
     let failed = try Signal.from_values<HandChosen>(mut bad_values, cannot_check)
     assert failed is .Err(WrongValue { index: 0 })
     assert Signal.misfit<HandChosen>(0, .Array([.String("Bogus")]), cannot_check) == "[0]: `Hand` has no variant `Bogus` (expected one of Nothing, Paint, Pair, Move)"
+}
+
+@derive(Signal)
+priv struct FastZeroSig {}
+
+@derive(Signal)
+priv struct FastFourSig {
+    pub flag: bool
+    pub count: i32
+    pub pos: Vector2
+    pub cell: Vector2i
+}
+
+@derive(Signal)
+priv struct FastObjSig {
+    pub node: Node2D
+    pub wall: FakeWall
+    pub ratio: f32
+    pub big: u64
+}
+
+@derive(Signal)
+priv struct FiveArgSig {
+    pub a: i64
+    pub b: i64
+    pub c: i64
+    pub d: i64
+    pub e: i64
+}
+
+@derive(Signal)
+priv struct TextAndVecSig {
+    pub label: str
+    pub at: Vector3
+}
+
+@derive(Signal)
+priv struct ListArgSig {
+    pub items: Vec<i64>
+}
+
+@budget(max_heap_allocs: 0)
+priv fn pack_zero_no_alloc() -> FastSignalPack {
+    Signal.fast_pack<FastZeroSig>(FastZeroSig {})
+}
+
+@budget(max_heap_allocs: 0)
+priv fn pack_four_no_alloc(sig: FastFourSig) -> FastSignalPack {
+    Signal.fast_pack<FastFourSig>(sig)
+}
+
+test "derived signals pick the zero-alloc fast path for 0..4 scalar/handle/Vector2 args" {
+    assert Signal.is_fast<FastZeroSig>() && Signal.signal_hash<FastZeroSig>() != 0
+    assert Signal.is_fast<FastFourSig>() && Signal.signal_hash<FastFourSig>() != 0
+    assert Signal.is_fast<FastObjSig>() && Signal.signal_hash<FastObjSig>() != 0
+    assert !Signal.is_fast<FiveArgSig>() && Signal.has_derived_feed<FiveArgSig>() && !Signal.has_array_args<FiveArgSig>()
+    assert !Signal.is_fast<TextAndVecSig>() && Signal.has_derived_feed<TextAndVecSig>() && !Signal.has_array_args<TextAndVecSig>()
+    assert !Signal.is_fast<ListArgSig>() && Signal.has_derived_feed<ListArgSig>() && Signal.has_array_args<ListArgSig>()
+    assert !Signal.is_fast<HandChosen>() && Signal.has_derived_feed<HandChosen>() && Signal.has_array_args<HandChosen>()
+
+    let p0 = pack_zero_no_alloc()
+    assert p0.count_and_tags == 0
+
+    let p4 = pack_four_no_alloc(FastFourSig {
+        flag: true
+        count: -7
+        pos: Vector2 { x: 1.5, y: -2.25 }
+        cell: Vector2i { x: -3, y: 42 }
+    })
+    // count=4, tags=[BOOL=1, INT=2, VEC2=5, VEC2I=6]
+    assert (p4.count_and_tags & 7) == 4
+    assert ((p4.count_and_tags >> 4) & 0xF) == 1 && p4.a0 == 1
+    assert ((p4.count_and_tags >> 8) & 0xF) == 2 && p4.a1.cast_signed() == -7
+    assert ((p4.count_and_tags >> 12) & 0xF) == 5
+    assert std.f32.from_bits((p4.a2 & 0xFFFFFFFF).to_u32()) == 1.5
+    assert std.f32.from_bits((p4.a2 >> 32).to_u32()) == -2.25
+    assert ((p4.count_and_tags >> 16) & 0xF) == 6
+    assert (p4.a3 & 0xFFFFFFFF).to_u32().cast_signed() == -3
+    assert (p4.a3 >> 32).to_u32().cast_signed() == 42
+
+    let wall = FakeWall { place: ObjectPlace { block: 0, cell: 0, object: Object { id: 777 } } }
+    let pobj = Signal.fast_pack<FastObjSig>(FastObjSig { node: Node2D.from_id(555), wall, ratio: 0.5, big: 9000 })
+    assert pobj.a0 == 555 && pobj.a1 == 777 && std.f64.from_bits(pobj.a2) == 0.5 && pobj.a3 == 9000
+
+    let saw_str: Vec<str> = []
+    let saw_parts: u64 = 0
+    Signal.feed_args<TextAndVecSig>(
+        TextAndVecSig { label: "hello", at: Vector3 { x: 1.0, y: 2.0, z: 3.0 } },
+        { s => saw_str.push(s.clone()) },
+        { v, count, _idx => if count == -2 && v is .Vector3(_) { saw_parts += 1 } },
+    )
+    assert saw_str == ["hello"] && saw_parts == 1
+}
+
+test "floats_as_bytes encodes IEEE 754 little-endian bytes for Vec and view Vec" {
+    let empty: Vec<f32> = []
+    assert floats_as_bytes(empty).is_empty()
+
+    // 1.0f = 0x3F800000 -> [0x00, 0x00, 0x80, 0x3F]
+    // -2.5f = 0xC0200000 -> [0x00, 0x00, 0x20, 0xC0]
+    // -0.0f = 0x80000000 -> [0x00, 0x00, 0x00, 0x80]
+    let samples: Vec<f32> = [1.0, -2.5, -0.0, std.f32.INFINITY]
+    let bytes = floats_as_bytes(samples)
+    assert bytes.len() == 16
+    assert bytes[0] == 0x00 && bytes[1] == 0x00 && bytes[2] == 0x80 && bytes[3] == 0x3F
+    assert bytes[4] == 0x00 && bytes[5] == 0x00 && bytes[6] == 0x20 && bytes[7] == 0xC0
+    assert bytes[8] == 0x00 && bytes[9] == 0x00 && bytes[10] == 0x00 && bytes[11] == 0x80
+    assert bytes[12] == 0x00 && bytes[13] == 0x00 && bytes[14] == 0x80 && bytes[15] == 0x7F
+
+    // Also accepts `view Vec<f32>` (e.g. from `get_view` or `me.read()`).
+    let nested: Vec<Vec<f32>> = [[1.0, -2.5]]
+    assert nested.get_view(0) is .Some(v) && floats_as_bytes(v) == bytes.slice(0, 8)
 }

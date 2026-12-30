@@ -2,12 +2,64 @@ namespace gdblood
 
 // Packed arrays cross the boundary as one block of scalars and are copied both ways.
 
+priv const TAG_PACKED_BYTE_ARRAY: i32 = 29
 priv const TAG_PACKED_FLOAT32_ARRAY: i32 = 32
 priv const TAG_PACKED_STRING_ARRAY: i32 = 34
 priv const TAG_PACKED_VECTOR2_ARRAY: i32 = 35
 priv const TAG_PACKED_VECTOR3_ARRAY: i32 = 36
 priv const TAG_PACKED_COLOR_ARRAY: i32 = 37
 priv const TAG_PACKED_VECTOR4_ARRAY: i32 = 38
+
+/// Reinterprets `f32` values as little-endian IEEE 754 bytes (`4 * floats.len()` bytes),
+/// ready for `Image.create_from_data` / `Image.set_data` with float formats such as `Image.Format.RF`,
+/// `Image.Format.RGF`, `Image.Format.RGBF`, or `Image.Format.RGBAF`.
+///
+/// Works anywhere, including pure rules and `@background` jobs. When uploading directly to an `Image`
+/// with `needs { Godot }`, `Image.create_from_floats` and `Image.set_data_floats` skip the intermediate
+/// `Vec<u8>` copy altogether.
+pub fn floats_as_bytes(floats: Vec<f32>) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.with_capacity(floats.len() * 4)
+    for value in floats { bytes.push_u32_le(value.to_bits()) }
+    bytes.into_vec()
+}
+
+/// Like `Image.create_from_data`, taking `f32` samples directly for float image formats
+/// (`Image.Format.RF`, `RGF`, `RGBF`, `RGBAF`) without allocating an intermediate byte buffer.
+pub fn Image.create_from_floats(
+    width: i64,
+    height: i64,
+    use_mipmaps: bool,
+    format: Image.Format,
+    floats: Vec<f32>,
+) -> Option<Ref<Image>> needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(6296, "Image.create_from_data", 299398494))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format.to_i64())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_packed_f32(TAG_PACKED_BYTE_ARRAY, floats)
+    let _id = gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
+}
+
+/// Like `Image.set_data`, taking `f32` samples directly for float image formats
+/// (`Image.Format.RF`, `RGF`, `RGBF`, `RGBAF`) without allocating an intermediate byte buffer.
+pub fn Image.set_data_floats(
+    obj: Image,
+    width: i64,
+    height: i64,
+    use_mipmaps: bool,
+    format: Image.Format,
+    floats: Vec<f32>,
+) needs { Godot } {
+    GodotCalls.begin(6297, "Image.set_data", 2740482212, obj.id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format.to_i64())
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_packed_f32(TAG_PACKED_BYTE_ARRAY, floats)
+    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+}
 
 priv fn push_value_packed_byte_array(items: Vec<u8>) needs { ValueStack } {
     gdblood_sys.Values.value_push_packed_u8(items)

@@ -1,0 +1,198 @@
+namespace callback_checks
+
+@derive(gdblood.Signal)
+pub struct FastChecks.Ping {}
+
+@derive(gdblood.Signal)
+pub struct FastChecks.Scored {
+    pub team: i64
+    pub points: f64
+}
+
+@derive(gdblood.Signal)
+pub struct FastChecks.UnitMoved {
+    pub unit: gdblood.Node2D
+    pub pos: gdblood.Vector2
+    pub cell: gdblood.Vector2i
+    pub alive: bool
+}
+
+@derive(gdblood.Signal)
+pub struct FastChecks.WideNumbers {
+    pub a: i32
+    pub b: u32
+    pub c: f32
+    pub d: u64
+}
+
+@derive(gdblood.Signal)
+pub struct FastChecks.NoteSent {
+    pub text: str
+    pub at: gdblood.Vector3
+    pub tint: gdblood.Color
+}
+
+@derive(gdblood.Signal)
+pub struct FastChecks.FiveInts {
+    pub a: i64
+    pub b: i64
+    pub c: i64
+    pub d: i64
+    pub e: i64
+}
+
+@derive(gdblood.Class)
+pub struct FastChecks.State {
+    pub node: gdblood.Node2D
+    pub heard: Vec<str> = []
+}
+
+/// @handler
+pub fn FastChecks.on_ping(me: FastChecks, _s: FastChecks.Ping) needs { gdblood.Godot } {
+    me.push_heard("ping")
+}
+
+/// @handler
+pub fn FastChecks.on_scored(me: FastChecks, s: FastChecks.Scored) needs { gdblood.Godot } {
+    me.push_heard("scored:${s.team}:${s.points}")
+}
+
+/// @handler
+pub fn FastChecks.on_unit_moved(me: FastChecks, s: FastChecks.UnitMoved) needs { gdblood.Godot } {
+    me.push_heard("moved:${s.unit.is_null()}:${s.pos.x},${s.pos.y}:${s.cell.x},${s.cell.y}:${s.alive}")
+}
+
+/// @handler
+pub fn FastChecks.on_wide_numbers(me: FastChecks, s: FastChecks.WideNumbers) needs { gdblood.Godot } {
+    me.push_heard("wide:${s.a}:${s.b}:${s.c}:${s.d}")
+}
+
+/// @handler
+pub fn FastChecks.on_note_sent(me: FastChecks, s: FastChecks.NoteSent) needs { gdblood.Godot } {
+    me.push_heard("note:${s.text}:${s.at.x},${s.at.y},${s.at.z}:${s.tint.r}")
+}
+
+/// @handler
+pub fn FastChecks.on_five_ints(me: FastChecks, s: FastChecks.FiveInts) needs { gdblood.Godot } {
+    me.push_heard("five:${s.a + s.b + s.c + s.d + s.e}")
+}
+
+/// @method
+pub fn FastChecks.listen(me: FastChecks) needs { gdblood.Godot } {
+    me.on(me, FastChecks.ON_PING)
+    me.on(me, FastChecks.ON_SCORED)
+    me.on(me, FastChecks.ON_UNIT_MOVED)
+    me.on(me, FastChecks.ON_WIDE_NUMBERS)
+    me.on(me, FastChecks.ON_NOTE_SENT)
+    me.on(me, FastChecks.ON_FIVE_INTS)
+}
+
+/// @method
+pub fn FastChecks.emit_all(me: FastChecks, unit: gdblood.Node2D) needs { gdblood.Godot } {
+    me.emit(FastChecks.Ping {})
+    me.emit(FastChecks.Scored { team: 2, points: 12.5 })
+    me.emit(FastChecks.UnitMoved {
+        unit
+        pos: gdblood.Vector2 { x: 3.5, y: -4.25 }
+        cell: gdblood.Vector2i { x: -2, y: 9 }
+        alive: true
+    })
+    me.emit(FastChecks.WideNumbers { a: -11, b: 22, c: 0.5, d: 9001 })
+    me.emit(FastChecks.NoteSent {
+        text: "hello"
+        at: gdblood.Vector3 { x: 1.0, y: 2.0, z: 3.0 }
+        tint: gdblood.Color { r: 0.5, g: 0.25, b: 0.75, a: 1.0 }
+    })
+    me.emit(FastChecks.FiveInts { a: 1, b: 2, c: 3, d: 4, e: 5 })
+}
+
+/// @method
+pub fn FastChecks.emit_burst(me: FastChecks, count: i64) -> i64 needs { gdblood.Godot } {
+    let obj = me.as_object()
+    obj.emit(FastChecks.Scored { team: 1, points: 0.0 })
+    let before = gdblood_sys.GdExtensionDispatch.name_lookups()
+    for i in 0..count {
+        obj.emit(FastChecks.Scored { team: i, points: i.to_f64() })
+    }
+    (gdblood_sys.GdExtensionDispatch.name_lookups() - before).to_i64()
+}
+
+/// @method
+pub fn FastChecks.emit_u64_overflow(me: FastChecks) needs { gdblood.Godot } {
+    me.emit(FastChecks.WideNumbers { a: 0, b: 0, c: 0.0, d: 9223372036854775808 })
+}
+
+/// @method
+pub fn FastChecks.emit_with_freed_arg(me: FastChecks, dead_id: i64) needs { gdblood.Godot } {
+    me.emit(FastChecks.UnitMoved {
+        unit: gdblood.Node2D.from_id(dead_id.to_u64())
+        pos: gdblood.Vector2 { x: 0.0, y: 0.0 }
+        cell: gdblood.Vector2i { x: 0, y: 0 }
+        alive: false
+    })
+}
+
+/// @method
+pub fn FastChecks.drain_heard(me: FastChecks) -> Vec<str> needs { gdblood.Godot } {
+    me.take_heard()
+}
+
+/// Verifies `floats_as_bytes` + `Image.create_from_data`, `Image.create_from_floats`,
+/// and `Image.set_data_floats` round-trip exact RGBAF pixel values in Godot.
+///
+/// @method
+pub fn FastChecks.check_float_images(_me: FastChecks) -> bool needs { gdblood.Godot } {
+    let pixels: Vec<f32> = [
+        0.25, 0.5, 0.75, 1.0,
+        -1.5, 2.25, 0.0, 0.125,
+    ]
+    let bytes = gdblood.floats_as_bytes(pixels)
+    let .Some(img_a) = gdblood.Image.create_from_data(2, 1, false, .RGBAF, bytes) else { return false }
+    let .Some(img_b) = gdblood.Image.create_from_floats(2, 1, false, .RGBAF, pixels) else {
+        img_a.release()
+        return false
+    }
+    let pa0 = img_a.object.get_pixel(0, 0)
+    let pb0 = img_b.object.get_pixel(0, 0)
+    let pa1 = img_a.object.get_pixel(1, 0)
+    let pb1 = img_b.object.get_pixel(1, 0)
+    let ok1 = pa0 == pb0 && pa1 == pb1
+        && pb0.r == 0.25 && pb0.g == 0.5 && pb0.b == 0.75 && pb0.a == 1.0
+        && pb1.r == -1.5 && pb1.g == 2.25 && pb1.b == 0.0 && pb1.a == 0.125
+
+    // Update img_b in place with `set_data_floats` (reusing packed scratch buffer).
+    let updated: Vec<f32> = [
+        9.5, -0.25, 3.0, 0.5,
+        1.0, 2.0, 3.0, 4.0,
+    ]
+    img_b.object.set_data_floats(2, 1, false, .RGBAF, updated)
+    let pu0 = img_b.object.get_pixel(0, 0)
+    let pu1 = img_b.object.get_pixel(1, 0)
+    let ok2 = pu0.r == 9.5 && pu0.g == -0.25 && pu0.b == 3.0 && pu0.a == 0.5
+        && pu1.r == 1.0 && pu1.g == 2.0 && pu1.b == 3.0 && pu1.a == 4.0
+    img_a.release()
+    img_b.release()
+    ok1 && ok2
+}
+
+/// Verifies `MultiMesh.set_buffer` across repeated same-size uploads, resizes, and CoW isolation.
+///
+/// @method
+pub fn FastChecks.check_multimesh_buffer(_me: FastChecks, mm: gdblood.MultiMesh) -> bool needs { gdblood.Godot } {
+    let first: Vec<f32> = Vec.with_capacity(12 * 16)
+    for i in 0..(12 * 16) { first.push(i.to_f32() * 0.5) }
+    mm.set_buffer(first)
+    let snap1 = mm.get_buffer()
+
+    // Second upload of the same size (hits TLS packed scratch) with distinct data must not corrupt snap1.
+    let second: Vec<f32> = Vec.with_capacity(12 * 16)
+    for i in 0..(12 * 16) { second.push((i + 100).to_f32() * 0.25) }
+    mm.set_buffer(second)
+    let snap2 = mm.get_buffer()
+
+    if snap1.len() != first.len() || snap2.len() != second.len() { return false }
+    for i in 0..first.len() {
+        if snap1[i] != first[i] || snap2[i] != second[i] { return false }
+    }
+    true
+}

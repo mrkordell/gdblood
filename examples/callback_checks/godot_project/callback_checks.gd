@@ -193,6 +193,7 @@ func _ready() -> void:
 	await _check_waiting()
 	await _check_shared_behaviour()
 	_check_signal_enums()
+	_check_fast_signals_and_buffers()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -2028,3 +2029,78 @@ func _check_signal_enums() -> void:
 
 	palette.free()
 	_expect_errors([], "signal enums")
+
+
+func _check_fast_signals_and_buffers() -> void:
+	var fc := FastChecks.new()
+	add_child(fc)
+	fc.listen()
+
+	var gd_heard: Array = []
+	fc.ping.connect(func(): gd_heard.append("ping"))
+	fc.scored.connect(func(team: int, points: float): gd_heard.append("scored:%d:%.1f" % [team, points]))
+	fc.unit_moved.connect(func(unit: Node2D, pos: Vector2, cell: Vector2i, alive: bool):
+		gd_heard.append("moved:%s:%.2f,%.2f:%d,%d:%s" % [unit == fc, pos.x, pos.y, cell.x, cell.y, alive]))
+	fc.wide_numbers.connect(func(a: int, b: int, c: float, d: int):
+		gd_heard.append("wide:%d:%d:%.1f:%d" % [a, b, c, d]))
+	fc.note_sent.connect(func(text: String, at: Vector3, tint: Color):
+		gd_heard.append("note:%s:%.0f,%.0f,%.0f:%.1f" % [text, at.x, at.y, at.z, tint.r]))
+	fc.five_ints.connect(func(a: int, b: int, c: int, d: int, e: int):
+		gd_heard.append("five:%d" % (a + b + c + d + e)))
+
+	fc.emit_all(fc)
+	_expect(gd_heard == [
+		"ping",
+		"scored:2:12.5",
+		"moved:true:3.50,-4.25:-2,9:true",
+		"wide:-11:22:0.5:9001",
+		"note:hello:1,2,3:0.5",
+		"five:15",
+	], "fast signals received by GDScript: %s" % [gd_heard])
+	var blood_heard: Array = Array(fc.drain_heard())
+	_expect(blood_heard == [
+		"ping",
+		"scored:2:12.5",
+		"moved:false:3.5,-4.25:-2,9:true",
+		"wide:-11:22:0.5:9001",
+		"note:hello:1.0,2.0,3.0:0.5",
+		"five:15",
+	], "fast signals received by Blood: %s" % [blood_heard])
+	_expect_errors([], "fast signals delivery")
+
+	# High-frequency burst: 1,000 emits trigger 0 extra StringName lookups.
+	var burst := [0]
+	var on_burst := func(_t: int, _p: float): burst[0] += 1
+	fc.scored.connect(on_burst)
+	var extra_lookups: int = fc.emit_burst(1000)
+	fc.scored.disconnect(on_burst)
+	_expect(extra_lookups == 0 and burst[0] == 1001, "fast signal burst lookups=%d count=%d" % [extra_lookups, burst[0]])
+	fc.drain_heard()
+	_expect_errors([], "fast signal burst")
+
+	# Fast-path u64 > i64.MAX traps cleanly, and freed Node2D arg reports and arrives as null.
+	fc.emit_u64_overflow()
+	_expect_errors(["too large for Godot"], "fast signal u64 overflow")
+
+	var doomed := Node2D.new()
+	var dead_id: int = doomed.get_instance_id()
+	doomed.free()
+	var freed_arrived_null: Array = []
+	var on_freed := func(unit: Node2D, _p: Vector2, _c: Vector2i, _a: bool): freed_arrived_null.append(unit == null)
+	fc.unit_moved.connect(on_freed)
+	fc.emit_with_freed_arg(dead_id)
+	fc.unit_moved.disconnect(on_freed)
+	fc.drain_heard()
+	_expect(freed_arrived_null == [true], "freed Node2D arg arrived as null: %s" % [freed_arrived_null])
+	_expect_errors(["carries a freed object"], "fast signal freed object arg")
+
+	# Float image helpers (GAPS #7a) and MultiMesh.set_buffer scratch reuse + CoW isolation (GAPS #23).
+	_expect(fc.check_float_images(), "floats_as_bytes / Image.create_from_floats / Image.set_data_floats")
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.instance_count = 16
+	_expect(fc.check_multimesh_buffer(mm), "MultiMesh.set_buffer repeated uploads and CoW isolation")
+	_expect_errors([], "float images and MultiMesh buffer")
+
+	fc.free()
+	_expect_errors([], "fast signals and buffers cleanup")

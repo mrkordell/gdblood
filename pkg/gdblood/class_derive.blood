@@ -439,18 +439,95 @@ priv fn check_exported_type(s: std.meta.Schema, mut b: std.meta.Builder, f: std.
     fail refuse(f.name, "Godot's inspector has no empty number, text or value, only an empty object. Export the value and a `bool`, or a default that stands for none")
 }
 
+@overflow(wrap)
+priv fn signal_name_hash(name: str) -> u64 {
+    let h: u64 = 1469598103934665603
+    for i in 0..name.len() {
+        h ^= name.byte(i).to_u64()
+        h *= 1099511628211
+    }
+    h
+}
+
+/// Returns `(fast_tag, packed_u64_expr)` if `ty` fits the single-call `emit_fast` path (0..4 args),
+/// or `.None` if the signal should push args onto the value stack instead.
+priv fn fast_signal_pack(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    ty: std.meta.Ty,
+    field_expr: std.meta.Expr,
+) -> Option<(u32, std.meta.Expr)> fails { std.meta.Refused } {
+    if gdblood_state.engine_class(s, b, ty) is .Some(_) {
+        return .Some((4, std.meta.field_expr(mut b, field_expr, "id")))
+    }
+    if gdblood_state.is_blood_object(s, b, ty) {
+        let pack = std.meta.declared_use(s, "gdblood.signal_pack_object")?
+        return .Some((4, generic_call(mut b, pack, ty, [std.meta.read_arg(field_expr)])))
+    }
+    match gdblood_state.type_node(b, ty) {
+        .Bool => {
+            let pack = std.meta.declared_use(s, "gdblood.signal_pack_bool")?
+            .Some((1, std.meta.fn_call(mut b, pack, [std.meta.read_arg(field_expr)])))
+        }
+        .Scalar { kind } => match kind {
+            .I8 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_i8")?, [std.meta.read_arg(field_expr)])))
+            .I16 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_i16")?, [std.meta.read_arg(field_expr)])))
+            .I32 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_i32")?, [std.meta.read_arg(field_expr)])))
+            .I64 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_i64")?, [std.meta.read_arg(field_expr)])))
+            .U8 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_u8")?, [std.meta.read_arg(field_expr)])))
+            .U16 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_u16")?, [std.meta.read_arg(field_expr)])))
+            .U32 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_u32")?, [std.meta.read_arg(field_expr)])))
+            .U64 => .Some((2, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_u64")?, [std.meta.read_arg(field_expr)])))
+            .F32 => .Some((3, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_f32")?, [std.meta.read_arg(field_expr)])))
+            .F64 => .Some((3, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_f64")?, [std.meta.read_arg(field_expr)])))
+            _ => .None
+        }
+        .Named { def, .. } => match std.meta.def_info(s, def).path {
+            "gdblood.Vector2" => .Some((5, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_vector2")?, [std.meta.read_arg(field_expr)])))
+            "gdblood.Vector2i" => .Some((6, std.meta.fn_call(mut b, std.meta.declared_use(s, "gdblood.signal_pack_vector2i")?, [std.meta.read_arg(field_expr)])))
+            _ => .None
+        }
+        _ => .None
+    }
+}
+
+/// Whether `ty` could possibly serialize to a Godot `Array` (needing `Signal.arguments` for typed array restriction).
+priv fn signal_field_may_be_array(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    if gdblood_state.engine_class(s, b, ty) is .Some(_) || gdblood_state.is_blood_object(s, b, ty) { return false }
+    match gdblood_state.type_node(b, ty) {
+        .Bool | .Str | .Scalar { .. } => false
+        .Named { def, .. } => match std.meta.def_info(s, def).path {
+            "gdblood.Vector2" | "gdblood.Vector2i" | "gdblood.Vector3" | "gdblood.Vector3i"
+            | "gdblood.Vector4" | "gdblood.Vector4i" | "gdblood.Rect2" | "gdblood.Rect2i"
+            | "gdblood.Plane" | "gdblood.Quaternion" | "gdblood.AABB" | "gdblood.Basis"
+            | "gdblood.Transform2D" | "gdblood.Transform3D" | "gdblood.Projection"
+            | "gdblood.Color" | "gdblood.RID" => false
+            _ => true
+        }
+        _ => true
+    }
+}
+
 priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
     let fields = struct_fields(s, "a Godot signal")?
     let describe = std.meta.declared_use(s, "gdblood.describe_argument")?
     let push = std.meta.declared_use(s, "gdblood.push_value")?
     let read = std.meta.declared_use(s, "gdblood.read_value")?
     let explain = std.meta.declared_use(s, "gdblood.signal_misfit")?
+    let feed_str = std.meta.declared_use(s, "gdblood.feed_signal_str")?
+    let feed_field = std.meta.declared_use(s, "gdblood.feed_signal_field")?
     let b = std.meta.builder(s)
     let describes: Vec<std.meta.Expr> = []
     let pushes: Vec<std.meta.Expr> = []
     let reads: Vec<std.meta.FieldInit> = []
     let misfits: Vec<std.meta.Expr> = []
+    let all_fast = fields.len() <= 4
+    let fast_tags: u32 = fields.len().to_u32()
+    let fast_args: Vec<std.meta.Expr> = []
+    let may_have_array = false
+    let feeds: Vec<std.meta.Expr> = []
     for f in fields {
+        let idx = reads.len()
         let names = std.meta.param(mut b, 0)
         let name = std.meta.str_lit(mut b, f.name)
         describes.push(generic_call(mut b, describe, f.ty, [std.meta.inout_arg(names), std.meta.read_arg(name)]))
@@ -460,7 +537,7 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         let value = std.meta.copy_expr(mut b, field)
         pushes.push(generic_call(mut b, push, f.ty, [std.meta.inout_arg(values), move_arg(value)]))
         let received = std.meta.param(mut b, 0)
-        let position = std.meta.uint_lit(mut b, reads.len())
+        let position = std.meta.uint_lit(mut b, idx)
         let call = generic_call(mut b, read, f.ty, [
             std.meta.inout_arg(received), std.meta.read_arg(position), std.meta.read_arg(std.meta.param(mut b, 1)),
         ])
@@ -468,18 +545,71 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
         let given = move_arg(std.meta.param(mut b, 1))
         let find = std.meta.read_arg(std.meta.param(mut b, 2))
         misfits.push(generic_call(mut b, explain, f.ty, [given, find]))
+        if all_fast {
+            let sig_field = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+            if fast_signal_pack(s, mut b, f.ty, sig_field)? is .Some((tag, packed)) {
+                fast_tags |= tag << (4u32 + idx.to_u32() * 4u32)
+                fast_args.push(packed)
+            } else {
+                all_fast = false
+            }
+        }
+        if signal_field_may_be_array(s, b, f.ty) { may_have_array = true }
+        let feed_expr = std.meta.field_expr(mut b, std.meta.param(mut b, 0), f.name)
+        if gdblood_state.type_node(b, f.ty) is .Str {
+            let on_str = std.meta.param(mut b, 1)
+            feeds.push(std.meta.fn_call(mut b, feed_str, [std.meta.read_arg(feed_expr), std.meta.read_arg(on_str)]))
+        } else {
+            let copied = std.meta.copy_expr(mut b, feed_expr)
+            let on_part = std.meta.param(mut b, 2)
+            feeds.push(generic_call(mut b, feed_field, f.ty, [
+                move_arg(copied)
+                std.meta.read_arg(std.meta.uint_lit(mut b, idx))
+                std.meta.read_arg(on_part)
+            ]))
+        }
     }
-    let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
+    let snake = snake_case(std.meta.def_info(s, s.target).name)
+    let hash_val = signal_name_hash(snake)
+    let signal_name = std.meta.str_lit(mut b, snake)
+    let signal_hash = std.meta.uint_lit(mut b, hash_val)
+    let make_pack = std.meta.declared_use(s, "gdblood.make_fast_signal_pack")?
+    let zero = std.meta.uint_lit(mut b, 0)
+    let fast_pack = if all_fast {
+        let a0 = if fast_args.len() > 0 { fast_args[0] } else { zero }
+        let a1 = if fast_args.len() > 1 { fast_args[1] } else { zero }
+        let a2 = if fast_args.len() > 2 { fast_args[2] } else { zero }
+        let a3 = if fast_args.len() > 3 { fast_args[3] } else { zero }
+        std.meta.fn_call(mut b, make_pack, [
+            std.meta.read_arg(std.meta.uint_lit(mut b, fast_tags.to_u64()))
+            std.meta.read_arg(a0)
+            std.meta.read_arg(a1)
+            std.meta.read_arg(a2)
+            std.meta.read_arg(a3)
+        ])
+    } else {
+        std.meta.fn_call(mut b, make_pack, [
+            std.meta.read_arg(zero), std.meta.read_arg(zero), std.meta.read_arg(zero), std.meta.read_arg(zero), std.meta.read_arg(zero)
+        ])
+    }
     let arguments = std.meta.block_stmts(mut b, describes)
     let values = std.meta.block_stmts(mut b, pushes)
     let from_values = std.meta.quote_record(mut b, s.target, reads)
     let misfit = choose(mut b, 0, misfits, std.meta.str_lit(mut b, ""))
+    let feed_args = if all_fast { std.meta.unit(mut b) } else { std.meta.block_stmts(mut b, feeds) }
     std.meta.emit(b, [
         member("signal_name", signal_name)
+        member("signal_hash", signal_hash)
         member("arguments", arguments)
         member("values", values)
         member("from_values", from_values)
         member("misfit", misfit)
+        member("is_fast", std.meta.bool_lit(mut b, all_fast))
+        member("fast_pack", fast_pack)
+        member("has_derived_feed", std.meta.bool_lit(mut b, !all_fast))
+        member("arg_count", std.meta.uint_lit(mut b, fields.len()))
+        member("has_array_args", std.meta.bool_lit(mut b, may_have_array))
+        member("feed_args", feed_args)
     ])
 }
 
