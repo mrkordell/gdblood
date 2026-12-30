@@ -1,7 +1,7 @@
 // Remembers the traps of all threads, for the one that has to report another thread's.
 //
 // A trap in a closure of `par_map` ends on the thread that ran the closure. The thread that waits then traps as well, and
-// Blood 0.0.26 gives that one no place (its issue 9630). But every trap leaves Blood's code by a jump that gdblood
+// Blood 0.0.27 gives that one no place (its issue 9630). But every trap leaves Blood's code by a jump that gdblood
 // stands in front of, on its own thread and with its own message. So the last ones are kept here, for whoever reports the second trap.
 
 #ifdef __linux__
