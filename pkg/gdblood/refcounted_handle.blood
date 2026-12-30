@@ -32,6 +32,27 @@ pub fn Ref.until_return<T: std.Clone>(move owned: Ref<T>) -> T needs { Godot } {
     object
 }
 
+/// Turns the reference into a `Variant` and gives the reference back when the running method returns,
+/// like `until_return`.
+///
+/// Use it when passing a new resource to a method that takes `Variant`, such as
+/// `ShaderMaterial.set_shader_parameter` or `Object.set_meta`: Godot takes its own reference during
+/// the call, and this one is released when the callback returns or traps. Inside a large loop, pass
+/// `.Object(owned.object.as_object())` and call `owned.release()` right away instead.
+pub fn Ref.to_variant<T>(move owned: Ref<T>) -> Variant needs { Godot } {
+    let id = unwrap_ref(move owned)
+    gdblood_sys.GdExtensionDispatch.frame_take_reference(id)
+    .Object(Object { id })
+}
+
+/// Gives an optional reference back when the running method returns, and hands out the object until then.
+pub fn optional_ref_until_return<T: std.Clone>(move owned: Option<Ref<T>>) -> Option<T> needs { Godot } {
+    match move owned {
+        .Some(value) => .Some(value.until_return())
+        .None => .None
+    }
+}
+
 /// Takes a second reference to the same object.
 pub fn Ref.share<T: std.Clone>(owned: Ref<T>) -> Ref<T> needs { Godot } {
     retain_refcounted(owned.id)

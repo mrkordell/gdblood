@@ -24,15 +24,17 @@ priv const EDIT_CHECK_COPY: str = ".gdblood/edit_check"
 pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     if !k.source.files.any({ file => file.has_edit() }) { return [] }
     let found: Vec<Problem> = []
+    let blocked = ""
     // At first whatever names the engine in its `needs` may reach it. What a refused call leads to is then `asked`: it loses the engine, and Blood
     // says which of it cannot do without. Those are `reaching`, and the next round finds their callers.
     let asked: Vec<EngineFunction> = []
     let reaching: Vec<EngineFunction> = []
     let bundles = k.source.engine_bundles()
-    for number in 0..MAX_ROUNDS {
+    for _number in 0..MAX_ROUNDS {
         let round = k.run_edit_check(asked.filter({ function => !reaching.contains(function) }), bundles)?
-        if number == 0 && round.other != "" {
-            found.push(Problem { message: "gdblood could not look for calls of Godot inside `edit`, and this is not your mistake. Blood said: ${round.other}", kind: "warning", stage: "types" })
+        if blocked == "" && round.other != "" {
+            blocked = round.other.clone()
+            found.push(Problem { message: "gdblood could not look for calls of Godot inside `edit`, and this is not your mistake. Blood said: $blocked", kind: "could_not_check", stage: "types" })
         }
         let is_new = false
         for r in round.needing {
@@ -47,6 +49,9 @@ pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { s
         return found
     }
     // Too deep to know.
+    if blocked == "" {
+        found.push(Problem { message: "gdblood could not finish looking for calls of Godot inside `edit` after $MAX_ROUNDS rounds", kind: "could_not_check", stage: "types" })
+    }
     found
 }
 
@@ -61,13 +66,46 @@ pub struct EngineFunction {
 }
 
 /// What Blood says about the copy.
-priv struct EditCheckRound {
+pub struct EditCheckRound {
     /// Calls that take the engine into the closure of an `edit`.
     pub calls: Vec<Rejection> = []
     /// Calls of the engine in a function without it in its `needs`.
     pub needing: Vec<Rejection> = []
     /// Anything else.
     pub other: str = ""
+}
+
+/// Reads the diagnostics of `blood check --all-errors` on the edit-check copy.
+pub fn parse_edit_check_output(text_out: str) -> EditCheckRound {
+    let round = EditCheckRound {}
+    let refused = split_rejections(text_out)
+    for text in refused {
+        // After a refusal in a `let`, Blood does not look at the rest of that function. The next check does.
+        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood.GodotCalls`")
+        let is_ignored = text.contains("[access] rejected") || (!is_engine && text.contains("cannot be captured by a `par_map`"))
+        let .Some(r) = Rejection.read(text) else {
+            if !is_ignored && round.other == "" { round.other = text.lines()[0].clone() }
+            continue
+        }
+        if is_engine && text.contains("cannot be captured by a `par_map`") {
+            round.calls.push(r)
+        } else if is_engine && text.contains("which the enclosing definition does not hold") {
+            round.needing.push(r)
+        } else if !is_ignored && round.other == "" {
+            round.other = text.lines()[0].clone()
+        }
+    }
+    // Blood also prints diagnostics without `] rejected `, such as `[check] unsupported closure: ...`.
+    if round.other == "" {
+        for line in text_out.lines() {
+            if line.starts_with("[") && line.contains("] ") && !line.contains("] rejected ") {
+                round.other = line.clone()
+                break
+            }
+        }
+    }
+    if round.other == "" && refused.is_empty() { round.other = text_out.trim().clone() }
+    round
 }
 
 /// Checks the copy, in which the `without` functions do not have the engine that they ask for.
@@ -78,26 +116,8 @@ priv fn GameKnowledge.run_edit_check(k: GameKnowledge, without: Vec<EngineFuncti
             run_step(own_folder(k.workspace.root, ".gdblood")?, command_in(std.path.join(k.workspace.root, EDIT_CHECK_COPY), blood_program()?, ["check", "--all-errors"]), "blood check")?
         }?
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    let round = EditCheckRound {}
-    if output.status is .Code { code: 0 } { return round }
-    let refused = split_rejections("${output.stdout}${output.stderr}")
-    for text in refused {
-        // After a refusal in a `let`, Blood does not look at the rest of that function. The next check does.
-        let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood.GodotCalls`")
-        let r = Rejection.read(text) ?? continue
-        if is_engine && text.contains("cannot be captured by a `par_map`") {
-            round.calls.push(r)
-        } else if is_engine && text.contains("which the enclosing definition does not hold") {
-            round.needing.push(r)
-        } else if text.contains("[access] rejected") {
-            // An inlined closure may give away a value from around it, and one that is not may not: `me.edit() { mut s => s.title = title }`. The
-            // calls of services come before that.
-        } else if round.other == "" && !text.contains("cannot be captured by a `par_map`") {
-            round.other = text.lines()[0].clone()
-        }
-    }
-    if refused.is_empty() { round.other = "${output.stdout}${output.stderr}".trim().clone() }
-    round
+    if output.status is .Code { code: 0 } { return EditCheckRound {} }
+    parse_edit_check_output("${output.stdout}${output.stderr}")
 }
 
 priv fn GameKnowledge.explain_call(mut k: GameKnowledge, r: Rejection, bundles: Vec<EngineBundle>, mut found: Vec<Problem>) needs { std.sys.Fs } fails { Stopped } {
@@ -381,7 +401,7 @@ pub fn ask_for_tasks(text: str) -> str {
         if line.starts_with(ENGINE_BUNDLE) && line.ends_with(" }") {
             lines.push("${line[0..line.len() - 2]}, std.tasks.Tasks }")
             lines.push(line.replace(ENGINE_BUNDLE, "pub bundle EngineAlone = {"))
-            lines.push("pub bundle Tasks = { std.tasks.Tasks }")
+            lines.push(if line.contains("gdblood_state.Libm") { "pub bundle Tasks = { std.tasks.Tasks, gdblood_state.Libm }" } else { "pub bundle Tasks = { std.tasks.Tasks }" })
             lines.push("pub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }")
         } else {
             lines.push(line.replace("needs { Godot", "needs { EngineAlone").replace("needs { gdblood.Godot", "needs { gdblood.EngineAlone"))
@@ -399,9 +419,10 @@ pub const FREE_FUNCTIONS: [str; 17] = [
 
 /// The functions that use up a `Held` or a `Ref`, with what they do in the copy: they only forget what it holds. `Ref.release` is none of
 /// them, since the last one frees the object, and its script hears of that.
-pub const FREE_ENDS: [(str, str); 3] = [
+pub const FREE_ENDS: [(str, str); 5] = [
     ("Held.release", "let Held { value, owner } = move held; let _ = owner"), ("Held.until_return", "let Held { value, owner } = move held; let _ = owner; value")
-    ("Ref.until_return", "let Ref { object, id } = move owned; let _ = id; object"),
+    ("Ref.until_return", "let Ref { object, id } = move owned; let _ = id; object"), ("Ref.to_variant", "let Ref { object, id } = move owned; let _ = object; .Object(Object { id })")
+    ("optional_ref_until_return", "match move owned { .Some(value) => .Some(value.until_return()), .None => .None }"),
 ]
 
 priv fn is_among(names: [str], wanted: str) -> bool {
@@ -558,14 +579,12 @@ priv fn SourceFile.functions_to_inline(file: SourceFile, bundles: Vec<EngineBund
         if path == "" || !file.token_is(opening, "(") { continue }
         let end = after_brackets(file, opening)
         let body = end
-        while body < file.tokens.len() && !file.token_is(body, "needs") && !file.token_is(body, "fn") && !file.token_is(body, "}") { body += 1 }
+        while body < file.tokens.len() && !file.token_is(body, "needs") && !file.token_is(body, "fn") && !file.token_is(body, "{") && !file.token_is(body, "}") { body += 1 }
         if !file.token_is(body, "needs") || !file.token_is(body + 1, "{") { continue }
         let after = after_brackets(file, body + 1)
         let reaches = false
         for i in body + 2..after { if file.names_engine(i, bundles) { reaches = true } }
-        let takes_closure = false
-        for i in opening..end { if file.token_is(i, "|") || file.token_is(i, "||") { takes_closure = true } }
-        if !reaches || !takes_closure { continue }
+        if !reaches || !file.has_closure_parameter(opening, end) { continue }
         while after < file.tokens.len() && !file.token_is(after, "{") { after += 1 }
         let (_, name) = split_owner(path)
         let calls_itself = false
@@ -585,4 +604,45 @@ priv fn SourceFile.says_where_it_stands(file: SourceFile, first: u64) -> bool {
         if file.token_is(at, "inline") || file.token_is(at, "cold") { return true }
     }
     false
+}
+
+/// Whether any parameter between `(` at `opening` and one past `)` at `end` has a stack closure type:
+/// `|T| -> R`, `(T) -> R`, `() -> R`, `(A, B) -> R`, `(mut T) -> R`, `(move T) -> R`, or `T -> R`
+/// (not a non-capturing `fn(T) -> R` function pointer, a tuple `(A, B)`, or a default value).
+priv fn SourceFile.has_closure_parameter(file: SourceFile, opening: u64, end: u64) -> bool {
+    let at = opening + 1
+    while at + 1 < end {
+        if (file.token_is(at, "mut") || file.token_is(at, "move")) && file.kind_at(at + 1) is .Some(.Name) { at += 1 }
+        if file.kind_at(at) is .Some(.Name) && file.token_is(at + 1, ":") {
+            if file.is_closure_type(at + 2, end - 1) { return true }
+            at += 2
+        }
+        let in_default = false
+        while at + 1 < end && !file.token_is(at, ",") {
+            if file.token_is(at, "=") { in_default = true }
+            let is_bracket = file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") || (!in_default && file.token_is(at, "<"))
+            at = if is_bracket { after_brackets(file, at) } else { at + 1 }
+        }
+        at += 1
+    }
+    false
+}
+
+/// Whether the parameter type beginning at `first` (before `limit`) is a stack closure type.
+priv fn SourceFile.is_closure_type(file: SourceFile, first: u64, limit: u64) -> bool {
+    let at = first
+    while at < limit && (file.token_is(at, "view") || file.token_is(at, "mut") || file.token_is(at, "move")) { at += 1 }
+    if at >= limit { return false }
+    if file.token_is(at, "|") || file.token_is(at, "||") { return true }
+    // `fn(...) -> ...` is a non-capturing function pointer, not a stack closure.
+    if file.token_is(at, "fn") { return false }
+    if file.token_is(at, "(") || file.token_is(at, "[") {
+        at = after_brackets(file, at)
+    } else {
+        let (_, next) = read_path(file, at)
+        if next <= at { return false }
+        at = next
+        if at < limit && file.token_is(at, "<") { at = after_brackets(file, at) }
+    }
+    at < limit && file.token_is(at, "->")
 }

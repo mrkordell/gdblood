@@ -21,10 +21,24 @@ STEP = "    me.add_steps(1)\n"
 # Draws itself and overrides `_gui_input`, of which Godot tells nobody.
 SLATE = """namespace ball
 
+pub struct SlateMark {
+    pub label: str = "top"
+    pub rank: i64 = 7
+}
+
 @derive(gdblood.Class)
 pub struct Slate.State {
     pub node: gdblood.Control
     pub touches: i64 = 0
+    pub mark: SlateMark = SlateMark {}
+    pub empty: gdblood.Variant = .Nil
+    pub ledger: Vec<i64> = []
+}
+
+pub fn Slate._ready(me: Slate) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        for i in 0i64..500i64 { s.ledger.push(i) }
+    }
 }
 
 pub fn Slate._gui_input(me: Slate, event: gdblood.InputEvent) needs { gdblood.Godot } {
@@ -143,10 +157,12 @@ SESSIONS = [
 keep before = $Slate.touches
 {RIGHT}expect $Slate.touches == before + 1
 expect $Slate.is_worn(3)
+expect still $Slate.mark.label == "top"
+expect still $Slate.empty == null
 key F9 quiet
 expect still $Slate.touches == 4
 wait $Clock.text.to_int() > 20 "the clock has run"
-""", "ok 3 checks, 1 of them `still`, 2 inputs, 1 of them quiet"),
+""", "ok 5 checks, 3 of them `still`, 2 inputs, 1 of them quiet"),
     (f"{RUN_START}\nkey F9\nexpect $Slate.touches == 0\n", ":2 `key F9` did nothing"),
     # Another clock moves only once a second, for the first time during this key.
     (f"{RUN_START}\nkey F9 --frames 70\nexpect still $Slate.touches == 0\n", ":2 it moves by itself too"),
@@ -288,7 +304,7 @@ def check_sessions() -> None:
         is_right = answer["is_passed"] if at == "ok" else not answer["is_passed"] and f":{answer['line']}" == at
         expect(is_right and words in answer["text"], f"`run` does not say `{wanted}` of\n{text}", answer)
     notes = answers[0]["notes"]
-    expect("made by an old version" in notes[0] and "8: the clock has run" in notes[1], "`run` hides what the game says of a save, or a `wait`", notes)
+    expect("made by an old version" in notes[0] and "10: the clock has run" in notes[1], "`run` hides what the game says of a save, or a `wait`", notes)
     (place / "old.play").write_text(f"{RUN_START}\n{RIGHT}")
     status, _, said = play("run", str(place / "old.play"))
     expect(status != 0 and "has no `expect`" in said, "`run` plays a session that checks nothing", said)
@@ -383,10 +399,29 @@ def main() -> int:
         time.sleep(0.3)
         expect(play("status")[1][0]["frame"] == frame, "the game goes on while nobody asks", "")
         slate_node = "$Counter.get_child(-1)"
-        status, answers, said = play("get $Counter.add_child(ClassDB.instantiate('Slate'))", f"get {slate_node}.set('accessibility_name', 'Tablet')",
-                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", "press right half", "press left half", f"get {slate_node}.gdblood_fields", "places 600,340 680,380", f"get {slate_node}.free()")
-        expect(status == 0 and answers[7]["value"]["touches"] == 3, "does not press a control in Blood that draws itself", (answers, said))
-        expect(any(point.get("does") == "marks the slate" for point in answers[8]["value"]), "`places` does not say what a click does", (answers, said))
+        status, answers, said = play("get $Counter.add_child(ClassDB.instantiate('Slate'))", f"get {slate_node}.set('name', 'SlateTest')",
+                                     f"get {slate_node}.set('accessibility_name', 'Tablet')",
+                                     f"get {slate_node}.set('custom_minimum_size', Vector2(50, 50))", "step", "press Tablet", "press right half", "press left half",
+                                     f"get {slate_node}.gdblood_fields", "places 600,340 680,380",
+                                     "get $SlateTest.touches", "get $SlateTest.mark.label", "get $SlateTest.empty", "get $SlateTest.position.x",
+                                     f"get {slate_node}.get('gdblood_field:touches')", f"get {slate_node}.get('gdblood_field:no_such')",
+                                     f"get {slate_node}.get('gdblood_field_names')", f"get {slate_node}.get('gdblood_state_version')",
+                                     "get $SlateTest.touches", f"get {slate_node}.get('gdblood_state_version')",
+                                     "press right half", f"get {slate_node}.get('gdblood_state_version')")
+        expect(status == 0 and answers[8]["value"]["touches"] == 3, "does not press a control in Blood that draws itself", (answers, said))
+        expect(any(point.get("does") == "marks the slate" for point in answers[9]["value"]), "`places` does not say what a click does", (answers, said))
+        expect(answers[10]["value"] == 3 and answers[11]["value"] == "top" and answers[12]["value"] is None and isinstance(answers[13]["value"], (int, float)),
+               "targeted field read fails for scalar, nested struct, Nil field, or engine property", answers[10:14])
+        expect(answers[14]["value"] == {"touches": 3}, "`gdblood_field:<name>` serialized extra fields", answers[14])
+        expect(answers[15]["value"] == {}, "`gdblood_field:<missing>` did not return empty dictionary", answers[15])
+        expect(answers[16]["value"] == {"touches": None, "mark": None, "empty": None, "ledger": None}, "`gdblood_field_names` did not return field names alone", answers[16])
+        v0, v1, v2 = answers[17]["value"], answers[19]["value"], answers[21]["value"]
+        expect(isinstance(v0, int) and v1 == v0 and v2 > v1, "`gdblood_state_version` did not stay flat on read and increment on write", (v0, v1, v2))
+        status_err, answers_err, _ = play("get $SlateTest.no_such")
+        expect(status_err == 1 and "Its fields: touches, mark, empty, ledger" in answers_err[0].get("error", ""), "missing field error does not list Blood fields", answers_err)
+        status_set, answers_set, _ = play("set SlateTest.touches = 9")
+        expect(status_set == 1 and "field of the Blood struct" in answers_set[0].get("error", ""), "setting non-exported Blood field does not explain why", answers_set)
+        play(f"get {slate_node}.free()")
         frame = play("status")[1][0]["frame"]
         # Whoever copies the game's folder gets a game of their own.
         copy = GAME.parent / "ball copied"
@@ -416,7 +451,7 @@ def main() -> int:
         expect("files changed" in play("status")[2], "does not notice a changed file", "")
         status, answers, said = play("again", "get (7)", "get Nobody")
         expect(any("still not true" in answer.get("error", "") for answer in answers) and answers[-2].get("value") == 7
-               and "1 of the " in said, "`again` does not go on after a command that failed", (answers, said))
+               and "3 of the " in said, "`again` does not go on after a command that failed", (answers, said))
         found = [problem for answer in answers for problem in answer["problems"]]
         line = 1 + WALKER.read_text().split("\n").index("    gdblood.print_godot(none[0])")
         expect(status == 1 and found and found[0]["line"] == line and found[0]["file"] == "ball/walker.blood", "`again` does not name the line of an error", answers)

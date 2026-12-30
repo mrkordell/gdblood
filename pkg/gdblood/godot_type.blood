@@ -32,6 +32,8 @@ pub bundle System = {
 ///   `Dictionary` with their names. A field cannot be an engine object, whose class nobody would check.
 /// - An enum whose variants hold nothing. Godot sees the variant's number, counted from 0, and the inspector
 ///   shows a list of the names. Scenes save the number, so add new variants at the end.
+/// - An enum whose variants hold values. Godot sees an `Array` whose first item is the variant's name
+///   (`"Move"`), followed by its fields in order (`["Move", 4, 5]`, or `["Nothing"]` for a unit variant).
 @deriver(
     gdblood.derive_godot_type,
     attrs: gdblood.GodotTypeAttrs,
@@ -63,6 +65,11 @@ pub bundle System = {
         gdblood.enum_shape,
         gdblood.enum_value,
         gdblood.is_enum_value,
+        gdblood.variant_tag_value,
+        gdblood.give_variant_tag,
+        gdblood.variant_is,
+        gdblood.variant_field_misfit,
+        gdblood.variant_misfit,
         gdblood.no_value,
         gdblood.ClassHandle,
         gdblood.object_type,
@@ -103,8 +110,6 @@ pub trait GodotType {
     fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
     /// Whether `give_to_godot` always gives the parts of an array. What does not, reaches Godot as `to_variant` makes it.
     fn gives_parts() -> bool { false }
-    /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
-    fn hands_over_reference() -> bool { false }
     /// Whether the type holds a `Frozen`, which cannot be stored in `Handler.with` bound arguments.
     fn holds_frozen() -> bool { false }
 
@@ -230,6 +235,63 @@ pub fn is_enum_value(value: Variant, number: u64) -> bool {
         .Int(v) => v == number.to_i64()
         _ => false
     }
+}
+
+pub fn variant_tag_value(name: str) -> Variant { .String(name.clone()) }
+
+pub fn give_variant_tag(name: str, give: |Variant, i64, VariantType| -> ()) {
+    give(.String(name.clone()), -1, .Nil)
+}
+
+/// Whether `value` is an `Array` whose first item is the variant's `name` and which has `count` items in all.
+pub fn variant_is(value: Variant, name: str, count: u64) -> bool {
+    let .Array(values) = value else { return false }
+    if values.len() != count || values.is_empty() { return false }
+    match values[0] {
+        .String(tag) | .StringName(tag) => tag == name
+        _ => false
+    }
+}
+
+/// What is wrong with the value at `index` of an enum variant that Godot sees as an `Array`, unless `said` is the answer already.
+@cold
+pub fn variant_field_misfit<T: GodotType>(
+    move said: str,
+    value: Variant,
+    variant: str,
+    count: u64,
+    index: u64,
+    find: |Object, str, ObjectKind| -> u64,
+) -> str {
+    if said != "" || !variant_is(value, variant, count) { return move said }
+    let .Array(values) = value else { return move said }
+    if GodotType.from_godot<T>(values[index].clone(), find) is .Some(_) { return move said }
+    "[$index]${GodotType.misfit<T>(values[index].clone(), find)}"
+}
+
+/// What is wrong with an enum value that Godot sees as an `Array`, when no field of a matched variant failed.
+@cold
+pub fn variant_misfit(move said: str, value: Variant, type_name: str, variants: str) -> str {
+    if said != "" { return move said }
+    let .Array(values) = value else { return ": expected Array, got ${value.describe_part()}" }
+    let names: Vec<str> = []
+    let specs = variants.split(",")
+    for spec in specs { names.push(spec.split(":")[0].clone()) }
+    let list = std.text.join(names, ", ")
+    if values.is_empty() { return ": `$type_name` expects an Array starting with one of $list, got an empty Array" }
+    let tag = match values[0] {
+        .String(text) | .StringName(text) => text.clone()
+        other => { return "[0]: expected a variant name of `$type_name` ($list), got ${other.describe_part()}" }
+    }
+    for spec in specs {
+        let parts = spec.split(":")
+        if parts[0] != tag { continue }
+        if parts[1] == "${values.len() - 1}" { return "" }
+        let held = if parts[1] == "0" { "no values" } else if parts[1] == "1" { "1 value" } else { "${parts[1]} values" }
+        let items = if values.len() == 1 { "1 item" } else { "${values.len()} items" }
+        return ": `$type_name.$tag` holds $held, and the Array has $items"
+    }
+    "[0]: `$type_name` has no variant `$tag` (expected one of $list)"
 }
 
 pub fn no_value<T>() -> Option<T> { .None }
@@ -481,15 +543,6 @@ impl GodotType for Object {
     }
 }
 
-/// A new or borrowed resource, as a method's result: Godot takes its own reference.
-/// Arguments are never owned, so nothing converts to it.
-impl<T> GodotType for Ref<T> {
-    fn variant_type() -> Option<VariantType> { .Some(.Object) }
-    fn to_variant(move x: Ref<T>) -> Variant { .Object(Object { id: unwrap_ref(move x) }) }
-    fn from_variant(move value: Variant) -> Option<Ref<T>> { .None }
-    fn hands_over_reference() -> bool { true }
-}
-
 impl GodotType for RID {
     fn variant_type() -> Option<VariantType> { .Some(.Rid) }
     fn to_variant(move x: RID) -> Variant { .RID(x) }
@@ -616,7 +669,7 @@ impl<T: GodotType> GodotType for Vec<T> {
 /// A value or null. For an object Godot knows the class all the same. Any other type may be anything to
 /// Godot, which has no number or text that can also be null; a value of the wrong type is refused when it
 /// arrives.
-impl<T: ?Discard + GodotType> GodotType for Option<T> {
+impl<T: GodotType> GodotType for Option<T> {
     fn variant_type() -> Option<VariantType> {
         if GodotType.variant_type<T>() is .Some(.Object) { .Some(.Object) } else { .None }
     }
@@ -645,7 +698,6 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
     fn is_float() -> bool { GodotType.is_float<T>() }
     fn wanted(mut parts: WantedParts) -> u64 { GodotType.wanted<T>(mut parts) }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
-    fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
     fn holds_frozen() -> bool { GodotType.holds_frozen<T>() }
 }
 
@@ -724,10 +776,14 @@ priv fn read_argument<A: GodotType>(index: i64) -> Option<A> needs { Godot } {
 @cold
 priv fn report_place<A: GodotType>(move value: Variant) needs { Godot } {
     let text = GodotType.misfit<A>(move value) { object, class_name, kind => find_object(object, class_name, kind) }
+    report_misfit_text(text, GodotType.shape<A>())
+}
+
+@cold
+priv fn report_misfit_text(text: str, shape: TypeShape) needs { Godot } {
     // Of an int that does not fit, Godot says that it cannot make an int of an int. `refuse_value` says it for those with a range.
-    let shape = GodotType.shape<A>()
     let is_number = shape.variant_type is .Some(.Int) && shape.range == "" && !shape.is_unsigned
-    if text.starts_with(": expected") && !is_number { return }
+    if text.is_empty() || (text.starts_with(": expected") && !is_number) { return }
     let start: u64 = if text.starts_with(": ") { 2 } else { 0 }
     print_error(text[start..text.len()].clone(), "gdblood", "gdblood", 0)
 }
@@ -780,7 +836,7 @@ priv fn refuse_argument(index: i64, wanted: Option<VariantType>) needs { Godot }
 }
 
 /// Hands `result` back to Godot as the result of the callback being served.
-priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
+priv fn write_result<R: GodotType>(move result: R) needs { Godot } {
     let declared = GodotType.variant_type<R>()
     if declared is .Some(.Array) {
         if !GodotType.gives_parts<R>() {
@@ -799,9 +855,6 @@ priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
     let value = GodotType.to_variant(move result)
     if declared is .Some(.Nil) { return }
     write_declared_result(value, declared)
-    if GodotType.hands_over_reference<R>() && value is .Object(object) {
-        gdblood_sys.GdExtensionDispatch.frame_take_reference(object.id)
-    }
 }
 
 @inline(always)

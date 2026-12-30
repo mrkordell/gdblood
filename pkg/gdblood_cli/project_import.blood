@@ -34,9 +34,16 @@ pub fn import_if_needed(root: str, project: str, mut waits: Vec<Wait>) needs { s
             forget(left)?
             return
         }
-        // A Godot that could not start has not tried them.
-        if output.status is .Code { code: 0 } { write_file(left, tried(root, still))? }
-        tell("gdblood: warning: after the import ${still[0].made} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}. ${if given_up(waits[earlier..waits.len()]) is .Some(_) { "The launcher in GODOT gave up" } else { "Godot ended" }} ${how_it_ended(output.status)}, and said last:\n${last_lines("${output.stdout}\n${output.stderr}", 8)}")
+        let ended = if given_up(waits[earlier..waits.len()]) is .Some(_) { "The launcher in GODOT gave up" } else { "Godot ended" }
+        let last = last_lines("${output.stdout}\n${output.stderr}", 8)
+        let said = if last == "" { "" } else { ", and said last:\n$last" }
+        let missing_text = "${still[0].made} is still missing${if still.len() > 1 { ", and ${still.len() - 1} more" } else { "" }}"
+        // A Godot that crashed or exited non-zero did not finish importing.
+        if !(output.status is .Code { code: 0 }) {
+            fail Stopped { reason: "Godot did not finish importing the project: $missing_text. $ended ${how_it_ended(output.status)}$said" }
+        }
+        write_file(left, tried(root, still))?
+        tell("gdblood: warning: after the import $missing_text. $ended ${how_it_ended(output.status)}$said")
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
 }
 
