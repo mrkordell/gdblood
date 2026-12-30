@@ -232,7 +232,7 @@ uint8_t gdblood_can_reload(void) { return g_builds.reloadable; }
 
 #else
 
-// Tried on Linux only. A port has to do here what gdblood_hold_first_build does: keep this library in memory for good,
+// Reloading was tried on Linux only. A port has to do here what gdblood_hold_first_build does: keep this library in memory for good,
 // also after Godot has closed it. Blood's threads need it, and so does a background job that did not stop in time
 // (gdblood_stop_jobs). On Windows that is GetModuleHandleEx with GET_MODULE_HANDLE_EX_FLAG_PIN.
 #ifdef __APPLE__

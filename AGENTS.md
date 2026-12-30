@@ -48,6 +48,7 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
 - `scripts/gdblood_command_test.sh` — Checks the `gdblood` command on a game outside the repository.
 - `scripts/existing_project_test.sh` — Gives Blood to a project with folders of its own, then runs, checks and exports it from a fresh clone and a second worktree.
 - `scripts/commit_source.sh` — Names a commit and writes its files into a folder, for `gdblood game compare`. Games have it too.
+- `scripts/macos_from_linux.sh` — Runs a build for macOS on Linux, with the headers that Zig has. `scripts/macos_check/` builds libraries with it and tries them on a Mac, in the workflow `macOS`.
 - `scripts/rule_samples.c` — Looks where a program is, for `gdblood game profile`, which compiles it and loads it into the program. Games have it too.
 - `scripts/commands_at_once_test.sh` — Checks that commands in one folder take turns, also after one was killed. Then runs `watch`, `build`, `test` and Blood at the same time while the source changes.
 - `scripts/gdb_blood_values.py` — Shows Blood values in gdb; `scripts/gdb_blood_values_test.sh` checks it, with gdb installed.

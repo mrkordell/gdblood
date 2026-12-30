@@ -296,7 +296,7 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
   in reach.
 
 On Windows this was not tried. Blood starts the threads there too, and the C part uses C11 atomics only. But the
-library has to stay loaded while such a job goes on, which only the Linux half of `library_builds.c` does. The other half says how.
+library has to stay loaded while such a job goes on, which `library_builds.c` sees to on Linux and macOS. It says how on Windows.
 On the web, Blood cannot start a thread. A job would have to run inside the frame or in slices, which this design does
 not do; there its handler gets `.Failed`.
 

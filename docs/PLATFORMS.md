@@ -1,6 +1,6 @@
 # Platforms
 
-What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.26`; Windows and macOS were last
+What a `gdblood` extension can ship on. Linux and macOS were built with Blood `0.0.26`; Windows was last
 tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
 or macOS.
 
@@ -8,8 +8,8 @@ or macOS.
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
 | Windows `x86_64` | Compiles and gets as far as linking | Not tried | MSVC and Windows SDK headers and libraries |
-| macOS `arm64` | Yes, by cross-linking | Not tried | A Mac to run it on, signing and notarization |
-| macOS `x86_64` | Yes, with `--lto full` only | Not tried | The same; every other build mode fails in Blood |
+| macOS `arm64` | Yes, debug and release | Not tried | A Mac to run it on, signing and notarization |
+| macOS `x86_64` | Yes, tried on a small library only | Not tried | The same |
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -153,15 +153,30 @@ runner is the simplest place to link. Blood has an experimental Windows download
 
 ## macOS
 
-Clang and LLD 20 on Linux produced both slices without an Apple SDK, using the macOS headers and
-`libSystem.tbd` that ship with Zig 0.15.2. `llvm-lipo -create` joins them into the universal library
-Godot expects. For release builds use a Mac or a macOS CI runner, where Xcode supplies the SDK and signing tools.
+Linux builds libraries for macOS without a Mac and without Apple's SDK. Unpack Zig 0.15.2, whose archive has the headers of
+macOS and `libSystem.tbd`, and install Clang and lld:
 
-- `--target macos-x64` fails with `unsupported relocation with subtraction expression`
-  ([anomalyco/blood#179](https://github.com/anomalyco/blood/issues/179)) unless it is built with
-  `--lto full`.
-- Libraries require macOS 15 by default. `MACOSX_DEPLOYMENT_TARGET=12.0` lowers the version recorded
-  in the library; it has not been run on one that old.
+```bash
+gdblood/gdblood generate
+GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood/scripts/macos_from_linux.sh \
+  blood build my_game --emit cdylib --release --target macos-arm64 -o libmy_game.dylib
+```
+
+`--dev --opt=1` instead of `--release` gives a debug build. `gdblood build` itself knows no system but Linux. `llvm-lipo -create`
+joins `macos-arm64` and `macos-x64` into a universal library.
+
+- **It needs macOS 15**, or 14.4 with `MACOSX_DEPLOYMENT_TARGET=14.4`. Blood cannot go lower: its threads use functions that came
+  with 14.4. It ignores a lower number without a word and takes 15.
+- **It has the signature that Apple's processors ask for**, but nobody's name in it. The official Godot loads such libraries:
+  it has the entitlement for libraries of others.
+- **A project that somebody downloads as a zip with a browser is in quarantine**, and macOS then refuses the library or asks.
+  Whoever trusts it runs `xattr -dr com.apple.quarantine path/to/project`. Files from `git clone` or `curl` have no
+  quarantine. For players, sign and notarize the exported app.
+- **Errors say less.** An error in your code still names its line. The calls that led there are missing, and so is the line of an
+  error in `par_map` or in a call that gdblood refuses. Threads keep their normal priority, nothing in the game's log explains
+  a crash, and live reload and changed `.tres` files are off.
+
+The workflow `macOS` builds the examples this way and tries them on a Mac of GitHub's.
 
 ## Reloading in the editor
 
