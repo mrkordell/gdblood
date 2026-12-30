@@ -9,6 +9,8 @@ const BuildPanel := preload("build_panel.gd")
 const SceneGuard := preload("scene_guard.gd")
 # What the command `gdblood` ends with if there is no Blood to build with.
 const NO_BLOOD := 127
+# Stored in `_skipped_source` when somebody chose to play the existing library and `gdblood` itself is not installed to hash the source.
+const UNKNOWN_SOURCE := "unknown"
 # For the next start of the editor: Godot may quit right after it could not save a file.
 const COPIES := "res://.godot/gdblood_copies.cfg"
 
@@ -193,8 +195,10 @@ func _make_ready(extension: String) -> bool:
 	if workspace.is_empty() or gdblood.is_empty():
 		# Somebody got the game without its Blood code.
 		return is_there or _fail("%s is missing, and there is no Blood code here to build it from." % library, "", project)
-	if is_there and not _skipped_source.is_empty() and _skipped_source == _source():
-		return true
+	if is_there and not _skipped_source.is_empty():
+		var current := _source()
+		if _skipped_source == current or (_skipped_source == UNKNOWN_SOURCE and current.is_empty()):
+			return true
 	var command := _builder.find_command(gdblood)
 	var build := RunningBuild.new()
 	var code := NO_BLOOD
@@ -227,6 +231,8 @@ func _fail(headline: String, said: String, folder: String, has_old_build := fals
 
 func _use_old_build() -> void:
 	_skipped_source = _source()
+	if _skipped_source.is_empty():
+		_skipped_source = UNKNOWN_SOURCE
 	_panel.clear()
 	_panel.add_text("Press Play again. The game runs without your changes until you change the code once more, or install Blood.")
 
@@ -552,10 +558,11 @@ class LibraryBuilder:
 		var output := []
 		var answer := ask(["check", workspace, in_project, kind], output)
 		if answer != 0 and answer != OUTDATED:
-			return "".join(output).strip_edges()
+			return _error_text(output, "gdblood could not check %s." % in_project)
 		if answer == 0:
 			_copy_library(in_project, own)
 			# It may have been replaced while it was copied.
+			output.clear()
 			if ask(["check", workspace, own, kind], output) == 0:
 				_libraries[extension] = own
 				return ""
@@ -563,22 +570,23 @@ class LibraryBuilder:
 		var is_for_here := ["linux", "windows", "macos"].any(func(system: String) -> bool: return OS.has_feature(system) and system in features)
 		var command := find_command(gdblood)
 		if not is_for_here or not Engine.get_architecture_name() in features or command.is_empty():
-			return "".join(output).strip_edges() + " gdblood cannot build it on this computer."
+			return _error_text(output, "%s is outdated." % in_project) + " gdblood cannot build it on this computer."
 		command += PackedStringArray(["build", extension.get_file().get_basename(), "--" + kind, "--to", own, "--in", project])
 		var running := RunningBuild.new()
 		answer = running.run("Building the Blood library for this export…", command)
 		if answer == RunningBuild.STOPPED:
 			return "The build for this export was stopped."
 		if answer != 0:
-			return running.output.strip_edges().trim_prefix("gdblood: ")
+			var said := running.output.strip_edges().trim_prefix("gdblood: ")
+			return "The build for this export failed." if said.is_empty() else said
 		output.clear()
 		if ask(["check", workspace, own, kind], output) != 0:
-			return "".join(output).strip_edges()
+			return _error_text(output, "gdblood could not check %s." % own)
 		if not FileAccess.file_exists(in_project):
 			# Godot also copies that one, and fails without it.
 			output.clear()
 			if ask(["own", in_project], output) != 0:
-				return "".join(output).strip_edges()
+				return _error_text(output, "gdblood could not check ownership of %s." % in_project)
 			DirAccess.make_dir_recursive_absolute(in_project.get_base_dir())
 			_copy_library(own, in_project)
 			if FileAccess.get_sha256(in_project) != FileAccess.get_sha256(own):
@@ -676,10 +684,22 @@ class LibraryBuilder:
 	## Asks about a library, in the words of `library_source.sh`. That needs no Blood, and is only for a system with Bash.
 	func ask(words: Array, output: Array) -> int:
 		var gdblood := find_gdblood(ProjectSettings.globalize_path("res://"))
+		var code := -1
 		if OS.has_feature("linux"):
-			return run(gdblood.path_join("scripts/library_source.sh"), words, output)
-		var command := find_command(gdblood)
-		return -1 if command.is_empty() else run(command[0], Array(command.slice(1)) + ["library"] + words, output)
+			code = run(gdblood.path_join("scripts/library_source.sh"), words, output)
+		else:
+			var command := find_command(gdblood)
+			if command.is_empty():
+				output.append("gdblood is not installed on this computer to check the library.")
+				return -1
+			code = run(command[0], Array(command.slice(1)) + ["library"] + words, output)
+		if code != 0 and "".join(output).strip_edges().is_empty():
+			output.append("gdblood could not check the library (exit code %d)." % code)
+		return code
+
+	func _error_text(output: Array, fallback: String) -> String:
+		var text := "".join(output).strip_edges()
+		return fallback if text.is_empty() else text
 
 	# Godot gives the whole line to a shell, with each argument in double quotes and nothing in it escaped.
 	func run(program: String, arguments: Array, output: Array) -> int:

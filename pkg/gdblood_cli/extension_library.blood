@@ -459,6 +459,11 @@ priv fn replace_library(library: str, bytes: [u8]) needs { std.sys.Fs } fails { 
         if aside == "" && !exists(old) { aside = old }
     }
     if (try std.sys.Fs.write_atomic(library, bytes)).is_ok() { return }
+    if aside == "" {
+        let i: u64 = 20
+        while exists("$library.old-$i") { i += 1 }
+        aside = "$library.old-$i"
+    }
     std.sys.Fs.rename(library, aside)?
     errdefer { let _ = try std.sys.Fs.rename(aside, library) }
     std.sys.Fs.write_atomic(library, bytes)?
