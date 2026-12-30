@@ -505,6 +505,7 @@ typedef struct {
     void *owner;
     void *behaviour;
     const gdblood_script_behaviour_t *behaviour_table;
+    uint64_t generation;
     V reference;         // Strong Ref<BloodScript> reference keeping script alive while instance exists.
 } instance_t;
 
@@ -539,6 +540,31 @@ static void clear_script_members_locked(script_t *s) {
     s->member_slots = 0;
     s->member_count = 0;
     s->class_id = 0;
+}
+
+// Synchronously invoked by `gdblood_withdraw_scripts()` before the game library finishes
+// deinitializing, preventing any live `instance_t` from dereferencing an unloaded table.
+static void on_game_unload(uint64_t departing_gen) {
+    host_mutex_lock(&scripts_lock);
+    if (atomic_load(&game_generation) == departing_gen || departing_gen == 0) {
+        atomic_store_explicit(&game, NULL, memory_order_release);
+        atomic_store_explicit(&game_generation, 0, memory_order_release);
+        for (script_t *s = scripts; s; s = s->next) {
+            host_mutex_lock(&s->members_lock);
+            clear_script_members_locked(s);
+            s->member_generation = 0;
+            host_mutex_unlock(&s->members_lock);
+        }
+    }
+    host_mutex_unlock(&scripts_lock);
+}
+
+static const gdblood_script_behaviour_t *instance_live_table(const instance_t *me) {
+    if (!me || !me->behaviour_table) return NULL;
+    const gdblood_script_behaviour_t *cur = atomic_load_explicit(&game, memory_order_acquire);
+    if (!cur || cur != me->behaviour_table) return NULL;
+    if (atomic_load_explicit(&game_generation, memory_order_acquire) != me->generation) return NULL;
+    return cur;
 }
 
 static void sync_game(void) {
@@ -845,21 +871,25 @@ static member_t find_member(script_t *s, const void *name, const gdblood_script_
 
 static GDExtensionBool instance_set(void *data, GDExtensionConstStringNamePtr name, GDExtensionConstVariantPtr value) {
     instance_t *me = (instance_t *)data;
-    const member_t m = find_member(me->script, name, me->behaviour_table);
+    const gdblood_script_behaviour_t *table = instance_live_table(me);
+    if (!table) return 0;
+    const member_t m = find_member(me->script, name, table);
     if (!m.setter) return 0;
     V ignored = nil();
     const void *args[1] = {value};
     int32_t argument = 0, expected = 0;
-    const int32_t error = me->behaviour_table->call(me->behaviour, m.setter, args, 1, &ignored, &argument, &expected);
+    const int32_t error = table->call(me->behaviour, m.setter, args, 1, &ignored, &argument, &expected);
     drop(&ignored);
     return error == 0;
 }
 
 static GDExtensionBool instance_get(void *data, GDExtensionConstStringNamePtr name, GDExtensionVariantPtr ret) {
     instance_t *me = (instance_t *)data;
-    const member_t m = find_member(me->script, name, me->behaviour_table);
+    const gdblood_script_behaviour_t *table = instance_live_table(me);
+    if (!table) return 0;
+    const member_t m = find_member(me->script, name, table);
     int32_t argument = 0, expected = 0;
-    if (m.getter) return me->behaviour_table->call(me->behaviour, m.getter, NULL, 0, ret, &argument, &expected) == 0;
+    if (m.getter) return table->call(me->behaviour, m.getter, NULL, 0, ret, &argument, &expected) == 0;
     if (!m.is_signal && !m.method) return 0;
     V object = object_value(me->owner), own_name = from(T(STRING_NAME), name);
     const void *args[2] = {&object, &own_name};
@@ -879,23 +909,32 @@ static void instance_call(
     GDExtensionVariantPtr ret,
     GDExtensionCallError *error) {
     instance_t *me = (instance_t *)data;
-    const member_t m = find_member(me->script, name, me->behaviour_table);
+    const gdblood_script_behaviour_t *table = instance_live_table(me);
+    if (!table) {
+        error->error = GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
+        return;
+    }
+    const member_t m = find_member(me->script, name, table);
     if (!m.method) {
         error->error = GDEXTENSION_CALL_ERROR_INVALID_METHOD;
         return;
     }
-    error->error = (GDExtensionCallErrorType)me->behaviour_table->call(
+    error->error = (GDExtensionCallErrorType)table->call(
         me->behaviour, m.method, args, count, ret, &error->argument, &error->expected);
 }
 
 static GDExtensionBool instance_has(void *data, GDExtensionConstStringNamePtr name) {
     instance_t *me = (instance_t *)data;
-    return find_member(me->script, name, me->behaviour_table).method != 0;
+    const gdblood_script_behaviour_t *table = instance_live_table(me);
+    if (!table) return 0;
+    return find_member(me->script, name, table).method != 0;
 }
 
 static void instance_notification(void *data, int32_t what, GDExtensionBool reversed) {
     instance_t *me = (instance_t *)data;
-    me->behaviour_table->notification(me->behaviour, what, reversed);
+    const gdblood_script_behaviour_t *table = instance_live_table(me);
+    if (!table) return;
+    table->notification(me->behaviour, what, reversed);
 }
 
 static void *instance_owner(void *data) { return ((instance_t *)data)->owner; }
@@ -905,7 +944,10 @@ static GDExtensionBool instance_is_placeholder(void *data) { (void)data; return 
 
 static void instance_free(void *data) {
     instance_t *me = (instance_t *)data;
-    me->behaviour_table->detach(me->behaviour, me->owner);
+    const gdblood_script_behaviour_t *table = instance_live_table(me);
+    if (table) {
+        table->detach(me->behaviour, me->owner);
+    }
     drop(&me->reference);
     free(me);
 }
@@ -1084,7 +1126,7 @@ VIRTUAL(script_instance_create) {
         table->detach(behaviour, owner);
         return;
     }
-    *me = (instance_t){s, owner, behaviour, table, object_value(s->object)};
+    *me = (instance_t){s, owner, behaviour, table, table->generation, object_value(s->object)};
     *(void **)r = script_instance_create3(&instance_info, me);
 }
 
@@ -1407,6 +1449,14 @@ VIRTUAL(loader_load) {  // (path, original_path, use_sub_threads, cache_mode) ->
     char *original = c_string(a[1]);
     int ok = 0;
     char *src = read_godot_file(path, &ok);
+    if (!ok) {
+        free(src);
+        free(original);
+        free(path);
+        variant_destroy(r);
+        *(V *)r = number(7);  // ERR_FILE_NOT_FOUND
+        return;
+    }
     void *object = script_create(NULL, 0);
     script_t *s = script_of(object);
     if (s) {
@@ -1791,6 +1841,13 @@ static void begin(void *userdata, GDExtensionInitializationLevel level) {
     language = language_create(NULL, 1);
     V done = CALL(&engine, "register_script_language", object_value(language));
     drop(&done);
+    {
+        gdblood_script_on_unload_fn cb = on_game_unload;
+        uintptr_t cb_raw = 0;
+        memcpy(&cb_raw, &cb, sizeof(cb));
+        done = CALL(&engine, "set_meta", sname(GDBLOOD_SCRIPT_UNLOAD_META), number((int64_t)cb_raw));
+        drop(&done);
+    }
 
     V resource_loader = singleton("ResourceLoader");
     V resource_saver = singleton("ResourceSaver");
@@ -1817,6 +1874,8 @@ static void end(void *userdata, GDExtensionInitializationLevel level) {
     done = CALL(&resource_saver, "remove_resource_format_saver", copy(&saver)); drop(&done);
     drop(&loader);
     drop(&saver);
+    done = CALL(&engine, "remove_meta", sname(GDBLOOD_SCRIPT_UNLOAD_META)); drop(&done);
+    on_game_unload(0);
     done = CALL(&engine, "unregister_script_language", object_value(language)); drop(&done);
     object_destroy(language);
     language = NULL;

@@ -8,6 +8,9 @@
 #define GDBLOOD_SCRIPT_VERSION 2
 #define GDBLOOD_SCRIPT_META "gdblood_script_behaviour"
 #define GDBLOOD_SCRIPT_GEN_META "gdblood_script_generation"
+#define GDBLOOD_SCRIPT_UNLOAD_META "gdblood_script_on_unload"
+
+typedef void (*gdblood_script_on_unload_fn)(uint64_t generation);
 
 enum {
     GDBLOOD_SCRIPT_METHOD = 0,

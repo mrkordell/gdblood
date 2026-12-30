@@ -492,7 +492,7 @@ func _run_all() -> void:
 	_expect(wheel_script != null and wheel_script.resource_path == "res://blood/wheel.blood", "renamed script path updated cleanly")
 	_expect("tint" in wheel_script.get_script_property_list().map(func(d: Dictionary) -> String: return d.get("name", "")), "renamed script keeps all fields")
 
-	# 7. Export stripping removes ALL method bodies while keeping metadata parseable by blood_host!
+	# 7. Export stripping removes ALL method bodies while preserving enums, attributes, defaults, and multi-line signals!
 	var plugin_script: GDScript = load("res://addons/gdblood/export_plugin.gd")
 	var stripped: String = plugin_script.strip_blood_script(orig_src)
 	_expect(not stripped.is_empty(), "export stripper produced metadata stub")
@@ -500,16 +500,79 @@ func _run_all() -> void:
 		"stripped export stub contains zero game logic/bodies: " + stripped)
 	_expect("Spinner.State" in stripped and "HalfTurn" in stripped and "tint" in stripped,
 		"stripped export stub preserves class, exports, and signals")
-	# Feed stripped stub into BloodScript and verify blood_host parses it cleanly!
+	# Feed stripped stub into BloodScript and verify blood_host parses exports, defaults, and signals cleanly!
 	script.source_code = stripped
 	script.reload()
 	var stripped_props := script.get_script_property_list().map(func(d: Dictionary) -> String: return d.get("name", ""))
 	var stripped_sigs := script.get_script_signal_list().map(func(d: Dictionary) -> String: return d.get("name", ""))
 	_expect("speed" in stripped_props and "tint" in stripped_props and "target" in stripped_props,
 		"blood_host parsed exported fields from stripped stub: %s" % [stripped_props])
+	_expect(is_equal_approx(script.get_property_default_value(&"speed"), 2.0), "stripped stub preserved speed default=2.0")
 	_expect("half_turn" in stripped_sigs, "blood_host parsed signals from stripped stub: %s" % [stripped_sigs])
+
+	# 7b. Tricky export-stripping edge cases: local GodotType enum, `=` in placeholder string, `}` in internal string,
+	#     multi-line Signal struct, and non-@script ClassDB file skipped.
+	var tricky_src := """namespace game
+
+@derive(Copy, gdblood.GodotType)
+pub enum Rarity {
+    Common
+    Rare
+}
+
+/// @script
+@derive(gdblood.Class)
+pub struct Hero.State {
+    pub node: gdblood.Node2D
+    @gdblood.Class(export, placeholder: "a=b") pub label: str = "hi"
+    pub brace_str: str = "}"
+    @gdblood.Class(export, range: "0,10,0.5") pub speed: f64 = 3.5
+    @gdblood.Class(export) pub rarity: Rarity = .Rare
+    @gdblood.Class(export) pub target: Option<gdblood.Node2D> = .None
+}
+
+@derive(Copy, gdblood.Signal)
+pub struct Hero.LeveledUp {
+    pub level: i64
+}
+
+pub fn Hero._ready(me: Hero) needs { gdblood.Godot } {
+    let secret = "do_not_ship"
+}
+"""
+	var tricky_stripped: String = plugin_script.strip_blood_script(tricky_src)
+	_expect(not ("brace_str" in tricky_stripped) and not ("do_not_ship" in tricky_stripped),
+		"tricky stripped stub dropped internal brace_str and method bodies: " + tricky_stripped)
+	script.source_code = tricky_stripped
+	script.reload()
+	var tricky_prop_list := script.get_script_property_list()
+	var tricky_props := tricky_prop_list.map(func(d: Dictionary) -> String: return d.get("name", ""))
+	var tricky_sigs := script.get_script_signal_list()
+	_expect("label" in tricky_props and "speed" in tricky_props and "rarity" in tricky_props and "target" in tricky_props,
+		"tricky stripped stub preserved all 4 exports past brace_str: %s" % [tricky_props])
+	var label_info: Dictionary = tricky_prop_list.filter(func(d: Dictionary) -> bool: return d.get("name", "") == "label")[0]
+	var rarity_info: Dictionary = tricky_prop_list.filter(func(d: Dictionary) -> bool: return d.get("name", "") == "rarity")[0]
+	_expect(label_info.get("hint_string", "") == "a=b", "placeholder hint with '=' preserved: %s" % label_info.get("hint_string", ""))
+	_expect(rarity_info.get("type", -1) == TYPE_INT and rarity_info.get("hint_string", "") == "Common,Rare",
+		"local GodotType enum preserved as TYPE_INT: %s" % [rarity_info])
+	_expect(script.get_property_default_value(&"label") == "hi", "tricky label default preserved")
+	_expect(is_equal_approx(script.get_property_default_value(&"speed"), 3.5), "tricky speed default preserved")
+	_expect(script.get_property_default_value(&"rarity") == 1, "tricky enum default preserved")
+	_expect(script.get_property_default_value(&"target") == null, "tricky Option default preserved")
+	_expect(tricky_sigs.size() == 1 and tricky_sigs[0].get("name", "") == "leveled_up" and tricky_sigs[0].get("args", []).size() == 1,
+		"multi-line Signal struct preserved with args: %s" % [tricky_sigs])
+
+	# Non-@script ClassDB .blood files must return "" (skipped on export).
+	var base_src := FileAccess.get_file_as_string("res://blood/base_node.blood")
+	_expect(plugin_script.strip_blood_script(base_src) == "", "non-@script ClassDB .blood file skipped on export")
+
 	script.source_code = orig_src
 	script.reload()
+
+	# 7c. Missing `.blood` file must fail to load cleanly instead of returning a bogus empty BloodScript.
+	var missing_res := ResourceLoader.load("res://blood/does_not_exist.blood")
+	_expect(missing_res == null, "missing .blood file returns null on load")
+	_log.errors.clear()  # ResourceLoader logs expected file-not-found error for the missing path probe.
 
 	# 8. Clean up scene instances cleanly.
 	base_node.free()

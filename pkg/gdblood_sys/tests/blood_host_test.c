@@ -377,6 +377,45 @@ static void test_parser_broken_source(void) {
     bsp_parse_source(broken, &p);
     assert(p.ok == 0);
     bsp_script_free(&p);
+
+    // Mid-edit malformed attributes must NEVER hang or loop infinitely.
+    const char *malformed_cases[] = {
+        "namespace g\n/// @script\n@derive(gdblood.Class)\npub struct M1.State {\n    pub node: gdblood.Node2D\n    @gdblood.Class(export = true) pub a: i64 = 1\n}\n",
+        "namespace g\n/// @script\n@derive(gdblood.Class)\npub struct M2.State {\n    pub node: gdblood.Node2D\n    @gdblood.Class(export, range: -1) pub a: i64 = 1\n}\n",
+        "namespace g\n/// @script\n@derive(gdblood.Class)\npub struct M3.State {\n    pub node: gdblood.Node2D\n    @gdblood.Class(123;) pub a: i64 = 1\n}\n",
+        "namespace g\n/// @script\n@derive(123, gdblood.Class)\npub struct M4.State {\n    pub node: gdblood.Node2D\n    @gdblood.Class(export, range: [1, 2]) pub a: i64 = 1\n}\n",
+    };
+    for (size_t i = 0; i < sizeof(malformed_cases) / sizeof(malformed_cases[0]); ++i) {
+        bsp_script_t mp;
+        bsp_parse_source(malformed_cases[i], &mp);
+        assert(mp.ok == 1);
+        bsp_script_free(&mp);
+    }
+
+    // `i64.MIN` must parse cleanly under UBSan without signed negation overflow; overflow literals are rejected cleanly.
+    const char *i64_edge =
+        "namespace g\n/// @script\n@derive(gdblood.Class)\npub struct Edge.State {\n"
+        "    pub node: gdblood.Node\n"
+        "    @gdblood.Class(export) pub lo: i64 = -9223372036854775808\n"
+        "    @gdblood.Class(export) pub hi: i64 = 9223372036854775807\n"
+        "    @gdblood.Class(export) pub bad_lo: i64 = -9223372036854775809\n"
+        "    @gdblood.Class(export) pub bad_hi: i64 = 9223372036854775808\n"
+        "}\n";
+    bsp_script_t ep;
+    bsp_parse_source(i64_edge, &ep);
+    assert(ep.ok == 1 && ep.property_count == 4);
+    assert(ep.properties[0].has_default == 1 && ep.properties[0].def.i[0] == INT64_MIN);
+    assert(ep.properties[1].has_default == 1 && ep.properties[1].def.i[0] == INT64_MAX);
+    assert(ep.properties[2].has_default == 0);
+    assert(ep.properties[3].has_default == 0);
+    bsp_script_free(&ep);
+
+    // Non-@script ClassDB class must be skipped (empty string) by `bsp_strip_source`.
+    const char *plain_node =
+        "namespace g\n@derive(gdblood.Class)\npub struct PlainNode.State {\n    pub node: gdblood.Node2D\n    @gdblood.Class(export) pub x: i64 = 1\n}\n";
+    char *plain_stub = bsp_strip_source(plain_node);
+    assert(plain_stub != NULL && strcmp(plain_stub, "") == 0);
+    free(plain_stub);
 }
 
 // ---- Test 2: 8-thread TSan + ASan stress test of `find_member` + live reload ----
@@ -470,6 +509,19 @@ static void test_find_member_multithreaded_and_reload(void) {
     member_t sig_m = find_member(s, &sig_sn, &g_table_v2);
     assert(sig_m.is_signal == 1);
     mock_sn_destroy(&sig_sn);
+
+    // Synchronous unload notification must invalidate live instances so departing table is never dereferenced!
+    instance_t live_inst = { s, (void *)0x1234, (void *)0x5678, &g_table_v2, 2, {{0}} };
+    assert(instance_live_table(&live_inst) == &g_table_v2);
+    on_game_unload(2);
+    assert(atomic_load(&game) == NULL && atomic_load(&game_generation) == 0);
+    assert(instance_live_table(&live_inst) == NULL);
+    // `instance_has`, `instance_set`, `instance_get`, `instance_call`, `instance_notification` must safely no-op!
+    assert(instance_has(&live_inst, &names[42]) == 0);
+    GDExtensionCallError call_err = {0};
+    instance_call(&live_inst, &names[42], NULL, 0, NULL, &call_err);
+    assert(call_err.error == GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL);
+    instance_notification(&live_inst, 13, 0);
 
     // Clean up and verify ZERO leaked StringNames!
     host_mutex_lock(&s->members_lock);

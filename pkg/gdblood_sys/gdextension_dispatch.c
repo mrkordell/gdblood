@@ -6324,9 +6324,6 @@ static gdblood_instance_t *gdblood_instance_of(uint64_t object_id, uint8_t is_sc
 }
 
 static gdblood_instance_t *gdblood_steps_instance_of(uint64_t object_id, const uint8_t *name, size_t name_len) {
-    if (g_frame && g_frame->instance && g_frame->instance->object_id == object_id) {
-        return g_frame->instance;
-    }
     gdblood_instance_t *node = gdblood_instance_of(object_id, 0);
     gdblood_instance_t *script = gdblood_instance_of(object_id, 1);
     if (node && script) {
@@ -6339,7 +6336,16 @@ static gdblood_instance_t *gdblood_steps_instance_of(uint64_t object_id, const u
                 name[plen + scls->name_len] == '_') {
                 return script;
             }
+            const gdblood_class_t *ncls = &g_classes[node->class_id];
+            if (name_len > plen + ncls->name_len &&
+                memcmp(name + plen, ncls->name, ncls->name_len) == 0 &&
+                name[plen + ncls->name_len] == '_') {
+                return node;
+            }
         }
+    }
+    if (g_frame && g_frame->instance && g_frame->instance->object_id == object_id) {
+        return g_frame->instance;
     }
     return node ? node : script;
 }
@@ -10299,10 +10305,23 @@ static void gdblood_withdraw_scripts(void) {
     gdblood_call_engine_meta(GDBLOOD_SCRIPT_META, "get_meta", &zero, &current);
     const int64_t ptr = gdblood_sys_variant_to_i64(&current);
     gdblood_destroy_variant_safe(&current);
-    gdblood_destroy_variant_safe(&zero);
     if (ptr == (int64_t)(intptr_t)&g_script_behaviour) {
         gdblood_variant_t ignored = {{0}};
         gdblood_call_engine_meta(GDBLOOD_SCRIPT_META, "remove_meta", NULL, &ignored);
         gdblood_destroy_variant_safe(&ignored);
+
+        // Synchronously notify the script host before this library finishes deinitializing so
+        // no live `instance_t` can dereference `g_script_behaviour` after unload.
+        gdblood_variant_t cb_val = {{0}};
+        gdblood_call_engine_meta(GDBLOOD_SCRIPT_UNLOAD_META, "get_meta", &zero, &cb_val);
+        const int64_t cb_addr = gdblood_sys_variant_to_i64(&cb_val);
+        gdblood_destroy_variant_safe(&cb_val);
+        if (cb_addr != 0) {
+            gdblood_script_on_unload_fn on_unload = NULL;
+            const uintptr_t raw = (uintptr_t)cb_addr;
+            memcpy(&on_unload, &raw, sizeof(on_unload));
+            on_unload(g_script_behaviour.generation);
+        }
     }
+    gdblood_destroy_variant_safe(&zero);
 }

@@ -917,7 +917,7 @@ static void mock_object_destroy(GDExtensionObjectPtr obj) {
 #define GDBLOOD_TEST_IS_EDITOR_HINT_HASH 36873697LL
 #define GDBLOOD_TEST_UNREFERENCE_HASH 2240911060LL
 static GDExtensionBool g_name_taken = 0;
-static void *g_last_called;
+static _Atomic(void *) g_last_called;
 static void mock_object_ptrcall(
     GDExtensionMethodBindPtr mb, GDExtensionObjectPtr obj,
     const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret) {

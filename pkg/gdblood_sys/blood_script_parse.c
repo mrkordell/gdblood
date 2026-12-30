@@ -3,6 +3,8 @@
 #include "blood_script_parse.h"
 
 #include <ctype.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -574,10 +576,13 @@ static int parse_i64_literal(const char *s, int64_t *out) {
     buf[n] = '\0';
     // Reject floats (`.` followed by digit or `e`/`E` in base 10).
     if (base == 10 && (*s == '.' || *s == 'e' || *s == 'E')) return 0;
+    errno = 0;
     char *end = NULL;
     uint64_t mag = strtoull(buf, &end, base);
-    if (end != buf + n) return 0;
-    *out = sign < 0 ? -(int64_t)mag : (int64_t)mag;
+    if (errno == ERANGE || end != buf + n) return 0;
+    uint64_t limit = (uint64_t)INT64_MAX + (sign < 0 ? 1ULL : 0ULL);
+    if (mag > limit) return 0;
+    *out = sign < 0 ? (int64_t)(0ULL - mag) : (int64_t)mag;
     return 1;
 }
 
@@ -799,21 +804,32 @@ static void parse_class_field_attr(lexer_t *lx, field_attr_t *out) {
     if (lex_peek(lx) != '(') return;
     lex_next(lx);  // consume '('
     while (lx->pos < lx->len) {
+        size_t before = lx->pos;
         skip_ws_and_comments(lx);
-        if (lex_peek(lx) == ')' || lex_peek(lx) == '\0') {
-            if (lex_peek(lx) == ')') lex_next(lx);
+        char c = lex_peek(lx);
+        if (c == ')' || c == '\0') {
+            if (c == ')') lex_next(lx);
             return;
+        }
+        if (!is_ident_start((unsigned char)c)) {
+            if (c == '"' || (c == 'r' && lex_peek_at(lx, 1) == '"')) skip_string(lx);
+            else if (c == '(') skip_balanced(lx, '(', ')');
+            else if (c == '[') skip_balanced(lx, '[', ']');
+            else if (c == '{') skip_balanced(lx, '{', '}');
+            else lex_next(lx);
+            continue;
         }
         char *key = read_ident(lx);
         skip_ws_and_comments(lx);
         if (lex_peek(lx) == ':') {
             lex_next(lx);
             skip_ws_and_comments(lx);
+            char vc = lex_peek(lx);
             if (strcmp(key, "export") == 0) {
                 char *val = read_ident(lx);
                 if (strcmp(val, "true") == 0) out->is_export = 1;
                 free(val);
-            } else if (lex_peek(lx) == '"' || (lex_peek(lx) == 'r' && lex_peek_at(lx, 1) == '"')) {
+            } else if (vc == '"' || (vc == 'r' && lex_peek_at(lx, 1) == '"')) {
                 char *val = read_string_lit(lx);
                 if (strcmp(key, "range") == 0) { out->hint = HINT_RANGE; free(out->hint_string); out->hint_string = val; }
                 else if (strcmp(key, "options") == 0) { out->hint = HINT_ENUM; free(out->hint_string); out->hint_string = val; }
@@ -824,10 +840,19 @@ static void parse_class_field_attr(lexer_t *lx, field_attr_t *out) {
                 else if (strcmp(key, "group") == 0) { free(out->group); out->group = val; }
                 else if (strcmp(key, "subgroup") == 0) { free(out->subgroup); out->subgroup = val; }
                 else free(val);
-            } else {
-                // Skip non-string value (e.g. `true`, `false`, number).
+            } else if (is_ident_start((unsigned char)vc)) {
                 char *val = read_ident(lx);
                 free(val);
+            } else if (vc != ',' && vc != ')' && vc != '\0') {
+                // Skip malformed non-ident value token (e.g. `-1`, `123`, `(...)`) until `,` or `)`.
+                while (lx->pos < lx->len && lex_peek(lx) != ',' && lex_peek(lx) != ')') {
+                    char tc = lex_peek(lx);
+                    if (tc == '"' || (tc == 'r' && lex_peek_at(lx, 1) == '"')) skip_string(lx);
+                    else if (tc == '(') skip_balanced(lx, '(', ')');
+                    else if (tc == '[') skip_balanced(lx, '[', ']');
+                    else if (tc == '{') skip_balanced(lx, '{', '}');
+                    else lex_next(lx);
+                }
             }
         } else {
             if (strcmp(key, "export") == 0) out->is_export = 1;
@@ -838,6 +863,8 @@ static void parse_class_field_attr(lexer_t *lx, field_attr_t *out) {
         free(key);
         skip_ws_and_comments(lx);
         if (lex_peek(lx) == ',') lex_next(lx);
+        else if (lex_peek(lx) != ')' && lex_peek(lx) != '\0' && lx->pos == before) lex_next(lx);
+        if (lx->pos == before) lex_next(lx);
     }
 }
 
@@ -846,6 +873,7 @@ static void parse_derive_attr(lexer_t *lx, int *has_class, int *has_signal, int 
     if (lex_peek(lx) != '(') return;
     lex_next(lx);
     while (lx->pos < lx->len) {
+        size_t before = lx->pos;
         skip_ws_and_comments(lx);
         if (lex_peek(lx) == ')' || lex_peek(lx) == '\0') {
             if (lex_peek(lx) == ')') lex_next(lx);
@@ -859,6 +887,7 @@ static void parse_derive_attr(lexer_t *lx, int *has_class, int *has_signal, int 
         skip_ws_and_comments(lx);
         if (lex_peek(lx) == ',') lex_next(lx);
         else if (lex_peek(lx) != ')' && lex_peek(lx) != '\0') lex_next(lx);
+        if (lx->pos == before) lex_next(lx);
     }
 }
 
@@ -1466,7 +1495,7 @@ void bsp_script_free(bsp_script_t *script) {
 char *bsp_strip_source(const char *source) {
     bsp_script_t parsed;
     bsp_parse_source(source, &parsed);
-    if (!parsed.ok) {
+    if (!parsed.ok || !parsed.is_script) {
         bsp_script_free(&parsed);
         return bsp_strdup("");
     }
