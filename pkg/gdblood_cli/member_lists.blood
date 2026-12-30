@@ -1581,6 +1581,24 @@ priv fn Source.bound_values(source: Source, function: FunctionDeclaration, marke
     .Some(names.len())
 }
 
+priv fn Source.frozen_in(source: Source, namespace_name: str, type_text: str, mut seen: Vec<u64>) -> bool {
+    for part in names_in_type(type_text) {
+        if part == "gdblood.Frozen" { return true }
+        let index = source.find_type(namespace_name, part) ?? continue
+        if seen.contains(index) { continue }
+        seen.push(index)
+        let declared = source.declared.types[index]
+        if has_derive(declared, "Class") { continue }
+        for field in declared.fields {
+            if source.frozen_in(declared.namespace_name, field.type_text, mut seen) { return true }
+        }
+        for mention in declared.mentions {
+            if source.frozen_in(declared.namespace_name, mention, mut seen) { return true }
+        }
+    }
+    false
+}
+
 priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: str, mut lines: ClassLines, mut plan: GeneratedPlan) {
     let function = source.declared.functions[index]
     let file = source.files[function.file]
@@ -1590,6 +1608,20 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
     let first_bound = count - bound
     let blood_signal = first_bound == 2 && source.is_signal(function.namespace_name, function.parameters[1].type_text)
     if source.refuses_types(function, name, if blood_signal { 2 } else { 1 }, count, mut plan) { return }
+    for i in first_bound..count {
+        let parameter = function.parameters[i]
+        let seen: Vec<u64> = []
+        if source.frozen_in(function.namespace_name, parameter.type_text, mut seen) {
+            plan.report(file, function.line, "`${parameter.name}` holds a `gdblood.Frozen`, which cannot be bound with `Handler.with`: a bound value does not keep a `Frozen` alive across frames or live reloads. Pass it as a call argument or keep it in a field of a class.")
+            return
+        }
+    }
+    let takes_result = count > 1 && takes_job_result(function, function.parameters[1])
+    if (blood_signal || takes_result) && function.result != "()" {
+        let what = if takes_result { "a background job" } else { "a signal" }
+        plan.report(file, function.line, "`$name` handles $what, so Godot ignores any return value. Remove `-> ${function.result}`.")
+        return
+    }
 
     let constant = "${owner_class(function)}.${constant_name(function.name)}"
     let bound_type = if bound == 0 {
@@ -1605,7 +1637,6 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
         text: "pub const $constant: $handler_type = gdblood.Handler { name: \"${plain_name(function.name)}\" } // ${file_name(file.path)}"
         function: .Some(index)
     })
-    let takes_result = count > 1 && takes_job_result(function, function.parameters[1])
     if !blood_signal && !takes_result {
         source.push_method(index, mut lines, mut plan)
         return

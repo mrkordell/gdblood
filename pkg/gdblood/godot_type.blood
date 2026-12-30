@@ -105,6 +105,8 @@ pub trait GodotType {
     fn gives_parts() -> bool { false }
     /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
     fn hands_over_reference() -> bool { false }
+    /// Whether the type holds a `Frozen`, which cannot be stored in `Handler.with` bound arguments.
+    fn holds_frozen() -> bool { false }
 
     /// The type of a list of these, if it is not an `Array`.
     fn packed_type() -> Option<VariantType> { .None }
@@ -576,6 +578,7 @@ impl<T: GodotType> GodotType for Vec<T> {
     }
     fn gives_parts() -> bool { GodotType.packed_type<T>() is .None }
     fn wanted(mut parts: WantedParts) -> u64 { wanted_items<T>(mut parts) }
+    fn holds_frozen() -> bool { GodotType.holds_frozen<T>() }
     fn from_variant(move value: Variant) -> Option<Vec<T>> {
         if is_packed<T>() && value is .Array(_) { return read_plain_list<T>(value, cannot_check) }
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
@@ -643,6 +646,7 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
     fn wanted(mut parts: WantedParts) -> u64 { GodotType.wanted<T>(mut parts) }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
     fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
+    fn holds_frozen() -> bool { GodotType.holds_frozen<T>() }
 }
 
 priv fn is_nothing(value: Variant) -> bool {

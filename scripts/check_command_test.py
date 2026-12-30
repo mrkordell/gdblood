@@ -147,6 +147,18 @@ MISTAKES = {
         "markers", COUNTER, "pub fn walk", "`pub fn walk(map: Map, plan: Plan, nothing: ()) -> i64`"),
     "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
         "types", COUNTER, "", "Export an `i64`, or keep the field without `export`"),
+    "derived GodotType with Frozen": ([(COUNTER, 'test "one', '@derive(gdblood.GodotType)\npub struct WrapFrozen { pub snap: gdblood.Frozen<i64> }\n\ntest "one')],
+        "types", COUNTER, "", "cannot be packed into a `@derive(gdblood.GodotType)` struct"),
+    "exported manual GodotType wrapping Frozen": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub wrapped: ManualFrozen = ManualFrozen {}\n"),
+        (COUNTER, 'test "one', 'pub struct ManualFrozen { pub snap: gdblood.Frozen<i64> = gdblood.Frozen.none() }\n'
+         'impl gdblood.GodotType for ManualFrozen {\n'
+         '    fn variant_type() -> Option<gdblood.VariantType> { .Some(.Int) }\n'
+         '    fn to_variant(move x: ManualFrozen) -> gdblood.Variant { gdblood.GodotType.to_variant(x.snap) }\n'
+         '    fn from_variant(move value: gdblood.Variant) -> Option<ManualFrozen> { .None }\n'
+         '}\n\ntest "one')],
+        "types", COUNTER, "", "lives only in Blood memory, so neither a scene nor the inspector can set it"),
+    "frozen bound in handler with": ([(COUNTER, 'test "one', '/// @handler with snap\npub fn ClickCounter.bound_snap(me: ClickCounter, snap: gdblood.Frozen<i64>) needs { gdblood.Godot } {}\n\ntest "one')],
+        "markers", COUNTER, "pub fn ClickCounter.bound_snap", "cannot be bound with `Handler.with`"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
         "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
     "enum of objects used like an object": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found { Label(gdblood.Label) }\n\n'

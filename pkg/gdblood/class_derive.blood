@@ -133,7 +133,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
             continue
         }
         if f.name == "node" { fail refuse("node", "`node` cannot be exported") }
-        check_exported_type(s, b, f)?
+        check_exported_type(s, mut b, f)?
 
         let first = std.meta.param(mut b, 0)
         let slot = std.meta.field_expr(mut b, first, f.name)
@@ -368,21 +368,61 @@ priv fn holds_godot_value(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.
     info.path.starts_with("std.") && args.any({ arg => holds_godot_value(s, b, arg) })
 }
 
-/// Whether a `Frozen` is in the type itself, or in its list, map or `Option`.
-priv fn holds_frozen(s: std.meta.Schema, b: std.meta.Builder, ty: std.meta.Ty) -> bool {
-    let .Named { def, args } = gdblood_state.type_node(b, ty) else { return false }
-    let info = std.meta.def_info(s, def)
-    if info.path == "gdblood.Frozen" || info.generic_path == "gdblood.Frozen" { return true }
-    info.path.starts_with("std.") && args.any({ arg => holds_frozen(s, b, arg) })
+/// Whether a `Frozen` is in `ty` or anywhere inside a struct, enum, refined type, tuple, array, or container it holds.
+priv fn holds_frozen(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    ty: std.meta.Ty,
+    depth: u64,
+    mut seen: Set<str>,
+) -> bool {
+    if depth >= gdblood_state.MAX_TYPE_DEPTH { return false }
+    match gdblood_state.type_node(b, ty) {
+        .Tuple { items } => {
+            for item in items { if holds_frozen(s, mut b, item, depth + 1, mut seen) { return true } }
+            false
+        }
+        .Array { elem, .. } | .Slice { elem } | .Buf { elem } | .View { elem } | .Mut { elem } => holds_frozen(s, mut b, elem, depth + 1, mut seen)
+        .Named { def, args } => {
+            let info = std.meta.def_info(s, def)
+            if info.path == "gdblood.Frozen" || info.generic_path == "gdblood.Frozen" { return true }
+            if info.path.starts_with("std.") {
+                for arg in args { if holds_frozen(s, mut b, arg, depth + 1, mut seen) { return true } }
+                return false
+            }
+            if gdblood_state.engine_class(s, b, ty) is .Some(_) || gdblood_state.is_blood_object(s, b, ty) { return false }
+            if !seen.insert(gdblood_state.type_text(s, b, ty)) { return false }
+            match std.meta.instantiated_shape(mut b, s, def, args) {
+                .Refined { refined } => holds_frozen(s, mut b, refined.base, depth + 1, mut seen)
+                .Struct { fields, .. } => {
+                    for f in fields { if holds_frozen(s, mut b, f.ty, depth + 1, mut seen) { return true } }
+                    false
+                }
+                .Enum { variants, .. } => {
+                    for v in variants {
+                        for f in v.fields { if holds_frozen(s, mut b, f.ty, depth + 1, mut seen) { return true } }
+                    }
+                    false
+                }
+                _ => false
+            }
+        }
+        _ => false
+    }
+}
+
+priv fn contains_frozen(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty) -> bool {
+    let seen: Set<str> = Set.new()
+    holds_frozen(s, mut b, ty, 0, mut seen)
 }
 
 /// Refuses what the inspector has no editor for, where Blood would only say that a trait is missing.
-priv fn check_exported_type(s: std.meta.Schema, b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
+priv fn check_exported_type(s: std.meta.Schema, mut b: std.meta.Builder, f: std.meta.Field) fails { std.meta.Refused } {
     if holds_unsigned(s, b, f.ty) { fail refuse(f.name, NO_UNSIGNED_EXPORT) }
     if holds_godot_value(s, b, f.ty) {
         fail refuse(f.name, "only a background job makes a `GodotValue`, so neither a scene nor the inspector can set it. Keep the field without `export`, and return the value from a `@method`")
     }
-    if holds_frozen(s, b, f.ty) {
+    if contains_frozen(s, mut b, f.ty) {
         fail refuse(f.name, "a `Frozen` value lives only in Blood memory, so neither a scene nor the inspector can set it. Keep the field without `export`")
     }
     let .Named { def, args } = gdblood_state.type_node(b, f.ty) else { return }
@@ -471,6 +511,9 @@ priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
     let explain = std.meta.declared_use(s, "gdblood.placed_misfit")?
     let said = std.meta.str_lit(mut b, "")
     for f in fields {
+        if contains_frozen(s, mut b, f.ty) {
+            fail refuse(f.name, "a `Frozen` value lives only in Blood memory and cannot be packed into a `@derive(gdblood.GodotType)` struct. Pass the `gdblood.Frozen` directly as an argument or keep it in a class field")
+        }
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
         let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(field)])
@@ -532,6 +575,9 @@ priv fn plan_named(s: std.meta.Schema, fields: Vec<std.meta.Field>) -> std.meta.
     let all_names = std.text.join(names, ",")
     let said = std.meta.str_lit(mut b, "")
     for f in fields {
+        if contains_frozen(s, mut b, f.ty) {
+            fail refuse(f.name, "a `Frozen` value lives only in Blood memory and cannot be packed into a `@derive(gdblood.GodotType)` struct. Pass the `gdblood.Frozen` directly as an argument or keep it in a class field")
+        }
         let source = std.meta.param(mut b, 0)
         let field = std.meta.field_expr(mut b, source, f.name)
         let name = std.meta.read_arg(std.meta.str_lit(mut b, f.name))

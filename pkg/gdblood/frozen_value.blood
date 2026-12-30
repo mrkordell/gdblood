@@ -101,9 +101,12 @@ priv fn is_valid_frozen<T: std.Portable + std.Shareable + std.Storable>(box: u64
 /// `Frozen` of another type are rejected at the boundary via `std.hot`'s typed box key.
 ///
 /// Keep a `Frozen` in a field of a class if it must outlive the current callback; a `Variant` alone
-/// does not keep the box alive across frames.
+/// does not keep the box alive across frames. Every `Frozen<T>` type passed through callbacks must
+/// also appear in at least one `@derive(gdblood.Class)` field (or `@background` lent parameter) so
+/// `drop_frozen`/`mend_frozen` is registered for `T` and unreferenced boxes can be reclaimed.
 impl<T: std.Portable + std.Shareable + std.Storable> GodotType for Frozen<T> {
     fn variant_type() -> Option<VariantType> { .Some(.Int) }
+    fn holds_frozen() -> bool { true }
     fn to_variant(move x: Frozen<T>) -> Variant { .Int(x.box.cast_signed()) }
     fn from_variant(move value: Variant) -> Option<Frozen<T>> {
         let .Int(raw) = value else { return .None }

@@ -32,11 +32,18 @@ pub struct Handler<T, A, X = (), R = ()> {
     pub bound: Vec<Variant> = []
 }
 
+priv fn push_bound_value<X: GodotType>(mut out: Vec<Variant>, move value: X) {
+    if GodotType.holds_frozen<X>() {
+        trap_with("a `Frozen` value cannot be bound with `Handler.with`: pass it as a call argument or keep it in a field of a class")
+    }
+    push_value<X>(mut out, move value)
+}
+
 /// The handler with the value it needs, ready to be connected. The value is copied, and an engine
 /// resource in it is kept alive as long as the connection.
 pub fn Handler.with<T, A, X: GodotType, R>(handler: Handler<T, A, X, R>, move value: X) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move value)
+    push_bound_value<X>(mut bound, move value)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
@@ -47,8 +54,8 @@ pub fn Handler.with2<T, A, X: GodotType, Y: GodotType, R>(
     move second: Y,
 ) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move first)
-    push_value<Y>(mut bound, move second)
+    push_bound_value<X>(mut bound, move first)
+    push_bound_value<Y>(mut bound, move second)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
@@ -60,9 +67,9 @@ pub fn Handler.with3<T, A, X: GodotType, Y: GodotType, Z: GodotType, R>(
     move third: Z,
 ) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move first)
-    push_value<Y>(mut bound, move second)
-    push_value<Z>(mut bound, move third)
+    push_bound_value<X>(mut bound, move first)
+    push_bound_value<Y>(mut bound, move second)
+    push_bound_value<Z>(mut bound, move third)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
@@ -75,10 +82,10 @@ pub fn Handler.with4<T, A, X: GodotType, Y: GodotType, Z: GodotType, W: GodotTyp
     move fourth: W,
 ) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move first)
-    push_value<Y>(mut bound, move second)
-    push_value<Z>(mut bound, move third)
-    push_value<W>(mut bound, move fourth)
+    push_bound_value<X>(mut bound, move first)
+    push_bound_value<Y>(mut bound, move second)
+    push_bound_value<Z>(mut bound, move third)
+    push_bound_value<W>(mut bound, move fourth)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
@@ -300,6 +307,10 @@ priv fn call_callback_void<A>(callback: Callback<A, ()>, args: Vec<Variant>) nee
         print_error("cannot call `Callback.none()`: no target was bound", "Callback.call", "gdblood", 0)
         return
     }
+    if !callback.callable.object.is_alive() {
+        print_error("cannot call `${callback.callable.method}`: the target object was freed", "Callback.call", "gdblood", 0)
+        return
+    }
     callback.callable.call(args).release()
 }
 
@@ -308,14 +319,15 @@ priv fn call_callback_deferred<A, R>(callback: Callback<A, R>, args: Vec<Variant
         print_error("cannot call `Callback.none()`: no target was bound", "Callback.call_deferred", "gdblood", 0)
         return
     }
+    if !callback.callable.object.is_alive() {
+        print_error("cannot call `${callback.callable.method}`: the target object was freed", "Callback.call_deferred", "gdblood", 0)
+        return
+    }
     callback.callable.call_deferred(args)
 }
 
 priv fn ask_callback<A, R: GodotType>(callback: Callback<A, R>, args: Vec<Variant>) -> Option<R> needs { Godot } {
-    if callback.is_none() {
-        print_error("cannot call `Callback.none()`: no target was bound", "Callback.ask", "gdblood", 0)
-        return .None
-    }
+    if callback.is_none() || !callback.callable.object.is_alive() { return .None }
     let held = callback.callable.call(args)
     let result: Option<R> = held.value.to<R>()
     if may_hold_refcounted(held.value) {

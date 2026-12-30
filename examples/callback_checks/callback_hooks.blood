@@ -178,6 +178,21 @@ pub fn FloorLayer.measure(me: FloorLayer, scale: i64) -> str needs { gdblood.God
     "floor:${tick * scale}"
 }
 
+/// @handler
+pub fn FloorLayer.opt_val(_me: FloorLayer) -> Option<i64> needs { gdblood.Godot } { .Some(7) }
+
+/// @handler
+pub fn FloorLayer.var_val(_me: FloorLayer) -> gdblood.Variant needs { gdblood.Godot } { .Int(9) }
+
+/// @handler
+pub fn FloorLayer.self_val(me: FloorLayer) -> FloorLayer needs { gdblood.Godot } { me }
+
+/// @handler
+pub fn FloorLayer.int_val(_me: FloorLayer) -> i64 needs { gdblood.Godot } { 11 }
+
+/// @handler
+pub fn FloorLayer.noop(_me: FloorLayer) needs { gdblood.Godot } {}
+
 /// @method
 pub fn FloorLayer.get_notes(me: FloorLayer) -> Vec<str> needs { gdblood.Godot } { me.notes_copy() }
 
@@ -194,6 +209,11 @@ pub struct StageBoard.State {
     pub snapshot: gdblood.Frozen<BoardSnapshot> = gdblood.Frozen.none()
     pub other_snap: gdblood.Frozen<OtherSnapshot> = gdblood.Frozen.none()
     pub optional_hook: gdblood.Callback<Vec<i64>> = gdblood.Callback.none()
+    pub ask_opt: gdblood.Callback<(), Option<i64>> = gdblood.Callback.none()
+    pub ask_var: gdblood.Callback<(), gdblood.Variant> = gdblood.Callback.none()
+    pub ask_self: gdblood.Callback<(), FloorLayer> = gdblood.Callback.none()
+    pub ask_int: gdblood.Callback<(), i64> = gdblood.Callback.none()
+    pub void_floor: gdblood.Callback<()> = gdblood.Callback.none()
 }
 
 /// @method
@@ -269,6 +289,39 @@ pub fn StageBoard.prepare_later(me: StageBoard, chunks: Vec<i64>) needs { gdbloo
 /// @method
 pub fn StageBoard.call_unset(me: StageBoard) needs { gdblood.Godot } {
     me.optional_hook_copy().call([1, 2])
+}
+
+/// Binds callbacks returning nullable, Variant, object, and primitive types onto `floor` so
+/// GDScript can free `floor` and verify `ask0()` returns `.None` without guarding `is_alive()`.
+///
+/// @method
+pub fn StageBoard.bind_floor_asks(me: StageBoard, floor: FloorLayer) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.ask_opt = FloorLayer.OPT_VAL.on(floor)
+        s.ask_var = FloorLayer.VAR_VAL.on(floor)
+        s.ask_self = FloorLayer.SELF_VAL.on(floor)
+        s.ask_int = FloorLayer.INT_VAL.on(floor)
+        s.void_floor = FloorLayer.NOOP.on(floor)
+    }
+}
+
+/// Calls `ask0()` directly (WITHOUT pre-checking `is_alive()`) on all bound callbacks + `Callback.none()`.
+///
+/// @method
+pub fn StageBoard.ask_all_unguarded(me: StageBoard) -> str needs { gdblood.Godot } {
+    let o = if me.ask_opt_copy().ask0() is .Some(_) { "Some" } else { "None" }
+    let v = if me.ask_var_copy().ask0() is .Some(_) { "Some" } else { "None" }
+    let s = if me.ask_self_copy().ask0() is .Some(_) { "Some" } else { "None" }
+    let i = if me.ask_int_copy().ask0() is .Some(_) { "Some" } else { "None" }
+    let n = if gdblood.Callback.none<(), i64>().ask0() is .Some(_) { "Some" } else { "None" }
+    "opt=$o var=$v self=$s int=$i none=$n"
+}
+
+/// Calls a void callback on the bound floor target (used after freeing it).
+///
+/// @method
+pub fn StageBoard.call_void_floor(me: StageBoard) needs { gdblood.Godot } {
+    me.void_floor_copy().call0()
 }
 
 /// Produces a `Frozen<OtherSnapshot>` handle as an `Variant` so GDScript can try passing it to `WallLayer.swap`.

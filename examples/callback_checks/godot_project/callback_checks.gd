@@ -1773,10 +1773,21 @@ func _check_typed_callbacks() -> void:
 	board.call_unset()
 	_expect_errors(["cannot call `Callback.none()`"], "calling Callback.none()")
 
-	# Freed target is detected safely via `is_alive`.
+	# Bind unguarded `ask0()` callbacks on `floor` before freeing it.
+	board.bind_floor_asks(floor)
+	_expect(board.ask_all_unguarded() == "opt=Some var=Some self=Some int=Some none=None",
+		"live unguarded asks: %s" % board.ask_all_unguarded())
+	_expect_errors([], "live unguarded asks")
+
+	# Freed target: `is_alive()` is false, unguarded `ask0()` returns `.None` for every return type
+	# with ZERO Godot errors, and void `call0()` reports a clear freed-target error.
 	floor.free()
 	_expect(board.measure_all(2) == PackedStringArray(["wall:-2", "freed"]), "freed target reported: %s" % [board.measure_all(2)])
-	_expect_errors([], "freed callback target")
+	_expect(board.ask_all_unguarded() == "opt=None var=None self=None int=None none=None",
+		"freed unguarded asks: %s" % board.ask_all_unguarded())
+	_expect_errors([], "freed callback target ask0")
+	board.call_void_floor()
+	_expect_errors(["cannot call `noop`: the target object was freed"], "void callback on freed target")
 
 	wall.free()
 	board.free()
