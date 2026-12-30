@@ -630,6 +630,11 @@ Take names for a struct with three or more fields of one type. By place, `loot[0
 moves in front of `coins`, scripts go on with the wrong one, and nothing says so. By place is right for a pair whose order is
 clear, as `min` and `max`, and for thousands of structs at a time. For those, one struct with a list for each field is better still.
 
+An enum whose variants carry values also takes `@derive(gdblood.GodotType)` and can cross in methods, signals, and `Handler.with`.
+Where an enum without payloads is a number to Godot, an enum with payloads is an `Array` starting with the variant's name followed
+by its fields in order: `["Nothing"]`, `["Paint", 0]`, or `["Move", 4, 5]`. Scripts can pass either a `String` or a `StringName`
+as the first item, and an unknown variant, wrong length, or wrong field type is refused with an error naming the place.
+
 ### When you change something
 
 `gdblood` reads the source before each build and writes the lists of all this for Godot. It stops at a marked

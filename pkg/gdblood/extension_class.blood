@@ -601,8 +601,10 @@ pub fn Members.scene_places<T>(m: Members<T>, places: str) needs { Godot } {
 /// The variants of an enum, which GDScript finds as `Hero.Rarity.VERY_RARE` and `Hero.VERY_RARE`.
 pub fn Members.enum_constants<T, V: GodotType>(m: Members<T>, name: str) needs { Godot } {
     if !m.is_registering() { return }
+    let choices = GodotType.shape<V>().choices
+    if choices.is_empty() { return }
     let value: i64 = 0
-    for choice in GodotType.shape<V>().choices.split(",") {
+    for choice in choices.split(",") {
         register_constant(m.signals.class_name, name, upper_snake_case(choice), value)
         value += 1
     }
@@ -850,6 +852,10 @@ priv fn read_signal<S: Signal, R: GodotType + std.Storable>(extra: i64) -> Optio
     match move result {
         .Ok(signal) => .Some(move signal)
         .Err(WrongValue { index: at }) => {
+            if wrong is .None && read_frame_variant<Variant>(at.to_i64(), arguments[at].shape.variant_type) is .Some(again) {
+                let text = Signal.misfit<S>(at, move again) { object, class_name, kind => find_object(object, class_name, kind) }
+                report_misfit_text(text, arguments[at].shape)
+            }
             refuse_value(at.to_i64(), arguments[at].shape, wrong)
             .None
         }
@@ -936,13 +942,20 @@ pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
 /// A struct whose fields are a signal's arguments: `BurstTriggered` is `burst_triggered`.
 @deriver(
     gdblood.derive_signal,
-    uses: [gdblood.GodotType, gdblood.describe_argument, gdblood.push_value, gdblood.read_value],
+    uses: [gdblood.GodotType, gdblood.describe_argument, gdblood.push_value, gdblood.read_value, gdblood.signal_misfit],
 )
 pub trait Signal {
     fn signal_name() -> str
     fn arguments(mut out: Vec<SignalArgument>)
     fn values(signal: Self, mut out: Vec<Variant>)
     fn from_values(mut values: Vec<Variant>, find: |Object, str, ObjectKind| -> u64) -> Self fails { WrongValue }
+    fn misfit(index: u64, move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str { "" }
+}
+
+/// Called by derived code.
+@cold
+pub fn signal_misfit<T: GodotType>(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
+    GodotType.misfit<T>(move value, find)
 }
 
 pub struct SignalArgument {
