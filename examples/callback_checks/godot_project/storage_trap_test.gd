@@ -16,6 +16,7 @@ class ErrorLog extends Logger:
 
 var _failures := 0
 var _others: Array[Hoard] = []
+var _plain_others: Array[PlainCounter] = []
 var _log := ErrorLog.new()
 
 
@@ -24,13 +25,19 @@ func _initialize() -> void:
 	for i in 40:
 		_others.append(Hoard.new())
 		_others[i].add(i)
+		var p := PlainCounter.new()
+		p.set_pair(i)
+		_plain_others.append(p)
 	var arguments := OS.get_cmdline_user_args()
 	var change := arguments[0] if arguments else "push"
 	if change == "add_page_to":
 		await _check_lost_object()
+		_check_plain_oom()
 	else:
 		_check_kept_object(change)
 	_check_others()
+	for p in _plain_others:
+		p.free()
 	OS.remove_logger(_log)
 	if _failures == 0:
 		print("GDBLOOD_TRAP_PASS: " + change)
@@ -116,12 +123,56 @@ func _check_others() -> void:
 	var kept := true
 	for i in _others.size():
 		kept = kept and _others[i].add(0) == i
+		kept = kept and _plain_others[i].get_a() == i and _plain_others[i].check_invariant()
 	_expect(kept, "other objects keep their values")
 	for i in 3:
 		var made := Hoard.new()
 		_expect(made and made.add(1) == 1, "there can be new objects")
+		var made_plain := PlainCounter.new()
+		_expect(made_plain and made_plain.bump() == 1, "there can be new plain objects")
+		made_plain.free()
 	# A box that a trap left open holds up each call for five seconds.
 	_expect(Time.get_ticks_msec() - begin < 4000, "nobody waits for the object")
+
+
+# A plain object being edited when memory runs out keeps its values (edit) or resets to defaults (edit_in_place),
+# and does not leave its box open.
+func _check_plain_oom() -> void:
+	for in_place: bool in [false, true]:
+		var plain := PlainCounter.new()
+		plain.set_pair(5)
+		var other := Hoard.new()
+		other.add_pages(1_000_000)
+		var ballast: Array[Hoard] = []
+		var size := 32_000_000
+		while size >= 2_000_000:
+			var part := Hoard.new()
+			_log.errors.clear()
+			part.fill(size)
+			if _log.errors:
+				size /= 2
+			else:
+				ballast.append(part)
+		_log.errors.clear()
+		var page := 1_000_000
+		while not _log.errors and page < 4_000_000:
+			plain.edit_and_add_page(other, page, in_place)
+			page += 1
+		ballast.clear()
+		_expect(_log.errors.size() == 1, "plain OOM (in_place=%s) one error: %s" % [in_place, _log.errors])
+		var text := _log.errors[0] if _log.errors else ""
+		if in_place:
+			_expect(text.contains("back to their defaults: PlainCounter#%d" % plain.get_instance_id()),
+				"plain OOM in_place names plain: " + text)
+			_expect(plain.get_a() == 0 and plain.get_b() == 0 and plain.bump() == 1,
+				"plain OOM in_place restored defaults and works")
+		else:
+			_expect(text.contains("keeps the values from before it: PlainCounter#%d" % plain.get_instance_id()),
+				"plain OOM edit names plain: " + text)
+			var expected_a := 5 + (page - 1_000_000 - 1)
+			_expect(plain.get_a() == expected_a and plain.get_b() == -expected_a and plain.bump() == expected_a + 1,
+				"plain OOM edit kept values (%d) and works" % plain.get_a())
+		plain.free()
 
 
 # Dropping a value can run deep, which is no business of the box either.

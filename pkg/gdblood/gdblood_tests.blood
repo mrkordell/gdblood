@@ -800,3 +800,92 @@ test "a record may have its own kind in it" {
     let top = Variant.Dictionary([entry("name", "top"), entry("children", Variant.Array([move leaf]))])
     assert GodotType.from_variant<TreeRecord>(move top) is .Some(found) && found.children.len() == 1 && found.children[0].name == "leaf"
 }
+
+@derive(Copy)
+priv enum PlainMode {
+    Idle
+    Moving(f64, i32)
+}
+
+@derive(Copy)
+priv struct PlainPair {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+priv enum RecursivePlain {
+    Leaf(i64)
+    Step(RecursivePlain)
+}
+
+priv fn plain_coords() -> (i32, f32) { (1, 2.0) }
+
+@derive(Class)
+priv struct TestPlainSmall.State {
+    pub node: Node2D
+    @Class(export) pub speed: f64 = 2.0
+    pub count: i64 = 0
+    pub active: bool = true
+    pub color: Color = Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 }
+    pub pair: PlainPair = PlainPair {}
+    pub mode: PlainMode = .Idle
+    pub maybe: Option<i64> = .None
+    pub coords: (i32, f32) = plain_coords()
+    pub lanes: [u8; 4] = [0; 4]
+}
+
+impl ClassState for TestPlainSmall.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainSmall.State>> { state_key<TestPlainSmall.State>() }
+    fn save(state: TestPlainSmall.State, mut out: Vec<DictionaryEntry>) {}
+    fn load(mut state: TestPlainSmall.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainSmall.State, mut out: Vec<u64>) {}
+}
+
+@derive(Class)
+priv struct TestPlainLarge.State {
+    pub node: Node
+    pub data: [i64; 20] = [0; 20]
+}
+
+impl ClassState for TestPlainLarge.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainLarge.State>> { state_key<TestPlainLarge.State>() }
+    fn save(state: TestPlainLarge.State, mut out: Vec<DictionaryEntry>) {}
+    fn load(mut state: TestPlainLarge.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainLarge.State, mut out: Vec<u64>) {}
+}
+
+@derive(Class)
+priv struct TestPlainRecursive.State {
+    pub node: Node
+    pub chain: RecursivePlain = .Leaf(0)
+}
+
+impl ClassState for TestPlainRecursive.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainRecursive.State>> { state_key<TestPlainRecursive.State>() }
+    fn save(state: TestPlainRecursive.State, mut out: Vec<DictionaryEntry>) {}
+    fn load(mut state: TestPlainRecursive.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainRecursive.State, mut out: Vec<u64>) {}
+}
+
+@derive(Class)
+priv struct TestPlainOptionStr.State {
+    pub node: Node
+    pub title: Option<str> = .None
+}
+
+impl ClassState for TestPlainOptionStr.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainOptionStr.State>> { state_key<TestPlainOptionStr.State>() }
+    fn save(state: TestPlainOptionStr.State, mut out: Vec<DictionaryEntry>) {}
+    fn load(mut state: TestPlainOptionStr.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainOptionStr.State, mut out: Vec<u64>) {}
+}
+
+test "only small states of plain values and handles keep their state directly in the cell" {
+    assert Class.is_plain<TestPlainSmall.State>() && keeps_plain<TestPlainSmall.State>()
+    assert Class.is_plain<TestPlainLarge.State>() && !keeps_plain<TestPlainLarge.State>()
+    assert !Class.is_plain<TestDoor.State>() && !keeps_plain<TestDoor.State>()
+    assert !Class.is_plain<TestShop.State>() && !keeps_plain<TestShop.State>()
+    assert !Class.is_plain<TestArchive.State>() && !keeps_plain<TestArchive.State>()
+    assert !Class.is_plain<TestPlainRecursive.State>() && !keeps_plain<TestPlainRecursive.State>()
+    assert !Class.is_plain<TestPlainOptionStr.State>() && !keeps_plain<TestPlainOptionStr.State>()
+}

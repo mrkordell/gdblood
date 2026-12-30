@@ -32,6 +32,7 @@ var failures := 0
 func _initialize() -> void:
 	OS.add_logger(errors)
 	await _check_all()
+	await _check_plain_board()
 	OS.remove_logger(errors)
 	if failures == 0:
 		print("GDBLOOD_CHANGED_PASS")
@@ -555,6 +556,65 @@ func _check_odd_moments(board: ScoreBoard) -> void:
 		await process_frame
 	_expect(drawn.size() == 4 and drawn.all(func(one: Array) -> bool: return one[0].ends_with("%d;" % one[1])), "it was drawn as %s" % [drawn])
 	await _log_of(board)
+
+
+func _check_plain_board() -> void:
+	var plain := PlainBoard.new()
+	_expect(plain.is_kept_plain(), "PlainBoard must use the plain inline cell path")
+	root.add_child(plain)
+	await _expect_plain_shown(plain, "none->0;", "plain after `_ready`")
+
+	# Unchanged edits and field writes must not run `changed`.
+	plain.add(0)
+	plain.add_field(0)
+	plain.set_field(0)
+	plain.score = 0
+	await _expect_plain_shown(plain, "", "plain after unchanged writes")
+
+	# Real changes advance `was` -> `s`.
+	plain.add(3)
+	await _expect_plain_shown(plain, "0->3;", "plain after edit")
+	plain.add_field(2)
+	await _expect_plain_shown(plain, "3->5;", "plain after add_field")
+	plain.set_field(9)
+	await _expect_plain_shown(plain, "5->9;", "plain after set_field")
+	plain.score = 12
+	await _expect_plain_shown(plain, "9->12;", "plain after exported property")
+
+	# `edit_in_place` always counts, even with the same value.
+	plain.write_in_place(12)
+	await _expect_plain_shown(plain, "12->12;", "plain after edit_in_place same value")
+
+	# Trap in `edit` changes nothing and does not fire `changed`.
+	plain.trap_in_edit()
+	_expect_error("plain_guard.blood", "plain trap_in_edit")
+	await _expect_plain_shown(plain, "", "plain after trap_in_edit")
+	_expect(plain.get_score() == 12, "plain kept score after trap_in_edit")
+
+	# Trap in `edit_in_place` restores defaults and fires `changed`.
+	plain.trap_in_edit_in_place()
+	_expect_error("plain_guard.blood", "plain trap_in_edit_in_place")
+	await _expect_plain_shown(plain, "12->0;", "plain after trap_in_edit_in_place")
+	_expect(plain.get_score() == 0, "plain restored default score")
+
+	# Trap inside `changed` must not advance `was`, and recovers once cleared.
+	plain.set_trouble_mode(1)
+	plain.add(4)
+	await process_frame
+	_expect_error("plain_guard.blood", "plain trap inside changed")
+	_expect(plain.get_meta("shown", "") == "", "plain failed changed did not run")
+	plain.set_trouble_mode(0)
+	await _expect_plain_shown(plain, "0->4;", "plain recovered after trap in changed with preserved `was`")
+
+	plain.free()
+	_expect_no_error("plain board cleanup")
+
+
+func _expect_plain_shown(plain: PlainBoard, wanted: String, when: String) -> void:
+	await process_frame
+	var shown: String = plain.get_meta("shown", "")
+	plain.set_meta("shown", "")
+	_expect(shown == wanted, "%s showed \"%s\", not \"%s\"" % [when, shown, wanted])
 
 
 # Nothing is left for a later frame.

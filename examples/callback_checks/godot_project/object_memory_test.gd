@@ -19,9 +19,43 @@ func _initialize() -> void:
 	var shown := ShownVisitorBook.new()
 	await _check("`changed`", shown, func() -> void: await process_frame)
 	_check_reader(book)
+	await _check_plain()
 	if _failures == 0:
 		print("GDBLOOD_OBJECT_MEMORY_PASS")
 	quit(1 if _failures else 0)
+
+
+func _check_plain() -> void:
+	var plain := PlainCounter.new()
+	_expect(plain.is_kept_plain(), "PlainCounter must use the plain inline cell path")
+	var before := _resident_mib()
+	for i in ROUNDS:
+		plain.trap_in_read(3)
+		plain.bump()
+	var thread_plain := PlainCounter.new()
+	for i in 20:
+		var thread := Thread.new()
+		thread.start(thread_plain.trap_in_read.bind(2))
+		thread.wait_to_finish()
+		thread_plain.bump()
+	var board := PlainBoard.new()
+	root.add_child(board)
+	board.set_trouble_mode(2)
+	for i in ROUNDS:
+		board.add(1)
+		await process_frame
+	var more := _resident_mib() - before
+	print("%d plain errors: %d MiB more" % [ROUNDS, more])
+	_expect(more < 20, "plain errors kept %d MiB" % more)
+	var before_a: int = plain.get_a()
+	var seen: int = plain.read_around(func() -> void:
+		plain.trap_in_read(1)
+		plain.bump())
+	_expect(seen == before_a, "plain read_around saw %d instead of %d" % [seen, before_a])
+	_expect(plain.get_a() == before_a + 1, "plain went on after read_around")
+	board.free()
+	thread_plain.free()
+	plain.free()
 
 
 func _expect(condition: bool, message: String) -> void:
