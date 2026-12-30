@@ -172,7 +172,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
 
           $toolchain = Get-Content .github/toolchain.env -Raw
-          if ($toolchain -notmatch '(?m)^BLOOD_VERSION=(\S+)$') {
+          if ($toolchain -notmatch '(?m)^BLOOD_VERSION=(\S+)\r?$') {
             throw 'Could not read BLOOD_VERSION from .github/toolchain.env'
           }
           if ($Matches[1] -ne $env:BLOOD_VERSION) {
@@ -186,7 +186,7 @@ jobs:
           } else {
             $tag = 'v0.0.0-dev.' + $env:GITHUB_SHA.Substring(0, 7)
           }
-          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$' -or $tag -like '*..*') {
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\z' -or $tag -like '*..*') {
             throw "Invalid release tag: $tag"
           }
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
