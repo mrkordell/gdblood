@@ -23,9 +23,10 @@ number=0
 open_editor() {
   number=$((number + 1))
   : >"$log"
+  printf '%s\n' "$1" >"$home/play_test_steps"
   {
     echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>gdblood.open'"$number"'</string><key>RunAtLoad</key><true/><key>ProgramArguments</key><array>'
-    for word in /usr/bin/open -n -a "$home/Godot.app" --stdout "$log" --stderr "$log" --env "PLAY_TEST=$1" --env "BLOOD_CACHE_DIR=$BLOOD_CACHE_DIR" \
+    for word in /usr/bin/open -n -a "$home/Godot.app" --stdout "$log" --stderr "$log" --env "PLAY_TEST_FILE=$home/play_test_steps" --env "BLOOD_CACHE_DIR=$BLOOD_CACHE_DIR" \
       --args ${options[@]+"${options[@]}"} --path "$game/godot" --editor; do echo "<string>$word</string>"; done
     echo '</array></dict></plist>'
   } >"$home/open.plist"
@@ -76,8 +77,8 @@ if [[ "$code" != 0 ]]; then failed "a window"; fi
 # ---- Esc while the editor builds. It builds when it opens the project, and the plugin presses Play after that.
 new_clone "a fourth game"
 open_editor play
-if wait_for_clang "Esc"; then
-  sleep 0.5
+if wait_for_build "Esc"; then
+  sleep 1
   screencapture -x "$out/notice.png"
   # The window may still be on its way to the front.
   for _ in 1 2 3 4 5; do

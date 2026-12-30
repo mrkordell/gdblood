@@ -29,7 +29,10 @@ change() {
 }
 
 # Opens the editor, which does these steps and ends. play_test_plugin.gd says what they can be.
-edit() { PLAY_TEST="$1" "$godot" --headless --path "$game/godot" --editor; }
+edit() {
+  printf '%s\n' "$1" >"$home/play_test_steps"
+  PLAY_TEST_FILE="$home/play_test_steps" "$godot" --headless --path "$game/godot" --editor
+}
 
 # The file $said has these patterns so often: expect NAME PATTERN COUNT [PATTERN COUNT]..
 expect() {
@@ -53,6 +56,15 @@ keeps_scene() { if ! cmp -s "$in/play/heroes.tscn" "$game/godot/heroes.tscn"; th
 
 # What belongs to a build. Nobody else builds on this Mac.
 builders() { ps -axo pid=,ppid=,command= | grep -E "$own_tools/|/usr/bin/clang|clang -cc1|/usr/bin/ld |dsymutil" | grep -vE 'grep|--editor'; }
+wait_for_build() {
+  local i
+  for i in $(seq 1200); do
+    if builders | grep -qE '/blood($| )|clang'; then return 0; fi
+    sleep 0.1
+  done
+  failed "$1: a build began"
+  return 1
+}
 wait_for_clang() {
   local i
   for i in $(seq 1200); do

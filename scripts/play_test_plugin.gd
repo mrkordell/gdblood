@@ -17,11 +17,19 @@ extends EditorPlugin
 ##   choose LINK      click on a link in the panel below the editor
 ##   until FILE       go on when the file is there, from the project's folder
 
-var _steps := OS.get_environment("PLAY_TEST").split("\n", false)
+var _steps: Array[String] = []
 var _is_busy := false
 var _edited: Array[Resource] = []
 # What `until` waits for.
 var _awaited := ""
+
+
+func _enter_tree() -> void:
+	var file := OS.get_environment("PLAY_TEST_FILE")
+	var raw := FileAccess.get_file_as_string(file) if not file.is_empty() else OS.get_environment("PLAY_TEST")
+	for line in raw.replace("\r\n", "\n").split("\n", false):
+		_steps.append(line)
+	print("PLAY_TEST steps: ", _steps.size())
 
 
 func _process(_delta: float) -> void:
