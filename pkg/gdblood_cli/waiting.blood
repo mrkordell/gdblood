@@ -245,6 +245,7 @@ pub fn is_running(process: u64) -> bool needs { std.sys.Process } {
 /// The same command, asked to end when this process does, also after a `kill -9`. Asked and not killed, because a launcher
 /// in `GODOT` has to end its Godot first. What the command itself starts is its own affair. Linux only.
 pub fn tied_to_us(command: std.sys.Command) -> std.sys.Command needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !std.os.linux() { return command.clone() }
     let program = std.sys.which("setpriv", .AllowScripts) ?? return command.clone()
     // That of BusyBox and of older distributions does not know the option, and would not start the command at all.
     let question = std.sys.command(program)
@@ -263,11 +264,14 @@ priv const SIGTERM: i32 = 15
 // A launcher may have to tell another program, and wait for that.
 priv const END_TIMEOUT_NS: u64 = 5 * SECOND_NS
 
-/// Gives a program that still runs the time to end itself and what it has started. `abort` ends the rest.
-pub fn ask_to_end(mut child: std.sys.IoChild) needs { std.sys.Process } {
+/// Gives a program that still runs up to `timeout_ns` to end itself and what it has started. `abort` ends the rest.
+pub fn ask_to_end_within(mut child: std.sys.IoChild, timeout_ns: u64) needs { std.sys.Process } {
     let number = child.pid().to_u64()
     // Of one that has ended. As a number for a signal, 0 means this command and all that belong to it.
     if number == 0 { return }
     let _ = (try std.sys.Process.kill(number, SIGTERM)).is_ok()
-    let _ = (try child.wait_within(END_TIMEOUT_NS)).is_ok()
+    let _ = (try child.wait_within(timeout_ns)).is_ok()
 }
+
+/// Gives a program that still runs the time to end itself and what it has started. `abort` ends the rest.
+pub fn ask_to_end(mut child: std.sys.IoChild) needs { std.sys.Process } { ask_to_end_within(mut child, END_TIMEOUT_NS) }

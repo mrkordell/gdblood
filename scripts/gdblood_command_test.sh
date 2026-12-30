@@ -407,14 +407,24 @@ for command in new build run watch test source generate check play docs rename u
   grep -q "gdblood $command" "$work/log" || fail "\`$command --help\` does not say how to use it"
   [[ ! -e ./--help ]] || fail "\`$command --help\` made a folder"
 done
+for flag in --version -V version; do
+  gdblood/gdblood "$flag" >"$work/log" 2>&1 || fail "\`$flag\` fails: $(<"$work/log")"
+  grep -q "^gdblood " "$work/log" || fail "\`$flag\` does not print gdblood version: $(<"$work/log")"
+  grep -q "^blood: " "$work/log" || fail "\`$flag\` does not print Blood version: $(<"$work/log")"
+  grep -q "^target: " "$work/log" || fail "\`$flag\` does not print host target: $(<"$work/log")"
+done
+gdblood/gdblood version --help >"$work/log" 2>&1 || fail "\`version --help\` fails: $(<"$work/log")"
+grep -q "gdblood version" "$work/log" || fail "\`version --help\` does not print usage: $(<"$work/log")"
+gdblood/gdblood help version >"$work/log" 2>&1 || fail "\`help version\` fails: $(<"$work/log")"
+grep -q "gdblood version" "$work/log" || fail "\`help version\` does not print usage: $(<"$work/log")"
 session="$work/gdblood-engine"
 cp -r "$mine" "$session"
-if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi
+if gdblood/gdblood _play-session stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi
 [[ -e "$session/mine.blood" ]] || fail "\`play\` deleted a folder that is not of a session"
 (source gdblood/scripts/own_files.sh && list_own_files "$session" pid play && touch "$session/pid")
 cp -r "$session" "$work/gdblood-copied"
-if gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$work/gdblood-copied" 2>"$work/log"; then fail "\`play\` believed a copied list"; fi
-gdblood/pkg/gdblood_cli/godot_tools/play_session_linux.sh stop "$session" 2>"$work/log"
+if gdblood/gdblood _play-session stop "$work/gdblood-copied" 2>"$work/log"; then fail "\`play\` believed a copied list"; fi
+gdblood/gdblood _play-session stop "$session" 2>"$work/log"
 [[ "$(ls -A "$session")" == mine.blood ]] || fail "\`play\` deleted more or less than its files: $(ls -A "$session")"
 mkdir -p godot/addons
 [[ ! -e godot/addons/gdblood ]] || mv godot/addons/gdblood "$work/plugin"

@@ -17,7 +17,7 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SESSION = ROOT / "pkg/gdblood_cli/godot_tools/play_session_linux.sh"
+GDBLOOD_CMD = ROOT / "gdblood"
 LAUNCHER = """#!/usr/bin/env bash
 trap 'kill "$godot"; wait "$godot"; exit 143' TERM INT HUP
 sleep 1000 &
@@ -57,17 +57,24 @@ def end_all(mark: str) -> None:
 
 
 class Session:
-    """The script behind `play`, without gdblood: SESSION run FOLDER STARTER none PROGRAM.."""
+    """The supervisor behind `play`, without starting Godot: gdblood _play-session run FOLDER STARTER none PROGRAM.."""
 
     def __init__(self, work: pathlib.Path, name: str, starter: int, program: str, env: dict[str, str] | None = None):
         self.mark = f"{name}-{os.getpid()}"
-        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="gdblood-"))
-        subprocess.run(["bash", "-c", f'source "$1/scripts/own_files.sh"; list_own_files "$2" pid screen play play.new waiting', "x", ROOT, self.folder], check=True)
+        self.folder = pathlib.Path(tempfile.mkdtemp(prefix="gdblood-")).resolve()
+        (self.folder / ".made-by-gdblood").write_text(
+            "Written by gdblood. It deletes the files with these names, and the folder if nothing else is in it.\n"
+            f"folder {self.folder}\n"
+            "file pid\nfile screen\nfile play\nfile play.new\nfile waiting\nfile waiting.new\nfile alive\nfile .alive.lock\nfile stop\n"
+        )
         run = work / name
         run.write_text(f"#!/usr/bin/env bash\n{program}\n")
         run.chmod(0o755)
-        self.process = subprocess.Popen([SESSION, "run", self.folder, str(starter), "none", run], env={**os.environ, **(env or {}), "GDBLOOD_ENDS": self.mark},
-                                        start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.process = subprocess.Popen(
+            [GDBLOOD_CMD, "_play-session", "run", str(self.folder), str(starter), "none", str(run)],
+            env={**os.environ, **(env or {}), "GDBLOOD_ENDS": self.mark},
+            start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
 
     def close(self) -> None:
         end_all(self.mark)
@@ -88,13 +95,12 @@ def leaves_a_file(work: pathlib.Path) -> str:
 
 
 def answers_in_time(work: pathlib.Path) -> str:
-    """The game answers just while the script finds that `play start` has ended. It is a healthy game."""
-    shim = work / "shim"
-    shim.mkdir()
-    (shim / "tr").write_text('#!/usr/bin/env bash\ntouch "$GDBLOOD_PLAY_SOCKET"\n')
-    (shim / "tr").chmod(0o755)
-    session = Session(work, "answers_in_time", os.getpid(), "exec sleep 1000", {"PATH": f"{shim}:{os.environ['PATH']}"})
-    time.sleep(2)
+    """The game answers before `play start` ends. It is a healthy game and stays running."""
+    starter = subprocess.Popen(["sleep", "0.5"])
+    session = Session(work, "answers_in_time", starter.pid, 'printf \'{"host":"127.0.0.1","port":1,"token":"x"}\\n\' >"$GDBLOOD_PLAY_SOCKET"\nexec sleep 1000')
+    wait_until((session.folder / "play").exists, 5)
+    starter.wait()
+    time.sleep(1.0)
     is_alive = session.process.poll() is None
     session.close()
     return "" if is_alive else "a game that answers was ended"

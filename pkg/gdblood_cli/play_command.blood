@@ -1,7 +1,7 @@
 namespace gdblood_cli
 
 // `gdblood play`: runs the game with nobody at the screen, one command at a time. The game answers through
-// `godot_tools/play_server.gd`, and the script beside it starts and ends it.
+// `godot_tools/play_server.gd` over loopback TCP, supervised by `gdblood _play-session` (zero bash).
 
 pub const PLAY_USAGE: str = """
     Usage: gdblood play start [--scene res://x.tscn] [--headless] [--size 1280x720] [--max-fps 10] [--seed 1]
@@ -183,7 +183,7 @@ priv fn Player.root(p: Player) -> str { p.knowledge.workspace.root.clone() }
 priv fn Player.file(p: Player, name: str) -> str { std.path.join(p.root(), "${p.place}/$name") }
 
 /// Returns the exit status.
-pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let left: Vec<str> = []
     let is_json = false
     for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
@@ -457,7 +457,7 @@ priv const PAUSE_MS: u64 = 20
 priv fn pause() needs { std.sys.Clock } { std.time.sleep(std.time.Duration { ns: (PAUSE_MS * MILLISECOND).to_i64() }) }
 
 /// Builds the game and starts it over.
-pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let game = p.knowledge.game.clone()
     if game.package == "" { p.prepare_plain(mut waits)? } else {
         let _ = build_for_tools(p.knowledge.workspace, p.gdblood, game) catch {
@@ -469,7 +469,7 @@ pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { s
     import_if_needed(p.root(), game.project_folder, mut waits)?
     p.launch(godot, project)?
     let left = START_TIMEOUT_MS / PAUSE_MS
-    // `play_session_linux.sh` gives a launcher this file.
+    // `_play-session` gives a launcher this file via `GDBLOOD_WAITING`.
     let line = LauncherLine { file: "${p.session.folder}/waiting" }
     while left > 0 {
         if p.is_running() {
@@ -490,7 +490,7 @@ pub fn Player.start(mut p: Player, mut waits: Vec<Wait>) -> PlayAnswer needs { s
 }
 
 /// Gives the game a copy of the save it begins with, if there is one.
-priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     if p.session.save == "" { return p.ask("status")? }
     let copy = p.file("save_${file_name(p.session.save)}")
     std.sys.Fs.write(copy, std.sys.Fs.read(p.session.save)?)?
@@ -498,7 +498,7 @@ priv fn Player.load_save(mut p: Player) -> PlayAnswer needs { std.sys.Clock, std
 }
 
 /// Ends the game that runs and starts the next, as one step that no other command can come between.
-priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let lock = p.lock()?
     defer lock.release()
     p.session.folder = p.saved_folder()?
@@ -509,18 +509,14 @@ priv fn Player.launch(mut p: Player, godot: str, project: str) needs { std.sys.C
     let settings = "${read_file(std.path.join(project, "project.godot"))?}\n"
     let ticks = text_between(settings, "common/physics_ticks_per_second=", "\n") ?? "60"
     let size = if p.session.size == "" { own_size(settings, p.session.is_headless) } else { p.session.size.clone() }
-    let arguments: Vec<str> = [
-        "start", p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot.clone(),
+    let godot_args: Vec<str> = [
         "--path", project.clone(), "--fixed-fps", ticks, "--disable-render-loop", "--disable-vsync", "--audio-driver", "Dummy", "--script", "$tools/play_server.gd",
     ]
-    if p.session.is_headless { arguments.push("--headless") }
-    let command = command_in(p.root(), "$tools/play_session_linux.sh", arguments)
-    command.env = .Some(godot_environment(godot, [
+    if p.session.is_headless { godot_args.push("--headless") }
+    let godot_env = godot_environment(godot, [
         ("GDBLOOD_INSPECT", "1"), ("GDBLOOD_SAY_BUILD", "quietly"), ("GDBLOOD_MAX_FPS", "${p.session.max_fps}"), ("GDBLOOD_PATIENCE", "${p.session.patience}"), ("GDBLOOD_PLAY_SIZE", size.clone()), ("GDBLOOD_PLAY_SCENE", p.session.scene.clone()), ("GDBLOOD_PLAY_SEED", "${p.session.seed}"),
-    ]))
-    let output = std.sys.Process.run_status(command)?
-    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: "the game cannot be started: ${output.stderr.trim()}" } }
-    p.session.folder = output.stdout.trim()
+    ])
+    p.session.folder = launch_play_session(p.root(), p.gdblood, p.file("godot.log"), if p.session.is_headless { "none" } else { size.clone() }, godot, godot_args, godot_env)?
     p.session.is_stopped = false
     p.session.said = []
     p.session.state = p.knowledge.project_state()?
@@ -541,7 +537,7 @@ priv fn own_side(settings: str, side: str, counts_window: bool, usual: u64) -> u
     number_in(text_between(settings, "window/size/viewport_$side=", "\n") ?? "") ?? usual
 }
 
-/// The list goes last of what `play_session_linux.sh` writes. The folder stays if somebody has put a file in it.
+/// The list goes last when `_play-session` cleans up. The folder stays if somebody has put a file in it.
 priv fn is_session_over(folder: str) -> bool needs { std.sys.Fs } { !exists(std.path.join(folder, OWN_LIST)) }
 
 priv fn Player.what_ended(p: Player) -> str {
@@ -552,21 +548,24 @@ priv fn Player.what_ended(p: Player) -> str {
 }
 
 /// Returns what it let go: `released left at 700,450`.
-pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let folder = p.session.folder.clone()
     p.session.is_stopped = true
     if folder == "" || !exists(folder) { return "" }
     p.save()?
     // Whatever it answers, it has ended when the list in its folder is gone.
-    let answer = p.send("{\"words\":[\"stop\"]}\n", 5000) catch { Stopped { .. } => "{}", std.sys.IoError { .. } => "{}" }
+    let endpoint = (try read_play_endpoint(folder)).ok()
+    let answer = if endpoint is .Some(ep) {
+        send_to(ep, "{\"words\":[\"stop\"],\"token\":${std.json.encode<str>(ep.token)}}\n", 5000) catch { Stopped { .. } => "{}", std.sys.IoError { .. } => "{}" }
+    } else { "{}" }
     let last = p.read_answer("stop", answer) catch { std.json.Bad { .. } => PlayAnswer { command: "stop" }, Stopped { .. } => PlayAnswer { command: "stop" } }
     let released = last.text
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
         if is_session_over(folder) { return released }
         pause()
     }
-    // It hangs, or its script was killed and could not clean up.
-    let _ = std.sys.Process.run_status(command_in(p.root(), std.path.join(p.gdblood, "$GODOT_TOOLS/play_session_linux.sh"), ["stop", folder.clone()]))?
+    // It hangs, or its supervisor was killed and could not clean up.
+    let _ = stop_play_session(folder)
     for _wait in 0..STOP_TIMEOUT_MS / PAUSE_MS {
         if is_session_over(folder) { return released }
         pause()
@@ -574,9 +573,11 @@ pub fn Player.stop(mut p: Player) -> str needs { std.sys.Clock, std.sys.Env, std
     fail Stopped { reason: "the last game does not end. Its folder is $folder" }
 }
 
-/// Sends a line and returns the one that comes back.
-priv fn Player.send(p: Player, line: str, timeout_ms: u64) -> str needs { std.sys.Clock, std.sys.Net, std.sys.Unix } fails { Stopped, std.sys.IoError } {
-    let socket = std.sys.Unix.connect("${p.session.folder}/play")?
+/// Sends a line over loopback TCP and returns the line that comes back.
+priv fn send_to(endpoint: PlayEndpoint, line: str, timeout_ms: u64) -> str needs { std.sys.Clock, std.sys.Net } fails { Stopped, std.sys.IoError } {
+    if endpoint.port == 0 || endpoint.port > 65535 { fail Stopped { reason: "the game's play endpoint has no valid port" } }
+    let addr = std.sys.SocketAddr.localhost(endpoint.port.to_u16())
+    let socket = std.sys.Net.connect(addr, .Some(std.os.Timespec { sec: 5, nsec: 0 }))?
     defer { let _ = try std.sys.Net.close(move socket) }
     std.sys.Net.send(socket, std.bytes.of_str(line).view_of())?
     std.sys.Net.set_nonblocking(socket, true)?
@@ -598,7 +599,7 @@ priv fn Player.send(p: Player, line: str, timeout_ms: u64) -> str needs { std.sy
     received.into_str_lossy()
 }
 
-pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } { p.ask_proving(command, .None)? }
+pub fn Player.ask(mut p: Player, command: str) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } { p.ask_proving(command, .None)? }
 
 /// What `play run` asks beside the command: what the input did, and which conditions were true right before it.
 pub struct Proving {
@@ -609,7 +610,7 @@ pub struct Proving {
     pub expects: Vec<str> = []
 }
 
-pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let (text, frames) = split_frames(command)?
     let reason = ""
     if text.trim().starts_with("wait ") {
@@ -623,7 +624,7 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let verb = words[0].clone()
     if verb == "shot" {
         let name = if words.len() > 1 { text.trim()["shot".len()..text.trim().len()].trim().clone() } else { p.file("shot.png") }
-        words = [verb.clone(), if name.starts_with("/") { name } else { std.path.join(resolved(".")?, name) }]
+        words = [verb.clone(), path_from(resolved(".")?, name)]
     } else if verb != "step" && verb != "status" && text.trim() != verb {
         // Spaces count in what follows.
         words = [verb.clone(), text.trim()[verb.len()..text.trim().len()].trim()]
@@ -639,7 +640,8 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let began = std.sys.Clock.now()
     let proves = proving is .Some(_)
     let asked = proving ?? Proving { input_line: 0 }
-    let received = p.send("{\"words\":${std.json.encode<Vec<str>>(words)},\"frames\":$frames,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
+    let endpoint = read_play_endpoint(p.session.folder)?
+    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
