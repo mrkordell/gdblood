@@ -64,12 +64,17 @@ perl -MJSON::PP -ne '
   my $program = $exec->{target}{executable}{path};
   $count{$program}++;
   $foreign{$program}++ if $program !~ m{^(/Users/player/|/usr/|/bin/|/sbin/|/System/|/Library/Apple/|/Library/Developer/CommandLineTools/)} or $program =~ m{^/usr/local/};
-  my $words = join " ", @{ $exec->{args} || [] };
-  $named{$words}++ if $words =~ m{Xcode[^ ]*\.app|homebrew|/usr/local/};
+  my $before = "";
+  for my $word (@{ $exec->{args} || [] }) {
+    # Clang looks into this folder of the SDK by itself, whether it is there or not.
+    my $is_usual = $before eq "-internal-isystem" && $word =~ m{^(/Library/Developer/CommandLineTools/SDKs/[^/]+)?/usr/local/include$};
+    $named{"$program: $before $word"}++ if !$is_usual && $word =~ m{Xcode[^/]*\.app|homebrew|/usr/local/};
+    $before = $word;
+  }
   END {
     printf "%6d  %s\n", $count{$_}, $_ for sort { $count{$b} <=> $count{$a} } keys %count;
     print "FOREIGN  $_\n" for sort keys %foreign;
-    print "NAMES ANOTHER COMPILER  ", substr($_, 0, 300), "\n" for sort keys %named;
+    print "NAMES ANOTHER COMPILER  ", "$_\n" for sort keys %named;
   }' "$number" /tmp/started.json | tee "$out/started"
 head -n 3 /tmp/eslogger.err
 echo "::endgroup::"
@@ -181,7 +186,7 @@ rm -f "$mark"
 
 echo
 echo "SUMMARY of the user without rights"
-cat /Users/Shared/gdblood_out/summary
+sudo cat /Users/Shared/gdblood_out/summary
 echo
 echo "SUMMARY of the rest"
 cat "$table"
