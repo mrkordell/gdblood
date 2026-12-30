@@ -1,0 +1,691 @@
+name: Release
+
+# Builds release archives of the `gdblood` CLI, the C11 `.blood` script host (`libblood_host`),
+# and the Godot editor addon for Linux x86_64, Windows x64, and macOS arm64.
+#
+# - Pushing a `v*.*.*` tag builds all targets, generates `SHA256SUMS.txt`, and publishes a GitHub Release.
+# - Running manually via `workflow_dispatch` executes the full build and verification pipeline as a dry run
+#   and uploads all artifacts (including `SHA256SUMS.txt`) without creating or modifying any GitHub Release.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Dry-run version tag (e.g. v0.1.0); builds and verifies all archives without publishing a release"
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'workflow_dispatch' }}
+
+permissions:
+  contents: read
+
+env:
+  # Must match `.github/toolchain.env` (verified in each platform job).
+  BLOOD_VERSION: "0.0.28"
+  BLOOD_WINDOWS_SHA256: "096ab95093b94792736121437f43f5eed7a240d14030196c126db79dd1f6aa0b"
+  BLOOD_MACOS_SHA256: "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1"
+  BLOOD_MACOS_INSTALLER_SHA256: "29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251"
+  LLVM_MINGW_VERSION: "20261215"
+  LLVM_MINGW_WINDOWS_SHA256: "3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797"
+
+jobs:
+  build-linux-x86_64:
+    name: Build Linux x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            tag="v${INPUT_TAG#v}"
+          else
+            tag="v0.0.0-dev.${GITHUB_SHA:0:7}"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Install Blood toolchain and lld
+        uses: ./.github/actions/setup
+        with:
+          lld: true
+          store: false
+
+      - name: Verify toolchain version
+        run: |
+          source .github/toolchain.env
+          if [[ "$BLOOD_VERSION" != "$ENV_BLOOD_VERSION" ]]; then
+            echo "toolchain.env BLOOD_VERSION ($BLOOD_VERSION) != release.yml BLOOD_VERSION ($ENV_BLOOD_VERSION)" >&2
+            exit 1
+          fi
+          blood --version
+          clang_ver="$(clang --version)"
+          head -n 2 <<<"$clang_ver"
+        env:
+          ENV_BLOOD_VERSION: ${{ env.BLOOD_VERSION }}
+
+      - name: Build gdblood CLI and libblood_host
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BLOOD_TOOLCHAIN: local
+          BLOOD_JOBS: "4"
+        run: |
+          stage="$RUNNER_TEMP/stage/gdblood-${TAG}-linux-x86_64"
+          mkdir -p "$stage/addons/gdblood/bin"
+
+          (cd pkg/gdblood_cli && env -u BLOOD_DB blood build gdblood_cli.main --release -o "$stage/gdblood")
+          chmod +x "$stage/gdblood"
+
+          clang -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -fvisibility=hidden \
+            -Ipkg/gdblood_sys/godot_headers -Ipkg/gdblood_sys \
+            pkg/gdblood_sys/blood_script_parse.c pkg/gdblood_sys/blood_host.c \
+            -lpthread -o "$stage/addons/gdblood/bin/libblood_host.linux.x86_64.so"
+
+          cp starter/godot/addons/gdblood/* "$stage/addons/gdblood/"
+          cat >"$stage/addons/gdblood/blood_host.gdextension" <<'EOF'
+          ; Written by gdblood. It keeps this file up to date, so changes to it are lost.
+          [configuration]
+          entry_symbol = "blood_host_init"
+          compatibility_minimum = "4.7"
+          reloadable = false
+
+          [libraries]
+          linux.x86_64 = "res://addons/gdblood/bin/libblood_host.linux.x86_64.so"
+          linux.arm64 = "res://addons/gdblood/bin/libblood_host.linux.arm64.so"
+          macos.universal = "res://addons/gdblood/bin/libblood_host.macos.universal.dylib"
+          macos.arm64 = "res://addons/gdblood/bin/libblood_host.macos.arm64.dylib"
+          macos.x86_64 = "res://addons/gdblood/bin/libblood_host.macos.x86_64.dylib"
+          windows.x86_64 = "res://addons/gdblood/bin/libblood_host.windows.x86_64.dll"
+          windows.arm64 = "res://addons/gdblood/bin/libblood_host.windows.arm64.dll"
+          EOF
+
+          cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
+          printf '%s\n' "$VERSION" >"$stage/VERSION"
+
+      - name: Smoke-test and package Linux archive
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          stage="$RUNNER_TEMP/stage/gdblood-${TAG}-linux-x86_64"
+          help_out="$("$stage/gdblood" --help)"
+          grep -q "Usage: gdblood COMMAND" <<<"$help_out"
+          file_out="$(file "$stage/gdblood")"
+          grep -q "x86-64" <<<"$file_out"
+          syms="$(nm -D --defined-only "$stage/addons/gdblood/bin/libblood_host.linux.x86_64.so")"
+          grep -qw "blood_host_init" <<<"$syms"
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          archive="$RUNNER_TEMP/dist/gdblood-${TAG}-linux-x86_64.tar.gz"
+          tar -czf "$archive" -C "$RUNNER_TEMP/stage" "gdblood-${TAG}-linux-x86_64"
+          tar -tzf "$archive"
+
+      - name: Upload Linux archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux-x86_64
+          path: ${{ runner.temp }}/dist/gdblood-*-linux-x86_64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  build-windows-x64:
+    name: Build Windows x64
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version and verify toolchain pin
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+
+          $toolchain = Get-Content .github/toolchain.env -Raw
+          if ($toolchain -notmatch '(?m)^BLOOD_VERSION=(\S+)$') {
+            throw 'Could not read BLOOD_VERSION from .github/toolchain.env'
+          }
+          if ($Matches[1] -ne $env:BLOOD_VERSION) {
+            throw "toolchain.env BLOOD_VERSION ($($Matches[1])) != release.yml BLOOD_VERSION ($env:BLOOD_VERSION)"
+          }
+
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            $tag = $env:GITHUB_REF_NAME
+          } elseif ($env:INPUT_TAG) {
+            $tag = 'v' + $env:INPUT_TAG.TrimStart('v')
+          } else {
+            $tag = 'v0.0.0-dev.' + $env:GITHUB_SHA.Substring(0, 7)
+          }
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$') {
+            throw "Invalid release tag: $tag"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$($tag.Substring(1))" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install Blood and llvm-mingw
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $tools = Join-Path $env:RUNNER_TEMP 'tools'
+          $downloads = Join-Path $tools 'downloads'
+          $bloodDir = Join-Path $tools 'blood'
+          New-Item -ItemType Directory -Force $downloads, $bloodDir | Out-Null
+
+          $bloodZip = Join-Path $downloads "blood-$($env:BLOOD_VERSION)-windows-x86_64.zip"
+          & curl.exe -fsSL --retry 5 --retry-all-errors -o $bloodZip `
+            "https://github.com/anomalyco/blood/releases/download/v$($env:BLOOD_VERSION)/blood-$($env:BLOOD_VERSION)-windows-x86_64.zip"
+          if ((Get-FileHash $bloodZip -Algorithm SHA256).Hash -ne $env:BLOOD_WINDOWS_SHA256) {
+            throw 'Blood Windows archive checksum mismatch'
+          }
+
+          # Unpack Blood and restore std-store proof mtimes (same contract as scripts/windows_native/on_pc.ps1).
+          & tar.exe -xf $bloodZip -C $bloodDir
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [IO.Compression.ZipFile]::OpenRead($bloodZip)
+          $timed = @($archive.Entries | Where-Object { $_.FullName -match '^share/blood/std-store/k2-std/[0-9a-fA-F]+/proofs/.*[^/]$' } | ForEach-Object { $_.FullName })
+          $archive.Dispose()
+          $ticks = [IO.File]::ReadAllBytes((Join-Path $bloodDir '.blood-proof-mtimes'))
+          if ($ticks.Length -ne 8 * $timed.Count) {
+            throw "Blood archive .blood-proof-mtimes count mismatch ($($ticks.Length) bytes for $($timed.Count) files)"
+          }
+          for ($i = 0; $i -lt $timed.Count; $i++) {
+            [IO.File]::SetLastWriteTimeUtc((Join-Path $bloodDir $timed[$i]), [DateTime]::new([BitConverter]::ToInt64($ticks, 8 * $i), [DateTimeKind]::Utc))
+          }
+
+          $mingwZip = Join-Path $downloads "llvm-mingw-$($env:LLVM_MINGW_VERSION)-ucrt-x86_64.zip"
+          & curl.exe -fsSL --retry 5 --retry-all-errors -o $mingwZip `
+            "https://github.com/mstorsjo/llvm-mingw/releases/download/$($env:LLVM_MINGW_VERSION)/llvm-mingw-$($env:LLVM_MINGW_VERSION)-ucrt-x86_64.zip"
+          if ((Get-FileHash $mingwZip -Algorithm SHA256).Hash -ne $env:LLVM_MINGW_WINDOWS_SHA256) {
+            throw 'llvm-mingw Windows archive checksum mismatch'
+          }
+          & tar.exe -xf $mingwZip -C $tools
+          $mingwDir = (Get-ChildItem $tools -Directory -Filter 'llvm-mingw-*' | Select-Object -First 1).FullName
+          if (-not (Test-Path (Join-Path $mingwDir 'bin\clang.exe'))) {
+            throw 'llvm-mingw clang.exe not found after extraction'
+          }
+
+          $bloodExe = Join-Path $bloodDir 'bin\blood.exe'
+          & $bloodExe --version
+          (& (Join-Path $mingwDir 'bin\clang.exe') --version) | Select-Object -First 2
+
+          "BLOOD_EXE=$bloodExe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "GDBLOOD_LLVM_MINGW=$mingwDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build gdblood-clang.exe, gdblood.exe, and libblood_host
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BLOOD_TOOLCHAIN: local
+          BLOOD_WIN_DIRECT_LLD: "0"
+          BLOOD_JOBS: "4"
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $stage = Join-Path $env:RUNNER_TEMP "stage\gdblood-$($env:TAG)-windows-x64"
+          $addonDir = Join-Path $stage 'addons\gdblood'
+          $binDir = Join-Path $addonDir 'bin'
+          New-Item -ItemType Directory -Force $binDir | Out-Null
+
+          $clang = Join-Path $env:GDBLOOD_LLVM_MINGW 'bin\clang.exe'
+          $gdbloodClang = Join-Path $stage 'gdblood-clang.exe'
+          & $clang -std=c11 -Wall -Wextra -Werror -Os -s -municode scripts/windows_native/gdblood_clang.c -o $gdbloodClang
+
+          $env:BLOOD_CC = $gdbloodClang
+          Remove-Item Env:BLOOD_DB -ErrorAction SilentlyContinue
+          Push-Location pkg/gdblood_cli
+          try {
+            & $env:BLOOD_EXE build gdblood_cli.main --release -o (Join-Path $stage 'gdblood.exe')
+          } finally {
+            Pop-Location
+          }
+
+          & $clang -std=c11 -O2 -Wall -Wextra -Werror -shared `
+            -Ipkg/gdblood_sys/godot_headers -Ipkg/gdblood_sys `
+            pkg/gdblood_sys/blood_script_parse.c pkg/gdblood_sys/blood_host.c `
+            -o (Join-Path $binDir 'libblood_host.windows.x86_64.dll')
+
+          Copy-Item 'starter/godot/addons/gdblood/*' $addonDir
+          $hostExt = @(
+            '; Written by gdblood. It keeps this file up to date, so changes to it are lost.'
+            '[configuration]'
+            'entry_symbol = "blood_host_init"'
+            'compatibility_minimum = "4.7"'
+            'reloadable = false'
+            ''
+            '[libraries]'
+            'linux.x86_64 = "res://addons/gdblood/bin/libblood_host.linux.x86_64.so"'
+            'linux.arm64 = "res://addons/gdblood/bin/libblood_host.linux.arm64.so"'
+            'macos.universal = "res://addons/gdblood/bin/libblood_host.macos.universal.dylib"'
+            'macos.arm64 = "res://addons/gdblood/bin/libblood_host.macos.arm64.dylib"'
+            'macos.x86_64 = "res://addons/gdblood/bin/libblood_host.macos.x86_64.dylib"'
+            'windows.x86_64 = "res://addons/gdblood/bin/libblood_host.windows.x86_64.dll"'
+            'windows.arm64 = "res://addons/gdblood/bin/libblood_host.windows.arm64.dll"'
+          ) -join "`n"
+          [IO.File]::WriteAllText((Join-Path $addonDir 'blood_host.gdextension'), $hostExt + "`n")
+
+          Copy-Item LICENSE, NOTICE, THIRD_PARTY_LICENSES.md $stage
+          $mingwLicense = Get-ChildItem $env:GDBLOOD_LLVM_MINGW -Recurse -File -Filter 'COPYING.MinGW-w64-runtime.txt' | Select-Object -First 1
+          if ($mingwLicense) {
+            Copy-Item $mingwLicense.FullName (Join-Path $stage 'COPYING.MinGW-w64-runtime.txt')
+          }
+          [IO.File]::WriteAllText((Join-Path $stage 'VERSION'), "$($env:VERSION)`n")
+
+      - name: Smoke-test and package Windows archive
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $stage = Join-Path $env:RUNNER_TEMP "stage\gdblood-$($env:TAG)-windows-x64"
+          $gdbloodExe = Join-Path $stage 'gdblood.exe'
+          $gdbloodClang = Join-Path $stage 'gdblood-clang.exe'
+          $hostDll = Join-Path $stage 'addons\gdblood\bin\libblood_host.windows.x86_64.dll'
+          $readobj = Join-Path $env:GDBLOOD_LLVM_MINGW 'bin\llvm-readobj.exe'
+
+          $helpOut = (& $gdbloodExe --help) -join "`n"
+          if ($helpOut -notmatch 'Usage: gdblood COMMAND') {
+            throw "Unexpected gdblood.exe --help output: $helpOut"
+          }
+          (& $gdbloodClang --version) | Select-Object -First 1
+
+          $exports = (& $readobj --coff-exports $hostDll) -join "`n"
+          if ($exports -notmatch 'Name:\s+blood_host_init\b') {
+            throw 'libblood_host.windows.x86_64.dll does not export blood_host_init'
+          }
+
+          foreach ($binary in $gdbloodExe, $gdbloodClang, $hostDll) {
+            $imports = (& $readobj --coff-imports $binary) -join "`n"
+            if ($imports -match 'VCRUNTIME140|MSVCP140') {
+              throw "$binary unexpectedly imports Visual C++ runtime DLLs"
+            }
+          }
+
+          $dist = Join-Path $env:RUNNER_TEMP 'dist'
+          New-Item -ItemType Directory -Force $dist | Out-Null
+          $archive = Join-Path $dist "gdblood-$($env:TAG)-windows-x64.zip"
+          Compress-Archive -Path $stage -DestinationPath $archive -CompressionLevel Optimal
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [IO.Compression.ZipFile]::OpenRead($archive)
+          $zip.Entries | ForEach-Object { Write-Host $_.FullName }
+          $zip.Dispose()
+
+      - name: Upload Windows archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-windows-x64
+          path: ${{ runner.temp }}/dist/gdblood-*-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  build-macos-arm64:
+    name: Build macOS arm64
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version and verify toolchain pin
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          pinned="$(sed -n 's/^BLOOD_VERSION=//p' .github/toolchain.env)"
+          if [[ "$pinned" != "$BLOOD_VERSION" ]]; then
+            echo "toolchain.env BLOOD_VERSION ($pinned) != release.yml BLOOD_VERSION ($BLOOD_VERSION)" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            tag="v${INPUT_TAG#v}"
+          else
+            tag="v0.0.0-dev.${GITHUB_SHA:0:7}"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Install Blood (Apple CLT only)
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          xcode-select -p
+          clang_ver="$(/usr/bin/clang --version)"
+          head -n 2 <<<"$clang_ver"
+
+          tools="$RUNNER_TEMP/tools"
+          dl="$tools/downloads"
+          mkdir -p "$dl"
+
+          blood_archive="blood-${BLOOD_VERSION}-macos-arm64.tar.gz"
+          curl -fsSL --retry 5 --retry-all-errors \
+            "https://github.com/anomalyco/blood/releases/download/v${BLOOD_VERSION}/${blood_archive}" \
+            -o "$dl/$blood_archive"
+          echo "${BLOOD_MACOS_SHA256}  $dl/$blood_archive" | shasum -a 256 -c -
+
+          curl -fsSL --retry 5 --retry-all-errors \
+            "https://raw.githubusercontent.com/anomalyco/blood/v${BLOOD_VERSION}/tools/install/install.sh" \
+            -o "$dl/install.sh"
+          echo "${BLOOD_MACOS_INSTALLER_SHA256}  $dl/install.sh" | shasum -a 256 -c -
+
+          echo "${BLOOD_MACOS_SHA256}  ${blood_archive}" >"$dl/SHA256SUMS.txt"
+          sh "$dl/install.sh" --version "$BLOOD_VERSION" --root "$tools/blood" \
+            --archive "$dl/$blood_archive" --checksums "$dl/SHA256SUMS.txt"
+
+          "$tools/blood/bin/blood" --version
+          echo "BLOOD_BIN=$tools/blood/bin/blood" >>"$GITHUB_ENV"
+
+      - name: Build gdblood CLI and libblood_host
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          BLOOD_TOOLCHAIN: local
+          BLOOD_CC: /usr/bin/clang
+          BLOOD_JOBS: "4"
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          stage="$RUNNER_TEMP/stage/gdblood-${TAG}-macos-arm64"
+          mkdir -p "$stage/addons/gdblood/bin"
+
+          (cd pkg/gdblood_cli && env -u BLOOD_DB "$BLOOD_BIN" build gdblood_cli.main --release -o "$stage/gdblood")
+          chmod +x "$stage/gdblood"
+
+          /usr/bin/clang -std=c11 -O2 -Wall -Wextra -Werror -dynamiclib -fPIC -fvisibility=hidden \
+            -Ipkg/gdblood_sys/godot_headers -Ipkg/gdblood_sys \
+            pkg/gdblood_sys/blood_script_parse.c pkg/gdblood_sys/blood_host.c \
+            -lpthread -o "$stage/addons/gdblood/bin/libblood_host.macos.arm64.dylib"
+
+          cp starter/godot/addons/gdblood/* "$stage/addons/gdblood/"
+          cat >"$stage/addons/gdblood/blood_host.gdextension" <<'EOF'
+          ; Written by gdblood. It keeps this file up to date, so changes to it are lost.
+          [configuration]
+          entry_symbol = "blood_host_init"
+          compatibility_minimum = "4.7"
+          reloadable = false
+
+          [libraries]
+          linux.x86_64 = "res://addons/gdblood/bin/libblood_host.linux.x86_64.so"
+          linux.arm64 = "res://addons/gdblood/bin/libblood_host.linux.arm64.so"
+          macos.universal = "res://addons/gdblood/bin/libblood_host.macos.universal.dylib"
+          macos.arm64 = "res://addons/gdblood/bin/libblood_host.macos.arm64.dylib"
+          macos.x86_64 = "res://addons/gdblood/bin/libblood_host.macos.x86_64.dylib"
+          windows.x86_64 = "res://addons/gdblood/bin/libblood_host.windows.x86_64.dll"
+          windows.arm64 = "res://addons/gdblood/bin/libblood_host.windows.arm64.dll"
+          EOF
+
+          cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
+          printf '%s\n' "$VERSION" >"$stage/VERSION"
+
+      - name: Smoke-test and package macOS archive
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+          stage="$RUNNER_TEMP/stage/gdblood-${TAG}-macos-arm64"
+          dylib="$stage/addons/gdblood/bin/libblood_host.macos.arm64.dylib"
+
+          help_out="$("$stage/gdblood" --help)"
+          grep -q "Usage: gdblood COMMAND" <<<"$help_out"
+
+          lipo_cli="$(lipo -archs "$stage/gdblood")"
+          grep -qw "arm64" <<<"$lipo_cli"
+          lipo_host="$(lipo -archs "$dylib")"
+          grep -qw "arm64" <<<"$lipo_host"
+          codesign --verify --strict "$stage/gdblood"
+          codesign --verify --strict "$dylib"
+          syms="$(nm -gU "$dylib")"
+          grep -qw "_blood_host_init" <<<"$syms"
+
+          for bin in "$stage/gdblood" "$dylib"; do
+            deps="$(otool -L "$bin")"
+            if grep -qE '/opt/homebrew|/usr/local' <<<"$deps"; then
+              echo "$bin unexpectedly links against Homebrew or /usr/local" >&2
+              printf '%s\n' "$deps" >&2
+              exit 1
+            fi
+          done
+
+          mkdir -p "$RUNNER_TEMP/dist"
+          archive="$RUNNER_TEMP/dist/gdblood-${TAG}-macos-arm64.tar.gz"
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C "$RUNNER_TEMP/stage" "gdblood-${TAG}-macos-arm64"
+          tar -tzf "$archive"
+
+      - name: Upload macOS archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-macos-arm64
+          path: ${{ runner.temp }}/dist/gdblood-*-macos-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 7
+
+  package-addon:
+    name: Package Godot addon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+          elif [[ -n "$INPUT_TAG" ]]; then
+            tag="v${INPUT_TAG#v}"
+          else
+            tag="v0.0.0-dev.${GITHUB_SHA:0:7}"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >>"$GITHUB_OUTPUT"
+
+      - name: Package and verify addon archive
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          stage="$RUNNER_TEMP/addon"
+          mkdir -p "$stage/addons/gdblood" "$RUNNER_TEMP/dist"
+          cp starter/godot/addons/gdblood/* "$stage/addons/gdblood/"
+          cp LICENSE NOTICE THIRD_PARTY_LICENSES.md "$stage/"
+          printf '%s\n' "$VERSION" >"$stage/VERSION"
+
+          archive="$RUNNER_TEMP/dist/gdblood-addon-${TAG}.zip"
+          (cd "$stage" && zip -q -r "$archive" addons LICENSE NOTICE THIRD_PARTY_LICENSES.md VERSION)
+
+          python3 - "$archive" <<'PY'
+          import pathlib
+          import re
+          import sys
+          import zipfile
+
+          archive = pathlib.Path(sys.argv[1])
+          expected = {
+              "addons/gdblood/build_panel.gd",
+              "addons/gdblood/export_plugin.gd",
+              "addons/gdblood/plugin.cfg",
+              "addons/gdblood/running_build.gd",
+              "addons/gdblood/scene_guard.gd",
+              "addons/gdblood/scene_merge.gd",
+              "LICENSE",
+              "NOTICE",
+              "THIRD_PARTY_LICENSES.md",
+              "VERSION",
+          }
+          forbidden_suffixes = (".uid", ".so", ".dll", ".dylib", ".a", ".o", ".exe", ".import")
+          forbidden_segments = (".godot", ".blood", ".gdblood", "__pycache__", ".git")
+          private_path = re.compile(rb"(/home/|/Users/|C:\\Users\\)")
+
+          with zipfile.ZipFile(archive) as zf:
+              files = {info.filename for info in zf.infolist() if not info.is_dir()}
+              missing = expected - files
+              extra = files - expected
+              if missing or extra:
+                  raise SystemExit(f"addon zip mismatch: missing={sorted(missing)} extra={sorted(extra)}")
+              for name in sorted(files):
+                  parts = pathlib.PurePosixPath(name).parts
+                  if any(p.startswith(".") or p in forbidden_segments for p in parts):
+                      raise SystemExit(f"forbidden path in addon zip: {name}")
+                  if name.endswith(forbidden_suffixes):
+                      raise SystemExit(f"forbidden file suffix in addon zip: {name}")
+                  data = zf.read(name)
+                  if private_path.search(data):
+                      raise SystemExit(f"private host path leaked in {name}")
+              print(f"ok: verified {len(files)} files in {archive.name}")
+          PY
+
+      - name: Upload addon archive
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-addon
+          path: ${{ runner.temp }}/dist/gdblood-addon-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish release
+    needs:
+      - build-linux-x86_64
+      - build-windows-x64
+      - build-macos-arm64
+      - package-addon
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"
+            is_release=true
+          else
+            tag="${INPUT_TAG:+v${INPUT_TAG#v}}"
+            tag="${tag:-v0.0.0-dev.${GITHUB_SHA:0:7}}"
+            is_release=false
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+            echo "Invalid release tag: $tag" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "is-release=$is_release" >>"$GITHUB_OUTPUT"
+
+      - name: Download release artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate and verify SHA256SUMS.txt
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          assets=(
+            "gdblood-${TAG}-linux-x86_64.tar.gz"
+            "gdblood-${TAG}-windows-x64.zip"
+            "gdblood-${TAG}-macos-arm64.tar.gz"
+            "gdblood-addon-${TAG}.zip"
+          )
+          for asset in "${assets[@]}"; do
+            if [[ ! -s "dist/$asset" ]]; then
+              echo "Missing or empty release asset: dist/$asset" >&2
+              exit 1
+            fi
+          done
+          (cd dist && LC_ALL=C sha256sum "${assets[@]}" >SHA256SUMS.txt)
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+          {
+            echo "## Release artifacts (${TAG})"
+            echo ""
+            echo "| File | Size | SHA-256 |"
+            echo "|---|---|---|"
+            while read -r sum file; do
+              size="$(stat -c %s "dist/$file")"
+              echo "| \`$file\` | ${size} bytes | \`$sum\` |"
+            done <dist/SHA256SUMS.txt
+          } >>"$GITHUB_STEP_SUMMARY"
+
+      - name: Upload combined dry-run bundle
+        if: steps.meta.outputs.is-release != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-dry-run-${{ steps.meta.outputs.tag }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Create or update GitHub Release
+        if: steps.meta.outputs.is-release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            flags=(--title "gdblood $TAG" --generate-notes)
+            if [[ "$TAG" == *-* ]]; then
+              flags+=(--prerelease)
+            else
+              flags+=(--latest)
+            fi
+            gh release create "$TAG" dist/* "${flags[@]}"
+          fi
