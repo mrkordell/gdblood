@@ -181,6 +181,8 @@ pub struct Extension {
     priv answer: i64 = 0
     /// Whether the class whose turn it is runs in the editor too.
     priv is_tool: bool = false
+    /// Whether the class is the behaviour of a `.blood` script rather than a ClassDB node type.
+    priv is_script: bool = false
     /// Whether Godot took the class whose turn it was. It refuses one whose name it already has.
     priv is_registered: bool = false
     /// The fields that an object has again after a reload.
@@ -216,6 +218,7 @@ pub fn Extension.class<H: ClassHandle, T: Class + std.Storable + std.Portable + 
     members: |mut Members<H>| -> (),
 ) needs { Godot } {
     ext.is_tool = false
+    ext.is_script = false
     ext.take_turn<H, T>(members)
 }
 
@@ -227,6 +230,18 @@ pub fn Extension.tool_class<H: ClassHandle, T: Class + std.Storable + std.Portab
     members: |mut Members<H>| -> (),
 ) needs { Godot } {
     ext.is_tool = true
+    ext.is_script = false
+    ext.take_turn<H, T>(members)
+}
+
+/// `class` for one marked `/// @script`: the behaviour of a `.blood` script, not registered in ClassDB.
+@inline(always)
+pub fn Extension.script_class<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    mut ext: Extension,
+    members: |mut Members<H>| -> (),
+) needs { Godot } {
+    ext.is_tool = false
+    ext.is_script = true
     ext.take_turn<H, T>(members)
 }
 
@@ -306,7 +321,7 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
                 class_id,
                 name,
                 Class.base_name<T>(),
-                if ext.is_tool { 1 } else { 0 },
+                if ext.is_script { 2 } else if ext.is_tool { 1 } else { 0 },
             ) != 0
             if !ext.is_registered { return .None }
             .Some(Members { pass: .Register, class_id, signals: SignalList { class_name: name.clone() } })

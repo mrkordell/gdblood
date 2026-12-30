@@ -93,24 +93,30 @@ priv fn set_run_number(object: Object, steps_name: str, number: i64) needs { God
     gdblood_sys.GdExtensionDispatch.steps_set_run(object.id, steps_name, number)
 }
 
+priv fn steps_method<T: ClassHandle>(steps: Steps<T>) -> str {
+    "__gdblood_steps_${ClassHandle.class_name<T>()}_${steps.name}"
+}
+
 /// `me.start_steps()`: runs the steps from the first, before this returns. If they were waiting already, that run is over.
 pub fn start_steps<T: ClassHandle>(me: T, steps: Steps<T>, first: i64) needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
-    if !has_handler(object, ClassHandle.class_name<T>(), steps.name, "run its steps") { return }
+    let method = steps_method<T>(steps)
+    if !has_handler(object, ClassHandle.class_name<T>(), method, "run its steps") { return }
     let run = gdblood_sys.GdExtensionDispatch.steps_new_run()
-    set_run_number(object, steps.name, run)
-    object.call(steps.name, [.Int(run), .Int(first)]).release()
+    set_run_number(object, method, run)
+    object.call(method, [.Int(run), .Int(first)]).release()
 }
 
 /// `me.stop_steps()`: ends the run. No further step comes, and a step that is running is the last.
 pub fn stop_steps<T: ClassHandle>(me: T, steps: Steps<T>) needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
-    if run_number(object, steps.name) != 0 { set_run_number(object, steps.name, 0) }
+    let method = steps_method<T>(steps)
+    if run_number(object, method) != 0 { set_run_number(object, method, 0) }
 }
 
 /// `me.is_waiting()`: whether a step is still to come. Inside a step it is false, unless that step has started a new run.
 pub fn is_waiting<T: ClassHandle>(me: T, steps: Steps<T>) -> bool needs { Godot } {
-    run_number(ClassHandle.place_of<T>(me).object, steps.name) > 0
+    run_number(ClassHandle.place_of<T>(me).object, steps_method<T>(steps)) > 0
 }
 
 /// The method behind a function marked `@steps`. Only gdblood calls it: with the number of the run, and of the step.
@@ -120,17 +126,18 @@ pub fn Members.steps<T: ClassHandle>(
     steps: Steps<T>,
     body: |T, i64| -> Wait,
 ) needs { Godot } {
+    let method = steps_method<T>(steps)
     if take_turn(mut m) {
         if !begin_call<()>(2) { return }
         let .Some(run) = read_argument<i64>(0) else { return }
         let .Some(step) = read_argument<i64>(1) else { return }
         let me = running_object(m)
         let object = ClassHandle.place_of<T>(me).object
-        if !begin_step(object, steps.name, run) { return }
+        if !begin_step(object, method, run) { return }
         let wait = body(me, step)
-        end_step(object, steps.name, run, step, wait)
+        end_step(object, method, run, step, wait)
     }
-    if starts_method<T, ()>(m, steps.name) {
+    if starts_method<T, ()>(m, method) {
         add_argument<i64>("run")
         add_argument<i64>("step")
         let _ = finish_method()

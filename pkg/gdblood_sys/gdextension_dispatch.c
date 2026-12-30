@@ -3071,6 +3071,7 @@ void gdblood_sys_method_spec_add_default_utf8(const uint8_t *utf8, size_t len) {
 }
 
 static uint8_t gdblood_can_inspect(void);
+static uint8_t gdblood_is_script_class(const uint8_t *name, size_t len);
 
 // What a class says to `gdblood play` alone, such as `_play_load_save`. An exported game must not have a way to call it.
 static uint8_t gdblood_is_for_play(const gdblood_spec_stage_t *stage) {
@@ -3088,6 +3089,10 @@ int32_t gdblood_sys_method_spec_commit(void) {
             "gdblood_sys_method_spec_commit");
         gdblood_clear_spec_stage(&g_method_stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
+    }
+    if (gdblood_is_script_class((const uint8_t *)g_method_stage.class_name, g_method_stage.class_len)) {
+        gdblood_clear_spec_stage(&g_method_stage);
+        return (int32_t)GDEXTENSION_CALL_OK;
     }
     if (gdblood_is_for_play(&g_method_stage) && !gdblood_can_inspect()) {
         gdblood_clear_spec_stage(&g_method_stage);
@@ -3202,7 +3207,9 @@ void gdblood_sys_register_property(
         &info, &prop_name_sn, &prop_cls_sn, &prop_hint_str,
         variant_type, prop_name, prop_len, object_class, object_class_len, hint, hint_string, hint_len, usage);
 
-    g_rt.classdb_register_property(g_rt.library, &cls_sn, &info, &setter_sn, &getter_sn);
+    if (!gdblood_is_script_class(class_name, class_len)) {
+        g_rt.classdb_register_property(g_rt.library, &cls_sn, &info, &setter_sn, &getter_sn);
+    }
     gdblood_note_property(class_name, class_len, &prop_name_sn);
 
     gdblood_destroy_property_info(&prop_name_sn, &prop_cls_sn, &prop_hint_str);
@@ -3217,7 +3224,7 @@ void gdblood_sys_register_constant(
     const uint8_t *enum_name, size_t enum_len,
     const uint8_t *name, size_t name_len,
     int64_t value) {
-    if (!g_rt.classdb_register_integer_constant) {
+    if (!g_rt.classdb_register_integer_constant || gdblood_is_script_class(class_name, class_len)) {
         return;
     }
     gdblood_string_name_t cls_sn = {{0}};
@@ -3236,7 +3243,8 @@ void gdblood_sys_register_property_group(
     const uint8_t *class_name, size_t class_len,
     const uint8_t *title, size_t title_len,
     uint8_t is_subgroup) {
-    if (!g_rt.classdb_register_property_group || !g_rt.classdb_register_property_subgroup) {
+    if (!g_rt.classdb_register_property_group || !g_rt.classdb_register_property_subgroup ||
+        gdblood_is_script_class(class_name, class_len)) {
         return;
     }
     gdblood_string_name_t cls_sn = {{0}};
@@ -3289,6 +3297,10 @@ int32_t gdblood_sys_signal_spec_commit(void) {
             "gdblood_sys_signal_spec_commit");
         gdblood_clear_spec_stage(&g_signal_stage);
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
+    }
+    if (gdblood_is_script_class((const uint8_t *)g_signal_stage.class_name, g_signal_stage.class_len)) {
+        gdblood_clear_spec_stage(&g_signal_stage);
+        return (int32_t)GDEXTENSION_CALL_OK;
     }
 
     gdblood_string_name_t cls_sn = {{0}};
@@ -4648,6 +4660,7 @@ typedef struct {
     uint8_t registered;
     uint8_t is_tool;
     uint8_t is_dormant;  // Runs in the game only, and this is the editor.
+    uint8_t is_script;   // Behaviour of a `.blood` script. Not in ClassDB: the script host asks for it.
     // Property -> default value, of those that open objects may still have a value for. NULL if there are none.
     gdblood_variant_t *dropped;
     int64_t changed_member;  // 0 unless the class has a `changed`.
@@ -5009,6 +5022,22 @@ static int gdblood_place_in(const char *message, char *file, size_t size) {
 
 // Prints `message` against "Class.member" and the author's line: from the message, from `stack`, or
 // where the member is declared. Without a stack it takes the caller's.
+// Maps project-relative paths such as `godot/blood/spinner.blood` to `res://blood/spinner.blood` so Godot opens them on click.
+static void gdblood_name_for_godot(char *file, size_t size) {
+    for (const char *rest = file; rest; rest = strchr(rest, '/') ? strchr(rest, '/') + 1 : NULL) {
+        char path[1024];
+        snprintf(path, sizeof(path), "res://%s", rest);
+        gdblood_string_t text = {{0}};
+        gdblood_sys_string_new_utf8(&text, (const uint8_t *)path, strlen(path));
+        const uint8_t is_there = gdblood_file_exists(&text);
+        gdblood_destroy_string_safe(&text);
+        if (is_there) {
+            snprintf(file, size, "%s", path);
+            return;
+        }
+    }
+}
+
 static void gdblood_print_with_place(
     GDExtensionInterfacePrintError print, const char *message, const char *function, const gdblood_stack_t *stack) {
     gdblood_stack_t taken = {.count = 0};
@@ -5034,6 +5063,9 @@ static void gdblood_print_with_place(
     } else if (line == 0 && gdblood_author_declaration(function, &first)) {
         line = first.line;
         snprintf(file, sizeof(file), "%s", first.file);
+    }
+    if (line > 0) {
+        gdblood_name_for_godot(file, sizeof(file));
     }
     const gdblood_stack_t *outer = g_printed_stack;
     g_printed_stack = stack;
@@ -5225,11 +5257,18 @@ static int64_t gdblood_ask_box(int32_t event, int64_t class_id, uint64_t handle)
 
 // Ends the edit that a trap cut off, so that the object can be used again, and adds to `message`
 // what became of its values. Nothing is left to do for an object that was freed meanwhile.
+static gdblood_instance_t *gdblood_script_instance_of(void *object);
 static char *gdblood_recover_edit(gdblood_held_t held, char *message) {
     // Once another build has the object, its record belongs to that build.
     void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(held.object_id);
     gdblood_instance_t *instance = object
         ? (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+    if (object && (!instance || instance->handle != held.handle)) {
+        gdblood_instance_t *script_inst = gdblood_script_instance_of(object);
+        if (script_inst && script_inst->handle == held.handle) {
+            instance = script_inst;
+        }
+    }
     if (!instance || instance->object_id != held.object_id) {
         return message;
     }
@@ -6267,19 +6306,51 @@ static void gdblood_free_steps(gdblood_instance_t *instance) {
     }
 }
 
-static gdblood_instance_t *gdblood_instance_of(uint64_t object_id) {
+// A node whose own type is written in Blood can also carry a Blood script, so scripts use a separate binding token.
+static const char g_script_token;
+static gdblood_instance_t *gdblood_script_instance_of(void *object) {
+    return (gdblood_instance_t *)g_rt.object_get_instance_binding(object, (void *)(uintptr_t)&g_script_token, NULL);
+}
+
+static gdblood_instance_t *gdblood_instance_of(uint64_t object_id, uint8_t is_script) {
     // Once another build has the object, its record belongs to that build.
     void *object = atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES ? NULL : gdblood_find_object(object_id);
-    return object ? (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL) : NULL;
+    if (!object) {
+        return NULL;
+    }
+    return is_script
+        ? gdblood_script_instance_of(object)
+        : (gdblood_instance_t *)g_rt.object_get_instance_binding(object, g_rt.library, NULL);
+}
+
+static gdblood_instance_t *gdblood_steps_instance_of(uint64_t object_id, const uint8_t *name, size_t name_len) {
+    if (g_frame && g_frame->instance && g_frame->instance->object_id == object_id) {
+        return g_frame->instance;
+    }
+    gdblood_instance_t *node = gdblood_instance_of(object_id, 0);
+    gdblood_instance_t *script = gdblood_instance_of(object_id, 1);
+    if (node && script) {
+        static const char prefix[] = "__gdblood_steps_";
+        const size_t plen = sizeof(prefix) - 1;
+        if (name_len > plen && memcmp(name, prefix, plen) == 0) {
+            const gdblood_class_t *scls = &g_classes[script->class_id];
+            if (name_len > plen + scls->name_len &&
+                memcmp(name + plen, scls->name, scls->name_len) == 0 &&
+                name[plen + scls->name_len] == '_') {
+                return script;
+            }
+        }
+    }
+    return node ? node : script;
 }
 
 int64_t gdblood_sys_steps_run(uint64_t object_id, const uint8_t *name, size_t name_len) {
-    const gdblood_steps_t *steps = gdblood_find_steps(gdblood_instance_of(object_id), name, name_len);
+    const gdblood_steps_t *steps = gdblood_find_steps(gdblood_steps_instance_of(object_id, name, name_len), name, name_len);
     return steps ? steps->run : 0;
 }
 
 void gdblood_sys_steps_set_run(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t run) {
-    gdblood_instance_t *instance = gdblood_instance_of(object_id);
+    gdblood_instance_t *instance = gdblood_steps_instance_of(object_id, name, name_len);
     if (instance) {
         gdblood_set_steps_run(instance, name, name_len, run);
     }
@@ -6443,7 +6514,7 @@ static void gdblood_save_classes(void) {
     int64_t count = 0;
     for (int i = 1; i < GDBLOOD_MAX_CLASSES && g_classes[i].name; ++i) {
         const gdblood_class_t *cls = &g_classes[i];
-        if (!cls->registered) {
+        if (!cls->registered || cls->is_script) {
             continue;
         }
         gdblood_sys_value_push_text(GDEXTENSION_VARIANT_TYPE_STRING, (const uint8_t *)cls->name, cls->name_len);
@@ -6606,7 +6677,12 @@ GDBLOOD_HOT uint8_t gdblood_can_serve(const gdblood_instance_t *instance) {
 // ---------------------------------------------------------------------------
 
 typedef struct {
-    uint64_t *items;
+    uint64_t object_id;
+    uint8_t is_script;
+} gdblood_change_ref_t;
+
+typedef struct {
+    gdblood_change_ref_t *items;
     size_t count;
     size_t capacity;
 } gdblood_changes_t;
@@ -6633,17 +6709,17 @@ static uint64_t g_show_number;  // Another one for each run of a `changed`.
 static uint64_t g_round = 1;
 static uint64_t g_frame_number = 2;
 
-static void gdblood_changes_add(gdblood_changes_t *list, uint64_t object_id) {
+static void gdblood_changes_add(gdblood_changes_t *list, gdblood_change_ref_t ref) {
     if (list->count == list->capacity) {
         size_t capacity = list->capacity ? list->capacity * 2 : 64;
-        uint64_t *grown = (uint64_t *)realloc(list->items, capacity * sizeof(*grown));
+        gdblood_change_ref_t *grown = (gdblood_change_ref_t *)realloc(list->items, capacity * sizeof(*grown));
         if (!grown) {
             abort();
         }
         list->items = grown;
         list->capacity = capacity;
     }
-    list->items[list->count++] = object_id;
+    list->items[list->count++] = ref;
 }
 
 static atomic_flag g_wake_lock = ATOMIC_FLAG_INIT;
@@ -6760,10 +6836,11 @@ static void gdblood_wake(void) {
 }
 
 static void gdblood_list_change(gdblood_instance_t *instance) {
+    const gdblood_change_ref_t ref = {instance->object_id, g_classes[instance->class_id].is_script};
     if (!g_is_main_thread) {
         if (!atomic_exchange(&instance->is_listed_elsewhere, 1)) {
             gdblood_lock(&g_changes_lock);
-            gdblood_changes_add(&g_changes_elsewhere, instance->object_id);
+            gdblood_changes_add(&g_changes_elsewhere, ref);
             atomic_store(&g_has_changes_elsewhere, 1);
             gdblood_unlock(&g_changes_lock);
             gdblood_wake();
@@ -6777,7 +6854,7 @@ static void gdblood_list_change(gdblood_instance_t *instance) {
     instance->changer_object = call ? call->object_id : 0;
     instance->changer_class = call ? call->class_id : 0;
     instance->changer_member = call ? call->member : 0;
-    gdblood_changes_add(&g_changes, instance->object_id);
+    gdblood_changes_add(&g_changes, ref);
     if (!g_is_showing) {
         gdblood_wake();
     }
@@ -6887,7 +6964,8 @@ static void gdblood_reach_limit(gdblood_instance_t *instance) {
 
 static void gdblood_show_in_next_frame(gdblood_instance_t *instance) {
     atomic_store(&instance->is_listed, 1);
-    gdblood_changes_add(&g_changes_later, instance->object_id);
+    const gdblood_change_ref_t ref = {instance->object_id, g_classes[instance->class_id].is_script};
+    gdblood_changes_add(&g_changes_later, ref);
 }
 
 // Runs `changed`, if the object is another one than it showed. That counts as shown when it begins, so that a mistake in
@@ -6931,7 +7009,7 @@ static void gdblood_take_changes_elsewhere(void) {
     atomic_store(&g_has_changes_elsewhere, 0);
     gdblood_unlock(&g_changes_lock);
     for (size_t i = 0; i < taken.count; ++i) {
-        gdblood_instance_t *instance = gdblood_instance_of(taken.items[i]);
+        gdblood_instance_t *instance = gdblood_instance_of(taken.items[i].object_id, taken.items[i].is_script);
         if (instance) {
             atomic_store(&instance->is_listed_elsewhere, 0);
             if (!atomic_exchange(&instance->is_listed, 1)) {
@@ -7023,7 +7101,7 @@ static void gdblood_show_changes(uint8_t is_asked) {
     g_is_showing = 1;
     // The last in the list is next, and at first that is what changed first.
     for (size_t i = 0, last = g_changes.count; i + 1 < last; ++i) {
-        const uint64_t moved = g_changes.items[i];
+        const gdblood_change_ref_t moved = g_changes.items[i];
         g_changes.items[i] = g_changes.items[--last];
         g_changes.items[last] = moved;
     }
@@ -7036,13 +7114,13 @@ static void gdblood_show_changes(uint8_t is_asked) {
     for (int round = 0; round < GDBLOOD_MOST_ROUNDS && g_changes.count > 0; ++round) {
         ++g_round;
         while (g_changes.count > 0) {
-            const uint64_t object_id = g_changes.items[--g_changes.count];
-            gdblood_instance_t *instance = gdblood_instance_of(object_id);
+            const gdblood_change_ref_t ref = g_changes.items[--g_changes.count];
+            gdblood_instance_t *instance = gdblood_instance_of(ref.object_id, ref.is_script);
             if (!instance || !instance->shows) {
                 continue;
             }
             if (instance->shown_round == g_round) {
-                gdblood_changes_add(&g_changes_again, object_id);
+                gdblood_changes_add(&g_changes_again, ref);
                 continue;
             }
             atomic_store(&instance->is_listed, 0);
@@ -7053,7 +7131,7 @@ static void gdblood_show_changes(uint8_t is_asked) {
         g_changes_again = empty;
     }
     for (size_t i = 0; i < g_changes.count; ++i) {
-        gdblood_instance_t *instance = gdblood_instance_of(g_changes.items[i]);
+        gdblood_instance_t *instance = gdblood_instance_of(g_changes.items[i].object_id, g_changes.items[i].is_script);
         if (instance) {
             if (instance->frame_shows >= GDBLOOD_MOST_ROUNDS) {
                 gdblood_reach_limit(instance);
@@ -7826,7 +7904,7 @@ static void gdblood_stop_jobs(void) {
 static void *g_language;
 // Each game's extension in a project needs a class, a name and an extension of its own.
 static char g_language_class[32];
-static char g_language_name[16] = "Blood";
+static char g_language_name[24] = "Blood";
 static char g_language_extension[16];
 
 static void gdblood_set_entry(gdblood_variant_t *dictionary, const char *name, const gdblood_variant_t *value) {
@@ -7855,7 +7933,10 @@ static void gdblood_language_stack(void *self, const GDExtensionConstTypePtr *ar
         gdblood_variant_t value = {{0}};
         gdblood_variant_t ignored = {{0}};
         gdblood_variant_construct(GDEXTENSION_VARIANT_TYPE_DICTIONARY, &entry, NULL, 0);
-        gdblood_sys_string_set_variant(&value, (const uint8_t *)lines[i].file, strlen(lines[i].file));
+        char file[1024];
+        snprintf(file, sizeof(file), "%s", lines[i].file);
+        gdblood_name_for_godot(file, sizeof(file));
+        gdblood_sys_string_set_variant(&value, (const uint8_t *)file, strlen(file));
         gdblood_set_entry(&entry, "file", &value);
         gdblood_destroy_variant_safe(&value);
         gdblood_sys_string_set_variant(&value, (const uint8_t *)lines[i].function, strlen(lines[i].function));
@@ -7978,6 +8059,10 @@ static void gdblood_add_language(void) {
     } while (gdblood_class_exists((const uint8_t *)g_language_class, strlen(g_language_class)));
     if (number > 1) {
         snprintf(g_language_name, sizeof(g_language_name), "Blood %d", number);
+    } else if (gdblood_class_exists((const uint8_t *)"BloodLanguage", 13)) {
+        snprintf(g_language_name, sizeof(g_language_name), "Blood backtraces");
+    } else {
+        snprintf(g_language_name, sizeof(g_language_name), "Blood");
     }
     snprintf(g_language_extension, sizeof(g_language_extension), "blood%d", number);
     gdblood_string_name_t name = {{0}};
@@ -8399,7 +8484,10 @@ static void gdblood_say_wrong_kind(const char *kind) {
 // lie at the path, or the project may name one file for both. The C of a debug build is compiled without optimization.
 //
 // `check` and `play` read `gdblood_build` of `Engine`, and `run` has it printed.
+static void gdblood_offer_scripts(void);
+static void gdblood_withdraw_scripts(void);
 static void gdblood_tell_kind(void) {
+    gdblood_offer_scripts();
 #ifdef __OPTIMIZE__
     const char *kind = "release";
 #else
@@ -8603,6 +8691,7 @@ static void gdblood_blood_deinit_level(int32_t level) {
         return;
     }
     g_is_main_thread = 1;
+    gdblood_withdraw_scripts();
     gdblood_stop_jobs();
     gdblood_forget_saved();
     if (gdblood_can_reload() && gdblood_is_editor()) {
@@ -9322,7 +9411,8 @@ static void gdblood_warn_of_script_classes(void) {
         void *name = gdblood_sys_variant_key_box(entry, &class_key);
         char class_name[GDBLOOD_MAX_NAME_BYTES] = {0};
         gdblood_sys_variant_to_utf8_copy(name, (uint8_t *)class_name, sizeof(class_name) - 1);
-        if (gdblood_find_class((const uint8_t *)class_name, strlen(class_name))) {
+        const gdblood_class_t *found = gdblood_find_class((const uint8_t *)class_name, strlen(class_name));
+        if (found && !found->is_script) {
             void *path = gdblood_sys_variant_key_box(entry, &path_key);
             char script[512] = {0};
             gdblood_sys_variant_to_utf8_copy(path, (uint8_t *)script, sizeof(script) - 1);
@@ -9369,9 +9459,15 @@ uint8_t gdblood_sys_register_blood_class(
     if (!cls->name || !cls->parent) {
         return 0;
     }
-    cls->is_tool = is_tool;
+    cls->is_tool = is_tool == 1;
+    cls->is_script = is_tool == 2;
     if (g_only_names_classes) {
         return 0;
+    }
+    if (cls->is_script) {
+        cls->is_dormant = gdblood_is_editor();
+        cls->registered = 1;
+        return 1;
     }
     // Godot would refuse the class but still add its methods to the one that has the name, whose
     // instances belong to a different struct.
@@ -9436,7 +9532,9 @@ static void gdblood_forget_defaults(gdblood_class_t *cls) {
 
 void gdblood_sys_unregister_blood_class(int64_t class_id) {
     if (class_id > 0 && class_id < GDBLOOD_MAX_CLASSES && g_classes[class_id].registered) {
-        gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
+        if (!g_classes[class_id].is_script) {
+            gdblood_sys_unregister_class((const uint8_t *)g_classes[class_id].name, g_classes[class_id].name_len);
+        }
         g_classes[class_id].registered = 0;
         gdblood_sys_variant_box_free(g_classes[class_id].dropped);
         g_classes[class_id].dropped = NULL;
@@ -9470,7 +9568,16 @@ uint8_t gdblood_sys_object_is_class(uint64_t object_id, const uint8_t *class_nam
 static _Thread_local uint64_t g_found_cell;
 
 uint64_t gdblood_sys_object_state(uint64_t object_id, const uint8_t *class_name, size_t class_len) {
-    const gdblood_instance_t *instance = gdblood_instance_of(object_id);
+    const gdblood_instance_t *instance = gdblood_instance_of(object_id, 0);
+    if (instance) {
+        const gdblood_class_t *cls = &g_classes[instance->class_id];
+        if (cls->name_len != class_len || memcmp(cls->name, class_name, class_len) != 0) {
+            instance = NULL;
+        }
+    }
+    if (!instance) {
+        instance = gdblood_instance_of(object_id, 1);
+    }
     if (!instance || (atomic_load(&instance->waiting) && !g_is_main_thread)) {
         return 0;
     }
@@ -9990,4 +10097,162 @@ static void gdblood_return_zero(gdblood_frame_t *frame) {
             break;
     }
     g_frame = outer;
+}
+
+// ---------------------------------------------------------------------------
+// Behaviour bridge for `.blood` scripts
+//
+// The portable C script host (`blood_host.c`) looks up this table in `Engine`
+// metadata (`GDBLOOD_SCRIPT_META`) with a monotonic generation counter so live
+// reload and unload are detected cleanly without caching stale pointers.
+// ---------------------------------------------------------------------------
+
+#include "script_behaviour.h"
+
+static uint8_t gdblood_is_script_class(const uint8_t *name, size_t len) {
+    for (int64_t i = 1; i <= g_class_count; ++i) {
+        if (g_classes[i].is_script && g_classes[i].name_len == len && memcmp(g_classes[i].name, name, len) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int64_t gdblood_script_find_class(const char *name) {
+    for (int64_t i = 1; i <= g_class_count; ++i) {
+        if (g_classes[i].is_script && g_classes[i].registered && strcmp(g_classes[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+static const char *gdblood_script_base(int64_t class_id) {
+    return (class_id > 0 && class_id <= g_class_count) ? g_classes[class_id].parent : "";
+}
+
+static int64_t gdblood_script_find_member(int64_t class_id, const char *name, int32_t kind) {
+    if (class_id <= 0 || class_id > g_class_count) {
+        return 0;
+    }
+    const gdblood_class_t *cls = &g_classes[class_id];
+    if (kind != GDBLOOD_SCRIPT_METHOD) {
+        gdblood_string_name_t wanted = {{0}};
+        g_rt.string_name_new_utf8(&wanted, name, (GDExtensionInt)strlen(name));
+        int64_t member = 0;
+        for (size_t i = 0; i < cls->property_count && !member; ++i) {
+            if (memcmp(&cls->properties[i], &wanted, sizeof(wanted)) == 0) {
+                member = -((int64_t)i * 2 + (kind == GDBLOOD_SCRIPT_SETTER ? 1 : 2));
+            }
+        }
+        gdblood_destroy_string_name_safe(&wanted);
+        return member;
+    }
+    for (int64_t member = 1;; ++member) {
+        char *text = gdblood_member_text(class_id, member);
+        const uint8_t is_it = text && strcmp(text, name) == 0;
+        const uint8_t is_end = !text;
+        free(text);
+        if (is_it || is_end) {
+            return is_it ? member : 0;
+        }
+    }
+}
+
+static _Thread_local gdblood_instance_t *g_binding_of_new_script;
+static void *gdblood_script_bind(void *token, void *object) {
+    (void)token;
+    (void)object;
+    return g_binding_of_new_script;
+}
+
+static void *gdblood_script_attach(int64_t class_id, void *object) {
+    gdblood_instance_t *instance = gdblood_new_instance(class_id, object);
+    if (instance) {
+        static const GDExtensionInstanceBindingCallbacks callbacks = {gdblood_script_bind, NULL, NULL};
+        g_binding_of_new_script = instance;
+        g_rt.object_get_instance_binding(object, (void *)(uintptr_t)&g_script_token, &callbacks);
+        g_binding_of_new_script = NULL;
+    }
+    return instance;
+}
+
+static void gdblood_script_detach(void *instance, void *object) {
+    static GDExtensionInterfaceObjectFreeInstanceBinding free_binding;
+    if (!free_binding) {
+        gdblood_load_symbol((void **)&free_binding, "object_free_instance_binding");
+    }
+    if (free_binding) {
+        free_binding(object, (void *)(uintptr_t)&g_script_token);
+    }
+    gdblood_blood_free(((gdblood_instance_t *)instance)->class_id, instance);
+}
+
+static int32_t gdblood_script_call(
+    void *instance,
+    int64_t member,
+    const void *const *args,
+    int64_t count,
+    void *ret,
+    int32_t *argument,
+    int32_t *expected) {
+    const int32_t error = gdblood_blood_call(member, instance, args, count, ret);
+    if (error) {
+        *argument = g_call_error_argument;
+        *expected = g_call_error_expected;
+    }
+    return error;
+}
+
+static gdblood_script_behaviour_t g_script_behaviour = {
+    GDBLOOD_SCRIPT_VERSION,
+    0,
+    gdblood_script_find_class,
+    gdblood_script_base,
+    gdblood_script_find_member,
+    gdblood_script_attach,
+    gdblood_script_detach,
+    gdblood_script_call,
+    gdblood_blood_notification,
+};
+
+static void gdblood_offer_scripts(void) {
+    gdblood_variant_t zero = {{0}};
+    gdblood_variant_t prev_gen = {{0}};
+    gdblood_sys_variant_from_i64(&zero, 0);
+    gdblood_call_engine_meta(GDBLOOD_SCRIPT_GEN_META, "get_meta", &zero, &prev_gen);
+    const uint64_t next_gen = (uint64_t)gdblood_sys_variant_to_i64(&prev_gen) + 1;
+    gdblood_destroy_variant_safe(&prev_gen);
+    gdblood_destroy_variant_safe(&zero);
+
+    g_script_behaviour.generation = next_gen;
+
+    gdblood_variant_t gen_val = {{0}};
+    gdblood_variant_t ignored = {{0}};
+    gdblood_sys_variant_from_i64(&gen_val, (int64_t)next_gen);
+    gdblood_call_engine_meta(GDBLOOD_SCRIPT_GEN_META, "set_meta", &gen_val, &ignored);
+    gdblood_destroy_variant_safe(&ignored);
+    gdblood_destroy_variant_safe(&gen_val);
+
+    gdblood_variant_t value = {{0}};
+    memset(&ignored, 0, sizeof(ignored));
+    gdblood_sys_variant_from_i64(&value, (int64_t)(intptr_t)&g_script_behaviour);
+    gdblood_call_engine_meta(GDBLOOD_SCRIPT_META, "set_meta", &value, &ignored);
+    gdblood_destroy_variant_safe(&ignored);
+    gdblood_destroy_variant_safe(&value);
+}
+
+static void gdblood_withdraw_scripts(void) {
+    gdblood_variant_t zero = {{0}};
+    gdblood_variant_t current = {{0}};
+    gdblood_sys_variant_from_i64(&zero, 0);
+    gdblood_call_engine_meta(GDBLOOD_SCRIPT_META, "get_meta", &zero, &current);
+    const int64_t ptr = gdblood_sys_variant_to_i64(&current);
+    gdblood_destroy_variant_safe(&current);
+    gdblood_destroy_variant_safe(&zero);
+    if (ptr == (int64_t)(intptr_t)&g_script_behaviour) {
+        gdblood_variant_t ignored = {{0}};
+        gdblood_call_engine_meta(GDBLOOD_SCRIPT_META, "remove_meta", NULL, &ignored);
+        gdblood_destroy_variant_safe(&ignored);
+    }
 }
