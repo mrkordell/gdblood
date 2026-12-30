@@ -1,0 +1,194 @@
+namespace gdblood_cli
+
+// Fast in-process computation of the library source hash, matching `scripts/library_source.sh hash` bit for bit.
+//
+// `gdblood/pkg` is ~35 MB across ~2,000 files and almost never changes between builds. Caching per-file SHA-256 digests
+// by `(size, mtime_ns, inode)` avoids reading and hashing `gdblood/pkg` twice on every build while staying exact.
+
+priv const ENGINE_HASH_CACHE_VERSION: str = "v1"
+
+priv struct CachedFileHash {
+    len: u64
+    modified_ns: i64
+    inode: u64
+    sha256: str
+}
+
+/// Reusable per-file hash cache for `gdblood`'s own files across repeated `hash_source` calls in one command.
+pub struct SourceHashCache {
+    gdblood: str = ""
+    loaded: bool = false
+    dirty: bool = false
+    entries: Map<str, CachedFileHash> = Map.new()
+}
+
+/// Computes the exact same SHA-256 digest as `scripts/library_source.sh hash <root>`, falling back to the script if any
+/// file is a symlink or has characters that `sha256sum` escapes.
+pub fn hash_source_fast(root: str, gdblood: str, mut cache: SourceHashCache) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    if try_hash_source(root, gdblood, mut cache)? is .Some(digest) { return digest }
+    let output = ask_library_source(["hash", root.clone()])?
+    if !(output.status is .Code { code: 0 }) { fail Stopped { reason: output.stderr.trim().clone() } }
+    output.stdout.trim().clone()
+}
+
+priv fn try_hash_source(root: str, gdblood: str, mut cache: SourceHashCache) -> Option<str> needs { std.sys.Fs } fails { Stopped } {
+    let manifest_path = std.path.join(root, "workspace.blood")
+    let manifest_bytes = std.sys.Fs.read(manifest_path) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let manifest_text = std.text.from_utf8_slice(manifest_bytes.view_of()) catch { Malformed { .. } => return .None }
+    let folders: Vec<str> = []
+    for member in list_workspace_members(manifest_text) {
+        let full = std.path.join(root, member)
+        let info = (try std.sys.Fs.stat(full)).ok() ?? continue
+        if info.kind is .Symlink { return .None }
+        if info.kind is .Dir { folders.push(member.clone()) }
+    }
+    let workspace_files = collect_hash_files(root, folders)? ?? return .None
+    let gdblood_files = collect_hash_files(gdblood, ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"])? ?? return .None
+
+    let outer = std.crypto.Sha256.new()
+    push_hash_line(mut outer, sha256_of(manifest_bytes.view_of()), "workspace.blood")
+    for rel in workspace_files {
+        let bytes = std.sys.Fs.read(std.path.join(root, rel)) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        push_hash_line(mut outer, sha256_of(bytes.view_of()), rel)
+    }
+
+    cache.load(root, gdblood)
+    let next_entries: Map<str, CachedFileHash> = Map.new()
+    for rel in gdblood_files {
+        let full = std.path.join(gdblood, rel)
+        let info = std.sys.Fs.stat(full) catch { std.sys.IoError { .. } => return .None }
+        if info.kind is .Symlink { return .None }
+        let digest = ""
+        if cache.entries.get_view(rel) is .Some(prev) && prev.len == info.len && prev.modified_ns == info.modified.ns && prev.inode == info.inode {
+            digest = prev.sha256.clone()
+        } else {
+            let bytes = std.sys.Fs.read(full) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+            digest = sha256_of(bytes.view_of())
+            cache.dirty = true
+        }
+        next_entries.insert(rel.clone(), CachedFileHash { len: info.len, modified_ns: info.modified.ns, inode: info.inode, sha256: digest.clone() })
+        push_hash_line(mut outer, digest, rel)
+    }
+    if next_entries.len() != cache.entries.len() { cache.dirty = true }
+    cache.entries = move next_entries
+    cache.save(root)
+
+    let out = std.bytes.Bytes.new()
+    for byte in outer.finish() { out.push_hex(byte.to_u64(), 2, .Lower) }
+    .Some(out.into_str_lossy())
+}
+
+priv fn push_hash_line(mut sum: std.crypto.Sha256, digest: str, rel: str) {
+    sum.update(std.bytes.of_str("$digest  $rel\n").view_of())
+}
+
+/// Mirrors `list_members()` in `scripts/library_source.sh`: strips `//` comments per line, extracts quoted strings,
+/// strips trailing `/*` or `/**`, and ignores `.gdblood/*`.
+priv fn list_workspace_members(text: str) -> Vec<str> {
+    let out: Vec<str> = []
+    for raw in text.lines() {
+        let line: str = if (try raw.find("//")).ok() is .Some(at) { raw[0..at].clone() } else { raw.clone() }
+        let i: u64 = 0
+        while i < line.len() {
+            if line.byte(i) != '"' {
+                i += 1
+                continue
+            }
+            let start = i + 1
+            i = start
+            while i < line.len() && line.byte(i) != '"' { i += 1 }
+            if i < line.len() {
+                let item: str = line[start..i].clone()
+                if item.ends_with("/**") {
+                    item = item[0..item.len() - 3].clone()
+                } else if item.ends_with("/*") {
+                    item = item[0..item.len() - 2].clone()
+                }
+                if !item.starts_with(".gdblood/") && item != "" { out.push(item) }
+                i += 1
+            }
+        }
+    }
+    out
+}
+
+/// Mirrors `hash_files()` in `scripts/library_source.sh`: walks `roots` under `base`, pruning `.?*`,
+/// `gdblood_generated`, and directories containing `project.godot`, returning sorted unique relative paths.
+/// Returns `.None` if any visited entry is a symlink or has characters that `sha256sum` escapes.
+priv fn collect_hash_files(base: str, roots: Vec<str>) -> Option<Vec<str>> needs { std.sys.Fs } fails { Stopped } {
+    if roots.is_empty() { return .Some([]) }
+    let files: Vec<str> = []
+    let stack: Vec<str> = []
+    for item in roots {
+        if has_escaped_path_char(item) { return .None }
+        let full = std.path.join(base, item)
+        let info = std.sys.Fs.stat(full) catch { std.sys.IoError { .. } => return .None }
+        if info.kind is .Symlink { return .None }
+        let leaf = file_name(item)
+        if info.kind is .Dir {
+            if is_pruned_name(leaf) || exists(std.path.join(full, "project.godot")) { continue }
+            stack.push(item.clone())
+        } else if info.kind is .File {
+            if !is_pruned_name(leaf) { files.push(item.clone()) }
+        }
+    }
+    while !stack.is_empty() {
+        let dir = stack.pop() catch { NotFound { .. } => break }
+        for entry in list_folder(std.path.join(base, dir))? {
+            if has_escaped_path_char(entry.name) { return .None }
+            if entry.kind is .Symlink { return .None }
+            if is_pruned_name(entry.name) { continue }
+            let rel = if dir == "" { entry.name.clone() } else { "$dir/${entry.name}" }
+            if entry.kind is .Dir {
+                if exists(std.path.join(base, "$rel/project.godot")) { continue }
+                stack.push(rel)
+            } else if entry.kind is .File {
+                files.push(rel)
+            }
+        }
+    }
+    files.sort()
+    let unique: Vec<str> = []
+    for path in files {
+        if unique.is_empty() || unique[unique.len() - 1] != path { unique.push(path.clone()) }
+    }
+    .Some(unique)
+}
+
+priv fn is_pruned_name(name: str) -> bool { (name.starts_with(".") && name.len() >= 2) || name == "gdblood_generated" }
+
+priv fn has_escaped_path_char(name: str) -> bool { name.contains("\n") || name.contains("\r") || name.contains("\\") }
+
+priv fn engine_hash_cache_path(root: str) -> str { std.path.join(root, ".gdblood/engine_hash_$ENGINE_HASH_CACHE_VERSION.tsv") }
+
+priv fn SourceHashCache.load(mut cache: SourceHashCache, root: str, gdblood: str) needs { std.sys.Fs } {
+    if cache.loaded && cache.gdblood == gdblood { return }
+    cache.gdblood = gdblood.clone()
+    cache.loaded = true
+    cache.dirty = false
+    cache.entries = Map.new()
+    let text = (try std.sys.Fs.read_text(engine_hash_cache_path(root))).ok() ?? return
+    let lines = text.lines()
+    if lines.len() < 2 || lines[0] != ENGINE_HASH_CACHE_VERSION || lines[1] != gdblood { return }
+    for i in 2..lines.len() {
+        let parts = lines[i].split("\t")
+        if parts.len() != 5 { continue }
+        let len = (try std.num.parse_u64(parts[1])).ok() ?? continue
+        let modified_ns = (try std.num.parse_i64(parts[2])).ok() ?? continue
+        let inode = (try std.num.parse_u64(parts[3])).ok() ?? continue
+        cache.entries.insert(parts[0].clone(), CachedFileHash { len, modified_ns, inode, sha256: parts[4].clone() })
+    }
+}
+
+priv fn SourceHashCache.save(mut cache: SourceHashCache, root: str) needs { std.sys.Fs } {
+    if !cache.dirty { return }
+    let folder = (try own_folder(root, ".gdblood")).ok() ?? return
+    let out = std.bytes.Bytes.new()
+    out.push_str("$ENGINE_HASH_CACHE_VERSION\n${cache.gdblood}\n")
+    for rel in cache.entries.keys_view() {
+        let entry = cache.entries.get_view(rel) ?? continue
+        out.push_str("$rel\t${entry.len}\t${entry.modified_ns}\t${entry.inode}\t${entry.sha256}\n")
+    }
+    let path = std.path.join(folder, "engine_hash_$ENGINE_HASH_CACHE_VERSION.tsv")
+    if (try std.sys.Fs.write_atomic(path, out.view_of())).is_ok() { cache.dirty = false }
+}

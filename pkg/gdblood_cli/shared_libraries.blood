@@ -15,16 +15,42 @@ priv const HARMLESS_SETTINGS: Vec<str> = [
 /// What `scripts/steam_linux_clang.sh` reads.
 priv const STEAM_SETTINGS: Vec<str> = ["GDBLOOD_LINUX_SYSROOT", "GDBLOOD_CLANG"]
 
+/// Cached tool versions for one build so `blood --version` and `library_source.sh tools` run once instead of per step.
+pub struct ToolStamp {
+    pub blood_path: str = ""
+    pub blood_ver: str = ""
+    pub has_tools: bool = false
+    pub tools_ok: bool = false
+    pub tools_out: str = ""
+}
+
+pub fn ToolStamp.blood_version(mut stamp: ToolStamp, blood: str) -> str needs { std.sys.Process } fails { Stopped } {
+    if stamp.blood_path == blood && stamp.blood_ver != "" { return stamp.blood_ver.clone() }
+    let output = std.sys.Process.run_status(command_in("/", blood, ["--version"])) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    stamp.blood_path = blood.clone()
+    stamp.blood_ver = output.stdout.clone()
+    output.stdout
+}
+
+priv fn ToolStamp.tools(mut stamp: ToolStamp) -> Option<str> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    if !stamp.has_tools {
+        let output = ask_library_source(["tools"])?
+        stamp.has_tools = true
+        stamp.tools_ok = output.status is .Code { code: 0 }
+        stamp.tools_out = output.stdout.clone()
+    }
+    if stamp.tools_ok { .Some(stamp.tools_out.clone()) } else { .None }
+}
+
 /// Where the library of this source would be, or nothing if it is not shared.
-pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Option<str> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+pub fn shared_library(source: str, package: str, kind: str, blood: str, mut stamp: ToolStamp) -> Option<str> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
     // A debugger would look for the source in the other folder.
     if kind == "debugger" { return .None }
     let folder = shared_folder() ?? return .None
-    let version = std.sys.Process.run_status(command_in("/", blood, ["--version"])) catch { std.sys.IoError { kind: why, path } => fail stop_on_io(std.sys.IoError { kind: why, path }) }
+    let version = stamp.blood_version(blood)?
     // Whoever installs a program that makes a better library, and builds again, wants that one.
-    let tools = ask_library_source(["tools"])?
-    if !(tools.status is .Code { code: 0 }) { return .None }
-    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version.stdout.clone(), tools.stdout.clone(), this_processor()?]
+    let tools = stamp.tools()? ?? return .None
+    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version, tools, this_processor()?]
     let settings: Vec<str> = []
     for (name, value) in std.sys.Env.vars() { if (name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name)) || STEAM_SETTINGS.contains(name) { settings.push("$name=$value") } }
     settings.sort()
@@ -33,8 +59,10 @@ pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Optio
 }
 
 priv fn shared_folder() -> Option<str> needs { std.sys.Env } {
+    if std.sys.Env.var("GDBLOOD_SHARED") == .Some("0") { return .None }
+    if std.sys.Env.var("GDBLOOD_CACHE_DIR") is .Some(dir) && dir.starts_with("/") { return .Some(dir) }
     let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.cache"
-    if !caches.starts_with("/") || std.sys.Env.var("GDBLOOD_SHARED") == .Some("0") { .None } else { .Some("$caches/gdblood") }
+    if !caches.starts_with("/") { .None } else { .Some("$caches/gdblood") }
 }
 
 /// Puts the library at `shared` into the file `to`. False if there is none, or not a whole one.

@@ -20,7 +20,8 @@ version_of() { "$1" --version 2>/dev/null | sed -n 's/^blood \([0-9.]*\).*/\1/p'
 # PATH, and for all copies on this computer, so that a fresh clone finds a Blood that is on nobody's PATH.
 remembered="$source/.gdblood/blood_path"
 caches="${XDG_CACHE_HOME:-${HOME:-}/.cache}"
-shared="$caches/gdblood/blood-$wanted"
+gdblood_cache="${GDBLOOD_CACHE_DIR:-$caches/gdblood}"
+shared="$gdblood_cache/blood-$wanted"
 installed="${HOME:-}/.blood/toolchains/v$wanted/blood"
 blood="$(command -v "${BLOOD:-blood}" || true)"
 found="${blood:+$(version_of "$blood")}"
@@ -53,8 +54,8 @@ if [[ -n "$blood" ]]; then
     mkdir -p "$source/.gdblood"
     echo "$BLOOD" >"$remembered"
   fi
-  if [[ "$found" == "$wanted" && "$caches" == /* && "$(cat "$shared" 2>/dev/null || true)" != "$BLOOD" ]]; then
-    { mkdir -p "$caches/gdblood" && echo "$BLOOD" >"$shared.$$" && mv "$shared.$$" "$shared"; } 2>/dev/null || true
+  if [[ "$found" == "$wanted" && "$gdblood_cache" == /* && "$(cat "$shared" 2>/dev/null || true)" != "$BLOOD" ]]; then
+    { mkdir -p "$gdblood_cache" && echo "$BLOOD" >"$shared.$$" && mv "$shared.$$" "$shared"; } 2>/dev/null || true
   fi
 fi
 
@@ -73,7 +74,7 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
   # The same source with the same Blood makes the same program in every copy of gdblood.
   same="$(cd "$source" && { "$BLOOD" --version; uname -sm; env | grep '^BLOOD_\(CC\|CPU\|LTO\)' || true; sha256sum ./*.blood; } | sha256sum | cut -d ' ' -f 1)"
   kept="" is_taken=""
-  if [[ "$caches" == /* && "${GDBLOOD_SHARED:-1}" != 0 ]]; then kept="$caches/gdblood/commands/$same"; fi
+  if [[ "$gdblood_cache" == /* && "${GDBLOOD_SHARED:-1}" != 0 ]]; then kept="$gdblood_cache/commands/$same"; fi
   # Mostly under a second. With a new Blood or a new gdblood it is much longer, and then nobody should have to guess why.
   (sleep 1 >/dev/null 2>&1 && echo "gdblood: building its own command, which takes a while the first time on a computer" >&2) >/dev/null &
   says=$!
@@ -91,11 +92,11 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
   # Also in place of one that is broken.
   if [[ -n "$kept" && -z "$is_taken" ]]; then
     {
-      mkdir -p "$caches/gdblood/commands" && cp "$program.$$" "$kept.$$" && sha256sum <"$kept.$$" >"$kept.sha256.$$" &&
+      mkdir -p "$gdblood_cache/commands" && cp "$program.$$" "$kept.$$" && sha256sum <"$kept.$$" >"$kept.sha256.$$" &&
         mv "$kept.$$" "$kept" && mv "$kept.sha256.$$" "$kept.sha256"
       # The newest ten.
       # shellcheck disable=SC2012 # The names are hashes.
-      ls -t "$caches/gdblood/commands"/*.sha256 | tail -n +11 | while IFS= read -r old; do rm -f "$old" "${old%.sha256}"; done
+      ls -t "$gdblood_cache/commands"/*.sha256 | tail -n +11 | while IFS= read -r old; do rm -f "$old" "${old%.sha256}"; done
     } 2>/dev/null || true
   fi
   mv "$program.$$" "$program"

@@ -2,6 +2,14 @@ namespace gdblood_cli
 
 pub const PLUGIN_FOLDER: str = "addons/gdblood"
 
+/// Whether `project.godot` has gdblood's export plugin turned on.
+pub fn has_enabled_export_plugin(root: str, project_folder: str) -> bool needs { std.sys.Fs } {
+    let project = std.path.join(root, project_folder)
+    if !exists(std.path.join(project, "$PLUGIN_FOLDER/export_plugin.gd")) { return false }
+    let text = (try std.sys.Fs.read_text(std.path.join(project, "project.godot"))).ok() ?? return false
+    text.contains("res://$PLUGIN_FOLDER/plugin.cfg")
+}
+
 /// Gives a game that is exported the present version of the plugin that builds its library in Godot's exports, and says
 /// how to turn it on. `gdblood new` made it part of newer games. Returns whether it is on.
 ///

@@ -98,13 +98,30 @@ test "a bundle of the author's with the engine gets a twin without it" {
 }
 
 test "only functions that lend the engine's caller a closure are inlined in the copy" {
-    let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn trail<T>(n: T, body: |T| -> ()) needs { gdblood.Godot } { trail<T>(n, body) }\n@cold\nfn rare(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn joined(a: str = \"|\") needs { gdblood.Godot } {}\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
-    assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == code.replace("pub fn each", "@inline pub fn each")
+    let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\npub fn arrow_unit(body: () -> ()) needs { gdblood.Godot } { body() }\npub fn arrow_pair(body: (u64, str) -> bool) needs { gdblood.Godot } { let _ = body(1, \"a\") }\npub fn arrow_one(body: u64 -> ()) needs { gdblood.Godot } { body(1) }\npub fn Foo.leave(me: Foo, leave: () -> ()) needs { gdblood.Godot } { leave() }\npub fn stored_ptr(body: fn(u64) -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn trail<T>(n: T, body: |T| -> ()) needs { gdblood.Godot } { trail<T>(n, body) }\n@cold\nfn rare(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn joined(a: str = \"|\") needs { gdblood.Godot } {}\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
+    let expected = code.replace("pub fn each", "@inline pub fn each").replace("pub fn arrow_unit", "@inline pub fn arrow_unit").replace("pub fn arrow_pair", "@inline pub fn arrow_pair").replace("pub fn arrow_one", "@inline pub fn arrow_one").replace("pub fn Foo.leave", "@inline pub fn Foo.leave")
+    assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == expected
 }
 
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
-    assert ask_for_tasks("pub bundle Godot = { A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { A, b.C }\npub bundle Tasks = { std.tasks.Tasks }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
-    provide { std.sys.Host } { assert ask_for_tasks(read_file("../gdblood/godot_type.blood")?).contains("pub bundle EngineAlone = {") }
+    assert ask_for_tasks("pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { gdblood_sys.GdExtensionDispatch, GodotCalls, A, b.C }\npub bundle Tasks = { A, b.C, std.tasks.Tasks }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\npub fn take_for_edit<T: ?Discard>(x: T) -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
+    provide { std.sys.Host } {
+        let copy = ask_for_tasks(read_file("../gdblood/godot_type.blood")?)
+        assert copy.contains("pub bundle EngineAlone = {") && copy.contains("pub bundle Tasks = { ValueStack, gdblood_state.Libm, std.tasks.Tasks }")
+    }
+}
+
+test "captured moves inside `edit` are borrowed in the copy without shifting columns of calls" {
+    let code = "pub fn f(me: Till, move gone: Vec<i64>) needs { gdblood.Godot } {\n    me.edit_in_place() { mut s => let local = move s.items; s.items = move gone; s.items.push(move local); greet(s.sign) }\n}\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let copy = for_edit_check(file, [], [])
+    assert copy.contains("let local = move s.items")
+    assert copy.contains("s.items = gdblood.take_for_edit(gone)")
+    assert copy.contains("s.items.push(move local)")
+    let copy_line = copy.lines()[1]
+    let at = copy_line.find("greet")?
+    let problem = AuthorSource.from_files([file.clone()]).explain_edit(file, Rejection { code: "service_wiring", message: "", path: "a.blood", line: 2, column: at + 1 }, file.edits(), [])
+    assert problem is .Some(said) && said.message.contains("`greet(s.sign)`")
 }
 
 test "in the copy the functions that run no script ask for no engine" {
@@ -149,9 +166,18 @@ priv fn led_to(body: str, call: str) -> Vec<str> {
     let line: str = code.lines()[1].clone()
     let at = line.find(call) catch { NotFound { .. } => return ["no such call"] }
     let asked: Vec<EngineFunction> = []
-    AuthorSource.from_files([file.clone()]).add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 2, column: at + 1 }], [], mut asked)
+    AuthorSource.from_files([file.clone()]).add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 2, column: at + 1 }], [], [], [], mut asked)
     let lines = for_edit_check(file, asked, []).lines()
     [line.split("(")[0].clone() for line in lines if line.contains("gdblood.Tasks")]
+}
+
+test "a refused call outside `edit` does not strip `needs` from unrelated functions" {
+    let code = "pub fn f(a: A) needs { gdblood.Godot } {\n    me.edit() { mut s => s.n += 1 }\n    a.load()\n}\npub fn A.load(a: A) -> i64 needs { gdblood.Godot } { 1 }\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let at = code.lines()[2].find("a.load")?
+    let asked: Vec<EngineFunction> = []
+    AuthorSource.from_files([file.clone()]).add_led_to([Rejection { code: "", message: "", path: "a.blood", line: 3, column: at + 1 }], [], [], [], mut asked)
+    assert asked.is_empty()
 }
 
 test "in the copy a function loses the engine if a refused call may lead to it, whatever the call is made on" {

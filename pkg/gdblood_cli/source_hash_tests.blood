@@ -1,0 +1,16 @@
+namespace gdblood_cli
+
+test "in-process source hash matches library_source.sh bit for bit" {
+    provide { std.sys.Host } {
+        let root = std.sys.Fs.resolve("../..")?
+        let examples = std.path.join(root, "examples")
+        let script = std.path.join(root, "scripts/library_source.sh")
+        let command = std.sys.command(script)
+        command.args = ["hash", examples.clone()]
+        let expected: str = std.sys.Process.run_status(command)?.stdout.trim()
+        let cache = SourceHashCache {}
+        let actual1 = try_hash_source(examples, root, mut cache)? ?? ""
+        let actual2 = try_hash_source(examples, root, mut cache)? ?? ""
+        assert expected.len() == 64 && actual1 == expected && actual2 == expected
+    }
+}

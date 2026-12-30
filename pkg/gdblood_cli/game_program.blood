@@ -26,11 +26,12 @@ pub struct GameProgram {
 /// was built before is there at once.
 pub fn open_program(home: str, root: str, gdblood: str, name: str, here: str) -> GameProgram needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let kept = own_folder(home, "$COMMANDS_FOLDER/programs")?
+    let hash_cache = SourceHashCache {}
     for tries in 1..MAX_TRIES + 1 {
-        let source = hash_source(root)?
+        let source = hash_source_fast(root, gdblood, mut hash_cache)?
         let said: Vec<str> = []
         let tried = try build_program(kept, root, gdblood, name, here, source, mut said)
-        if hash_source(root)? != source && tries < MAX_TRIES {
+        if hash_source_fast(root, gdblood, mut hash_cache)? != source && tries < MAX_TRIES {
             tell("gdblood: the source changed during the build, which starts over")
             continue
         }

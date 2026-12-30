@@ -18,10 +18,16 @@
 # to that of the store below, and GDBLOOD_CLANG_VERSION to what `--version` says.
 set -euo pipefail
 
-clang="${GDBLOOD_LINES_CLANG:-}"
+clang="${GDBLOOD_RESOLVED_CLANG:-${GDBLOOD_LINES_CLANG:-}}"
 if [[ -z "$clang" ]]; then
   newest="$({ compgen -c clang- || true; } | sed -n 's/^clang-\([0-9]\+\)$/\1/p' | sort -n | tail -n 1)"
   clang="clang${newest:+-$newest}"
+fi
+
+if [[ "${1:-}" == --gdblood-clang ]]; then
+  program="$(readlink -f "$(type -P "$clang")" 2>/dev/null || true)"
+  if [[ -n "$program" && "$(head -c 2 "$program" 2>/dev/null | tr -d '\0')" != '#!' ]]; then echo "$program"; fi
+  exit
 fi
 
 if [[ "${1:-}" == --gdblood-linker ]]; then
@@ -78,10 +84,49 @@ with_own_paths() {
     { print }'
 }
 
-# What a debug build compiles, out of the file that Blood wrote.
+# What a debug build compiles, out of the file that Blood wrote. Single-pass awk combining closure line info,
+# disable-tail-calls, and relative debug directories to avoid spawning a multi-stage pipeline per object file.
 code_of_debug_build() {
-  if ((has_closures)); then with_lines_for_closures "$code"; else cat "$code"; fi |
-    sed '/^attributes #[0-9]* = {.*"frame-pointer"/s/{/{ "disable-tail-calls"="true"/' | with_own_paths
+  awk -v has_closures="$has_closures" '
+    BEGIN { folder = "directory: \"" ENVIRON["GDBLOOD_ROOT"] "\"" }
+    {
+      line = $0
+      if (line ~ /^attributes #[0-9]* = \{.*"frame-pointer"/) sub(/\{/, "{ \"disable-tail-calls\"=\"true\"", line)
+      if (ENVIRON["GDBLOOD_ROOT"] != "" && line ~ /^![0-9]+ = !DIFile\(/ && (at = index(line, folder))) {
+        line = substr(line, 1, at - 1) "directory: \".\"" substr(line, at + length(folder))
+      }
+      if (!has_closures) {
+        print line
+      } else {
+        if (!unit && line ~ /^![0-9]+ = distinct !DISubprogram\(/ && match(line, /unit: ![0-9]+/)) {
+          unit = substr(line, RSTART + 6, RLENGTH - 6)
+          if (match(line, /type: ![0-9]+/)) type = substr(line, RSTART + 6, RLENGTH - 6)
+        }
+        lines[NR] = line
+      }
+    }
+    END {
+      if (!has_closures) exit
+      file = 4000000000
+      next_id = file + 1
+      for (i = 1; i <= NR; ++i) {
+        line = lines[i]
+        if (unit && type && line ~ /^define .*@qfnthunk_[0-9a-f]+\(/ && line !~ /!dbg/ && line ~ / \{$/) {
+          function_id = next_id++
+          place = next_id++
+          sub(/ \{$/, " !dbg !" sprintf("%.0f", function_id) " {", line)
+          added = added sprintf("!%.0f = distinct !DISubprogram(name: \"closure\", scope: !%.0f, file: !%.0f, type: %s, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: %s)\n", function_id, file, file, type, unit)
+          added = added sprintf("!%.0f = !DILocation(line: 0, scope: !%.0f)\n", place, function_id)
+          inside = 1
+        } else if (inside && line == "}") {
+          inside = 0
+        } else if (inside && line ~ /^  (%[^ ]+ = )?(tail |musttail |notail )?call / && line !~ /!dbg/) {
+          line = line ", !dbg !" sprintf("%.0f", place)
+        }
+        print line
+      }
+      if (added) printf "!%.0f = !DIFile(filename: \"closure\", directory: \"\")\n%s", file, added
+    }' "$code"
 }
 
 # Whether nothing but the code and the options can change what Clang makes of it. An option that is not known here could
@@ -113,9 +158,13 @@ take_or_make() {
     if [[ "${options[option]}" == -o ]]; then to="${options[option + 1]:-}"; option=$((option + 2)); else others+=("${options[option]}"); option=$((option + 1)); fi
   done
   if [[ -z "$to" ]] || ! is_all_known "${others[@]}"; then return 1; fi
-  program="$(readlink -f "$(type -P "$clang")")" || return 1
-  # A script may take more from its surroundings than the key below knows.
-  if [[ "$(head -c 2 "$program" 2>/dev/null | tr -d '\0')" == '#!' ]]; then return 1; fi
+  if [[ -n "${GDBLOOD_RESOLVED_CLANG:-}" ]]; then
+    program="$GDBLOOD_RESOLVED_CLANG"
+  else
+    program="$(readlink -f "$(type -P "$clang")")" || return 1
+    # A script may take more from its surroundings than the key below knows.
+    if [[ "$(head -c 2 "$program" 2>/dev/null | tr -d '\0')" == '#!' ]]; then return 1; fi
+  fi
   making="$(mktemp -d "$GDBLOOD_OBJECTS/making.XXXXXX" 2>/dev/null)" || return 1
   trap 'rm -rf "$making"' EXIT
   code_of_debug_build >"$making/code.ll" 2>/dev/null || return 1
