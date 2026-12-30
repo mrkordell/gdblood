@@ -2,12 +2,12 @@
 # On a Mac: says how far the libraries that build.sh made on Linux get. Every step runs, also after one that fails.
 #
 #   scripts/macos_check/run.sh LIBRARIES [GODOT]
-#
-# macOS has bash 3.2 and no `timeout`.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 libraries="$(cd "$1" && pwd)"
 godot="${2:-}"
+# shellcheck source=scripts/macos_check/projects.sh
+source "$root/scripts/macos_check/projects.sh"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 failed=""
@@ -17,7 +17,7 @@ try() {
   local name="$1"
   shift
   echo "::group::$name"
-  perl -e 'alarm shift; exec @ARGV or die "$!\n"' 150 "$@"
+  limit 150 "$@"
   local code=$?
   echo "::endgroup::"
   if [[ "$code" == 0 ]]; then echo "PASS  $name"; else echo "FAIL  $name (exit code $code)" && failed="$failed\n  $name"; fi
@@ -25,7 +25,7 @@ try() {
 # The same for what we only want to know.
 ask() {
   echo "::group::$1"
-  perl -e 'alarm shift; exec @ARGV or die "$!\n"' 60 "${@:2}"
+  limit 60 "${@:2}"
   echo "exit code $?"
   echo "::endgroup::"
 }
@@ -55,15 +55,25 @@ for kind in debug release; do
   done
 done
 
-# What a download through a browser and Finder leaves on each file. The host is not a downloaded app, so Godot can fare worse.
-cp "$libraries/check.debug.dylib" "$work/quarantined.dylib"
-xattr -w com.apple.quarantine "0081;00000000;Safari;" "$work/quarantined.dylib"
-ask "with quarantine" "$work/host" "$work/quarantined.dylib"
 # What gdblood puts behind a library on Linux: the table for the author's lines.
 cp "$libraries/check.debug.dylib" "$work/longer.dylib"
 echo "gdblood-table 0000000025" >>"$work/longer.dylib"
 ask "with text behind its end" "$work/host" "$work/longer.dylib"
 ask "strict check of that" codesign --verify --strict --verbose=2 "$work/longer.dylib"
+ask "signing that" codesign --force -s - "$work/longer.dylib"
+
+# One library for both kinds of Mac. Rosetta is on GitHub's runners, and stands in for an Intel Mac.
+universal="$work/universal.dylib"
+lipo -create "$libraries/check.release.dylib" "$libraries/check.release.x64.dylib" -output "$universal"
+lipo -info "$universal"
+try "strict check of a universal library" codesign --verify --strict --verbose=2 "$universal"
+try "universal library, arm64" "$work/host" "$universal"
+xcrun clang -arch x86_64 -std=c11 "$root/scripts/macos_check/host.c" -o "$work/host.x64"
+if arch -x86_64 /usr/bin/true; then
+  try "universal library, x86_64 in Rosetta" arch -x86_64 "$work/host.x64" "$universal"
+else
+  echo "no Rosetta here"
+fi
 
 # The C part without Blood and Godot. Among other things: a thread that ends leaves nothing behind.
 sys="$root/pkg/gdblood_sys"
@@ -77,13 +87,7 @@ fi
 if [[ -n "$godot" ]]; then
   for kind in debug release; do
     for game in hello_gdblood callback_checks; do
-      project="$work/$game.$kind"
-      cp -R "$root/examples/$game/godot_project" "$project"
-      mkdir -p "$project/bin" "$project/.godot"
-      cp "$libraries/$game.$kind.dylib" "$project/bin/lib$game.dylib"
-      # The editor's Godot is a debug build and takes the first line, whatever kind of library that names.
-      printf 'macos.debug = "res://bin/lib%s.dylib"\nmacos.release = "res://bin/lib%s.dylib"\n' "$game" "$game" >>"$project/$game.gdextension"
-      printf 'res://%s.gdextension' "$game" >"$project/.godot/extension_list.cfg"
+      copy_project "$game" listed "$libraries/$game.$kind.dylib" "$work/$game.$kind"
     done
     # `callback_checks` is about errors: calls that trap, on Godot's threads and Blood's. It wants the author's place of an
     # error in `par_map` too, which only Linux finds so far, so expect those and no other failures.
@@ -91,6 +95,62 @@ if [[ -n "$godot" ]]; then
       "$godot" --headless --path "$work/hello_gdblood.$kind" --quit-after 100000
     try "Godot, callback_checks.$kind" bash -c 'prints GDBLOOD_CALLBACKS_PASS "$@"' _ \
       "$godot" --headless --path "$work/callback_checks.$kind" --quit-after 100000
+  done
+
+  lipo -create "$libraries/hello_gdblood.release.dylib" "$libraries/hello_gdblood.release.x64.dylib" -output "$universal"
+  copy_project hello_gdblood listed "$universal" "$work/universal"
+  try "Godot, universal hello_gdblood, arm64" bash -c 'prints GDBLOOD_VERIFY_PASS "$@"' _ \
+    "$godot" --headless --path "$work/universal" --quit-after 100000
+  if arch -x86_64 /usr/bin/true; then
+    try "Godot, universal hello_gdblood, x86_64 in Rosetta" bash -c 'prints GDBLOOD_VERIFY_PASS "$@"' _ \
+      arch -x86_64 "$godot" --headless --path "$work/universal" --quit-after 100000
+  fi
+
+  # Godot up to 4.8 can crash at the end of an import that finds a new extension (godotengine/godot#111645), whoever made it.
+  # Each import has a project of its own, three times: `first` has never been imported, and `again` is imported once more.
+  xcrun clang -std=c11 -Wall -Wextra -Werror -dynamiclib -I"$sys/godot_headers" "$root/scripts/macos_check/plain_extension.c" -o "$work/plain.dylib"
+  import_code() {
+    limit 180 "$godot" --headless --import --path "$1" >"$work/import.log" 2>&1
+    echo $?
+  }
+  echo "exit codes of imports:"
+  first_plain=0 first_ours=0
+  for round in 1 2 3; do
+    for game in none plain hello_gdblood callback_checks; do
+      library="$libraries/$game.debug.dylib"
+      if [[ "$game" == plain ]]; then library="$work/plain.dylib"; fi
+      copy_project "$game" first "$library" "$work/first"
+      first="$(import_code "$work/first")"
+      if [[ "$first" != 0 && "$round" == 1 ]]; then cp "$work/import.log" "$work/crash.$game.log"; fi
+      again="$(import_code "$work/first")"
+      listed=0
+      if [[ "$game" != none ]]; then
+        copy_project "$game" listed "$library" "$work/listed"
+        listed="$(import_code "$work/listed")"
+      fi
+      echo "  $round $game: first $first, again $again, listed $listed"
+      if [[ "$again" != 0 || "$listed" != 0 || ("$game" == none && "$first" != 0) ]]; then failed="$failed\n  import of $game"; fi
+      if [[ "$first" != 0 ]]; then case "$game" in plain) first_plain=$((first_plain + 1)) ;; none) ;; *) first_ours=$((first_ours + 1)) ;; esac; fi
+    done
+  done
+  echo "first imports that failed: $first_plain of 3 without Blood, $first_ours of 6 with it"
+  if ((first_ours && !first_plain)); then failed="$failed\n  the first import, only with Blood"; fi
+  for log in "$work"/crash.*.log; do
+    if [[ -f "$log" ]]; then echo "::group::${log##*/}" && tail -n 40 "$log" && echo "::endgroup::"; fi
+  done
+
+  # The editor with nobody to end it has to be there after 45 seconds, and has to end when asked.
+  for kind in first listed; do
+    copy_project hello_gdblood "$kind" "$libraries/hello_gdblood.debug.dylib" "$work/editor"
+    limit 45 "$godot" --headless --editor --path "$work/editor" >"$work/editor.log" 2>&1
+    code=$?
+    echo "editor, $kind, not asked to end: $code (142 is our limit)"
+    if [[ "$code" != 142 ]]; then failed="$failed\n  editor left open, $kind" && tail -n 40 "$work/editor.log"; fi
+    copy_project hello_gdblood "$kind" "$libraries/hello_gdblood.debug.dylib" "$work/editor"
+    limit 180 "$godot" --headless --editor --path "$work/editor" --quit-after 600 >"$work/editor.log" 2>&1
+    code=$?
+    echo "editor, $kind, ends after 600 frames: $code"
+    if [[ "$kind" == listed && "$code" != 0 ]]; then failed="$failed\n  editor that ends" && tail -n 40 "$work/editor.log"; fi
   done
 fi
 
