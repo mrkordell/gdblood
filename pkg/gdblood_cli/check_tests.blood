@@ -149,12 +149,13 @@ test "a report of failed tests gives the place of each" {
     assert path == "shop/till.blood" && line == 14
 }
 
-test "a long list in a function gets a warning, and in a constant none" {
-    let numbers = "1, ".repeat(10000)
-    let file = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub const A: Vec<i64> = [$numbers]\nfn few() -> i64 { 3 }\nfn many() -> Vec<i64> { [$numbers] }\nfn after() -> i64 { 4 }\n")
+test "a long list of calls in a function gets a warning, and in a constant none" {
+    let calls = "P.new(1, \"a\"), ".repeat(10000)
+    let plain = "1, (2, 3), P { x: 1 }, ".repeat(10000)
+    let file = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub const A: Vec<P> = [$calls]\nfn few() -> i64 { 3 }\nfn many() -> Vec<P> { [$calls] }\nfn after() -> i64 { 4 }\nfn data() -> Vec<P> { list([$plain]) }\n")
     let found = find_lists_in_functions([file])
     assert found.len() == 1 && found[0].line == 5
-    let written = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub fn before() -> i64 { 1 }\npub struct Table {\n    pub rows: Vec<i64> = [$numbers]\n}\nfn é() -> Vec<i64> { [$numbers] }\n")
+    let written = SourceFile.read("shop/a.blood", "shop", "namespace shop\n\npub fn before() -> i64 { 1 }\npub struct Table {\n    pub rows: Vec<P> = [$calls]\n}\nfn é() -> Vec<P> { [$calls] }\n")
     let again = find_lists_in_functions([written])
     assert again.len() == 1 && again[0].line == 7 && again[0].source.len() < 110
 }
