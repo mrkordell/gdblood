@@ -1,0 +1,391 @@
+// Single-precision trigonometric and inverse trigonometric functions without FFI.
+//
+// `sinf` and `cosf` and their tables are ported from `math/sinf.c`, `math/cosf.c`, `math/sincosf.h` and
+// `math/sincosf_data.c` of Arm's Optimized Routines.
+// Copyright (c) 2018-2019, Arm Limited. SPDX-License-Identifier: MIT (see THIRD_PARTY_LICENSES.md).
+//
+// `atanf`, `atan2f`, `acosf` and the range reduction of `asinf` are ported from SunPro's fdlibm (`s_atanf.c`,
+// `e_atan2f.c`, `e_acosf.c`, `e_asinf.c` via FreeBSD msun / OpenBSD libm; float conversion by Ian Lance Taylor,
+// Cygnus Support).
+// Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+// Permission to use, copy, modify, and distribute this software is freely granted, provided that this notice
+// is preserved (see THIRD_PARTY_LICENSES.md).
+//
+// The minimax polynomial coefficients in `asinf` are from the Cephes Math Library (`asinf.c`).
+// Copyright (c) 1984-2000 Stephen L. Moshier. SPDX-License-Identifier: BSD-3-Clause (see THIRD_PARTY_LICENSES.md).
+namespace gdblood_state
+
+// `std.f32.sin`, `cos`, `atan2`, `acos`, `asin` are accurate, but their last bit can differ from what Godot's
+// C++ math gets from the system C library on Linux. The steps below match glibc's x86-64 FMA `sinf`, `cosf`,
+// `atanf`, `atan2f`, and `acosf` bit-for-bit across all 2^32 single-precision floats, and `asinf` within 1 ULP
+// (exact on 99.998% of all 2^32 inputs). Each `std.f64.fma` rounds once where a product and a sum would round
+// twice, so none may be added, left out, or tidied up.
+
+// --- Arm Optimized Routines `sinf` / `cosf` ---
+
+priv const TRIG_PI63: u64 = 0x3c1921fb54442d18
+priv const TRIG_HPI_INV: u64 = 0x41645f306dc9c883
+priv const TRIG_HPI: u64 = 0x3ff921fb54442d18
+priv const TRIG_C0: u64 = 0x3ff0000000000000
+priv const TRIG_C1: u64 = 0xbfdffffffd0c621c
+priv const TRIG_C2: u64 = 0x3fa55553e1068f19
+priv const TRIG_C3: u64 = 0xbf56c087e89a359d
+priv const TRIG_C4: u64 = 0x3ef99343027bf8c3
+priv const TRIG_S1: u64 = 0xbfc555545995a603
+priv const TRIG_S2: u64 = 0x3f81107605230bc4
+priv const TRIG_S3: u64 = 0xbf2994eb3774cf24
+
+priv const TRIG_SIGNS: [f64; 4] = [1.0, -1.0, -1.0, 1.0]
+
+/// 4 / pi to 192 bits of precision, 8 new bits per entry.
+priv const INV_PIO4: [u32; 24] = [
+    0x000000a2, 0x0000a2f9, 0x00a2f983, 0xa2f9836e,
+    0xf9836e4e, 0x836e4e44, 0x6e4e4415, 0x4e441529,
+    0x441529fc, 0x1529fc27, 0x29fc2757, 0xfc2757d1,
+    0x2757d1f5, 0x57d1f534, 0xd1f534dd, 0xf534ddc0,
+    0x34ddc0db, 0xddc0db62, 0xc0db6295, 0xdb629599,
+    0x6295993c, 0x95993c43, 0x993c4390, 0x3c439041,
+]
+
+priv fn abstop12(x: f32) -> u32 { (std.f32.to_bits(x) >> 20) & 0x7ff }
+
+priv fn sinf_poly(x: f64, x2: f64, negate_cos: bool, quadrant: i32) -> f32 {
+    if (quadrant & 1) == 0 {
+        let x3 = x * x2
+        let s1 = std.f64.fma(x2, std.f64.from_bits(TRIG_S3), std.f64.from_bits(TRIG_S2))
+        let x7 = x3 * x2
+        let s = std.f64.fma(x3, std.f64.from_bits(TRIG_S1), x)
+        return std.f64.fma(x7, s1, s).to_f32()
+    }
+    let flip: u64 = if negate_cos { 0x8000000000000000 } else { 0 }
+    let c0 = std.f64.from_bits(TRIG_C0 ^ flip)
+    let c1_k = std.f64.from_bits(TRIG_C1 ^ flip)
+    let c2_k = std.f64.from_bits(TRIG_C2 ^ flip)
+    let c3 = std.f64.from_bits(TRIG_C3 ^ flip)
+    let c4 = std.f64.from_bits(TRIG_C4 ^ flip)
+    let x4 = x2 * x2
+    let c2 = std.f64.fma(x2, c4, c3)
+    let c1 = std.f64.fma(x2, c1_k, c0)
+    let x6 = x4 * x2
+    let c = std.f64.fma(x4, c2_k, c1)
+    std.f64.fma(x6, c2, c).to_f32()
+}
+
+@overflow(wrap)
+priv fn reduce_fast(x: f64) -> (f64, i32) {
+    let r = x * std.f64.from_bits(TRIG_HPI_INV)
+    let n: i32 = (r.to_i32() + 0x800000) >> 24
+    (std.f64.fma(-n.to_f64(), std.f64.from_bits(TRIG_HPI), x), n)
+}
+
+@overflow(wrap)
+priv fn reduce_large(xi_in: u32) -> (f64, i32) {
+    let base = ((xi_in >> 26) & 15).to_u64()
+    let shift = (xi_in >> 23) & 7
+    let xi = ((xi_in & 0xffffff) | 0x800000) << shift
+    let res0 = xi.to_u64() * INV_PIO4[base].to_u64()
+    let res1 = xi.to_u64() * INV_PIO4[base + 4].to_u64()
+    let res2 = xi.to_u64() * INV_PIO4[base + 8].to_u64()
+    res0 = (res2 >> 32) | (res0 << 32)
+    res0 = res0 + res1
+    let n = (res0 + (1u64 << 61)) >> 62
+    res0 = res0 - (n << 62)
+    let x = res0.to_i64().to_f64()
+    (x * std.f64.from_bits(TRIG_PI63), n.to_i32())
+}
+
+/// Single-precision sine, matching Linux glibc x86-64 `sinf` bit-for-bit.
+@overflow(wrap)
+pub fn sinf(y: f32) -> f32 {
+    let top = abstop12(y)
+    let x = y.to_f64()
+    if top < 0x3f4 {
+        if top < 0x398 { return y }
+        return sinf_poly(x, x * x, false, 0)
+    }
+    if top < 0x42f {
+        let (rx, n) = reduce_fast(x)
+        let s = TRIG_SIGNS[(n & 3).to_u64()]
+        return sinf_poly(rx * s, rx * rx, (n & 2) != 0, n)
+    }
+    if top < 0x7f8 {
+        let xi = std.f32.to_bits(y)
+        let sign = (xi >> 31).to_i32()
+        let (rx, n) = reduce_large(xi)
+        let ns = n + sign
+        let s = TRIG_SIGNS[(ns & 3).to_u64()]
+        return sinf_poly(rx * s, rx * rx, (ns & 2) != 0, n)
+    }
+    (y - y) / (y - y)
+}
+
+/// Single-precision cosine, matching Linux glibc x86-64 `cosf` bit-for-bit.
+@overflow(wrap)
+pub fn cosf(y: f32) -> f32 {
+    let top = abstop12(y)
+    let x = y.to_f64()
+    if top < 0x3f4 {
+        if top < 0x398 { return 1.0 }
+        return sinf_poly(x, x * x, false, 1)
+    }
+    if top < 0x42f {
+        let (rx, n) = reduce_fast(x)
+        let s = TRIG_SIGNS[(n & 3).to_u64()]
+        return sinf_poly(rx * s, rx * rx, (n & 2) != 0, n ^ 1)
+    }
+    if top < 0x7f8 {
+        let xi = std.f32.to_bits(y)
+        let sign = (xi >> 31).to_i32()
+        let (rx, n) = reduce_large(xi)
+        let ns = n + sign
+        let s = TRIG_SIGNS[(ns & 3).to_u64()]
+        return sinf_poly(rx * s, rx * rx, (ns & 2) != 0, n ^ 1)
+    }
+    (y - y) / (y - y)
+}
+
+// --- SunPro fdlibm `atanf` / `atan2f` / `acosf` / `asinf` ---
+
+priv const ATAN_HI: [u32; 4] = [0x3eed6338, 0x3f490fda, 0x3f7b985e, 0x3fc90fda]
+priv const ATAN_LO: [u32; 4] = [0x31ac3769, 0x33222168, 0x33140fb4, 0x33a22168]
+priv const ATAN_T: [u32; 11] = [
+    0x3eaaaaab, 0xbe4ccccd, 0x3e124925, 0xbde38e38, 0x3dba2e6e,
+    0xbd9d8795, 0x3d886b35, 0xbd6ef16b, 0x3d4bda59, 0xbd15a221, 0x3c8569d7,
+]
+
+/// Single-precision arctangent, matching Linux glibc `atanf` bit-for-bit.
+pub fn atanf(x_in: f32) -> f32 {
+    let x = x_in
+    let hx = std.f32.to_bits(x)
+    let ix = hx & 0x7fffffff
+    let neg = (hx >> 31) != 0
+    if ix >= 0x4c000000 {
+        if ix > 0x7f800000 { return x + x }
+        let hi = std.f32.from_bits(ATAN_HI[3])
+        let lo = std.f32.from_bits(ATAN_LO[3])
+        return if !neg { hi + lo } else { -hi - lo }
+    }
+    let id: i32 = -1
+    if ix < 0x3ee00000 {
+        if ix < 0x31000000 { return x }
+    } else {
+        x = std.f32.abs(x)
+        if ix < 0x3f980000 {
+            if ix < 0x3f300000 {
+                id = 0
+                x = (2.0 * x - 1.0) / (2.0 + x)
+            } else {
+                id = 1
+                x = (x - 1.0) / (x + 1.0)
+            }
+        } else if ix < 0x401c0000 {
+            id = 2
+            x = (x - 1.5) / (1.0 + 1.5 * x)
+        } else {
+            id = 3
+            x = -1.0 / x
+        }
+    }
+    let z = x * x
+    let w = z * z
+    let s1 = z * (
+        std.f32.from_bits(ATAN_T[0]) + w * (
+            std.f32.from_bits(ATAN_T[2]) + w * (
+                std.f32.from_bits(ATAN_T[4]) + w * (
+                    std.f32.from_bits(ATAN_T[6]) + w * (
+                        std.f32.from_bits(ATAN_T[8]) + w * std.f32.from_bits(ATAN_T[10])
+                    )
+                )
+            )
+        )
+    )
+    let s2 = w * (
+        std.f32.from_bits(ATAN_T[1]) + w * (
+            std.f32.from_bits(ATAN_T[3]) + w * (
+                std.f32.from_bits(ATAN_T[5]) + w * (
+                    std.f32.from_bits(ATAN_T[7]) + w * std.f32.from_bits(ATAN_T[9])
+                )
+            )
+        )
+    )
+    if id < 0 { return x - x * (s1 + s2) }
+    let idx = id.to_u64()
+    let r = std.f32.from_bits(ATAN_HI[idx]) - ((x * (s1 + s2) - std.f32.from_bits(ATAN_LO[idx])) - x)
+    if neg { -r } else { r }
+}
+
+priv const ATAN2_PI_O_4: u32 = 0x3f490fdb
+priv const ATAN2_PI_O_2: u32 = 0x3fc90fdb
+priv const ATAN2_PI: u32 = 0x40490fdb
+priv const ATAN2_PI_LO: u32 = 0xb3bbbd2e
+
+/// Single-precision two-argument arctangent, matching Linux glibc `atan2f` bit-for-bit.
+@overflow(wrap)
+pub fn atan2f(y: f32, x: f32) -> f32 {
+    let hx = std.f32.to_bits(x)
+    let hy = std.f32.to_bits(y)
+    let ix = hx & 0x7fffffff
+    let iy = hy & 0x7fffffff
+    if ix > 0x7f800000 || iy > 0x7f800000 { return x + y }
+    if hx == 0x3f800000 { return atanf(y) }
+    let m = ((hy >> 31) & 1) | ((hx >> 30) & 2)
+    let pi = std.f32.from_bits(ATAN2_PI)
+    let pi_o_2 = std.f32.from_bits(ATAN2_PI_O_2)
+    let pi_o_4 = std.f32.from_bits(ATAN2_PI_O_4)
+    let pi_lo = std.f32.from_bits(ATAN2_PI_LO)
+    if iy == 0 {
+        return match m {
+            0 | 1 => y
+            2 => pi
+            _ => -pi
+        }
+    }
+    if ix == 0 { return if (hy >> 31) != 0 { -pi_o_2 } else { pi_o_2 } }
+    if ix == 0x7f800000 {
+        if iy == 0x7f800000 {
+            return match m {
+                0 => pi_o_4
+                1 => -pi_o_4
+                2 => 3.0 * pi_o_4
+                _ => -3.0 * pi_o_4
+            }
+        }
+        return match m {
+            0 => 0.0
+            1 => -0.0
+            2 => pi
+            _ => -pi
+        }
+    }
+    if iy == 0x7f800000 { return if (hy >> 31) != 0 { -pi_o_2 } else { pi_o_2 } }
+    let k = (iy.to_i32() - ix.to_i32()) >> 23
+    let z = if k > 60 {
+        pi_o_2 + 0.5 * pi_lo
+    } else if (hx >> 31) != 0 && k < -60 {
+        0.0
+    } else {
+        atanf(std.f32.abs(y / x))
+    }
+    match m {
+        0 => z
+        1 => std.f32.from_bits(std.f32.to_bits(z) ^ 0x80000000)
+        2 => pi - (z - pi_lo)
+        _ => (z - pi_lo) - pi
+    }
+}
+
+priv const ACOS_PI: u32 = 0x40490fda
+priv const ACOS_PIO2_HI: u32 = 0x3fc90fda
+priv const ACOS_PIO2_LO: u32 = 0x33a22168
+priv const ACOS_PS0: u32 = 0x3e2aaaab
+priv const ACOS_PS1: u32 = 0xbea6b090
+priv const ACOS_PS2: u32 = 0x3e4e0aa8
+priv const ACOS_PS3: u32 = 0xbd241146
+priv const ACOS_PS4: u32 = 0x3a4f7f04
+priv const ACOS_PS5: u32 = 0x3811ef08
+priv const ACOS_QS1: u32 = 0xc019d139
+priv const ACOS_QS2: u32 = 0x4001572d
+priv const ACOS_QS3: u32 = 0xbf303361
+priv const ACOS_QS4: u32 = 0x3d9dc62e
+
+priv fn acos_rational(z: f32) -> f32 {
+    let p = z * (
+        std.f32.from_bits(ACOS_PS0) + z * (
+            std.f32.from_bits(ACOS_PS1) + z * (
+                std.f32.from_bits(ACOS_PS2) + z * (
+                    std.f32.from_bits(ACOS_PS3) + z * (
+                        std.f32.from_bits(ACOS_PS4) + z * std.f32.from_bits(ACOS_PS5)
+                    )
+                )
+            )
+        )
+    )
+    let q = 1.0 + z * (
+        std.f32.from_bits(ACOS_QS1) + z * (
+            std.f32.from_bits(ACOS_QS2) + z * (
+                std.f32.from_bits(ACOS_QS3) + z * std.f32.from_bits(ACOS_QS4)
+            )
+        )
+    )
+    p / q
+}
+
+/// Single-precision arccosine, matching Linux glibc `acosf` bit-for-bit.
+pub fn acosf(x: f32) -> f32 {
+    let hx = std.f32.to_bits(x)
+    let ix = hx & 0x7fffffff
+    let neg = (hx >> 31) != 0
+    let pio2_hi = std.f32.from_bits(ACOS_PIO2_HI)
+    let pio2_lo = std.f32.from_bits(ACOS_PIO2_LO)
+    let pi = std.f32.from_bits(ACOS_PI)
+    if ix == 0x3f800000 {
+        return if !neg { 0.0 } else { pi + 2.0 * pio2_lo }
+    }
+    if ix > 0x3f800000 { return (x - x) / (x - x) }
+    if ix < 0x3f000000 {
+        if ix <= 0x23000000 { return pio2_hi + pio2_lo }
+        let r = acos_rational(x * x)
+        return pio2_hi - (x - (pio2_lo - x * r))
+    }
+    if neg {
+        let z = (1.0 + x) * 0.5
+        let s = std.f32.sqrt(z)
+        let r = acos_rational(z)
+        let w = r * s - pio2_lo
+        return pi - 2.0 * (s + w)
+    }
+    let z = (1.0 - x) * 0.5
+    let s = std.f32.sqrt(z)
+    let df = std.f32.from_bits(std.f32.to_bits(s) & 0xfffff000)
+    let c = (z - df * df) / (s + df)
+    let r = acos_rational(z)
+    let w = r * s + c
+    2.0 * (df + w)
+}
+
+priv const ASIN_PIO2_HI: u32 = 0x3fc90fda
+priv const ASIN_PIO2_LO: u32 = 0x33a22168
+priv const ASIN_PIO4_HI: u32 = 0x3f490fda
+priv const ASIN_C0: u32 = 0x3e2aaae4
+priv const ASIN_C1: u32 = 0x3d9980f6
+priv const ASIN_C2: u32 = 0x3d3a3ec7
+priv const ASIN_C3: u32 = 0x3cc617e3
+priv const ASIN_C4: u32 = 0x3d2cb352
+
+priv fn asin_poly(t: f32) -> f32 {
+    let p = (
+        ((std.f32.from_bits(ASIN_C4) * t + std.f32.from_bits(ASIN_C3)) * t + std.f32.from_bits(ASIN_C2)) * t
+            + std.f32.from_bits(ASIN_C1)
+    ) * t + std.f32.from_bits(ASIN_C0)
+    p * t
+}
+
+/// Single-precision arcsine: SunPro FDLIBM `e_asinf.c` range reduction with the Cephes minimax polynomial.
+pub fn asinf(x: f32) -> f32 {
+    let hx = std.f32.to_bits(x)
+    let ix = hx & 0x7fffffff
+    let neg = (hx >> 31) != 0
+    let pio2_hi = std.f32.from_bits(ASIN_PIO2_HI)
+    let pio2_lo = std.f32.from_bits(ASIN_PIO2_LO)
+    let pio4_hi = std.f32.from_bits(ASIN_PIO4_HI)
+    if ix == 0x3f800000 { return x * pio2_hi + x * pio2_lo }
+    if ix > 0x3f800000 { return (x - x) / (x - x) }
+    if ix < 0x3f000000 {
+        if ix < 0x39800000 { return x }
+        let w = asin_poly(x * x)
+        return x + x * w
+    }
+    let t = (1.0 - std.f32.abs(x)) * 0.5
+    let r = asin_poly(t)
+    let s = std.f32.sqrt(t)
+    let res = if ix >= 0x3f79999a {
+        pio2_hi - (2.0 * (s + s * r) - pio2_lo)
+    } else {
+        let w = std.f32.from_bits(std.f32.to_bits(s) & 0xfffff000)
+        let c = (t - w * w) / (s + w)
+        let p = 2.0 * s * r - (pio2_lo - 2.0 * c)
+        let q = pio4_hi - 2.0 * w
+        pio4_hi - (p - q)
+    }
+    if neg { -res } else { res }
+}

@@ -1,12 +1,11 @@
 namespace gdblood
 
-// The methods and arithmetic of `Vector2`, `Vector3` and `Vector4` that Blood works out by itself. Godot
-// answers for those that need `sin` or `atan2`, whose last digit can differ in Blood, and for `slide`,
-// `bounce` and `reflect`, whose answer to a normal of another length than 1 depends on the build of Godot.
-// `blood_value_methods` in `pkg/gdblood_codegen` lists the methods here.
+// The methods and arithmetic of `Vector2`, `Vector3` and `Vector4`, all worked out in Blood without
+// asking Godot. `blood_value_methods` in `pkg/gdblood_codegen` lists the methods here.
 //
 // Each gives Godot's answer to the last bit, so the order of the operations is Godot's and is not to be
-// tidied up.
+// tidied up. Methods with `MATH_CHECKS` in Godot (`slide`, `bounce`, `reflect`, `rotated`) keep Godot's
+// deterministic fallback on invalid inputs.
 
 // Vector2
 
@@ -68,6 +67,38 @@ pub fn Vector2.move_toward(v: Vector2, to: Vector2, delta: f32) -> Vector2 {
     if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.div(size).scale(delta)) }
 }
 pub fn Vector2.project(v: Vector2, b: Vector2) -> Vector2 { b.scale(v.dot(b) / b.length_squared()) }
+pub fn Vector2.angle(value: Vector2) -> f32 { godot_atan2f(value.y, value.x) }
+pub fn Vector2.angle_to(value: Vector2, to: Vector2) -> f32 { godot_atan2f(value.cross(to), value.dot(to)) }
+pub fn Vector2.angle_to_point(value: Vector2, to: Vector2) -> f32 { to.sub(value).angle() }
+pub fn Vector2.from_angle(angle: f32) -> Vector2 { Vector2 { x: godot_cosf(angle), y: godot_sinf(angle) } }
+pub fn Vector2.rotated(value: Vector2, angle: f32) -> Vector2 {
+    let sine = godot_sinf(angle)
+    let cosi = godot_cosf(angle)
+    Vector2 { x: value.x * cosi - value.y * sine, y: value.x * sine + value.y * cosi }
+}
+pub fn Vector2.slerp(value: Vector2, to: Vector2, weight: f32) -> Vector2 {
+    let start_length_sq = value.length_squared()
+    let end_length_sq = to.length_squared()
+    if start_length_sq == 0.0 || end_length_sq == 0.0 {
+        return value.lerp(to, weight)
+    }
+    let start_length = std.f32.sqrt(start_length_sq)
+    let result_length = mix(start_length, std.f32.sqrt(end_length_sq), weight)
+    let angle = value.angle_to(to)
+    value.rotated(angle * weight).scale(result_length / start_length)
+}
+/// Zero for a non-unit normal `n`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector2.slide(value: Vector2, n: Vector2) -> Vector2 {
+    if !n.is_normalized() { return Vector2.ZERO }
+    value.sub(n.scale(value.dot(n)))
+}
+/// Zero for a non-unit normal `line`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector2.reflect(value: Vector2, line: Vector2) -> Vector2 {
+    if !line.is_normalized() { return Vector2.ZERO }
+    line.scale(2.0).scale(value.dot(line)).sub(value)
+}
+/// Zero (negated) for a non-unit normal `n`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector2.bounce(value: Vector2, n: Vector2) -> Vector2 { value.reflect(n).neg() }
 
 pub fn Vector2.lerp(v: Vector2, to: Vector2, weight: f32) -> Vector2 { Vector2 { x: mix(v.x, to.x, weight), y: mix(v.y, to.y, weight) } }
 pub fn Vector2.cubic_interpolate(
@@ -180,6 +211,60 @@ pub fn Vector3.move_toward(v: Vector3, to: Vector3, delta: f32) -> Vector3 {
     if size <= delta || size < NEARLY_ZERO { to } else { v.add(way.div(size).scale(delta)) }
 }
 pub fn Vector3.project(v: Vector3, b: Vector3) -> Vector3 { b.scale(v.dot(b) / b.length_squared()) }
+pub fn Vector3.angle_to(value: Vector3, to: Vector3) -> f32 { godot_atan2f(value.cross(to).length(), value.dot(to)) }
+pub fn Vector3.signed_angle_to(value: Vector3, to: Vector3, axis: Vector3) -> f32 {
+    let cross_to = value.cross(to)
+    let unsigned_angle = godot_atan2f(cross_to.length(), value.dot(to))
+    let sign = cross_to.dot(axis)
+    if sign < 0.0 { -unsigned_angle } else { unsigned_angle }
+}
+/// Returns `value` unchanged for a non-unit `axis`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector3.rotated(value: Vector3, axis: Vector3, angle: f32) -> Vector3 {
+    Basis.from_axis_angle(axis, angle).xform(value)
+}
+pub fn Vector3.slerp(value: Vector3, to: Vector3, weight: f32) -> Vector3 {
+    let start_length_sq = value.length_squared()
+    let end_length_sq = to.length_squared()
+    if start_length_sq == 0.0 || end_length_sq == 0.0 {
+        return value.lerp(to, weight)
+    }
+    let axis = value.cross(to)
+    let axis_length_sq = axis.length_squared()
+    if axis_length_sq == 0.0 {
+        return value.lerp(to, weight)
+    }
+    let unit_axis = axis.div(std.f32.sqrt(axis_length_sq))
+    let start_length = std.f32.sqrt(start_length_sq)
+    let result_length = mix(start_length, std.f32.sqrt(end_length_sq), weight)
+    let angle = value.angle_to(to)
+    value.rotated(unit_axis, angle * weight).scale(result_length / start_length)
+}
+/// Zero for a non-unit normal `n`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector3.slide(value: Vector3, n: Vector3) -> Vector3 {
+    if !n.is_normalized() { return Vector3.ZERO }
+    value.sub(n.scale(value.dot(n)))
+}
+/// Zero for a non-unit normal `n`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector3.reflect(value: Vector3, n: Vector3) -> Vector3 {
+    if !n.is_normalized() { return Vector3.ZERO }
+    n.scale(2.0).scale(value.dot(n)).sub(value)
+}
+/// Zero (negated) for a non-unit normal `n`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Vector3.bounce(value: Vector3, n: Vector3) -> Vector3 { value.reflect(n).neg() }
+pub fn Vector3.octahedron_encode(value: Vector3) -> Vector2 {
+    let n = value.div(std.f32.abs(value.x) + std.f32.abs(value.y) + std.f32.abs(value.z))
+    let ox = if n.z >= 0.0 { n.x } else { (1.0 - std.f32.abs(n.y)) * if n.x >= 0.0 { 1.0 } else { -1.0 } }
+    let oy = if n.z >= 0.0 { n.y } else { (1.0 - std.f32.abs(n.x)) * if n.y >= 0.0 { 1.0 } else { -1.0 } }
+    Vector2 { x: ox * 0.5 + 0.5, y: oy * 0.5 + 0.5 }
+}
+pub fn Vector3.octahedron_decode(uv: Vector2) -> Vector3 {
+    let f = Vector2 { x: uv.x * 2.0 - 1.0, y: uv.y * 2.0 - 1.0 }
+    let nz = 1.0 - std.f32.abs(f.x) - std.f32.abs(f.y)
+    let t = between(-nz, 0.0, 1.0)
+    let nx = f.x + if f.x >= 0.0 { -t } else { t }
+    let ny = f.y + if f.y >= 0.0 { -t } else { t }
+    Vector3 { x: nx, y: ny, z: nz }.normalized()
+}
 
 pub fn Vector3.lerp(v: Vector3, to: Vector3, weight: f32) -> Vector3 { Vector3 { x: mix(v.x, to.x, weight), y: mix(v.y, to.y, weight), z: mix(v.z, to.z, weight) } }
 pub fn Vector3.cubic_interpolate(

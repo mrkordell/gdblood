@@ -1,8 +1,8 @@
 namespace gdblood
 
-// The methods and arithmetic of `Transform2D`, `Basis`, `Transform3D` and `Quaternion` that Blood works out
-// by itself. Godot answers for those that need `sin` or `atan2`, and for those whose answer to a value they
-// are not meant for, such as the inverse of a flat basis, depends on the build of Godot.
+// The methods and arithmetic of `Transform2D`, `Basis`, `Transform3D` and `Quaternion`, all worked out in
+// Blood without asking Godot. Methods with `MATH_CHECKS` in Godot keep Godot's deterministic fallback on
+// invalid inputs.
 //
 // As in `vector_math.blood`, the order of the operations and the way comparisons are written are Godot's.
 
@@ -96,6 +96,66 @@ pub fn Transform2D.is_equal_approx(transform: Transform2D, xform: Transform2D) -
 }
 pub fn Transform2D.is_finite(transform: Transform2D) -> bool {
     transform.x.is_finite() && transform.y.is_finite() && transform.origin.is_finite()
+}
+/// Returns `value` unchanged when its determinant is 0.
+pub fn Transform2D.affine_inverse(value: Transform2D) -> Transform2D {
+    let det = value.determinant()
+    if det == 0.0 { return value }
+    let idet = 1.0 / det
+    let inv = Transform2D {
+        x: Vector2 { x: value.y.y * idet, y: -value.x.y * idet }
+        y: Vector2 { x: -value.y.x * idet, y: value.x.x * idet }
+        origin: Vector2.ZERO
+    }
+    Transform2D { x: inv.x, y: inv.y, origin: inv.basis_xform(value.origin.neg()) }
+}
+pub fn Transform2D.get_rotation(value: Transform2D) -> f32 { godot_atan2f(value.x.y, value.x.x) }
+pub fn Transform2D.get_skew(value: Transform2D) -> f32 {
+    let det = value.determinant()
+    godot_acosf(value.x.normalized().dot(value.y.normalized().scale(sign_of(det)))) - HALF_PI_F32
+}
+pub fn Transform2D.from_rotation(rotation: f32, position: Vector2) -> Transform2D {
+    let cr = godot_cosf(rotation)
+    let sr = godot_sinf(rotation)
+    Transform2D {
+        x: Vector2 { x: cr, y: sr }
+        y: Vector2 { x: -sr, y: cr }
+        origin: position
+    }
+}
+pub fn Transform2D.from_rotation_scale_skew(rotation: f32, scale: Vector2, skew: f32, position: Vector2) -> Transform2D {
+    Transform2D {
+        x: Vector2 { x: godot_cosf(rotation) * scale.x, y: godot_sinf(rotation) * scale.x }
+        y: Vector2 { x: -godot_sinf(rotation + skew) * scale.y, y: godot_cosf(rotation + skew) * scale.y }
+        origin: position
+    }
+}
+pub fn Transform2D.rotated(value: Transform2D, angle: f32) -> Transform2D {
+    Transform2D.from_rotation(angle, Vector2.ZERO).mul(value)
+}
+pub fn Transform2D.rotated_local(value: Transform2D, angle: f32) -> Transform2D {
+    value.mul(Transform2D.from_rotation(angle, Vector2.ZERO))
+}
+pub fn Transform2D.interpolate_with(value: Transform2D, xform: Transform2D, weight: f32) -> Transform2D {
+    Transform2D.from_rotation_scale_skew(
+        lerp_angle_f32(value.get_rotation(), xform.get_rotation(), weight),
+        value.get_scale().lerp(xform.get_scale(), weight),
+        lerp_angle_f32(value.get_skew(), xform.get_skew(), weight),
+        value.origin.lerp(xform.origin, weight),
+    )
+}
+pub fn Transform2D.looking_at(value: Transform2D, target: Vector2 = Vector2 { x: 0.0, y: 0.0 }) -> Transform2D {
+    let return_trans = Transform2D.from_rotation(value.get_rotation(), value.origin)
+    let target_position = value.affine_inverse().xform(target)
+    let rot = return_trans.get_rotation() + target_position.mul_each(value.get_scale()).angle()
+    let scale = return_trans.get_scale()
+    let cr = godot_cosf(rot)
+    let sr = godot_sinf(rot)
+    Transform2D {
+        x: Vector2 { x: cr, y: sr }.normalized().scale(scale.x)
+        y: Vector2 { x: -sr, y: cr }.normalized().scale(scale.y)
+        origin: return_trans.origin
+    }
 }
 
 // Basis. Its fields are the rows, while Godot's `x`, `y` and `z` are the axes, which are the columns.
@@ -194,6 +254,265 @@ pub fn Basis.is_equal_approx(basis: Basis, b: Basis) -> bool {
 pub fn Basis.is_finite(basis: Basis) -> bool {
     basis.row_x.is_finite() && basis.row_y.is_finite() && basis.row_z.is_finite()
 }
+/// Returns `value` unchanged when its determinant is 0.
+pub fn Basis.inverse(value: Basis) -> Basis {
+    let rx = value.row_x
+    let ry = value.row_y
+    let rz = value.row_z
+    let co0 = ry.y * rz.z - ry.z * rz.y
+    let co1 = ry.z * rz.x - ry.x * rz.z
+    let co2 = ry.x * rz.y - ry.y * rz.x
+    let det = rx.x * co0 + rx.y * co1 + rx.z * co2
+    if det == 0.0 { return value }
+    let s = 1.0 / det
+    Basis {
+        row_x: Vector3 { x: co0 * s, y: (rx.z * rz.y - rx.y * rz.z) * s, z: (rx.y * ry.z - rx.z * ry.y) * s }
+        row_y: Vector3 { x: co1 * s, y: (rx.x * rz.z - rx.z * rz.x) * s, z: (rx.z * ry.x - rx.x * ry.z) * s }
+        row_z: Vector3 { x: co2 * s, y: (rx.y * rz.x - rx.x * rz.y) * s, z: (rx.x * ry.y - rx.y * ry.x) * s }
+    }
+}
+/// Identity for a non-unit `axis`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Basis.from_axis_angle(axis: Vector3, angle: f32) -> Basis {
+    if !axis.is_normalized() { return Basis.IDENTITY }
+    let axis_sq = Vector3 { x: axis.x * axis.x, y: axis.y * axis.y, z: axis.z * axis.z }
+    let cosine = godot_cosf(angle)
+    let sine = godot_sinf(angle)
+    let t = 1.0 - cosine
+    let xyzt = axis.x * axis.y * t
+    let zyxs = axis.z * sine
+    let xz = axis.x * axis.z * t
+    let ys = axis.y * sine
+    let yz = axis.y * axis.z * t
+    let xs = axis.x * sine
+    Basis {
+        row_x: Vector3 { x: axis_sq.x + cosine * (1.0 - axis_sq.x), y: xyzt - zyxs, z: xz + ys }
+        row_y: Vector3 { x: xyzt + zyxs, y: axis_sq.y + cosine * (1.0 - axis_sq.y), z: yz - xs }
+        row_z: Vector3 { x: xz - ys, y: yz + xs, z: axis_sq.z + cosine * (1.0 - axis_sq.z) }
+    }
+}
+pub fn Basis.rotated(value: Basis, axis: Vector3, angle: f32) -> Basis {
+    Basis.from_axis_angle(axis, angle).mul(value)
+}
+pub fn Basis.from_quaternion(from: Quaternion) -> Basis {
+    let d = from.length_squared()
+    let s = 2.0 / d
+    let xs = from.x * s
+    let ys = from.y * s
+    let zs = from.z * s
+    let wx = from.w * xs
+    let wy = from.w * ys
+    let wz = from.w * zs
+    let xx = from.x * xs
+    let xy = from.x * ys
+    let xz = from.x * zs
+    let yy = from.y * ys
+    let yz = from.y * zs
+    let zz = from.z * zs
+    Basis {
+        row_x: Vector3 { x: 1.0 - (yy + zz), y: xy - wz, z: xz + wy }
+        row_y: Vector3 { x: xy + wz, y: 1.0 - (xx + zz), z: yz - wx }
+        row_z: Vector3 { x: xz - wy, y: yz + wx, z: 1.0 - (xx + yy) }
+    }
+}
+priv fn basis_is_rotation(b: Basis) -> bool {
+    is_near(b.determinant(), 1.0) && b.is_orthonormal()
+}
+/// Assumes `b` is a rotation matrix (orthonormal, det == 1), matching Godot's `Basis::get_quaternion`.
+priv fn basis_rotation_to_quaternion(b: Basis) -> Quaternion {
+    if !basis_is_rotation(b) { return Quaternion.IDENTITY }
+    let rx = b.row_x
+    let ry = b.row_y
+    let rz = b.row_z
+    let trace = rx.x + ry.y + rz.z
+    if trace > 0.0 {
+        let s = std.f32.sqrt(trace + 1.0)
+        let w = s * 0.5
+        let inv = 0.5 / s
+        return Quaternion { x: (rz.y - ry.z) * inv, y: (rx.z - rz.x) * inv, z: (ry.x - rx.y) * inv, w }
+    }
+    let m: [[f32; 3]; 3] = [[rx.x, rx.y, rx.z], [ry.x, ry.y, ry.z], [rz.x, rz.y, rz.z]]
+    let i: u64 = if ry.y > rx.x { 1 } else { 0 }
+    if rz.z > m[i][i] { i = 2 }
+    let next: [u64; 3] = [1, 2, 0]
+    let j = next[i]
+    let k = next[j]
+    let s = std.f32.sqrt(m[i][i] - m[j][j] - m[k][k] + 1.0)
+    let temp: [f32; 3] = [0.0, 0.0, 0.0]
+    temp[i] = s * 0.5
+    let inv = 0.5 / s
+    let w = (m[k][j] - m[j][k]) * inv
+    temp[j] = (m[j][i] + m[i][j]) * inv
+    temp[k] = (m[k][i] + m[i][k]) * inv
+    Quaternion { x: temp[0], y: temp[1], z: temp[2], w }
+}
+pub fn Basis.get_rotation_quaternion(value: Basis) -> Quaternion {
+    let m = value.orthonormalized()
+    let det = m.determinant()
+    if det < 0.0 {
+        m = m.scaled(Vector3 { x: -1.0, y: -1.0, z: -1.0 })
+    }
+    basis_rotation_to_quaternion(m)
+}
+pub fn Basis.from_euler(euler: Vector3, order: i64 = 2) -> Basis {
+    let cx = godot_cosf(euler.x)
+    let sx = godot_sinf(euler.x)
+    let xmat = Basis {
+        row_x: Vector3 { x: 1.0, y: 0.0, z: 0.0 }
+        row_y: Vector3 { x: 0.0, y: cx, z: -sx }
+        row_z: Vector3 { x: 0.0, y: sx, z: cx }
+    }
+    let cy = godot_cosf(euler.y)
+    let sy = godot_sinf(euler.y)
+    let ymat = Basis {
+        row_x: Vector3 { x: cy, y: 0.0, z: sy }
+        row_y: Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+        row_z: Vector3 { x: -sy, y: 0.0, z: cy }
+    }
+    let cz = godot_cosf(euler.z)
+    let sz = godot_sinf(euler.z)
+    let zmat = Basis {
+        row_x: Vector3 { x: cz, y: -sz, z: 0.0 }
+        row_y: Vector3 { x: sz, y: cz, z: 0.0 }
+        row_z: Vector3 { x: 0.0, y: 0.0, z: 1.0 }
+    }
+    match order {
+        0 => xmat.mul(ymat.mul(zmat))
+        1 => xmat.mul(zmat).mul(ymat)
+        2 => ymat.mul(xmat).mul(zmat)
+        3 => ymat.mul(zmat).mul(xmat)
+        4 => zmat.mul(xmat).mul(ymat)
+        5 => zmat.mul(ymat).mul(xmat)
+        _ => Basis.IDENTITY
+    }
+}
+priv fn basis_get_euler_normalized(b: Basis, order: i64) -> Vector3 {
+    let rx = b.row_x
+    let ry = b.row_y
+    let rz = b.row_z
+    match order {
+        0 => {
+            // XYZ
+            let sy = rx.z
+            if sy < 1.0 - NEARLY_ZERO {
+                if sy > -(1.0 - NEARLY_ZERO) {
+                    Vector3 { x: godot_atan2f(-ry.z, rz.z), y: godot_asinf(sy), z: godot_atan2f(-rx.y, rx.x) }
+                } else {
+                    Vector3 { x: godot_atan2f(rz.y, ry.y), y: -HALF_PI_F32, z: 0.0 }
+                }
+            } else {
+                Vector3 { x: godot_atan2f(rz.y, ry.y), y: HALF_PI_F32, z: 0.0 }
+            }
+        }
+        1 => {
+            // XZY
+            let sz = rx.y
+            if sz < 1.0 - NEARLY_ZERO {
+                if sz > -(1.0 - NEARLY_ZERO) {
+                    Vector3 { x: godot_atan2f(rz.y, ry.y), y: godot_atan2f(rx.z, rx.x), z: godot_asinf(-sz) }
+                } else {
+                    Vector3 { x: -godot_atan2f(ry.z, rz.z), y: 0.0, z: HALF_PI_F32 }
+                }
+            } else {
+                Vector3 { x: -godot_atan2f(ry.z, rz.z), y: 0.0, z: -HALF_PI_F32 }
+            }
+        }
+        2 => {
+            // YXZ
+            let m12 = ry.z
+            if m12 < 1.0 - NEARLY_ZERO {
+                if m12 > -(1.0 - NEARLY_ZERO) {
+                    Vector3 { x: godot_asinf(-m12), y: godot_atan2f(rx.z, rz.z), z: godot_atan2f(ry.x, ry.y) }
+                } else {
+                    Vector3 { x: HALF_PI_F32, y: godot_atan2f(rx.y, rx.x), z: 0.0 }
+                }
+            } else {
+                Vector3 { x: -HALF_PI_F32, y: -godot_atan2f(rx.y, rx.x), z: 0.0 }
+            }
+        }
+        3 => {
+            // YZX
+            let sz = ry.x
+            if sz < 1.0 - NEARLY_ZERO {
+                if sz > -(1.0 - NEARLY_ZERO) {
+                    Vector3 { x: godot_atan2f(-ry.z, ry.y), y: godot_atan2f(-rz.x, rx.x), z: godot_asinf(sz) }
+                } else {
+                    Vector3 { x: 0.0, y: -godot_atan2f(rx.z, rz.z), z: -HALF_PI_F32 }
+                }
+            } else {
+                Vector3 { x: 0.0, y: -godot_atan2f(rx.z, rz.z), z: HALF_PI_F32 }
+            }
+        }
+        4 => {
+            // ZXY
+            let sx = rz.y
+            if sx < 1.0 - NEARLY_ZERO {
+                if sx > -(1.0 - NEARLY_ZERO) {
+                    Vector3 { x: godot_asinf(sx), y: godot_atan2f(-rz.x, rz.z), z: godot_atan2f(-rx.y, ry.y) }
+                } else {
+                    Vector3 { x: -HALF_PI_F32, y: 0.0, z: godot_atan2f(rx.z, rx.x) }
+                }
+            } else {
+                Vector3 { x: HALF_PI_F32, y: 0.0, z: godot_atan2f(rx.z, rx.x) }
+            }
+        }
+        5 => {
+            // ZYX
+            let sy = rz.x
+            if sy < 1.0 - NEARLY_ZERO {
+                if sy > -(1.0 - NEARLY_ZERO) {
+                    Vector3 { x: godot_atan2f(rz.y, rz.z), y: godot_asinf(-sy), z: godot_atan2f(ry.x, rx.x) }
+                } else {
+                    Vector3 { x: 0.0, y: HALF_PI_F32, z: -godot_atan2f(rx.y, ry.y) }
+                }
+            } else {
+                Vector3 { x: 0.0, y: -HALF_PI_F32, z: -godot_atan2f(rx.y, ry.y) }
+            }
+        }
+        _ => Vector3.ZERO
+    }
+}
+pub fn Basis.get_euler(value: Basis, order: i64 = 2) -> Vector3 {
+    basis_get_euler_normalized(value, order)
+}
+pub fn Basis.slerp(value: Basis, to: Basis, weight: f32) -> Basis {
+    let from_q = Quaternion.from_basis(value)
+    let to_q = Quaternion.from_basis(to)
+    let b = Basis.from_quaternion(from_q.slerp(to_q, weight))
+    let from_len = Vector3 { x: value.row_x.length(), y: value.row_y.length(), z: value.row_z.length() }
+    let to_len = Vector3 { x: to.row_x.length(), y: to.row_y.length(), z: to.row_z.length() }
+    Basis {
+        row_x: b.row_x.scale(mix(from_len.x, to_len.x, weight))
+        row_y: b.row_y.scale(mix(from_len.y, to_len.y, weight))
+        row_z: b.row_z.scale(mix(from_len.z, to_len.z, weight))
+    }
+}
+/// Arbitrary unit vector perpendicular to `v`, matching Godot's `Vector3::get_any_perpendicular`.
+priv fn any_perpendicular(v: Vector3) -> Vector3 {
+    if v.is_zero_approx() { return Vector3.ZERO }
+    let axis = if std.f32.abs(v.x) <= std.f32.abs(v.y) && std.f32.abs(v.x) <= std.f32.abs(v.z) {
+        Vector3.RIGHT
+    } else {
+        Vector3.UP
+    }
+    v.cross(axis).normalized()
+}
+/// Identity when `target` or `up` is nearly zero.
+pub fn Basis.looking_at(
+    target: Vector3,
+    up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+    use_model_front: bool = false,
+) -> Basis {
+    if target.is_zero_approx() || up.is_zero_approx() { return Basis.IDENTITY }
+    let v_z = target.normalized()
+    if !use_model_front { v_z = v_z.neg() }
+    let v_x = up.cross(v_z)
+    if v_x.is_zero_approx() {
+        v_x = any_perpendicular(up)
+    }
+    v_x = v_x.normalized()
+    let v_y = v_z.cross(v_x)
+    Basis.new(v_x, v_y, v_z)
+}
 
 // Transform3D
 
@@ -269,6 +588,56 @@ pub fn Transform3D.is_equal_approx(transform: Transform3D, xform: Transform3D) -
 pub fn Transform3D.is_finite(transform: Transform3D) -> bool {
     transform.basis.is_finite() && transform.origin.is_finite()
 }
+pub fn Transform3D.affine_inverse(value: Transform3D) -> Transform3D {
+    let basis = value.basis.inverse()
+    Transform3D { basis, origin: basis.xform(value.origin.neg()) }
+}
+pub fn Transform3D.rotated(value: Transform3D, axis: Vector3, angle: f32) -> Transform3D {
+    let basis = Basis.from_axis_angle(axis, angle)
+    Transform3D { basis: basis.mul(value.basis), origin: basis.xform(value.origin) }
+}
+pub fn Transform3D.rotated_local(value: Transform3D, axis: Vector3, angle: f32) -> Transform3D {
+    Transform3D { basis: value.basis.mul(Basis.from_axis_angle(axis, angle)), origin: value.origin }
+}
+pub fn Transform3D.looking_at(
+    value: Transform3D,
+    target: Vector3,
+    up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 },
+    use_model_front: bool = false,
+) -> Transform3D {
+    if value.origin.is_equal_approx(target) { return Transform3D.IDENTITY }
+    Transform3D { basis: Basis.looking_at(target.sub(value.origin), up, use_model_front), origin: value.origin }
+}
+pub fn Transform3D.interpolate_with(value: Transform3D, xform: Transform3D, weight: f32) -> Transform3D {
+    let src_scale = value.basis.get_scale()
+    let src_rot = value.basis.get_rotation_quaternion()
+    let dst_scale = xform.basis.get_scale()
+    let dst_rot = xform.basis.get_rotation_quaternion()
+    let basis = Basis.from_quaternion(src_rot.slerp(dst_rot, weight).normalized()).mul(Basis.from_scale(src_scale.lerp(dst_scale, weight)))
+    Transform3D { basis, origin: value.origin.lerp(xform.origin, weight) }
+}
+pub fn Transform3D.xform_plane(a: Transform3D, b: Plane) -> Plane {
+    let basis_inv_t = a.basis.inverse().transposed()
+    let point = b.normal.scale(b.d)
+    let normal = basis_inv_t.xform(b.normal).normalized()
+    let transformed_point = a.xform(point)
+    Plane { normal, d: normal.dot(transformed_point) }
+}
+pub fn Transform3D.xform_inv_plane(a: Transform3D, b: Plane) -> Plane {
+    let point = a.affine_inverse().xform(b.normal.scale(b.d))
+    let normal = a.basis.xform_inv(b.normal).normalized()
+    Plane { normal, d: normal.dot(point) }
+}
+pub fn Transform3D.from_projection(from: Projection) -> Transform3D {
+    Transform3D {
+        basis: Basis {
+            row_x: Vector3 { x: from.x.x, y: from.y.x, z: from.z.x }
+            row_y: Vector3 { x: from.x.y, y: from.y.y, z: from.z.y }
+            row_z: Vector3 { x: from.x.z, y: from.y.z, z: from.z.z }
+        }
+        origin: Vector3 { x: from.w.x, y: from.w.y, z: from.w.z }
+    }
+}
 
 // Quaternion
 
@@ -306,4 +675,211 @@ pub fn Quaternion.is_equal_approx(q: Quaternion, to: Quaternion) -> bool {
 }
 pub fn Quaternion.is_finite(q: Quaternion) -> bool {
     std.f32.is_finite(q.x) && std.f32.is_finite(q.y) && std.f32.is_finite(q.z) && std.f32.is_finite(q.w)
+}
+/// Identity for a non-unit quaternion, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.inverse(value: Quaternion) -> Quaternion {
+    if !value.is_normalized() { return Quaternion.IDENTITY }
+    Quaternion { x: -value.x, y: -value.y, z: -value.z, w: value.w }
+}
+/// Returns `b` unchanged for a non-unit quaternion, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.xform(a: Quaternion, b: Vector3) -> Vector3 {
+    if !a.is_normalized() { return b }
+    let u = Vector3 { x: a.x, y: a.y, z: a.z }
+    let uv = u.cross(b)
+    b.add(uv.scale(a.w).add(u.cross(uv)).scale(2.0))
+}
+pub fn Quaternion.xform_inv(a: Quaternion, b: Vector3) -> Vector3 { a.inverse().xform(b) }
+pub fn Quaternion.get_axis(value: Quaternion) -> Vector3 {
+    if std.f32.abs(value.w) > 1.0 - NEARLY_ZERO {
+        return Vector3 { x: value.x, y: value.y, z: value.z }
+    }
+    let r = 1.0 / std.f32.sqrt(1.0 - value.w * value.w)
+    Vector3 { x: value.x * r, y: value.y * r, z: value.z * r }
+}
+pub fn Quaternion.get_angle(value: Quaternion) -> f32 { 2.0 * godot_acosf(value.w) }
+pub fn Quaternion.log(value: Quaternion) -> Quaternion {
+    let v = value.get_axis().scale(value.get_angle())
+    Quaternion { x: v.x, y: v.y, z: v.z, w: 0.0 }
+}
+pub fn Quaternion.exp(value: Quaternion) -> Quaternion {
+    let src_v = Vector3 { x: value.x, y: value.y, z: value.z }
+    let theta = src_v.length()
+    let unit = src_v.normalized()
+    if theta < NEARLY_ZERO || !unit.is_normalized() {
+        return Quaternion.IDENTITY
+    }
+    Quaternion.from_axis_angle(unit, theta)
+}
+pub fn Quaternion.angle_to(value: Quaternion, to: Quaternion) -> f32 {
+    let d = value.dot(to)
+    godot_acosf(d * d * 2.0 - 1.0)
+}
+/// Identity when either quaternion is not unit length, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.slerp(value: Quaternion, to: Quaternion, weight: f32) -> Quaternion {
+    if !value.is_normalized() || !to.is_normalized() { return Quaternion.IDENTITY }
+    let cosom = value.dot(to)
+    let to1 = if cosom < 0.0 {
+        cosom = -cosom
+        to.neg()
+    } else { to }
+    let scale0: f32 = 0.0
+    let scale1: f32 = 0.0
+    if 1.0 - cosom > NEARLY_ZERO {
+        let omega = godot_acosf(cosom)
+        let sinom = godot_sinf(omega)
+        scale0 = (std.f64.sin((1.0 - weight.to_f64()) * omega.to_f64()) / sinom.to_f64()).to_f32()
+        scale1 = godot_sinf(weight * omega) / sinom
+    } else {
+        scale0 = 1.0 - weight
+        scale1 = weight
+    }
+    Quaternion {
+        x: scale0 * value.x + scale1 * to1.x
+        y: scale0 * value.y + scale1 * to1.y
+        z: scale0 * value.z + scale1 * to1.z
+        w: scale0 * value.w + scale1 * to1.w
+    }
+}
+/// Identity when either quaternion is not unit length, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.slerpni(value: Quaternion, to: Quaternion, weight: f32) -> Quaternion {
+    if !value.is_normalized() || !to.is_normalized() { return Quaternion.IDENTITY }
+    let dot = value.dot(to)
+    if std.f32.abs(dot) > 0.9999 { return value }
+    let theta = godot_acosf(dot)
+    let sin_t = 1.0 / godot_sinf(theta)
+    let new_factor = godot_sinf(weight * theta) * sin_t
+    let inv_factor = godot_sinf((1.0 - weight) * theta) * sin_t
+    Quaternion {
+        x: inv_factor * value.x + new_factor * to.x
+        y: inv_factor * value.y + new_factor * to.y
+        z: inv_factor * value.z + new_factor * to.z
+        w: inv_factor * value.w + new_factor * to.w
+    }
+}
+priv fn align_cubic_quaternions(
+    value: Quaternion, b: Quaternion, pre_a: Quaternion, post_b: Quaternion,
+) -> (Quaternion, Quaternion, Quaternion, Quaternion) {
+    let from_q = Basis.from_quaternion(value).get_rotation_quaternion()
+    let pre_q = Basis.from_quaternion(pre_a).get_rotation_quaternion()
+    let to_q = Basis.from_quaternion(b).get_rotation_quaternion()
+    let post_q = Basis.from_quaternion(post_b).get_rotation_quaternion()
+    if signbit_f32(from_q.dot(pre_q)) { pre_q = pre_q.neg() }
+    let flip2 = signbit_f32(from_q.dot(to_q))
+    if flip2 { to_q = to_q.neg() }
+    let flip3 = if flip2 { to_q.dot(post_q) <= 0.0 } else { signbit_f32(to_q.dot(post_q)) }
+    if flip3 { post_q = post_q.neg() }
+    (from_q, pre_q, to_q, post_q)
+}
+/// Identity when `value` or `b` is not unit length, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.spherical_cubic_interpolate(
+    value: Quaternion, b: Quaternion, pre_a: Quaternion, post_b: Quaternion, weight: f32,
+) -> Quaternion {
+    if !value.is_normalized() || !b.is_normalized() { return Quaternion.IDENTITY }
+    let (from_q, pre_q, to_q, post_q) = align_cubic_quaternions(value, b, pre_a, post_b)
+    let from_inv = from_q.inverse()
+    let ln_to = from_inv.mul(to_q).log()
+    let ln_pre = from_inv.mul(pre_q).log()
+    let ln_post = from_inv.mul(post_q).log()
+    let ln1 = Quaternion {
+        x: cubic_mix(0.0, ln_to.x, ln_pre.x, ln_post.x, weight)
+        y: cubic_mix(0.0, ln_to.y, ln_pre.y, ln_post.y, weight)
+        z: cubic_mix(0.0, ln_to.z, ln_pre.z, ln_post.z, weight)
+        w: 0.0
+    }
+    let q1 = from_q.mul(ln1.exp())
+    let to_inv = to_q.inverse()
+    let ln_from = to_inv.mul(from_q).log()
+    let ln_pre2 = to_inv.mul(pre_q).log()
+    let ln_post2 = to_inv.mul(post_q).log()
+    let ln2 = Quaternion {
+        x: cubic_mix(ln_from.x, 0.0, ln_pre2.x, ln_post2.x, weight)
+        y: cubic_mix(ln_from.y, 0.0, ln_pre2.y, ln_post2.y, weight)
+        z: cubic_mix(ln_from.z, 0.0, ln_pre2.z, ln_post2.z, weight)
+        w: 0.0
+    }
+    let q2 = to_q.mul(ln2.exp())
+    q1.slerp(q2, weight)
+}
+/// Identity when `value` or `b` is not unit length, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.spherical_cubic_interpolate_in_time(
+    value: Quaternion, b: Quaternion, pre_a: Quaternion, post_b: Quaternion,
+    weight: f32, b_t: f32, pre_a_t: f32, post_b_t: f32,
+) -> Quaternion {
+    if !value.is_normalized() || !b.is_normalized() { return Quaternion.IDENTITY }
+    let (from_q, pre_q, to_q, post_q) = align_cubic_quaternions(value, b, pre_a, post_b)
+    let from_inv = from_q.inverse()
+    let ln_to = from_inv.mul(to_q).log()
+    let ln_pre = from_inv.mul(pre_q).log()
+    let ln_post = from_inv.mul(post_q).log()
+    let ln1 = Quaternion {
+        x: cubic_mix_in_time(0.0, ln_to.x, ln_pre.x, ln_post.x, weight, b_t, pre_a_t, post_b_t)
+        y: cubic_mix_in_time(0.0, ln_to.y, ln_pre.y, ln_post.y, weight, b_t, pre_a_t, post_b_t)
+        z: cubic_mix_in_time(0.0, ln_to.z, ln_pre.z, ln_post.z, weight, b_t, pre_a_t, post_b_t)
+        w: 0.0
+    }
+    let q1 = from_q.mul(ln1.exp())
+    let to_inv = to_q.inverse()
+    let ln_from = to_inv.mul(from_q).log()
+    let ln_pre2 = to_inv.mul(pre_q).log()
+    let ln_post2 = to_inv.mul(post_q).log()
+    let ln2 = Quaternion {
+        x: cubic_mix_in_time(ln_from.x, 0.0, ln_pre2.x, ln_post2.x, weight, b_t, pre_a_t, post_b_t)
+        y: cubic_mix_in_time(ln_from.y, 0.0, ln_pre2.y, ln_post2.y, weight, b_t, pre_a_t, post_b_t)
+        z: cubic_mix_in_time(ln_from.z, 0.0, ln_pre2.z, ln_post2.z, weight, b_t, pre_a_t, post_b_t)
+        w: 0.0
+    }
+    let q2 = to_q.mul(ln2.exp())
+    q1.slerp(q2, weight)
+}
+/// Zero for a non-unit quaternion, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.get_euler(value: Quaternion, order: i64 = 2) -> Vector3 {
+    if !value.is_normalized() { return Vector3.ZERO }
+    Basis.from_quaternion(value).get_euler(order)
+}
+pub fn Quaternion.from_euler(euler: Vector3) -> Quaternion {
+    let half_a1 = euler.y * 0.5
+    let half_a2 = euler.x * 0.5
+    let half_a3 = euler.z * 0.5
+    let cos_a1 = godot_cosf(half_a1)
+    let sin_a1 = godot_sinf(half_a1)
+    let cos_a2 = godot_cosf(half_a2)
+    let sin_a2 = godot_sinf(half_a2)
+    let cos_a3 = godot_cosf(half_a3)
+    let sin_a3 = godot_sinf(half_a3)
+    Quaternion {
+        x: sin_a1 * cos_a2 * sin_a3 + cos_a1 * sin_a2 * cos_a3
+        y: sin_a1 * cos_a2 * cos_a3 - cos_a1 * sin_a2 * sin_a3
+        z: -sin_a1 * sin_a2 * cos_a3 + cos_a1 * cos_a2 * sin_a3
+        w: sin_a1 * sin_a2 * sin_a3 + cos_a1 * cos_a2 * cos_a3
+    }
+}
+pub fn Quaternion.from_basis(from: Basis) -> Quaternion { basis_rotation_to_quaternion(from) }
+/// Identity for a non-unit `axis`, matching Godot's `MATH_CHECKS` fallback.
+pub fn Quaternion.from_axis_angle(axis: Vector3, angle: f32) -> Quaternion {
+    if !axis.is_normalized() { return Quaternion.IDENTITY }
+    let d = axis.length()
+    if d == 0.0 {
+        Quaternion { x: 0.0, y: 0.0, z: 0.0, w: 0.0 }
+    } else {
+        let sin_angle = godot_sinf(angle * 0.5)
+        let cos_angle = godot_cosf(angle * 0.5)
+        let s = sin_angle / d
+        Quaternion { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: cos_angle }
+    }
+}
+/// Identity when either vector is nearly zero.
+pub fn Quaternion.from_arc(arc_from: Vector3, arc_to: Vector3) -> Quaternion {
+    if arc_from.is_zero_approx() || arc_to.is_zero_approx() { return Quaternion.IDENTITY }
+    let n0 = arc_from.normalized()
+    let n1 = arc_to.normalized()
+    let d = n0.dot(n1)
+    if std.f32.abs(d) > 0.99999975 {
+        if d >= 0.0 { return Quaternion.IDENTITY }
+        let axis = any_perpendicular(n0)
+        return Quaternion { x: axis.x, y: axis.y, z: axis.z, w: 0.0 }
+    }
+    let c = n0.cross(n1)
+    let s = std.f32.sqrt((1.0 + d) * 2.0)
+    let rs = 1.0 / s
+    Quaternion { x: c.x * rs, y: c.y * rs, z: c.z * rs, w: s * 0.5 }.normalized()
 }

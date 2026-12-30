@@ -10,6 +10,27 @@ namespace gdblood
 priv const NEARLY_ZERO: f32 = 0.00001
 /// Godot's `UNIT_EPSILON`, for the squared length of a vector.
 priv const NEARLY_ONE: f32 = 0.001
+priv const PI_F32: f32 = std.f32.PI
+priv const HALF_PI_F32: f32 = std.f32.HALF_PI
+priv const TAU_F32: f32 = std.f32.TAU
+
+priv fn godot_sinf(x: f32) -> f32 { gdblood_state.sinf(x) }
+priv fn godot_cosf(x: f32) -> f32 { gdblood_state.cosf(x) }
+priv fn godot_atan2f(y: f32, x: f32) -> f32 { gdblood_state.atan2f(y, x) }
+/// Clamps outside `[-1, 1]` to `PI` / `0`, matching Godot's `Math::acos`.
+priv fn godot_acosf(x: f32) -> f32 {
+    if x < -1.0 { PI_F32 } else if x > 1.0 { 0.0 } else { gdblood_state.acosf(x) }
+}
+/// Clamps outside `[-1, 1]` to `-PI/2` / `PI/2`, matching Godot's `Math::asin`.
+priv fn godot_asinf(x: f32) -> f32 {
+    if x < -1.0 { -HALF_PI_F32 } else if x > 1.0 { HALF_PI_F32 } else { gdblood_state.asinf(x) }
+}
+priv fn signbit_f32(x: f32) -> bool { (std.f32.to_bits(x) >> 31) != 0 }
+priv fn lerp_angle_f32(from: f32, to: f32, weight: f32) -> f32 {
+    let difference = (to - from) % TAU_F32
+    let shortest = (2.0 * difference) % TAU_F32 - difference
+    from + shortest * weight
+}
 
 priv fn lesser(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
 priv fn greater(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
