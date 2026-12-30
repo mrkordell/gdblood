@@ -457,6 +457,8 @@ test "defaults, constants and enums go to Godot" {
         pub const Counter.SMALL: u8 = 3
         @derive(gdblood.GodotType, Copy)
         pub enum Counter.Mode { Up, Down }
+        @derive(gdblood.GodotType)
+        pub enum Counter.Hand { Nothing, Move { x: i64, y: i64 } }
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains(
@@ -464,6 +466,8 @@ test "defaults, constants and enums go to Godot" {
     )
     assert plan.files[0].text.contains("    m.constant(\"LIMIT\", Counter.LIMIT)") && plan.files[0].text.contains("(\"SMALL\", Counter.SMALL.to_i64())")
     assert plan.files[0].text.contains("    m.enum_constants<Counter, Counter.Mode>(\"Mode\")")
+    // A payload enum is an Array, not integer constants.
+    assert !plan.files[0].text.contains("enum_constants<Counter, Counter.Hand>")
     // None of these is called, so none has a number.
     assert plan.files[0].text.contains(" 1 => m.method3(\"repeat\"") && !plan.files[0].text.contains(" 2 => ")
     assert only_says(plan_with("/// @method\npub fn Counter.f(me: Counter, a: i64 = 1, b: i64) {}"), "`b` needs a default value too")

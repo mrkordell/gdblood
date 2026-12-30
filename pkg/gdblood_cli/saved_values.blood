@@ -112,8 +112,10 @@ priv fn Source.kind_of_type(source: Source, namespace_name: str, type_text: str,
     let declared = source.declared.types[source.find_type(namespace_name, type_text) ?? return .None]
     if declared.is_alias { return if declared.mentions.is_empty() { .None } else { source.kind_of_type(declared.namespace_name, declared.mentions[0], depth + 1) } }
     // An enum that converts itself may be saved as anything.
-    let is_number = !declared.is_struct && declared.derives.any({ derived => derived == "gdblood.GodotType" })
-    if is_number { .Some(.Number) } else { .None }
+    if !declared.is_struct && declared.derives.any({ derived => derived == "gdblood.GodotType" }) {
+        return if declared.payloads.any({ parts => !parts.is_empty() }) { .Some(.List) } else { .Some(.Number) }
+    }
+    .None
 }
 
 /// A value that has no place.
