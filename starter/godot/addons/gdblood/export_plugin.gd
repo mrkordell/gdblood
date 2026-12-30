@@ -217,14 +217,17 @@ func _say_copied(path: String, copy: String, reason: String) -> void:
 	_note_copies()
 	_panel.show_copied(_copies, reason)
 	make_bottom_panel_item_visible(_panel)
-	var scene := EditorInterface.get_edited_scene_root()
-	if scene != null and scene.scene_file_path == path:
-		EditorInterface.mark_scene_as_unsaved.call_deferred()  # The star of its tab, once Godot thinks it is saved.
 
 
 func _forget_copy(path: String) -> void:
 	if _copies.erase(path):
-		_note_copies()
+		var notes := ConfigFile.new()
+		if notes.load(COPIES) == OK and notes.has_section_key("copies", path):
+			notes.erase_section_key("copies", path)
+			if notes.get_section_keys("copies").is_empty():
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(COPIES))
+			else:
+				notes.save(COPIES)
 
 
 func _note_copies() -> void:
@@ -237,7 +240,7 @@ func _note_copies() -> void:
 
 func _show_older_copies() -> void:
 	var notes := ConfigFile.new()
-	if notes.load(COPIES) != OK:
+	if notes.load(COPIES) != OK or not notes.has_section("copies"):
 		return
 	var older := {}
 	for path in notes.get_section_keys("copies"):
@@ -246,9 +249,10 @@ func _show_older_copies() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(COPIES))
 	if older.is_empty():
 		return
+	var remaining := ConfigFile.new()
 	for path: String in older:
-		notes.set_value("copies", path, older[path])
-	notes.save(COPIES)
+		remaining.set_value("copies", path, older[path])
+	remaining.save(COPIES)
 	_panel.show_older_copies(older)
 	make_bottom_panel_item_visible.call_deferred(_panel)
 

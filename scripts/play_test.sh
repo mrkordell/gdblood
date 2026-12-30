@@ -83,7 +83,7 @@ expect "gdblood: space_race/main.blood:[0-9]*:[0-9]*: " 2
 expect "^version-1" 1
 keeps_scene "an editor without the library dropped values from a scene"
 only_adds unknown.tscn <<'END'
-19a20,21
+17a18,19
 > [node name="Added" type="Node2D" parent="."]
 > 
 END

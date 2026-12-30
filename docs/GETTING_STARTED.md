@@ -16,15 +16,18 @@ You never build by hand. Godot does it when you press Play, and starts the game 
 
 - **The first time you open a game,** it builds before the scenes open. That takes seconds for a small game, and can take
   minutes for a large one. The window shows what is going on. The same happens when you open it after `git pull`.
-- **After a change,** Play builds first. One changed line in a small game took a second. Without a change, it takes a tenth of a second.
+- **After a change,** returning to Godot starts a build in the background, and Play finishes or starts one if needed. One changed line in a small game took a second. Without a change, it takes a tenth of a second.
 - **Esc stops a build.** Then nothing starts. The editor waits for the build, so you cannot work in it meanwhile.
 - **If the code has a mistake,** nothing starts. The panel **Blood** below shows the first mistake with the code around it. Click its
   place to open the file: in the editor that you named in Godot's settings (Text Editor > External), or in VS Code
   or one like it if it is on your PATH, or else in a small window of Godot.
 - **The editor itself keeps the classes it started with.** The game you play has the new ones. To see a new class or field in
   the Inspector, choose Project > Reload Current Project.
-- **Scenes keep their values.** If a scene has a class or a field that the editor does not know yet, it does not save
-  the scene, and says so. Godot alone would drop such values.
+- **Scenes keep their values and your edits.** If a text scene or resource (`.tscn`, `.tres`) has a class or field that the
+  editor does not know yet, gdblood saves your edits and puts back what Godot dropped. Where that is not possible (binary
+  `.scn`/`.res` files, or an edit that conflicts with dropped values), the file stays as it was, your edits go into a
+  `NAME.your-edits.EXT` copy beside it, and the panel **Blood** and the close dialog warn you. Saving under a new name writes
+  the file without those unknown values and says so.
 
 All ways to play work, F6 for the open scene too. This is done by the plugin `gdblood` in `godot/addons/gdblood`, which is on in
 new games. An older game gets it from [`upgrade`](#moving-to-a-newer-gdblood).
