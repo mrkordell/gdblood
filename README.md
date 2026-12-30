@@ -85,7 +85,7 @@ test "a click counts, and one is not `1 times`" {
 
 You need a Linux PC (x86-64) and:
 
-- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.26. Other versions may not build gdblood.
+- [Blood](https://github.com/anomalyco/blood#get-started) 0.0.28. Other versions may not build gdblood.
 - Clang 16 or newer. Blood uses it, and so does a small piece of C inside gdblood. You write no C yourself.
 - Godot 4.7 or newer, as `godot` on your `PATH`. Or put its full path in the variable `GODOT`.
 

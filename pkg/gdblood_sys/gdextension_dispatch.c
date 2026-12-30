@@ -454,7 +454,7 @@ typedef struct gdblood_instance {
     // Where it is: the number of a gdblood_block_t, and in the lower 16 bits the place in its box.
     uint64_t cell;
     uint64_t object_id;
-    // The resources the struct holds. Blood 0.0.26 has no destructors, so the references live here,
+    // The resources the struct holds. Blood 0.0.27 has no destructors, so the references live here,
     // where a trap cannot lose them.
     gdblood_references_t kept;
     _Atomic uint8_t gone;  // Another build took the object over.
@@ -7686,7 +7686,7 @@ static uint8_t gdblood_ask_about_frozen(int32_t event, int32_t request, uint64_t
     return gdblood_background(request, 0, 0, box) != 0;
 }
 
-// Gives back the references that errors left behind, or the value would never go. Blood 0.0.26 ends an error with a jump,
+// Gives back the references that errors left behind, or the value would never go. Blood 0.0.28 ends an error with a jump,
 // past the code that would do this, and nothing else can. For the main thread, when no callback runs and no job has the value.
 // Returns whether the number is right now.
 static uint8_t gdblood_mend_frozen(uint64_t box, uint8_t is_in_field) {

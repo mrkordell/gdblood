@@ -52,7 +52,7 @@ Godot exposes its GDExtension API as 179 runtime function pointers returned by
 `GDExtensionInterfaceGetProcAddress`, and passes 23-field structs such as
 `GDExtensionClassCreationInfo6` across the C boundary.
 
-In Blood `0.0.26`:
+In Blood `0.0.27`:
 
 1. `@export` functions may only list `extern service`s without `@indirect` in
    their `needs` row, and `std.ffi.CFn<F>` exposes no call operation.
@@ -83,7 +83,7 @@ official header.
 Compiling `pkg/gdblood_sys/gdextension_dispatch.c` against Godot's official
 header guarantees exact struct layout, padding, and calling conventions while
 keeping zero C++, zero `godot-cpp`, and zero game logic in C. It also hosts
-the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.26` does
+the alignment-safe `memcpy` slot/deref accessors because Blood `0.0.27` does
 not yet emit dependency `@export`s in downstream `cdylib` builds or permit
 `provide { std.Unsafe }` inside ordinary library functions.
 
@@ -140,7 +140,7 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 - `edit` times its copy. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
   of a second. That is the time the thread ran, so a busy machine does not count against an author. As that
   clock is slow to read, it is used only for 100 ms after a copy that looked long, on any thread.
-- Copies inside an expression never pass there. `silent_copies.blood` in the command finds them in the text: Blood 0.0.26 lends a place to a
+- Copies inside an expression never pass there. `silent_copies.blood` in the command finds them in the text: Blood 0.0.27 lends a place to a
   plain `let`, but copies it when an `if`, a `match`, `??`, a `catch` or a `loop` hands it on. Where a value of its own is needed, Blood
   refuses a borrowed one, unless another branch makes a new value; then the command looks at what the code does with it. So such a copy is
   waste, and a warning needs no size and no count. Measuring them in the tests was the other choice. Blood's record of allocations keeps six
@@ -181,10 +181,14 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 ### Functions that take a closure
 
 `me.edit() { .. }` is written into the caller: `edit` and `edit_in_place` are `@inline(always)` and call the closure
-themselves, between `begin_edit` and `end_edit`. This is for the author's builds. After a small change Blood 0.0.26 usually
-keeps its plan of what the library needs. But a closure counts as new when it, or something before it in the same function, changes, and so
-does every function made for it. Then Blood reads the whole program again. With 300 classes, one changed line in an `edit` took
+themselves, between `begin_edit` and `end_edit`. That was for the author's builds. After a small change Blood usually keeps its plan of
+what the library needs. But up to Blood 0.0.26 a closure counted as new when it, or something before it in the same function, changed, and
+so did every function made for it. Then Blood read the whole program again. With 300 classes, one changed line in an `edit` took
 3.6 GB, and 1.6 GB with this.
+
+Blood 0.0.27 keeps its plan then. In the small game of `big_game_test.sh`, one changed line in an `edit` that is not inlined took 2.4 GB with
+0.0.26 and takes 0.7 GB now, no more than with the inlining. Only a call of a new function still makes it read everything. So what
+follows is no longer needed for the builds, and could go once somebody has measured what it does for the speed of a game.
 
 So a function of gdblood that takes a closure from the author is `@inline(always)`, calls the closure directly, and leaves
 the rest to functions that do not get it. Handing the closure on brings the cost back, even to another inlined
@@ -401,7 +405,7 @@ one trait.
   Otherwise every switch between two versions of a file would change the engine under a running `blood check`, which then blames
   correct code. A build leaves out what the game does not use: the library is the same to the byte. With 40 more classes and what
   they name, a check after an edit takes 1.4 instead of 0.8 seconds of CPU time, and 480 instead of 350 MB.
-- **A new class can cost a whole check, once.** Blood 0.0.26 checks everything again when too much is new at the same time: more
+- **A new class can cost a whole check, once.** Blood 0.0.27 checks everything again when too much is new at the same time: more
   than 512 constants or generic functions, about 410 methods, or about 148 small enums with what they derive. In a game of 60
   classes that takes about 30 seconds of CPU time for the check and 35 for the build. Without the unused copies a first
   `RayCast2D` costs 1.4 and 3.4 seconds, like any other change. Some classes bring many others. Twelve of those are there from
@@ -464,11 +468,11 @@ would name no line of the author's. The stack has it.
   name. It puts a symbol into the library when Blood does ask for LTO; `gdblood build` looks for that before it takes the symbols away, and
   says so if it is missing. An `ld.lld` older than Clang cannot read what Clang writes, and the build would fail, so
   then `gdblood` sets `BLOOD_LTO=off`. Blood still links with that `ld.lld`, which was tried with a stand-in only.
-- **Blood 0.0.26 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
+- **Blood 0.0.27 calls a closure through a function without lines.** Clang puts the closure into that function when both are in one file,
   and then the closure and the rule in it have no lines either. The same script gives that function a place, which changes no code.
 - **A function whose last step is a call** gives up its place on the stack to the called one. A debug build forbids that, by the same
   script. A release build does not, so the function is missing in the backtrace.
-- **A second folder with the same code** would compile all of it again, because Blood 0.0.26 writes the workspace's path into the debug
+- **A second folder with the same code** would compile all of it again, because Blood 0.0.27 writes the workspace's path into the debug
   information of every file, and so into the key of its own store. The script takes the path out for a debug build and keeps the
   objects under a hash of the code, the options, Clang's version and path, and itself. A build for a debugger keeps the path,
   and a release build with link-time optimization is another case. When Blood no longer names the path, this store can go.
@@ -479,7 +483,7 @@ would name no line of the author's. The stack has it.
   file defines the `_longjmp` with which Blood unwinds, and keeps the stack on the way. It follows frame pointers, which
   end at Godot's code; from there on `backtrace` gives the rest, since those callers are still running.
 - **A trap in a `par_map` closure** ends on Blood's thread. The one that waits for it traps again, with a message that has no place
-  in Blood 0.0.26. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
+  in Blood 0.0.27. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
   looks for the first among those since its call or job began. Nothing says which of them it was, so different places are all named.
   `thread_traps.c` keeps them. On Windows and macOS it stands in front of the jump itself, and keeps the message without a stack.
 - **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
@@ -555,7 +559,7 @@ its engine half and gets a new struct through `recreate_instance_func`.
 
 - `library_builds.c` never lets a build be unmapped. The first one holds itself open, so `dlopen` gives Godot
   that one again, and its entry symbol opens the new file under another spelling of the path and passes the
-  call on. The usual way, unloading, is not safe with Blood 0.0.26: a thread that ran the library crashes when
+  call on. The usual way, unloading, is not safe with Blood 0.0.27: a thread that ran the library crashes when
   it exits, and so does the thread pool behind `std.tasks`.
 - The old build saves each struct as Godot frees it. The code for that is written by the derive
   `gdblood.StateCode` (`state_parts.blood`), once for each struct and enum in a state, and carries fields as engine values under their names, since the two builds share

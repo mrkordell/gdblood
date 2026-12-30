@@ -161,7 +161,7 @@ their objects hear `.Cancelled`. Cancel first and `queue_free` later if the job 
   without a word. In that function itself the call would never end. gdblood refuses such a pair, and also a trait for the
   object whose method has the name of one that gdblood writes, such as `level` for the field `level`.
 - **Two games in one workspace may have classes of one name.** Then write the whole name, `impl Hittable for
-  my_game.Barrel.State`. Otherwise Blood 0.0.26 says that the second `impl` is a duplicate definition.
+  my_game.Barrel.State`. Otherwise Blood 0.0.27 says that the second `impl` is a duplicate definition.
 - **An object that you keep in a list may be freed.** A call on it does nothing and logs errors, so ask `is_alive()` first.
 
 ## Exported fields
@@ -234,7 +234,7 @@ type. It calls this a trap.
   file again.
 - **The editor's own classes are left out** by default, so editor plugins need
   [an extra step](CODEGEN.md#cli-flags). A few methods that take raw C pointers are left out always.
-- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.26 has fibers, but in a built library
+- **A function cannot wait in its middle**, as GDScript's can with `await`. Blood 0.0.27 has fibers, but in a built library
   one runs to its end before the call returns. [Write steps](GETTING_STARTED.md#waiting) instead.
 
 ## When Godot's import crashes

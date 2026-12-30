@@ -4,7 +4,7 @@
 fields. Without it, gdb has no name for the parts of a `str`, and `me` is two numbers.
 
 It only reads the memory of the stopped game and never runs any of its code. Where Blood keeps values another way than
-0.0.26, a value is shown as gdb would without this file, and scripts/gdb_blood_values_test.sh fails.
+0.0.27, a value is shown as gdb would without this file, and scripts/gdb_blood_values_test.sh fails.
 """
 
 import re

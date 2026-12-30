@@ -184,7 +184,7 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
         }
         "undeclared_dep" if r.message.contains("package `gdblood`,") =>
             "this package does without Godot, so its code can be tested in a moment. Move what calls Godot to the package of the game, and hand this one plain values. Only if it is not meant to be that way, list gdblood"
-        "cannot_mutate_immutable_borrow" if r.message.starts_with("this writes through a read borrow") => k.source.advise_storable(r)
+        "cannot_mutate_immutable_borrow" if r.message.contains("` may hold a read-only borrow") => k.source.advise_storable(r)
         "syntax_error" if r.message.starts_with("a compound assignment needs a place") => k.advise_assignment(r, source)?
         "invalid_place" | "cannot_mutate_immutable_borrow" | "field" | "unknown_field" => {
             let advice = k.advise_assignment(r, source)?
@@ -584,16 +584,16 @@ priv fn has_outside_brackets(text: str, signs: str) -> bool {
     false
 }
 
-/// In a function with type parameters, Blood takes what a call returned for a view into something else, unless the type
-/// says that it is none. Its words are about a parameter, and there may not even be one.
+/// In a function with type parameters, Blood takes a value for a view into something else, unless the type says that it is none.
+///
+/// Reads "cannot mutate through this value because `T` may hold a read-only borrow".
 priv fn AuthorSource.advise_storable(source: AuthorSource, r: Rejection) -> str {
+    let name = text_between(r.message, " because `", "` may hold a read-only borrow") ?? return ""
     let f = source.function_at(r.path, r.line) ?? return ""
-    let unbound: Vec<str> = []
-    for bound in f.bounds { if !bound.type_text.contains("Storable") { unbound.push("`${bound.name}: ${bound.type_text} + std.Storable`") } }
-    for name in f.unbounded { unbound.push("`$name: std.Storable`") }
-    if unbound.is_empty() { return "" }
-    let which = if unbound.len() == 1 { "" } else { ", for the type that the call returned" }
-    "no parameter is the problem here. What a call returned could be a view into something else, which cannot be handed on. Say in the `<..>` of `${f.name}` that it is a value of its own$which: ${std.text.join(unbound, " or ")}"
+    let wanted = if f.unbounded.contains(name) { "$name: std.Storable" } else { "" }
+    for bound in f.bounds { if bound.name == name { wanted = "$name: ${bound.type_text} + std.Storable" } }
+    if wanted == "" { return "" }
+    "a `$name` could be a view into something else, which cannot be handed on. Say in the `<..>` of `${f.name}` that it is a value of its own: `$wanted`"
 }
 
 /// The errors in what `blood check` or `blood build` wrote, each with all of its lines.

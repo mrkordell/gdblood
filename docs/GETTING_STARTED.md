@@ -1,6 +1,6 @@
 # Getting started
 
-You need Linux, Blood 0.0.26, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
+You need Linux, Blood 0.0.28, Clang 16 or newer, and Godot 4.7 or newer. You write no C, and need no build system
 besides Blood.
 
 ```sh
@@ -157,19 +157,21 @@ front starts in the folder of the game's `workspace.blood`, wherever you type `g
 
 ### Large data in rules
 
-Points of a shape, a table of prices: write long lists as a constant with a `Vec` type, never in a function, where Blood makes code for each item.
+Points of a shape, a table of prices: a long list of numbers, texts and plain structs is data, wherever it is written, and 100,000 numbers
+build in 3 seconds. But when the items call a function, Blood makes code for each, unless the list is a constant with a `Vec` type:
 
 ```blood
-pub const POINTS: Vec<f32> = [0.0, 1.5, 0.25]
+pub const PRICES: Vec<Price> = [Price.new(1, 5), Price.new(2, 9)]
 ```
 
-| Numbers | In a constant | In a function | In a function, release build |
+| Items that call a function | In a constant | In a function | In a function, release build |
 |---|---|---|---|
-| 10,000 | 1 s | 3 s | 7 s |
-| 20,000 | 1 s | 5 s | more than a minute |
-| 100,000 | 3 s | 40 s and 3.1 GB of memory | not tried |
+| 5,000 | 1 s | 1 s | 3 s |
+| 10,000 | 1 s | 2 s | 8 s |
+| 30,000 | 3 s | 9 s and 1.1 GB of memory | more than a minute |
 
-That is `blood test` after an edit in a package with nothing else, on Blood 0.0.26. `gdblood check` warns of a function with 10,000 numbers and texts.
+That is `blood test` after an edit in a package with nothing else, on Blood 0.0.27. `gdblood check` warns of a function with 20,000 numbers and
+texts in calls.
 
 If Godot runs anyway, let it give the triangles once at the start, and hand them to the rule as a list: `mesh.get_faces()` has three `Vector3`
 for each, also for the letters of a `TextMesh`. A rule cannot open
@@ -987,7 +989,7 @@ Blood takes the last line of a function for what it returns. So a call that answ
 
 `Vector2i`, `Vector3i`, `Vector4i`, `Rect2i` and `RID` can be keys of a `Map` or a `Set`. Vectors with decimals cannot, because `NAN`
 is not equal to itself. Rather than a struct of your own with numbers in it, take one of these or a tuple as the key, such as
-`(tile, floor)`: with negative numbers, `@derive(Hash)` of Blood 0.0.26 can make a large `Map` half as fast.
+`(tile, floor)`: with negative numbers, `@derive(Hash)` of Blood 0.0.27 can make a large `Map` half as fast.
 
 ```blood
 let roof = blocks.contains(tile.moved(0, 1, 0))                     // cells.has(tile + Vector3i(0, 1, 0))
@@ -1556,7 +1558,7 @@ To change a value, make another and keep that in the field. Jobs that still read
 goes when the last of them has ended.
 
 **Do not give jobs many short texts or small lists as input, over and over.** Lend them, or let the job make them. With Blood
-0.0.26, about an eighth of the small pieces that the main thread made and a job drops stays taken until the game ends: 160 KiB each time for
+0.0.28, about an eighth of the small pieces that the main thread made and a job drops stays taken until the game ends: 160 KiB each time for
 20,000 short texts. Long lists of numbers do not have this fault, nor does a job's result.
 The fault is [known](https://github.com/anomalyco/blood/issues/2670).
 

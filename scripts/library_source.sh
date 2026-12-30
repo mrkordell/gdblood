@@ -22,7 +22,7 @@ OUTDATED=3
 NOT_OURS=4
 OTHER_COMPILER=5
 # Whoever has no Blood trusts libraries of the one that this gdblood is made for.
-BLOOD_VERSION="blood 0.0.26"
+BLOOD_VERSION="blood 0.0.28"
 export LC_ALL=C
 
 # The folders of the workspace whose file `workspace.blood` is on the standard input.
@@ -42,7 +42,7 @@ hash_source() {
   } | sha256sum | cut -d ' ' -f 1
 }
 
-# Another Clang or linker makes another library of the same source. Blood 0.0.26 takes the newest `clang-N` or else `clang`,
+# Another Clang or linker makes another library of the same source. Blood 0.0.27 takes the newest `clang-N` or else `clang`,
 # and the first of `ld.lld-23` to `ld.lld-16`, or else the one that Clang names. Without the last three there is no table of lines.
 print_tools() {
   local clang="${BLOOD_CC:-}" linker="" version program
