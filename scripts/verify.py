@@ -145,7 +145,7 @@ class Part:
 
 
 HEADERS = "for headers in third_party/godot/*/; do"
-C_SOURCES = "gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources thread_priority thread_traps"
+C_SOURCES = "gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources thread_priority thread_traps blood_script_parse blood_host"
 CALLBACKS = '"$GODOT" --headless --path examples/callback_checks/godot_project'
 EXAMPLES = "hello_gdblood hello_ui callback_checks inspector"
 STORAGE = ("c", "runtime", "examples")
@@ -171,6 +171,15 @@ PRIORITY_TEST = """clang -std=c11 -O2 -Wall -Wextra -Werror pkg/gdblood_sys/thre
     pkg/gdblood_sys/tests/thread_priority_test.c -pthread -ldl -o "$work/thread_priority_test"
 "$work/thread_priority_test"
 """
+
+BLOOD_HOST_TEST = f"""{HEADERS}
+    clang -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=address,undefined -Ipkg/gdblood_sys -I"$headers" \\
+        pkg/gdblood_sys/blood_script_parse.c pkg/gdblood_sys/tests/blood_host_test.c -lpthread -lm -o "$work/blood_host_test_asan"
+    "$work/blood_host_test_asan"
+    clang -std=c11 -Wall -Wextra -Werror -g -O1 -fsanitize=thread -Ipkg/gdblood_sys -I"$headers" \\
+        pkg/gdblood_sys/blood_script_parse.c pkg/gdblood_sys/tests/blood_host_test.c -lpthread -lm -o "$work/blood_host_test_tsan"
+    "$work/blood_host_test_tsan"
+done"""
 
 
 def scene(example: str) -> Check:
@@ -226,6 +235,7 @@ PARTS = [
         Check("mock tests, -O2", mock_tests(2), ("c",)),
         # Without a sanitizer, because it tests a `pthread_create` of ours.
         Check("priority of threads", PRIORITY_TEST, ("c",)),
+        Check("script host parser and concurrency", BLOOD_HOST_TEST, ("c",)),
     ]),
     Part("bindings", "Generated bindings", [
         Check("bindings are up to date", '"$BLOOD" run gdblood_codegen.main -- --check third_party/godot/4.7-stable/extension_api.json pkg/gdblood/generated', ("codegen", "bindings")),
@@ -339,6 +349,7 @@ PARTS = [
     Part("game", "A new game: run, mistakes, exports", [
         Check("a project that was there before", 'mkdir -p "$work/pkg/existing" && scripts/existing_project_test.sh "$work/pkg/existing" "$GODOT"', GAME, 900, godot="one"),
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
+        Check("blood scripts", 'mkdir -p "$work/pkg/scripts" && scripts/blood_scripts_test.sh "$work/pkg/scripts" "$GODOT"', GAME, 600, godot="each"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
     ]),
     Part("exported", "An exported game", [

@@ -563,6 +563,37 @@ static void mock_variant_call(
         g_told_kind = strcmp(kind->data.str, "debug") == 0;
 #endif
         mock_variant_new_nil(r_return);
+    } else if ((strcmp(method, "set_meta") == 0 || strcmp(method, "get_meta") == 0 || strcmp(method, "remove_meta") == 0) &&
+               argc >= 1 && mock_variant_get_type(args[0]) == GDEXTENSION_VARIANT_TYPE_STRING_NAME) {
+        const mock_variant_t *key = NULL;
+        memcpy(&key, args[0], sizeof(key));
+        const char *kname = key && key->data.str ? key->data.str : "";
+        if (strcmp(kname, "gdblood_script_behaviour") == 0 || strcmp(kname, "gdblood_script_generation") == 0) {
+            static int64_t s_script_meta[2];
+            const int slot = strcmp(kname, "gdblood_script_generation") == 0 ? 1 : 0;
+            if (strcmp(method, "set_meta") == 0 && argc == 2) {
+                const mock_variant_t *val = NULL;
+                memcpy(&val, args[1], sizeof(val));
+                s_script_meta[slot] = val ? val->data.i64 : 0;
+                mock_variant_new_nil(r_return);
+            } else if (strcmp(method, "get_meta") == 0) {
+                mock_from_int(r_return, &s_script_meta[slot]);
+            } else {
+                s_script_meta[slot] = 0;
+                mock_variant_new_nil(r_return);
+            }
+        } else if (strcmp(method, "set_meta") == 0) {
+            assert(argc == 2 && !g_has_engine_meta);
+            g_has_engine_meta = 1;
+            mock_variant_new_copy(&g_engine_meta, args[1]);
+            mock_variant_new_nil(r_return);
+        } else if (strcmp(method, "get_meta") == 0) {
+            mock_variant_new_copy(r_return, &g_engine_meta);
+        } else {
+            g_has_engine_meta = 0;
+            mock_variant_destroy(&g_engine_meta);
+            mock_variant_new_nil(r_return);
+        }
     } else if (strcmp(method, "set_meta") == 0) {
         assert(argc == 2 && !g_has_engine_meta);
         g_has_engine_meta = 1;
