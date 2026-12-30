@@ -1,10 +1,25 @@
 # Run by run.ps1 on Windows, as a user without rights over the computer: fetches Blood, llvm-mingw and Godot into that user's
 # own folder, builds libraries, and plays. Goes on after a failure, since each step says more. For the PowerShell that comes
 # with Windows, 5.1, so it holds only ASCII.
-param([string]$In)
+#
+# With -Times it only builds again, with empty caches and what an earlier call has fetched.
+param([string]$In, [string]$Times = '')
 
+# Whoever started this may have left another PowerShell's modules and another user's folders in the variables.
+$env:PSModulePath = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules;$env:ProgramFiles\WindowsPowerShell\Modules"
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+$me = [Security.Principal.WindowsIdentity]::GetCurrent()
+$profile_folder = (Get-ItemProperty "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($me.User.Value)").ProfileImagePath
+$env:USERPROFILE = $profile_folder
+$env:USERNAME = ($me.Name -split '\\')[-1]
+$env:HOMEDRIVE = $profile_folder.Substring(0, 2)
+$env:HOMEPATH = $profile_folder.Substring(2)
+$env:APPDATA = "$profile_folder\AppData\Roaming"
+$env:LOCALAPPDATA = "$profile_folder\AppData\Local"
+$env:TEMP = "$env:LOCALAPPDATA\Temp"
+$env:TMP = $env:TEMP
+New-Item -ItemType Directory -Force $env:TEMP | Out-Null
 $home_folder = Join-Path $env:LOCALAPPDATA 'gdblood_try'
 $downloads = "$home_folder\downloads"
 $game = "$home_folder\game"
@@ -73,10 +88,110 @@ function Fetch([string]$url, [string]$sum) {
     $file
 }
 
+# Blood with this llvm-mingw, and caches that nothing has used yet.
+function Set-Fresh([string]$mingw, [string]$name) {
+    $env:BLOOD_CC = "$home_folder\gdblood-clang.exe"
+    $env:GDBLOOD_LLVM_MINGW = $mingw
+    $env:BLOOD_WIN_DIRECT_LLD = '0'
+    $env:BLOOD_CACHE_DIR = "$home_folder\cache_$name"
+    New-Item -ItemType Directory -Force $env:BLOOD_CACHE_DIR | Out-Null
+}
+
+# Copies the files of the smallest llvm-mingw, or with `-All` every header and library for x86-64 as well.
+function Copy-Mingw([string]$from, [string]$to, [switch]$All) {
+    foreach ($file in Get-Content "$In\windows_native\smallest_llvm_mingw.txt") {
+        $target = Join-Path $to $file
+        New-Item -ItemType Directory -Force (Split-Path $target) | Out-Null
+        Copy-Item (Join-Path $from $file) $target
+    }
+    # The one called `clang.exe` in the original only starts this one.
+    Move-Item "$to\bin\clang-23.exe" "$to\bin\clang.exe"
+    if ($All) {
+        Copy-Item "$from\include\*" "$to\include" -Recurse -Force -Exclude 'c++'
+        Copy-Item "$from\x86_64-w64-mingw32\lib\*" "$to\x86_64-w64-mingw32\lib" -Force
+        Copy-Item "$from\lib\clang\23\include\*" "$to\lib\clang\23\include" -Recurse -Force
+    }
+}
+
+function Set-Game([string]$folder) {
+    $script:game = $folder
+    $script:examples = "$folder\examples"
+    $script:project = "$examples\hello_gdblood\godot_project"
+    $script:dll = "$project\bin\hello_gdblood.dll"
+    $script:source = "$examples\hello_gdblood\hello_spinner.blood"
+}
+
+function New-Game([string]$folder) {
+    Copy-Item "$In\repository" $folder -Recurse
+    Set-Game $folder
+    New-Item -ItemType Directory -Force "$project\bin", "$project\.godot" | Out-Null
+    [IO.File]::WriteAllText("$project\.godot\extension_list.cfg", "res://hello_gdblood.gdextension`n")
+    [IO.File]::AppendAllText("$project\hello_gdblood.gdextension", "windows.debug.x86_64 = `"res://bin/hello_gdblood.dll`"`nwindows.release.x86_64 = `"res://bin/hello_gdblood.dll`"`n")
+    # A game that goes on until somebody ends it.
+    [IO.File]::WriteAllText("$project\idle.tscn", "[gd_scene format=3]`n`n[node name=`"Idle`" type=`"Node`"]`n")
+}
+
+$library = @('--emit', 'cdylib')
+$quick = @('--dev', '--opt=1')
+function Build([string[]]$kind) { Invoke-Program "$home_folder\blood\bin\blood.exe" (@('build', 'hello_gdblood') + $kind + $library + @('-o', $dll)) 900 $examples }
+# Stands for Play in the editor, which starts the same program with the same folder.
+function Play { Invoke-Program "$home_folder\Godot_v4.7.2-stable_win64_console.exe" @('--headless', '--path', $project, '--quit-after', '100000') 120 }
+# Changes the one line that the game prints at its start.
+function Change([string]$to) {
+    $text = [IO.File]::ReadAllText($source)
+    $new = [regex]::Replace($text, 'print_godot\("[^"]*"\)', "print_godot(`"$to`")")
+    if ($new -eq $text) { throw 'the line to change is not there' }
+    [IO.File]::WriteAllText($source, $new)
+}
+
+# Starts a Godot that stays, and returns it once it has a library whose name ends in `hello_gdblood.dll`.
+function Start-Holder([string]$what, [string]$arguments) {
+    $holder = Start-Process "$home_folder\Godot_v4.7.2-stable_win64.exe" -ArgumentList "--headless --path `"$project`" $arguments" -NoNewWindow -PassThru -RedirectStandardOutput "$home_folder\logs\holder.out" -RedirectStandardError "$home_folder\logs\holder.err"
+    $null = $holder.Handle
+    $held = @()
+    for ($i = 0; $i -lt 60 -and -not $held -and -not $holder.HasExited; $i++) {
+        Start-Sleep 1
+        $holder.Refresh()
+        # Windows refuses the list while a program is still starting.
+        try { $held = @($holder.Modules | Where-Object { $_.FileName -like '*hello_gdblood.dll' } | ForEach-Object { $_.FileName }) } catch { }
+    }
+    if ($held) { Note "$what holds" (Split-Path $held[0] -Leaf) } else { Fail "$what holds the library" }
+    Start-Sleep 3
+    $holder
+}
+
+function Stop-Holder($holder) {
+    if (-not $holder.HasExited) { & taskkill.exe /T /F /PID $holder.Id | Out-Null; $holder.WaitForExit(10000) | Out-Null }
+    Get-Content "$home_folder\logs\holder.out", "$home_folder\logs\holder.err" -ErrorAction SilentlyContinue | Where-Object { $_ -match 'ERROR|WARN|gdblood' } | Select-Object -Last 15 | ForEach-Object { Say "  holder: $_" }
+    Start-Sleep 1
+}
+
+function Remove-Noted([string]$what, [string]$file) {
+    try { Remove-Item $file -Force; Note $what 'ok' } catch { Note $what 'refused' }
+}
+
 function Hash([string]$file) { if (Test-Path $file) { (Get-FileHash $file).Hash.Substring(0, 12) } else { 'missing' } }
 
+if ($Times) {
+    try {
+        Set-Fresh "$home_folder\mingw_all" "times_$Times"
+        New-Game "$home_folder\game_$Times"
+        Step "$Times`: quick build, first" (Build $quick)
+        Step "$Times`: play" (Play) 'GDBLOOD_VERIFY_PASS'
+        Step "$Times`: quick build, nothing changed" (Build $quick)
+        Change 'this is version two'
+        Step "$Times`: quick build, one line changed" (Build $quick)
+        Step "$Times`: play the change" (Play) 'this is version two'
+        Step "$Times`: release build, first" (Build @('--release'))
+        Change 'this is version three'
+        Step "$Times`: release build, one line changed" (Build @('--release'))
+    } catch { Fail "stopped: $_ $($_.ScriptStackTrace)" }
+    Say 'SUMMARY'
+    $script:table | ForEach-Object { Say "  $_" }
+    exit $script:failed
+}
+
 try {
-    $me = [Security.Principal.WindowsIdentity]::GetCurrent()
     $admin = ([Security.Principal.WindowsPrincipal]$me).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     Say "user $($me.Name), administrator: $admin, processors: $env:NUMBER_OF_PROCESSORS, PowerShell $($PSVersionTable.PSVersion)"
     Note 'administrator' "$admin"
@@ -91,8 +206,26 @@ try {
     $sums = "$downloads\SHA256SUMS.txt"
     [IO.File]::WriteAllText($sums, "99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb  blood-0.0.26-windows-x86_64.zip`n")
     $blood_folder = "$home_folder\blood"
+    $began = [DateTime]::UtcNow
     $installed = Invoke-Program 'powershell.exe' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ArchivePath', $blood_zip, '-ChecksumsPath', $sums, '-InstallRoot', $blood_folder, '-NoPathUpdate', '-SkipDoctor')
     Step 'unpack Blood with its installer' $installed
+    # Moved files keep the time at which they were made, so these say when it unpacked.
+    $made = @(Get-ChildItem $blood_folder -Recurse -Force -File -ErrorAction SilentlyContinue | ForEach-Object { $_.CreationTimeUtc } | Sort-Object)
+    if ($made) { Note 'of that: before, during and after unpacking' ('{0:N1} s, {1:N1} s, {2:N1} s' -f ($made[0] - $began).TotalSeconds, ($made[-1] - $made[0]).TotalSeconds, ($installed.Seconds - ($made[-1] - $began).TotalSeconds)) }
+
+    # The same by hand: unpack, and give the files the times that the archive has for them, in the order of the archive.
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $by_hand = "$home_folder\blood_by_hand"
+    New-Item -ItemType Directory -Force $by_hand | Out-Null
+    & tar.exe -xf $blood_zip -C $by_hand
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($blood_zip)
+    $timed = @($archive.Entries | Where-Object { $_.FullName -match '^share/blood/std-store/k2-std/[0-9a-fA-F]+/proofs/.*[^/]$' } | ForEach-Object { $_.FullName })
+    $archive.Dispose()
+    $ticks = [IO.File]::ReadAllBytes("$by_hand\.blood-proof-mtimes")
+    if ($ticks.Length -ne 8 * $timed.Count) { Fail 'the times in the archive are for other files' }
+    for ($i = 0; $i -lt $timed.Count; $i++) { [IO.File]::SetLastWriteTimeUtc((Join-Path $by_hand $timed[$i]), [DateTime]::new([BitConverter]::ToInt64($ticks, 8 * $i), [DateTimeKind]::Utc)) }
+    Note 'unpack Blood by hand' ('{0:N1} s, {1} files with a time' -f $watch.Elapsed.TotalSeconds, $timed.Count)
     if (-not (Test-Path "$blood_folder\bin\blood.exe")) {
         New-Item -ItemType Directory -Force $blood_folder | Out-Null
         Step 'unpack Blood with tar instead' (Invoke-Program 'tar.exe' @('-xf', $blood_zip, '-C', $blood_folder))
@@ -113,7 +246,6 @@ try {
     # ---- The smallest library. First without our program, to see what Blood says.
     $small = "$home_folder\small"
     Copy-Item "$In\windows_check" $small -Recurse
-    $library = @('--emit', 'cdylib')
     See 'Blood with no Clang at all' (Invoke-Program $blood (@('build', 'trap') + $library + @('-o', "$small\none.dll")) 300 $small)
     $env:BLOOD_CC = "$mingw\bin\clang.exe"
     See 'Blood with llvm-mingw as it is' (Invoke-Program $blood (@('build', 'trap') + $library + @('-o', "$small\bare.dll")) 300 $small)
@@ -131,27 +263,14 @@ try {
     Copy-Item "$In\windows_check" $odd -Recurse
     See 'build it in a folder with a space and other letters' (Invoke-Program $blood (@('build', 'trap') + $library + @('-o', "$odd\trap.dll")) 300 $odd)
 
-    # ---- A game. `play` stands for Play in the editor, which starts the same program with the same folder.
-    Copy-Item "$In\repository" $game -Recurse
-    $examples = "$game\examples"
-    $project = "$examples\hello_gdblood\godot_project"
-    $dll = "$project\bin\hello_gdblood.dll"
-    $source = "$examples\hello_gdblood\hello_spinner.blood"
-    New-Item -ItemType Directory -Force "$project\bin", "$project\.godot" | Out-Null
-    [IO.File]::WriteAllText("$project\.godot\extension_list.cfg", "res://hello_gdblood.gdextension`n")
-    [IO.File]::AppendAllText("$project\hello_gdblood.gdextension", "windows.debug.x86_64 = `"res://bin/hello_gdblood.dll`"`nwindows.release.x86_64 = `"res://bin/hello_gdblood.dll`"`n")
+    # What Blood does in a second folder of its own shows whether the unpacking by hand was right.
+    $env:BLOOD_CACHE_DIR = "$home_folder\cache_by_hand"
+    New-Item -ItemType Directory -Force $env:BLOOD_CACHE_DIR | Out-Null
+    Step 'build with the Blood that was unpacked by hand' (Invoke-Program "$by_hand\bin\blood.exe" (@('build', 'trap') + $library + @('-o', "$small\by_hand.dll")) 300 $small)
+    Remove-Item env:BLOOD_CACHE_DIR
 
-    function Build([string[]]$kind) { Invoke-Program $blood (@('build', 'hello_gdblood') + $kind + $library + @('-o', $dll)) 900 $examples }
-    function Play { Invoke-Program $console @('--headless', '--path', $project, '--quit-after', '100000') 120 }
-    # Changes the one line that the game prints at its start.
-    function Change([string]$to) {
-        $text = [IO.File]::ReadAllText($source)
-        $new = [regex]::Replace($text, 'print_godot\("[^"]*"\)', "print_godot(`"$to`")")
-        if ($new -eq $text) { throw 'the line to change is not there' }
-        [IO.File]::WriteAllText($source, $new)
-    }
-
-    $quick = @('--dev', '--opt=1')
+    # ---- A game.
+    New-Game "$home_folder\game"
     Step 'quick build, first' (Build $quick)
     Step 'quick build, nothing changed' (Build $quick)
     Step 'import' (Invoke-Program $console @('--headless', '--import', '--path', $project) 180)
@@ -165,45 +284,52 @@ try {
     Step 'release build, one line changed' (Build @('--release'))
     Note 'the library needs' ((Invoke-Program "$mingw\bin\llvm-readobj.exe" @('--coff-imports', $dll)).Text -split "`n" | Where-Object { $_ -match '^\s*Name: (.*)' } | ForEach-Object { $Matches[1] } | Sort-Object -Unique | Out-String).Replace("`r`n", ' ')
 
-    # ---- With an editor open, which holds the library.
-    $editor = Start-Process $godot -ArgumentList "--headless --editor --path `"$project`" --log-file `"$home_folder\logs\editor.log`"" -NoNewWindow -PassThru -RedirectStandardOutput "$home_folder\logs\editor.out" -RedirectStandardError "$home_folder\logs\editor.err"
+    # ---- With an editor open. Godot's source says that an editor loads a copy, `~hello_gdblood.dll`, for the sake of builds.
+    $editor = Start-Holder 'an editor' '--editor'
     try {
-        $holds = $false
-        for ($i = 0; $i -lt 60 -and -not $holds -and -not $editor.HasExited; $i++) {
-            Start-Sleep 1
-            $editor.Refresh()
-            # Windows refuses the list while a program is still starting.
-            try { $holds = @($editor.Modules | Where-Object { $_.FileName -eq $dll }).Count -gt 0 } catch { }
-        }
-        if ($holds) { Note 'the editor holds the library' 'yes' } else { Fail 'the editor holds the library' }
-        Start-Sleep 5
         Change 'this is version four'
-        $before = Hash $dll
-        See 'build onto the library that the editor holds' (Build $quick)
-        Note 'and the library is then' "$before before, $(Hash $dll) after"
-
-        $aside = "$dll.old-1"
-        try { Move-Item $dll $aside; Note 'rename the held library' 'ok' } catch { Fail "rename the held library: $_" }
-        Step 'build with the old one aside' (Build $quick)
-        Step 'play the new one while the editor holds the old one' (Play) 'this is version four'
+        Step 'build while an editor is open' (Build $quick)
+        Step 'play that' (Play) 'this is version four'
+        Remove-Noted "delete the editor's copy while it runs" "$project\bin\~hello_gdblood.dll"
+        See 'import while an editor is open' (Invoke-Program $console @('--headless', '--import', '--path', $project) 180)
+        See 'a second editor on the same project' (Invoke-Program $console @('--headless', '--editor', '--path', $project, '--quit-after', '300') 180)
         $editor.Refresh()
         if ($editor.HasExited) { Fail 'the editor is still there' } else { Note 'the editor is still there' 'yes' }
-        try { Remove-Item $aside; Note 'delete the old one while it is held' 'ok' } catch { Note 'delete the old one while it is held' 'refused' }
+    } finally { Stop-Holder $editor }
+    See 'an editor that ends by itself' (Invoke-Program $console @('--headless', '--editor', '--path', $project, '--quit-after', '300') 180)
+    Note 'files beside the library after that' ((Get-ChildItem "$project\bin" -Force | ForEach-Object { $_.Name }) -join ' ')
 
-        # Again, because the name aside may be taken and the new library is held by nobody.
+    # ---- With a game running, which loads the library itself.
+    $running = Start-Holder 'a running game' 'res://idle.tscn'
+    try {
         Change 'this is version five'
-        Step 'build once more with the editor open' (Build $quick)
-        Step 'play that' (Play) 'this is version five'
-    } finally {
-        if (-not $editor.HasExited) { & taskkill.exe /T /F /PID $editor.Id | Out-Null; $editor.WaitForExit(10000) | Out-Null }
-        Get-Content "$home_folder\logs\editor.out", "$home_folder\logs\editor.err" -ErrorAction SilentlyContinue | Select-Object -Last 15 | ForEach-Object { Say "  editor: $_" }
+        $before = Hash $dll
+        See 'build while a game runs' (Build $quick)
+        Note 'the library before and after' "$before $(Hash $dll)"
+        $aside = "$dll.old-1"
+        try { Move-Item $dll $aside; Note 'rename the held library' 'ok' } catch { Fail "rename the held library: $_" }
+        Step 'build with the old one renamed' (Build $quick)
+        Step 'play the new one while the old one runs' (Play) 'this is version five'
+        Remove-Noted 'delete the renamed one while it runs' $aside
+        $running.Refresh()
+        if ($running.HasExited) { Fail 'the game is still there' } else { Note 'the game is still there' 'yes' }
+    } finally { Stop-Holder $running }
+    if (Test-Path "$dll.old-1") { Remove-Noted 'delete the renamed one after the game' "$dll.old-1" }
+
+    # ---- How little of llvm-mingw is enough.
+    foreach ($all in $false, $true) {
+        $name = if ($all) { 'mingw_all' } else { 'mingw_smallest' }
+        Copy-Mingw $mingw "$home_folder\$name" -All:$all
+        Set-Fresh "$home_folder\$name" $name
+        Note "size of $name" (Size "$home_folder\$name")
+        Step "$name`: quick build with empty caches" (Build $quick)
+        Step "$name`: release build with empty caches" (Build @('--release'))
+        Step "$name`: play" (Play) 'GDBLOOD_VERIFY_PASS'
     }
-    Start-Sleep 2
-    try { Get-ChildItem "$project\bin" -Filter '*.old-*' | Remove-Item; Note 'delete the old one after the editor' 'ok' } catch { Fail 'delete the old one after the editor' }
 
     # ---- The `gdblood` command, which is a Blood program. Its launcher is bash.
     $command = "$home_folder\gdblood.exe"
-    See 'build the gdblood command' (Invoke-Program $blood @('build', 'gdblood_cli.main', '-o', $command) 900 "$game\pkg\gdblood_cli")
+    See 'build the gdblood command' (Invoke-Program $blood @('build', 'gdblood_cli.main', '-o', $command) 900 "$script:game\pkg\gdblood_cli")
     if (Test-Path $command) { See 'start the gdblood command' (Invoke-Program $command @('--help') 60 $examples) }
 } catch {
     Fail "stopped: $_ $($_.ScriptStackTrace)"
