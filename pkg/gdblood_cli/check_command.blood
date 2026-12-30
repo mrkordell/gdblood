@@ -306,6 +306,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let .Some(knowledge) = checked.knowledge else { return found }
     for problem in workspace.check_scenes(knowledge.plan.scene_classes, [game.package.clone()])? { if knowledge.source.find_file(problem.file) is .Some(_) { found.push(problem.clone()) } }
     if options.is_quick || has_error(found) { return found }
+    knowledge.ensure_api()?
     let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
             found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
@@ -331,10 +332,10 @@ priv struct CheckedCode {
 priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
-    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
+    let knowledge = GameKnowledge.open_lazy(workspace, gdblood, game, move plan)?
     // What is wrong in the code, all at once. Only what builds and runs it has to wait.
     if has_error(found) {
-        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !plan.is_mended(problem) })
+        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !knowledge.plan.is_mended(problem) })
         for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
         if !is_quick { knowledge.add_edits(mut found)? }
         return CheckedCode { found }

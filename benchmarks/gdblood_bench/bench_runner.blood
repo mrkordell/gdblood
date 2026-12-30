@@ -1,0 +1,148 @@
+namespace gdblood_bench
+
+priv const CHECKSUM_MOD: i64 = 1_000_000_007
+
+/// Signal emitted during the signal-storm benchmark.
+@derive(gdblood.Signal)
+pub struct BenchRunner.Pulse {
+    pub seq: i64
+    pub payload: i64
+}
+
+/// Main benchmark host class exposed to Godot for comparing Blood against GDScript.
+@derive(gdblood.Class)
+pub struct BenchRunner.State {
+    pub node: gdblood.Node
+    pub counter: i64 = 0
+    pub energy: i64 = 1000
+    pub checksum: i64 = 0
+    pub signal_count: i64 = 0
+    pub signal_sum: i64 = 0
+    pub signals_connected: bool = false
+}
+
+/// Workload 1: Pure rules / deterministic 2D simulation loop.
+///
+/// @method
+pub fn BenchRunner.run_pure_sim(_me: BenchRunner, entities: i64, steps: i64) -> i64 {
+    bench_rules.simulate_entities(entities, steps)
+}
+
+/// Workload 3: Paired `me.edit()` + `me.read()` state mutation and readback cycles.
+///
+/// @method
+pub fn BenchRunner.run_state_edit_read(me: BenchRunner, iterations: i64) -> i64 needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.counter = 0
+        s.energy = 1000
+        s.checksum = 0
+    }
+    let total: i64 = 0
+    for i in 0..iterations {
+        me.edit() { mut s =>
+            s.counter += 1
+            s.energy = (s.energy * 3 + i) % CHECKSUM_MOD
+            s.checksum = (s.checksum + s.counter + s.energy) % CHECKSUM_MOD
+        }
+        let snap = me.read() { s => s.checksum }
+        total = (total + snap) % CHECKSUM_MOD
+    }
+    total
+}
+
+/// Connects `BenchRunner.Pulse` to `BenchRunner.on_pulse` once before running `run_signal_storm`.
+///
+/// @method
+pub fn BenchRunner.prepare_signals(me: BenchRunner) needs { gdblood.Godot } {
+    let already = me.read() { s => s.signals_connected }
+    if already { return }
+    me.on(me, BenchRunner.ON_PULSE)
+    me.edit() { mut s => s.signals_connected = true }
+}
+
+/// @handler
+pub fn BenchRunner.on_pulse(me: BenchRunner, signal: BenchRunner.Pulse) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.signal_count += 1
+        s.signal_sum = (s.signal_sum + signal.seq * 7 + signal.payload) % CHECKSUM_MOD
+    }
+}
+
+/// Workload 4: Emit `count` typed signals and accumulate their payloads in the handler.
+///
+/// @method
+pub fn BenchRunner.run_signal_storm(me: BenchRunner, count: i64) -> i64 needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.signal_count = 0
+        s.signal_sum = 0
+    }
+    for i in 0..count {
+        me.emit(BenchRunner.Pulse { seq: i, payload: (i * 13 + 5) % 10000 })
+    }
+    let (heard, sum) = me.read() { s => (s.signal_count, s.signal_sum) }
+    if heard != count { return -1 }
+    sum
+}
+
+/// Workload 5: Fill an `instances * 12` 3D transform float buffer in-place and upload via `MultiMesh.set_buffer`
+/// for `frames` frames.
+///
+/// @method
+pub fn BenchRunner.run_packed_upload(_me: BenchRunner, mesh: gdblood.MultiMesh, instances: i64, frames: i64) -> i64 needs { gdblood.Godot } {
+    let n = instances.to_u64()
+    let buf: Vec<f32> = []
+    for _ in 0..(n * 12) { buf.push(0.0f32) }
+    for i in 0..n {
+        let base = i * 12
+        buf[base] = 1.0f32
+        buf[base + 5] = 1.0f32
+        buf[base + 10] = 1.0f32
+    }
+    for f in 0..frames {
+        for i in 0..n {
+            let base = i * 12
+            let ii = i.to_i64()
+            buf[base + 3] = ((ii + f) % 256).to_f32()
+            buf[base + 7] = ((ii * 3 + f) % 256).to_f32()
+            buf[base + 11] = ((ii * 7 + f) % 256).to_f32()
+        }
+        mesh.set_buffer(buf)
+    }
+    mesh.get_instance_count()
+}
+
+/// Workload 2: Node subclass whose `_process(delta)` is driven directly by Godot's SceneTree main loop.
+@derive(gdblood.Class)
+pub struct BenchTickNode.State {
+    pub node: gdblood.Node
+    pub ticks: i64 = 0
+    pub acc: i64 = 0
+    pub step_size: i64 = 1
+}
+
+/// @method
+pub fn BenchTickNode.configure(me: BenchTickNode, step_size: i64) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.ticks = 0
+        s.acc = 0
+        s.step_size = step_size
+    }
+}
+
+pub fn BenchTickNode._process(me: BenchTickNode, delta: f64) needs { gdblood.Godot } {
+    let bump: i64 = if delta >= 0.0 { 1 } else { 0 }
+    me.edit() { mut s =>
+        s.ticks += bump
+        s.acc = (s.acc + s.step_size * s.ticks) % CHECKSUM_MOD
+    }
+}
+
+/// @method
+pub fn BenchTickNode.read_ticks(me: BenchTickNode) -> i64 needs { gdblood.Godot } {
+    me.read() { s => s.ticks }
+}
+
+/// @method
+pub fn BenchTickNode.read_acc(me: BenchTickNode) -> i64 needs { gdblood.Godot } {
+    me.read() { s => s.acc }
+}

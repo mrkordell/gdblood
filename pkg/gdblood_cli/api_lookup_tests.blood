@@ -32,3 +32,41 @@ test "the descriptions have what only a newer Godot has, and say so" {
     assert index.docs.get_cloned("Node.fresh") == .Some("Since Godot 4.8. Is new.")
     assert index.enums.get_cloned("Side") == .Some(["LEFT", "TOP"])
 }
+
+test "GameKnowledge.open_lazy reuses planned source files and defers ApiLookup until needed" {
+    provide { std.sys.Host } {
+        let gdblood = std.sys.Fs.resolve("../..")?
+        let examples = std.path.join(gdblood, "examples")
+        let workspace = GameWorkspace.open(examples)?
+        let game = workspace.choose_game("hello_gdblood", examples)?
+        let unread = ""
+        let plan = plan_workspace(workspace, gdblood, mut unread)?
+        assert unread == "" && !plan.source_files.is_empty()
+        let k = GameKnowledge.open_lazy(workspace, gdblood, game, move plan)?
+        assert !k.api_loaded && !k.api.bindings.has_class("Node") && k.plan.source_files.is_empty()
+        // Reused files match `AuthorSource.read` without re-reading from disk.
+        let reread = AuthorSource.read(workspace, game)?
+        assert k.source.files.len() == reread.files.len()
+        for i in 0..k.source.files.len() { assert k.source.files[i].path == reread.files[i].path }
+        // Lazily loaded on first need, with both `bindings` and `api` populated in a single read pass.
+        let _ = k.explain_rejection("[check] rejected dot_call: no method `.free` on `gdblood.Node` (hello.f) at hello_gdblood/hello_spinner.blood:1:1\n  --> hello_gdblood/hello_spinner.blood:1:1\n", "types")?
+        assert k.api_loaded && k.api.bindings.has_class("Node") && !k.api.api.functions_of("Vector2").is_empty()
+    }
+}
+
+test "explain_build lazily loads ApiLookup and emits Godot API hints" {
+    provide { std.sys.Host } {
+        let gdblood = std.sys.Fs.resolve("../..")?
+        let examples = std.path.join(gdblood, "examples")
+        let workspace = GameWorkspace.open(examples)?
+        let game = workspace.choose_game("hello_gdblood", examples)?
+        let unread = ""
+        let plan = plan_workspace(workspace, gdblood, mut unread)?
+        assert unread == ""
+        let output = "[check] rejected dot_call: no method `.free` on `gdblood.Node` (hello.f) at hello_gdblood/hello_spinner.blood:1:1\n  --> hello_gdblood/hello_spinner.blood:1:1\n[check] rejected unbound_name: Label is not defined (hello.f) at hello_gdblood/hello_spinner.blood:2:1\n  --> hello_gdblood/hello_spinner.blood:2:1\n"
+        let said: Vec<str> = []
+        explain_build(workspace, gdblood, game, plan, output, mut said)?
+        assert said.any({ line => line.contains("write `queue_free()`") })
+        assert said.any({ line => line.contains("gdblood.Label") })
+    }
+}
