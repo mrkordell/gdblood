@@ -20,6 +20,41 @@
 #include <string.h>
 #include <time.h>
 
+#ifdef __APPLE__
+// macOS has every part of pthread but this one.
+typedef struct {
+    pthread_mutex_t mutex;
+    pthread_cond_t opens;
+    unsigned size, waiting, round;
+} pthread_barrier_t;
+
+static int pthread_barrier_init(pthread_barrier_t *barrier, const void *options, unsigned size) {
+    (void)options;
+    *barrier = (pthread_barrier_t){PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, size, 0, 0};
+    return 0;
+}
+
+static int pthread_barrier_wait(pthread_barrier_t *barrier) {
+    pthread_mutex_lock(&barrier->mutex);
+    const unsigned round = barrier->round;
+    if (++barrier->waiting == barrier->size) {
+        barrier->waiting = 0;
+        barrier->round++;
+        pthread_cond_broadcast(&barrier->opens);
+    }
+    while (round == barrier->round) {
+        pthread_cond_wait(&barrier->opens, &barrier->mutex);
+    }
+    pthread_mutex_unlock(&barrier->mutex);
+    return 0;
+}
+
+static int pthread_barrier_destroy(pthread_barrier_t *barrier) {
+    pthread_cond_destroy(&barrier->opens);
+    return pthread_mutex_destroy(&barrier->mutex);
+}
+#endif
+
 static _Atomic int g_live_strings = 0;
 static _Atomic int g_live_string_names = 0;
 static _Atomic int g_live_variants = 0;

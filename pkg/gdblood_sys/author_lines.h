@@ -16,6 +16,10 @@
 #endif
 #endif
 
+#if defined(GDBLOOD_HAS_AUTHOR_LINES) || defined(_WIN32) || defined(__APPLE__)
+#define GDBLOOD_KEEPS_TRAPS 1
+#endif
+
 #ifdef GDBLOOD_HAS_AUTHOR_LINES
 #define GDBLOOD_MAX_STACK 128
 #else
@@ -50,13 +54,6 @@ void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *caller);
 // Forgets a trap that ended earlier and was not asked for.
 extern _Thread_local gdblood_stack_t gdblood_trap_stack __attribute__((visibility("hidden")));
 static inline void gdblood_stack_forget_trap(void) { gdblood_trap_stack.count = 0; }
-// How many traps there were on all threads together.
-uint64_t gdblood_trap_count(void);
-// For a trap that `message` places in Blood's own code: an error in a `par_map` closure ends the thread that waits for it with
-// such a message. Returns a better one, to be freed by the caller, from the traps after the first `since`, and adds that
-// trap's stack in front of `stack`. If it can be one of several, the text names each and `stack` stays. NULL if there is none.
-// For any other message, forgets the traps of this thread since then.
-char *gdblood_trap_elsewhere(const char *message, uint64_t since, gdblood_stack_t *stack);
 // Fills `out` with the author's lines on the stack, innermost first, and returns how many there are.
 int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max);
 // Adds the author's lines of the call that returns to `address` to the `found` lines in `out`, and returns how many there are
@@ -76,11 +73,6 @@ static inline void gdblood_stack_take_trap(gdblood_stack_t *stack, const void *c
     stack->count = 0;
 }
 static inline void gdblood_stack_forget_trap(void) {}
-static inline uint64_t gdblood_trap_count(void) { return 0; }
-static inline char *gdblood_trap_elsewhere(const char *message, uint64_t since, gdblood_stack_t *stack) {
-    (void)message, (void)since, (void)stack;
-    return NULL;
-}
 static inline int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_author_line_t *out, int max) {
     (void)stack, (void)out, (void)max;
     return 0;
@@ -88,6 +80,29 @@ static inline int gdblood_author_lines(const gdblood_stack_t *stack, gdblood_aut
 static inline int gdblood_author_declaration(const char *name, gdblood_author_line_t *out) {
     (void)name, (void)out;
     return 0;
+}
+
+#endif
+
+// thread_traps.c.
+#ifdef GDBLOOD_KEEPS_TRAPS
+
+// Keeps the message of the trap that is about to end on this thread, and `stack`, where it was.
+void gdblood_remember_trap(const gdblood_stack_t *stack);
+// How many traps there were on all threads together.
+uint64_t gdblood_trap_count(void);
+// For a trap that `message` places in Blood's own code: an error in a `par_map` closure ends the thread that waits for it with
+// such a message. Returns a better one, to be freed by the caller, from the traps after the first `since`, and adds that
+// trap's stack in front of `stack`. If it can be one of several, the text names each and `stack` stays. NULL if there is none.
+// For any other message, forgets the traps of this thread since then.
+char *gdblood_trap_elsewhere(const char *message, uint64_t since, gdblood_stack_t *stack);
+
+#else
+
+static inline uint64_t gdblood_trap_count(void) { return 0; }
+static inline char *gdblood_trap_elsewhere(const char *message, uint64_t since, gdblood_stack_t *stack) {
+    (void)message, (void)since, (void)stack;
+    return NULL;
 }
 
 #endif
