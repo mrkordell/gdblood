@@ -9,6 +9,7 @@ param([string]$In, [string]$Times = '')
 
 # Where the plugin looks if nobody names another folder.
 $tools = "$env:LOCALAPPDATA\gdblood\tools"
+$game_logs = "$env:APPDATA\Godot\app_userdata\Space Race\logs"
 $console = "$home_folder\Godot_v4.7.2-stable_win64_console.exe"
 
 # A fresh clone, in a folder with a space in its name.
@@ -31,7 +32,11 @@ function Change([string]$old, [string]$new) {
 # Opens the editor, which does these steps and ends. play_test_plugin.gd says what they can be.
 function Edit([string[]]$steps, [int]$limit = 900) {
     $env:PLAY_TEST = $steps -join "`n"
-    Invoke-Program $console @('--headless', '--path', "$game\godot", '--editor') $limit
+    Remove-Item $game_logs -Recurse -Force -ErrorAction SilentlyContinue
+    $result = Invoke-Program $console @('--headless', '--path', "$game\godot", '--editor') $limit
+    # On Windows a game has no output in common with the editor, but it keeps a file of each time it ran.
+    foreach ($log in @(Get-ChildItem $game_logs -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime)) { $result.Text += "`n" + [IO.File]::ReadAllText($log.FullName) }
+    $result
 }
 
 # `$wanted` has a pattern for a line, and how often it has to be there.
@@ -84,7 +89,7 @@ function Get-Ours { @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWi
 if ($Times) {
     try {
         New-Clone "times $Times"
-        Expect "$Times`: the first Play in a clone" (Edit 'play') @{ '^PLAY_TEST plays: True' = 1; '^version-1' = 1 }
+        Expect "$Times`: the first Play in a clone" (Edit 'play') @{ '^PLAY_TEST plays: true' = 1; '^version-1' = 1 }
         Expect "$Times`: one line changed" (Edit 'change version-1 version-2', 'play') @{ '^version-2' = 1 }
         Measure-Check "$Times`: Play with nothing changed waits"
     } catch { Fail "stopped: $_ $($_.ScriptStackTrace)" }
@@ -110,21 +115,21 @@ try {
     New-Clone 'a first game'
     Change '"version-1"' '7'
     Expect 'the code has a mistake' (Edit 'save res://heroes.tscn', 'play', 'change String(7) String("version-1")', 'play', 'save res://heroes.tscn') @{
-        '^PLAY_TEST plays: False' = 1; '^PLAY_TEST plays: True' = 1; '^version-1' = 1; 'gdblood: space_race/main\.blood:\d+:\d+: ' = 2 }
+        '^PLAY_TEST plays: false' = 1; '^PLAY_TEST plays: true' = 1; '^version-1' = 1; 'gdblood: space_race/main\.blood:\d+:\d+: ' = 2 }
     if ((Get-FileHash "$game\godot\heroes.tscn").Hash -ne (Get-FileHash "$In\play\heroes.tscn").Hash) { Fail 'an editor without the library dropped values from a scene' }
     New-Clone 'a second game'
     Expect 'a fresh clone' (Edit 'save res://heroes.tscn', 'play', 'change version-1 version-2', 'play', 'play') @{
-        '^PLAY_TEST plays: True' = 3; '^version-1' = 1; '^version-2' = 2; '^helper has Item' = 3; 'gdblood: built ' = 2 }
+        '^PLAY_TEST plays: true' = 3; '^version-1' = 1; '^version-2' = 2; '^helper has Item' = 3; 'gdblood: built ' = 2 }
     if ((Get-FileHash "$game\godot\heroes.tscn").Hash -ne (Get-FileHash "$In\play\heroes.tscn").Hash) { Fail 'the first save changed a scene' }
     Measure-Check 'Play with nothing changed waits'
     Note 'files beside the library' ((Get-ChildItem "$game\godot\bin" -Force | ForEach-Object { $_.Name }) -join ' ')
 
     # ---- A game that still runs holds the library.
-    $idle = Start-Process "$home_folder\Godot_v4.7.2-stable_win64.exe" -ArgumentList "--headless --path `"$game\godot`" res://idle.tscn" -NoNewWindow -PassThru -RedirectStandardOutput "$home_folder\logs\idle.out" -RedirectStandardError "$home_folder\logs\idle.err"
+    $idle = Start-Process "$home_folder\Godot_v4.7.2-stable_win64.exe" -ArgumentList "--headless --path `"$game\godot`" --log-file `"$home_folder\logs\idle.log`" res://idle.tscn" -NoNewWindow -PassThru -RedirectStandardOutput "$home_folder\logs\idle.out" -RedirectStandardError "$home_folder\logs\idle.err"
     $null = $idle.Handle
     Start-Sleep 5
     try {
-        Expect 'Play while another game runs' (Edit 'change version-2 version-3', 'play') @{ '^version-3' = 1; '^PLAY_TEST plays: True' = 1 }
+        Expect 'Play while another game runs' (Edit 'change version-2 version-3', 'play') @{ '^version-3' = 1; '^PLAY_TEST plays: true' = 1 }
         if (-not (Test-Path "$library.old-*")) { Fail 'the held library went aside' }
         if ($idle.HasExited) { Fail 'the other game is still there' }
     } finally { if (-not $idle.HasExited) { & taskkill.exe /T /F /PID $idle.Id | Out-Null } }
