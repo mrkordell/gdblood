@@ -6,9 +6,32 @@ besides Blood.
 ```sh
 git clone https://github.com/mrkordell/gdblood.git
 gdblood/gdblood new my-game
-cd my-game
-gdblood/gdblood watch       # a button that counts its clicks
 ```
+
+Open `my-game/godot/project.godot` in Godot and press Play: a window opens with a button that counts its clicks.
+
+## Pressing Play
+
+You never build by hand. Godot does it when you press Play, and starts the game with your new code.
+
+- **The first time you open a game,** it builds before the scenes open. That takes seconds for a small game, and can take
+  minutes for a large one. The window shows what is going on. The same happens when you open it after `git pull`.
+- **After a change,** Play builds first. One changed line in a small game took a second. Without a change, it takes a tenth of a second.
+- **Esc stops a build.** Then nothing starts. The editor waits for the build, so you cannot work in it meanwhile.
+- **If the code has a mistake,** nothing starts. The panel **Blood** below shows the first mistake with the code around it. Click its
+  place to open the file: in the editor that you named in Godot's settings (Text Editor > External), or in VS Code
+  or one like it if it is on your PATH, or else in a small window of Godot.
+- **The editor itself keeps the classes it started with.** The game you play has the new ones. To see a new class or field in
+  the Inspector, choose Project > Reload Current Project.
+- **Scenes keep their values.** If a scene has a class or a field that the editor does not know yet, it does not save
+  the scene, and says so. Godot alone would drop such values.
+
+All ways to play work, F6 for the open scene too. This is done by the plugin `gdblood` in `godot/addons/gdblood`, which is on in
+new games. An older game gets it from [`upgrade`](#moving-to-a-newer-gdblood).
+
+## The command line
+
+`gdblood/gdblood watch` works without the editor.
 
 [A small game, whole](SMALL_GAME.md) is one page with all files of one: rules, tests, a menu, a saved file and the scene.
 
@@ -19,8 +42,7 @@ a changed `.tres` file. If the build fails, you see the error and the running ga
 `gdblood/gdblood` is the command `gdblood` in the folder `gdblood`. `new` puts a copy of that folder in your game, so
 you can delete the first one.
 
-The Godot editor loads your library once, so restart it after a build. It can also
-[take each new build](PLATFORMS.md#reloading-in-the-editor) while it is open, on Linux. That is experimental and off by
+The editor can also [take each new build](PLATFORMS.md#reloading-in-the-editor) while it is open, on Linux. That is experimental and off by
 default, because it can crash the editor when scripts call scene objects from threads of their own.
 
 | | |
@@ -29,7 +51,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood setup` | Make [a fresh clone](#a-fresh-clone-a-second-worktree) ready |
 | `gdblood/gdblood watch` | As above. With `--build-only` it starts no game, for work in the Godot editor |
 | `gdblood/gdblood run` | Build and start the game once |
-| `gdblood/gdblood build` | Build only, for the editor. An export makes [a library of its own](PLATFORMS.md#exporting) |
+| `gdblood/gdblood build` | Build only. Play in the editor does it too, and an export makes [a library of its own](PLATFORMS.md#exporting) |
 | `gdblood/gdblood generate` | Only write the generated files. A plain `blood check`, `blood test` or an editor needs them |
 | `gdblood/gdblood test` | Check all of the extension's code and run its tests |
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes and a short run](#is-it-good) |
@@ -335,7 +357,8 @@ Commit your game, get the newer gdblood into a folder of its own, and start `upg
 ```
 
 It puts a copy of itself in place of `gdblood/` in your game. Then it adds the lines that `workspace.blood` and the `package.blood`
-of your rules lack, and changes names in your code that have moved. It shows each line first, and `--dry-run` only shows them.
+of your rules lack, and changes names in your code that have moved. It turns on the plugin that
+builds when you press Play; restart Godot if it is open. It shows each line first, and `--dry-run` only shows them.
 Your own lines and comments stay as they are, and a second run changes nothing. If `gdblood/` is a submodule, move that, and run
 `gdblood/gdblood upgrade`. Other commands never edit these files, but say when an upgrade is due.
 
@@ -357,8 +380,8 @@ cd my-game
 gdblood/gdblood check
 ```
 
-It replaces none of your files, and adds lines to `.gitignore` and `project.godot`, for the plugin that builds the library
-of an export. The rest is new:
+It replaces none of your files, and adds lines to `.gitignore` and `project.godot`, for the plugin that builds your code when you
+press Play or export. The rest is new:
 
 | | |
 |---|---|
@@ -414,11 +437,16 @@ A type needs a name of its own in the package.
 
 ## A fresh clone, a second worktree
 
+Open it in Godot and press Play. Compiled files are not in git, so Godot builds them first. Messages about unknown classes from before
+that build are cleared from Output.
+
+Without the editor,
+
 ```sh
 gdblood/gdblood setup
 ```
 
-builds the library and lets Godot import the project; compiled files are not in git. `gdblood/gdblood run` does the same before it
+builds the library and lets Godot import the project. `gdblood/gdblood run` does the same before it
 starts the game, so this alone is enough to try somebody's branch: `gdblood/gdblood run -- res://fields/field.tscn`.
 `run`, `watch`, `check` and `play` import again when a file or a class of a script is missing, as after a change of the branch.
 
