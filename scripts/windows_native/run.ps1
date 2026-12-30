@@ -43,45 +43,78 @@ $logs = 'C:\gdblood_logs'
 New-Item -ItemType Directory $logs | Out-Null
 icacls $logs /grant "${user}:(OI)(CI)M" | Out-Null
 
-$since = Get-Date
-$arguments = "-NoProfile -ExecutionPolicy Bypass -File $shared\windows_native\build_on_pc.ps1 -In $shared"
-$powershell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $credential = [pscredential]::new("$env:COMPUTERNAME\$user", $password)
-$code = $null
-try {
-    $process = Start-Process $powershell -ArgumentList $arguments -Credential $credential -LoadUserProfile -WorkingDirectory $shared -PassThru -RedirectStandardOutput "$logs\out.txt" -RedirectStandardError "$logs\err.txt"
-    $null = $process.Handle
-    if (-not $process.WaitForExit(50 * 60 * 1000)) { taskkill /T /F /PID $process.Id; $code = 124 } else { $process.WaitForExit(); $code = $process.ExitCode }
-} catch { "the user could not start: $_" }
-if (Test-Path "$logs\out.txt") { Get-Content "$logs\out.txt" -Encoding UTF8 }
-if (Test-Path "$logs\err.txt") { Get-Content "$logs\err.txt" -Encoding UTF8 | Select-Object -Last 40 }
-"the user's part ended with $code"
+$powershell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+$script:is_player = $true
 
-$ran_as = $user
-if (-not (Test-Path "$logs\out.txt") -or (Get-Item "$logs\out.txt").Length -eq 0) {
-    # So that a run is not lost to that. The summary then says that this one is an administrator.
-    'AGAIN AS THE ADMINISTRATOR, because the other user could not run it'
-    $ran_as = $env:USERNAME
-    $since = Get-Date
-    & $powershell -NoProfile -ExecutionPolicy Bypass -File "$shared\windows_native\build_on_pc.ps1" -In $shared
-    $code = $LASTEXITCODE
+# Runs build_on_pc.ps1, prints what it says, and returns its exit code and the number of its process.
+function Invoke-Player([string]$more, [int]$minutes) {
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File $shared\windows_native\build_on_pc.ps1 -In $shared $more"
+    $who = if ($script:is_player) { @{ Credential = $credential; LoadUserProfile = $true } } else { @{} }
+    Remove-Item "$logs\*.txt" -ErrorAction SilentlyContinue
+    try {
+        $process = Start-Process $powershell -ArgumentList $arguments @who -WorkingDirectory $shared -PassThru -RedirectStandardOutput "$logs\out.txt" -RedirectStandardError "$logs\err.txt"
+    } catch { Write-Host "could not start: $_"; return @{ Code = 1; Id = 0; Said = '' } }
+    $null = $process.Handle
+    $code = 124
+    if ($process.WaitForExit($minutes * 60000)) { $process.WaitForExit(); $code = $process.ExitCode } else { taskkill /T /F /PID $process.Id | Out-Null }
+    Get-Content "$logs\out.txt" -Encoding UTF8 | Out-Host
+    Get-Content "$logs\err.txt" -Encoding UTF8 | Select-Object -Last 40 | Out-Host
+    Write-Host "that ended with $code"
+    @{ Code = $code; Id = $process.Id; Said = (Get-Content "$logs\out.txt" -Raw) }
 }
 
+$since = Get-Date
+$main = Invoke-Player '' 45
+if ($main.Said -notmatch 'SUMMARY') {
+    # So that a run is not lost to that.
+    'FAILED: the user without rights could not run it. AGAIN AS THE ADMINISTRATOR'
+    $script:is_player = $false
+    $since = Get-Date
+    $main = Invoke-Player '' 45
+}
+$code = if ($script:is_player -and $main.Said -match 'administrator: False') { $main.Code } else { 1 }
+
 # ---- What was started, and by whom.
-$started = Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4688; StartTime = $since } | ForEach-Object {
+# Only what our process started, itself or through others. Windows uses the number of a program that has ended again.
+$ours = [Collections.Generic.HashSet[string]]::new()
+[void]$ours.Add('0x{0:x}' -f $main.Id)
+$started = @(Get-WinEvent -Oldest -FilterHashtable @{ LogName = 'Security'; Id = 4688; StartTime = $since } | ForEach-Object {
     $data = @{}
     ([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $data[$_.Name] = $_.InnerText }
-    [pscustomobject]@{ User = $data.SubjectUserName; Program = $data.NewProcessName; Parent = $data.ParentProcessName; Line = $data.CommandLine }
-} | Where-Object { $_.User -eq $ran_as }
+    if ($ours.Contains($data.ProcessId)) {
+        [void]$ours.Add($data.NewProcessId)
+        [pscustomobject]@{ User = $data.SubjectUserName; Program = $data.NewProcessName; Parent = $data.ParentProcessName; Line = $data.CommandLine }
+    } elseif ($data.NewProcessId -ne ('0x{0:x}' -f $main.Id)) { [void]$ours.Remove($data.NewProcessId) }
+})
 ''
 'PROGRAMS THAT WERE STARTED'
 $started | Group-Object Program | Sort-Object Count -Descending | ForEach-Object { '  {0,5}  {1}' -f $_.Count, $_.Name }
 $own = [regex]::Escape("\gdblood_try\")
 $foreign = @($started | Where-Object { $_.Program -notmatch $own -and ($_.Program -notlike "$env:SystemRoot\*" -or $_.Program -match '\\(bash|wsl)\.exe$') })
 if (-not $started) { 'FAILED: Windows noted nothing, so this proves nothing'; $code = 1 }
-if ($foreign) { 'FAILED: programs from elsewhere'; $foreign | Select-Object -First 20 | Format-List; if ($ran_as -eq $user) { $code = 1 } }
+if ($foreign) { 'FAILED: programs from elsewhere'; $foreign | Select-Object -First 20 | Format-List; $code = 1 }
 if ($left) { "could not be hidden: $($left -join ', ')" }
 $named = @($started | Where-Object { $_.Line -match 'Windows Kits|Microsoft Visual Studio|Microsoft SDKs' })
 "arguments that name Visual Studio or the Windows SDK: $($named.Count)"
 if ($named) { $code = 1; $named | Select-Object -First 5 | Format-List }
-exit $(if ($null -eq $code) { 1 } else { $code })
+"users: $(($started | ForEach-Object { $_.User } | Sort-Object -Unique) -join ', ')"
+
+# ---- The same builds without and with Windows' virus scanner, which looks at every file and program. This only informs.
+''
+'TIMES WITHOUT DEFENDER'
+$null = Invoke-Player '-Times off' 15
+try {
+    $before = Get-MpPreference
+    "Defender leaves out: $($before.ExclusionPath -join ', ')"
+    if ($before.ExclusionPath) { Remove-MpPreference -ExclusionPath $before.ExclusionPath }
+    if ($before.ExclusionProcess) { Remove-MpPreference -ExclusionProcess $before.ExclusionProcess }
+    Set-MpPreference -DisableRealtimeMonitoring $false
+    for ($i = 0; $i -lt 60 -and -not (Get-MpComputerStatus).RealTimeProtectionEnabled; $i++) { Start-Sleep 1 }
+    $is_on = (Get-MpComputerStatus).RealTimeProtectionEnabled
+} catch { "Defender cannot be turned on: $_"; $is_on = $false }
+if ($is_on) {
+    'TIMES WITH DEFENDER'
+    $null = Invoke-Player '-Times on' 25
+} else { 'Defender stays off, so there are no times with it' }
+exit $code
