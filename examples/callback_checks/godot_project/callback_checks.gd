@@ -186,6 +186,7 @@ func _ready() -> void:
 	_check_wrong_objects_inside()
 	_check_new_results()
 	_check_threads()
+	_check_plain_state()
 	await _check_jobs()
 	await _check_callables()
 	await _check_typed_callbacks()
@@ -1592,6 +1593,165 @@ func _check_threads() -> void:
 	count = node.bump()
 	_expect(count == 84002, "traps in other threads left %d" % count)
 	node.free()
+
+
+func _check_plain_state() -> void:
+	var plain := PlainCounter.new()
+	_expect(plain.is_kept_plain(), "PlainCounter must use the plain inline cell path")
+	_expect(plain.tag == 7 and plain.get_a() == 0 and plain.get_b() == 0 and plain.check_invariant(), "plain defaults")
+	_expect(plain.bump() == 1 and plain.bump_in_place() == 2 and plain.add_one_field() == 3, "plain edits and field methods")
+	_expect(plain.get_a() == 3 and plain.get_b() == -3 and plain.check_invariant(), "plain state after edits")
+	plain.set_pair(10)
+	_expect(plain.get_a() == 10 and plain.get_b() == -10 and plain.check_invariant(), "plain set_pair")
+	plain.tag = 42
+	_expect(plain.tag == 42, "plain exported property")
+	_expect(plain.exercise_kept_plain_fields(17) == 44, "plain change_kept and take_kept on external plain struct")
+	_expect(plain.get_a() == 11 and plain.get_b() == -11 and plain.check_invariant(), "plain usable after change_kept and take_kept")
+	plain.set_pair(10)
+	_expect_errors([], "plain basic operations")
+
+	# Errors: trap in edit/read/field keeps old values; trap in edit_in_place resets to defaults.
+	_expect(plain.trap_in_edit() == 0, "plain trap_in_edit returns zero")
+	_expect_errors(["out of bounds"], "plain trap_in_edit")
+	_expect(plain.get_a() == 10 and plain.get_b() == -10 and plain.tag == 42, "plain trap_in_edit keeps old values")
+
+	_expect(plain.trap_in_read(3) == 0, "plain trap_in_read returns zero")
+	_expect_errors(["out of bounds"], "plain trap_in_read")
+	_expect(plain.get_a() == 10 and plain.get_b() == -10, "plain trap_in_read keeps old values")
+
+	plain.overflow_small()
+	_expect_errors(["adding to `PlainCounter.small`"], "plain overflow_small")
+	_expect(plain.get_small() == 2147483640 and plain.get_a() == 10, "plain field trap keeps old values")
+
+	_expect(plain.trap_in_edit_in_place() == 0, "plain trap_in_edit_in_place returns zero")
+	_expect_errors(["back to their defaults: PlainCounter#%d" % plain.get_instance_id()], "plain trap_in_edit_in_place")
+	_expect(plain.get_a() == 0 and plain.get_b() == 0 and plain.tag == 7 and plain.check_invariant(),
+		"plain trap_in_edit_in_place restores defaults")
+	_expect(plain.bump() == 1 and plain.get_b() == -1, "plain usable after trap_in_edit_in_place")
+
+	# Calls on none() report errors and return defaults.
+	_expect(plain.read_none() == 7, "plain read_none")
+	_expect_errors(["`PlainCounter` used through `none()`"], "plain read_none")
+	_expect(plain.edit_none() == 7, "plain edit_none")
+	_expect_errors(["`PlainCounter` used through `none()`"], "plain edit_none")
+	_expect(plain.field_none() == 0, "plain field_none")
+	_expect_errors(["`PlainCounter.a` used through `none()`"], "plain field_none")
+
+	# Trap directly inside `change_field` poisons guard and recovers while keeping values.
+	plain.set_pair(5)
+	_expect(plain.trap_in_change_field() == 0, "plain trap_in_change_field")
+	_expect_errors(["bounds_check"], "plain trap_in_change_field")
+	_expect(plain.get_a() == 5 and plain.get_b() == -5, "plain kept values after trap_in_change_field")
+	_expect(plain.add_one_field() == 6 and plain.get_b() == -6, "plain field change usable after trap_in_change_field")
+
+	# Borrow violations: re-entering read/edit/field inside an open edit or edit_in_place traps cleanly.
+	plain.set_pair(5)
+	for kind: String in ["read_in_edit", "edit_in_edit", "in_place_in_edit", "field_get_in_edit", "field_set_in_edit"]:
+		_expect(plain.borrow_violation(kind) == 0, "plain borrow_violation " + kind)
+		_expect_errors(["`edit` closure is still running further up"], "plain borrow_violation " + kind)
+		_expect(plain.get_a() == 5 and plain.get_b() == -5, "plain kept values after borrow_violation " + kind)
+	_expect(plain.borrow_violation("read_in_in_place") == 0, "plain borrow_violation read_in_in_place")
+	_expect_errors(["`edit` closure is still running further up"], "plain borrow_violation read_in_in_place")
+	_expect(plain.get_a() == 0 and plain.get_b() == 0, "plain restored defaults after borrow_violation in edit_in_place")
+
+	# Concurrent threads: slow_edit lets read proceed with old value; slow_edit_in_place makes read wait.
+	plain.set_pair(20)
+	var t_edit := Thread.new()
+	t_edit.start(plain.slow_edit.bind(300))
+	OS.delay_msec(100)
+	_expect(plain.get_a() == 20 and t_edit.is_alive(), "plain read did not wait for another thread's edit")
+	plain.add_one_field()
+	t_edit.wait_to_finish()
+	_expect(plain.get_a() == 31 and plain.get_b() == -31 and plain.check_invariant(), "plain slow_edit + field change")
+
+	var t_ip := Thread.new()
+	t_ip.start(plain.slow_edit_in_place.bind(250))
+	OS.delay_msec(80)
+	var seen_after_ip: int = plain.get_a()
+	t_ip.wait_to_finish()
+	_expect(seen_after_ip == 41 and plain.get_b() == -41 and plain.check_invariant(), "plain read waited for edit_in_place")
+	_expect_errors([], "plain slow edits")
+
+	# Four threads racing with edit, edit_in_place, field methods, and reads.
+	plain.set_pair(0)
+	plain.tag = 0
+	var threads: Array[Thread] = []
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 5000:
+				var op := (i + j) % 4
+				if op == 0:
+					plain.bump()
+				elif op == 1:
+					plain.bump_in_place()
+				elif op == 2:
+					plain.add_tag_field()
+				elif not plain.check_invariant():
+					push_error("plain invariant broken"))
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	_expect(plain.get_a() == 10000 and plain.get_b() == -10000 and plain.tag == 5000 and plain.check_invariant(),
+		"plain 4-thread race left a=%d b=%d tag=%d" % [plain.get_a(), plain.get_b(), plain.tag])
+	_expect_errors([], "plain 4-thread race")
+
+	# Traps on other threads while counting.
+	threads.clear()
+	Engine.print_error_messages = false
+	for i in 4:
+		var thread := Thread.new()
+		thread.start(func() -> void:
+			for j in 1500:
+				if i == 0:
+					plain.trap_in_edit()
+				elif i == 1:
+					plain.trap_in_read(2)
+				else:
+					plain.bump())
+		threads.append(thread)
+	for thread in threads:
+		thread.wait_to_finish()
+	Engine.print_error_messages = true
+	_log.take()
+	_expect(plain.get_a() == 13000 and plain.get_b() == -13000 and plain.check_invariant(),
+		"plain traps on other threads left a=%d b=%d" % [plain.get_a(), plain.get_b()])
+
+	# Deadlock between two plain objects times out cleanly after 5 seconds.
+	var other := PlainCounter.new()
+	var both: Array[Thread] = [Thread.new(), Thread.new()]
+	var first_a: int = plain.get_a()
+	var started := Time.get_ticks_msec()
+	both[0].start(plain.change_both.bind(other))
+	both[1].start(other.change_both.bind(plain))
+	for thread in both:
+		thread.wait_to_finish()
+	_expect(Time.get_ticks_msec() - started < 20000, "plain deadlock waited too long")
+	var dl_messages := _log.take()
+	_expect(dl_messages.size() in [1, 2] and dl_messages[0].contains("`PlainCounter.a` was not free for 5 seconds"),
+		"plain deadlock said %s" % [dl_messages])
+	_expect(plain.get_a() - first_a + other.get_a() in [0, 101], "plain deadlock left %d and %d" % [plain.get_a() - first_a, other.get_a()])
+	other.free()
+
+	# Leaks: creating, trapping, and freeing many plain objects leaves no leaked objects or cells.
+	var live_before := Performance.get_monitor(Performance.OBJECT_COUNT)
+	Engine.print_error_messages = false
+	for i in 5000:
+		var tmp := PlainCounter.new()
+		if i % 3 == 0:
+			tmp.trap_in_edit()
+		elif i % 3 == 1:
+			tmp.trap_in_edit_in_place()
+		else:
+			tmp.bump()
+		tmp.free()
+	Engine.print_error_messages = true
+	_log.take()
+	var live_after := Performance.get_monitor(Performance.OBJECT_COUNT)
+	_expect(live_after - live_before < 10, "5000 plain objects left %d live" % (live_after - live_before))
+
+	plain.free()
+	_expect_errors([], "plain state checks")
 
 
 func _expect_noted(board: Switchboard, wanted: Array[String]) -> void:

@@ -130,14 +130,23 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 - A method receives the object, a `ClickCounter`. It holds an `ObjectPlace`: the handle of the box, the cell, and the object's id. The handle carries a
   generation and type, so a stale or foreign one is rejected. The cell knows the id of its object, so the
   place of a freed object does not fit the next one in that cell.
-- The cell holds a `Shared` of the struct. `read` takes a second reference to it and `edit` works on a copy
-  that replaces it at the end. A trap with the box open would leave it closed for good, with every object in it, and
-  other threads wait for it. So nothing allocates, copies, drops or runs an author's code while a box is open: it is
-  only open to move a state in or out, to count a reference, or to look at a number.
+- The cell holds either a `Shared` of the struct or, for small plain states, the struct itself. A state whose fields
+  are only numbers, handles, and plain structs, enums, tuples or fixed arrays of those (with no objects beyond `node`,
+  no `Run` and no `Frozen`) and whose size is at most 128 bytes is kept in `plain`, a one-element `Vec` in the cell
+  (`keeps_plain`). Copying such a state neither allocates nor traps, so `read`, `edit`, `edit_in_place` and field
+  methods copy it directly while the box is open with no heap allocation or reference count. Every other state lives in
+  a `Shared`: `read` takes a second reference to it and `edit` works on a copy that replaces it at the end. A trap with
+  the box open would leave it closed for good, with every object in it, and other threads wait for it. So nothing
+  allocates, drops, runs an author's code or makes a non-plain copy while a box is open: it is only open to move a
+  state in or out, copy a small plain state, count a reference, or look at a number.
+- Each class's `std.hot.BoxKey` is stored as a generated constant (`ClassState.box_key()`), because computing the key
+  at run time takes longer than the rest of a small `edit`.
 - The cell also names the thread that is editing. That tells a call back into an open `edit` (an error)
   from another thread's turn (wait). A waiting thread looks 200 times, then sleeps 0.1 ms between looks,
   and traps after five seconds, since the two may be waiting for each other.
-- `edit` times its copy. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
+- `edit` on non-plain states times its copy. Reading the clock twice costs as much as a small `edit`, so an object's
+  first copy is timed and then every 16th copy until one is at least 10 µs, after which every copy is timed while it
+  stays long. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
   of a second. That is the time the thread ran, so a busy machine does not count against an author. As that
   clock is slow to read, it is used only for 100 ms after a copy that looked long, on any thread.
 - Copies inside an expression never pass there. `silent_copies.blood` in the command finds them in the text: Blood 0.0.27 lends a place to a

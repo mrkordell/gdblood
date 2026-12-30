@@ -72,6 +72,7 @@ priv struct TestDoor.GdbloodStateCode {
 }
 
 impl ClassState for TestDoor.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestDoor.State>> { state_key<TestDoor.State>() }
     fn save(state: TestDoor.State, mut out: Vec<DictionaryEntry>, only: str) { TestDoor.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: TestDoor.State, mut saved: SavedFields, mut objects: SavedObjects) { TestDoor.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: TestDoor.State, mut out: Vec<u64>) { TestDoor.GdbloodStateCode.resources(state, mut out) }
@@ -124,6 +125,7 @@ priv struct TestShop.GdbloodStateCode {
 }
 
 impl ClassState for TestShop.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestShop.State>> { state_key<TestShop.State>() }
     fn save(state: TestShop.State, mut out: Vec<DictionaryEntry>, only: str) { TestShop.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: TestShop.State, mut saved: SavedFields, mut objects: SavedObjects) { TestShop.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: TestShop.State, mut out: Vec<u64>) { TestShop.GdbloodStateCode.resources(state, mut out) }
@@ -172,6 +174,7 @@ priv struct TestStore.State {
 priv struct TestStore.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestStore.State }
 
 impl ClassState for TestStore.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestStore.State>> { state_key<TestStore.State>() }
     fn save(state: TestStore.State, mut out: Vec<DictionaryEntry>, only: str) { TestStore.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: TestStore.State, mut saved: SavedFields, mut objects: SavedObjects) { TestStore.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: TestStore.State, mut out: Vec<u64>) { TestStore.GdbloodStateCode.resources(state, mut out) }
@@ -187,6 +190,7 @@ priv struct TestRegister.State {
 priv struct TestRegister.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestRegister.State }
 
 impl ClassState for TestRegister.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestRegister.State>> { state_key<TestRegister.State>() }
     fn save(state: TestRegister.State, mut out: Vec<DictionaryEntry>, only: str) { TestRegister.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: TestRegister.State, mut saved: SavedFields, mut objects: SavedObjects) { TestRegister.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: TestRegister.State, mut out: Vec<u64>) { TestRegister.GdbloodStateCode.resources(state, mut out) }
@@ -215,6 +219,7 @@ priv struct TestArchive.State {
 priv struct TestArchive.GdbloodStateCode { @StateCode(class: true, exported: "") pub whole: TestArchive.State }
 
 impl ClassState for TestArchive.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestArchive.State>> { state_key<TestArchive.State>() }
     fn save(state: TestArchive.State, mut out: Vec<DictionaryEntry>, only: str) { TestArchive.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: TestArchive.State, mut saved: SavedFields, mut objects: SavedObjects) { TestArchive.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: TestArchive.State, mut out: Vec<u64>) { TestArchive.GdbloodStateCode.resources(state, mut out) }
@@ -342,6 +347,7 @@ priv struct OldGate.GdbloodStateCode {
 }
 
 impl ClassState for OldGate.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<OldGate.State>> { state_key<OldGate.State>() }
     fn save(state: OldGate.State, mut out: Vec<DictionaryEntry>, only: str) { OldGate.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: OldGate.State, mut saved: SavedFields, mut objects: SavedObjects) { OldGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: OldGate.State, mut out: Vec<u64>) { OldGate.GdbloodStateCode.resources(state, mut out) }
@@ -372,6 +378,7 @@ priv struct NewGate.GdbloodStateCode {
 }
 
 impl ClassState for NewGate.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<NewGate.State>> { state_key<NewGate.State>() }
     fn save(state: NewGate.State, mut out: Vec<DictionaryEntry>, only: str) { NewGate.GdbloodStateCode.save(state, mut out, 1, only) }
     fn load(mut state: NewGate.State, mut saved: SavedFields, mut objects: SavedObjects) { NewGate.GdbloodStateCode.load(mut state, mut saved, mut objects) }
     fn resources(state: NewGate.State, mut out: Vec<u64>) { NewGate.GdbloodStateCode.resources(state, mut out) }
@@ -821,6 +828,127 @@ test "a record may have its own kind in it" {
     let leaf = Variant.Dictionary([entry("name", "leaf"), entry("age", 3i64)])
     let top = Variant.Dictionary([entry("name", "top"), entry("children", Variant.Array([move leaf]))])
     assert GodotType.from_variant<TreeRecord>(move top) is .Some(found) && found.children.len() == 1 && found.children[0].name == "leaf"
+}
+
+@derive(Copy)
+priv enum PlainMode {
+    Idle
+    Moving(f64, i32)
+}
+
+@derive(Copy)
+priv struct PlainPair {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+priv enum RecursivePlain {
+    Leaf(i64)
+    Step(RecursivePlain)
+}
+
+priv fn plain_coords() -> (i32, f32) { (1, 2.0) }
+
+@derive(Class)
+priv struct TestPlainSmall.State {
+    pub node: Node2D
+    @Class(export) pub speed: f64 = 2.0
+    pub count: i64 = 0
+    pub active: bool = true
+    pub color: Color = Color { r: 1.0, g: 0.5, b: 0.0, a: 1.0 }
+    pub pair: PlainPair = PlainPair {}
+    pub mode: PlainMode = .Idle
+    pub maybe: Option<i64> = .None
+    pub coords: (i32, f32) = plain_coords()
+    pub lanes: [u8; 4] = [0; 4]
+}
+
+impl ClassState for TestPlainSmall.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainSmall.State>> { state_key<TestPlainSmall.State>() }
+    fn save(state: TestPlainSmall.State, mut out: Vec<DictionaryEntry>, only: str) {}
+    fn load(mut state: TestPlainSmall.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainSmall.State, mut out: Vec<u64>) {}
+}
+
+@derive(Class)
+priv struct TestPlainLarge.State {
+    pub node: Node
+    pub data: [i64; 20] = [0; 20]
+}
+
+impl ClassState for TestPlainLarge.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainLarge.State>> { state_key<TestPlainLarge.State>() }
+    fn save(state: TestPlainLarge.State, mut out: Vec<DictionaryEntry>, only: str) {}
+    fn load(mut state: TestPlainLarge.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainLarge.State, mut out: Vec<u64>) {}
+}
+
+@derive(Class)
+priv struct TestPlainRecursive.State {
+    pub node: Node
+    pub chain: RecursivePlain = .Leaf(0)
+}
+
+impl ClassState for TestPlainRecursive.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainRecursive.State>> { state_key<TestPlainRecursive.State>() }
+    fn save(state: TestPlainRecursive.State, mut out: Vec<DictionaryEntry>, only: str) {}
+    fn load(mut state: TestPlainRecursive.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainRecursive.State, mut out: Vec<u64>) {}
+}
+
+@derive(Class)
+priv struct TestPlainOptionStr.State {
+    pub node: Node
+    pub title: Option<str> = .None
+}
+
+impl ClassState for TestPlainOptionStr.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainOptionStr.State>> { state_key<TestPlainOptionStr.State>() }
+    fn save(state: TestPlainOptionStr.State, mut out: Vec<DictionaryEntry>, only: str) {}
+    fn load(mut state: TestPlainOptionStr.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainOptionStr.State, mut out: Vec<u64>) {}
+}
+
+priv enum PlainDag0 { A(u8), B(u8) }
+priv enum PlainDag1 { A(PlainDag0), B(PlainDag0) }
+priv enum PlainDag2 { A(PlainDag1), B(PlainDag1) }
+priv enum PlainDag3 { A(PlainDag2), B(PlainDag2) }
+priv enum PlainDag4 { A(PlainDag3), B(PlainDag3) }
+priv enum PlainDag5 { A(PlainDag4), B(PlainDag4) }
+priv enum PlainDag6 { A(PlainDag5), B(PlainDag5) }
+priv enum PlainDag7 { A(PlainDag6), B(PlainDag6) }
+priv enum PlainDag8 { A(PlainDag7), B(PlainDag7) }
+priv enum PlainDag9 { A(PlainDag8), B(PlainDag8) }
+priv enum PlainDag10 { A(PlainDag9), B(PlainDag9) }
+priv enum PlainDag11 { A(PlainDag10), B(PlainDag10) }
+priv enum PlainDag12 { A(PlainDag11), B(PlainDag11) }
+priv enum PlainDag13 { A(PlainDag12), B(PlainDag12) }
+
+@derive(Class)
+priv struct TestPlainDag.State {
+    pub node: Node
+    pub dag: PlainDag13 = .A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(1))))))))))))))
+}
+
+impl ClassState for TestPlainDag.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainDag.State>> { state_key<TestPlainDag.State>() }
+    fn save(state: TestPlainDag.State, mut out: Vec<DictionaryEntry>, only: str) {}
+    fn load(mut state: TestPlainDag.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainDag.State, mut out: Vec<u64>) {}
+}
+
+test "only small states of plain values and handles keep their state directly in the cell" {
+    assert Class.is_plain<TestPlainSmall.State>() && keeps_plain<TestPlainSmall.State>()
+    assert Class.is_plain<TestPlainLarge.State>() && !keeps_plain<TestPlainLarge.State>()
+    assert Class.is_plain<TestPlainDag.State>() && keeps_plain<TestPlainDag.State>()
+    assert !Class.is_plain<TestDoor.State>() && !keeps_plain<TestDoor.State>()
+    assert !Class.is_plain<TestShop.State>() && !keeps_plain<TestShop.State>()
+    assert !Class.is_plain<TestArchive.State>() && !keeps_plain<TestArchive.State>()
+    assert !Class.is_plain<TestPlainRecursive.State>() && !keeps_plain<TestPlainRecursive.State>()
+    assert !Class.is_plain<TestPlainOptionStr.State>() && !keeps_plain<TestPlainOptionStr.State>()
+    let slot: Vec<TestPlainSmall.State> = Vec.with_capacity(1)
+    slot.push(Class.create<TestPlainSmall.State>(Object.none()))
+    assert slot.len() == 1 && slot.cap() == 1
 }
 
 priv struct FrozenSnap { pub value: i64, pub label: str }

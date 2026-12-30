@@ -1,0 +1,377 @@
+namespace callback_checks
+
+/// A small plain-value class (`keeps_plain == true`) that guards traps, borrow violations, threads,
+/// out-of-memory handling, and leaks on the inline cell path.
+@derive(gdblood.Class)
+pub struct PlainCounter.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub tag: i64 = 7
+    pub a: i64 = 0
+    pub b: i64 = 0
+    pub small: i32 = 2147483640
+    pub step: f64 = 1.5
+    pub rng: gdblood_state.RandomNumberGenerator = gdblood_state.RandomNumberGenerator.with_seed(1)
+    pub opt_rng: Option<gdblood_state.RandomNumberGenerator> = .None
+}
+
+/// @method
+pub fn PlainCounter.is_kept_plain(_me: PlainCounter) -> bool needs { gdblood.Godot } {
+    gdblood.keeps_plain<PlainCounter.State>()
+}
+
+/// @method
+pub fn PlainCounter.bump(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.a += 1
+        s.b -= 1
+        s.a
+    }
+}
+
+/// @method
+pub fn PlainCounter.bump_in_place(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        s.a += 1
+        s.b -= 1
+        s.a
+    }
+}
+
+/// @method
+pub fn PlainCounter.get_a(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.a() }
+
+/// @method
+pub fn PlainCounter.get_b(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.b() }
+
+/// @method
+pub fn PlainCounter.get_small(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.small().to_i64() }
+
+/// @method
+pub fn PlainCounter.add_one_field(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    me.add_a(1)
+    me.add_b(-1)
+    me.a()
+}
+
+/// @method
+pub fn PlainCounter.add_tag_field(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    me.add_tag(1)
+    me.tag()
+}
+
+/// @method
+pub fn PlainCounter.set_pair(me: PlainCounter, value: i64) needs { gdblood.Godot } {
+    me.set_a(value)
+    me.set_b(0 - value)
+}
+
+/// Exercises generated `change_kept` (`set_rng`/`set_opt_rng`) and `take_kept` (`take_opt_rng`)
+/// on a `keeps_plain` class whose external plain struct field `gdblood_cli` marks `may_hold_resource`.
+///
+/// @method
+pub fn PlainCounter.exercise_kept_plain_fields(me: PlainCounter, seed: i64) -> i64 needs { gdblood.Godot } {
+    me.set_rng(gdblood_state.RandomNumberGenerator.with_seed(seed))
+    let first = me.read() { s => s.rng.get_seed() }
+    me.set_opt_rng(.Some(gdblood_state.RandomNumberGenerator.with_seed(seed + 10)))
+    let taken_some = match me.take_opt_rng() {
+        .Some(r) => r.get_seed()
+        .None => -1
+    }
+    let taken_none = me.take_opt_rng() is .None
+    // Verify subsequent field reads and writes still work (cell is not wedged).
+    me.add_a(1)
+    me.add_b(-1)
+    if first == seed && taken_some == seed + 10 && taken_none { first + taken_some } else { -1 }
+}
+
+/// @method
+pub fn PlainCounter.check_invariant(me: PlainCounter) -> bool needs { gdblood.Godot } {
+    me.read() { s => s.a + s.b == 0 }
+}
+
+/// @method
+pub fn PlainCounter.trap_in_edit(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    me.edit() { mut s =>
+        s.a += 100
+        s.b -= 100
+        none[0]
+    }
+}
+
+/// @method
+pub fn PlainCounter.trap_in_edit_in_place(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    me.edit_in_place() { mut s =>
+        s.a += 100
+        s.b -= 100
+        none[0]
+    }
+}
+
+/// @method
+pub fn PlainCounter.trap_in_read(me: PlainCounter, depth: i64) -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    me.read() { s =>
+        if depth > 1 { me.trap_in_read(depth - 1) } else { s.a + none[0] }
+    }
+}
+
+/// @method
+pub fn PlainCounter.overflow_small(me: PlainCounter) needs { gdblood.Godot } {
+    me.add_small(100)
+}
+
+/// Traps directly inside `change_field` on a plain state to guard poisoned-guard recovery.
+///
+/// @method
+pub fn PlainCounter.trap_in_change_field(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    gdblood.change_field<PlainCounter.State, i64, i64>(
+        gdblood.ClassHandle.place_of<PlainCounter>(me),
+        gdblood.Class.box_key<PlainCounter.State>(),
+        "PlainCounter.a",
+        99,
+    ) { mut s, move v =>
+        s.a += v
+        none[0]
+    }
+}
+
+/// @method
+pub fn PlainCounter.read_none(_me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let nobody: PlainCounter = PlainCounter.none()
+    nobody.read() { s => s.tag }
+}
+
+/// @method
+pub fn PlainCounter.edit_none(_me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let nobody: PlainCounter = PlainCounter.none()
+    nobody.edit() { mut s => s.a += 1; s.tag }
+}
+
+/// @method
+pub fn PlainCounter.field_none(_me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let nobody: PlainCounter = PlainCounter.none()
+    nobody.a()
+}
+
+/// Operations exercised under TSan and ASan by `storage_stress_test.c`.
+///
+/// @method
+pub fn PlainCounter.stress_op(me: PlainCounter, kind: i64, value: i64, _other: i64) -> i64 needs { gdblood.Godot } {
+    match kind {
+        0 => me.edit() { mut s => s.a += value; s.b -= value; s.a }
+        1 => me.edit_in_place() { mut s => s.a += value; s.b -= value; s.a }
+        2 => { me.add_a(value); me.add_b(0 - value); me.a() }
+        3 => me.read() { s => if s.a + s.b == 0 { 1 } else { 0 } }
+        4 => me.trap_in_edit()
+        5 => me.trap_in_edit_in_place()
+        6 => me.trap_in_read(2)
+        7 => me.trap_in_change_field()
+        _ => me.a()
+    }
+}
+
+/// Re-entry borrow violations while an `edit` or `edit_in_place` is open on the same thread.
+///
+/// @method
+pub fn PlainCounter.borrow_violation(me: PlainCounter, kind: str) -> i64 needs { gdblood.Godot } {
+    match kind {
+        "read_in_edit" => me.edit() { mut s => s.a += 10; read_plain(me) }
+        "edit_in_edit" => me.edit() { mut s => s.a += 10; edit_plain(me) }
+        "in_place_in_edit" => me.edit() { mut s => s.a += 10; edit_plain_in_place(me) }
+        "field_get_in_edit" => me.edit() { mut s => s.a += 10; field_get_plain(me) }
+        "field_set_in_edit" => me.edit() { mut s => s.a += 10; field_set_plain(me, 99) }
+        "read_in_in_place" => me.edit_in_place() { mut s => s.a += 10; read_plain(me) }
+        _ => 0
+    }
+}
+
+priv fn read_plain(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.read() { s => s.a } }
+priv fn edit_plain(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.edit() { mut s => s.a += 1; s.a } }
+priv fn edit_plain_in_place(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.edit_in_place() { mut s => s.a += 1; s.a } }
+priv fn field_get_plain(me: PlainCounter) -> i64 needs { gdblood.Godot } { me.a() }
+priv fn field_set_plain(me: PlainCounter, value: i64) -> i64 needs { gdblood.Godot } { me.set_a(value); value }
+
+/// @method
+pub fn PlainCounter.read_around(me: PlainCounter, call: gdblood.Callable) -> i64 needs { gdblood.Godot } {
+    me.read() { s =>
+        let _ = call.call([]).until_return()
+        s.a
+    }
+}
+
+/// @method
+pub fn PlainCounter.slow_edit(me: PlainCounter, milliseconds: i64) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.a += 5
+        s.b -= 5
+        plain_stay_busy(milliseconds)
+        s.a += 5
+        s.b -= 5
+    }
+}
+
+/// @method
+pub fn PlainCounter.slow_edit_in_place(me: PlainCounter, milliseconds: i64) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        s.a += 5
+        s.b -= 5
+        plain_stay_busy(milliseconds)
+        s.a += 5
+        s.b -= 5
+    }
+}
+
+/// Two of these on two threads, each with the other's object, wait for each other.
+///
+/// @method
+pub fn PlainCounter.change_both(me: PlainCounter, object: gdblood.Object) needs { gdblood.Godot } {
+    let other = PlainCounter.downcast(object) ?? me
+    me.edit() { mut s =>
+        s.a += 100
+        s.b -= 100
+        plain_stay_busy(300)
+        other.add_a(1)
+    }
+}
+
+/// Edits a plain object while another object exhausts memory (via a map insertion).
+///
+/// @method
+pub fn PlainCounter.edit_and_add_page(me: PlainCounter, object: gdblood.Object, page: i64, in_place: bool) needs { gdblood.Godot } {
+    let target = Hoard.downcast(object) ?? return
+    if in_place {
+        me.edit_in_place() { mut s =>
+            s.a += 1
+            s.b -= 1
+            target.insert_pages(page, page)
+        }
+    } else {
+        me.edit() { mut s =>
+            s.a += 1
+            s.b -= 1
+            target.insert_pages(page, page)
+        }
+    }
+}
+
+priv fn plain_stay_busy(milliseconds: i64) {
+    let end = std.perf.now_ns() + milliseconds.to_u64() * 1000000
+    while std.perf.now_ns() < end {}
+}
+
+/// A small plain value with a custom `GodotType` (`has_own_conversion == true`) that traps on `-999`.
+@derive(Copy, Eq)
+pub struct PlainBadge {
+    pub rank: i64 = 0
+}
+
+impl gdblood.GodotType for PlainBadge {
+    fn variant_type() -> Option<gdblood.VariantType> { .Some(.Int) }
+    fn to_variant(move value: PlainBadge) -> gdblood.Variant { .Int(value.rank) }
+    fn from_variant(move value: gdblood.Variant) -> Option<PlainBadge> {
+        let .Int(n) = value else { return .None }
+        if n == -999 { assert false }
+        .Some(PlainBadge { rank: n })
+    }
+}
+
+/// A small plain-value class with `changed(me, s, was)` and an own-conversion exported field.
+@derive(gdblood.Class)
+pub struct PlainBoard.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub score: i64 = 0
+    @gdblood.Class(export) pub badge: PlainBadge = PlainBadge {}
+    pub trouble: i64 = 0
+}
+
+/// @method
+pub fn PlainBoard.is_kept_plain(_me: PlainBoard) -> bool needs { gdblood.Godot } {
+    gdblood.keeps_plain<PlainBoard.State>()
+}
+
+/// @method
+pub fn PlainBoard.add(me: PlainBoard, delta: i64) needs { gdblood.Godot } {
+    me.edit() { mut s => s.score += delta }
+}
+
+/// @method
+pub fn PlainBoard.add_field(me: PlainBoard, delta: i64) needs { gdblood.Godot } {
+    me.add_score(delta)
+}
+
+/// @method
+pub fn PlainBoard.set_field(me: PlainBoard, value: i64) needs { gdblood.Godot } {
+    me.set_score(value)
+}
+
+/// @method
+pub fn PlainBoard.write_in_place(me: PlainBoard, value: i64) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s => s.score = value }
+}
+
+/// @method
+pub fn PlainBoard.get_score(me: PlainBoard) -> i64 needs { gdblood.Godot } { me.score() }
+
+/// @method
+pub fn PlainBoard.trap_in_edit(me: PlainBoard) needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    me.edit() { mut s => s.score += 50; let _ = none[0] }
+}
+
+/// @method
+pub fn PlainBoard.trap_in_edit_in_place(me: PlainBoard) needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    me.edit_in_place() { mut s => s.score += 50; let _ = none[0] }
+}
+
+/// @method
+pub fn PlainBoard.set_trouble_mode(me: PlainBoard, mode: i64) needs { gdblood.Godot } {
+    me.set_trouble(mode)
+}
+
+pub fn PlainBoard.changed(me: PlainBoard, s: PlainBoard.State, was: Option<view PlainBoard.State>) needs { gdblood.Godot } {
+    if s.trouble == 1 { assert false }
+    if s.trouble == 2 {
+        let before = if was is .Some(old) { old.score } else { 0 }
+        assert s.score % 2 == 0 || before > s.score
+    }
+    let before = if was is .Some(old) { "${old.score}" } else { "none" }
+    let prev = me.as_object().get_meta("shown", .String(""))
+    let text = "${prev.value.to<str>() ?? ""}$before->${s.score};"
+    prev.release()
+    me.as_object().set_meta("shown", .String(text))
+}
+
+/// A small plain-value class with 2-argument `changed(me, s)`.
+@derive(gdblood.Class)
+pub struct PlainSimpleBoard.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub score: i64 = 0
+    pub trouble: i64 = 0
+}
+
+/// @method
+pub fn PlainSimpleBoard.is_kept_plain(_me: PlainSimpleBoard) -> bool needs { gdblood.Godot } {
+    gdblood.keeps_plain<PlainSimpleBoard.State>()
+}
+
+/// @method
+pub fn PlainSimpleBoard.add(me: PlainSimpleBoard, delta: i64) needs { gdblood.Godot } {
+    me.edit() { mut s => s.score += delta }
+}
+
+/// @method
+pub fn PlainSimpleBoard.set_trouble_mode(me: PlainSimpleBoard, mode: i64) needs { gdblood.Godot } {
+    me.set_trouble(mode)
+}
+
+pub fn PlainSimpleBoard.changed(me: PlainSimpleBoard, s: PlainSimpleBoard.State) needs { gdblood.Godot } {
+    if s.trouble == 1 { assert false }
+    let prev = me.as_object().get_meta("shown", .String(""))
+    let text = "${prev.value.to<str>() ?? ""}${s.score};"
+    prev.release()
+    me.as_object().set_meta("shown", .String(text))
+}

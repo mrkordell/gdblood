@@ -6,7 +6,7 @@ namespace gdblood
 
 /// Says that the state of the object is another one now. Written after each change by the `gdblood` command.
 pub fn note_change<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
-    let .Some(opened) = open_cell<T>(me, key) else { return }
+    let .Some(opened) = open_cell<T>(me) else { return }
     gdblood_sys.GdExtensionDispatch.state_changed(opened.name)
     opened.close()
 }
@@ -25,8 +25,17 @@ pub fn end_shown_edit<T: Class + ComparedState + std.Storable + std.Portable + s
 }
 
 priv fn is_kept_state<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, state: T) -> bool {
-    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return true }
+    let .Some(opened) = open_cell<T>(me) else { return true }
     // Comparing takes too long for an open box.
+    if keeps_plain<T>() {
+        if !opened.has_state() {
+            opened.close()
+            return false
+        }
+        let before = Class.duplicate<T>(opened.block.cells[opened.index].plain[0])
+        opened.close()
+        return ComparedState.same<T>(before, state, ALL_FIELDS)
+    }
     let kept = opened.share_state()
     opened.close()
     let is_same = if kept is .Some(before) { look_at(before) { s => ComparedState.same<T>(s, state, ALL_FIELDS) } } else { false }
@@ -43,11 +52,19 @@ pub fn note_difference<T: Class + ComparedState + std.Storable + std.Portable + 
     move old: V,
     put: |mut T, move V| -> (),
 ) needs { Godot } {
-    let now = share_to_read<T>(me, key, Class.class_name<T>())
     let before = Class.create<T>(Object.none())
     put(mut before, move old)
-    let is_same = look_at(now) { s => ComparedState.same<T>(before, s, index) }
-    Shared.release(move now)
+    let is_same = if keeps_plain<T>() {
+        let opened = open_to_read<T>(me, key, Class.class_name<T>())
+        let now = Class.duplicate<T>(opened.cell.block.cells[opened.cell.index].plain[0])
+        close_state<T>(move opened)
+        ComparedState.same<T>(before, now, index)
+    } else {
+        let now = share_to_read<T>(me, key, Class.class_name<T>())
+        let same = look_at(now) { s => ComparedState.same<T>(before, s, index) }
+        Shared.release(move now)
+        same
+    }
     if !is_same { note_change<T>(me, key) }
 }
 
@@ -63,6 +80,17 @@ priv fn note_property<T: Class + ComparedState + std.Storable + std.Portable + s
         return
     }
     // Fields have other numbers than properties.
+    if keeps_plain<T>() {
+        let opened_before = open_to_read<T>(me, Class.box_key<T>(), Class.class_name<T>())
+        let before = Class.duplicate<T>(opened_before.cell.block.cells[opened_before.cell.index].plain[0])
+        close_state<T>(move opened_before)
+        call()
+        let opened_now = open_to_read<T>(me, Class.box_key<T>(), Class.class_name<T>())
+        let now = Class.duplicate<T>(opened_now.cell.block.cells[opened_now.cell.index].plain[0])
+        close_state<T>(move opened_now)
+        if !ComparedState.same<T>(before, now, ALL_FIELDS) { note_change<T>(me, Class.box_key<T>()) }
+        return
+    }
     let before = share_shown<T>(me)
     call()
     let now = share_shown<T>(me)
@@ -86,13 +114,25 @@ pub fn Members.changed<H: ClassHandle, T: Class + std.Storable + std.Portable + 
     mut m: Members<H>,
     body: |H, T| -> (),
 ) needs { Godot } {
-    if take_turn(mut m) {
-        let me: H = running_object(m)
-        let state = share_shown<T>(ClassHandle.place_of<H>(me))
-        look_at(state) { s => body(me, s) }
-        Shared.release(move state)
-    }
+    if take_turn(mut m) { run_changed<H, T>(running_object(m), body) }
     if !(m.pass is .Call) { listen_changes<H>(m) }
+}
+
+priv fn run_changed<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: H,
+    body: |H, T| -> (),
+) needs { Godot } {
+    let place = ClassHandle.place_of<H>(me)
+    if keeps_plain<T>() {
+        let opened = open_to_read<T>(place, Class.box_key<T>(), Class.class_name<T>())
+        let state = Class.duplicate<T>(opened.cell.block.cells[opened.cell.index].plain[0])
+        close_state<T>(move opened)
+        body(me, state)
+        return
+    }
+    let state = share_shown<T>(place)
+    look_at(state) { s => body(me, s) }
+    Shared.release(move state)
 }
 
 /// Lists `changed(me, s, was)`, which also gets the state it showed last. To keep that costs no copy after an
@@ -102,19 +142,36 @@ pub fn Members.changed_from<H: ClassHandle, T: Class + std.Storable + std.Portab
     mut m: Members<H>,
     body: |H, T, Option<view T>| -> (),
 ) needs { Godot } {
-    if take_turn(mut m) {
-        let me: H = running_object(m)
-        let place = ClassHandle.place_of<H>(me)
-        let state = share_shown<T>(place)
-        let last = share_last<T>(place)
-        let is_first = last is .None
-        // One call of `body`, since Blood puts it in here only where there is one.
-        let shown = move last ?? Shared.share(state)
-        look_at(state) { s => look_at(shown) { was => body(me, s, if is_first { .None } else { .Some(was) }) } }
-        Shared.release(move shown)
-        keep_shown<T>(place, move state)
-    }
+    if take_turn(mut m) { run_changed_from<H, T>(running_object(m), body) }
     if !(m.pass is .Call) { listen_changes<H>(m) }
+}
+
+priv fn run_changed_from<H: ClassHandle, T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: H,
+    body: |H, T, Option<view T>| -> (),
+) needs { Godot } {
+    let place = ClassHandle.place_of<H>(me)
+    if keeps_plain<T>() {
+        let opened = open_to_read<T>(place, Class.box_key<T>(), Class.class_name<T>())
+        let state = Class.duplicate<T>(opened.cell.block.cells[opened.cell.index].plain[0])
+        close_state<T>(move opened)
+        match share_last<T>(place) {
+            .Some(shown) => {
+                look_at(shown) { was => body(me, state, .Some(was)) }
+                Shared.release(move shown)
+            }
+            .None => body(me, state, .None)
+        }
+        keep_shown<T>(place, Shared.new(CountedValue<T> { value: move state }))
+        return
+    }
+    let state = share_shown<T>(place)
+    let last = share_last<T>(place)
+    let is_first = last is .None
+    let shown = move last ?? Shared.share(state)
+    look_at(state) { s => look_at(shown) { was => body(me, s, if is_first { .None } else { .Some(was) }) } }
+    Shared.release(move shown)
+    keep_shown<T>(place, move state)
 }
 
 /// Godot does not know of `changed`, so it is no method.
@@ -132,7 +189,7 @@ priv fn share_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: 
 
 /// The state that `changed` showed last.
 priv fn share_last<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Option<Shared<CountedValue<T>>> {
-    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return .None }
+    let .Some(opened) = open_cell<T>(me) else { return .None }
     let last: Option<Shared<CountedValue<T>>> = if opened.block.cells[opened.index].last is .Some(shown) { .Some(Shared.share(shown)) } else { .None }
     opened.close()
     last
@@ -141,7 +198,7 @@ priv fn share_last<T: Class + std.Storable + std.Portable + std.Shareable>(me: O
 /// Remembers what `changed` has shown, for its next `was`.
 priv fn keep_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: Shared<CountedValue<T>>) {
     let last: Option<Shared<CountedValue<T>>> = .Some(move state)
-    match open_cell<T>(me, Class.box_key<T>()) {
+    match open_cell<T>(me) {
         .Some(opened) => {
             last = std.mem.replace(mut opened.block.cells[opened.index].last, move last)
             opened.close()

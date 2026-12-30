@@ -56,6 +56,9 @@ pub trait Class {
     /// Like `set_property`, for one of `scene_fields`.
     fn set_scene_field(mut state: Self, index: u64, move value: Variant, find: |Object, str, ObjectKind| -> u64) -> bool
     fn holds_resources() -> bool
+    /// Whether the state is made of numbers, handles and the like, so that copying it neither allocates nor traps, and nothing in it
+    /// has to be kept alive.
+    fn is_plain() -> bool
     fn resources(state: Self, mut out: Vec<u64>)
     /// Whether the class has fields of the type `Run`.
     fn holds_runs() -> bool
@@ -499,13 +502,12 @@ priv fn class_inherits(class_name: str, ancestor: str) -> bool needs { Godot } {
 /// Gives the object one property of the state `from`.
 priv fn take_property<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
-    key: std.hot.BoxKey<StateBlock<T>>,
     move from: T,
     index: u64,
 ) needs { Godot } {
-    let (state, found) = take_state<T>(me, key, true)
+    let (state, found) = take_state<T>(me, true)
     Class.swap_property<T>(mut state, mut from, index)
-    if found { return_state<T>(me, key, move state) }
+    if found { return_state<T>(me, move state) }
 }
 
 priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(member: i64, block: u64, object: u64, cell: u64) needs { Godot } {
@@ -518,20 +520,19 @@ priv fn call_property<T: Class + std.Storable + std.Portable + std.Shareable>(me
         let me = running_place(block, object, cell)
         let number: Option<i64> = if value is .Int(whole) { .Some(whole) } else { .None }
         let wrong: Option<WrongObject> = .None
-        let key = Class.box_key<T>()
         // The author's code may trap, which would lose the state if that was out of its box. So it fills in a blank
         // one. Making the class's defaults has a price, so other properties are set in the state itself.
         let has_own_conversion = Class.has_own_conversion<T>(index)
-        let (state, found) = if has_own_conversion { (Class.create<T>(Object.none()), false) } else { take_state<T>(me, key, true) }
+        let (state, found) = if has_own_conversion { (Class.create<T>(Object.none()), false) } else { take_state<T>(me, true) }
         let fits = Class.set_property<T>(mut state, index, move value) { part, class_name, kind =>
             let known = find_object(part, class_name, kind)
             if known == 0 { wrong = .Some(WrongObject { object: part, wanted: class_name.clone() }) }
             known
         }
         if has_own_conversion {
-            if fits { take_property<T>(me, key, move state, index) }
+            if fits { take_property<T>(me, move state, index) }
         } else if found {
-            return_state<T>(me, key, move state)
+            return_state<T>(me, move state)
         }
         if fits { return }
         let shape = Class.property_shape<T>(index)

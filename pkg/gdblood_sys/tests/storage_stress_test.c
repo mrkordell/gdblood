@@ -42,6 +42,8 @@ static _Atomic uint64_t g_next_id = FIRST_ID;
 static GDExtensionClassCreationInfo6 g_tally[2];
 static GDExtensionClassMethodInfo g_op[2];
 static GDExtensionClassMethodInfo g_page_op[2];
+static GDExtensionClassCreationInfo6 g_plain[2];
+static GDExtensionClassMethodInfo g_plain_op[2];
 static int g_build;
 static _Atomic long g_bad;
 static _Thread_local int t_errors;
@@ -92,6 +94,9 @@ static void stress_set_instance(
     if (strcmp(name, "Tally") == 0) {
         atomic_store(&((object_t *)object)->is_tally, 1);
         atomic_store(&((object_t *)object)->instance, (uintptr_t)instance | (uintptr_t)g_build);
+    } else if (strcmp(name, "PlainCounter") == 0) {
+        atomic_store(&((object_t *)object)->is_tally, 2);
+        atomic_store(&((object_t *)object)->instance, (uintptr_t)instance | (uintptr_t)g_build);
     }
 }
 
@@ -116,6 +121,8 @@ static void stress_register_class(
     snprintf(g_registered_class, sizeof(g_registered_class), "%s", name);
     if (strcmp(name, "Tally") == 0) {
         g_tally[g_build] = *info;
+    } else if (strcmp(name, "PlainCounter") == 0) {
+        g_plain[g_build] = *info;
     }
 }
 
@@ -131,6 +138,9 @@ static void stress_register_method(
     if (strcmp(owner, "Tally") == 0 && strcmp(name, "page_op") == 0) {
         g_page_op[g_build] = *info;
     }
+    if (strcmp(owner, "PlainCounter") == 0 && strcmp(name, "stress_op") == 0) {
+        g_plain_op[g_build] = *info;
+    }
 }
 
 // In a reload, two threads may want to do this at once.
@@ -138,8 +148,9 @@ static void free_struct(object_t *object) {
     const uintptr_t instance = atomic_exchange(&object->instance, 0);
     atomic_store(&object->binding, NULL);
     if (instance) {
-        const GDExtensionClassCreationInfo6 *tally = &g_tally[instance & 1];
-        tally->free_instance_func(tally->class_userdata, (void *)(instance & ~(uintptr_t)1));
+        const int kind = atomic_load(&object->is_tally);
+        const GDExtensionClassCreationInfo6 *cls = kind == 2 ? &g_plain[instance & 1] : &g_tally[instance & 1];
+        cls->free_instance_func(cls->class_userdata, (void *)(instance & ~(uintptr_t)1));
     }
 }
 
@@ -973,14 +984,124 @@ static void test_reload_under_load(const char *second_library, GDExtensionInitia
         g_threads, g_own, frees, calls, refused);
 }
 
+static object_t *make_plain_object(void) {
+    object_t *object = g_plain[g_build].create_instance_func(g_plain[g_build].class_userdata, 0);
+    assert(object);
+    return object;
+}
+
+static int64_t plain_op(object_t *object, int64_t kind, int64_t value) {
+    return call_method(g_plain_op, object, kind, value, 0);
+}
+
+static object_t **g_plain_shared;
+static long g_plain_shared_count;
+
+static void *run_plain_worker(void *argument) {
+    worker_t *me = argument;
+    t_worker = me;
+    uint64_t rng = g_seed ^ ((uint64_t)(me->number + 1) * 0x9e3779b97f4a7c15ULL);
+    object_t **own = calloc((size_t)g_own, sizeof(*own));
+    int64_t *expected = calloc((size_t)g_own, sizeof(*expected));
+    assert(own && expected);
+    for (long i = 0; i < g_own; ++i) {
+        own[i] = make_plain_object();
+    }
+    for (long step = 0; step < g_steps; ++step) {
+        rng = rng * 6364136223846793005ULL + 1442695040888963407ULL;
+        const uint64_t pick = rng >> 32;
+        if ((pick % 5) == 0 && g_plain_shared_count > 0) {
+            object_t *target = g_plain_shared[pick % (uint64_t)g_plain_shared_count];
+            const int64_t op_kind = (int64_t)((pick / 5) % 8);
+            const int64_t res = plain_op(target, op_kind, 1);
+            if (op_kind == 3 && res != 1) {
+                report_bad("shared plain invariant broken");
+            }
+            t_errors = 0;
+            continue;
+        }
+        const long idx = (long)(pick % (uint64_t)g_own);
+        const int64_t op_kind = (int64_t)((pick / 7) % 9);
+        if (op_kind == 0 || op_kind == 1) {
+            const int64_t got = plain_op(own[idx], op_kind, 1);
+            expected[idx] += 1;
+            expect(got, expected[idx], "plain edit result");
+        } else if (op_kind == 2) {
+            const int64_t got = plain_op(own[idx], 2, 1);
+            expected[idx] += 1;
+            expect(got, expected[idx], "plain field change result");
+        } else if (op_kind == 3) {
+            expect(plain_op(own[idx], 3, 0), 1, "plain invariant");
+        } else if (op_kind == 4) {
+            plain_op(own[idx], 4, 0);
+            t_errors = 0;
+            expect(plain_op(own[idx], 8, 0), expected[idx], "plain kept value after trap_in_edit");
+        } else if (op_kind == 5) {
+            plain_op(own[idx], 5, 0);
+            t_errors = 0;
+            expected[idx] = 0;
+            expect(plain_op(own[idx], 8, 0), 0, "plain restored default after trap_in_edit_in_place");
+        } else if (op_kind == 6) {
+            plain_op(own[idx], 6, 0);
+            t_errors = 0;
+            expect(plain_op(own[idx], 8, 0), expected[idx], "plain kept value after trap_in_read");
+        } else if (op_kind == 7) {
+            plain_op(own[idx], 7, 0);
+            t_errors = 0;
+            expect(plain_op(own[idx], 8, 0), expected[idx], "plain kept value after trap_in_change_field");
+        } else {
+            free_object(own[idx]);
+            own[idx] = make_plain_object();
+            expected[idx] = 0;
+        }
+    }
+    for (long i = 0; i < g_own; ++i) {
+        expect(plain_op(own[i], 3, 0), 1, "plain final invariant");
+        free_object(own[i]);
+    }
+    free(own);
+    free(expected);
+    return NULL;
+}
+
+static void test_plain(void) {
+    assert(g_plain[g_build].create_instance_func && g_plain_op[g_build].ptrcall_func);
+    g_plain_shared_count = 8;
+    g_plain_shared = calloc((size_t)g_plain_shared_count, sizeof(*g_plain_shared));
+    assert(g_plain_shared);
+    for (long i = 0; i < g_plain_shared_count; ++i) {
+        g_plain_shared[i] = make_plain_object();
+    }
+    worker_t workers[MAX_THREADS] = {0};
+    pthread_t threads[MAX_THREADS];
+    for (int i = 0; i < g_threads; ++i) {
+        workers[i].number = i;
+        assert(pthread_create(&threads[i], NULL, run_plain_worker, &workers[i]) == 0);
+    }
+    for (int i = 0; i < g_threads; ++i) {
+        assert(pthread_join(threads[i], NULL) == 0);
+    }
+    for (long i = 0; i < g_plain_shared_count; ++i) {
+        if (plain_op(g_plain_shared[i], 3, 0) != 1) {
+            report_bad("shared plain final invariant broken");
+        }
+        free_object(g_plain_shared[i]);
+    }
+    free(g_plain_shared);
+    g_plain_shared = NULL;
+    g_plain_shared_count = 0;
+    printf("plain: %d threads, %ld objects each, %ld steps\n", g_threads, g_own, g_steps);
+}
+
 int main(int count, char **arguments) {
-    if (count < 6 || (count < 7 && (strcmp(arguments[2], "mixed") == 0 || strcmp(arguments[2], "frozen") == 0))) {
+    if (count < 6 || (count < 7 && (strcmp(arguments[2], "mixed") == 0 || strcmp(arguments[2], "frozen") == 0 || strcmp(arguments[2], "plain") == 0))) {
         fprintf(stderr, "see the top of storage_stress_test.c\n");
         return 2;
     }
     const char *test = arguments[2];
     const int is_mixed = strcmp(test, "mixed") == 0, is_reload = strcmp(test, "reload") == 0,
-        is_frozen = strcmp(test, "frozen") == 0, has_seed = is_mixed || is_frozen;
+        is_frozen = strcmp(test, "frozen") == 0, is_plain = strcmp(test, "plain") == 0,
+        has_seed = is_mixed || is_frozen || is_plain;
     g_seed = has_seed ? strtoull(arguments[3], NULL, 10) : 1;
     g_threads = atoi(arguments[has_seed ? 4 : 3]);
     g_own = atol(arguments[has_seed ? 5 : 4]);
@@ -998,6 +1119,8 @@ int main(int count, char **arguments) {
         test_mixed();
     } else if (is_frozen) {
         test_frozen();
+    } else if (is_plain) {
+        test_plain();
     } else if (is_reload) {
         test_reload_under_load(arguments[5], &init);
     } else {

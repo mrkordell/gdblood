@@ -136,6 +136,54 @@ priv fn holds_objects(
     }
 }
 
+/// Whether a value of type `ty` is one piece of memory: numbers, handles, and structs, enums and tuples of those.
+/// Uses `visiting` (active stack -> cycle returns false) and `verified` (memoized plain types) so DAGs stay linear.
+priv fn is_plain_type(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    ty: std.meta.Ty,
+    depth: u64,
+    mut visiting: Set<str>,
+    mut verified: Set<str>,
+) -> bool {
+    if depth >= gdblood_state.MAX_TYPE_DEPTH { return false }
+    let (def, args) = match gdblood_state.type_node(b, ty) {
+        .Unit | .Bool | .Scalar { .. } => { return true }
+        .Tuple { items } => {
+            for item in items { if !is_plain_type(s, mut b, item, depth + 1, mut visiting, mut verified) { return false } }
+            return true
+        }
+        .Array { elem, .. } => { return is_plain_type(s, mut b, elem, depth + 1, mut visiting, mut verified) }
+        .Named { def, args } => (def, args)
+        _ => { return false }
+    }
+    let path = std.meta.def_info(s, def).path
+    if path.starts_with("std.") && path != "std.Option" { return false }
+    let key = gdblood_state.type_text(s, b, ty)
+    if verified.contains(key) { return true }
+    if !visiting.insert(key.clone()) { return false }
+    let ok = match std.meta.instantiated_shape(mut b, s, def, args) {
+        .Struct { linear, fields } => {
+            let plain = !linear
+            for field in fields {
+                if plain && !is_plain_type(s, mut b, field.ty, depth + 1, mut visiting, mut verified) { plain = false }
+            }
+            plain
+        }
+        .Enum { linear, variants } => {
+            let plain = !linear
+            for field in gdblood_state.shape_fields(.Enum { linear, variants }) {
+                if plain && !is_plain_type(s, mut b, field.ty, depth + 1, mut visiting, mut verified) { plain = false }
+            }
+            plain
+        }
+        _ => false
+    }
+    let _ = visiting.remove(key)
+    if ok { let _ = verified.insert(key) }
+    ok
+}
+
 priv fn can_hold_objects(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty) -> bool fails { std.meta.Refused } {
     let seen: Set<str> = Set.new()
     holds_objects(s, mut b, ty, 0, mut seen)?

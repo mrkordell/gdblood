@@ -201,10 +201,14 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let mend_frozen = std.meta.block_stmts(mut b, mends)
     let holds_resources = std.meta.bool_lit(mut b, holds)
     let holds_runs = std.meta.bool_lit(mut b, !runs.is_empty())
+    let is_all_plain = !holds && runs.is_empty() && frozen.is_empty()
+    let plain_visiting: Set<str> = Set.new()
+    let plain_verified: Set<str> = Set.new()
+    for f in fields { if is_all_plain && !is_plain_type(s, mut b, f.ty, 0, mut plain_visiting, mut plain_verified) { is_all_plain = false } }
+    let is_plain = std.meta.bool_lit(mut b, is_all_plain)
     let list_runs = std.meta.block_stmts(mut b, runs)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
-    let box_key = generic_call(mut b, std.meta.declared_use(s, "gdblood.state_key")?, class_type, [])
     let code = std.meta.declared_use(s, "gdblood.ClassState")?
     let whole = std.meta.param(mut b, 0)
     let second = std.meta.inout_arg(std.meta.param(mut b, 1))
@@ -213,6 +217,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let only = std.meta.read_arg(std.meta.param(mut b, 2))
     let save = std.meta.trait_call_typed(mut b, code, "save", [class_type], [std.meta.read_arg(whole), second, only])
     let load = std.meta.trait_call_typed(mut b, code, "load", [class_type], [std.meta.inout_arg(whole), second, third])
+    let box_key = std.meta.trait_call_typed(mut b, code, "box_key", [class_type], [])
     let copy = std.meta.copy_expr(mut b, whole)
     let time_copy = std.meta.declared_use(s, "gdblood.time_copy")?
     let state_path = std.meta.def_info(s, s.target).path
@@ -252,6 +257,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("scene_fields", scene_fields)
         member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
+        member("is_plain", is_plain)
         member("resources", resources)
         member("holds_runs", holds_runs)
         member("runs", list_runs)
