@@ -14,3 +14,22 @@ test "in-process source hash matches library_source.sh bit for bit" {
         assert expected.len() == 64 && actual1 == expected && actual2 == expected
     }
 }
+
+test "in-process source hash matches library_source.sh for trailing-slash workspace members" {
+    provide { std.sys.Host } {
+        let root = std.sys.Fs.resolve("../..")?
+        let script = std.path.join(root, "scripts/library_source.sh")
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-hash-slash-")?
+        let dir = tmp.path()
+        defer tmp.close_quiet()
+        std.sys.Fs.make_dir_all(std.path.join(dir, "ball"))?
+        std.sys.write_text(std.path.join(dir, "workspace.blood"), "Workspace {\n    members: [\n        \"ball/\"\n    ]\n}\n")?
+        std.sys.write_text(std.path.join(dir, "ball/main.blood"), "namespace ball\npub const N: i64 = 1\n")?
+        let command = std.sys.command(script)
+        command.args = ["hash", dir.clone()]
+        let expected: str = std.sys.Process.run_status(command)?.stdout.trim()
+        let cache = SourceHashCache {}
+        let actual = try_hash_source(dir, root, mut cache)? ?? ""
+        assert expected.len() == 64 && actual == expected
+    }
+}

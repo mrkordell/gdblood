@@ -521,6 +521,14 @@ cp space_race/main.blood tank_race/
 sed -i 's/space_race/tank_race/g' tank_race/main.blood
 gdblood/gdblood generate
 python3 "$ROOT/scripts/compare_lists_with_blood_map.py" . space_race tank_race
+# Checking a clean game must never cache away an `edit` mistake in another game of the same workspace.
+cp space_race/main.blood "$work/space_main.blood"
+printf '\npub fn Main.clean_edit(me: Main) needs { gdblood.Godot } { me.edit() { mut s => s.clicks += 1 } }\n' >> space_race/main.blood
+printf '\npub fn Main.bad_edit(me: Main) needs { gdblood.Godot } { me.edit() { mut s => gdblood.print_godot("${s.clicks}") } }\n' >> tank_race/main.blood
+gdblood/gdblood check --quick space_race >"$work/log" 2>&1 || fail "clean game failed beside another game's edit mistake: $(cat "$work/log")"
+if gdblood/gdblood check --quick tank_race >"$work/log" 2>&1; then fail "cached edit check of space_race masked mistake in tank_race: $(cat "$work/log")"; fi
+grep -q "calls Godot inside \`edit\`" "$work/log" || fail "did not report edit mistake in tank_race: $(cat "$work/log")"
+mv "$work/space_main.blood" space_race/main.blood
 rm -r tank_race tank_race_rules tank_project space_race/scores.blood
 sed -i '/"tank_race/d' workspace.blood
 printf '%s\n' "$manifest" > space_race/package.blood

@@ -98,7 +98,7 @@ test "a bundle of the author's with the engine gets a twin without it" {
 }
 
 test "only functions that lend the engine's caller a closure are inlined in the copy" {
-    let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\npub fn arrow_unit(body: () -> ()) needs { gdblood.Godot } { body() }\npub fn arrow_pair(body: (u64, str) -> bool) needs { gdblood.Godot } { let _ = body(1, \"a\") }\npub fn arrow_one(body: u64 -> ()) needs { gdblood.Godot } { body(1) }\npub fn Foo.leave(me: Foo, leave: () -> ()) needs { gdblood.Godot } { leave() }\npub fn stored_ptr(body: fn(u64) -> ()) needs { gdblood.Godot } { body(1) }\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn trail<T>(n: T, body: |T| -> ()) needs { gdblood.Godot } { trail<T>(n, body) }\n@cold\nfn rare(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn joined(a: str = \"|\") needs { gdblood.Godot } {}\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
+    let code = "/// Calls.\npub fn each(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\npub fn arrow_unit(body: () -> ()) needs { gdblood.Godot } { body() }\npub fn arrow_pair(body: (u64, str) -> bool) needs { gdblood.Godot } { let _ = body(1, \"a\") }\npub fn arrow_one(body: u64 -> ()) needs { gdblood.Godot } { body(1) }\npub fn Foo.leave(me: Foo, leave: () -> ()) needs { gdblood.Godot } { leave() }\npub fn stored_ptr(body: fn(u64) -> ()) needs { gdblood.Godot } { body(1) }\npub fn default_bits(flags: u64 = 1 | 2, ok: bool = a || b) needs { gdblood.Godot } {}\nfn walk(n: u64, body: |u64| -> ()) needs { gdblood.Godot } { walk(n - 1, body) }\nfn trail<T>(n: T, body: |T| -> ()) needs { gdblood.Godot } { trail<T>(n, body) }\n@cold\nfn rare(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\nfn joined(a: str = \"|\") needs { gdblood.Godot } {}\nfn plain(body: |u64| -> ()) { body(1) }\nfn no_closure(a: bool) needs { gdblood.Godot } { a || b }\n@inline\nfn once(body: |u64| -> ()) needs { gdblood.Godot } { body(1) }\n"
     let expected = code.replace("pub fn each", "@inline pub fn each").replace("pub fn arrow_unit", "@inline pub fn arrow_unit").replace("pub fn arrow_pair", "@inline pub fn arrow_pair").replace("pub fn arrow_one", "@inline pub fn arrow_one").replace("pub fn Foo.leave", "@inline pub fn Foo.leave")
     assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == expected
 }
@@ -122,6 +122,57 @@ test "captured moves inside `edit` are borrowed in the copy without shifting col
     let at = copy_line.find("greet")?
     let problem = AuthorSource.from_files([file.clone()]).explain_edit(file, Rejection { code: "service_wiring", message: "", path: "a.blood", line: 2, column: at + 1 }, file.edits(), [])
     assert problem is .Some(said) && said.message.contains("`greet(s.sign)`")
+}
+
+test "nested closure params, match/if-is/catch bindings, and shadowing `let x = move x` stay valid in `edit`" {
+    let code = """
+        pub fn f(me: Till, move x: Item, move items: Vec<Item>, opt: Option<Item>) needs { gdblood.Godot } {
+            me.edit() { mut s =>
+                each_moving([1, 2]) { move item =>
+                    s.items.push(move item)
+                }
+                each_typed([1, 2]) { a, move item: Item =>
+                    s.items.push(move item)
+                }
+                let x = move x
+                s.items.push(move x)
+                for elem in move items {
+                    s.items.push(move elem)
+                }
+                if opt is .Some(v) {
+                    s.items.push(move v)
+                }
+                match opt {
+                    .Some(m) => s.items.push(move m)
+                    .None => ()
+                }
+                try { work()? } catch { err => s.errs.push(move err) }
+            }
+        }
+        """
+    let copy = for_edit_check(SourceFile.read("a.blood", "a", code), [], [])
+    // Nested closure headers and their bound params must never be rewritten.
+    assert copy.contains("{ move item =>")
+    assert copy.contains("{ a, move item: Item =>")
+    assert copy.contains("s.items.push(move item)")
+    // Shadowing `let x = move x` rewrites the RHS capture, then keeps `move x` for the new local.
+    assert copy.contains("let x = gdblood.take_for_edit(x)")
+    assert copy.contains("s.items.push(move x)")
+    // `for elem in move items` rewrites captured `items`, keeps local `elem`.
+    assert copy.contains("for elem in gdblood.take_for_edit(items)")
+    assert copy.contains("s.items.push(move elem)")
+    // `if is`, `match`, and `catch` bindings stay untouched.
+    assert copy.contains("s.items.push(move v)")
+    assert copy.contains("s.items.push(move m)")
+    assert copy.contains("s.errs.push(move err)")
+}
+
+test "`inlined_function_around` does not match an earlier function when a later `@inline` function fails" {
+    let code = "pub fn first(body: () -> ()) needs { gdblood.Godot } { body() }\n@inline\npub fn second(body: () -> ()) needs { gdblood.Godot } {\n    body()\n    body()\n}\n"
+    let file = SourceFile.read("a.blood", "a", code)
+    let source = AuthorSource.from_files([file])
+    assert source.inlined_function_around(Rejection { code: "block_expand", message: "remove @inline", path: "a.blood", line: 1, column: 1 }, [], []) is .Some(_)
+    assert source.inlined_function_around(Rejection { code: "block_expand", message: "remove @inline", path: "a.blood", line: 4, column: 5 }, [], []) is .None
 }
 
 test "in the copy the functions that run no script ask for no engine" {

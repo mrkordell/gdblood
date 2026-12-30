@@ -114,22 +114,24 @@ priv fn list_workspace_members(text: str) -> Vec<str> {
 
 /// Mirrors `hash_files()` in `scripts/library_source.sh`: walks `roots` under `base`, pruning `.?*`,
 /// `gdblood_generated`, and directories containing `project.godot`, returning sorted unique relative paths.
-/// Returns `.None` if any visited entry is a symlink or has characters that `sha256sum` escapes.
+/// Returns `.None` if any visited entry is a symlink or has characters/paths where `find -H` or `sha256sum` may normalize differently.
 priv fn collect_hash_files(base: str, roots: Vec<str>) -> Option<Vec<str>> needs { std.sys.Fs } fails { Stopped } {
     if roots.is_empty() { return .Some([]) }
     let files: Vec<str> = []
     let stack: Vec<str> = []
-    for item in roots {
-        if has_escaped_path_char(item) { return .None }
+    for raw_item in roots {
+        let item = raw_item.clone()
+        while item.len() > 1 && item.ends_with("/") { item = item[0..item.len() - 1].clone() }
+        if has_escaped_path_char(item) || has_non_canonical_root(item) { return .None }
         let full = std.path.join(base, item)
         let info = std.sys.Fs.stat(full) catch { std.sys.IoError { .. } => return .None }
         if info.kind is .Symlink { return .None }
         let leaf = file_name(item)
         if info.kind is .Dir {
             if is_pruned_name(leaf) || exists(std.path.join(full, "project.godot")) { continue }
-            stack.push(item.clone())
+            stack.push(item)
         } else if info.kind is .File {
-            if !is_pruned_name(leaf) { files.push(item.clone()) }
+            if !is_pruned_name(leaf) { files.push(item) }
         }
     }
     while !stack.is_empty() {
@@ -138,7 +140,7 @@ priv fn collect_hash_files(base: str, roots: Vec<str>) -> Option<Vec<str>> needs
             if has_escaped_path_char(entry.name) { return .None }
             if entry.kind is .Symlink { return .None }
             if is_pruned_name(entry.name) { continue }
-            let rel = if dir == "" { entry.name.clone() } else { "$dir/${entry.name}" }
+            let rel = if dir == "" { entry.name.clone() } else if dir == "/" { "/${entry.name}" } else { "$dir/${entry.name}" }
             if entry.kind is .Dir {
                 if exists(std.path.join(base, "$rel/project.godot")) { continue }
                 stack.push(rel)
@@ -153,6 +155,10 @@ priv fn collect_hash_files(base: str, roots: Vec<str>) -> Option<Vec<str>> needs
         if unique.is_empty() || unique[unique.len() - 1] != path { unique.push(path.clone()) }
     }
     .Some(unique)
+}
+
+priv fn has_non_canonical_root(path: str) -> bool {
+    path == "" || path == "." || path.starts_with("./") || path.starts_with("/") || path.contains("//") || path.contains("/./") || path.contains("..")
 }
 
 priv fn is_pruned_name(name: str) -> bool { (name.starts_with(".") && name.len() >= 2) || name == "gdblood_generated" }
