@@ -1,0 +1,28 @@
+namespace macos_check
+
+/// What `host.c` calls: a plain function, one that goes wrong, and Blood's threads. Nothing of gdblood.
+@export("check_add")
+pub fn check_add(a: i64, b: i64) -> i64 { a + b }
+
+/// Goes wrong for every index but 0 to 2.
+@export("check_pick")
+pub fn check_pick(index: i64) -> i64 {
+    let numbers: Vec<i64> = [10, 20, 30]
+    numbers[index.to_u64()]
+}
+
+/// The sum of the squares below `count`, from several threads. One of them goes wrong at `bad`.
+@export("check_squares")
+pub fn check_squares(count: i64, bad: i64) -> i64 {
+    provide { std.tasks.PoolTasks } {
+        let numbers: Vec<i64> = [i for i in 0..count]
+        let sum: i64 = 0
+        for square in std.tasks.par_map(numbers, { number => square_unless(number, bad) }) { sum += square }
+        sum
+    }
+}
+
+fn square_unless(number: i64, bad: i64) -> i64 {
+    assert number != bad
+    number * number
+}

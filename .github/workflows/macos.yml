@@ -1,0 +1,72 @@
+name: macOS
+
+# Builds libraries for macOS on Linux and tries them on a Mac: first in a small C program, then in the official Godot.
+# Started by hand, or by a push to the branch where the port is made. No pull request waits for it.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [macos-from-linux]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      ZIG: zig-x86_64-linux-0.15.2
+      ZIG_SHA256: 02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the tools
+        uses: ./.github/actions/setup
+        with:
+          lld: true
+      - name: Get the headers of macOS, which Zig has
+        run: |
+          mkdir "$RUNNER_TEMP/zig"
+          cd "$RUNNER_TEMP/zig"
+          curl -fsSL --retry 5 --retry-all-errors "https://ziglang.org/download/0.15.2/$ZIG.tar.xz" -o zig.tar.xz
+          sha256sum -c - <<<"$ZIG_SHA256  zig.tar.xz"
+          tar -xJf zig.tar.xz
+          echo "GDBLOOD_ZIG=$RUNNER_TEMP/zig/$ZIG" >>"$GITHUB_ENV"
+      - run: scripts/macos_check/build.sh "$RUNNER_TEMP/libraries"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-libraries
+          path: ${{ runner.temp }}/libraries/*.dylib
+          retention-days: 7
+
+  try:
+    name: Try on a Mac
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.7.2-stable
+      GODOT_SHA512: 38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-libraries
+          path: ${{ runner.temp }}/libraries
+      - name: Get Godot
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors \
+            "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v${GODOT_VERSION}_macos.universal.zip" -o godot.zip
+          echo "$GODOT_SHA512  godot.zip" | shasum -a 512 -c -
+          unzip -q godot.zip
+      - run: scripts/macos_check/run.sh "$RUNNER_TEMP/libraries" "$RUNNER_TEMP/Godot.app/Contents/MacOS/Godot"
