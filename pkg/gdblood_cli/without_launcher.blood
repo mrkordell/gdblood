@@ -7,6 +7,17 @@ namespace gdblood_cli
 /// What Blood ends with, or its script, if there is no Blood to build with. The plugin for Godot's editor asks for that.
 pub const NO_BLOOD: u8 = 127
 
+/// The same for a compiler. Only on a Mac, which gets it from Apple alone.
+pub const NO_COMPILER: u8 = 126
+
+/// Whether this computer can compile, as far as the system has a say. A Mac's `clang` is there without Apple's tools as well, and
+/// opens a window when it is called, so this does not call it.
+pub fn has_compiler() -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if !std.os.macos() { return true }
+    let answer = (try std.sys.Process.run_status(command_in(".", "/usr/bin/xcode-select", ["-p"]))).ok() ?? return true
+    answer.status is .Code { code: 0 }
+}
+
 /// Names the process without which nobody wants the result: Godot's editor. Linux has `setpriv` for that.
 priv const ONLY_WHILE: str = "GDBLOOD_ONLY_WHILE"
 
@@ -114,7 +125,11 @@ pub fn is_newer(version: str) -> bool {
 pub fn blood_environment() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
     let all: Vec<str> = []
     // It names one store of Blood for everything, and Blood refuses to use another folder's.
-    for (name, value) in std.sys.Env.vars() { if name != "BLOOD_DB" { all.push("$name=$value") } }
+    for (name, value) in std.sys.Env.vars() {
+        // Blood links with Apple's Clang and compiles with the first on the PATH. In a terminal that may be another than in an
+        // editor that was opened from Finder, and each time Blood would compile everything anew.
+        if name == "PATH" && std.os.macos() { all.push("PATH=/usr/bin:$value") } else if name != "BLOOD_DB" { all.push("$name=$value") }
+    }
     if own_clang() is .Some(clang) { if std.sys.Env.var("BLOOD_CC") is .None { all.push("BLOOD_CC=$clang") } }
     all
 }

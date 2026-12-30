@@ -61,6 +61,9 @@ func run(title: String, command: PackedStringArray) -> int:
 			DisplayServer.process_events()
 			if _is_stopped:
 				# What the build has started ends with it.
+				if OS.has_feature("macos"):
+					# Not by itself there. Godot has made the build the first of a group, and Blood ends its compilers when it is asked to.
+					OS.execute("/bin/kill", ["-TERM", "-%d" % started["pid"]])
 				OS.kill(started["pid"])
 				_is_stopped = true
 				break

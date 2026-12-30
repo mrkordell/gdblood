@@ -9,6 +9,9 @@ const BuildPanel := preload("build_panel.gd")
 const SceneGuard := preload("scene_guard.gd")
 # What the command `gdblood` ends with if there is no Blood to build with.
 const NO_BLOOD := 127
+# And without Apple's tools on a Mac.
+const NO_COMPILER := 126
+const XCODE_SELECT := "/usr/bin/xcode-select"
 
 var _builder := LibraryBuilder.new()
 var _panel: BuildPanel
@@ -21,6 +24,8 @@ var _has_kept := false
 var _loaded := {}
 # The source that somebody wants to play an older library with, because this computer has no Blood.
 var _skipped_source := ""
+# Runs while somebody installs Apple's tools.
+var _tools_timer: Timer
 
 
 func _enter_tree() -> void:
@@ -28,6 +33,7 @@ func _enter_tree() -> void:
 	_panel = BuildPanel.new()
 	_panel.old_build_chosen.connect(_use_old_build)
 	_panel.reopening_chosen.connect(EditorInterface.restart_editor.bind(true))
+	_panel.tools_chosen.connect(_install_tools)
 	add_control_to_bottom_panel(_panel, "Blood")
 	_guard.kept.connect(_say_kept)
 	_guard.is_behind = _is_behind
@@ -169,7 +175,32 @@ func _make_ready(extension: String) -> bool:
 	if code == NO_BLOOD:
 		var reason := "Your code has changed, and there is no Blood here to build it." if is_there else "There is no Blood here to build this game."
 		return _fail(reason, build.output, workspace, is_there)
+	if code == NO_COMPILER:
+		print(build.output.strip_edges())
+		_panel.offer_tools(is_there)
+		make_bottom_panel_item_visible.call_deferred(_panel)
+		return false
 	return _fail(_panel.headline_of(build.output, workspace), build.output, workspace)
+
+
+# Apple's installer asks the person, fetches the tools and says nothing to us. macOS names their folder once they are there.
+func _install_tools() -> void:
+	OS.create_process(XCODE_SELECT, ["--install"])
+	_panel.say_waiting_for_tools()
+	if _tools_timer == null:
+		_tools_timer = Timer.new()
+		_tools_timer.wait_time = 2
+		_tools_timer.timeout.connect(_look_for_tools)
+		add_child(_tools_timer)
+	_tools_timer.start()
+
+
+func _look_for_tools() -> void:
+	if OS.execute(XCODE_SELECT, ["-p"]) != 0:
+		return
+	_tools_timer.stop()
+	if _build() and not _began_behind and not _has_kept:
+		_panel.say_built()
 
 
 func _fail(headline: String, said: String, folder: String, has_old_build := false) -> bool:

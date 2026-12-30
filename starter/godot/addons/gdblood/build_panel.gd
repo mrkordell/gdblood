@@ -5,9 +5,11 @@ extends RichTextLabel
 
 signal old_build_chosen
 signal reopening_chosen
+signal tools_chosen
 
 const OLD_BUILD := "gdblood:old-build"
 const REOPEN := "gdblood:reopen"
+const TOOLS := "gdblood:tools"
 # Programs that open a file at a line, if the editor's settings name none.
 const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 
@@ -70,6 +72,35 @@ func offer_reopening() -> void:
 	add_text("Open the project again")
 	pop()
 	add_text("\n\nUntil then, scenes with classes or fields that it does not know stay on disk as they are when you save.")
+
+
+## For a Mac without a compiler. Only Apple may hand that out.
+func offer_tools(has_old_build: bool) -> void:
+	clear()
+	_add_headline("This Mac cannot build your code yet.", "")
+	add_text("It needs Apple's Command Line Tools. They are free, take about 900 MB, and one installation is enough for all your games.\n\n")
+	push_meta(TOOLS)
+	add_text("Install them")
+	pop()
+	if has_old_build:
+		add_text("\n\n")
+		push_meta(OLD_BUILD)
+		add_text("Use the last build, without your changes since")
+		pop()
+
+
+## What Apple's installer asks may be behind the editor.
+func say_waiting_for_tools() -> void:
+	clear()
+	add_text("macOS asks you in a window of its own. When the tools are there, your code is built here by itself.\n\n")
+	push_meta(TOOLS)
+	add_text("Ask once more")
+	pop()
+
+
+func say_built() -> void:
+	clear()
+	add_text("Your code is built. Press Play.")
 
 
 func _add_headline(text: String, folder: String) -> void:
@@ -141,6 +172,8 @@ func _open(meta: String) -> void:
 		old_build_chosen.emit()
 	elif meta == REOPEN:
 		reopening_chosen.emit()
+	elif meta == TOOLS:
+		tools_chosen.emit()
 	elif meta.begins_with("http"):
 		OS.shell_open(meta)
 	else:
