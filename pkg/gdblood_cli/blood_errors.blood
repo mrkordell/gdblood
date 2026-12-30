@@ -79,6 +79,7 @@ pub fn split_outside_brackets(text: str) -> Vec<str> {
 
 /// One error of Blood's, with its text as it is.
 pub fn GameKnowledge.explain_rejection(mut k: GameKnowledge, text: str, stage: str) -> Problem needs { std.sys.Fs } fails { Stopped } {
+    k.ensure_api()?
     let .Some(r) = Rejection.read(text) else {
         // The linker names no place in the code.
         let fix = if text.contains("link exit") && text.contains("${STATE_PACKAGE}_") { k.missing_lines("") } else { "" }
@@ -614,7 +615,7 @@ pub fn split_rejections(output: str) -> Vec<str> {
 
 /// Adds to what Blood said about a failed build what to change, where that is about gdblood.
 pub fn explain_build(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan, output: str, mut said: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
-    let k = GameKnowledge.open(workspace, gdblood, game, plan)?
+    let k = GameKnowledge.open_lazy(workspace, gdblood, game, plan.clone())?
     let explained: Set<str> = Set.new()
     let before: u64 = 0
     for text in split_rejections(output) {

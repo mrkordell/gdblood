@@ -16,6 +16,16 @@ pub fn AuthorSource.read(workspace: GameWorkspace, game: Game) -> AuthorSource n
     AuthorSource.from_files(move files)
 }
 
+/// Reuses the tokenized source files already read by `generate_files` when available, moving them out of `plan`
+/// without re-reading from disk or cloning `SourceFile`s. Falls back to `AuthorSource.read` when `plan` has none.
+pub fn AuthorSource.take_from_plan(workspace: GameWorkspace, game: Game, mut plan: GeneratedPlan) -> AuthorSource needs { std.sys.Fs } fails { Stopped } {
+    if plan.source_files.is_empty() { return AuthorSource.read(workspace, game)? }
+    let packages = workspace.packages_of(game)
+    let files = std.mem.take(mut plan.source_files)
+    files.retain() { file => packages.contains(file.package) }
+    AuthorSource.from_files(move files)
+}
+
 pub fn AuthorSource.from_files(move files: Vec<SourceFile>) -> AuthorSource {
     let source = AuthorSource { files: move files }
     for i in 0..source.files.len() { if source.files[i].fault == "" { source.declared.add_file(source.files[i], i) } }
