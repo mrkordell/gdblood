@@ -816,17 +816,25 @@ static void gdblood_set_running(uint8_t is_running) {
     gdblood_unlock(&g_running_lock);
 }
 #else
+#ifdef __APPLE__
+static _Thread_local uint8_t g_has_thread_end;
+#else
 // A process has 1,024 of these keys, and every reload in the editor leaves a stopped build behind. So a
 // build has a key only while it runs. A thread that outlives the build loses what it kept in it.
 static pthread_key_t g_thread_end_key;
 static uint8_t g_has_thread_end_key;
 static atomic_uint g_thread_end_keys;               // How many there have been,
 static _Thread_local unsigned g_thread_end_key_set;  // and which of them this thread has set.
+#endif
 
 static void gdblood_end_thread(void *unused) {
     (void)unused;
     // Another library's destructor may still call in after this one, which then runs again.
+#ifdef __APPLE__
+    g_has_thread_end = 0;
+#else
     g_thread_end_key_set = 0;
+#endif
     free(g_held);
     g_held = NULL;
     g_held_cap = 0;
@@ -847,6 +855,26 @@ static void gdblood_end_thread(void *unused) {
     gdblood_unlock(&g_running_lock);
 }
 
+#ifdef __APPLE__
+// macOS keeps the thread-local variables of a library behind a key too. It makes that key when it loads the library, and
+// cleans up in the order of the keys, so a key of ours would find the variables gone. This is what C++ calls for a
+// `thread_local` with a destructor, and it runs before all keys.
+extern void _tlv_atexit(void (*function)(void *), void *argument);
+
+// Called wherever a thread starts to keep memory. `exit` would run it for the main thread, when Godot may be half gone.
+static void gdblood_free_at_thread_end(void) {
+    if (!g_has_thread_end && !pthread_main_np()) {
+        g_has_thread_end = 1;
+        _tlv_atexit(gdblood_end_thread, NULL);
+    }
+}
+
+static void gdblood_set_running(uint8_t is_running) {
+    gdblood_lock(&g_running_lock);
+    g_is_running = is_running;
+    gdblood_unlock(&g_running_lock);
+}
+#else
 // Called wherever a thread starts to keep memory.
 static void gdblood_free_at_thread_end(void) {
     if (g_thread_end_key_set && g_thread_end_key_set == atomic_load(&g_thread_end_keys)) {
@@ -873,6 +901,7 @@ static void gdblood_set_running(uint8_t is_running) {
     }
     gdblood_unlock(&g_running_lock);
 }
+#endif
 #endif
 
 static size_t gdblood_copy_bounded(

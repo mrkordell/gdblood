@@ -235,12 +235,28 @@ uint8_t gdblood_can_reload(void) { return g_builds.reloadable; }
 // Tried on Linux only. A port has to do here what gdblood_hold_first_build does: keep this library in memory for good,
 // also after Godot has closed it. Blood's threads need it, and so does a background job that did not stop in time
 // (gdblood_stop_jobs). On Windows that is GetModuleHandleEx with GET_MODULE_HANDLE_EX_FLAG_PIN.
+#ifdef __APPLE__
+#include <dlfcn.h>
+
+// Never closed. The macOS of today unloads no library that has thread-local variables, but nothing promises that.
+static void gdblood_hold_library(void) {
+    static uint8_t is_held;
+    Dl_info self;
+    if (!is_held && dladdr((void *)&is_held, &self) && self.dli_fname) {
+        is_held = dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD) != NULL;
+    }
+}
+#else
+static void gdblood_hold_library(void) {}
+#endif
+
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report) {
     (void)get_proc_address;
     (void)library;
     (void)r_initialization;
     (void)report;
+    gdblood_hold_library();
     return GDBLOOD_BUILD_IS_THIS;
 }
 
