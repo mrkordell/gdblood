@@ -797,12 +797,12 @@ for_export="$work/for_export/libspace_race.so"
 export_build() { "$game/gdblood/gdblood" build --to "$for_export" --in "$game/godot" "$@" >"$work/log" 2>&1; }
 in_project() { stat -c '%n %i %Y' godot/bin/* godot/.godot/*; }
 # The program itself, without the script that would build it again after a change.
-ask_program() { GDBLOOD_FOLDER="$game/gdblood" "$game/gdblood/pkg/gdblood_cli/.gdblood/gdblood" --in "$game" library "$@"; }
+ask_program() { GDBLOOD_FOLDER="$game/gdblood" "$game/gdblood/pkg/gdblood_cli/.gdblood/gdblood" library "$@"; }
 # expect_answer CODE WORDS: what an export hears about the library, from the script and from the program.
 expect_answer() {
   local code=0 program_code=0
   "$game/gdblood/scripts/library_source.sh" check "$game" "$game/$library_name" release >"$work/log" 2>&1 || code=$?
-  ask_program check "$game/$library_name" release >"$work/program_log" 2>&1 || program_code=$?
+  ask_program check "$game" "$game/$library_name" release >"$work/program_log" 2>&1 || program_code=$?
   [[ "$program_code" == "$code" ]] && cmp "$work/log" "$work/program_log" || fail "the program answered $program_code: $(<"$work/program_log")"
   [[ "$code" == "$1" && "$(<"$work/log")" == *"$2"* ]] || fail "answered $code about the library, not $1 with: $2"
 }
@@ -828,7 +828,7 @@ rm space_race_rules/new.blood
 source_hash() {
   local hash
   hash="$(gdblood/scripts/library_source.sh hash .)"
-  [[ "$(ask_program hash)" == "$hash" ]] || fail "the program and library_source.sh count other files"
+  [[ "$(ask_program hash .)" == "$hash" ]] || fail "the program and library_source.sh count other files"
   echo "$hash"
 }
 # Files that one of the two could easily count in another way.

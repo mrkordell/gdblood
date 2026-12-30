@@ -124,23 +124,16 @@ pub fn forget_library(library: str, source: str) needs { std.sys.Env, std.sys.Fs
     }
 }
 
-/// `gdblood library ..`, for the plugin in Godot's editor and for tests. Not in the usage, because nobody types it. Says why
-/// on the standard output, and answers with the codes of `library_source.sh`.
-///
-///   hash                             the hash of everything that the libraries are made from
-///   own LIBRARY                      0 if gdblood made the library that is there, or there is none
-///   claim LIBRARY HASH               notes what is about to be written
-///   note LIBRARY KIND SOURCE HASH    notes what the library was made from
-///   check LIBRARY KIND               0 if it is up to date, 3 if a build may replace it, 4 if it is not ours, 5 if another
-///                                    compiler made it
-pub fn answer_about_library(here: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+/// `gdblood library ..` is `library_source.sh ..` where there is no Bash, for the plugin in Godot's editor: `hash`, `own`, `claim`,
+/// `note` and `check` with the same words behind them, answers and codes. Not in the usage, because nobody types it.
+pub fn answer_about_library(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let verb = if words.is_empty() { "" } else { words[0].clone() }
-    if verb == "hash" && words.len() == 1 {
-        std.sys.Stdio.write_out("${hash_source(find_workspace(here)?)?}\n")?
+    if verb == "hash" && words.len() == 2 {
+        std.sys.Stdio.write_out("${hash_source(resolved(words[1])?)?}\n")?
         return 0
     }
-    if verb == "check" && words.len() == 3 {
-        let (code, why) = match check_library(words[1], words[2], hash_source(find_workspace(here)?)?)? {
+    if verb == "check" && words.len() == 4 {
+        let (code, why) = match check_library(words[2], words[3], hash_source(resolved(words[1])?)?)? {
             .UpToDate => return 0
             .Outdated { why } => (3u8, why)
             .NotOurs { why } => (4u8, why)

@@ -10,6 +10,8 @@ extends RefCounted
 const STOPPED := -1
 # In milliseconds. The editor does nothing else, and a build needs the processor more.
 const STEP := 50
+# Until the build says something.
+const QUICK_STEP := 4
 const DIM := Color(0, 0, 0, 0.5)
 const BACK := Color(0.1, 0.1, 0.12)
 const FAINT := Color(1, 1, 1, 0.6)
@@ -21,14 +23,18 @@ var _title := ""
 var _item := RID()
 var _window: Window
 var _is_stopped := false
+# -1 until somebody has asked.
+static var _can_tie := -1
 
 
 ## Returns the build's exit code, or `STOPPED` if somebody pressed Esc or it could not start.
-func run(title: String, program: String, arguments: PackedStringArray) -> int:
-	print("gdblood: ", title)
+##
+## With `--if-needed` in the command, nobody sees anything of it until it says that it has something to build.
+func run(title: String, command: PackedStringArray) -> int:
 	_title = title
 	# This hands over each argument as it is. `OS.execute` would have a shell read them.
-	var command := _tied_to_editor(PackedStringArray([program]) + arguments)
+	var program := command[0]
+	command = _tied_to_editor(command)
 	var started := OS.execute_with_pipe(command[0], command.slice(1), false)
 	if started.is_empty():
 		output = "%s could not be started." % program
@@ -37,10 +43,17 @@ func run(title: String, program: String, arguments: PackedStringArray) -> int:
 	var bytes: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray()]
 	var began := Time.get_ticks_msec()
 	var shown := 0
+	var may_have_nothing := "--if-needed" in command
+	if not may_have_nothing:
+		print("gdblood: ", title)
 	_is_stopped = false
-	_open()
 	while OS.is_process_running(started["pid"]):
 		_read(pipes, bytes)
+		if shown == 0:
+			if may_have_nothing and bytes[1].is_empty():
+				OS.delay_msec(QUICK_STEP)
+				continue
+			_open()
 		if Time.get_ticks_msec() >= shown:
 			shown = Time.get_ticks_msec() + 200
 			_draw((Time.get_ticks_msec() - began) / 1000, _last_line(bytes))
@@ -58,12 +71,13 @@ func run(title: String, program: String, arguments: PackedStringArray) -> int:
 	return STOPPED if _is_stopped else OS.get_process_exit_code(started["pid"])
 
 
-# The build ends when the editor does, also when that crashes. Only Linux has a program for it.
+# The build ends when the editor does, also when that crashes. Only Linux has a program for it. Elsewhere gdblood looks after
+# the editor by itself.
 func _tied_to_editor(command: PackedStringArray) -> PackedStringArray:
 	var tie := PackedStringArray(["setpriv", "--pdeathsig", "TERM"])
-	if OS.has_feature("linux") and OS.execute(tie[0], tie.slice(1) + PackedStringArray(["true"])) == 0:
-		return tie + command
-	return command
+	if _can_tie < 0:
+		_can_tie = int(OS.has_feature("linux") and OS.execute(tie[0], tie.slice(1) + PackedStringArray(["true"])) == 0)
+	return tie + command if _can_tie == 1 else command
 
 
 func _stop() -> void:
