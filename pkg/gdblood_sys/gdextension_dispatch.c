@@ -4,6 +4,10 @@
 #ifdef __linux__
 #define _GNU_SOURCE
 #endif
+// For GetCurrentThreadStackLimits, which MinGW's headers hide from a program for Windows 7.
+#if defined(_WIN32) && !defined(_WIN32_WINNT)
+#define _WIN32_WINNT 0x0A00
+#endif
 
 #include "author_lines.h"
 #include "crash_log.h"
@@ -804,37 +808,15 @@ void gdblood_sys_reset_thread_caches(void) {
 // Set from when Godot starts this build until it stops it. The lock is held while a thread that ends gives
 // its StringNames back, so that Godot cannot shut down in between.
 static atomic_flag g_running_lock = ATOMIC_FLAG_INIT;
-static uint8_t g_is_running;
+static _Atomic uint8_t g_is_running;
+// 0 until the system knows that this thread has something to give back.
+static _Thread_local unsigned g_thread_end_set;
 
-#ifdef _WIN32
-// Tried on Linux only. What a thread keeps is lost when it ends.
-static void gdblood_free_at_thread_end(void) {}
-
-static void gdblood_set_running(uint8_t is_running) {
-    gdblood_lock(&g_running_lock);
-    g_is_running = is_running;
-    gdblood_unlock(&g_running_lock);
-}
-#else
-#ifdef __APPLE__
-static _Thread_local uint8_t g_has_thread_end;
-#else
-// A process has 1,024 of these keys, and every reload in the editor leaves a stopped build behind. So a
-// build has a key only while it runs. A thread that outlives the build loses what it kept in it.
-static pthread_key_t g_thread_end_key;
-static uint8_t g_has_thread_end_key;
-static atomic_uint g_thread_end_keys;               // How many there have been,
-static _Thread_local unsigned g_thread_end_key_set;  // and which of them this thread has set.
-#endif
-
-static void gdblood_end_thread(void *unused) {
+// Runs on each thread as it ends, while its thread-local variables are still there.
+static void gdblood_forget_thread(void *unused) {
     (void)unused;
     // Another library's destructor may still call in after this one, which then runs again.
-#ifdef __APPLE__
-    g_has_thread_end = 0;
-#else
-    g_thread_end_key_set = 0;
-#endif
+    g_thread_end_set = 0;
     free(g_held);
     g_held = NULL;
     g_held_cap = 0;
@@ -847,62 +829,94 @@ static void gdblood_end_thread(void *unused) {
     // object, which runs any code, and this thread has already lost part of what such code needs.
     free(g_values.items);
     memset(&g_values, 0, sizeof(g_values));
-    // Godot's table of names may be gone once the build has stopped.
+    // Godot's table of names may be gone once the build has stopped. This looks before it takes the lock, because Windows also
+    // comes here for the main thread as the process ends, after it has stopped all others wherever they were. One of them may
+    // have the lock for good.
+    if (!atomic_load(&g_is_running)) {
+        return;
+    }
     gdblood_lock(&g_running_lock);
-    if (g_is_running) {
+    if (atomic_load(&g_is_running)) {
         gdblood_destroy_cached_names();
     }
     gdblood_unlock(&g_running_lock);
 }
 
-#ifdef __APPLE__
+// gdblood_free_at_thread_end is called wherever a thread starts to keep memory. If the system refuses, the memory leaks, as it
+// is small.
+#if defined(_WIN32)
+// Windows has at most one build in a process, as there is no reload, so the slot stays for good. Giving it back would
+// also call gdblood_forget_thread at once for every thread, on the one that stops the build and has the lock.
+static DWORD g_thread_end_slot = FLS_OUT_OF_INDEXES;
+
+static void gdblood_free_at_thread_end(void) {
+    if (g_thread_end_set) {
+        return;
+    }
+    gdblood_lock(&g_running_lock);
+    if (atomic_load(&g_is_running) && g_thread_end_slot == FLS_OUT_OF_INDEXES) {
+        g_thread_end_slot = FlsAlloc(gdblood_forget_thread);
+    }
+    // The value only has to be other than NULL.
+    g_thread_end_set = g_thread_end_slot != FLS_OUT_OF_INDEXES && FlsSetValue(g_thread_end_slot, &g_rt);
+    gdblood_unlock(&g_running_lock);
+}
+
+static void gdblood_drop_thread_end(void) {}
+#elif defined(__APPLE__)
 // macOS keeps the thread-local variables of a library behind a key too. It makes that key when it loads the library, and
 // cleans up in the order of the keys, so a key of ours would find the variables gone. This is what C++ calls for a
 // `thread_local` with a destructor, and it runs before all keys.
 extern void _tlv_atexit(void (*function)(void *), void *argument);
 
-// Called wherever a thread starts to keep memory. `exit` would run it for the main thread, when Godot may be half gone.
+// Not for the main thread: `exit` would run it, when Godot may be half gone.
 static void gdblood_free_at_thread_end(void) {
-    if (!g_has_thread_end && !pthread_main_np()) {
-        g_has_thread_end = 1;
-        _tlv_atexit(gdblood_end_thread, NULL);
+    if (!g_thread_end_set && !pthread_main_np()) {
+        g_thread_end_set = 1;
+        _tlv_atexit(gdblood_forget_thread, NULL);
     }
 }
 
-static void gdblood_set_running(uint8_t is_running) {
-    gdblood_lock(&g_running_lock);
-    g_is_running = is_running;
-    gdblood_unlock(&g_running_lock);
-}
+static void gdblood_drop_thread_end(void) {}
 #else
-// Called wherever a thread starts to keep memory.
+// A process has 1,024 of these keys, and every reload in the editor leaves a stopped build behind. So a
+// build has a key only while it runs. A thread that outlives the build loses what it kept in it.
+static pthread_key_t g_thread_end_key;
+static uint8_t g_has_thread_end_key;
+static atomic_uint g_thread_end_keys;  // How many there have been. g_thread_end_set says which of them this thread has set.
+
 static void gdblood_free_at_thread_end(void) {
-    if (g_thread_end_key_set && g_thread_end_key_set == atomic_load(&g_thread_end_keys)) {
+    if (g_thread_end_set && g_thread_end_set == atomic_load(&g_thread_end_keys)) {
         return;
     }
     gdblood_lock(&g_running_lock);
-    if (g_is_running && !g_has_thread_end_key && pthread_key_create(&g_thread_end_key, gdblood_end_thread) == 0) {
+    if (atomic_load(&g_is_running) && !g_has_thread_end_key && pthread_key_create(&g_thread_end_key, gdblood_forget_thread) == 0) {
         g_has_thread_end_key = 1;
         atomic_fetch_add(&g_thread_end_keys, 1);
     }
-    // The value only has to be other than NULL. Without a key the memory leaks, as it is small.
+    // The value only has to be other than NULL.
     if (g_has_thread_end_key && pthread_setspecific(g_thread_end_key, &g_rt) == 0) {
-        g_thread_end_key_set = atomic_load(&g_thread_end_keys);
+        g_thread_end_set = atomic_load(&g_thread_end_keys);
     }
     gdblood_unlock(&g_running_lock);
 }
 
-static void gdblood_set_running(uint8_t is_running) {
-    gdblood_lock(&g_running_lock);
-    g_is_running = is_running;
-    if (!is_running && g_has_thread_end_key) {
+static void gdblood_drop_thread_end(void) {
+    if (g_has_thread_end_key) {
         pthread_key_delete(g_thread_end_key);
         g_has_thread_end_key = 0;
     }
-    gdblood_unlock(&g_running_lock);
 }
 #endif
-#endif
+
+static void gdblood_set_running(uint8_t is_running) {
+    gdblood_lock(&g_running_lock);
+    atomic_store(&g_is_running, is_running);
+    if (!is_running) {
+        gdblood_drop_thread_end();
+    }
+    gdblood_unlock(&g_running_lock);
+}
 
 static size_t gdblood_copy_bounded(
     char *dst, size_t dst_cap, const uint8_t *src, size_t len, uint8_t *overflowed) {
@@ -8022,6 +8036,16 @@ static size_t gdblood_copy_library_path(char *path, size_t room) {
     return (size_t)length;
 }
 
+// Opens a file for reading. Godot's paths are UTF-8, and Windows would take one for a path in the letters of its own country.
+static FILE *gdblood_open_file(const char *path) {
+#ifdef _WIN32
+    wchar_t wide[4096];
+    return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 4096) > 0 ? _wfopen(wide, L"rb") : NULL;
+#else
+    return fopen(path, "rb");
+#endif
+}
+
 // Reads the file that the `gdblood` command left beside the library, under its name and `ending`. NULL if there is
 // none. The caller frees it.
 static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
@@ -8031,7 +8055,7 @@ static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
         return NULL;
     }
     strcpy(path + length, ending);
-    FILE *file = fopen(path, "rb");
+    FILE *file = gdblood_open_file(path);
     if (!file) {
         return NULL;
     }
@@ -8300,7 +8324,7 @@ static void gdblood_print_build(void) {
 
 // Which builds the `.gdextension` file at `path` wants from the library called `file`: 1 for debug, 2 for release, 3 for both.
 static int gdblood_wanted_kinds(const char *path, const char *file) {
-    FILE *extension = fopen(path, "r");
+    FILE *extension = gdblood_open_file(path);
     char line[4096];
     int kinds = 0;
     while (extension && fgets(line, sizeof(line), extension)) {

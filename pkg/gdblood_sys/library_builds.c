@@ -14,6 +14,10 @@
 
 #ifdef __linux__
 #define _GNU_SOURCE
+#elif defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <dlfcn.h>
 #endif
 
 #include "gdextension_dispatch.h"
@@ -232,23 +236,24 @@ uint8_t gdblood_can_reload(void) { return g_builds.reloadable; }
 
 #else
 
-// Reloading was tried on Linux only. A port has to do here what gdblood_hold_first_build does: keep this library in memory for good,
-// also after Godot has closed it. Blood's threads need it, and so does a background job that did not stop in time
-// (gdblood_stop_jobs). On Windows that is GetModuleHandleEx with GET_MODULE_HANDLE_EX_FLAG_PIN.
-#ifdef __APPLE__
-#include <dlfcn.h>
+// Reloading was tried on Linux only.
 
-// Never closed. The macOS of today unloads no library that has thread-local variables, but nothing promises that.
+// What gdblood_hold_first_build does on Linux: this library stays in memory after Godot has closed it. Blood's threads need it,
+// and so does a background job that did not stop in time (gdblood_stop_jobs).
 static void gdblood_hold_library(void) {
+#if defined(_WIN32)
+    HMODULE self = NULL;
+    GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)(void *)&gdblood_hold_library, &self);
+#elif defined(__APPLE__)
+    // Never closed. The macOS of today unloads no library that has thread-local variables, but nothing promises that.
     static uint8_t is_held;
     Dl_info self;
     if (!is_held && dladdr((void *)&is_held, &self) && self.dli_fname) {
         is_held = dlopen(self.dli_fname, RTLD_NOW | RTLD_NOLOAD) != NULL;
     }
-}
-#else
-static void gdblood_hold_library(void) {}
 #endif
+}
 
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report) {

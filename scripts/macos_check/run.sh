@@ -78,7 +78,7 @@ fi
 # The C part without Blood and Godot. Among other things: a thread that ends leaves nothing behind.
 sys="$root/pkg/gdblood_sys"
 if xcrun clang -std=c11 -Wall -Wextra -Werror -g -O0 -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -I"$sys" -I"$sys/godot_headers" \
-  "$sys/gdextension_dispatch.c" "$sys/tests/dispatch_mock_test.c" -o "$work/mock_test"; then
+  "$sys/gdextension_dispatch.c" "$sys/thread_traps.c" "$sys/tests/dispatch_mock_test.c" -o "$work/mock_test"; then
   try "tests of the C part" "$work/mock_test"
 else
   failed="$failed\n  building the tests of the C part"
@@ -89,8 +89,7 @@ if [[ -n "$godot" ]]; then
     for game in hello_gdblood callback_checks; do
       copy_project "$game" listed "$libraries/$game.$kind.dylib" "$work/$game.$kind"
     done
-    # `callback_checks` is about errors: calls that trap, on Godot's threads and Blood's. It wants the author's place of an
-    # error in `par_map` too, which only Linux finds so far, so expect those and no other failures.
+    # `callback_checks` is about errors: calls that trap, on Godot's threads and Blood's.
     try "Godot, hello_gdblood.$kind" bash -c 'prints GDBLOOD_VERIFY_PASS "$@"' _ \
       "$godot" --headless --path "$work/hello_gdblood.$kind" --quit-after 100000
     try "Godot, callback_checks.$kind" bash -c 'prints GDBLOOD_CALLBACKS_PASS "$@"' _ \
@@ -108,7 +107,7 @@ if [[ -n "$godot" ]]; then
 
   # Godot up to 4.8 can crash at the end of an import that finds a new extension (godotengine/godot#111645), whoever made it.
   # Each import has a project of its own, three times: `first` has never been imported, and `again` is imported once more.
-  xcrun clang -std=c11 -Wall -Wextra -Werror -dynamiclib -I"$sys/godot_headers" "$root/scripts/macos_check/plain_extension.c" -o "$work/plain.dylib"
+  xcrun clang -std=c11 -Wall -Wextra -Werror -dynamiclib -I"$sys/godot_headers" "$root/scripts/plain_extension.c" -o "$work/plain.dylib"
   import_code() {
     limit 180 "$godot" --headless --import --path "$1" >"$work/import.log" 2>&1
     echo $?
