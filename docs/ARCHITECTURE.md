@@ -503,8 +503,12 @@ would name no line of the author's. The stack has it.
 ### Looking at a running game
 
 A debug build started with `GDBLOOD_INSPECT=1` answers `object.get("gdblood_fields")` with a dictionary of every field,
-exported or not. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
-`state_is_moving` tells Blood to save and drop nothing. That C code is left out of a release build, like the lines above.
+exported or not, `object.get("gdblood_field:<name>")` with a one-entry dictionary for that field alone (or `{}` when
+the struct has no such field), `object.get("gdblood_field_names")` with the field names without serializing any value,
+and `object.get("gdblood_state_version")` with an O(1) per-cell integer counter incremented whenever the state is
+written. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
+`state_is_moving` tells Blood which inspection mode is requested and to drop nothing. That C code is left out of a
+release build, like the lines above.
 
 ### Rules and `changed`
 
