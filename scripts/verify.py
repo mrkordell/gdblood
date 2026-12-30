@@ -145,7 +145,7 @@ class Part:
 
 
 HEADERS = "for headers in third_party/godot/*/; do"
-C_SOURCES = "gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources thread_priority"
+C_SOURCES = "gdextension_dispatch library_builds author_lines_linux crash_log_linux live_answers live_resources thread_priority thread_traps"
 CALLBACKS = '"$GODOT" --headless --path examples/callback_checks/godot_project'
 EXAMPLES = "hello_gdblood hello_ui callback_checks inspector"
 STORAGE = ("c", "runtime", "examples")
@@ -161,7 +161,7 @@ def compile_c(level: int) -> str:
 def mock_tests(level: int) -> str:
     return f"""{HEADERS}
         clang -std=c11 -Wall -Wextra -Werror -g -O{level} -fsanitize=address,undefined -DGDBLOOD_MOCK_TEST -Ipkg/gdblood_sys -I"$headers" \\
-            pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c pkg/gdblood_sys/crash_log_linux.c \\
+            pkg/gdblood_sys/gdextension_dispatch.c pkg/gdblood_sys/author_lines_linux.c pkg/gdblood_sys/crash_log_linux.c pkg/gdblood_sys/thread_traps.c \\
             pkg/gdblood_sys/tests/dispatch_mock_test.c -lm -pthread -ldl -o "$work/dispatch_mock_test_{level}"
         "$work/dispatch_mock_test_{level}"
     done"""
