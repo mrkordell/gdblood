@@ -23,7 +23,8 @@ namespace gdblood
 /// The state of a class. Written by the `gdblood` command.
 pub trait ClassState {
     /// Hands the fields to the next build when the editor reloads the extension.
-    fn save(state: Self, mut out: Vec<DictionaryEntry>)
+    /// Empty `only` saves every field; `"*"` records only field names; otherwise only the named field is saved.
+    fn save(state: Self, mut out: Vec<DictionaryEntry>, only: str)
     /// Fills a state that has its default values with what the last build saved.
     fn load(mut state: Self, mut saved: SavedFields, mut objects: SavedObjects)
     fn resources(state: Self, mut out: Vec<u64>)
@@ -52,6 +53,7 @@ pub trait StatePart {
         gdblood.push_resource,
         gdblood.push_variant_resources,
         gdblood.push_callable_resources,
+        gdblood.push_callback_resources,
         gdblood.push_object_resource,
         gdblood.push_frozen,
         gdblood.push_godot_value,
@@ -64,6 +66,7 @@ pub trait StatePart {
         gdblood.SavedFields,
         gdblood.SavedObjects,
         gdblood_state.NotKept,
+        gdblood.wants_field,
         gdblood.save_field,
         gdblood.save_exported_field,
         gdblood.save_nothing,
@@ -72,6 +75,7 @@ pub trait StatePart {
         gdblood.save_known_field,
         gdblood.load_known_field,
         gdblood.save_value,
+        gdblood.save_callback,
         gdblood.save_plain_part,
         gdblood.load_plain_part,
         gdblood.save_number,
@@ -88,6 +92,7 @@ pub trait StatePart {
         gdblood_state.empty_set,
         gdblood.load_exported,
         gdblood.load_value,
+        gdblood.load_callback,
         gdblood.load_number,
         gdblood.load_object,
         gdblood.load_list,
@@ -164,12 +169,24 @@ priv fn plan_state_code(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.m
         walk.depth_param = 2
         let inner = walk.inside(s, b, whole)
         let out = std.meta.param(mut b, 1)
-        let saves = gdblood_state.save_fields(s, mut b, out, state, kept_fields(shape), inner)?
+        let str_type = std.meta.push_ty(mut b, .Str)
+        let only_param = std.meta.param(mut b, 3)
+        let saves = gdblood_state.save_class_fields(s, mut b, out, state, kept_fields(shape), inner, only_param)?
         let loads = gdblood_state.load_fields(s, mut b, out, state, kept_fields(shape), inner)?
         let save = std.meta.block_stmts(mut b, saves)
         let load = std.meta.block_stmts(mut b, loads)
         return std.meta.items(b, [
-            gdblood_state.state_function("$name.save", [gdblood_state.parameter("state", whole, .Read), gdblood_state.parameter("out", entries, .Inout), gdblood_state.parameter("depth", count, .Read)], nothing, save)
+            gdblood_state.state_function(
+                "$name.save",
+                [
+                    gdblood_state.parameter("state", whole, .Read),
+                    gdblood_state.parameter("out", entries, .Inout),
+                    gdblood_state.parameter("depth", count, .Read),
+                    gdblood_state.parameter("only", str_type, .Read),
+                ],
+                nothing,
+                save,
+            )
             gdblood_state.state_function(
                 "$name.load",
                 [gdblood_state.parameter("state", whole, .Inout), gdblood_state.parameter("saved", saved_type, .Inout), gdblood_state.parameter("objects", objects_type, .Inout)],

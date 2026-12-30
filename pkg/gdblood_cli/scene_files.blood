@@ -14,7 +14,7 @@ pub fn project_files(root: str, project: str, endings: Vec<str>, needs_all: bool
         // Godot leaves such a folder out of the project, and also another project inside this one.
         if exists(std.path.join(here, ".gdignore")) { continue }
         if folder != project && exists(std.path.join(here, "project.godot")) { continue }
-        let real = std.sys.Fs.resolve(here) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        let real = resolved(here) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
         if above.any({ other => other == real || other.starts_with("$real/") }) { continue }
         above.push(real)
         let entries = list_folder(here) catch { Stopped { reason } => if needs_all || folder == project { fail Stopped { reason } } else { continue } }
@@ -36,7 +36,7 @@ pub fn project_files(root: str, project: str, endings: Vec<str>, needs_all: bool
 /// What a link leads to, or `.Symlink` if that is nothing. Anything else is what it is.
 priv fn kind_behind(path: str, kind: std.sys.FileKind) -> std.sys.FileKind needs { std.sys.Fs } {
     if !(kind is .Symlink) { return kind }
-    try { std.sys.Fs.stat(std.sys.Fs.resolve(path)?)?.kind } catch { std.sys.IoError { .. } => .Symlink }
+    try { std.sys.Fs.stat(resolved(path)?)?.kind } catch { std.sys.IoError { .. } => .Symlink }
 }
 
 /// How Godot has saved a scene or resource.

@@ -57,3 +57,38 @@ test "a generator goes on from a state, and begins again with a seed" {
     assert rng.randi_range(3, 3) == 3 && rng == before
     for _i in 0..100 { let roll = rng.randi_range(6, 1); assert roll >= 1 && roll <= 6 }
 }
+
+test "single-precision trig runs without Godot and preserves edge bits" {
+    // Exact zero / negative zero / unity / quadrant values
+    assert std.f32.to_bits(sinf(0.0)) == 0x00000000
+    assert std.f32.to_bits(sinf(-0.0)) == 0x80000000
+    assert std.f32.to_bits(cosf(0.0)) == 0x3f800000
+    assert std.f32.to_bits(cosf(-0.0)) == 0x3f800000
+    assert std.f32.to_bits(sinf(1.0)) == 0x3f576aa4
+    assert std.f32.to_bits(cosf(1.0)) == 0x3f0a5140
+    // Large angle (> 120.0 triggers Payne-Hanek range reduction)
+    assert std.f32.abs(sinf(1000.0) - 0.82687956) < 1e-6
+    assert std.f32.abs(cosf(1000.0) - 0.56237906) < 1e-6
+    assert std.f32.is_nan(sinf(std.f32.INFINITY)) && std.f32.is_nan(cosf(std.f32.NEG_INFINITY))
+    // atanf / atan2f quadrants & signed zeros
+    assert std.f32.to_bits(atanf(0.0)) == 0x00000000
+    assert std.f32.to_bits(atanf(-0.0)) == 0x80000000
+    assert std.f32.abs(atanf(1.0) - 0.7853982) < 1e-6
+    assert std.f32.to_bits(atan2f(0.0, 0.0)) == 0x00000000
+    assert std.f32.to_bits(atan2f(-0.0, 0.0)) == 0x80000000
+    assert std.f32.abs(atan2f(0.0, -0.0) - 3.1415927) < 1e-6
+    assert std.f32.abs(atan2f(-0.0, -0.0) + 3.1415927) < 1e-6
+    assert std.f32.abs(atan2f(1.0, -1.0) - 2.3561945) < 1e-6
+    // acosf / asinf domain and boundaries
+    assert std.f32.to_bits(acosf(1.0)) == 0x00000000
+    assert std.f32.abs(acosf(-1.0) - 3.1415927) < 1e-6
+    assert std.f32.abs(acosf(0.5) - 1.0471976) < 1e-6
+    assert std.f32.is_nan(acosf(1.5)) && std.f32.is_nan(acosf(-1.5))
+    assert std.f32.to_bits(asinf(0.0)) == 0x00000000
+    assert std.f32.to_bits(asinf(-0.0)) == 0x80000000
+    assert std.f32.abs(asinf(0.5) - 0.5235988) < 1e-6
+    assert std.f32.abs(asinf(1.0) - 1.5707964) < 1e-6
+    assert std.f32.abs(asinf(-1.0) + 1.5707964) < 1e-6
+    assert std.f32.abs(asinf(0.99) - 1.4292569) < 1e-6
+    assert std.f32.is_nan(asinf(1.5)) && std.f32.is_nan(asinf(-1.5))
+}

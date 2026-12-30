@@ -51,6 +51,13 @@ pub linear struct CellUser {
     priv has_plain: bool = false
     /// In how many copies `edit` times one again. 0 for the first copy, and after one that took long: see `COPIES_UNTIMED`.
     priv until_timed: u64 = 0
+    /// Monotonic counter incremented whenever the cell's state is replaced, for O(1) change detection in debug tools.
+    priv version: u64 = 0
+}
+
+@overflow(wrap)
+pub fn CellUser.bump_version(mut user: CellUser) {
+    user.version += 1
 }
 
 /// Marks an `editor` that is in a field method. The C layer ends an `edit` that a trap cut off, but it does
@@ -364,6 +371,7 @@ priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me:
                         opened.block.cells[opened.index].user.has_plain = true
                     }
                     opened.block.cells[opened.index].user.lost_by = opened.block.cells[opened.index].user.editor & (CHANGES_FIELD - 1)
+                    opened.block.cells[opened.index].user.bump_version()
                     gdblood_sys.GdExtensionDispatch.state_changed(opened.name)
                     // Defaults hold no job.
                     if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, []) }
@@ -481,6 +489,7 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
             opened.block.cells[opened.index].plain[0] = move state
             opened.block.cells[opened.index].user.has_plain = true
             opened.block.cells[opened.index].user.editor = 0
+            opened.block.cells[opened.index].user.bump_version()
             opened.close()
         }
         gdblood_sys.GdExtensionDispatch.state_release()
@@ -506,6 +515,7 @@ priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
         .Some(opened) => {
             old = opened.swap_state(move old)
             opened.block.cells[opened.index].user.editor = 0
+            opened.block.cells[opened.index].user.bump_version()
             // With the box open, so that two threads get here in the same order.
             if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, runs.view_of()) }
             if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name) }
@@ -634,15 +644,27 @@ priv fn free_block<T: Class + std.Storable + std.Portable + std.Shareable>(handl
 // An edit on another thread normally takes microseconds. In a reload, one that takes longer is lost.
 priv const LONGEST_WAIT_IN_RELOAD_NS: u64 = 1000000000
 
-// GDBLOOD_STATE_IS_READ in gdextension_dispatch.h. Only the C layer of a debug build answers with it.
+// GDBLOOD_STATE_IS_* in gdextension_dispatch.h. Only the C layer of a debug build answers with values >= STATE_IS_READ.
 priv const STATE_IS_READ: u8 = 2
+priv const STATE_IS_VERSION: u8 = 3
+priv const STATE_IS_FIELD: u8 = 4
+priv const STATE_IS_FIELD_NAMES: u8 = 5
 
 /// Drops the state. A `read` or `edit` that is still running has its own. When the editor reloads the
-/// extension, the state is saved for the next build first. For a tool it is only saved.
+/// extension, the state is saved for the next build first. For a tool it is only saved (whole, one field,
+/// field names, or its change counter).
 priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) needs { Godot } {
     let moving = gdblood_sys.GdExtensionDispatch.state_is_moving()
+    if moving == STATE_IS_VERSION {
+        let .Some(opened) = open_cell<T>(me) else { return }
+        let version = opened.block.cells[opened.index].user.version
+        opened.close()
+        gdblood_sys.Values.value_push_i64(version.cast_signed())
+        gdblood_sys.GdExtensionDispatch.state_save("")
+        return
+    }
     let saves = moving != 0
-    let is_read = moving == STATE_IS_READ
+    let is_read = moving >= STATE_IS_READ
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me) else { return }
@@ -665,8 +687,19 @@ priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me
         }
         opened.close()
         // One place that saves, because each closure is made again for every class.
-        if saves && cell.state is .Some(shared) { look_at(shared) { kept => save_state<T>(kept) } }
-        if plain is .Some(kept) { save_state<T>(kept) }
+        if saves && (cell.state is .Some(_) || plain is .Some(_)) {
+            let only = if moving == STATE_IS_FIELD {
+                inspected_field()
+            } else if moving == STATE_IS_FIELD_NAMES {
+                "*"
+            } else {
+                ""
+            }
+            if moving != STATE_IS_FIELD || only != "" {
+                if cell.state is .Some(shared) { look_at(shared) { kept => save_state<T>(kept, only) } }
+                if plain is .Some(kept) { save_state<T>(kept, only) }
+            }
+        }
         if saves && !is_read && editor != 0 {
             reload_note("an `edit` of a `${Class.class_name<T>()}` was still running, and what it changes is lost")
         }

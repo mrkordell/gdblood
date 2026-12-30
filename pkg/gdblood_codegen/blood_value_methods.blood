@@ -1,18 +1,15 @@
 namespace gdblood_codegen
 
 /// The methods and arithmetic of a value type that `pkg/gdblood` has in Blood, separated by spaces. Godot
-/// is called for the others.
-///
-/// Only what gives Godot's answer to the last bit belongs here. `sin`, `atan2`, `pow` and their like do not,
-/// and neither does a method whose answer depends on the build of Godot (`MATH_CHECKS` in its source).
+/// is called for the others (`Color` space conversions/parsing and `Projection`).
 priv fn blood_value_methods(godot_type: str) -> str {
     let any_vector = "new add sub mul_each div_each scale div neg abs sign snapped min max clamp dot length length_squared distance_to distance_squared_to min_axis_index max_axis_index"
     let float_vector = "${any_vector} floor ceil round snappedf minf maxf clampf posmod posmodv normalized is_normalized direction_to lerp cubic_interpolate cubic_interpolate_in_time is_equal_approx is_zero_approx is_finite"
     let short_vector = "${float_vector} limit_length move_toward project bezier_interpolate bezier_derivative cross"
     let whole_vector = "${any_vector} rem rem_each snappedi mini maxi clampi"
     match godot_type {
-        "Vector2" => "${short_vector} to_vector2i orthogonal aspect"
-        "Vector3" => "${short_vector} to_vector3i outer inverse"
+        "Vector2" => "${short_vector} to_vector2i orthogonal aspect angle angle_to angle_to_point slerp rotated slide bounce reflect from_angle"
+        "Vector3" => "${short_vector} to_vector3i outer inverse angle_to signed_angle_to rotated slerp slide bounce reflect octahedron_encode octahedron_decode"
         "Vector4" => "${float_vector} to_vector4i inverse"
         "Vector2i" => "${whole_vector} to_vector2 aspect"
         "Vector3i" => "${whole_vector} to_vector3"
@@ -21,10 +18,10 @@ priv fn blood_value_methods(godot_type: str) -> str {
         "Rect2i" => "new to_rect2 get_center get_area has_area has_point intersects encloses intersection merge expand grow grow_side grow_individual abs"
         "AABB" => "abs get_center get_volume has_volume has_surface has_point is_equal_approx is_finite intersects encloses intersects_plane intersection merge expand grow get_support get_longest_axis get_longest_axis_index get_longest_axis_size get_shortest_axis get_shortest_axis_index get_shortest_axis_size get_endpoint intersects_segment intersects_ray"
         "Plane" => "new from_normal_and_point from_points neg normalized get_center is_equal_approx is_finite is_point_over distance_to has_point project intersect_3 intersects_ray intersects_segment"
-        "Transform2D" => "mul scale div xform xform_inv xform_rect xform_inv_rect inverse get_origin get_scale orthonormalized scaled scaled_local translated translated_local determinant basis_xform basis_xform_inv is_conformal is_equal_approx is_finite"
-        "Basis" => "new mul scale div xform xform_inv transposed orthonormalized determinant scaled scaled_local get_scale tdotx tdoty tdotz is_conformal is_orthonormal is_equal_approx is_finite from_scale"
-        "Transform3D" => "mul scale div xform xform_inv xform_aabb xform_inv_aabb inverse orthonormalized scaled scaled_local translated translated_local is_equal_approx is_finite"
-        "Quaternion" => "new add sub mul scale div neg dot length length_squared normalized is_normalized is_equal_approx is_finite"
+        "Transform2D" => "mul scale div xform xform_inv xform_rect xform_inv_rect inverse affine_inverse get_origin get_scale get_rotation get_skew orthonormalized rotated rotated_local scaled scaled_local translated translated_local interpolate_with looking_at from_rotation from_rotation_scale_skew determinant basis_xform basis_xform_inv is_conformal is_equal_approx is_finite"
+        "Basis" => "new mul scale div xform xform_inv inverse transposed orthonormalized determinant rotated scaled scaled_local get_scale get_euler slerp get_rotation_quaternion looking_at tdotx tdoty tdotz is_conformal is_orthonormal is_equal_approx is_finite from_scale from_euler from_quaternion from_axis_angle"
+        "Transform3D" => "mul scale div xform xform_inv xform_aabb xform_inv_aabb xform_plane xform_inv_plane inverse affine_inverse orthonormalized rotated rotated_local scaled scaled_local translated translated_local looking_at interpolate_with from_projection is_equal_approx is_finite"
+        "Quaternion" => "new add sub mul scale div neg dot length length_squared normalized is_normalized inverse xform xform_inv log exp angle_to slerp slerpni spherical_cubic_interpolate spherical_cubic_interpolate_in_time get_euler from_euler get_axis get_angle from_basis from_axis_angle from_arc is_equal_approx is_finite"
         "Color" => "rgb rgba with_alpha add sub mul_each div_each scale div clamp inverted lerp lightened darkened blend get_luminance is_equal_approx hex hex64 from_rgba8"
         _ => ""
     }

@@ -46,27 +46,20 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     let (shared, plain, guard) = begin_change<T>(me, field)
     let (out_shared, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
     if keeps_plain<T>() {
-        if move out_plain is .Some(state) {
-            if open_cell<T>(me) is .Some(opened) {
-                opened.block.cells[opened.index].plain[0] = move state
-                opened.block.cells[opened.index].user.has_plain = true
-                opened.block.cells[opened.index].user.editor = 0
-                opened.close()
-            }
-        }
-        release_state<T>(move out_shared)
-    } else {
-        let old = move out_shared
-        match open_cell<T>(me) {
-            .Some(opened) => {
-                old = opened.swap_state(move old)
-                opened.block.cells[opened.index].user.editor = 0
-                opened.close()
-            }
-            .None => {}
-        }
-        release_state<T>(move old)
+        finish_plain_change<T>(me, move out_shared, move out_plain, move guard)
+        return result
     }
+    let old = move out_shared
+    match open_cell<T>(me) {
+        .Some(opened) => {
+            old = opened.swap_state(move old)
+            opened.block.cells[opened.index].user.editor = 0
+            opened.block.cells[opened.index].user.bump_version()
+            opened.close()
+        }
+        .None => {}
+    }
+    release_state<T>(move old)
     Shared.release_mutex(move guard)
     result
 }
@@ -80,7 +73,11 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
     change: |mut T, move V| -> R,
 ) -> R needs { Godot } {
     let (shared, plain, guard) = begin_change<T>(me, field)
-    let (changed, _, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
+    let (changed, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
+    if keeps_plain<T>() {
+        finish_plain_change<T>(me, move changed, move out_plain, move guard)
+        return result
+    }
     let .Some(kept) = move changed else { assert false }
     put_state<T>(me, move kept, false, false)
     Shared.release_mutex(move guard)
@@ -96,11 +93,35 @@ pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.
     change: |mut T, move V| -> V,
 ) -> V needs { Godot } {
     let (shared, plain, guard) = begin_change<T>(me, field)
-    let (changed, _, taken) = apply_field_change<T, V, V>(move shared, move plain, guard, move empty, change)
+    let (changed, out_plain, taken) = apply_field_change<T, V, V>(move shared, move plain, guard, move empty, change)
+    if keeps_plain<T>() {
+        finish_plain_change<T>(me, move changed, move out_plain, move guard)
+        return taken
+    }
     let .Some(kept) = move changed else { assert false }
     put_state<T>(me, move kept, false, true)
     Shared.release_mutex(move guard)
     taken
+}
+
+/// Writes a plain state back to its cell after a field change, bumps `version`, and releases `guard`.
+priv fn finish_plain_change<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: ObjectPlace,
+    move out_shared: Option<Shared<CountedValue<T>>>,
+    move out_plain: Option<T>,
+    move guard: Shared<std.sync.Mutex<bool>>,
+) {
+    if move out_plain is .Some(state) {
+        if open_cell<T>(me) is .Some(opened) {
+            opened.block.cells[opened.index].plain[0] = move state
+            opened.block.cells[opened.index].user.has_plain = true
+            opened.block.cells[opened.index].user.editor = 0
+            opened.block.cells[opened.index].user.bump_version()
+            opened.close()
+        }
+    }
+    release_state<T>(move out_shared)
+    Shared.release_mutex(move guard)
 }
 
 /// Marks the cell as being changed by this thread. For shared states, the state stays in it if somebody is reading it:

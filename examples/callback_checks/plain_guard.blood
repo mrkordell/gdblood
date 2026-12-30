@@ -10,6 +10,8 @@ pub struct PlainCounter.State {
     pub b: i64 = 0
     pub small: i32 = 2147483640
     pub step: f64 = 1.5
+    pub rng: gdblood_state.RandomNumberGenerator = gdblood_state.RandomNumberGenerator.with_seed(1)
+    pub opt_rng: Option<gdblood_state.RandomNumberGenerator> = .None
 }
 
 /// @method
@@ -61,6 +63,25 @@ pub fn PlainCounter.add_tag_field(me: PlainCounter) -> i64 needs { gdblood.Godot
 pub fn PlainCounter.set_pair(me: PlainCounter, value: i64) needs { gdblood.Godot } {
     me.set_a(value)
     me.set_b(0 - value)
+}
+
+/// Exercises generated `change_kept` (`set_rng`/`set_opt_rng`) and `take_kept` (`take_opt_rng`)
+/// on a `keeps_plain` class whose external plain struct field `gdblood_cli` marks `may_hold_resource`.
+///
+/// @method
+pub fn PlainCounter.exercise_kept_plain_fields(me: PlainCounter, seed: i64) -> i64 needs { gdblood.Godot } {
+    me.set_rng(gdblood_state.RandomNumberGenerator.with_seed(seed))
+    let first = me.read() { s => s.rng.get_seed() }
+    me.set_opt_rng(.Some(gdblood_state.RandomNumberGenerator.with_seed(seed + 10)))
+    let taken_some = match me.take_opt_rng() {
+        .Some(r) => r.get_seed()
+        .None => -1
+    }
+    let taken_none = me.take_opt_rng() is .None
+    // Verify subsequent field reads and writes still work (cell is not wedged).
+    me.add_a(1)
+    me.add_b(-1)
+    if first == seed && taken_some == seed + 10 && taken_none { first + taken_some } else { -1 }
 }
 
 /// @method

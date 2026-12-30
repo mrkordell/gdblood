@@ -31,6 +31,11 @@ pub fn push_callable_resources(mut out: Vec<u64>, callable: Callable) {
 }
 
 /// Called by derived code.
+pub fn push_callback_resources<A, R>(mut out: Vec<u64>, callback: Callback<A, R>) {
+    push_callable_resources(mut out, callback.callable)
+}
+
+/// Called by derived code.
 pub fn push_object_resource<T: ClassHandle>(mut out: Vec<u64>, value: T) { push_resource(mut out, ClassHandle.place_of<T>(value).object.id) }
 
 /// What the deriver has to know about a type to find the objects in it.
@@ -48,6 +53,8 @@ priv enum ObjectHolder {
     Frozen(std.meta.Ty)
     /// A `GodotValue` of this type.
     GodotValue(std.meta.Ty)
+    /// A `Callback` with its argument and result types.
+    Callback(std.meta.Ty, std.meta.Ty)
     /// A struct or enum, to look into.
     Shape(std.meta.Def, Vec<std.meta.Ty>, std.meta.DefShape)
     /// Not something the derived code can walk through.
@@ -79,6 +86,10 @@ priv fn object_holder(
         "gdblood.BoundSignal" => .Opaque([])
         "gdblood.Frozen" => .Frozen(args[0])
         "gdblood.GodotValue" => .GodotValue(args[0])
+        "gdblood.Callback" => .Callback(
+            if args.len() > 0 { args[0] } else { std.meta.push_ty(mut b, .Unit) },
+            if args.len() > 1 { args[1] } else { std.meta.push_ty(mut b, .Unit) },
+        )
         "std.Vec" => .Vec(args[0])
         "std.Map" => .Map(std.meta.declared_use(s, "std.Map.values_view")?, args[0], args[1])
         _ => if path.starts_with("std.") && path != "std.Option" {
@@ -105,7 +116,7 @@ priv fn holds_objects(
 ) -> bool fails { std.meta.Refused } {
     match object_holder(s, mut b, ty)? {
         // `check_resources` refuses an unknown type.
-        .Handle | .BloodObject | .Known(_) | .Frozen(_) | .GodotValue(_) | .Unknown => true
+        .Handle | .BloodObject | .Known(_) | .Frozen(_) | .GodotValue(_) | .Callback(_, _) | .Unknown => true
         .Vec(element) => holds_objects(s, mut b, element, depth + 1, mut seen)?
         .Map(_, key, value) => holds_objects(s, mut b, key, depth + 1, mut seen)? || holds_objects(s, mut b, value, depth + 1, mut seen)?
         .Opaque(inside) => {
@@ -190,7 +201,7 @@ priv fn check_resources(
 ) fails { std.meta.Refused } {
     if !can_hold_objects(s, mut b, ty)? { return }
     match object_holder(s, mut b, ty)? {
-        .Handle | .BloodObject | .Known(_) | .GodotValue(_) => {}
+        .Handle | .BloodObject | .Known(_) | .GodotValue(_) | .Callback(_, _) => {}
         .Frozen(inner) => {
             if can_hold_objects(s, mut b, inner)? {
                 fail refuse(field, "a `Frozen` value cannot hold objects: nothing would keep them alive, and jobs on other threads read it")
@@ -251,6 +262,16 @@ priv fn list_resources(
             let push = std.meta.declared_use(s, "gdblood.push_godot_value")?
             .Some(generic_call(mut b, push, inner, [std.meta.inout_arg(out), std.meta.read_arg(value)]))
         }
+        .Callback(arg_ty, res_ty) => {
+            let push = std.meta.declared_use(s, "gdblood.push_callback_resources")?
+            .Some(std.meta.push_expr(mut b, .Call {
+                callee: push
+                type_args: [arg_ty, res_ty]
+                has_member: false
+                member: ""
+                args: [std.meta.inout_arg(out), std.meta.read_arg(value)]
+            }))
+        }
         .Map(values_view, _, element) => {
             let .Named { args, .. } = gdblood_state.type_node(b, ty) else { return .None }
             let values = std.meta.push_expr(mut b, .Call {
@@ -285,7 +306,7 @@ priv fn find_frozen_types(
 ) fails { std.meta.Refused } {
     if depth > MAX_SEARCH_DEPTH || !seen.insert(gdblood_state.type_text(s, b, ty)) { return }
     match object_holder(s, mut b, ty)? {
-        .Handle | .BloodObject | .Known(_) | .GodotValue(_) | .Opaque(_) | .Unknown => {}
+        .Handle | .BloodObject | .Known(_) | .GodotValue(_) | .Callback(_, _) | .Opaque(_) | .Unknown => {}
         .Frozen(inner) => {
             for other in found { if gdblood_state.type_text(s, b, other) == gdblood_state.type_text(s, b, inner) { return } }
             found.push(inner)

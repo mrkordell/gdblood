@@ -146,6 +146,34 @@ test "a function that Godot calls can keep its arguments" {
     assert members.contains("m.taking2(\"keep\", [\"first\", \"count\"], { me, move _1, move _2 => Counter.keep(me, move _1, _2) })")
     assert members.contains("m.static_taking1(\"joined\", [\"first\"], { move _0 => Counter.joined(move _0) })")
     assert members.contains("m.taking1(\"typed\", [\"text\"], { me, move _1 => Counter.typed(me, move _1) })")
+    let refs = plan_with("""
+        @derive(gdblood.GodotType)
+        pub struct Ref<T> { pub val: T }
+        pub type StyleRef = gdblood.Ref<gdblood.StyleBoxFlat>
+        /// @method
+        pub fn Counter.make_style(me: Counter) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } { gdblood.StyleBoxFlat.new() }
+        /// @method
+        pub fn Counter.maybe_style(me: Counter, ok: bool) -> Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } { if ok { .Some(gdblood.StyleBoxFlat.new()) } else { .None } }
+        /// @method
+        pub fn Counter.std_maybe_style(me: Counter) -> std.Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } { .None }
+        /// @method
+        pub fn Counter.aliased_style(me: Counter) -> StyleRef needs { gdblood.Godot } { gdblood.StyleBoxFlat.new() }
+        /// @method
+        pub fn Counter.own_ref(me: Counter) -> Ref<i64> { Ref { val: 1 } }
+        /// @method
+        pub fn Counter.maybe_own_ref(me: Counter) -> Option<Ref<i64>> { .None }
+        /// @static
+        pub fn Counter.build_style() -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } { gdblood.StyleBoxFlat.new() }
+        """)
+    assert problems_of(refs) == ""
+    let ref_members = list_named(refs, "shop.Counter_members.blood")
+    assert ref_members.contains("m.method0(\"make_style\", { me => Counter.make_style(me).until_return() })")
+    assert ref_members.contains("m.method1(\"maybe_style\", [\"ok\"], { me, _1 => gdblood.optional_ref_until_return(Counter.maybe_style(me, _1)) })")
+    assert ref_members.contains("m.method0(\"std_maybe_style\", { me => gdblood.optional_ref_until_return(Counter.std_maybe_style(me)) })")
+    assert ref_members.contains("m.method0(\"aliased_style\", { me => Counter.aliased_style(me).until_return() })")
+    assert ref_members.contains("m.method0(\"own_ref\", Counter.own_ref)")
+    assert ref_members.contains("m.method0(\"maybe_own_ref\", Counter.maybe_own_ref)")
+    assert ref_members.contains("m.static0(\"build_style\", { Counter.build_style().until_return() })")
     assert only_says(plan_with("/// @steps\npub fn Counter.cycle(me: Counter, move step: i64) -> gdblood.Wait { gdblood.Wait.done() }"), "`step` cannot be `move`")
     // It compiles only where the closure around the rule is inlined, and that of a rule that reads is not.
     assert only_says(plan_with("/// @method\npub fn Counter.State.look(s: Counter.State, move text: str) -> u64 { text.len() }"), "`text` cannot be `move`")
@@ -429,6 +457,8 @@ test "defaults, constants and enums go to Godot" {
         pub const Counter.SMALL: u8 = 3
         @derive(gdblood.GodotType, Copy)
         pub enum Counter.Mode { Up, Down }
+        @derive(gdblood.GodotType)
+        pub enum Counter.Hand { Nothing, Move { x: i64, y: i64 } }
         """)
     assert problems_of(plan) == ""
     assert plan.files[0].text.contains(
@@ -436,6 +466,8 @@ test "defaults, constants and enums go to Godot" {
     )
     assert plan.files[0].text.contains("    m.constant(\"LIMIT\", Counter.LIMIT)") && plan.files[0].text.contains("(\"SMALL\", Counter.SMALL.to_i64())")
     assert plan.files[0].text.contains("    m.enum_constants<Counter, Counter.Mode>(\"Mode\")")
+    // A payload enum is an Array, not integer constants.
+    assert !plan.files[0].text.contains("enum_constants<Counter, Counter.Hand>")
     // None of these is called, so none has a number.
     assert plan.files[0].text.contains(" 1 => m.method3(\"repeat\"") && !plan.files[0].text.contains(" 2 => ")
     assert only_says(plan_with("/// @method\npub fn Counter.f(me: Counter, a: i64 = 1, b: i64) {}"), "`b` needs a default value too")
@@ -778,6 +810,54 @@ test "too many calls of `edit` are explained before Blood speaks of recursion" {
     assert (explain_many_edits(error) ?? "").starts_with("shop/counter.blood:261: error: this function calls `edit` too often")
     assert explain_many_edits(error.replace(".edit takes", ".edit_in_place takes")) is .Some(_)
     assert explain_many_edits(error.replace(".edit takes", ".visit takes")) is .None
+}
+
+test "a non-inlined closure capturing `mut` inside `edit` is explained" {
+    let error = "[access] rejected block_expand: a closure inside a block captures the block's `mut` parameter, and that closure is not expanded (shop:shop.Counter.apply) at shop/counter.blood:42:9 (expr 6)"
+    let explained = explain_block_capture(error) ?? ""
+    assert explained.starts_with("shop/counter.blood:42: error:") && explained.contains("read_with(mut s)")
+    assert explain_block_capture("other error at shop/counter.blood:42:9") is .None
+}
+
+test "handlers returning a value and handlers taking `Frozen` emit typed Handler constants" {
+    let code = """
+        pub struct Snapshot { pub tick: i64 }
+
+        /// @handler
+        pub fn Counter.prepare(me: Counter, chunks: Vec<i64>) needs { gdblood.Godot } {}
+
+        /// @handler
+        pub fn Counter.take(me: Counter) -> i64 needs { gdblood.Godot } { 0 }
+
+        /// @handler with tag
+        pub fn Counter.take_tagged(me: Counter, tag: str) -> i64 needs { gdblood.Godot } { 0 }
+
+        /// @handler
+        pub fn Counter.swap(me: Counter, snap: gdblood.Frozen<Snapshot>) needs { gdblood.Godot } {}
+        """
+    let plan = plan_with(code)
+    assert problems_of(plan) == ""
+    let list = plan.files[0].text
+    assert list.contains("pub const Counter.PREPARE: gdblood.Handler<Counter, Vec<i64>> = gdblood.Handler { name: \"prepare\" }")
+    assert list.contains("pub const Counter.TAKE: gdblood.Handler<Counter, (), (), i64> = gdblood.Handler { name: \"take\" }")
+    assert list.contains("pub const Counter.TAKE_TAGGED: gdblood.Handler<Counter, (), str, i64> = gdblood.Handler { name: \"take_tagged\" }")
+    assert list.contains("pub const Counter.SWAP: gdblood.Handler<Counter, gdblood.Frozen<Snapshot>> = gdblood.Handler { name: \"swap\" }")
+}
+
+test "binding a `Frozen` via `@handler with` is refused, directly or nested" {
+    let direct = "pub struct Snapshot { pub tick: i64 }\n/// @handler with snap\npub fn Counter.keep(me: Counter, snap: gdblood.Frozen<Snapshot>) needs { gdblood.Godot } {}"
+    assert only_says(plan_with(direct), "cannot be bound with `Handler.with`")
+    let nested_vec = "pub struct Snapshot { pub tick: i64 }\n/// @handler with snaps\npub fn Counter.keep(me: Counter, snaps: Vec<gdblood.Frozen<Snapshot>>) needs { gdblood.Godot } {}"
+    assert only_says(plan_with(nested_vec), "cannot be bound with `Handler.with`")
+    let wrapped = "pub struct Snapshot { pub tick: i64 }\npub struct Boxed { pub snap: gdblood.Frozen<Snapshot> }\nimpl gdblood.GodotType for Boxed {}\n/// @handler with boxed\npub fn Counter.keep(me: Counter, boxed: Boxed) needs { gdblood.Godot } {}"
+    assert only_says(plan_with(wrapped), "cannot be bound with `Handler.with`")
+}
+
+test "signal and job handlers declaring a return value are refused with a clear diagnostic" {
+    let sig = "/// @handler\npub fn Counter.on_counted(me: Counter, s: Counter.Counted) -> i64 needs { gdblood.Godot } { s.count }"
+    assert only_says(plan_with(sig), "handles a signal, so Godot ignores any return value. Remove `-> i64`.")
+    let job = "/// @handler\npub fn Counter.on_job(me: Counter, move r: gdblood.JobResult<i64>) -> i64 needs { gdblood.Godot } { 0 }"
+    assert only_says(plan_with(job), "handles a background job, so Godot ignores any return value. Remove `-> i64`.")
 }
 
 priv fn one_of_problems(variants: str) -> str {

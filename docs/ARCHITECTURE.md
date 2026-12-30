@@ -205,6 +205,13 @@ function. That is why `read` and `Frozen.read` still have it: only `Shared.with`
 closure. `read` cannot take the state out as `edit_in_place` does, because the engine may be called inside it, and what
 that runs may read the same object.
 
+In Blood 0.0.28, keeping `@inline(always)` on `edit` and `edit_in_place` still lets closures move owned outer values into
+state (`me.edit() { mut s => s.packed.push(move surface) }`), which a non-inlined closure refuses with `moved_read_param`.
+Because `std.sync.Shared.with` is not `@inline` in Blood 0.0.28, `block_expand` cannot expand `Frozen.read` inside an
+expanded `edit`/`edit_in_place` when its closure captures `mut s`. `Frozen.read_with(mut s) { v, mut s => .. }` passes
+`mut s` explicitly through `Shared.with` so authors can read any number of `Frozen` values inside `edit` or
+`edit_in_place` without moving the `read` outside or giving up outer `move` captures.
+
 `check` is another matter: it compiles nothing, so it can afford an `edit` that is a function of its own. It keeps a second copy of the
 game's Blood files in `.gdblood/edit_check`, in which `edit` is not inlined and asks for `std.tasks.Tasks`. Blood takes a closure for such
 a function for work on another thread, and refuses the engine in it, through any number of helpers. The check refuses what the running
@@ -370,6 +377,24 @@ one trait.
     writes there as well.
   - No part of the path below the workspace may be a link.
   - What Godot converted for exports cannot have our list. There the place is the proof, and the names Godot gives.
+- **Play waits for the build.** Godot asks a plugin's `_build()` before it plays any scene, and takes the answer at once. If the
+  plugin said no and played later, Godot would print an error for each build. And no plugin can learn which scene, arguments or device
+  somebody wanted. So `_build()` keeps Godot waiting, and `running_build.gd` draws a notice and reads the window's events
+  meanwhile. Only Esc and closing the window count. Returning focus to the editor also starts a background build ahead of Play;
+  gdblood serializes builds so Play waits for it and finds the library ready. The build ends with the editor, by `setpriv` on Linux. Elsewhere
+  `gdblood` gets the editor's number with `--while`, and what it starts on Windows ends with it.
+- **The library is made before the scenes open.** Godot starts its plugins between looking through the project and opening scenes.
+  A library that is loaded there gives scenes their real classes. Autoloads were read before that, so the
+  plugin has them read again, closes the red script-load popups for repaired scripts, and clears Godot's errors about the missing classes from Output. An outdated library is
+  replaced at the same moment (compared by SHA-256). A Godot without a window only gets one that is missing: commands have built already.
+- **`scene_guard.gd` and `scene_merge.gd` keep scenes from losing values or edits.** Godot puts a stand-in in place of a class it does not know, and saves it without its nodes,
+  resources and connections, also by itself before it plays. The guard is a `ResourceFormatSaver` that Godot asks before its own. It
+  steps in only if the file names a class or field that the editor does not know, and the editor's library is not
+  that of the present source. For text files (`.tscn`, `.tres`), `scene_merge.gd` does a three-way merge between the file on disk,
+  what Godot produces when re-saving it unedited, and the newly saved edits, putting back dropped values while keeping the author's edits.
+  Where merging is not possible (binary `.scn`/`.res` files, conflicting edits, or moved nodes referenced by dropped `NodePath`s or connections),
+  the original file stays untouched, the editor's version is written to `NAME.your-edits.EXT`, and `_get_unsaved_status` plus `.godot/gdblood_copies.cfg`
+  warn on close and on the next editor start. A class that was deleted for good stops nothing after a build and a restart.
 - **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --to FILE` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
@@ -388,10 +413,11 @@ one trait.
   target may hold files of someone else: a wrong library, or the zip it is in, only gets another name.
 - **Two games in one Godot project cannot have libraries with one file name.** Godot puts all libraries of an export
   into one folder, and the later would replace the earlier without a word. `gdblood build` and the plugin both refuse.
-- **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
-  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
-  compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
-  answer where there is no Blood, and the command is written in Blood.
+- **One rule says whether a library is up to date, in two programs.** `source_hash.blood` and `library_source.blood` have it for builds and
+  for Play, `scripts/library_source.sh` for exports on Linux. A test asks both, because they may not disagree. A changed file is one with other content: time and Windows line endings do not count. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
+  compares that and Blood's version with the notes beside the library. The shell script is there because it has to
+  answer where there is no Blood too, and on Linux Blood builds the command. Windows and macOS get the command ready-made, and have
+  no use for the script.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
   copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
   copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
@@ -512,8 +538,12 @@ would name no line of the author's. The stack has it.
 ### Looking at a running game
 
 A debug build started with `GDBLOOD_INSPECT=1` answers `object.get("gdblood_fields")` with a dictionary of every field,
-exported or not. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
-`state_is_moving` tells Blood to save and drop nothing. That C code is left out of a release build, like the lines above.
+exported or not, `object.get("gdblood_field:<name>")` with a one-entry dictionary for that field alone (or `{}` when
+the struct has no such field), `object.get("gdblood_field_names")` with the field names without serializing any value,
+and `object.get("gdblood_state_version")` with an O(1) per-cell integer counter incremented whenever the state is
+written. It uses the code that saves an object's state for a reload: C asks as if the object were freed, and
+`state_is_moving` tells Blood which inspection mode is requested and to drop nothing. That C code is left out of a
+release build, like the lines above.
 
 ### Rules and `changed`
 

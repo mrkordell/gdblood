@@ -60,6 +60,66 @@ pub fn Frozen.read<T: std.Portable + std.Shareable + std.Storable, R>(frozen: Fr
     result
 }
 
+/// Like `read`, passing `mut target` through so it can be called inside `me.edit()` or
+/// `me.edit_in_place()` without capturing the block's `mut` parameter:
+///
+/// ```blood
+/// me.edit_in_place() { mut h =>
+///     snap.read_with(mut h) { s, mut h => h.apply(s) }
+/// }
+/// ```
+pub fn Frozen.read_with<
+    T: std.Portable + std.Shareable + std.Storable,
+    U: std.Storable,
+    R: std.Storable,
+>(frozen: Frozen<T>, mut target: U, body: |T, mut U| -> R) -> R {
+    let shared = share_frozen<T>(frozen)
+    let result = Shared.with(shared) { counted => body(counted.value, mut target) }
+    Shared.release(move shared)
+    result
+}
+
+/// Whether `box` is a live `std.hot` box holding a `Shared<CountedValue<T>>`.
+priv fn is_valid_frozen<T: std.Portable + std.Shareable + std.Storable>(box: u64) -> bool {
+    let key = std.hot.box_key<Shared<CountedValue<T>>>()
+    let wait = ThreadWait {}
+    loop {
+        match std.hot.try_box_ticket<Shared<CountedValue<T>>>(box, key) {
+            .Claimed(ticket) => {
+                let (lease, shared) = std.hot.box_open<Shared<CountedValue<T>>>(move ticket)
+                std.hot.box_restore<Shared<CountedValue<T>>>(move lease, move shared)
+                return true
+            }
+            .Busy => wait.pause("Frozen")
+            .Invalid => return false
+        }
+    }
+}
+
+/// Allows a `Frozen` value to cross Godot callbacks (`@handler`, `@method`, `Callback`) within the
+/// same extension without copying the underlying value. Forged integers, stale handles, and a
+/// `Frozen` of another type are rejected at the boundary via `std.hot`'s typed box key.
+///
+/// Keep a `Frozen` in a field of a class if it must outlive the current callback; a `Variant` alone
+/// does not keep the box alive across frames. Every `Frozen<T>` type passed through callbacks must
+/// also appear in at least one `@derive(gdblood.Class)` field (or `@background` lent parameter) so
+/// `drop_frozen`/`mend_frozen` is registered for `T` and unreferenced boxes can be reclaimed.
+impl<T: std.Portable + std.Shareable + std.Storable> GodotType for Frozen<T> {
+    fn variant_type() -> Option<VariantType> { .Some(.Int) }
+    fn holds_frozen() -> bool { true }
+    fn to_variant(move x: Frozen<T>) -> Variant { .Int(x.box.cast_signed()) }
+    fn from_variant(move value: Variant) -> Option<Frozen<T>> {
+        let .Int(raw) = value else { return .None }
+        if raw == 0 { return .Some(Frozen.none<T>()) }
+        let box = raw.cast_unsigned()
+        if !is_valid_frozen<T>(box) { return .None }
+        .Some(Frozen { box })
+    }
+    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+        ": expected a live `Frozen` of this type, got ${value.describe_part()}"
+    }
+}
+
 /// A reference that keeps the value alive until it is released.
 priv fn share_frozen<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>) -> Shared<CountedValue<T>> {
     let key = std.hot.box_key<Shared<CountedValue<T>>>()

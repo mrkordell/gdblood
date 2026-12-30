@@ -19,6 +19,8 @@ priv enum SavedForm {
     Set(std.meta.Ty)
     /// Saved as a list with the value, or with nothing.
     Frozen(std.meta.Ty)
+    /// Saved through its underlying `Callable`.
+    Callback(std.meta.Ty, std.meta.Ty)
     /// A struct or enum with a `StatePart` of its own.
     Part
     /// One with a `StatePart` of this package, for a deriver of gdblood.
@@ -88,6 +90,11 @@ priv fn saved_named_form(
     if !within.names_maps && is_godot_value(info.path) { return .Known }
     match info.path {
         "gdblood.Frozen" => { return .Frozen(args[0]) }
+        "gdblood.Callback" => {
+            let arg_ty = if args.len() > 0 { args[0] } else { std.meta.push_ty(mut b, .Unit) }
+            let res_ty = if args.len() > 1 { args[1] } else { std.meta.push_ty(mut b, .Unit) }
+            return .Callback(arg_ty, res_ty)
+        }
         "std.Vec" => { return if is_godot_list(s, b, args[0]) && !(within.names_maps && type_node(b, args[0]) is .Named { .. }) { .Known } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
@@ -139,7 +146,7 @@ priv fn is_godot_list(s: std.meta.Schema, b: std.meta.Builder, element: std.meta
 pub fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
     match saved_form(s, mut b, ty, within) {
         // A part that cannot be kept saves nothing, and says so when it is loaded.
-        .Known | .Number | .Object(_) | .Part | .PlainPart => true
+        .Known | .Number | .Object(_) | .Callback(_, _) | .Part | .PlainPart => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
@@ -260,35 +267,62 @@ pub fn save_fields(
     within: StateWalk,
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
+    for f in fields { steps.push(save_field_step(s, mut b, out, value, f, within)?) }
+    steps
+}
+
+/// Like `save_fields`, for the top-level fields of a class: each field runs only when `wants_field(mut out, only, name)` returns true.
+pub fn save_class_fields(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    out: std.meta.Expr,
+    value: std.meta.Expr,
+    fields: Vec<std.meta.Field>,
+    within: StateWalk,
+    only: std.meta.Expr,
+) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
+    let steps: Vec<std.meta.Expr> = []
     for f in fields {
-        let part = std.meta.field_expr(mut b, value, f.name)
-        if is_run(s, b, f.ty) {
-            let name = text(mut b, f.name)
-            steps.push(call_fn(s, mut b, "save_run", [], [std.meta.inout_arg(out), name, std.meta.read_arg(part)])?)
-            continue
-        }
-        if within.depth == 1 && within.exported.contains(f.name) {
-            let copy = std.meta.copy_expr(mut b, part)
-            let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
-            let name = text(mut b, f.name)
-            steps.push(call_fn(s, mut b, "save_exported_field", [], [std.meta.inout_arg(out), name, move_arg(shown)])?)
-            continue
-        }
-        if saved_form(s, mut b, f.ty, within) is .Known {
-            let name = text(mut b, f.name)
-            let copy = std.meta.copy_expr(mut b, part)
-            steps.push(call_fn(s, mut b, "save_known_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?)
-            continue
-        }
-        let saved = if can_save(s, mut b, f.ty, within) {
-            save_expr(s, mut b, part, f.ty, within)?
-        } else {
-            call_fn(s, mut b, "save_nothing", [], [])?
-        }
+        let step = save_field_step(s, mut b, out, value, f, within)?
         let name = text(mut b, f.name)
-        steps.push(call_fn(s, mut b, "save_field", [], [std.meta.inout_arg(out), name, move_arg(saved)])?)
+        let wants = call_fn(s, mut b, "wants_field", [], [std.meta.inout_arg(out), std.meta.read_arg(only), name])?
+        let nothing = std.meta.unit(mut b)
+        steps.push(std.meta.if_expr(mut b, wants, step, nothing))
     }
     steps
+}
+
+priv fn save_field_step(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    out: std.meta.Expr,
+    value: std.meta.Expr,
+    f: std.meta.Field,
+    within: StateWalk,
+) -> std.meta.Expr fails { std.meta.Refused } {
+    let part = std.meta.field_expr(mut b, value, f.name)
+    if is_run(s, b, f.ty) {
+        let name = text(mut b, f.name)
+        return call_fn(s, mut b, "save_run", [], [std.meta.inout_arg(out), name, std.meta.read_arg(part)])?
+    }
+    if within.depth == 1 && within.exported.contains(f.name) {
+        let copy = std.meta.copy_expr(mut b, part)
+        let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
+        let name = text(mut b, f.name)
+        return call_fn(s, mut b, "save_exported_field", [], [std.meta.inout_arg(out), name, move_arg(shown)])?
+    }
+    if saved_form(s, mut b, f.ty, within) is .Known {
+        let name = text(mut b, f.name)
+        let copy = std.meta.copy_expr(mut b, part)
+        return call_fn(s, mut b, "save_known_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?
+    }
+    let saved = if can_save(s, mut b, f.ty, within) {
+        save_expr(s, mut b, part, f.ty, within)?
+    } else {
+        call_fn(s, mut b, "save_nothing", [], [])?
+    }
+    let name = text(mut b, f.name)
+    call_fn(s, mut b, "save_field", [], [std.meta.inout_arg(out), name, move_arg(saved)])?
 }
 
 /// An expression for the saved value of `value`.
@@ -308,6 +342,7 @@ pub fn save_expr(
         }
         .Number => call_fn(s, mut b, "save_number", [ty], [read])?
         .Object(class) => call_fn(s, mut b, "save_object", [class], [read])?
+        .Callback(arg_ty, res_ty) => call_fn(s, mut b, "save_callback", [arg_ty, res_ty], [read])?
         .List(element) | .Array(element, _) => save_items(s, mut b, value, element, within)?
         .Set(element) => {
             let view = std.meta.declared_use(s, "std.Set.items_view")?
@@ -517,6 +552,7 @@ pub fn load_expr(
         .Known => try_fn(s, mut b, "load_value", [ty], [read, objects])?
         .Number => try_fn(s, mut b, "load_number", [ty], [read])?
         .Object(class) => try_fn(s, mut b, "load_object", [class], [read, objects])?
+        .Callback(arg_ty, res_ty) => try_fn(s, mut b, "load_callback", [arg_ty, res_ty], [read, objects])?
         .List(element) => load_items(s, mut b, outer, value, element, within)?
         .Set(element) => {
             let items = load_items(s, mut b, outer, value, element, within)?

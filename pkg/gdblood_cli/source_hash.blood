@@ -1,0 +1,246 @@
+namespace gdblood_cli
+
+// The hash of everything that a library is made from. `scripts/library_source.sh` counts the same files in the same way for
+// whoever has no Blood to build this program with.
+//
+// `gdblood/pkg` is ~35 MB across ~2,000 files and almost never changes between builds. `SourceHashCache` caches per-file
+// SHA-256 digests of `gdblood`'s own files by `(size, mtime_ns, inode)` so repeated `hash_source_fast` calls during a build
+// avoid reading `gdblood/pkg` twice while staying bit-for-bit identical to `hash_source` and `hash_source_at_once`.
+
+/// gdblood's own part of the source, from its folder.
+priv const OWN_SOURCE: Vec<str> = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
+
+priv const ENGINE_HASH_CACHE_VERSION: str = "v2"
+
+/// A file of the source, by its path from the folder that the hash names it from.
+priv struct SourcePath { folder: str, path: str }
+
+priv struct CachedFileHash {
+    len: u64
+    modified_ns: i64
+    inode: u64
+    sha256: str
+}
+
+/// Reusable per-file hash cache for `gdblood`'s own files across repeated `hash_source_fast` calls in one command.
+pub struct SourceHashCache {
+    gdblood: str = ""
+    loaded: bool = false
+    dirty: bool = false
+    entries: Map<str, CachedFileHash> = Map.new()
+}
+
+/// Hashes every file in the packages of the workspace, and all of gdblood's own. Not what a build writes, among it the packages
+/// in `.gdblood`, nor a Godot project in a package.
+pub fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    hash_source_in(root, gdblood_folder()?)?
+}
+
+priv fn hash_source_in(root: str, gdblood: str) -> str needs { std.sys.Fs } fails { Stopped } {
+    let lines: Vec<str> = []
+    for file in files_of_source(root, gdblood)? { lines.push(hash_line(file)?) }
+    hash_of_lines(lines)
+}
+
+/// Pure-Blood source hash using `cache` to avoid re-hashing unchanged `gdblood` engine files on repeated checks.
+/// Bit-for-bit identical to `hash_source`, `hash_source_at_once`, and `scripts/library_source.sh hash` on all platforms.
+pub fn hash_source_fast(root: str, gdblood: str, mut cache: SourceHashCache) -> str needs { std.sys.Fs } fails { Stopped } {
+    let lines: Vec<str> = []
+    for path in workspace_source_paths(root)? { lines.push(hash_line(SourcePath { folder: root.clone(), path: path.clone() })?) }
+
+    let gdblood_files = source_files(gdblood, OWN_SOURCE)?
+    cache.load(root, gdblood)
+    let next_entries: Map<str, CachedFileHash> = Map.new()
+    for path in gdblood_files {
+        let full = std.path.join(gdblood, path)
+        let stat_info = (try std.sys.Fs.stat(full)).ok()
+        let is_plain_file = if stat_info is .Some(info) { !(info.kind is .Symlink) } else { false }
+        if is_plain_file && stat_info is .Some(info) && cache.entries.get_view(path) is .Some(prev) && prev.len == info.len && prev.modified_ns == info.modified.ns && prev.inode == info.inode {
+            let digest = prev.sha256.clone()
+            next_entries.insert(path.clone(), CachedFileHash { len: info.len, modified_ns: info.modified.ns, inode: info.inode, sha256: digest.clone() })
+            lines.push("$digest  $path\n")
+            continue
+        }
+        let line = hash_line(SourcePath { folder: gdblood.clone(), path: path.clone() })?
+        if is_plain_file && stat_info is .Some(info) && line.len() >= 64 {
+            next_entries.insert(path.clone(), CachedFileHash { len: info.len, modified_ns: info.modified.ns, inode: info.inode, sha256: line[0..64].clone() })
+            cache.dirty = true
+        }
+        lines.push(line)
+    }
+    if next_entries.len() != cache.entries.len() { cache.dirty = true }
+    cache.entries = move next_entries
+    cache.save(root)
+    hash_of_lines(lines)
+}
+
+/// How many threads read the source for Play.
+priv const READERS: u64 = 8
+
+/// The same, for Play. Windows takes much longer to open a file than to read it, and gdblood has about 2000.
+pub fn hash_source_at_once(root: str) -> str needs { std.sys.Env, std.sys.Fs, std.tasks.Tasks } fails { Stopped } {
+    hash_source_at_once_in(root, gdblood_folder()?)?
+}
+
+priv fn hash_source_at_once_in(root: str, gdblood: str) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { Stopped } {
+    let files = files_of_source(root, gdblood)?
+    let parts: Vec<Vec<SourcePath>> = []
+    for _ in 0..READERS { parts.push([]) }
+    for i in 0..files.len() { parts[i * READERS / files.len()].push(files[i].clone()) }
+    let read = std.tasks.par_map(parts.view_of(), |part: Vec<SourcePath>| -> Result<Vec<str>, Stopped> {
+        try {
+            let lines: Vec<str> = []
+            for file in part { lines.push(hash_line(file)?) }
+            lines
+        }
+    })
+    let lines: Vec<str> = []
+    for part in read { for line in part.clone()? { lines.push(line.clone()) } }
+    hash_of_lines(lines)
+}
+
+priv fn hash_of_lines(lines: Vec<str>) -> str {
+    let sum = std.crypto.Sha256.new()
+    for line in lines { sum.update(std.bytes.of_str(line).view_of()) }
+    hex_of(sum.finish())
+}
+
+priv fn workspace_source_paths(root: str) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let members: Vec<str> = []
+    for member in quoted_members(read_file(std.path.join(root, "workspace.blood"))?) {
+        if is_folder(std.path.join(root, member)) { members.push(member.clone()) }
+    }
+    let paths: Vec<str> = ["workspace.blood"]
+    for path in source_files(root, members)? { paths.push(path.clone()) }
+    paths
+}
+
+priv fn files_of_source(root: str, gdblood: str) -> Vec<SourcePath> needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<SourcePath> = []
+    for path in workspace_source_paths(root)? { files.push(SourcePath { folder: root.clone(), path: path.clone() }) }
+    for path in source_files(gdblood, OWN_SOURCE)? { files.push(SourcePath { folder: gdblood.clone(), path: path.clone() }) }
+    files
+}
+
+/// The folders that `workspace.blood` names, without gdblood's.
+priv fn quoted_members(manifest: str) -> Vec<str> {
+    let members: Vec<str> = []
+    for line in manifest.split("\n") {
+        let parts = line.split("//")[0].split("\"")
+        // What stands between two quotation marks.
+        loop (i: u64 = 1) {
+            if i + 1 >= parts.len() { break }
+            let member = parts[i].clone()
+            for ending in ["/**", "/*"] {
+                if member.ends_with(ending) {
+                    member = member[0..member.len() - ending.len()].clone()
+                    break
+                }
+            }
+            if member != "" && !member.starts_with(".gdblood/") { members.push(member) }
+            continue(i + 2)
+        }
+    }
+    members
+}
+
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return false
+    if !(found.kind is .Symlink) { return found.kind is .Dir }
+    let behind = (try resolved(path)).ok() ?? return false
+    let found = (try std.sys.Fs.stat(behind)).ok() ?? return false
+    found.kind is .Dir
+}
+
+/// The files of the source at or below `starts`, each once and in the order of their bytes.
+priv fn source_files(folder: str, starts: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<str> = []
+    let pending: Vec<str> = []
+    for raw_start in starts {
+        let start = raw_start.clone()
+        while start.len() > 1 && start.ends_with("/") { start = start[0..start.len() - 1].clone() }
+        if is_left_out(file_name(start)) { continue }
+        if is_folder(std.path.join(folder, start)) { pending.push(start) } else { files.push(start) }
+    }
+    while !pending.is_empty() {
+        let at = pending.pop() catch { NotFound { .. } => break }
+        let entries = list_folder(std.path.join(folder, at))?
+        if entries.any({ entry => entry.name == "project.godot" }) { continue }
+        for entry in entries {
+            if is_left_out(entry.name) { continue }
+            let path = if at.ends_with("/") { "$at${entry.name}" } else { "$at/${entry.name}" }
+            match entry.kind {
+                .Dir => pending.push(path)
+                .File | .Symlink => files.push(path)
+                _ => {}
+            }
+        }
+    }
+    files.sort()
+    files.dedup()
+    files
+}
+
+priv fn is_left_out(name: str) -> bool { (name.len() > 1 && name.starts_with(".")) || name == "gdblood_generated" }
+
+/// What `sha256sum` prints for the file, as long as its name is an ordinary one.
+priv fn hash_line(file: SourcePath) -> str needs { std.sys.Fs } fails { Stopped } {
+    let bytes = std.sys.Fs.read(std.path.join(file.folder, file.path)) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    // Git on Windows gives a text other line endings, and it is the same source all the same.
+    let hash = if has_returns(bytes.view_of()) { sha256_of(bytes_without_returns(bytes.view_of()).view_of()) } else { sha256_of(bytes.view_of()) }
+    "$hash  ${file.path}\n"
+}
+
+/// Whether a text has a `\r`. A file with a zero byte is no text.
+priv fn has_returns(bytes: [u8]) -> bool {
+    std.bytes.find_byte_opt(bytes, '\r') is .Some(_) && std.bytes.find_byte_opt(bytes, 0) is .None
+}
+
+/// Without the `\r` at the end of each line.
+priv fn bytes_without_returns(bytes: [u8]) -> std.bytes.Bytes {
+    let kept = std.bytes.Bytes.with_capacity(bytes.len())
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] != '\r' || (i + 1 < bytes.len() && bytes[i + 1] != '\n') { continue }
+        kept.push_bytes(bytes[start..i])
+        start = i + 1
+    }
+    kept.push_bytes(bytes[start..bytes.len()])
+    kept
+}
+
+priv fn engine_hash_cache_path(root: str) -> str { std.path.join(root, ".gdblood/engine_hash_$ENGINE_HASH_CACHE_VERSION.tsv") }
+
+priv fn SourceHashCache.load(mut cache: SourceHashCache, root: str, gdblood: str) needs { std.sys.Fs } {
+    if cache.loaded && cache.gdblood == gdblood { return }
+    cache.gdblood = gdblood.clone()
+    cache.loaded = true
+    cache.dirty = false
+    cache.entries = Map.new()
+    let text = (try std.sys.Fs.read_text(engine_hash_cache_path(root))).ok() ?? return
+    let lines = text.lines()
+    if lines.len() < 2 || lines[0] != ENGINE_HASH_CACHE_VERSION || lines[1] != gdblood { return }
+    for i in 2..lines.len() {
+        let parts = lines[i].split("\t")
+        if parts.len() != 5 { continue }
+        let len = (try std.num.parse_u64(parts[1])).ok() ?? continue
+        let modified_ns = (try std.num.parse_i64(parts[2])).ok() ?? continue
+        let inode = (try std.num.parse_u64(parts[3])).ok() ?? continue
+        cache.entries.insert(parts[0].clone(), CachedFileHash { len, modified_ns, inode, sha256: parts[4].clone() })
+    }
+}
+
+priv fn SourceHashCache.save(mut cache: SourceHashCache, root: str) needs { std.sys.Fs } {
+    if !cache.dirty { return }
+    let folder = (try own_folder(root, ".gdblood")).ok() ?? return
+    let out = std.bytes.Bytes.new()
+    out.push_str("$ENGINE_HASH_CACHE_VERSION\n${cache.gdblood}\n")
+    for rel in cache.entries.keys_view() {
+        let entry = cache.entries.get_view(rel) ?? continue
+        out.push_str("$rel\t${entry.len}\t${entry.modified_ns}\t${entry.inode}\t${entry.sha256}\n")
+    }
+    let path = std.path.join(folder, "engine_hash_$ENGINE_HASH_CACHE_VERSION.tsv")
+    if (try std.sys.Fs.write_atomic(path, out.view_of())).is_ok() { cache.dirty = false }
+}

@@ -88,6 +88,19 @@ priv fn SavedObjects.lose(mut objects: SavedObjects, ids: Vec<u64>) {
 
 // Saving. Everything from here to `save_state` is called by derived code.
 
+/// Decides whether `save` should serialize field `name`.
+/// Empty `only` saves every field; `"*"` records only the field name without serializing its value;
+/// otherwise only the single matching field is saved.
+@cold
+pub fn wants_field(mut out: Vec<DictionaryEntry>, only: str, name: str) -> bool {
+    if only == "" { return true }
+    if only == "*" {
+        out.push(DictionaryEntry { key: .String(name.clone()), value: .Nil })
+        return false
+    }
+    out.is_empty() && only == name
+}
+
 @cold
 pub fn save_field(mut out: Vec<DictionaryEntry>, name: str, move value: Variant) {
     out.push(DictionaryEntry { key: .String(name.clone()), value: move value })
@@ -124,6 +137,9 @@ pub fn save_number<T: gdblood_state.SavedNumber>(value: T) -> Variant {
 @cold
 pub fn save_value<T: GodotType>(move value: T) -> Variant { GodotType.to_variant<T>(move value) }
 
+@cold
+pub fn save_callback<A, R>(callback: Callback<A, R>) -> Variant { save_value<Callable>(callback.callable.clone()) }
+
 /// A field whose type Godot has too, in one call: most fields are, and every class has them.
 @cold
 pub fn save_known_field<T: GodotType>(mut out: Vec<DictionaryEntry>, name: str, move value: T) {
@@ -149,21 +165,32 @@ pub fn save_variant(name: str, move fields: Vec<DictionaryEntry>) -> Variant {
 @cold
 pub fn save_too_deep() -> Variant { .Array([.Nil]) }
 
-/// Leaves the state with the C layer, which passes it on.
+/// Reads the field name that a debug tool asked for during `STATE_IS_FIELD`.
 @cold
-pub fn save_state<T: Class>(state: T) needs { Godot } {
+priv fn inspected_field() -> str needs { Godot } {
+    let bytes = std.bytes.Bytes.zeroed(128)
+    let written = gdblood_sys.GdExtensionDispatch.state_field_copy(mut bytes.slice_mut(0, 128))
+    bytes.truncate(if written > 0 { written.to_u64() } else { 0 })
+    bytes.into_str_lossy()
+}
+
+/// Leaves the state (or a single field / field-name list when `only` is non-empty) with the C layer, which passes it on.
+@cold
+pub fn save_state<T: Class>(state: T, only: str) needs { Godot } {
     let fields: Vec<DictionaryEntry> = []
-    Class.save<T>(state, mut fields)
+    Class.save<T>(state, mut fields, only)
     let too_deep = ""
-    for field in fields {
-        if too_deep != "" || !is_too_deep(field.value, 1) { continue }
-        match field.key {
-            .String(name) => too_deep = name.clone()
-            .StringName(name) => too_deep = name.clone()
-            _ => {}
+    if only != "*" {
+        for field in fields {
+            if too_deep != "" || !is_too_deep(field.value, 1) { continue }
+            match field.key {
+                .String(name) => too_deep = name.clone()
+                .StringName(name) => too_deep = name.clone()
+                _ => {}
+            }
         }
+        if too_deep != "" { fields.push(DictionaryEntry { key: .Nil, value: .Bool(true) }) }
     }
-    if too_deep != "" { fields.push(DictionaryEntry { key: .Nil, value: .Bool(true) }) }
     push_value_dictionary(fields)
     gdblood_sys.GdExtensionDispatch.state_save(too_deep)
 }
@@ -263,6 +290,11 @@ pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T 
         if !known.fits { 0 } else if kind is .Cell { known.cell + 1 } else { std.num.max(known.block, 1) }
     }
     found ?? fail gdblood_state.NotKept {}
+}
+
+@cold
+pub fn load_callback<A, R>(value: Variant, mut objects: SavedObjects) -> Callback<A, R> fails { gdblood_state.NotKept } {
+    Callback { callable: load_value<Callable>(value, mut objects)? }
 }
 
 @cold
