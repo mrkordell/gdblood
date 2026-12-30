@@ -6,3 +6,42 @@ test "how long to wait is a number of seconds, or nothing" {
     assert (try longest_wait("abc")).is_err()
     assert (try longest_wait("-1")).is_err()
 }
+
+test "holder age uses monotonic time and never goes backwards for the same process" {
+    let seen = SeenHolder {}
+    let s: u64 = 1000000000
+    assert describe_holder_line("2924599 ${100 * s} gdblood check\n", 393 * s, mut seen) == "`gdblood check` (process 2924599, for 293 seconds)"
+    // Same process takes a second consecutive turn while we are still waiting: age stays monotonic.
+    assert describe_holder_line("2924599 ${402 * s} gdblood check\n", 423 * s, mut seen) == "`gdblood check` (process 2924599, for 323 seconds)"
+    // A different process takes over: age resets to the new holder.
+    assert describe_holder_line("3000001 ${430 * s} gdblood build\n", 435 * s, mut seen) == "`gdblood build` (process 3000001, for 5 seconds)"
+    // Stale/future timestamp clamps safely to 0 without underflow.
+    let fresh = SeenHolder {}
+    assert describe_holder_line("42 ${999 * s} gdblood test\n", 100 * s, mut fresh) == "`gdblood test` (process 42, for 0 seconds)"
+    // Malformed holder file falls back cleanly without overwriting `seen`.
+    assert describe_holder_line("", 440 * s, mut seen) == "another command of gdblood"
+    assert describe_holder_line("3000001 ${438 * s} gdblood build\n", 442 * s, mut seen) == "`gdblood build` (process 3000001, for 12 seconds)"
+}
+
+priv layer FakeMonotonicClock(now_ns: u64, wall_ns: i64): std.sys.Clock {
+    fn now() -> u64 { now_ns }
+    fn wall() -> std.time.Timestamp { std.time.Timestamp { ns: wall_ns } }
+    fn zone_offset(_t: std.time.Timestamp) -> i64 fails { std.sys.IoError } { 0 }
+    fn sleep(_d: std.time.Duration) {}
+}
+
+test "describe_holder reads monotonic clock and ignores wall-clock jumps" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/work/.gdblood")?
+        let s: u64 = 1000000000
+        std.sys.write_text("/work/.gdblood/turn-holder", "5150 ${10 * s} gdblood check\n")?
+        let seen = SeenHolder {}
+        provide { FakeMonotonicClock(25 * s, 9000 * s.to_i64()) } {
+            assert describe_holder("/work", mut seen) == "`gdblood check` (process 5150, for 15 seconds)"
+        }
+        // Wall clock jumps backwards by an hour, monotonic clock advances 30 seconds.
+        provide { FakeMonotonicClock(55 * s, 5400 * s.to_i64()) } {
+            assert describe_holder("/work", mut seen) == "`gdblood check` (process 5150, for 45 seconds)"
+        }
+    }
+}
