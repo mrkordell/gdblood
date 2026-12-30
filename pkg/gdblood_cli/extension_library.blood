@@ -124,10 +124,10 @@ pub fn has_no_answer(errors: str) -> bool {
 }
 
 /// Whether the editor's library is made from the present source, whatever kind of build it is.
-pub fn is_editor_ready(here: str, name: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn is_editor_ready(here: str, name: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.tasks.Tasks } fails { Stopped } {
     let root = find_workspace(here)?
     let game = GameWorkspace.open(root)?.choose_game(name, here)?
-    let source = hash_source(root)?
+    let source = hash_source_at_once(root)?
     for path in game.find_libraries()?.for_editor {
         if !(check_library(std.path.join(root, path), "any", source)? is .UpToDate) { return false }
     }

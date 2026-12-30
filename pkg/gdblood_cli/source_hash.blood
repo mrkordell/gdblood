@@ -12,6 +12,39 @@ priv struct SourcePath { folder: str, path: str }
 /// Hashes every file in the packages of the workspace, and all of gdblood's own. Not what a build writes, among it the packages
 /// in `.gdblood`, nor a Godot project in a package.
 pub fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let lines: Vec<str> = []
+    for file in files_of_source(root)? { lines.push(hash_line(file)?) }
+    hash_of_lines(lines)
+}
+
+/// How many threads read the source for Play.
+priv const READERS: u64 = 8
+
+/// The same, for Play. Windows takes much longer to open a file than to read it, and gdblood has about 2000.
+pub fn hash_source_at_once(root: str) -> str needs { std.sys.Env, std.sys.Fs, std.tasks.Tasks } fails { Stopped } {
+    let files = files_of_source(root)?
+    let parts: Vec<Vec<SourcePath>> = []
+    for _ in 0..READERS { parts.push([]) }
+    for i in 0..files.len() { parts[i * READERS / files.len()].push(files[i].clone()) }
+    let read = std.tasks.par_map(parts.view_of(), |part: Vec<SourcePath>| -> Result<Vec<str>, Stopped> {
+        try {
+            let lines: Vec<str> = []
+            for file in part { lines.push(hash_line(file)?) }
+            lines
+        }
+    })
+    let lines: Vec<str> = []
+    for part in read { for line in part.clone()? { lines.push(line.clone()) } }
+    hash_of_lines(lines)
+}
+
+priv fn hash_of_lines(lines: Vec<str>) -> str {
+    let sum = std.crypto.Sha256.new()
+    for line in lines { sum.update(std.bytes.of_str(line).view_of()) }
+    hex_of(sum.finish())
+}
+
+priv fn files_of_source(root: str) -> Vec<SourcePath> needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
     let gdblood = gdblood_folder()?
     let members: Vec<str> = []
     for member in quoted_members(read_file(std.path.join(root, "workspace.blood"))?) {
@@ -20,9 +53,7 @@ pub fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { S
     let files: Vec<SourcePath> = [SourcePath { folder: root.clone(), path: "workspace.blood" }]
     for path in source_files(root, members)? { files.push(SourcePath { folder: root.clone(), path: path.clone() }) }
     for path in source_files(gdblood, OWN_SOURCE)? { files.push(SourcePath { folder: gdblood.clone(), path: path.clone() }) }
-    let sum = std.crypto.Sha256.new()
-    for file in files { sum.update(std.bytes.of_str(hash_line(file)?).view_of()) }
-    hex_of(sum.finish())
+    files
 }
 
 /// The folders that `workspace.blood` names, without gdblood's.
