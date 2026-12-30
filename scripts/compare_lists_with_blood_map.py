@@ -251,12 +251,23 @@ def main() -> int:
                 convert = "" if re.search(r": i64\b", item["sig"]) else ".to_i64()"
                 expected[owner, squeeze(f'm.constant("{name}", {classes[owner]}.{name}{convert})')] += 1
     enums = {s["name"].replace("r#", "") for s in own if s["kind"] == "enum" and s["sig"].startswith("pub enum ")}
+    class_enums = []
     for symbol in own:
         found = re.fullmatch(r"impl gdblood\.GodotType for (.+)", symbol["sig"])
         full_name = found[1].replace("r#", "") if found else ""
         owner, _, name = full_name.rpartition(".")
         if full_name in enums and owner in classes:
-            expected[owner, squeeze(f'm.enum_constants<{classes[owner]}, {classes[owner]}.{name}>("{name}")')] += 1
+            class_enums.append((full_name, owner, name))
+    if class_enums:
+        reply = ask_blood(workspace, "show", "--json", *(full for full, _, _ in class_enums))
+        by_name = {item["name"].replace("r#", ""): item["text"] for item in reply.get("items", [reply])}
+        for full_name, owner, name in class_enums:
+            text = by_name.get(full_name, "")
+            body = text[text.index("{") + 1 : text.rindex("}")] if "{" in text and "}" in text else ""
+            body = re.sub(r"//.*", "", body)
+            body = re.sub(r"@[\w.]+\([^)]*\)", "", body)
+            if "(" not in body and "{" not in body:
+                expected[owner, squeeze(f'm.enum_constants<{classes[owner]}, {classes[owner]}.{name}>("{name}")')] += 1
 
     # A field is read by a method with its name, or by `rows_copy`, and that has the field's type.
     fields = 0

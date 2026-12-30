@@ -386,10 +386,12 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
     let describe = std.meta.declared_use(s, "gdblood.describe_argument")?
     let push = std.meta.declared_use(s, "gdblood.push_value")?
     let read = std.meta.declared_use(s, "gdblood.read_value")?
+    let explain = std.meta.declared_use(s, "gdblood.signal_misfit")?
     let b = std.meta.builder(s)
     let describes: Vec<std.meta.Expr> = []
     let pushes: Vec<std.meta.Expr> = []
     let reads: Vec<std.meta.FieldInit> = []
+    let misfits: Vec<std.meta.Expr> = []
     for f in fields {
         let names = std.meta.param(mut b, 0)
         let name = std.meta.str_lit(mut b, f.name)
@@ -405,16 +407,21 @@ priv fn plan_signal(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.
             std.meta.inout_arg(received), std.meta.read_arg(position), std.meta.read_arg(std.meta.param(mut b, 1)),
         ])
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
+        let given = move_arg(std.meta.param(mut b, 1))
+        let find = std.meta.read_arg(std.meta.param(mut b, 2))
+        misfits.push(generic_call(mut b, explain, f.ty, [given, find]))
     }
     let signal_name = std.meta.str_lit(mut b, snake_case(std.meta.def_info(s, s.target).name))
     let arguments = std.meta.block_stmts(mut b, describes)
     let values = std.meta.block_stmts(mut b, pushes)
     let from_values = std.meta.quote_record(mut b, s.target, reads)
+    let misfit = choose(mut b, 0, misfits, std.meta.str_lit(mut b, ""))
     std.meta.emit(b, [
         member("signal_name", signal_name)
         member("arguments", arguments)
         member("values", values)
         member("from_values", from_values)
+        member("misfit", misfit)
     ])
 }
 
@@ -440,7 +447,10 @@ priv fn plan_blood_object(s: std.meta.Schema) -> std.meta.DerivePlan fails { std
 }
 
 priv fn plan_godot_type(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
-    if std.meta.def_info(s, s.target).shape is .Enum { variants, .. } { return plan_godot_enum(s, variants)? }
+    if std.meta.def_info(s, s.target).shape is .Enum { linear, variants } {
+        if linear { fail refuse("", "a value for Godot cannot be linear") }
+        return plan_godot_enum(s, variants)?
+    }
     let fields = struct_fields(s, "a value for Godot")?
     if gdblood_state.holds_only_place(s, fields) { return plan_blood_object(s)? }
     let attributes = std.meta.def_attrs(s, s.target)
@@ -610,6 +620,11 @@ priv fn read_fields_by_name(s: std.meta.Schema, mut b: std.meta.Builder, fields:
 }
 
 priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let attributes = std.meta.def_attrs(s, s.target)
+    let type_name = std.meta.def_info(s, s.target).name
+    if std.meta.attr_bool(attributes, "by_name")? { fail refuse(type_name, "`by_name` is for a struct, not an enum") }
+    if std.meta.attr_bool(attributes, "ignore_others")? { fail refuse(type_name, "`ignore_others` is for a struct with `by_name`") }
+    if !variants.all({ v => v.fields.is_empty() }) { return plan_godot_payload_enum(s, variants)? }
     let to_number = std.meta.declared_use(s, "gdblood.enum_value")?
     let is_number = std.meta.declared_use(s, "gdblood.is_enum_value")?
     let found = std.meta.declared_use(s, "gdblood.found_value")?
@@ -620,9 +635,6 @@ priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> 
     let arms: Vec<std.meta.MatchArm> = []
     let from_variant = generic_call(mut b, none, target_ty, [])
     for v in variants {
-        if !v.fields.is_empty() {
-            fail refuse("", "Godot's enums are numbers, so no value can hold anything, but `${v.name}` does. Pass a struct, or an engine value of each kind")
-        }
         let number = std.meta.uint_lit(mut b, names.len())
         let pattern = std.meta.variant_bind_pat(mut b, s.target, v.name, "", [])
         let value = std.meta.fn_call(mut b, to_number, [std.meta.read_arg(number)])
@@ -645,6 +657,134 @@ priv fn plan_godot_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> 
         member("to_variant", to_variant)
         member("from_variant", from_variant)
     ])
+}
+
+/// An enum whose variants may carry values. Godot sees an `Array` starting with the variant's name
+/// (`"Move"`), followed by its fields in order (`["Move", 4, 5]`, or `["Nothing"]` for a unit variant).
+priv fn plan_godot_payload_enum(s: std.meta.Schema, variants: Vec<std.meta.Variant>) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let append = std.meta.declared_use(s, "gdblood.append_value")?
+    let read = std.meta.declared_use(s, "gdblood.value_in_array")?
+    let array_type = std.meta.declared_use(s, "gdblood.array_type")?
+    let array_of = std.meta.declared_use(s, "gdblood.array_of")?
+    let end = std.meta.declared_use(s, "gdblood.end_array")?
+    let found = std.meta.declared_use(s, "gdblood.found_value")?
+    let none = std.meta.declared_use(s, "gdblood.no_value")?
+    let tag_value = std.meta.declared_use(s, "gdblood.variant_tag_value")?
+    let give_tag = std.meta.declared_use(s, "gdblood.give_variant_tag")?
+    let matches_variant = std.meta.declared_use(s, "gdblood.variant_is")?
+    let field_misfit = std.meta.declared_use(s, "gdblood.variant_field_misfit")?
+    let whole_misfit = std.meta.declared_use(s, "gdblood.variant_misfit")?
+
+    let b = std.meta.builder(s)
+    let target_ty = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
+    let to_arms: Vec<std.meta.MatchArm> = []
+    let give_arms: Vec<std.meta.MatchArm> = []
+    let from_variant = generic_call(mut b, none, target_ty, [])
+    let from_godot = generic_call(mut b, none, target_ty, [])
+    let said = std.meta.str_lit(mut b, "")
+    let specs: Vec<str> = []
+
+    for v in variants {
+        let count = v.fields.len() + 1
+        specs.push("${v.name}:${v.fields.len()}")
+
+        // `to_variant` arm.
+        let to_pat = std.meta.variant_bind_pat(mut b, s.target, v.name, "f_", v.fields)
+        let values = quote { [] }
+        let tag = std.meta.fn_call(mut b, tag_value, [std.meta.read_arg(std.meta.str_lit(mut b, v.name))])
+        values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(tag)])
+        for f in v.fields {
+            let local = std.meta.local(mut b, "f_${f.name}")
+            let converted = std.meta.trait_call_typed(mut b, s.trait_def, "to_variant", [f.ty], [move_arg(local)])
+            values = std.meta.fn_call(mut b, append, [move_arg(values), move_arg(converted)])
+        }
+        to_arms.push(std.meta.arm(mut b, to_pat, std.meta.fn_call(mut b, array_of, [move_arg(values)])))
+
+        // `give_to_godot` arm.
+        let give_pat = std.meta.variant_bind_pat(mut b, s.target, v.name, "g_", v.fields)
+        let give = std.meta.read_arg(std.meta.param(mut b, 1))
+        let gives: Vec<std.meta.Expr> = [std.meta.fn_call(mut b, give_tag, [std.meta.read_arg(std.meta.str_lit(mut b, v.name)), give])]
+        for f in v.fields {
+            let local = std.meta.local(mut b, "g_${f.name}")
+            gives.push(std.meta.trait_call_typed(mut b, s.trait_def, "give_to_godot", [f.ty], [move_arg(local), give]))
+        }
+        gives.push(std.meta.fn_call(mut b, end, [give, std.meta.read_arg(std.meta.uint_lit(mut b, count))]))
+        give_arms.push(std.meta.arm(mut b, give_pat, std.meta.block_stmts(mut b, gives)))
+
+        // `from_variant`, `from_godot`, and `misfit` for this variant.
+        let reads: Vec<std.meta.FieldInit> = []
+        let finds: Vec<std.meta.FieldInit> = []
+        for i in 0..v.fields.len() {
+            let f = v.fields[i]
+            let received = std.meta.param(mut b, 0)
+            let total = std.meta.uint_lit(mut b, count)
+            let position = std.meta.uint_lit(mut b, i + 1)
+            let part = std.meta.fn_call(mut b, read, [
+                std.meta.inout_arg(received), std.meta.read_arg(total), std.meta.read_arg(position),
+            ])
+            let call = std.meta.trait_call_typed(mut b, s.trait_def, "from_variant", [f.ty], [move_arg(quote { $part? })])
+            reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $call? } })
+
+            let find = std.meta.read_arg(std.meta.param(mut b, 1))
+            let checked = std.meta.trait_call_typed(mut b, s.trait_def, "from_godot", [f.ty], [move_arg(quote { $part? }), find])
+            finds.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $checked? } })
+
+            said = generic_call(mut b, field_misfit, f.ty, [
+                move_arg(said)
+                std.meta.read_arg(std.meta.param(mut b, 0))
+                std.meta.read_arg(std.meta.str_lit(mut b, v.name))
+                std.meta.read_arg(std.meta.uint_lit(mut b, count))
+                std.meta.read_arg(std.meta.uint_lit(mut b, i + 1))
+                std.meta.read_arg(std.meta.param(mut b, 1))
+            ])
+        }
+
+        let built_variant = make_enum_variant(mut b, s.target, v, reads)
+        let built_godot = make_enum_variant(mut b, s.target, v, finds)
+        let cond_v = std.meta.fn_call(mut b, matches_variant, [
+            std.meta.read_arg(std.meta.param(mut b, 0))
+            std.meta.read_arg(std.meta.str_lit(mut b, v.name))
+            std.meta.read_arg(std.meta.uint_lit(mut b, count))
+        ])
+        let cond_g = std.meta.fn_call(mut b, matches_variant, [
+            std.meta.read_arg(std.meta.param(mut b, 0))
+            std.meta.read_arg(std.meta.str_lit(mut b, v.name))
+            std.meta.read_arg(std.meta.uint_lit(mut b, count))
+        ])
+        from_variant = std.meta.if_expr(mut b, cond_v, generic_call(mut b, found, target_ty, [move_arg(built_variant)]), from_variant)
+        from_godot = std.meta.if_expr(mut b, cond_g, generic_call(mut b, found, target_ty, [move_arg(built_godot)]), from_godot)
+    }
+
+    let variant_type = std.meta.fn_call(mut b, array_type, [])
+    let to_variant = std.meta.match_expr(mut b, std.meta.param(mut b, 0), to_arms)
+    let give_to_godot = std.meta.match_expr(mut b, std.meta.param(mut b, 0), give_arms)
+    let name_arg = std.meta.read_arg(std.meta.str_lit(mut b, std.meta.def_info(s, s.target).name))
+    let spec_arg = std.meta.read_arg(std.meta.str_lit(mut b, std.text.join(specs, ",")))
+    said = std.meta.fn_call(mut b, whole_misfit, [move_arg(said), std.meta.read_arg(std.meta.param(mut b, 0)), name_arg, spec_arg])
+    std.meta.emit(b, [
+        member("variant_type", variant_type)
+        member("to_variant", to_variant)
+        member("give_to_godot", give_to_godot)
+        member("gives_parts", std.meta.bool_lit(mut b, true))
+        member("from_variant", from_variant)
+        member("from_godot", from_godot)
+        member("misfit", said)
+    ])
+}
+
+priv fn make_enum_variant(
+    mut b: std.meta.Builder,
+    target: std.meta.Def,
+    v: std.meta.Variant,
+    fields: Vec<std.meta.FieldInit>,
+) -> std.meta.Expr {
+    if v.fields.is_empty() {
+        std.meta.enum_unit(mut b, target, v.name)
+    } else if v.positional {
+        std.meta.positional_variant(mut b, target, v.name, fields)
+    } else {
+        std.meta.push_expr(mut b, .EnumInit { ty: target, type_args: [], variant: v.name.clone(), fields: fields.clone() })
+    }
 }
 
 /// `VeryRare` is `Very Rare`.
