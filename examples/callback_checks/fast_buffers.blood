@@ -41,6 +41,25 @@ pub struct FastChecks.FiveInts {
     pub e: i64
 }
 
+@derive(gdblood.GodotType)
+pub struct FastChecks.PairItem {
+    pub id: i64
+    pub tag: str
+}
+
+@derive(gdblood.GodotType)
+pub enum FastChecks.StepOp {
+    Idle
+    Jump(i64, str)
+}
+
+@derive(gdblood.Signal)
+pub struct FastChecks.NestedArrays {
+    pub pairs: Vec<FastChecks.PairItem>
+    pub ops: Vec<FastChecks.StepOp>
+    pub grid: Vec<Vec<bool>>
+}
+
 @derive(gdblood.Class)
 pub struct FastChecks.State {
     pub node: gdblood.Node2D
@@ -77,6 +96,29 @@ pub fn FastChecks.on_five_ints(me: FastChecks, s: FastChecks.FiveInts) needs { g
     me.push_heard("five:${s.a + s.b + s.c + s.d + s.e}")
 }
 
+/// @handler
+pub fn FastChecks.on_nested_arrays(me: FastChecks, s: FastChecks.NestedArrays) needs { gdblood.Godot } {
+    let pairs = ""
+    for p in s.pairs {
+        if pairs != "" { pairs.push(",") }
+        pairs.push("${p.id}:${p.tag}")
+    }
+    let ops = ""
+    for op in s.ops {
+        if ops != "" { ops.push(",") }
+        match op {
+            .Idle => ops.push("Idle")
+            .Jump(n, label) => ops.push("Jump($n,$label)")
+        }
+    }
+    let rows = ""
+    for row in s.grid {
+        if rows != "" { rows.push(";") }
+        for cell in row { rows.push(if cell { "1" } else { "0" }) }
+    }
+    me.push_heard("nested:$pairs|$ops|$rows")
+}
+
 /// @method
 pub fn FastChecks.listen(me: FastChecks) needs { gdblood.Godot } {
     me.on(me, FastChecks.ON_PING)
@@ -85,6 +127,7 @@ pub fn FastChecks.listen(me: FastChecks) needs { gdblood.Godot } {
     me.on(me, FastChecks.ON_WIDE_NUMBERS)
     me.on(me, FastChecks.ON_NOTE_SENT)
     me.on(me, FastChecks.ON_FIVE_INTS)
+    me.on(me, FastChecks.ON_NESTED_ARRAYS)
 }
 
 /// @method
@@ -104,6 +147,20 @@ pub fn FastChecks.emit_all(me: FastChecks, unit: gdblood.Node2D) needs { gdblood
         tint: gdblood.Color { r: 0.5, g: 0.25, b: 0.75, a: 1.0 }
     })
     me.emit(FastChecks.FiveInts { a: 1, b: 2, c: 3, d: 4, e: 5 })
+    me.emit(FastChecks.NestedArrays {
+        pairs: [
+            FastChecks.PairItem { id: 1, tag: "a" },
+            FastChecks.PairItem { id: 2, tag: "b" },
+        ]
+        ops: [
+            .Idle,
+            .Jump(7, "up"),
+        ]
+        grid: [
+            [true, false],
+            [false, true],
+        ]
+    })
 }
 
 /// @method

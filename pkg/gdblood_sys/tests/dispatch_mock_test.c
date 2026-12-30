@@ -3859,7 +3859,8 @@ static void test_fast_signals_and_packed_scratch(void) {
     assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)sig0, strlen(sig0), h0, 5u, 0, 0, 0, 0) == GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS);
     assert(g_live_variants == 0);
 
-    // 2. 120 distinct signal names all stay cached in the 256-slot TLS cache.
+    // 2. 120 distinct signal names all stay cached in the 256-slot TLS cache, plus explicit hash collision,
+    // embedded-NUL, and non-NUL-terminated slice checks.
     for (int round = 0; round < 2; ++round) {
         uint64_t l_before = gdblood_sys_name_lookups();
         int sn_before = g_string_names_made;
@@ -3873,6 +3874,23 @@ static void test_fast_signals_and_packed_scratch(void) {
             assert(g_string_names_made == sn_before);
         }
     }
+    // Forced hash collision: two distinct names with the same pre_hash probe safely without colliding.
+    const uint64_t forced_hash = 0x123456789ABCDEF0ULL;
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_a", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_b", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    {
+        uint64_t l_col = gdblood_sys_name_lookups();
+        assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_a", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+        assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_b", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+        assert(gdblood_sys_name_lookups() == l_col);
+    }
+    // Embedded NULs and non-NUL-terminated buffers.
+    const uint8_t nul_a[5] = {'a', 'b', '\0', 'c', 'd'};
+    const uint8_t nul_b[5] = {'a', 'b', '\0', 'e', 'f'};
+    assert(gdblood_sys_emit_fast(MOCK_NODE, nul_a, sizeof(nul_a), 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(gdblood_sys_emit_fast(MOCK_NODE, nul_b, sizeof(nul_b), 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    const uint8_t raw_non_nul[4] = {'p', 'i', 'n', 'g'};
+    assert(gdblood_sys_emit_fast(MOCK_NODE, raw_non_nul, sizeof(raw_non_nul), 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
     assert(g_live_variants == 0);
 
     // 3. Direct ptrcall_push_packed_f32 + packed scratch reuse (f32 and raw bytes), resize, empty, and resize failure.

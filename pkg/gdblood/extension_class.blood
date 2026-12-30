@@ -1086,6 +1086,8 @@ pub fn feed_signal_field<T: GodotType>(
             GodotType.give_to_godot<T>(move value) { part, count, _item_type =>
                 on_part(part, count, arg_index)
             }
+            // Apply outer typed-array restriction once after all nested arrays have closed.
+            on_part(.Nil, -4, arg_index)
             return
         }
         on_part(GodotType.to_variant<T>(move value), -3, arg_index)
@@ -1121,6 +1123,7 @@ priv fn emit_signal_general<S: Signal>(object_id: u64, signal: S) needs { Godot 
                 push_value_variant(value)
             } else if count >= 0 {
                 gdblood_sys.Values.value_push_array(count)
+            } else if count == -4 {
                 if Signal.has_array_args<S>() {
                     if arguments.is_empty() { Signal.arguments<S>(mut arguments) }
                     if arg_index < arguments.len() { restrict_array(arguments[arg_index].shape) }

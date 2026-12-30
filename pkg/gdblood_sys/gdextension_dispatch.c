@@ -4430,6 +4430,10 @@ static void gdblood_ptrcall_push_packed(int32_t variant_type, const void *data, 
 }
 
 void gdblood_sys_ptrcall_push_packed_f32(int32_t variant_type, const float *data, size_t len) {
+    if (len > SIZE_MAX / sizeof(*data)) {
+        g_ptrcall_stage.overflowed = 1;
+        return;
+    }
     gdblood_ptrcall_push_packed(variant_type, data, len * sizeof(*data));
 }
 

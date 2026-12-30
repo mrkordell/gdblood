@@ -2047,6 +2047,9 @@ func _check_fast_signals_and_buffers() -> void:
 		gd_heard.append("note:%s:%.0f,%.0f,%.0f:%.1f" % [text, at.x, at.y, at.z, tint.r]))
 	fc.five_ints.connect(func(a: int, b: int, c: int, d: int, e: int):
 		gd_heard.append("five:%d" % (a + b + c + d + e)))
+	var gd_nested: Array = []
+	fc.nested_arrays.connect(func(pairs: Array, ops: Array, grid: Array):
+		gd_nested.append([pairs, ops, grid]))
 
 	fc.emit_all(fc)
 	_expect(gd_heard == [
@@ -2057,6 +2060,11 @@ func _check_fast_signals_and_buffers() -> void:
 		"note:hello:1,2,3:0.5",
 		"five:15",
 	], "fast signals received by GDScript: %s" % [gd_heard])
+	_expect(gd_nested == [[
+		[[1, "a"], [2, "b"]],
+		[["Idle"], ["Jump", 7, "up"]],
+		[[true, false], [false, true]],
+	]], "nested array signal received by GDScript: %s" % [gd_nested])
 	var blood_heard: Array = Array(fc.drain_heard())
 	_expect(blood_heard == [
 		"ping",
@@ -2065,6 +2073,7 @@ func _check_fast_signals_and_buffers() -> void:
 		"wide:-11:22:0.5:9001",
 		"note:hello:1.0,2.0,3.0:0.5",
 		"five:15",
+		"nested:1:a,2:b|Idle,Jump(7,up)|10;01",
 	], "fast signals received by Blood: %s" % [blood_heard])
 	_expect_errors([], "fast signals delivery")
 

@@ -410,6 +410,17 @@ pub fn Image.load_svg_from_string(obj: Image, svg_str: str, scale: f64 = 1.0) ->
     gdblood_sys.GdExtensionDispatch.ptrcall_push_f64(scale)
     Error.from_i64(gdblood_sys.GdExtensionDispatch.ptrcall_commit_i64())
 }
+/// Like `Image.create_from_data`, taking `f32` samples directly for float image formats
+/// (`Image.Format.RF`, `RGF`, `RGBF`, `RGBAF`) without allocating an intermediate byte buffer.
+pub fn Image.create_from_floats(width: i64, height: i64, use_mipmaps: bool, format: Image.Format, floats: Vec<f32>) -> Option<Ref<Image>> needs { Godot } {
+    let _id = create_image_from_floats_id(6296, 299398494, width, height, use_mipmaps, format.to_i64(), floats)
+    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }
+}
+/// Like `Image.set_data`, taking `f32` samples directly for float image formats
+/// (`Image.Format.RF`, `RGF`, `RGBF`, `RGBAF`) without allocating an intermediate byte buffer.
+pub fn Image.set_data_floats(obj: Image, width: i64, height: i64, use_mipmaps: bool, format: Image.Format, floats: Vec<f32>) needs { Godot } {
+    set_image_data_floats_id(6297, 2740482212, obj.id, width, height, use_mipmaps, format.to_i64(), floats)
+}
 
 // Inherited from Resource.
 pub fn Image.on_changed<T: ClassHandle>(obj: Image, me: T, handler: Handler<T, ()>, flags: [Object.ConnectFlags] = []) needs { Godot } { connect_handler<T, ()>(Image.as_object(obj), "Image", "changed", me, handler, flags) }

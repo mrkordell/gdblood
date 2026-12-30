@@ -90,6 +90,35 @@ priv fn emit_packed_surfaces(mut out: std.bytes.Bytes, spec: ClassSpec) {
     out.push_str("}\n")
 }
 
+/// Emits `Image.create_from_floats` and `Image.set_data_floats` directly inside `generated/classes/image.blood`
+/// using the generated slot numbers and hashes for `Image.create_from_data` and `Image.set_data`, so they stay
+/// in sync across Godot versions and never force `Image` into trimmed builds that do not use it.
+priv fn emit_image_float_helpers(
+    mut out: std.bytes.Bytes,
+    spec: ClassSpec,
+    create_slot: u64,
+    create_hash: i64,
+    set_slot: u64,
+    set_hash: i64,
+) {
+    if spec.name != "Image" { return }
+    if create_hash != 0 {
+        out.push_str("/// Like `Image.create_from_data`, taking `f32` samples directly for float image formats\n")
+        out.push_str("/// (`Image.Format.RF`, `RGF`, `RGBF`, `RGBAF`) without allocating an intermediate byte buffer.\n")
+        out.push_str("pub fn Image.create_from_floats(width: i64, height: i64, use_mipmaps: bool, format: Image.Format, floats: Vec<f32>) -> Option<Ref<Image>> needs { Godot } {\n")
+        out.push_str("    let _id = create_image_from_floats_id(${create_slot}, ${create_hash}, width, height, use_mipmaps, format.to_i64(), floats)\n")
+        out.push_str("    if _id == 0 { .None } else { .Some(adopt_ref(Image.from_id(_id), _id)) }\n")
+        out.push_str("}\n")
+    }
+    if set_hash != 0 {
+        out.push_str("/// Like `Image.set_data`, taking `f32` samples directly for float image formats\n")
+        out.push_str("/// (`Image.Format.RF`, `RGF`, `RGBF`, `RGBAF`) without allocating an intermediate byte buffer.\n")
+        out.push_str("pub fn Image.set_data_floats(obj: Image, width: i64, height: i64, use_mipmaps: bool, format: Image.Format, floats: Vec<f32>) needs { Godot } {\n")
+        out.push_str("    set_image_data_floats_id(${set_slot}, ${set_hash}, obj.id, width, height, use_mipmaps, format.to_i64(), floats)\n")
+        out.push_str("}\n")
+    }
+}
+
 /// Emits `get_node_as` for `Node` and every class that extends it. Godot has no such method: what its languages do with
 /// `get_node(..) as Label`, Blood does with a type argument.
 priv fn emit_get_node_as(mut out: std.bytes.Bytes, api: ExtensionApi, allowlist: AllowlistConfig, spec: ClassSpec) {
