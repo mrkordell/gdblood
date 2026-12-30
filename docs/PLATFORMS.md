@@ -1,13 +1,12 @@
 # Platforms
 
 What a `gdblood` extension can ship on. Linux and the Windows build were checked with Blood `0.0.26`; macOS was last
-tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
-or macOS.
+tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on macOS.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Yes, on Linux with llvm-mingw | Not tried | A run on Windows |
+| Windows `x86_64` | Yes, on Linux with llvm-mingw | Examples, in headless Godot 4.7.2 | `gdblood build` for Windows; the editor and an exported game are not tried |
 | macOS `arm64` | Yes, by cross-linking | Not tried | A Mac to run it on, signing and notarization |
 | macOS `x86_64` | Yes, with `--lto full` only | Not tried | The same; every other build mode fails in Blood |
 
@@ -158,15 +157,17 @@ The library needs only what Windows 10 and 11 come with. One linked with Visual 
 which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
 gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt`) beside your game's others.
 
-**No such library has run on Windows yet.** `scripts/windows_check/` builds two of the examples and a small program that loads
-libraries without Godot, and `.github/workflows/windows.yml` runs them there. `gdblood build` and the export plugin only make
-libraries for Linux so far.
+`scripts/windows_check/` builds two of the examples and a small program that loads libraries without Godot, and
+`.github/workflows/windows.yml` runs them on Windows Server. `gdblood build` and the export plugin only make libraries for Linux so
+far. Before the first import, write the list of extensions as `gdblood build` does, or
+[Godot may crash](RULES.md#when-godots-import-crashes): `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
 
 What is different there:
 
 - An error names the function and the line where it happened, which Blood writes itself, but not the functions that led there. An
   error in an engine call names only the class and the method.
-- A crash leaves no note of what Blood was doing.
+- A crash leaves no note of what Blood was doing. A function that calls itself without end is one: it fills the stack and ends
+  the game, as on Linux.
 - Nothing is reloaded, and the library stays in memory until the game ends.
 
 ## macOS

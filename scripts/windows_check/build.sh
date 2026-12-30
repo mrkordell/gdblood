@@ -2,7 +2,9 @@
 # Builds on Linux what run.sh needs on Windows, into a new folder: libraries, a program that loads them without Godot, and two
 # of the examples. Needs GDBLOOD_LLVM_MINGW, see ../windows_from_linux_clang.sh.
 #
-#   scripts/windows_check/build.sh FOLDER
+#   scripts/windows_check/build.sh FOLDER [GODOT]
+#
+# With a Godot for Linux it also makes a project that Linux has imported, as somebody would send a game to a friend.
 set -euo pipefail
 
 folder="$(realpath -m "$1")"
@@ -28,7 +30,38 @@ trap 'rm -rf "$package"' EXIT
 cp scripts/windows_check/*.blood "$package"
 (cd "$package" && blood build trap --emit cdylib --target windows-x64 -o "$folder/trap.dll")
 "$GDBLOOD_LLVM_MINGW/bin/x86_64-w64-mingw32-clang" -std=c11 -O1 -Wall -Wextra -Werror scripts/windows_check/host.c -o "$folder/host.exe"
+
+# Two projects to compare with: one without an extension, and one with an extension without Blood.
+mkdir -p "$folder/none" "$folder/plain/bin"
+printf 'config_version=5\n[application]\nconfig/name="none"\n' >"$folder/none/project.godot"
+printf 'config_version=5\n[application]\nconfig/name="plain"\n' >"$folder/plain/project.godot"
+cat >"$folder/plain/plain.gdextension" <<'END'
+[configuration]
+entry_symbol = "plain_init"
+compatibility_minimum = "4.7"
+[libraries]
+windows.x86_64 = "res://bin/plain.dll"
+END
+"$GDBLOOD_LLVM_MINGW/bin/x86_64-w64-mingw32-clang" -std=c11 -O1 -Wall -Wextra -Werror -shared \
+  -Ipkg/gdblood_sys/godot_headers scripts/windows_check/plain_extension.c -o "$folder/plain/bin/plain.dll"
 cp scripts/windows_check/run.sh "$folder"
+
+# For processors without AVX2, which Godot itself still supports. Blood's default needs it.
+mkdir "$folder/v2"
+(cd examples && BLOOD_CPU=x86-64-v2 blood build hello_gdblood --emit cdylib --target windows-x64 -o "$folder/v2/hello_gdblood.dll")
+
+if [[ -n "${2:-}" ]]; then
+  # With a picture, so that there is something to import.
+  sent="$folder/sent"
+  cp -r "$folder/hello_gdblood" "$sent"
+  echo '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>' >"$sent/square.svg"
+  (cd examples && env -u BLOOD_CC blood build hello_gdblood --emit cdylib -o "$sent/bin/libhello_gdblood.so")
+  mkdir "$sent/.godot"
+  echo "res://hello_gdblood.gdextension" >"$sent/.godot/extension_list.cfg"
+  timeout 180 "$2" --headless --import --path "$sent"
+  rm -r "$sent/.godot/editor" "$sent/bin/libhello_gdblood.so"
+  find "$sent/.godot" -type f
+fi
 
 # A plain Windows 10 has these, and no VCRUNTIME140.dll. A runner of GitHub has that too, so it would not notice.
 missing=0

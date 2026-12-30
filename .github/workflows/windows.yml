@@ -14,8 +14,8 @@ permissions:
 env:
   LLVM_MINGW: llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64
   LLVM_MINGW_SHA256: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
-  GODOT: Godot_v4.7.2-stable_win64
-  GODOT_SHA256: 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
+  WINDOWS_GODOT: Godot_v4.7.2-stable_win64
+  WINDOWS_GODOT_SHA256: 731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953
 
 jobs:
   build:
@@ -27,6 +27,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          godot: 4.7.2-stable
       - name: Install llvm-mingw
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/llvm-mingw.tar.xz" \
@@ -34,7 +36,7 @@ jobs:
           sha256sum -c - <<<"$LLVM_MINGW_SHA256  $RUNNER_TEMP/llvm-mingw.tar.xz"
           tar -xJf "$RUNNER_TEMP/llvm-mingw.tar.xz" -C "$RUNNER_TEMP"
           echo "GDBLOOD_LLVM_MINGW=$RUNNER_TEMP/$LLVM_MINGW" >>"$GITHUB_ENV"
-      - run: scripts/windows_check/build.sh "$RUNNER_TEMP/windows"
+      - run: scripts/windows_check/build.sh "$RUNNER_TEMP/windows" "$GODOT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
@@ -45,7 +47,7 @@ jobs:
     name: Run on Windows
     needs: build
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -57,7 +59,7 @@ jobs:
       - name: Install Godot
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o godot.zip \
-            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/$GODOT.exe.zip"
-          sha256sum -c - <<<"$GODOT_SHA256  godot.zip"
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/$WINDOWS_GODOT.exe.zip"
+          sha256sum -c - <<<"$WINDOWS_GODOT_SHA256  godot.zip"
           7z x -y -ogodot godot.zip >/dev/null
-      - run: bash windows/run.sh "$PWD/godot/${GODOT}_console.exe"
+      - run: bash windows/run.sh "$PWD/godot/${WINDOWS_GODOT}_console.exe"
