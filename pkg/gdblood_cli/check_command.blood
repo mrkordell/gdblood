@@ -669,7 +669,7 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
 /// With `is_reported` the caller has what a build warns of, and says it itself.
 pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
-    let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
+    let libraries = game.find_libraries()?
     let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_reported }
     if libraries.shared is .None { return build_game(wanted)? }
     std.sys.Stdio.eprintln("gdblood: this makes a release build, whose fields cannot be read: $file names one library for `linux.debug` and `linux.release`. Give each its own.")

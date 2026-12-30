@@ -796,10 +796,14 @@ echo "An export gets a library made from the present source, and keeps one that 
 for_export="$work/for_export/libspace_race.so"
 export_build() { "$game/gdblood/gdblood" build --to "$for_export" --in "$game/godot" "$@" >"$work/log" 2>&1; }
 in_project() { stat -c '%n %i %Y' godot/bin/* godot/.godot/*; }
-# expect_answer CODE WORDS: what an export hears about the library.
+# The program itself, without the script that would build it again after a change.
+ask_program() { GDBLOOD_FOLDER="$game/gdblood" "$game/gdblood/pkg/gdblood_cli/.gdblood/gdblood" library "$@"; }
+# expect_answer CODE WORDS: what an export hears about the library, from the script and from the program.
 expect_answer() {
-  local code=0
+  local code=0 program_code=0
   "$game/gdblood/scripts/library_source.sh" check "$game" "$game/$library_name" release >"$work/log" 2>&1 || code=$?
+  ask_program check "$game" "$game/$library_name" release >"$work/program_log" 2>&1 || program_code=$?
+  [[ "$program_code" == "$code" ]] && cmp "$work/log" "$work/program_log" || fail "the program answered $program_code: $(<"$work/program_log")"
   [[ "$code" == "$1" && "$(<"$work/log")" == *"$2"* ]] || fail "answered $code about the library, not $1 with: $2"
 }
 library_name="${library#"$game/"}"
@@ -821,7 +825,31 @@ echo 'pub const NEW: i64 = 1' >space_race_rules/new.blood
 expect_answer 3 "made from other source"
 rm space_race_rules/new.blood
 # The packages that a build writes into `.gdblood` tell nothing about gdblood's own files, and a clone has none of them.
-source_hash() { gdblood/scripts/library_source.sh hash .; }
+source_hash() {
+  local hash
+  hash="$(gdblood/scripts/library_source.sh hash .)"
+  [[ "$(ask_program hash .)" == "$hash" ]] || fail "the program and library_source.sh count other files"
+  echo "$hash"
+}
+# Files that one of the two could easily count in another way.
+odd="space_race_rules/odd files"
+mkdir -p "$odd/.hidden" "$odd/gdblood_generated" "$odd/a_project"
+printf 'one\r\ntwo\rtwo\r\n\r' >"$odd/returns.blood"
+printf 'one\r\n\0\r\n' >"$odd/zero.bin"
+: >"$odd/empty"
+for left_out in .hidden/a .b gdblood_generated/c a_project/project.godot a_project/d; do echo x >"$odd/$left_out"; done
+ln -s returns.blood "$odd/link.blood"
+echo x >"$odd-a"
+echo x >"$odd.a"
+source_hash >/dev/null
+rm -r "$odd" "$odd-a" "$odd.a"
+# `loaded` agrees between library_source.sh and `gdblood library loaded`.
+loaded_code=0; program_loaded_code=0
+gdblood/scripts/library_source.sh loaded "$library" "$$" >"$work/log" 2>&1 || loaded_code=$?
+ask_program loaded "$library" "$$" >"$work/program_log" 2>&1 || program_loaded_code=$?
+[[ "$program_loaded_code" == "$loaded_code" && "$loaded_code" == 3 ]] && cmp "$work/log" "$work/program_log" \
+  || fail "loaded differed: script=$loaded_code program=$program_loaded_code ($(<"$work/program_log"))"
+ask_program loaded "$library" "no-such-pid" >"$work/program_log" 2>&1 || fail "loaded with unreadable /proc failed"
 with_engine="$(source_hash)"
 echo '// A change.' >>.gdblood/engine/gdblood_sys/gdextension_dispatch.c
 [[ "$(source_hash)" == "$with_engine" ]] || fail "took what a build writes for source"

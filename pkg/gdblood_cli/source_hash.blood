@@ -1,0 +1,144 @@
+namespace gdblood_cli
+
+// The hash of everything that a library is made from. `scripts/library_source.sh` counts the same files in the same way for
+// whoever has no Blood to build this program with.
+
+/// gdblood's own part of the source, from its folder.
+priv const OWN_SOURCE: Vec<str> = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
+
+/// A file of the source, by its path from the folder that the hash names it from.
+priv struct SourcePath { folder: str, path: str }
+
+/// Hashes every file in the packages of the workspace, and all of gdblood's own. Not what a build writes, among it the packages
+/// in `.gdblood`, nor a Godot project in a package.
+pub fn hash_source(root: str) -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let lines: Vec<str> = []
+    for file in files_of_source(root)? { lines.push(hash_line(file)?) }
+    hash_of_lines(lines)
+}
+
+/// How many threads read the source for Play.
+priv const READERS: u64 = 8
+
+/// The same, for Play. Windows takes much longer to open a file than to read it, and gdblood has about 2000.
+pub fn hash_source_at_once(root: str) -> str needs { std.sys.Env, std.sys.Fs, std.tasks.Tasks } fails { Stopped } {
+    let files = files_of_source(root)?
+    let parts: Vec<Vec<SourcePath>> = []
+    for _ in 0..READERS { parts.push([]) }
+    for i in 0..files.len() { parts[i * READERS / files.len()].push(files[i].clone()) }
+    let read = std.tasks.par_map(parts.view_of(), |part: Vec<SourcePath>| -> Result<Vec<str>, Stopped> {
+        try {
+            let lines: Vec<str> = []
+            for file in part { lines.push(hash_line(file)?) }
+            lines
+        }
+    })
+    let lines: Vec<str> = []
+    for part in read { for line in part.clone()? { lines.push(line.clone()) } }
+    hash_of_lines(lines)
+}
+
+priv fn hash_of_lines(lines: Vec<str>) -> str {
+    let sum = std.crypto.Sha256.new()
+    for line in lines { sum.update(std.bytes.of_str(line).view_of()) }
+    hex_of(sum.finish())
+}
+
+priv fn files_of_source(root: str) -> Vec<SourcePath> needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let gdblood = gdblood_folder()?
+    let members: Vec<str> = []
+    for member in quoted_members(read_file(std.path.join(root, "workspace.blood"))?) {
+        if is_folder(std.path.join(root, member)) { members.push(member.clone()) }
+    }
+    let files: Vec<SourcePath> = [SourcePath { folder: root.clone(), path: "workspace.blood" }]
+    for path in source_files(root, members)? { files.push(SourcePath { folder: root.clone(), path: path.clone() }) }
+    for path in source_files(gdblood, OWN_SOURCE)? { files.push(SourcePath { folder: gdblood.clone(), path: path.clone() }) }
+    files
+}
+
+/// The folders that `workspace.blood` names, without gdblood's.
+priv fn quoted_members(manifest: str) -> Vec<str> {
+    let members: Vec<str> = []
+    for line in manifest.split("\n") {
+        let parts = line.split("//")[0].split("\"")
+        // What stands between two quotation marks.
+        loop (i: u64 = 1) {
+            if i + 1 >= parts.len() { break }
+            let member = parts[i].clone()
+            for ending in ["/**", "/*"] {
+                if member.ends_with(ending) {
+                    member = member[0..member.len() - ending.len()].clone()
+                    break
+                }
+            }
+            if member != "" && !member.starts_with(".gdblood/") { members.push(member) }
+            continue(i + 2)
+        }
+    }
+    members
+}
+
+priv fn is_folder(path: str) -> bool needs { std.sys.Fs } {
+    let found = (try std.sys.Fs.stat(path)).ok() ?? return false
+    if !(found.kind is .Symlink) { return found.kind is .Dir }
+    let behind = (try resolved(path)).ok() ?? return false
+    let found = (try std.sys.Fs.stat(behind)).ok() ?? return false
+    found.kind is .Dir
+}
+
+/// The files of the source at or below `starts`, each once and in the order of their bytes.
+priv fn source_files(folder: str, starts: Vec<str>) -> Vec<str> needs { std.sys.Fs } fails { Stopped } {
+    let files: Vec<str> = []
+    let pending: Vec<str> = []
+    for start in starts {
+        if is_left_out(file_name(start)) { continue }
+        if is_folder(std.path.join(folder, start)) { pending.push(start.clone()) } else { files.push(start.clone()) }
+    }
+    while !pending.is_empty() {
+        let at = pending.pop() catch { NotFound { .. } => break }
+        let entries = list_folder(std.path.join(folder, at))?
+        if entries.any({ entry => entry.name == "project.godot" }) { continue }
+        for entry in entries {
+            if is_left_out(entry.name) { continue }
+            let path = if at.ends_with("/") { "$at${entry.name}" } else { "$at/${entry.name}" }
+            match entry.kind {
+                .Dir => pending.push(path)
+                .File | .Symlink => files.push(path)
+                _ => {}
+            }
+        }
+    }
+    files.sort()
+    files.dedup()
+    files
+}
+
+priv fn is_left_out(name: str) -> bool { (name.len() > 1 && name.starts_with(".")) || name == "gdblood_generated" }
+
+/// What `sha256sum` prints for the file, as long as its name is an ordinary one.
+priv fn hash_line(file: SourcePath) -> str needs { std.sys.Fs } fails { Stopped } {
+    let bytes = std.sys.Fs.read(std.path.join(file.folder, file.path)) catch {
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    // Git on Windows gives a text other line endings, and it is the same source all the same.
+    let hash = if has_returns(bytes.view_of()) { sha256_of(bytes_without_returns(bytes.view_of()).view_of()) } else { sha256_of(bytes.view_of()) }
+    "$hash  ${file.path}\n"
+}
+
+/// Whether a text has a `\r`. A file with a zero byte is no text.
+priv fn has_returns(bytes: [u8]) -> bool {
+    std.bytes.find_byte_opt(bytes, '\r') is .Some(_) && std.bytes.find_byte_opt(bytes, 0) is .None
+}
+
+/// Without the `\r` at the end of each line.
+priv fn bytes_without_returns(bytes: [u8]) -> std.bytes.Bytes {
+    let kept = std.bytes.Bytes.with_capacity(bytes.len())
+    let start: u64 = 0
+    for i in 0..bytes.len() {
+        if bytes[i] != '\r' || (i + 1 < bytes.len() && bytes[i + 1] != '\n') { continue }
+        kept.push_bytes(bytes[start..i])
+        start = i + 1
+    }
+    kept.push_bytes(bytes[start..bytes.len()])
+    kept
+}

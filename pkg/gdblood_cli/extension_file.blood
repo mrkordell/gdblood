@@ -16,7 +16,7 @@ pub struct ChosenLibraries {
     pub for_exports: Vec<str> = []
     /// A library of the editor's that exported games load too, because the file names no other.
     pub shared: Option<str> = .None
-    /// The lines for Linux whose library this build is not, with the reason.
+    /// The lines for this system whose library this build is not, with the reason.
     pub left_alone: Vec<str> = []
 }
 
@@ -28,7 +28,7 @@ priv struct ConfigReader {
 
 /// Reads the file as Godot's `ConfigFile` does: a value ends at its closing quote, not with the line, and
 /// of two lines with one key the last counts. Fails with the line it does not understand.
-pub fn read_libraries(text: str) -> Vec<NamedLibrary> fails { Stopped } {
+pub fn read_libraries(text: str, system: str = this_system()) -> Vec<NamedLibrary> fails { Stopped } {
     let r = ConfigReader { text: text.clone() }
     let libraries: Vec<NamedLibrary> = []
     let section = ""
@@ -54,7 +54,7 @@ pub fn read_libraries(text: str) -> Vec<NamedLibrary> fails { Stopped } {
             let line = r.line
             let path: Option<str> = .None
             if byte_at(text, r.at) == '"' { path = .Some(r.read_text()?) } else { r.skip_value()? }
-            if section == "libraries" && !is_for_other_system(key) {
+            if section == "libraries" && !is_for_other_system(key, system) {
                 let value = path ?? fail Stopped { reason: "$line: gdblood cannot read the value of `$key`. It has to be a path in quotes" }
                 if value.contains("\\") { fail Stopped { reason: "$line: gdblood cannot read the path of `$key`, which has a `\\` in it" } }
                 libraries.retain() { library => library.key != key }
@@ -132,33 +132,39 @@ priv fn ConfigReader.skip_value(mut r: ConfigReader) fails { Stopped } {
     if open > 0 { fail Stopped { reason: "$line: a bracket is not closed" } }
 }
 
-priv const OTHER_SYSTEMS: Vec<str> = ["windows", "macos", "android", "ios", "visionos", "web", "bsd", "freebsd", "netbsd", "openbsd"]
+priv const SYSTEMS: Vec<str> = ["linux", "linuxbsd", "windows", "macos", "android", "ios", "visionos", "web", "bsd", "freebsd", "netbsd", "openbsd"]
 
-// What Godot on Linux says of itself, apart from the processor. gdblood is built for single precision.
-priv const LINUX_TAGS: Vec<str> = [
-    "linux", "linuxbsd", "pc", "debug", "release", "editor", "template", "template_debug", "template_release", "single", "threads"
+/// What Godot calls the system that this program runs on.
+pub fn this_system() -> str { if std.os.windows() { "windows" } else if std.os.macos() { "macos" } else { "linux" } }
+
+/// Whether `tag` names the system. Linux has two names.
+priv fn is_system(tag: str, system: str) -> bool { tag == system || (tag == "linuxbsd" && system == "linux") }
+
+// What Godot on a computer says of itself, apart from system and processor. gdblood is built for single precision.
+priv const COMMON_TAGS: Vec<str> = [
+    "pc", "debug", "release", "editor", "template", "template_debug", "template_release", "single", "threads"
 ]
 
 priv const PROCESSOR_TAGS: Vec<str> = [
     "x86_64", "x86_32", "x86", "arm64", "arm32", "arm", "rv64", "riscv", "ppc64", "ppc32", "ppc", "loongarch64", "wasm32", "wasm", "64", "32"
 ]
 
-priv fn is_for_other_system(key: str) -> bool {
-    for tag in key.split(".") { if OTHER_SYSTEMS.contains(tag) { return true } }
+priv fn is_for_other_system(key: str, system: str) -> bool {
+    for tag in key.split(".") { if SYSTEMS.contains(tag) && !is_system(tag, system) { return true } }
     false
 }
 
-/// Why a build for `processor`, `x86_64` or `arm64`, does not make the library of `key`; empty if it does.
-priv fn why_left_alone(library: NamedLibrary, processor: str) -> str {
+/// Why a build for `system` and `processor`, `x86_64` or `arm64`, does not make the library of `key`; empty if it does.
+priv fn why_left_alone(library: NamedLibrary, system: str, processor: str) -> str {
     let tags = library.key.split(".")
     let family = if processor == "x86_64" { "x86" } else { "arm" }
     for tag in tags {
-        if LINUX_TAGS.contains(tag) || tag == processor || tag == family || tag == "64" { continue }
+        if COMMON_TAGS.contains(tag) || is_system(tag, system) || tag == processor || tag == family || tag == "64" { continue }
         if PROCESSOR_TAGS.contains(tag) { return "it is not for $processor, which this machine builds for" }
         if tag == "double" { return "gdblood does not support Godot with double precision" }
         return "gdblood does not know the tag `$tag`"
     }
-    if !tags.contains("linux") && !tags.contains("linuxbsd") { return "it names no system, such as `linux`" }
+    if !tags.any({ tag => is_system(tag, system) }) { return "it names no system, such as `$system`" }
     if library.path == "" || library.path.starts_with("/") || (library.path.contains("://") && !library.path.starts_with("res://")) {
         return "it is not in the project"
     }
@@ -188,11 +194,11 @@ pub fn path_of(library: NamedLibrary, project: str, file: str) -> str {
 
 /// `file` is the `.gdextension` file that names them and `project` the folder of `project.godot`, both from
 /// the workspace's folder.
-pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: str, file: str) -> ChosenLibraries fails { Stopped } {
+pub fn choose_libraries(libraries: Vec<NamedLibrary>, system: str, processor: str, project: str, file: str) -> ChosenLibraries fails { Stopped } {
     let chosen = ChosenLibraries {}
     let exported: Vec<str> = []
     for library in libraries {
-        let why = why_left_alone(library, processor)
+        let why = why_left_alone(library, system, processor)
         if why != "" {
             chosen.left_alone.push("$file:${library.line}: the library of `${library.key}` was not written: $why")
             continue
@@ -203,7 +209,7 @@ pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: s
     }
     if chosen.for_editor.is_empty() {
         let found = if chosen.left_alone.is_empty() { "" } else { " (${std.text.join(chosen.left_alone, "; ")})" }
-        fail Stopped { reason: "$file names no library for the editor$found. It needs a line such as `linux.debug.$processor = \"res://bin/libmy_game.so\"`" }
+        fail Stopped { reason: "$file names no library for the editor$found. It needs a line such as `$system.debug.$processor = \"res://bin/${example_name(system)}\"`" }
     }
     for path in exported {
         if chosen.for_editor.contains(path) { chosen.shared = .Some(path.clone()) } else { chosen.for_exports.push(path.clone()) }
@@ -211,10 +217,14 @@ pub fn choose_libraries(libraries: Vec<NamedLibrary>, processor: str, project: s
     chosen
 }
 
+priv fn example_name(system: str) -> str { if system == "windows" { "my_game.dll" } else if system == "macos" { "libmy_game.dylib" } else { "libmy_game.so" } }
+
 priv fn add_new(mut list: Vec<str>, path: str) { if !list.contains(path) { list.push(path.clone()) } }
 
 /// What Godot calls the processor `blood build` builds for.
 pub fn this_processor() -> str needs { std.sys.Env } fails { Stopped } {
+    // Blood builds for no other on Windows, and a computer with an ARM processor runs Godot for this one as well.
+    if std.os.windows() { return "x86_64" }
     match std.os.host_arch() {
         .Some(.X86_64) => "x86_64"
         .Some(.Aarch64) => "arm64"
