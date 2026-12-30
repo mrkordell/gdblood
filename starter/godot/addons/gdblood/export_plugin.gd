@@ -323,7 +323,7 @@ class LibraryBuilder:
 			return "There is no gdblood in a folder above %s to check the library with." % project
 		var output := []
 		if run(script, ["check", workspace, library, "any"], output) != 0:
-			return "The editor's library does not match the source, so values in scenes could get lost. Run `gdblood build`, then export again. " \
+			return "The editor's library does not match the source, so values in scenes could get lost. Run `gdblood build` or open the project again in Godot, which builds too. Then export again. " \
 					+ "".join(output).strip_edges()
 		if run(script, ["loaded", library, str(OS.get_process_id())], output) != 0:
 			return "".join(output).strip_edges() + " Values in scenes could get lost. Restart Godot, then export again."

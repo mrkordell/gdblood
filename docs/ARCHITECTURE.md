@@ -357,6 +357,18 @@ one trait.
     writes there as well.
   - No part of the path below the workspace may be a link.
   - What Godot converted for exports cannot have our list. There the place is the proof, and the names Godot gives.
+- **Play waits for the build.** Godot asks a plugin's `_build()` before it plays any scene, and takes the answer at once. If the
+  plugin said no and played later, Godot would print an error for each build. And no plugin can learn which scene, arguments or device
+  somebody wanted. So `_build()` keeps Godot waiting, and `running_build.gd` draws a notice and reads the window's events
+  meanwhile. Only Esc and closing the window count. The build ends with the editor, by `setpriv` on Linux.
+- **The library is made before the scenes open.** Godot starts its plugins between looking through the project and opening scenes.
+  A library that is loaded there gives scenes their real classes. Autoloads were read before that, so the
+  plugin has them read again, and clears Godot's errors about the missing classes from Output. An outdated library is
+  replaced at the same moment. A Godot without a window only gets one that is missing: commands have built already.
+- **`scene_guard.gd` keeps scenes from losing values.** Godot puts a stand-in in place of a class it does not know, and saves it without its nodes,
+  resources and connections, also by itself before it plays. The guard is a saver that Godot asks before its own. It
+  steps in only if the file names a class or field that the editor does not know, and the editor's library is not
+  that of the present source. A class that was deleted for good stops nothing after a build and a restart.
 - **An export builds its own library.** The plugin in `starter/godot/addons/gdblood` runs `gdblood build --to FILE` in
   Godot's `_export_begin`, which the editor's window and `--export-release` both reach. A command of ours that exports
   would leave the window out. It is GDScript, because the extension is what may be missing or outdated.
@@ -376,7 +388,7 @@ one trait.
 - **Two games in one Godot project cannot have libraries with one file name.** Godot puts all libraries of an export
   into one folder, and the later would replace the earlier without a word. `gdblood build` and the plugin both refuse.
 - **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
-  disagree. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
+  disagree. A changed file is one with other content: time and Windows line endings do not count. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
   compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
   answer where there is no Blood, and the command is written in Blood.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
