@@ -9,6 +9,17 @@ const WHOLE_EDGES: Array[int] = [0, 1, -1, 2, 7, 1 << 30, -(1 << 30), (1 << 31) 
 const TEXTS: Array[String] = ["#ff8000", "ff800080", "#fa3", "dark red", "ROYAL_BLUE", "", "#12345", "no colour", "é"]
 # C++ leaves open what becomes of a float that does not fit in an int, and processors differ.
 const TO_WHOLE: Array[String] = ["Vector2.to_vector2i", "Vector3.to_vector3i", "Vector4.to_vector4i", "Rect2.to_rect2i"]
+# `asinf` varies by up to 1 ULP across C libraries (glibc 2.39 vs glibc 2.41+/CORE-MATH/SunPro/Cephes/Apple/UCRT).
+# For Euler extraction, allow at most 1 ULP on the single component computed via `asinf`; the two `atan2f` components
+# and every other method remain bit-for-bit exact.
+const EULER_METHODS: Array[String] = [
+	"Basis.get_euler",
+	"Basis.get_euler with its defaults",
+	"Quaternion.get_euler",
+	"Quaternion.get_euler with its defaults",
+]
+# Component index (0=x, 1=y, 2=z) computed via `asinf` for each EulerOrder (0=XYZ..5=ZYX).
+const EULER_ASIN_AXIS: Array[int] = [1, 2, 0, 2, 0, 1]
 
 var random := RandomNumberGenerator.new()
 
@@ -53,7 +64,8 @@ func _initialize() -> void:
 				continue
 			var ours: Variant = blood.call("answer", parts[0], args)
 			used += 1
-			if not _is_same(ours, godot):
+			var same := _is_same_euler(ours, godot, args) if parts[0] in EULER_METHODS else _is_same(ours, godot)
+			if not same:
 				wrong += 1
 				if wrong == 1:
 					failures.append("%s%s is %s in Blood and %s in Godot" % [parts[0], var_to_str(args), var_to_str(ours), var_to_str(godot)])
@@ -128,6 +140,30 @@ func _is_same(ours: Variant, godot: Variant) -> bool:
 	# One NaN is as good as another.
 	for at in range(4, a.size(), 4):
 		if a.decode_u32(at) != b.decode_u32(at) and not (is_nan(a.decode_float(at)) and is_nan(b.decode_float(at))):
+			return false
+	return true
+
+
+func _is_same_euler(ours: Variant, godot: Variant, args: Array) -> bool:
+	if _is_same(ours, godot):
+		return true
+	if not (ours is Vector3 and godot is Vector3):
+		return false
+	var order: int = args[1] if args.size() > 1 else 2
+	if order < 0 or order >= EULER_ASIN_AXIS.size():
+		return false
+	var asin_at := 4 + 4 * EULER_ASIN_AXIS[order]
+	var a := var_to_bytes(ours)
+	var b := var_to_bytes(godot)
+	for at in range(4, a.size(), 4):
+		var ua := a.decode_u32(at)
+		var ub := b.decode_u32(at)
+		if ua == ub or (is_nan(a.decode_float(at)) and is_nan(b.decode_float(at))):
+			continue
+		if at != asin_at:
+			return false
+		# Same sign bit and at most 1 ULP apart on the `asinf` component.
+		if (ua & 0x80000000) != (ub & 0x80000000) or absi(ua - ub) > 1:
 			return false
 	return true
 

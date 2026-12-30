@@ -1,0 +1,211 @@
+namespace gdblood
+
+// Pure-Blood unit tests for the Vector2, Vector3, Quaternion, Basis, Transform2D, and Transform3D methods
+// that previously required `needs { Godot }`. None of these tests carry `needs { Godot }`.
+
+test "Vector2 trig and reflection methods run without Godot" {
+    let half_pi: f32 = 1.5707964
+    assert std.f32.abs(Vector2.RIGHT.angle()) < 1e-6
+    assert std.f32.abs(Vector2.DOWN.angle() - half_pi) < 1e-6
+    assert std.f32.abs(Vector2.RIGHT.angle_to(Vector2.DOWN) - half_pi) < 1e-6
+    assert std.f32.abs(Vector2.ZERO.angle_to_point(Vector2.DOWN) - half_pi) < 1e-6
+
+    let from_a = Vector2.from_angle(half_pi)
+    assert from_a.is_equal_approx(Vector2.DOWN)
+
+    let rot = Vector2.RIGHT.rotated(half_pi)
+    assert rot.is_equal_approx(Vector2.DOWN)
+
+    let mid = Vector2.RIGHT.slerp(Vector2.DOWN, 0.5)
+    assert mid.is_equal_approx(Vector2 { x: 0.70710677, y: 0.70710677 })
+
+    let v = Vector2 { x: 1.0, y: -1.0 }
+    assert v.slide(Vector2.UP).is_equal_approx(Vector2 { x: 1.0, y: 0.0 })
+    assert v.bounce(Vector2.UP).is_equal_approx(Vector2 { x: 1.0, y: 1.0 })
+    assert v.reflect(Vector2.UP).is_equal_approx(Vector2 { x: -1.0, y: -1.0 })
+
+    // MATH_CHECKS fallbacks on non-unit normal
+    assert v.slide(Vector2 { x: 0.0, y: 2.0 }).is_equal_approx(Vector2.ZERO)
+    assert v.bounce(Vector2 { x: 0.0, y: 2.0 }).is_equal_approx(Vector2.ZERO)
+    assert v.reflect(Vector2 { x: 0.0, y: 2.0 }).is_equal_approx(Vector2.ZERO)
+}
+
+test "Vector3 trig, reflection, and octahedron methods run without Godot" {
+    let half_pi: f32 = 1.5707964
+    assert std.f32.abs(Vector3.RIGHT.angle_to(Vector3.UP) - half_pi) < 1e-6
+    assert std.f32.abs(Vector3.RIGHT.signed_angle_to(Vector3.UP, Vector3.BACK) - half_pi) < 1e-6
+    assert std.f32.abs(Vector3.RIGHT.signed_angle_to(Vector3.UP, Vector3.FORWARD) + half_pi) < 1e-6
+
+    let rot = Vector3.RIGHT.rotated(Vector3.UP, half_pi)
+    assert rot.is_equal_approx(Vector3.FORWARD)
+    // MATH_CHECKS fallback on non-unit axis returns unchanged vector
+    assert Vector3.RIGHT.rotated(Vector3 { x: 0.0, y: 2.0, z: 0.0 }, half_pi).is_equal_approx(Vector3.RIGHT)
+
+    let mid = Vector3.RIGHT.slerp(Vector3.UP, 0.5)
+    assert mid.is_equal_approx(Vector3 { x: 0.70710677, y: 0.70710677, z: 0.0 })
+
+    let v = Vector3 { x: 1.0, y: -2.0, z: 3.0 }
+    assert v.slide(Vector3.UP).is_equal_approx(Vector3 { x: 1.0, y: 0.0, z: 3.0 })
+    assert v.bounce(Vector3.UP).is_equal_approx(Vector3 { x: 1.0, y: 2.0, z: 3.0 })
+    assert v.reflect(Vector3.UP).is_equal_approx(Vector3 { x: -1.0, y: -2.0, z: -3.0 })
+    assert v.slide(Vector3 { x: 0.0, y: 2.0, z: 0.0 }).is_equal_approx(Vector3.ZERO)
+
+    let dir = Vector3 { x: 0.3, y: -0.6, z: 0.7416198 }.normalized()
+    let encoded = dir.octahedron_encode()
+    let decoded = Vector3.octahedron_decode(encoded)
+    assert decoded.is_equal_approx(dir)
+}
+
+test "Quaternion rotation, interpolation, and arc methods run without Godot" {
+    let half_pi: f32 = 1.5707964
+    let q = Quaternion.from_axis_angle(Vector3.UP, half_pi)
+    assert q.is_normalized()
+    assert q.get_axis().is_equal_approx(Vector3.UP)
+    assert std.f32.abs(q.get_angle() - half_pi) < 1e-5
+    assert q.xform(Vector3.RIGHT).is_equal_approx(Vector3.FORWARD)
+    assert q.xform_inv(Vector3.FORWARD).is_equal_approx(Vector3.RIGHT)
+    assert q.inverse().mul(q).is_equal_approx(Quaternion.IDENTITY)
+
+    // log / exp round-trip
+    assert q.log().exp().is_equal_approx(q)
+    assert std.f32.abs(Quaternion.IDENTITY.angle_to(q) - half_pi) < 1e-5
+
+    // slerp / slerpni / cubic interpolation
+    let mid = Quaternion.IDENTITY.slerp(q, 0.5)
+    assert std.f32.abs(mid.get_angle() - half_pi * 0.5) < 1e-5
+    let mid_ni = Quaternion.IDENTITY.slerpni(q, 0.5)
+    assert mid_ni.is_equal_approx(mid)
+    let q2 = Quaternion.from_axis_angle(Vector3.UP, half_pi * 2.0)
+    let cubic = Quaternion.IDENTITY.spherical_cubic_interpolate(q, Quaternion.IDENTITY, q2, 0.5)
+    assert cubic.is_normalized()
+    let cubic_t = Quaternion.IDENTITY.spherical_cubic_interpolate_in_time(q, Quaternion.IDENTITY, q2, 0.5, 1.0, -1.0, 2.0)
+    assert cubic_t.is_normalized()
+
+    // Euler & Basis conversions
+    let euler = Vector3 { x: 0.3, y: -0.5, z: 0.2 }
+    let qe = Quaternion.from_euler(euler)
+    assert qe.get_euler(2).is_equal_approx(euler)
+    let b = Basis.from_quaternion(q)
+    assert Quaternion.from_basis(b).is_equal_approx(q)
+
+    // from_arc including parallel, anti-parallel, and near-zero fallbacks
+    let arc = Quaternion.from_arc(Vector3.RIGHT, Vector3.UP)
+    assert arc.xform(Vector3.RIGHT).is_equal_approx(Vector3.UP)
+    assert Quaternion.from_arc(Vector3.RIGHT, Vector3.RIGHT).is_equal_approx(Quaternion.IDENTITY)
+    let flip = Quaternion.from_arc(Vector3.RIGHT, Vector3.LEFT)
+    assert flip.xform(Vector3.RIGHT).is_equal_approx(Vector3.LEFT)
+    assert Quaternion.from_arc(Vector3.ZERO, Vector3.UP).is_equal_approx(Quaternion.IDENTITY)
+
+    // MATH_CHECKS fallbacks on non-unit quaternion / axis
+    let bad_q = Quaternion { x: 2.0, y: 0.0, z: 0.0, w: 0.0 }
+    assert bad_q.inverse().is_equal_approx(Quaternion.IDENTITY)
+    assert bad_q.xform(Vector3.RIGHT).is_equal_approx(Vector3.RIGHT)
+    assert bad_q.get_euler().is_equal_approx(Vector3.ZERO)
+    assert bad_q.slerp(Quaternion.IDENTITY, 0.5).is_equal_approx(Quaternion.IDENTITY)
+    assert Quaternion.from_axis_angle(Vector3 { x: 2.0, y: 0.0, z: 0.0 }, half_pi).is_equal_approx(Quaternion.IDENTITY)
+}
+
+test "Basis rotation, Euler, slerp, inverse, and looking_at run without Godot" {
+    let half_pi: f32 = 1.5707964
+    let b = Basis.from_axis_angle(Vector3.UP, half_pi)
+    assert b.xform(Vector3.RIGHT).is_equal_approx(Vector3.FORWARD)
+    assert Basis.IDENTITY.rotated(Vector3.UP, half_pi).is_equal_approx(b)
+    assert b.mul(b.inverse()).is_equal_approx(Basis.IDENTITY)
+
+    // Singular basis inverse returns unchanged basis
+    let singular = Basis { row_x: Vector3.ZERO, row_y: Vector3.UP, row_z: Vector3.BACK }
+    assert singular.inverse().is_equal_approx(singular)
+
+    // Euler round-trip across all 6 orders
+    let euler = Vector3 { x: 0.25, y: -0.4, z: 0.35 }
+    for order in 0i64..6 {
+        let be = Basis.from_euler(euler, order)
+        assert be.get_euler(order).is_equal_approx(euler)
+    }
+
+    // Quaternion round-trip & slerp
+    let q = b.get_rotation_quaternion()
+    assert Basis.from_quaternion(q).is_equal_approx(b)
+    let mid = Basis.IDENTITY.slerp(b, 0.5)
+    assert std.f32.abs(mid.get_rotation_quaternion().get_angle() - half_pi * 0.5) < 1e-5
+
+    // looking_at including collinear up fallback and zero fallback
+    let look = Basis.looking_at(Vector3.FORWARD, Vector3.UP, false)
+    assert look.is_equal_approx(Basis.IDENTITY)
+    let look_up = Basis.looking_at(Vector3.UP, Vector3.UP, false)
+    assert look_up.is_orthonormal()
+    assert Basis.looking_at(Vector3.ZERO, Vector3.UP, false).is_equal_approx(Basis.IDENTITY)
+}
+
+test "Transform2D rotation, inverse, interpolation, and looking_at run without Godot" {
+    let half_pi: f32 = 1.5707964
+    let t = Transform2D.from_rotation(half_pi, Vector2 { x: 3.0, y: 4.0 })
+    assert std.f32.abs(t.get_rotation() - half_pi) < 1e-5
+    assert std.f32.abs(t.get_skew()) < 1e-5
+    assert t.mul(t.affine_inverse()).is_equal_approx(Transform2D.IDENTITY)
+
+    let ts = Transform2D.from_rotation_scale_skew(0.4, Vector2 { x: 2.0, y: 3.0 }, 0.15, Vector2 { x: 1.0, y: -2.0 })
+    assert std.f32.abs(ts.get_rotation() - 0.4) < 1e-5
+    assert std.f32.abs(ts.get_skew() - 0.15) < 1e-5
+    assert ts.mul(ts.affine_inverse()).is_equal_approx(Transform2D.IDENTITY)
+
+    // Singular Transform2D affine_inverse returns unchanged transform
+    let singular = Transform2D { x: Vector2.ZERO, y: Vector2.DOWN, origin: Vector2 { x: 1.0, y: 2.0 } }
+    assert singular.affine_inverse().is_equal_approx(singular)
+
+    let r1 = Transform2D.IDENTITY.rotated(half_pi)
+    let r2 = Transform2D.IDENTITY.rotated_local(half_pi)
+    assert r1.is_equal_approx(r2)
+
+    let mid = Transform2D.IDENTITY.interpolate_with(t, 0.5)
+    assert std.f32.abs(mid.get_rotation() - half_pi * 0.5) < 1e-5
+    assert mid.origin.is_equal_approx(Vector2 { x: 1.5, y: 2.0 })
+
+    let looked = Transform2D.IDENTITY.looking_at(Vector2 { x: 0.0, y: 5.0 })
+    assert std.f32.abs(looked.get_rotation() - half_pi) < 1e-5
+}
+
+test "Transform3D rotation, inverse, interpolation, plane xform, and projection run without Godot" {
+    let half_pi: f32 = 1.5707964
+    let t = Transform3D {
+        basis: Basis.from_axis_angle(Vector3.UP, half_pi).scaled(Vector3 { x: 2.0, y: 3.0, z: 4.0 })
+        origin: Vector3 { x: 1.0, y: -2.0, z: 5.0 }
+    }
+    assert t.mul(t.affine_inverse()).is_equal_approx(Transform3D.IDENTITY)
+
+    let rot = Transform3D { basis: Basis.IDENTITY, origin: Vector3.RIGHT }.rotated(Vector3.UP, half_pi)
+    assert rot.origin.is_equal_approx(Vector3.FORWARD)
+    let rot_loc = Transform3D { basis: Basis.IDENTITY, origin: Vector3.RIGHT }.rotated_local(Vector3.UP, half_pi)
+    assert rot_loc.origin.is_equal_approx(Vector3.RIGHT)
+    assert rot_loc.basis.is_equal_approx(Basis.from_axis_angle(Vector3.UP, half_pi))
+
+    let looked = Transform3D.IDENTITY.looking_at(Vector3.FORWARD, Vector3.UP, false)
+    assert looked.is_equal_approx(Transform3D.IDENTITY)
+    // Target equal to origin returns IDENTITY
+    let same = Transform3D { basis: Basis.from_axis_angle(Vector3.UP, half_pi), origin: Vector3.RIGHT }
+    assert same.looking_at(Vector3.RIGHT).is_equal_approx(Transform3D.IDENTITY)
+
+    let dst = Transform3D { basis: Basis.from_axis_angle(Vector3.UP, half_pi), origin: Vector3 { x: 2.0, y: 4.0, z: 6.0 } }
+    let mid = Transform3D.IDENTITY.interpolate_with(dst, 0.5)
+    assert mid.origin.is_equal_approx(Vector3 { x: 1.0, y: 2.0, z: 3.0 })
+
+    // Plane transform and inverse round-trip
+    let plane = Plane { normal: Vector3.UP, d: 3.0 }
+    let moved_plane = t.xform_plane(plane)
+    let back_plane = t.xform_inv_plane(moved_plane)
+    assert back_plane.normal.is_equal_approx(plane.normal)
+    assert std.f32.abs(back_plane.d - plane.d) < 1e-4
+
+    // Projection conversion
+    let proj = Projection {
+        x: Vector4 { x: 1.0, y: 2.0, z: 3.0, w: 0.0 }
+        y: Vector4 { x: 4.0, y: 5.0, z: 6.0, w: 0.0 }
+        z: Vector4 { x: 7.0, y: 8.0, z: 9.0, w: 0.0 }
+        w: Vector4 { x: 10.0, y: 11.0, z: 12.0, w: 1.0 }
+    }
+    let from_p = Transform3D.from_projection(proj)
+    assert from_p.basis.row_x.is_equal_approx(Vector3 { x: 1.0, y: 4.0, z: 7.0 })
+    assert from_p.basis.row_y.is_equal_approx(Vector3 { x: 2.0, y: 5.0, z: 8.0 })
+    assert from_p.basis.row_z.is_equal_approx(Vector3 { x: 3.0, y: 6.0, z: 9.0 })
+    assert from_p.origin.is_equal_approx(Vector3 { x: 10.0, y: 11.0, z: 12.0 })
+}
