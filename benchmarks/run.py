@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -44,6 +45,16 @@ def platform_library_names() -> tuple[str, str]:
     return "libgdblood_bench.debug.so", "libgdblood_bench.so"
 
 
+def cli_source_digest() -> str:
+    """Matches `gdblood`'s `sha256sum ./*.blood | sha256sum` freshness check without calling Bash."""
+    cli_dir = REPO_ROOT / "pkg/gdblood_cli"
+    outer = hashlib.sha256()
+    for path in sorted(cli_dir.glob("*.blood")):
+        file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
+        outer.update(f"{file_hash}  ./{path.name}\n".encode("utf-8"))
+    return outer.hexdigest()
+
+
 def find_gdblood_command(explicit: str | None) -> tuple[list[str], dict[str, str]]:
     """Returns `(command_prefix, extra_env)` without requiring Bash."""
     env: dict[str, str] = {}
@@ -53,9 +64,13 @@ def find_gdblood_command(explicit: str | None) -> tuple[list[str], dict[str, str
             sys.exit(f"benchmarks: --gdblood not found: {path}")
         return [str(path)], env
 
-    exe_name = "gdblood.exe" if platform.system() == "Windows" else "gdblood"
+    is_windows = platform.system() == "Windows"
+    exe_name = "gdblood.exe" if is_windows else "gdblood"
     compiled = REPO_ROOT / "pkg/gdblood_cli/.gdblood" / exe_name
-    if compiled.is_file() and os.access(compiled, os.X_OK):
+    made_from_file = compiled.parent / f"{exe_name}.made-from"
+    wanted_digest = cli_source_digest()
+    current_digest = made_from_file.read_text(encoding="utf-8").strip() if made_from_file.is_file() else ""
+    if compiled.is_file() and os.access(compiled, os.X_OK) and current_digest == wanted_digest:
         env["GDBLOOD_FOLDER"] = str(REPO_ROOT)
         return [str(compiled), "--gdblood", str(REPO_ROOT)], env
 
@@ -68,7 +83,8 @@ def find_gdblood_command(explicit: str | None) -> tuple[list[str], dict[str, str
     build_env = os.environ.copy()
     build_env.pop("BLOOD_DB", None)
     build_env.setdefault("BLOOD_TOOLCHAIN", "local")
-    tmp_out = out_dir / f"{exe_name}.{os.getpid()}"
+    tmp_name = f"gdblood.{os.getpid()}.exe" if is_windows else f"gdblood.{os.getpid()}"
+    tmp_out = out_dir / tmp_name
     res = subprocess.run(
         [blood, "build", "gdblood_cli.main", "-o", str(tmp_out)],
         cwd=REPO_ROOT / "pkg/gdblood_cli",
@@ -79,6 +95,9 @@ def find_gdblood_command(explicit: str | None) -> tuple[list[str], dict[str, str
     if res.returncode != 0:
         sys.exit(f"benchmarks: failed to build gdblood CLI:\n{res.stdout}\n{res.stderr}")
     tmp_out.replace(compiled)
+    tmp_note = out_dir / f"{exe_name}.made-from.{os.getpid()}"
+    tmp_note.write_text(f"{wanted_digest}\n", encoding="utf-8")
+    tmp_note.replace(made_from_file)
     env["GDBLOOD_FOLDER"] = str(REPO_ROOT)
     return [str(compiled), "--gdblood", str(REPO_ROOT)], env
 

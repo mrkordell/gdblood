@@ -350,14 +350,12 @@ func _run_all() -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.instance_count = PACKED_INSTANCES
-		var b_res: Dictionary = _measure_sync(func() -> int:
-			var count: int = blood_runner.run_packed_upload(mm, PACKED_INSTANCES, PACKED_FRAMES)
-			return (count * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
-		)
-		var g_res: Dictionary = _measure_sync(func() -> int:
-			var count: int = gd_runner.run_packed_upload(mm, PACKED_INSTANCES, PACKED_FRAMES)
-			return (count * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
-		) if _run_gdscript else {}
+		var b_res: Dictionary = _measure_sync(func() -> int: return blood_runner.run_packed_upload(mm, PACKED_INSTANCES, PACKED_FRAMES))
+		b_res["checksum"] = (int(b_res["checksum"]) * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
+		var g_res: Dictionary = {}
+		if _run_gdscript:
+			g_res = _measure_sync(func() -> int: return gd_runner.run_packed_upload(mm, PACKED_INSTANCES, PACKED_FRAMES))
+			g_res["checksum"] = (int(g_res["checksum"]) * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
 		if _run_gdscript and b_res["checksum"] != g_res["checksum"]:
 			push_error("packed_array_upload checksum mismatch: blood=%d gd=%d" % [b_res["checksum"], g_res["checksum"]])
 			quit(1)
