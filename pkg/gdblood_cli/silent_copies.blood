@@ -1,0 +1,822 @@
+namespace gdblood_cli
+
+// Copies that nobody wrote. Blood lends `s.rows` to a plain `let`, and refuses to keep it without `.clone()`. But an `if`, a `match`,
+// `??`, a `catch` and a `loop` that hand it on make a value of their own out of it: every row, each time. Neither `blood check` nor
+// `blood lint` says so.
+//
+// If every branch only borrows, Blood refuses to keep the value, so such a copy is made only where lending would do. If one branch
+// makes a new value, such as `[]`, Blood lets it be kept: then this speaks up only if the code after it does no more than read it.
+//
+// Whatever is in doubt is not said: a type that is not written down, a method that is not known, a function of somebody else's.
+
+/// A place in something that the code only borrows: a parameter, what `edit` and `read` hand out, or a part of these.
+priv struct LentPlace {
+    /// As it is written: `s.rows[at]`.
+    written: str
+    type_text: str
+    /// The namespace in which `type_text` is written.
+    space: str
+    is_mut: bool
+    /// Whether it is a part of a parameter that is written `view`.
+    is_view: bool = false
+    /// Where the pattern is that took this out of an enum.
+    taken_at: u64 = 0
+}
+
+/// A name for something, and until where it has that meaning.
+@derive(Copy)
+priv enum NameMeaning {
+    /// Not at this place.
+    NoBinding
+    /// Something that this does not follow, or that owns its value.
+    Unknown
+    /// The place in these tokens.
+    Place { first: u64, end: u64 }
+    /// What the variant with its name at `variant` holds, in the enum or `Option` there.
+    Inside { first: u64, end: u64, variant: u64 }
+    /// An element of the list there.
+    Element { first: u64, end: u64 }
+    /// What the `gdblood.Frozen` or `std.sync.Shared` there hands out.
+    Shared { first: u64, end: u64 }
+    /// The same, of the field with its name at `field` of the object at `object`.
+    FrozenField { object: u64, field: u64 }
+    /// The state of the object with the name at `object`.
+    State { object: u64, is_mut: bool }
+}
+
+/// What copies when it is cloned however short it is, unlike a text.
+priv const LISTS: Vec<str> = ["Vec", "Map", "Set", "OrderedMap", "VecDeque", "SecureMap", "bytes.Bytes"]
+
+/// Methods of lists, maps and `Option` that only read them, as `[T]` or `view T` can. Another one may need a value of its own.
+priv const READING: Vec<str> = ["all", "any", "clone", "contains", "get_view", "is_empty", "is_none", "is_some", "keys_view", "len", "to_owned", "view_of"]
+
+/// How many names may lead to each other.
+priv const MOST_NAMES: u64 = 6
+
+/// Warns of `let from = if asked { s.parts } else { s.rough_parts }` and its like.
+pub fn Source.warn_silent_copies(source: Source, mut plan: GeneratedPlan) {
+    for index in 0..source.files.len() {
+        let file = source.files[index]
+        if file.is_test() || file.fault != "" { continue }
+        for at in 1..file.tokens.len() {
+            // Hardly any token gets further, and there may be a million of them.
+            let letter = file.text.byte(file.tokens[at].start)
+            if letter != 'i' && letter != 'm' && letter != '?' && letter != 'c' && letter != 'l' { continue }
+            let is_choice = ["if", "match", "catch", "loop"].any({ word => file.token_is(at, word) }) && !file.token_is(at - 1, ".")
+            let is_fallback = file.token_is(at, "?") && file.token_is(at + 1, "?") && !file.token_is(at - 1, "?")
+            if !is_choice && !is_fallback { continue }
+            let found = (if is_choice { source.copy_in_choice(index, at) } else { source.copy_at_fallback(index, at) }) ?? continue
+            plan.packages.insert(file.path.clone(), file.package.clone())
+            plan.problems.push(found)
+        }
+    }
+}
+
+/// The function whose code has the token `at`.
+priv fn Source.function_around(source: Source, index: u64, at: u64) -> Option<FunctionDeclaration> {
+    let line = source.files[index].tokens[at].line
+    let around: Option<FunctionDeclaration> = .None
+    for function in source.declared.functions { if function.file == index && function.line <= line && function.last_line >= line { around = .Some(function.clone()) } }
+    around
+}
+
+/// About the `if`, `match`, `catch` or `loop` at `at`, if it is a value that is only read, and one of its branches is a place that is lent.
+priv fn Source.copy_in_choice(source: Source, index: u64, at: u64) -> Option<Problem> {
+    let file = source.files[index]
+    // `let from = { let a = 1; if ..  }` is the value of the block, and `let from = load() catch { .. }` begins before the `catch`.
+    let start = if file.token_is(at, "catch") { file.value_start(at) } else { file.block_that_ends_with(at) ?? at }
+    let given = file.binding_before(start)
+    let is_operand = file.token_is(start - 1, "(") || file.token_is(start - 1, ",") || file.token_is(start - 1, "in")
+    if given is .None && !is_operand { return .None }
+    let branches: Vec<(u64, u64)> = []
+    let end = file.add_choice(at, mut branches) ?? return .None
+    if start < at && !file.token_is(at, "catch") { end = after_brackets(file, start) }
+    if given is .Some(name) {
+        // `let from: view Vec<Part> = if ..` lends.
+        if file.token_is(name + 2, "view") || file.token_is(name + 2, "[") || !file.ends_statement(end) { return .None }
+    }
+    let function = source.function_around(index, at) ?? return .None
+    let lent: Vec<LentPlace> = []
+    // What a `catch` follows gives a value of its own when nothing fails.
+    let (has_new_value, is_certain) = (file.token_is(at, "catch"), true)
+    for (first, last) in branches {
+        if first == last {
+            has_new_value = true
+            continue
+        }
+        let .Some(place) = source.lent_place(index, function, first, last, 0) else {
+            // It may be a part of what a call gave back, and nothing can lend that.
+            has_new_value = true
+            is_certain = false
+            continue
+        }
+        // Blood ends a view of this at the end of the branch.
+        if place.is_view && place.taken_at > start { is_certain = false }
+        if !source.holds_list(place.space, place.type_text, 0) || (place.is_mut && file.is_filled_again(function, first, last)) { continue }
+        if file.token_is(last - 1, "]") && !file.is_in_loop(function, at) { continue }
+        if !lent.any({ known => known.written == place.written }) { lent.push(place) }
+    }
+    if lent.is_empty() || !source.is_only_read(file, function, lent[0], given, start, end, has_new_value) { return .None }
+    let type_text = source.type_from(function.namespace_name, lent[0])
+    let fix: str = if is_certain { file.lending_line(given, start, end, type_text, file.code_on_line(start, end)) } else { "use the value inside each branch, where it is lent" }
+    .Some(file.silent_copy(at, "this `${file.token_text(at)}`", lent, fix))
+}
+
+/// About `s.rows ?? []` or `find(s) ?? s.rows` with the first `?` at `at`.
+priv fn Source.copy_at_fallback(source: Source, index: u64, at: u64) -> Option<Problem> {
+    let file = source.files[index]
+    let end = file.statement_end(at + 2)
+    let has_place_after = file.place_end(at + 2) == .Some(end)
+    let start = file.value_start(at)
+    let has_place_before = file.place_start(at) == .Some(start)
+    if !has_place_before && !has_place_after { return .None }
+    let function = source.function_around(index, at) ?? return .None
+    let lent: Vec<LentPlace> = []
+    if has_place_before && source.lent_place(index, function, start, at, 0) is .Some(place) {
+        let is_one_element = file.token_is(at - 1, "]") && !file.is_in_loop(function, at)
+        let is_free = is_one_element || (place.is_mut && file.is_filled_again(function, start, at))
+        let part = LentPlace { written: place.written.clone(), type_text: inside(place.type_text, "Option"), space: place.space.clone(), is_mut: place.is_mut, is_view: place.is_view }
+        if part.type_text == "" || is_free || !source.holds_list(part.space, part.type_text, 0) { return .None }
+        lent.push(part)
+    } else if !source.gives_own_value(file, at) { return .None }
+    let is_new_value = lent.is_empty()
+    let is_place_after = false
+    if has_place_after && source.lent_place(index, function, at + 2, end, 0) is .Some(place) {
+        is_place_after = true
+        let is_one_element = file.token_is(end - 1, "]") && !file.is_in_loop(function, at)
+        let is_free = is_one_element || (place.is_mut && file.is_filled_again(function, at + 2, end))
+        if !is_free && source.holds_list(place.space, place.type_text, 0) { lent.push(place) }
+    }
+    let given = file.binding_before(start)
+    if lent.is_empty() || !source.is_only_read(file, function, lent[0], given, start, end, is_new_value) { return .None }
+    let type_text = source.type_from(function.namespace_name, lent[0])
+    let rest = file.code_on_line(at + 2, end)
+    // `s.a ?? s.b ?? s.c` would copy again in the `else`.
+    let is_plain = is_place_after || !(has_place_after || ["?", "if", "match", "catch", "loop"].any({ word => file.has_token(at + 2, end, word) }))
+    let leaves = file.leaves_at(at + 2)
+    let fix: str = if is_new_value {
+        "give what the call returns a name before, take that apart with `if .. is .Some(..)`, and use `${lent[0].written}` in the `else`"
+    } else if leaves && given is .Some(name) {
+        "take it apart, which lends it: `let .Some(${file.token_text(name)}) = ${lent[0].written} else { $rest }`"
+    } else if is_plain && !leaves && !lent[0].is_view {
+        file.lending_line(given, start, end, type_text, "if ${lent[0].written} is .Some(kept) { kept } else { $rest }")
+    } else { "take it apart with `if .. is .Some(..)` and use the value there" }
+    .Some(file.silent_copy(at, "`??`", lent, fix))
+}
+
+/// The advice to write `value`, the code from `start` to `end` or what stands in for it, so that it lends.
+priv fn SourceFile.lending_line(file: SourceFile, given: Option<u64>, start: u64, end: u64, type_text: str, value: str) -> str {
+    if given is .Some(name) { return "say that it is lent: `let ${file.token_text(name)}: view $type_text = $value`${file.uses_of_view(name, end, type_text)}" }
+    let is_passed = type_text.starts_with("Vec<") && (file.token_is(start - 1, "(") || file.token_is(start - 1, ",")) && (file.token_is(end, ")") || file.token_is(end, ",")) && file.kind_at(start - 2) is .Some(.Name)
+    let slice: str = if is_passed { ", or `: [${type_text[4..type_text.len() - 1]}]` if the function wants that" } else { "" }
+    "lend it in a line before, and use `lent` here: `let lent: view $type_text = $value`$slice"
+}
+
+/// Whether the call that ends before `at` is one of the author's, and returns something of its own and no view.
+priv fn Source.gives_own_value(source: Source, file: SourceFile, at: u64) -> bool {
+    if at < 3 || !file.token_is(at - 1, ")") { return false }
+    let name = file.token_text(before_brackets(file, at - 1) - 1)
+    let is_known = false
+    for function in source.declared.functions {
+        if function.name != name { continue }
+        if function.result.contains("view ") || function.result.contains("[") { return false }
+        is_known = true
+    }
+    is_known
+}
+
+/// Whether the value from `start` to `end`, or the name at `given` that it gets, is certainly only read. What Blood does not let the code
+/// keep needs less proof: then only its methods count, and whether it is set.
+priv fn Source.is_only_read(source: Source, file: SourceFile, function: FunctionDeclaration, value: LentPlace, given: Option<u64>, start: u64, end: u64, can_be_kept: bool) -> bool {
+    let .Some(name) = given else { return source.reads_at(file, function, value, start, end, can_be_kept) }
+    let word = file.token_text(name)
+    let at = end
+    let depth: u64 = 0
+    while at < file.tokens.len() {
+        if file.opens(at) { depth += 1 }
+        if file.token_is(at, "}") || file.token_is(at, ")") || file.token_is(at, "]") {
+            if depth == 0 { break }
+            depth -= 1
+        }
+        // `from: 1` is the name of a field.
+        let is_used = file.token_is(at, word) && !file.token_is(at - 1, ".") && !file.token_is(at + 1, ":")
+        if is_used && !source.reads_at(file, function, value, at, at + 1, can_be_kept) { return false }
+        at += 1
+    }
+    true
+}
+
+/// Whether the code around `value`, from `first` to `end`, certainly does no more than read it.
+priv fn Source.reads_at(source: Source, file: SourceFile, function: FunctionDeclaration, value: LentPlace, first: u64, end: u64, can_be_kept: bool) -> bool {
+    if file.token_is(first - 1, "mut") || file.token_is(first - 1, "move") { return false }
+    // Along `from.rows[2].name`.
+    let last = end
+    while file.goes_on_at(last) || (file.token_is(last, "[") && !file.starts_line(last)) {
+        if file.token_is(last, "[") {
+            last = after_brackets(file, last)
+            continue
+        }
+        let is_field = !file.token_is(last + 2, "(") && (!file.token_is(last + 2, "{") || source.part_of(file, value, end, last + 2).is_some())
+        if !is_field {
+            let part = source.part_of(file, value, end, last) ?? return false
+            return source.is_reading(part.type_text, file.token_text(last + 1))
+        }
+        last += 2
+    }
+    if file.is_set_at(last) { return false }
+    if !can_be_kept { return true }
+    let part = source.part_of(file, value, end, last) ?? return false
+    if source.is_copied(part.space, part.type_text) || file.token_is(first - 1, "in") { return true }
+    // `if maybe is .Some(rows) { .. }`
+    if file.token_is(last, "is") && file.token_is(last + 1, ".") && file.token_is(last + 3, "(") && file.token_is(last + 5, ")") && file.token_is(last + 6, "{") {
+        let held = source.held_by(part, file.token_text(last + 2)) ?? return false
+        return source.is_only_read(file, function, held, .Some(last + 4), last + 6, last + 7, true)
+    }
+    if (file.token_is(last, "=") || file.token_is(last, "!")) && file.token_is(last + 1, "=") { return true }
+    if file.token_is(first - 1, "=") && (file.token_is(first - 2, "=") || file.token_is(first - 2, "!")) { return true }
+    if !(file.token_is(first - 1, "(") || file.token_is(first - 1, ",")) || !(file.token_is(last, ")") || file.token_is(last, ",")) { return false }
+    let opening = file.bracket_around(first) ?? return false
+    if !file.token_is(opening, "(") || opening == 0 { return false }
+    let is_call = file.kind_at(opening - 1) is .Some(.Name) && !file.starts_line(opening) && !["if", "in", "match", "while", "return", "else", "is"].any({ word => file.token_is(opening - 1, word) })
+    if is_call { return source.only_borrows(file, function, opening - 1) }
+    opening == first - 1 && file.token_is(last, ")") && source.reads_at(file, function, part, opening, last + 1, true)
+}
+
+/// Whether a method of this name leaves a value of the type `type_text` as it is.
+priv fn Source.is_reading(source: Source, type_text: str, method: str) -> bool {
+    let own = source.declared.functions.filter({ known => known.name == method && known.owner != "" && (type_text == known.owner || type_text.ends_with(".${known.owner}")) })
+    if own.is_empty() { return READING.contains(method) }
+    own.all({ known => !known.parameters.is_empty() && known.parameters[0].convention == "" })
+}
+
+/// Whether the call of the name at `callee` is certainly one of the author's functions, and that takes nothing by `move`: `weigh(..)`,
+/// `mill.weigh(..)` of a namespace, or `mill.weigh(..)` of a parameter.
+priv fn Source.only_borrows(source: Source, file: SourceFile, function: FunctionDeclaration, callee: u64) -> bool {
+    let owner = ""
+    let space = function.namespace_name.clone()
+    if file.token_is(callee - 1, ".") {
+        let start = file.place_start(callee - 1) ?? return false
+        space = file.text[file.tokens[start].start..file.tokens[callee - 2].end].clone()
+        for parameter in function.parameters {
+            if parameter.name != space { continue }
+            owner = without_view(parameter.type_text)
+            space = function.namespace_name.clone()
+        }
+    }
+    let word = file.token_text(callee)
+    let called = source.declared.functions.filter({ known => known.name == word && known.owner == owner && known.namespace_name == space })
+    !called.is_empty() && called.all({ known => !known.parameters.any({ parameter => parameter.convention == "move" }) })
+}
+
+/// What else to change once the name at `name` is a view, by how it is used after `from`.
+priv fn SourceFile.uses_of_view(file: SourceFile, name: u64, from: u64, type_text: str) -> str {
+    let word = file.token_text(name)
+    let said = ""
+    let (is_cloned, is_passed) = (false, false)
+    let at = from
+    while at < file.tokens.len() && !file.token_is(at, "}") {
+        let end = if file.opens(at) { after_brackets(file, at) } else { at + 1 }
+        for i in at..end {
+            if !file.token_is(i, word) || file.token_is(i - 1, ".") { continue }
+            if file.token_is(i + 1, ".") && file.token_is(i + 2, "clone") { is_cloned = true }
+            if type_text.starts_with("Vec<") && file.is_argument(from, i) { is_passed = true }
+        }
+        at = end
+    }
+    if is_cloned { said.push(", and `$word.to_owned()` for `$word.clone()` below") }
+    if is_passed { said.push(", or `: [${type_text[4..type_text.len() - 1]}]` if a function below wants that") }
+    said
+}
+
+priv fn SourceFile.silent_copy(file: SourceFile, at: u64, who: str, lent: Vec<LentPlace>, fix: str) -> Problem {
+    let line = file.tokens[at].line
+    let names = std.text.join(["`${place.written}`" for place in lent], " or ")
+    let copies = std.text.join(["`${place.written}.clone()`" for place in lent], " and ")
+    Problem {
+        file: file.path.clone()
+        line
+        message: "$who copies all of $names every time it runs, with everything in it, though nothing here needs a copy. With a long list that is slow"
+        fix: "$fix. If you want the copy, write $copies, and this is not said"
+        kind: "warning"
+        stage: "rules"
+        source: first_letters(file.text.lines()[line - 1].trim(), 160)
+    }
+}
+
+/// The code from `first` to `end`, or its beginning if it goes on in another line.
+priv fn SourceFile.code_on_line(file: SourceFile, first: u64, end: u64) -> str {
+    let last = first
+    while last + 1 < end && file.tokens[last + 1].line == file.tokens[first].line { last += 1 }
+    let code: str = file.text[file.tokens[first].start..file.tokens[last].end].clone()
+    if last + 1 < end { "$code .." } else { code }
+}
+
+// Where a value goes, and what it is.
+
+/// The `{` of the block whose value is the `if` or `match` at `at`, if that block is what a `let` gets.
+priv fn SourceFile.block_that_ends_with(file: SourceFile, at: u64) -> Option<u64> {
+    if !file.token_is(at - 1, "{") && !file.token_is(at - 1, ";") && !file.starts_line(at) { return .None }
+    let open = file.block_around(at) ?? return .None
+    if file.binding_before(open) is .None { return .None }
+    let branches: Vec<(u64, u64)> = []
+    let end = file.add_choice(at, mut branches) ?? return .None
+    if after_brackets(file, open) == end + 1 { .Some(open) } else { .None }
+}
+
+/// The `{` around `at`.
+priv fn SourceFile.block_around(file: SourceFile, at: u64) -> Option<u64> {
+    let open = file.bracket_around(at) ?? return .None
+    while !file.token_is(open, "{") { open = file.bracket_around(open) ?? return .None }
+    .Some(open)
+}
+
+/// The bracket around `at`, of any kind.
+priv fn SourceFile.bracket_around(file: SourceFile, at: u64) -> Option<u64> {
+    let open = at
+    while open > 0 {
+        open -= 1
+        if file.opens(open) { return .Some(open) }
+        if file.token_is(open, ")") || file.token_is(open, "]") || file.token_is(open, "}") { open = before_brackets(file, open) }
+    }
+    .None
+}
+
+/// Where the value that goes on at `at` with `catch` or `??` begins.
+priv fn SourceFile.value_start(file: SourceFile, at: u64) -> u64 {
+    let start = at
+    while start > 0 {
+        let before = start - 1
+        if start != at && file.starts_line(start) && !file.goes_on_at(start) { break }
+        if file.opens(before) || ["=", ",", ";", "in", "return", "move", "&", "|", "else"].any({ word => file.token_is(before, word) }) { break }
+        let closes = file.token_is(before, ")") || file.token_is(before, "]") || file.token_is(before, "}")
+        start = if closes { before_brackets(file, before) } else { before }
+    }
+    start
+}
+
+priv fn SourceFile.has_token(file: SourceFile, first: u64, end: u64, word: str) -> bool {
+    for at in first..end { if file.token_is(at, word) { return true } }
+    false
+}
+
+/// Whether the code at `at` goes somewhere else instead of having a value.
+priv fn SourceFile.leaves_at(file: SourceFile, at: u64) -> bool { ["return", "continue", "break", "fail"].any({ word => file.token_is(at, word) }) }
+
+/// Whether the code at `at` runs several times each time that `function` does. One element that is copied once is nothing to speak of.
+priv fn SourceFile.is_in_loop(file: SourceFile, function: FunctionDeclaration, at: u64) -> bool {
+    let open = file.block_around(at) ?? return false
+    while file.tokens[open].line >= function.line {
+        let head = open
+        while head > 0 && !file.starts_line(head) && !file.token_is(head - 1, "{") && !file.token_is(head - 1, "}") && !file.token_is(head - 1, ";") && !file.token_is(head - 1, "=>") { head -= 1 }
+        if file.token_is(head, "for") || file.token_is(head, "while") || file.token_is(head, "loop") { return true }
+        open = file.block_around(open) ?? return false
+    }
+    false
+}
+
+/// The place of the name in `let from = ` or `let from: Vec<Part> = `, if the value begins at `at`.
+priv fn SourceFile.binding_before(file: SourceFile, at: u64) -> Option<u64> {
+    if at < 3 || !file.token_is(at - 1, "=") { return .None }
+    let start = at - 1
+    while start > 0 && at - start < 60 {
+        start -= 1
+        if file.token_is(start, "=") || file.token_is(start, ";") { return .None }
+        if !file.token_is(start, "let") { continue }
+        let is_name = file.kind_at(start + 1) is .Some(.Name) && (start + 2 == at - 1 || file.token_is(start + 2, ":"))
+        return if is_name { .Some(start + 1) } else { .None }
+    }
+    .None
+}
+
+/// Whether the `.` at `at` goes on with the value before it. `.None` or `.Some(..)` in a line of its own is another one.
+priv fn SourceFile.goes_on_at(file: SourceFile, at: u64) -> bool { file.token_is(at, ".") && !(file.starts_line(at) && starts_with_capital(file.token_text(at + 1))) }
+
+/// Whether nothing more is said about the value before `end`.
+priv fn SourceFile.ends_statement(file: SourceFile, end: u64) -> bool {
+    end >= file.tokens.len() || file.token_is(end, ";") || file.token_is(end, "}") || (file.starts_line(end) && !file.goes_on_at(end))
+}
+
+priv fn SourceFile.statement_end(file: SourceFile, first: u64) -> u64 {
+    let at = first
+    while at < file.tokens.len() {
+        if file.token_is(at, ")") || file.token_is(at, "]") || file.token_is(at, ",") || (at > first && file.ends_statement(at)) { return at }
+        at = if file.opens(at) { after_brackets(file, at) } else { at + 1 }
+    }
+    at
+}
+
+/// The `{` of the block after a head such as `if a is .Some(b)`.
+priv fn SourceFile.block_after(file: SourceFile, head: u64) -> Option<u64> {
+    let at = head
+    while at < file.tokens.len() {
+        if file.token_is(at, "{") { return .Some(at) }
+        if file.token_is(at, "}") || file.token_is(at, ";") { return .None }
+        at = if file.opens(at) { after_brackets(file, at) } else { at + 1 }
+    }
+    .None
+}
+
+/// Adds the branches of the `if`, `match`, `catch` or `loop` at `at`: each that is nothing but a place, such as `s.rows`, and an empty
+/// range for one with another value. Returns its end, or nothing if it is no value.
+priv fn SourceFile.add_choice(file: SourceFile, at: u64, mut branches: Vec<(u64, u64)>) -> Option<u64> {
+    let block = file.block_after(at + 1) ?? return .None
+    let end = after_brackets(file, block)
+    if file.token_is(at, "loop") {
+        file.add_breaks(block + 1, end - 1, mut branches)
+    } else if file.token_is(at, "if") {
+        file.add_last_value(block + 1, end - 1, mut branches)
+        if !file.token_is(end, "else") { return .None }
+        if file.token_is(end + 1, "if") { return file.add_choice(end + 1, mut branches) }
+        if !file.token_is(end + 1, "{") { return .None }
+        end = after_brackets(file, end + 1)
+        file.add_last_value(before_brackets(file, end - 1) + 1, end - 1, mut branches)
+    } else { file.add_arms(block + 1, end - 1, mut branches) }
+    .Some(end)
+}
+
+/// Adds what comes after each `=>` of a `match` or a `catch`.
+priv fn SourceFile.add_arms(file: SourceFile, first: u64, end: u64, mut branches: Vec<(u64, u64)>) {
+    let at = first
+    while at < end {
+        if !file.token_is(at, "=>") {
+            at = if file.opens(at) { after_brackets(file, at) } else { at + 1 }
+            continue
+        }
+        at += 1
+        if file.token_is(at, "{") {
+            file.add_last_value(at + 1, after_brackets(file, at) - 1, mut branches)
+            at = after_brackets(file, at)
+        } else if file.token_is(at, "if") || file.token_is(at, "match") {
+            at = file.add_choice(at, mut branches) ?? at + 1
+        } else if !file.leaves_at(at) {
+            let last = file.place_end(at) ?? at
+            let is_place = last > at && (last == end || file.token_is(last, ",") || (file.starts_line(last) && !file.goes_on_at(last)))
+            branches.push((at, if is_place { last } else { at }))
+        }
+    }
+}
+
+/// Adds what each `break` of a `loop` gives back.
+priv fn SourceFile.add_breaks(file: SourceFile, first: u64, end: u64, mut branches: Vec<(u64, u64)>) {
+    let at = first
+    while at < end {
+        if ["for", "while", "loop"].any({ word => file.token_is(at, word) }) && !file.token_is(at - 1, ".") {
+            // A `break` in there leaves only that one.
+            let block = file.block_after(at + 1) ?? return
+            at = after_brackets(file, block)
+            continue
+        }
+        if file.token_is(at, "break") && !file.ends_statement(at + 1) { file.add_last_value(at + 1, file.statement_end(at + 1), mut branches) }
+        at += 1
+    }
+}
+
+/// The value of a block is what its last statement says.
+priv fn SourceFile.add_last_value(file: SourceFile, first: u64, end: u64, mut branches: Vec<(u64, u64)>) {
+    let start = first
+    let at = first
+    while at < end {
+        at = if file.opens(at) { after_brackets(file, at) } else { at + 1 }
+        if at < end && (file.token_is(at - 1, ";") || (file.starts_line(at) && !file.token_is(at, "else") && !file.goes_on_at(at))) { start = at }
+    }
+    if start >= end || file.leaves_at(start) { return }
+    if file.token_is(start, "if") || file.token_is(start, "match") {
+        let _ = file.add_choice(start, mut branches)
+    } else { branches.push((start, if file.place_end(start) == .Some(end) { end } else { start })) }
+}
+
+/// The end of `s.rows[at].name`. Nothing for a call.
+priv fn SourceFile.place_end(file: SourceFile, first: u64) -> Option<u64> {
+    if !(file.kind_at(first) is .Some(.Name)) { return .None }
+    let at = first + 1
+    loop {
+        if file.goes_on_at(at) && file.kind_at(at + 1) is .Some(.Name) {
+            at += 2
+        } else if file.token_is(at, "[") && !file.starts_line(at) {
+            at = after_brackets(file, at)
+        } else { break }
+    }
+    if (file.token_is(at, "(") || file.token_is(at, "{")) && !file.starts_line(at) { .None } else { .Some(at) }
+}
+
+/// Where the place that ends before `end` begins.
+priv fn SourceFile.place_start(file: SourceFile, end: u64) -> Option<u64> {
+    let at = end
+    loop {
+        if at == 0 { return .None }
+        if file.token_is(at - 1, "]") {
+            at = before_brackets(file, at - 1)
+            continue
+        }
+        if !(file.kind_at(at - 1) is .Some(.Name)) { return .None }
+        at -= 1
+        if at == 0 || !file.token_is(at - 1, ".") { return .Some(at) }
+        at -= 1
+    }
+}
+
+/// Whether the tokens at `at` are `written`, a place, and it gets a new value there.
+priv fn SourceFile.is_set_at(file: SourceFile, at: u64) -> bool {
+    let is_changed_too = ["+", "-", "*", "/", "%", "&", "|", "^"].any({ sign => file.token_is(at, sign) }) && file.token_is(at + 1, "=")
+    is_changed_too || (file.token_is(at, "=") && !file.token_is(at + 1, "="))
+}
+
+/// Whether the function also puts something new into the place between `first` and `end`. Then the old value may have been moved out.
+priv fn SourceFile.is_filled_again(file: SourceFile, function: FunctionDeclaration, first: u64, end: u64) -> bool {
+    let length = end - first
+    for at in 1..file.tokens.len() {
+        if file.tokens[at].line < function.line || file.token_is(at - 1, ".") || file.token_is(at - 1, "let") { continue }
+        if file.tokens[at].line > function.last_line { break }
+        if !file.is_set_at(at + length) { continue }
+        let is_same = true
+        for i in 0..length { if file.token_text(at + i) != file.token_text(first + i) { is_same = false } }
+        if is_same { return true }
+    }
+    false
+}
+
+/// The place between `first` and `end`, if it is certain that it is only borrowed and what its type is.
+priv fn Source.lent_place(source: Source, index: u64, function: FunctionDeclaration, first: u64, end: u64, depth: u64) -> Option<LentPlace> {
+    if depth > MOST_NAMES || !(source.files[index].kind_at(first) is .Some(.Name)) { return .None }
+    let file = source.files[index]
+    let place = source.part_of(file, source.lent_name(index, function, first, depth) ?? return .None, first + 1, end) ?? return .None
+    if is_lent_type(place.type_text) { return .None }
+    place.written = file.text[file.tokens[first].start..file.tokens[end - 1].end].clone()
+    .Some(place)
+}
+
+/// What `.rows[2].name`, from `first` to `end`, is of `whole`.
+priv fn Source.part_of(source: Source, file: SourceFile, whole: LentPlace, first: u64, end: u64) -> Option<LentPlace> {
+    let place = whole.clone()
+    let at = first
+    while at < end {
+        if file.token_is(at, "[") {
+            // `rows[2..5]` is a view.
+            let close = after_brackets(file, at)
+            for i in at..close { if file.token_is(i, ".") && file.token_is(i + 1, ".") { return .None } }
+            place.type_text = inside(place.type_text, "Vec")
+            if place.type_text == "" { return .None }
+            at = close
+            continue
+        }
+        let declared = source.declared.types[source.find_type(place.space, place.type_text) ?? return .None]
+        let name = plain_name(file.token_text(at + 1))
+        let type_text = ""
+        for field in declared.fields { if plain_name(field.name) == name { type_text = field.type_text.clone() } }
+        if type_text == "" { return .None }
+        place.type_text = type_text
+        place.space = declared.namespace_name.clone()
+        at += 2
+    }
+    .Some(place)
+}
+
+/// What the name at `first` stands for, as a place without a text.
+priv fn Source.lent_name(source: Source, index: u64, function: FunctionDeclaration, first: u64, depth: u64) -> Option<LentPlace> {
+    let file = source.files[index]
+    let word = file.token_text(first)
+    let at = first
+    // How many blocks that are closed again before `first` this is in.
+    let closed: u64 = 0
+    while at > 0 && file.tokens[at - 1].line >= function.line {
+        at -= 1
+        if file.token_is(at, "}") { closed += 1 }
+        if file.token_is(at, "{") && closed > 0 { closed -= 1 }
+        if closed > 0 || !file.token_is(at, word) || file.token_is(at - 1, ".") || file.token_is(at + 1, ".") { continue }
+        match file.meaning_at(at, first) {
+            .NoBinding => {}
+            .Unknown => return .None
+            .Place { first: start, end } => {
+                let place = source.lent_place(index, function, start, end, depth + 1) ?? return .None
+                // `let b = s.best` is a copy of its own from the first change of it on.
+                return if source.is_only_read(file, function, place, .Some(at), start, end, false) { .Some(place) } else { .None }
+            }
+            .Inside { first: start, end, variant } => {
+                let place = source.lent_place(index, function, start, end, depth + 1) ?? return .None
+                place.taken_at = at
+                return source.held_by(place, file.token_text(variant))
+            }
+            .Shared { first: start, end } => return shared_part(source.lent_place(index, function, start, end, depth + 1) ?? return .None)
+            .FrozenField { object, field } => {
+                let state = source.state_of(file, function, object, false) ?? return .None
+                let declared = source.declared.types[source.find_type(state.space, state.type_text) ?? return .None]
+                for known in declared.fields {
+                    if known.name == file.token_text(field) { return shared_part(LentPlace { written: "", type_text: known.type_text.clone(), space: state.space.clone(), is_mut: false }) }
+                }
+                return .None
+            }
+            .Element { first: start, end } => {
+                let place = source.lent_place(index, function, start, end, depth + 1) ?? return .None
+                place.type_text = inside(place.type_text, "Vec")
+                return if place.type_text == "" { .None } else { .Some(place) }
+            }
+            .State { object, is_mut } => return source.state_of(file, function, object, is_mut)
+        }
+    }
+    for parameter in function.parameters {
+        if parameter.name != word { continue }
+        if parameter.convention == "move" { return .None }
+        let type_text = if parameter.type_text == "Self" { function.owner.clone() } else { without_view(parameter.type_text) }
+        return .Some(LentPlace { written: "", type_text, space: function.namespace_name.clone(), is_mut: parameter.convention == "mut", is_view: parameter.type_text.starts_with("view ") })
+    }
+    .None
+}
+
+/// The state of the object that the parameter with its name at `object` stands for.
+priv fn Source.state_of(source: Source, file: SourceFile, function: FunctionDeclaration, object: u64, is_mut: bool) -> Option<LentPlace> {
+    let name = file.token_text(object)
+    for parameter in function.parameters {
+        if parameter.name != name { continue }
+        let class = source.class_of_object(function.namespace_name, parameter.type_text) ?? return .None
+        let declared = source.declared.types[class]
+        return .Some(LentPlace { written: "", type_text: state_type(declared.name), space: declared.namespace_name.clone(), is_mut })
+    }
+    .None
+}
+
+/// What the variant of this name holds in the enum at `place`, if that is one value.
+priv fn Source.held_by(source: Source, move place: LentPlace, variant: str) -> Option<LentPlace> {
+    if variant == "Some" {
+        place.type_text = inside(place.type_text, "Option")
+        return if place.type_text == "" { .None } else { .Some(place) }
+    }
+    let declared = source.declared.types[source.find_type(place.space, place.type_text) ?? return .None]
+    for i in 0..declared.variants.len() {
+        if declared.variants[i] != variant || i >= declared.payloads.len() || declared.payloads[i].len() != 1 { continue }
+        place.type_text = declared.payloads[i][0].1.clone()
+        place.space = declared.namespace_name.clone()
+        return .Some(place)
+    }
+    .None
+}
+
+/// `T` of the `gdblood.Frozen<T>` or `std.sync.Shared<T>` at `place`.
+priv fn shared_part(move place: LentPlace) -> Option<LentPlace> {
+    let frozen = inside(place.type_text.replace("gdblood.Frozen<", "Frozen<"), "Frozen")
+    let part = if frozen == "" { inside(place.type_text.replace("std.sync.Shared<", "Shared<"), "Shared") } else { frozen }
+    if part == "" { return .None }
+    place.type_text = part
+    .Some(place)
+}
+
+/// Whether the name at `at` gets a meaning there, and if so, which one it has at `user`.
+priv fn SourceFile.meaning_at(file: SourceFile, at: u64, user: u64) -> NameMeaning {
+    if file.token_is(at - 1, "let") {
+        let value = at + 1
+        if file.token_is(value, ":") {
+            if file.token_is(value + 1, "view") || file.token_is(value + 1, "[") { return .Unknown }
+            while value < user && !file.token_is(value, "=") { value += 1 }
+        }
+        let end = file.place_end(value + 1) ?? return .Unknown
+        return if file.ends_statement(end) { .Place { first: value + 1, end } } else { .Unknown }
+    }
+    if file.token_is(at - 1, "for") && file.token_is(at + 1, "in") {
+        let first = if file.token_is(at + 2, "mut") { at + 3 } else { at + 2 }
+        let block = file.block_after(first) ?? return .Unknown
+        if user >= after_brackets(file, block) { return .NoBinding }
+        return if user > block && file.place_end_before_block(first) == .Some(block) { .Element { first, end: block } } else { .Unknown }
+    }
+    let is_held = at > 3 && file.token_is(at - 1, "(") && starts_with_capital(file.token_text(at - 2)) && file.token_is(at - 3, ".") && file.token_is(at + 1, ")")
+    let variant = if is_held { at - 2 } else { 0 }
+    if is_held && file.token_is(at - 4, "is") {
+        let block = file.block_after(at + 2) ?? return .Unknown
+        if user >= after_brackets(file, block) { return .NoBinding }
+        let first = file.place_start(at - 4) ?? return .Unknown
+        return .Inside { first, end: at - 4, variant }
+    }
+    if is_held && file.token_is(at - 4, "let") && file.token_is(at + 2, "=") {
+        let end = file.place_end(at + 3) ?? return .Unknown
+        return if file.token_is(end, "else") { .Inside { first: at + 3, end, variant } } else { .Unknown }
+    }
+    if is_held && file.token_is(at + 2, "=>") {
+        if file.arm_end(at + 3) <= user { return .NoBinding }
+        let open = file.block_around(at - 3) ?? return .Unknown
+        let first = file.place_start(open) ?? return .Unknown
+        return if first > 0 && file.token_is(first - 1, "match") { .Inside { first, end: open, variant } } else { .Unknown }
+    }
+    // `me.league().read() { league => ..` and `std.sync.Shared.with(shared) { state => ..`
+    if file.token_is(at + 1, "=>") && at > 7 && file.token_is(at - 1, "{") && file.token_is(at - 2, ")") {
+        let opening = before_brackets(file, at - 2)
+        if file.token_is(opening - 1, "with") && opening + 1 < at - 2 { return .Shared { first: opening + 1, end: at - 2 } }
+        if file.token_is(opening - 1, "read") && opening + 1 == at - 2 && file.token_is(opening - 2, ".") {
+            let end = opening - 2
+            let is_getter = end > 4 && file.token_is(end - 1, ")") && file.token_is(end - 2, "(") && file.token_is(end - 4, ".") && file.kind_at(end - 5) is .Some(.Name) && !file.token_is(end - 6, ".")
+            if is_getter { return .FrozenField { object: end - 5, field: end - 3 } }
+            if file.place_start(end) is .Some(first) && first + 1 < end { return .Shared { first, end } }
+        }
+    }
+    // `me.edit() { mut s => ..`
+    let opening = if file.token_is(at - 1, "mut") { at - 1 } else { at }
+    if file.token_is(at + 1, "=>") && opening > 6 && file.token_is(opening - 1, "{") && file.token_is(opening - 2, ")") && file.token_is(opening - 3, "(") && gives_state(file.token_text(opening - 4)) {
+        let is_plain = file.token_is(opening - 5, ".") && file.kind_at(opening - 6) is .Some(.Name) && !file.token_is(opening - 7, ".")
+        return if is_plain { .State { object: opening - 6, is_mut: opening != at } } else { .Unknown }
+    }
+    if file.is_in_pattern(at) { .Unknown } else { .NoBinding }
+}
+
+/// The end of `s.rows` in `for row in s.rows {`.
+priv fn SourceFile.place_end_before_block(file: SourceFile, first: u64) -> Option<u64> {
+    let at = first
+    while !file.token_is(at, "{") {
+        if file.token_is(at, "[") {
+            at = after_brackets(file, at)
+            continue
+        }
+        if !file.token_is(at, ".") && !(file.kind_at(at) is .Some(.Name)) { return .None }
+        at += 1
+    }
+    .Some(at)
+}
+
+/// The end of the value of a `match` that begins at `first`.
+priv fn SourceFile.arm_end(file: SourceFile, first: u64) -> u64 {
+    if file.token_is(first, "{") { return after_brackets(file, first) }
+    let at = first
+    while at < file.tokens.len() && !file.token_is(at, ",") && !file.token_is(at, "}") {
+        at = if file.opens(at) { after_brackets(file, at) } else { at + 1 }
+        // `else` in a line of its own is no new pattern.
+        if file.starts_line(at) && !file.goes_on_at(at) && !file.token_is(at, "else") { break }
+    }
+    at
+}
+
+/// Whether the name at `at` may get its meaning there in some other way: `let (a, b) = `, `{ a, b => `, `for (i, row) in`.
+priv fn SourceFile.is_in_pattern(file: SourceFile, at: u64) -> bool {
+    let i = at
+    while i > 0 {
+        i -= 1
+        if file.token_is(i, "let") || file.token_is(i, "for") || file.token_is(i, "is") { return true }
+        let is_type = file.token_is(i, "{") && i > 0 && starts_with_capital(file.token_text(i - 1))
+        let goes_on = file.kind_at(i) is .Some(.Name) || [",", "(", ".", ":", "|"].any({ sign => file.token_is(i, sign) }) || is_type
+        if !goes_on || ["if", "in", "else", "return", "match", "while"].any({ word => file.token_is(i, word) }) { break }
+    }
+    i = at + 1
+    while !file.starts_line(i) && (file.kind_at(i) is .Some(.Name) || [",", "(", ")", "|", "}", ":"].any({ sign => file.token_is(i, sign) })) { i += 1 }
+    file.token_is(i, "=>")
+}
+
+// Types, as the author wrote them.
+
+priv fn without_view(type_text: str) -> str { if type_text.starts_with("view ") { type_text[5..type_text.len()].trim() } else { type_text.clone() } }
+
+/// Whether a value of this type is only a view of something, which costs nothing to hand on.
+priv fn is_lent_type(type_text: str) -> bool { type_text.starts_with("view ") || type_text.starts_with("[") }
+
+/// Whether a value of this type has a list in it, as far as the author's types say.
+priv fn Source.holds_list(source: Source, space: str, type_text: str, depth: u64) -> bool {
+    if depth > MOST_NAMES || is_lent_type(type_text) || type_text.starts_with("fn(") { return false }
+    let plain: str = if type_text.starts_with("std.") { type_text[4..type_text.len()].clone() } else { type_text.clone() }
+    if plain.starts_with("(") && plain.ends_with(")") { return type_parts(plain[1..plain.len() - 1].clone()).any({ part => source.holds_list(space, part, depth + 1) }) }
+    let outer = plain.split("<")[0].clone()
+    if LISTS.contains(outer) { return true }
+    if outer != plain {
+        let is_plain = (outer == "Option" || outer == "Box" || outer == "Result") && plain.ends_with(">")
+        return is_plain && type_parts(plain[outer.len() + 1..plain.len() - 1].clone()).any({ part => source.holds_list(space, part, depth + 1) })
+    }
+    let declared = source.declared.types[source.find_type(space, plain) ?? return false]
+    // An object is a handle.
+    if declared.is_state && class_of_state(plain) is .None { return false }
+    for field in declared.fields { if source.holds_list(declared.namespace_name, field.type_text, depth + 1) { return true } }
+    for payload in declared.payloads { for (_, part) in payload { if source.holds_list(declared.namespace_name, part, depth + 1) { return true } } }
+    false
+}
+
+/// `str` and `Vec<(u8, u8)>` in `str, Vec<(u8, u8)>`.
+priv fn type_parts(text: str) -> Vec<str> {
+    let parts: Vec<str> = []
+    let depth: u64 = 0
+    let start: u64 = 0
+    for at in 0..text.len() {
+        let c = text.byte(at)
+        if c == '<' || c == '(' || c == '[' { depth += 1 }
+        if (c == '>' || c == ')' || c == ']') && depth > 0 { depth -= 1 }
+        if c == ',' && depth == 0 {
+            parts.push(text[start..at].trim())
+            start = at + 1
+        }
+    }
+    parts.push(text[start..text.len()].trim())
+    parts
+}
+
+/// The type of `place` as code in `namespace_name` has to write it: `map.Part` for a `Part` of the package `map`.
+priv fn Source.type_from(source: Source, namespace_name: str, place: LentPlace) -> str {
+    if place.space == namespace_name { return place.type_text.clone() }
+    let out = ""
+    let at: u64 = 0
+    let text = place.type_text
+    while at < text.len() {
+        let end = at
+        while end < text.len() && (is_name_start(text.byte(end)) || is_digit(text.byte(end)) || text.byte(end) == '.') { end += 1 }
+        if end == at {
+            out.push(text[at..at + 1])
+            at += 1
+            continue
+        }
+        let word: str = text[at..end].clone()
+        let full = full_name(place.space, word)
+        out.push(if source.types.contains(full) { full } else { word })
+        at = end
+    }
+    out
+}

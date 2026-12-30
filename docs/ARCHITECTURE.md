@@ -140,6 +140,11 @@ realms. A class is an ordinary struct whose state is reached through a `std.hot`
 - `edit` times its copy. C adds up the copies over 10 µs of each class and warns once when they take 10 ms
   of a second. That is the time the thread ran, so a busy machine does not count against an author. As that
   clock is slow to read, it is used only for 100 ms after a copy that looked long, on any thread.
+- Copies inside an expression never pass there. `silent_copies.blood` in the command finds them in the text: Blood 0.0.26 lends a place to a
+  plain `let`, but copies it when an `if`, a `match`, `??`, a `catch` or a `loop` hands it on. Where a value of its own is needed, Blood
+  refuses a borrowed one, unless another branch makes a new value; then the command looks at what the code does with it. So such a copy is
+  waste, and a warning needs no size and no count. Measuring them in the tests was the other choice. Blood's record of allocations keeps six
+  callers, and with structs in lists in structs the author's line is not among them; and it only sees what runs.
 - C keeps the objects each thread is editing. After a trap it asks Blood to end those edits, adds what
   became of the values to the error, and it lets every engine call made inside `edit` be reported.
 - The type of the object and the methods for single fields are written by the `gdblood` command. All of these methods

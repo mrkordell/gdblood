@@ -1170,6 +1170,13 @@ A rule uses the fields of `s` like any struct's. With `me`, every field of a cla
   log warns about a class that spends 10 ms of a second on such copies, and names the field that takes the time. If you
   mostly read it, [freeze it](#large-data-that-jobs-only-read): a `gdblood.Frozen` is not copied. `edit_in_place` makes no
   copy either, but an error in it puts the object back to its default values.
+- **An `if`, a `match`, `??`, a `catch` or a `loop` that hands on a list copies it.** `let from = s.parts` lends the list, but
+  `let from = if is_far { s.rough } else { s.parts }` copies all of it, each time, and Blood says nothing. Write what it is, and
+  it is lent: `let from: view Vec<Part> = if is_far { s.rough } else { s.parts }`. With `??` that does not help. Take the value
+  apart: `if s.kept is .Some(parts) { .. }`. `gdblood check` warns of such lines where it knows the type and that the value is
+  only read, and names the line to write if one is certain to lend. It does not know how long the list is. If you want the copy,
+  write `.clone()` in each branch, and it is silent. Copies that are written, such as `.clone()`, `get`, `lookup` or `filter` in a
+  loop, it leaves to you: `gdblood game profile` shows what they cost.
 - **To use up what a list holds**, such as the results of a job, take it: `for row in me.take_rows() { .. }`. The field has the
   default of its type afterwards, `[]` or `.None`, not the one you declared. A struct of your own needs
   `@derive(Default)` for it. Resources in the value live until the method returns. If that goes wrong afterwards, the field stays

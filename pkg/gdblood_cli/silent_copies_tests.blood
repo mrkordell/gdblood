@@ -1,0 +1,184 @@
+namespace gdblood_cli
+
+// Each line in here was measured with Blood 0.0.26: what gets a warning copies the list, and what gets none lends it or means the copy.
+
+priv const QUEUES: str = """
+    namespace mill
+
+    pub struct Sack { pub grains: Vec<f32> = [], pub at: u64 = 0, pub name: str = "", pub label: Label = Label {} }
+    pub struct Label { pub text: str = "" }
+    pub struct Size { pub wide: f32 = 0.0, pub high: f32 = 0.0 }
+    pub enum Load { Nothing, Sacks { all: Vec<Sack> }, Heap(Vec<Sack>) }
+    pub struct Queue {
+        pub sacks: Vec<Sack> = []
+        pub rough: Vec<Sack> = []
+        pub spare: Option<Vec<Sack>> = .None
+        pub first: Option<Sack> = .None
+        pub best: Sack = Sack {}
+        pub load: Load = .Nothing
+        pub cold: gdblood.Frozen<Vec<Sack>> = gdblood.Frozen.none()
+        pub size: Size = Size {}
+        pub ways: Map<str, Sack> = Map.new()
+        pub name: str = ""
+        pub at: u64 = 0
+    }
+
+    @derive(gdblood.Class)
+    pub struct Mill.State {
+        pub node: gdblood.Node
+        pub queue: Queue = Queue {}
+        pub rows: Vec<str> = []
+        pub others: Vec<str> = []
+        pub plan: gdblood.Frozen<Queue> = gdblood.Frozen.none()
+    }
+
+    pub fn Sack.fill(mut s: Sack) { s.at += 1 }
+    pub fn Sack.weight(s: Sack) -> u64 { s.at }
+
+    pub fn weigh(sacks: Vec<Sack>) -> u64 { sacks.len() }
+    pub fn count(sack: Sack) -> u64 { sack.at }
+    pub fn stow(move sacks: Vec<Sack>) -> u64 { sacks.len() }
+    pub fn stow_name(move name: str) -> u64 { name.len() }
+    pub fn push(name: str) -> u64 { name.len() }
+    pub fn Queue.keep(q: Queue, sacks: Vec<Sack>) -> u64 { sacks.len() }
+    pub fn made() -> Option<Vec<Sack>> { .None }
+    pub fn shown(q: view Queue) -> Option<view Vec<Sack>> { .Some(q.sacks) }
+    pub fn load() -> Vec<Sack> fails { NotFound } { [] }
+
+    pub fn Queue.next(CONVENTIONq: Queue, asked: bool, other: view Queue, lines: Vec<str>, kept: std.sync.Shared<Queue>) -> u64 {
+        LINE
+    }
+
+    pub fn Mill.show(me: Mill, asked: bool) {
+        LINE
+    }
+
+    test "a" { let from = if asked { q.sacks } else { q.rough } }
+    """
+
+priv fn copies_in(line: str, convention: str = "") -> Vec<Problem> {
+    let text = QUEUES.replace("CONVENTION", convention).replace("LINE", line)
+    let plan = plan_generated([SourceFile.read("mill/queue.blood", "mill", text)], Bindings.parse("class\tNode\tObject\n"), [])
+    plan.problems.filter() { problem => problem.message.contains("with everything in it") }
+}
+
+test "a choice that copies a list gets a warning, with the line that lends it" {
+    let found = copies_in("let from = if asked { q.sacks } else { q.rough }")
+    assert found.len() == 1 && found[0].kind == "warning" && found[0].line == 44 && found[0].file == "mill/queue.blood"
+    assert found[0].message.contains("`q.sacks` or `q.rough`")
+    assert found[0].fix.contains("`let from: view Vec<Sack> = if asked { q.sacks } else { q.rough }`") && found[0].fix.contains("`q.sacks.clone()` and `q.rough.clone()`")
+}
+
+test "every form of a choice that copies is found" {
+    for convention in ["", "mut "] {
+        for line in [
+            "let from = if asked { q.sacks } else { [] }", "let from: Vec<Sack> = if asked { q.sacks } else { q.rough }", "let from = match q.at { 0 => q.sacks, _ => q.rough }"
+            "let from = match q.at {\n        0 => q.sacks\n        _ => { q.rough }\n    }\n    from.len()", "let from = if asked { if q.at == 0 { q.sacks } else { [] } } else { [] }"
+            "let from = if asked {\n        let a = 1\n        q.sacks\n    } else {\n        []\n    }", "let from = if q.at == 0 { [] } else if asked { q.sacks } else { [] }"
+            "for i in 0..4 { let one = if asked { q.sacks[i] } else { Sack {} }; one.weight() }", "let from = { let a = asked; if a { q.sacks } else { q.rough } }", "let one = if asked { q.best } else { other.best }", "let load = if asked { q.load } else { .Nothing }"
+            "weigh(if asked { q.sacks } else { q.rough })", "(if asked { q.sacks } else { q.rough }).len()", "for sack in if asked { q.sacks } else { q.rough } { count(sack) }"
+            "let all = q.sacks\n    let from = if asked { all } else { [] }", "let from = if q.spare is .Some(kept) { kept } else { [] }", "let from = match q.spare { .Some(kept) => kept, .None => [] }"
+            "let .Some(one) = q.first else { return 0 }\n    let two = if asked { one.grains } else { [] }", "for sack in q.sacks { let from = if asked { sack.grains } else { [] } }"
+            "let from = load() catch { NotFound => q.sacks }", "let from = load() catch {\n        _ => { q.sacks }\n    }\n    weigh(from)", "weigh(load() catch { _ => q.sacks })", "let from = try { load()? } catch { _ => if asked { q.sacks } else { q.rough } }"
+            "let from = loop { break q.sacks }", "let from = loop (i: u64 = 0) {\n        if i == 3 { break q.sacks }\n        continue(i + 1)\n    }\n    from.len()", "let from = loop { for i in 0..3 { break }; break q.rough }"
+            "let from = match q.load { .Heap(all) => all, _ => q.sacks }", "let from = if asked { q.sacks } else { q.rough }\n    .Some(from.len())", "let from = match q.load {\n        .Heap(all) => all\n        .Nothing => []\n    }", "let from = if q.load is .Heap(all) { all } else { [] }", "let from: Option<Vec<Sack>> = if asked { q.spare } else { .None }\n    if from is .Some(all) { all.len() } else { 0 }"
+            "let from = made() ?? q.sacks", "let from = load() ?? q.sacks\n    from.len()", "weigh(made() ?? q.sacks)", "let from = match made() { .Some(v) => v, .None => q.sacks }\n    from.len()"
+            "let from = if asked { q.sacks } else { [] }\n    let n = weigh(from) + from.len() + from[0].at\n    for sack in from { count(sack) }", "let one = if asked { q.best } else { Sack {} }\n    let at = one.at\n    at", "let one = if asked { q.best } else { Sack {} }\n    push(one.name)", "let one = if asked { q.best } else { Sack {} }\n    if one.name == \"a\" { one.weight() } else { mill.count(one) }"
+            "let from = if asked { q.sacks } else { [] }\n    if from.is_empty() || from.any { x => x.at == 1 } { 1 } else { from[0].weight() }", "let from = if asked { q.sacks } else { [] }\n    q.keep(from)", "let one = if asked { q.best } else { Sack {} }\n    for grain in one.grains { q.at }"
+            "let from = if asked { lines } else { [] }", "let from = if asked { q.sacks } else { return 0 }", "let n = \"$${(if asked { q.sacks } else { q.rough }).len()}\""
+        ] {
+            let found = copies_in(line, convention)
+            if found.len() != 1 { dbg(line.clone()) }
+            assert found.len() == 1
+        }
+    }
+    assert copies_in("let n = me.read() { s => let from = if asked { s.rows } else { s.others }; from.len() }").len() == 1
+    assert copies_in("let n = me.plan().read() { plan => let from = if asked { plan.sacks } else { plan.rough }; from.len() }").len() == 1
+    assert copies_in("let n = q.cold.read() { all => let from = if asked { all } else { [] }; from.len() }").len() == 1
+    assert copies_in("let n = std.sync.Shared.with(kept) { all => let from = if asked { all.sacks } else { [] }; from.len() }").len() == 1
+    assert copies_in("me.edit() { mut s => let from = if asked { s.rows } else { [] }; s.queue.at = from.len() }").len() == 1
+}
+
+test "what stands before `??` is copied too, and a view of it is no cure" {
+    let found = copies_in("let from = q.spare ?? []")
+    assert found.len() == 1 && found[0].fix.contains("`let from: view Vec<Sack> = if q.spare is .Some(kept) { kept } else { [] }`")
+    let leaving = copies_in("let from = q.spare ?? return 0")
+    assert leaving.len() == 1 && leaving[0].fix.contains("`let .Some(from) = q.spare else { return 0 }`")
+    for line in ["let from: view Vec<Sack> = q.spare ?? []", "(q.spare ?? []).len()", "weigh(q.spare ?? q.sacks)", "for sack in q.spare ?? [] { count(sack) }", "let one = (q.first ?? Sack {}).at"] { assert copies_in(line).len() == 1 }
+}
+
+test "a line is advised only where it is certain to lend" {
+    for line in [
+        "let from = match made() { .Some(v) => v, .None => q.sacks }", "let from = if made() is .Some(v) { v } else { q.sacks }", "let from = made() ?? q.sacks", "let from = q.spare ?? made() ?? q.sacks", "let from = q.spare ?? if asked { q.sacks } else { [] }"
+    ] {
+        let found = copies_in(line)
+        assert !found.is_empty()
+        assert !found.any({ problem => problem.fix.contains("`let ") })
+    }
+    assert copies_in("let from = match q.spare {\n        .Some(all) => all\n        .None => q.sacks\n    }")[0].message.contains("`all` or `q.sacks`")
+    assert copies_in("let from = load() catch { _ => q.sacks }")[0].fix.contains("`let from: view Vec<Sack> = load() catch { _ => q.sacks }`")
+    assert copies_in("weigh(q.spare ?? q.sacks)")[0].fix.contains("`let lent: view Vec<Sack> = if q.spare is .Some(kept) { kept } else { q.sacks }`, or `: [Sack]`")
+    assert copies_in("let from = q.spare ?? q.sacks")[0].message.contains("`q.spare` or `q.sacks`")
+}
+
+test "no line is advised for what is taken out of a `view` parameter inside a branch" {
+    for line in [
+        "let from = match other.spare { .Some(v) => v, .None => other.sacks }", "let from = if other.spare is .Some(v) { v } else { other.sacks }", "let from = other.spare ?? other.sacks", "let from = other.spare ?? []"
+        "let from = match other.load { .Heap(v) => v, .Nothing => other.sacks }", "let from = if other.first is .Some(v) { v.grains } else { [] }"
+    ] {
+        let found = copies_in(line)
+        assert found.len() == 1 && !found[0].fix.contains("`let ")
+    }
+    for line in ["let from = if asked { other.sacks } else { other.rough }", "let from = other.spare ?? return 0", "let .Some(one) = other.first else { return 0 }\n    let from = if asked { one.grains } else { [] }"] {
+        assert copies_in(line)[0].fix.contains("`let ")
+    }
+}
+
+test "what a view needs further down is said too" {
+    let found = copies_in("let from = if asked { q.sacks } else { q.rough }\n    keep(from.clone())\n    weigh(from)")
+    assert found.len() == 1 && found[0].fix.contains("`from.to_owned()` for `from.clone()`") && found[0].fix.contains("`: [Sack]`")
+    let plain = copies_in("let from = if asked { q.sacks } else { q.rough }\n    from.len()")
+    assert !plain[0].fix.contains("to_owned") && !plain[0].fix.contains("`: [")
+}
+
+test "nothing is said of what is lent, small, unknown or meant" {
+    for convention in ["", "mut "] {
+        for line in [
+            "let from = q.sacks", "let from = { q.sacks }", "let one = q.sacks[0]", "let from: view Vec<Sack> = if asked { q.sacks } else { q.rough }", "let from: [Sack] = match q.at { 0 => q.sacks, _ => q.rough }"
+            "let from = if asked { q.sacks.view_of() } else { q.rough.view_of() }", "let from = if asked { q.sacks.clone() } else { q.rough.clone() }", "let from = if asked { q.sacks[0..2] } else { q.rough[0..2] }"
+            "let many = if asked { q.sacks.len() } else { q.rough.len() }", "if asked { weigh(q.sacks) } else { weigh(q.rough) }", "let size = if asked { q.size } else { other.size }", "let at = if asked { q.sacks[0].at } else { q.at }"
+            "let name = if asked { q.name } else { \"\" }", "let cold = if asked { q.cold } else { other.cold }", "let from = if asked { find(q) } else { [] }", "let from = q.find() ?? []", "let at = q.ways.get_view(1) ?? 0"
+            "let mine: Vec<Sack> = []\n    let from = if asked { mine } else { [] }", "let mine = find(q)\n    let from = if asked { mine } else { [] }", "let from = q.sacks.get_view(0) ?? return 0"
+            "let one = if asked { q.best } else { other.best }\n    one.at += 1", "let one = if asked { q.best } else { Sack {} }\n    one.fill()", "let one = if asked { q.best } else { Sack {} }\n    one.grains.push(1.0)"
+            "let from = q.spare ?? []\n    from.push(Sack {})", "let one = if asked { q.best } else { Sack {} }\n    keep(move one)", "let one = q.best\n    one.at += 1\n    let two = if asked { one } else { Sack {} }"
+            "if q.spare is .Some(kept) { weigh(kept) }\n    let from = if asked { kept } else { [] }", "let (from, at) = find(q)\n    let two = if asked { from } else { [] }", "all.map { lines, at => let two = if asked { lines } else { [] }; two.len() }"
+            "let from = if asked { q.sacks } else { [] }\n    stow(from)", "let from = if asked { q.sacks } else { [] }\n    stow(move from)", "let from = if asked { q.sacks } else { [] }\n    all.push(from)", "let from = load() catch { _ => q.sacks }\n    all.push(from)"
+            "let from = if asked { q.sacks } else { [] }\n    let new = Queue { sacks: from }", "let from = if asked { q.sacks } else { [] }\n    let other = from", "let from = if asked { q.sacks } else { [] }\n    other.sacks = from\n    .Some(1)", "let from = if asked { q.sacks } else { [] }\n    from", "let one = if asked { q.best } else { Sack {} }\n    other.grains = one.grains"
+            "let new: Option<Vec<Sack>> = .Some(if asked { q.sacks } else { [] })", "let new = (if asked { q.sacks } else { [] }, 1)", "let new = Queue { sacks: made() ?? q.sacks }", "let from = made() ?? q.sacks\n    stow(from)"
+            "let from: Option<Vec<Sack>> = if asked { q.spare } else { .None }\n    if from is .Some(all) { stow(all) } else { 0 }"
+            "let from = q.sacks\n    if asked { from = q.rough }\n    from.len()", "let from = shown(q) ?? q.sacks", "let one = q.sacks.get_view(0) ?? q.best", "let from = if asked { move mine } else { move yours }", "let from = move mine ?? move yours"
+            "let from: view Vec<Sack> = load() catch { _ => q.sacks }", "let from: [Sack] = loop { break q.sacks }", "loop { if asked { break }; q.at += 1 }", "load() catch { _ => return 0 }", "let one = if asked { q.sacks.get_view(0) } else { q.rough.get_view(0) }"
+            "let one = if asked { q.best } else { Sack {} }\n    one.name", "let one = if asked { q.best } else { Sack {} }\n    one.label", "let one = if asked { q.best } else { Sack {} }\n    lines.push(one.name)", "let one = if asked { q.best } else { Sack {} }\n    stow_name(one.name)"
+            "let one = if asked { q.best } else { Sack {} }\n    let label = one.label", "let one = if asked { q.best } else { Sack {} }\n    let new = Label { text: one.name }"
+            "let from = if asked { q.sacks } else { [] }\n    from.sort_by_key() { x => x.at }", "let from = if asked { q.sacks } else { [] }\n    from.dedup_by() { a, b => a.at == b.at }", "let from = if asked { q.sacks } else { [] }\n    from.sort_unstable_by() { a, b => a.at.cmp(b.at) }"
+            "let from = if asked { q.sacks } else { [] }\n    from.retain { x => x.at > 1 }", "let one = if asked { q.best } else { Sack {} }\n    one.grains.retain { x => x > 1.0 }", "let ways = if asked { q.ways } else { Map.new() }\n    ways.put(\"k\", Sack {})"
+            "let ways = if asked { q.ways } else { Map.new() }\n    let few = ways.filter() { k, _ => k != \"\" }", "let from = if asked { q.sacks } else { [] }\n    from.unheard_of()", "let from = if asked { q.sacks } else { [] }\n    std.unheard.of(from)"
+            "let from = if asked { q.sacks } else { q.rough }\n    from.unheard_of()", "let mine: Option<Vec<Sack>> = .None\n    let from = mine ?? []", "let mine = find(q)\n    let from = if asked { mine.sacks } else { mine.rough }", "let from = made() ?? []"
+            "if asked { q.sacks }", "let one = if asked { q.sacks[0] } else { Sack {} }\n    one.weight()", "let from: [Sack] = { let a = asked; if a { q.sacks } else { q.rough } }", "let best = if asked { BEST } else { [] }"
+        ] {
+            let found = copies_in(line, convention)
+            if !found.is_empty() { dbg(line.clone()) }
+            assert found.is_empty()
+        }
+    }
+    let moved = "let from = if asked { q.sacks } else { q.rough }"
+    assert copies_in(moved, "move ").is_empty()
+    assert copies_in("$moved\n    q.sacks = []\n    q.rough = []", "mut ").is_empty()
+}
+
+test "a type of another package gets its name" {
+    let parts = SourceFile.read("map/part.blood", "map", "namespace map\n\npub struct Part { pub at: Vec<f32> = [] }\npub struct Maker { pub parts: Vec<Part> = [], pub rough: Vec<Part> = [] }\n")
+    let drawing = SourceFile.read("draw/draw.blood", "draw", "namespace draw\n\npub fn next(m: map.Maker, asked: bool) -> u64 {\n    let from = if asked { m.parts } else { m.rough }\n    from.len()\n}\n")
+    let plan = plan_generated([parts, drawing], Bindings.parse("class\tNode\tObject\n"), [])
+    assert plan.problems.any({ problem => problem.fix.contains("let from: view Vec<map.Part> = if asked") })
+}

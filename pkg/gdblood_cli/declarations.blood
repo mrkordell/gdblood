@@ -463,6 +463,18 @@ pub fn after_brackets(file: SourceFile, opening: u64) -> u64 {
     at
 }
 
+/// The bracket that the one at `closing` closes.
+pub fn before_brackets(file: SourceFile, closing: u64) -> u64 {
+    let depth: u64 = 0
+    let at = closing
+    loop {
+        if file.token_is(at, ")") || file.token_is(at, "]") || file.token_is(at, "}") { depth += 1 }
+        if file.token_is(at, "(") || file.token_is(at, "[") || file.token_is(at, "{") { depth -= 1 }
+        if depth == 0 || at == 0 { return at }
+        at -= 1
+    }
+}
+
 /// The place after the type at `first`: `Vec<str>`, `(i64, str)`, `[u8]`, `view T` or `|T| -> R`.
 priv fn after_type(file: SourceFile, first: u64) -> u64 {
     let at = first
