@@ -367,6 +367,8 @@ func _verify_ownership() -> void:
 	tex = null
 	mat.set_shader_parameter("tex", null)
 	_expect(not is_instance_id_valid(tex_id), "Ref.to_variant leaked a reference in ShaderMaterial.set_shader_parameter")
+	var discarded_id: int = checks.call("discarded_shader_texture_id")
+	_expect(discarded_id != 0 and not is_instance_id_valid(discarded_id), "an unretained Ref.to_variant leaked after callback return")
 	# The first rounds fill caches that later rounds reuse.
 	for i in 10:
 		_run_binding_round(checks)

@@ -24,15 +24,17 @@ priv const EDIT_CHECK_COPY: str = ".gdblood/edit_check"
 pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     if !k.source.files.any({ file => file.has_edit() }) { return [] }
     let found: Vec<Problem> = []
+    let blocked = ""
     // At first whatever names the engine in its `needs` may reach it. What a refused call leads to is then `asked`: it loses the engine, and Blood
     // says which of it cannot do without. Those are `reaching`, and the next round finds their callers.
     let asked: Vec<EngineFunction> = []
     let reaching: Vec<EngineFunction> = []
     let bundles = k.source.engine_bundles()
-    for number in 0..MAX_ROUNDS {
+    for _number in 0..MAX_ROUNDS {
         let round = k.run_edit_check(asked.filter({ function => !reaching.contains(function) }), bundles)?
-        if number == 0 && round.other != "" {
-            found.push(Problem { message: "gdblood could not look for calls of Godot inside `edit`, and this is not your mistake. Blood said: ${round.other}", kind: "could_not_check", stage: "types" })
+        if blocked == "" && round.other != "" {
+            blocked = round.other.clone()
+            found.push(Problem { message: "gdblood could not look for calls of Godot inside `edit`, and this is not your mistake. Blood said: $blocked", kind: "could_not_check", stage: "types" })
         }
         let is_new = false
         for r in round.needing {
@@ -47,6 +49,9 @@ pub fn GameKnowledge.check_edits(mut k: GameKnowledge) -> Vec<Problem> needs { s
         return found
     }
     // Too deep to know.
+    if blocked == "" {
+        found.push(Problem { message: "gdblood could not finish looking for calls of Godot inside `edit` after $MAX_ROUNDS rounds", kind: "could_not_check", stage: "types" })
+    }
     found
 }
 
@@ -77,15 +82,16 @@ pub fn parse_edit_check_output(text_out: str) -> EditCheckRound {
     for text in refused {
         // After a refusal in a `let`, Blood does not look at the rest of that function. The next check does.
         let is_engine = text.contains("`gdblood_sys.GdExtensionDispatch`") || text.contains("`gdblood.GodotCalls`")
-        let r = Rejection.read(text) ?? continue
+        let is_ignored = text.contains("[access] rejected") || (!is_engine && text.contains("cannot be captured by a `par_map`"))
+        let .Some(r) = Rejection.read(text) else {
+            if !is_ignored && round.other == "" { round.other = text.lines()[0].clone() }
+            continue
+        }
         if is_engine && text.contains("cannot be captured by a `par_map`") {
             round.calls.push(r)
         } else if is_engine && text.contains("which the enclosing definition does not hold") {
             round.needing.push(r)
-        } else if text.contains("[access] rejected") {
-            // An inlined closure may give away a value from around it, and one that is not may not: `me.edit() { mut s => s.title = title }`. The
-            // calls of services come before that.
-        } else if round.other == "" && !text.contains("cannot be captured by a `par_map`") {
+        } else if !is_ignored && round.other == "" {
             round.other = text.lines()[0].clone()
         }
     }
@@ -395,7 +401,7 @@ pub fn ask_for_tasks(text: str) -> str {
         if line.starts_with(ENGINE_BUNDLE) && line.ends_with(" }") {
             lines.push("${line[0..line.len() - 2]}, std.tasks.Tasks }")
             lines.push(line.replace(ENGINE_BUNDLE, "pub bundle EngineAlone = {"))
-            lines.push("pub bundle Tasks = { std.tasks.Tasks }")
+            lines.push(if line.contains("gdblood_state.Libm") { "pub bundle Tasks = { std.tasks.Tasks, gdblood_state.Libm }" } else { "pub bundle Tasks = { std.tasks.Tasks }" })
             lines.push("pub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }")
         } else {
             lines.push(line.replace("needs { Godot", "needs { EngineAlone").replace("needs { gdblood.Godot", "needs { gdblood.EngineAlone"))

@@ -1105,7 +1105,18 @@ pub fn ClickCounter.move_in_edit(me: ClickCounter) needs { gdblood.Godot } {
 
 
 def try_ref_to_variant_refused(game: Path, _name: str) -> str:
-    """Passing `Ref<T>` to `GodotType.to_variant` must fail to compile rather than leaking a reference."""
+    """Passing `Ref<T>` to `GodotType.to_variant` must fail to compile rather than leaking a reference,
+    and a game's own `struct Ref<T>` must not be wrapped as `gdblood.Ref<T>`."""
+    append(game, COUNTER, """
+@derive(gdblood.GodotType)
+pub struct Ref<T> { pub val: T }
+
+/// @method
+pub fn ClickCounter.own_ref(_me: ClickCounter) -> Ref<i64> { Ref { val: 1 } }
+""")
+    status, answer = check(game, "--quick")
+    if status != 0 or not answer["ok"]:
+        return f"game's own `struct Ref<T>` failed check:\n{json.dumps(answer, indent=2)}"
     append(game, COUNTER, """
 pub fn ClickCounter.leaking_variant(_me: ClickCounter) needs { gdblood.Godot } {
     let style = gdblood.StyleBoxFlat.new()
@@ -1115,6 +1126,8 @@ pub fn ClickCounter.leaking_variant(_me: ClickCounter) needs { gdblood.Godot } {
     status, answer = check(game, "--quick")
     if status != 1 or answer["ok"] or answer["stopped_at"] != "types":
         return f"expected compile error in types, got {status}:\n{json.dumps(answer, indent=2)}"
+    if not any(".to_variant()" in problem.get("fix", "") for problem in answer.get("problems", [])):
+        return f"missing `.to_variant()` hint:\n{json.dumps(answer, indent=2)}"
     return ""
 
 

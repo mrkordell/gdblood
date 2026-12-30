@@ -1433,16 +1433,17 @@ priv const ACCESSOR_START: str = "_gdblood_"
 priv enum RefReturn { None, Ref, OptionalRef }
 
 /// Whether `type_text` is `gdblood.Ref<T>` or `Option<gdblood.Ref<T>>` (following type aliases).
+/// Bare `Ref<T>` is not matched, because a game may declare a `struct Ref<T>` of its own.
 priv fn Source.ref_return_kind(source: Source, namespace_name: str, type_text: str, depth: u64 = 0) -> RefReturn {
     if depth > 16 { return .None }
     let trimmed: str = type_text.trim().clone()
-    let short = trimmed.replace("gdblood.", "").replace("std.", "")
-    if short.starts_with("Ref<") && short.ends_with(">") { return .Ref }
-    if short.starts_with("Option<") && short.ends_with(">") {
-        let open = (try trimmed.find("<")).ok() ?? return .None
-        let inner: str = trimmed[open + 1..trimmed.len() - 1].trim()
-        if source.ref_return_kind(namespace_name, inner, depth + 1) is .Ref { return .OptionalRef }
-        return .None
+    if trimmed.starts_with("gdblood.Ref<") && trimmed.ends_with(">") { return .Ref }
+    for prefix in ["Option<", "std.Option<", "std.option.Option<"] {
+        if trimmed.starts_with(prefix) && trimmed.ends_with(">") {
+            let inner: str = trimmed[prefix.len()..trimmed.len() - 1].trim()
+            if source.ref_return_kind(namespace_name, inner, depth + 1) is .Ref { return .OptionalRef }
+            return .None
+        }
     }
     if source.find_type(namespace_name, trimmed) is .Some(index) {
         let declared = source.declared.types[index]

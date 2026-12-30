@@ -108,13 +108,14 @@ def ref_return_kind(signature: str) -> str:
     found = re.search(r"\)\s*->\s*(.+?)(?:\s+(?:needs|fails|from)\b|$)", signature)
     if not found:
         return ""
-    result = found[1].strip().replace("gdblood.", "").replace("std.", "")
-    if result.startswith("Ref<") and result.endswith(">"):
+    result = found[1].strip()
+    if result.startswith("gdblood.Ref<") and result.endswith(">"):
         return "ref"
-    if result.startswith("Option<") and result.endswith(">"):
-        inner = result[len("Option<") : -1].strip()
-        if inner.startswith("Ref<") and inner.endswith(">"):
-            return "optional_ref"
+    for prefix in ("Option<", "std.Option<", "std.option.Option<"):
+        if result.startswith(prefix) and result.endswith(">"):
+            inner = result[len(prefix) : -1].strip()
+            if inner.startswith("gdblood.Ref<") and inner.endswith(">"):
+                return "optional_ref"
     return ""
 
 

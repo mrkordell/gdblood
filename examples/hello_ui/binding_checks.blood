@@ -578,6 +578,21 @@ pub fn BindingChecks.set_shader_texture(_me: BindingChecks, material: gdblood.Sh
     id
 }
 
+/// Calls `Ref.to_variant()` without letting Godot keep the result; it must be freed after this callback returns.
+///
+/// @method
+pub fn BindingChecks.discarded_shader_texture_id(_me: BindingChecks) -> i64 needs { gdblood.Godot } {
+    let .Some(image) = gdblood.Image.create_empty(2, 2, false, .RGBA8) else { return 0 }
+    let .Some(tex) = gdblood.ImageTexture.create_from_image(image.object) else {
+        image.release()
+        return 0
+    }
+    image.release()
+    let id = tex.object.as_object().get_instance_id()
+    let _ = tex.to_variant()
+    id
+}
+
 /// Creates and releases a style box; its id must no longer be valid afterwards.
 ///
 /// @method

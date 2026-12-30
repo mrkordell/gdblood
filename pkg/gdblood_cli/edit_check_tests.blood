@@ -104,7 +104,7 @@ test "only functions that lend the engine's caller a closure are inlined in the 
 
 test "closure parameter syntax with parentheses or bare arrow is inlined, and tuples or fn pointers are not" {
     let should_inline = [
-        "pub fn with_parens(set_filling: (bool) -> () needs { gdblood.Godot }) needs { gdblood.Godot } { set_filling(true) }"
+        "pub fn with_parens(set_filling: (bool) -> ()) needs { gdblood.Godot } { set_filling(true) }"
         "pub fn with_zero(body: () -> ()) needs { gdblood.Godot } { body() }"
         "pub fn with_two(body: (i64, str) -> bool) needs { gdblood.Godot } { let _ = body(1, \"a\") }"
         "pub fn with_mut(body: (mut i64, move str) -> ()) needs { gdblood.Godot } { let n = 0; body(mut n, move \"a\") }"
@@ -130,7 +130,7 @@ test "closure parameter syntax with parentheses or bare arrow is inlined, and tu
     }
 }
 
-test "edit_check captures unsupported closure and block_expand diagnostics even alongside access rejections" {
+test "edit_check captures unsupported closure, spanless rejections and block_expand diagnostics even alongside access rejections" {
     let unsupported = "[check] unsupported closure: a closure or function can be stored or returned only as a `fn(T) -> R` (shop.f) at shop/till.blood:10:5\n  --> shop/till.blood:10:5\nerror: 1 definition(s) refused\n"
     assert parse_edit_check_output(unsupported).other.starts_with("[check] unsupported closure:")
     let access_only = "[access] rejected moved_read_param: cannot move out of closure capture `x` (shop.g) at shop/till.blood:20:5\n  --> shop/till.blood:20:5\n"
@@ -138,6 +138,10 @@ test "edit_check captures unsupported closure and block_expand diagnostics even 
     assert parse_edit_check_output("$access_only$unsupported").other.starts_with("[check] unsupported closure:")
     let block_expand = "[contract] rejected block_expand: remove @inline to pass a multi-site stack closure (shop.h) at shop/till.blood:30:5\n  --> shop/till.blood:30:5\n"
     assert parse_edit_check_output(block_expand).other.starts_with("[contract] rejected block_expand:")
+    let spanless = "[check] rejected internal_fault: generated item could not be checked\n"
+    assert parse_edit_check_output(spanless).other == "[check] rejected internal_fault: generated item could not be checked"
+    let spanless_access = "[access] rejected moved_read_param: cannot move out of closure capture\n"
+    assert parse_edit_check_output(spanless_access).other == ""
 }
 
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
