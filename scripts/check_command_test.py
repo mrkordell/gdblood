@@ -147,6 +147,20 @@ MISTAKES = {
         "markers", COUNTER, "pub fn walk", "`pub fn walk(map: Map, plan: Plan, nothing: ()) -> i64`"),
     "exported u64": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub places: Vec<u64> = []\n")],
         "types", COUNTER, "", "Export an `i64`, or keep the field without `export`"),
+    "derived GodotType with Frozen": ([(COUNTER, 'test "one', '@derive(gdblood.GodotType)\npub struct WrapFrozen { pub snap: gdblood.Frozen<i64> }\n\ntest "one')],
+        "types", COUNTER, "", "cannot be packed into a `@derive(gdblood.GodotType)` struct"),
+    "derived GodotType enum with Frozen": ([(COUNTER, 'test "one', '@derive(gdblood.GodotType)\npub enum WrapFrozenEnum { Empty, Hold(gdblood.Frozen<i64>) }\n\ntest "one')],
+        "types", COUNTER, "", "cannot be packed into a `@derive(gdblood.GodotType)` enum"),
+    "exported manual GodotType wrapping Frozen": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    @gdblood.Class(export) pub wrapped: ManualFrozen = ManualFrozen {}\n"),
+        (COUNTER, 'test "one', 'pub struct ManualFrozen { pub snap: gdblood.Frozen<i64> = gdblood.Frozen.none() }\n'
+         'impl gdblood.GodotType for ManualFrozen {\n'
+         '    fn variant_type() -> Option<gdblood.VariantType> { .Some(.Int) }\n'
+         '    fn to_variant(move x: ManualFrozen) -> gdblood.Variant { gdblood.GodotType.to_variant(x.snap) }\n'
+         '    fn from_variant(move value: gdblood.Variant) -> Option<ManualFrozen> { .None }\n'
+         '}\n\ntest "one')],
+        "types", COUNTER, "", "lives only in Blood memory, so neither a scene nor the inspector can set it"),
+    "frozen bound in handler with": ([(COUNTER, 'test "one', '/// @handler with snap\npub fn ClickCounter.bound_snap(me: ClickCounter, snap: gdblood.Frozen<i64>) needs { gdblood.Godot } {}\n\ntest "one')],
+        "markers", COUNTER, "pub fn ClickCounter.bound_snap", "cannot be bound with `Handler.with`"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
         "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
     "enum of objects used like an object": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found { Label(gdblood.Label) }\n\n'
@@ -354,6 +368,7 @@ ONLY_FORMS = ["operator between vectors", "hash of a float", "reference not give
 IN_EDIT = [
     ('me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }', 's.button.set_text("x")', "then `button.set_text(\"x\")`"),
     ("me.edit_in_place() { mut s => s.clicks += 1; tell_twice(s.button) }", "tell_twice(s.button)", "then `tell_twice(button)`"),
+    ('me.edit_in_place() { mut s => gdblood.Frozen.new([1i64]).read_with(mut s) { _list, mut s => s.button.set_text("x") } }', 's.button.set_text("x")', "only when it is made here"),
     ("me.edit() { mut s => s.clicks += 1; other.tell_all() }", "other.tell_all()", "`other.tell_all()` after the `edit`"),
     ("me.edit() { mut s => s.clicks += other.node().get_child_count(false) }", "other.node().get_child_count(false)", "before the `edit`"),
     ('me.edit() { mut s => s.clicks += 1; other.edit() { mut o => o.clicks += 1; o.button.set_text("y") } }', 'o.button.set_text("y")', "after the outermost `edit`"),
@@ -400,6 +415,8 @@ IN_EDIT = [
         "me.edit() { mut s => for n in 0..2 { s.clicks += n.to_i64() } }",
         "me.edit() { mut s => s.clicks += (gdblood_state.Libm.sin(1.0) + gdblood.sin(1.0) + gdblood.Vector2.ONE.angle().to_f64()).to_i64() + gdblood.randi() }",
         "let rows = me.edit() { mut s => s.clicks += 1; gdblood.Frozen.new([s.clicks]) }; me.edit() { mut s => s.clicks = rows.read() { list => list[0] } }",
+        "let rows = gdblood.Frozen.new([1i64]); me.edit_in_place() { mut s => rows.read_with(mut s) { list, mut s => s.clicks += list[0] } }",
+        "let rows = gdblood.Frozen.new([1i64]); me.edit() { mut s => rows.read_with(mut s) { list, mut s => s.clicks += list[0] } }",
         "let run = gdblood.Run.none(); me.edit() { mut s => if run.is_running() { run.cancel(); s.clicks = 0 } }",
         "let target = me.node().as_object(); me.edit() { mut s => if target.is_alive() && s.button.is_alive() && ClickCounter.downcast(target) is .Some(_) { s.clicks = 0 } }",
         "me.edit() { mut s => s.clicks += (gdblood.Variant.Int(2).to<i64>() ?? 0) + gdblood.str([.Int(4)]).len().to_i64() }",

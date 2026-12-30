@@ -29,6 +29,7 @@ pub trait ComparedPart {
         gdblood.same_f32,
         gdblood.same_frozen,
         gdblood.same_godot_value,
+        gdblood.same_callback,
         std.Vec.len,
         std.Map.len,
         std.Map.keys_view,
@@ -64,6 +65,11 @@ pub fn same_f32(a: f32, b: f32) -> bool { gdblood_state.same_f32(a, b) }
 
 /// Called by derived code. The value in one never changes.
 pub fn same_frozen<T>(a: Frozen<T>, b: Frozen<T>) -> bool { a.box == b.box }
+
+/// Called by derived code.
+pub fn same_callback<A, R>(a: Callback<A, R>, b: Callback<A, R>) -> bool {
+    same_variant(.Callable(a.callable.clone()), .Callable(b.callable.clone()))
+}
 
 @budget(max_steps: 4000000)
 pub fn derive_state_comparison(s: std.meta.Schema) -> std.meta.DerivePlan {

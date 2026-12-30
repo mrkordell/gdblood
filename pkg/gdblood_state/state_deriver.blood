@@ -19,6 +19,8 @@ priv enum SavedForm {
     Set(std.meta.Ty)
     /// Saved as a list with the value, or with nothing.
     Frozen(std.meta.Ty)
+    /// Saved through its underlying `Callable`.
+    Callback(std.meta.Ty, std.meta.Ty)
     /// A struct or enum with a `StatePart` of its own.
     Part
     /// One with a `StatePart` of this package, for a deriver of gdblood.
@@ -88,6 +90,11 @@ priv fn saved_named_form(
     if !within.names_maps && is_godot_value(info.path) { return .Known }
     match info.path {
         "gdblood.Frozen" => { return .Frozen(args[0]) }
+        "gdblood.Callback" => {
+            let arg_ty = if args.len() > 0 { args[0] } else { std.meta.push_ty(mut b, .Unit) }
+            let res_ty = if args.len() > 1 { args[1] } else { std.meta.push_ty(mut b, .Unit) }
+            return .Callback(arg_ty, res_ty)
+        }
         "std.Vec" => { return if is_godot_list(s, b, args[0]) && !(within.names_maps && type_node(b, args[0]) is .Named { .. }) { .Known } else { .List(args[0]) } }
         "std.Map" => { return .Map(args[0], args[1]) }
         "std.Set" => { return .Set(args[0]) }
@@ -139,7 +146,7 @@ priv fn is_godot_list(s: std.meta.Schema, b: std.meta.Builder, element: std.meta
 pub fn can_save(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, within: StateWalk) -> bool {
     match saved_form(s, mut b, ty, within) {
         // A part that cannot be kept saves nothing, and says so when it is loaded.
-        .Known | .Number | .Object(_) | .Part | .PlainPart => true
+        .Known | .Number | .Object(_) | .Callback(_, _) | .Part | .PlainPart => true
         .List(element) | .Set(element) => can_save(s, mut b, element, within)
         .Array(element, _) | .Frozen(element) => can_save(s, mut b, element, within)
         .Map(key, value) => can_save(s, mut b, key, within) && can_save(s, mut b, value, within)
@@ -335,6 +342,7 @@ pub fn save_expr(
         }
         .Number => call_fn(s, mut b, "save_number", [ty], [read])?
         .Object(class) => call_fn(s, mut b, "save_object", [class], [read])?
+        .Callback(arg_ty, res_ty) => call_fn(s, mut b, "save_callback", [arg_ty, res_ty], [read])?
         .List(element) | .Array(element, _) => save_items(s, mut b, value, element, within)?
         .Set(element) => {
             let view = std.meta.declared_use(s, "std.Set.items_view")?
@@ -544,6 +552,7 @@ pub fn load_expr(
         .Known => try_fn(s, mut b, "load_value", [ty], [read, objects])?
         .Number => try_fn(s, mut b, "load_number", [ty], [read])?
         .Object(class) => try_fn(s, mut b, "load_object", [class], [read, objects])?
+        .Callback(arg_ty, res_ty) => try_fn(s, mut b, "load_callback", [arg_ty, res_ty], [read, objects])?
         .List(element) => load_items(s, mut b, outer, value, element, within)?
         .Set(element) => {
             let items = load_items(s, mut b, outer, value, element, within)?

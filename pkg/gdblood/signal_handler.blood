@@ -26,65 +26,80 @@ namespace gdblood
 ///
 /// button.on_pressed(me, RosterScreen.CUT_PLAYER.with(player.number))
 /// ```
-pub struct Handler<T, A, X = ()> {
+pub struct Handler<T, A, X = (), R = ()> {
     pub name: str
     /// Filled in by `with` to `with4`.
     pub bound: Vec<Variant> = []
 }
 
+priv fn push_bound_value<X: GodotType>(mut out: Vec<Variant>, move value: X) {
+    if GodotType.holds_frozen<X>() {
+        trap_with("a `Frozen` value cannot be bound with `Handler.with`: pass it as a call argument or keep it in a field of a class")
+    }
+    push_value<X>(mut out, move value)
+}
+
 /// The handler with the value it needs, ready to be connected. The value is copied, and an engine
 /// resource in it is kept alive as long as the connection.
-pub fn Handler.with<T, A, X: GodotType>(handler: Handler<T, A, X>, move value: X) -> Handler<T, A> {
+pub fn Handler.with<T, A, X: GodotType, R>(handler: Handler<T, A, X, R>, move value: X) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move value)
+    push_bound_value<X>(mut bound, move value)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
 /// The handler with both values it needs.
-pub fn Handler.with2<T, A, X: GodotType, Y: GodotType>(
-    handler: Handler<T, A, (X, Y)>,
+pub fn Handler.with2<T, A, X: GodotType, Y: GodotType, R>(
+    handler: Handler<T, A, (X, Y), R>,
     move first: X,
     move second: Y,
-) -> Handler<T, A> {
+) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move first)
-    push_value<Y>(mut bound, move second)
+    push_bound_value<X>(mut bound, move first)
+    push_bound_value<Y>(mut bound, move second)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
 /// The handler with all three values it needs.
-pub fn Handler.with3<T, A, X: GodotType, Y: GodotType, Z: GodotType>(
-    handler: Handler<T, A, (X, Y, Z)>,
+pub fn Handler.with3<T, A, X: GodotType, Y: GodotType, Z: GodotType, R>(
+    handler: Handler<T, A, (X, Y, Z), R>,
     move first: X,
     move second: Y,
     move third: Z,
-) -> Handler<T, A> {
+) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move first)
-    push_value<Y>(mut bound, move second)
-    push_value<Z>(mut bound, move third)
+    push_bound_value<X>(mut bound, move first)
+    push_bound_value<Y>(mut bound, move second)
+    push_bound_value<Z>(mut bound, move third)
     Handler { name: handler.name.clone(), bound: move bound }
 }
 
 /// The handler with all four values it needs.
-pub fn Handler.with4<T, A, X: GodotType, Y: GodotType, Z: GodotType, W: GodotType>(
-    handler: Handler<T, A, (X, Y, Z, W)>,
+pub fn Handler.with4<T, A, X: GodotType, Y: GodotType, Z: GodotType, W: GodotType, R>(
+    handler: Handler<T, A, (X, Y, Z, W), R>,
     move first: X,
     move second: Y,
     move third: Z,
     move fourth: W,
-) -> Handler<T, A> {
+) -> Handler<T, A, (), R> {
     let bound: Vec<Variant> = []
-    push_value<X>(mut bound, move first)
-    push_value<Y>(mut bound, move second)
-    push_value<Z>(mut bound, move third)
-    push_value<W>(mut bound, move fourth)
+    push_bound_value<X>(mut bound, move first)
+    push_bound_value<Y>(mut bound, move second)
+    push_bound_value<Z>(mut bound, move third)
+    push_bound_value<W>(mut bound, move fourth)
     Handler { name: handler.name.clone(), bound: move bound }
+}
+
+/// Binds the handler to `me`, erasing the target class `T` while keeping argument type `A` and
+/// return type `R` checked at compile time. Store the resulting `Callback` in a struct or `Vec`
+/// to call heterogeneous Blood classes without coupling to their concrete types.
+pub fn Handler.on<T: ClassHandle, A, R>(handler: Handler<T, A, (), R>, me: T) -> Callback<A, R> {
+    let object = ClassHandle.place_of<T>(me).object
+    Callback { callable: Callable { object, method: handler.name.clone(), bound: handler.bound.clone() } }
 }
 
 /// The handler as an engine value, for a tween, a timer or `Object.call`. Reports a handler that
 /// Godot does not know.
-pub fn Handler.callable<T: ClassHandle, A>(handler: Handler<T, A>, me: T) -> Callable needs { Godot } {
+pub fn Handler.callable<T: ClassHandle, A, R>(handler: Handler<T, A, (), R>, me: T) -> Callable needs { Godot } {
     let object = ClassHandle.place_of<T>(me).object
     let _ = has_handler(object, ClassHandle.class_name<T>(), handler.name, "use it")
     Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
@@ -94,13 +109,240 @@ pub fn Handler.callable<T: ClassHandle, A>(handler: Handler<T, A>, me: T) -> Cal
 ///
 /// The value given with `with` is not needed, since a signal has a handler of `me` at most once.
 /// There is no need to disconnect an object that is about to be freed.
-pub fn Handler.disconnect<T: ClassHandle, A, X, O: IsObject>(
-    handler: Handler<T, A, X>,
+pub fn Handler.disconnect<T: ClassHandle, A, X, R, O: IsObject>(
+    handler: Handler<T, A, X, R>,
     me: T,
     source: O,
     signal: str,
 ) needs { Godot } {
     source.to_object().disconnect(signal, Callable.new(ClassHandle.place_of<T>(me).object, handler.name))
+}
+
+/// A typed, target-bound callback that can be stored in structs and `Vec`s across different Blood
+/// classes without naming the target class `T`.
+///
+/// Blood 0.0.28 cannot store a `fn(...)` that declares `needs { gdblood.Godot }`. Bind a generated
+/// `@handler` constant to its target object with `.on(target)` instead:
+///
+/// ```blood
+/// pub struct DrawerHooks {
+///     pub prepare: gdblood.Callback<Vec<i64>> = gdblood.Callback.none()
+///     pub take: gdblood.Callback<(), i64> = gdblood.Callback.none()
+///     pub swap: gdblood.Callback<gdblood.Frozen<Snapshot>> = gdblood.Callback.none()
+/// }
+///
+/// let hooks = DrawerHooks {
+///     prepare: Walls.PREPARE.on(walls)
+///     take: Walls.TAKE.on(walls)
+///     swap: Walls.SWAP.on(walls)
+/// }
+/// hooks.prepare.call(chunks)
+/// let count = hooks.take.ask0() ?? 0
+/// hooks.swap.call(snap)
+/// ```
+///
+/// Call void callbacks with `call0` / `call` / `call2`..`call4`, and value-returning callbacks
+/// with `ask0` / `ask` / `ask2`..`ask4` (which return `Option<R>`, `.None` if the target is
+/// `Callback.none()` or was freed).
+pub struct Callback<A = (), R = ()> {
+    priv callable: Callable = Callable.none()
+}
+
+/// No callback, for a struct field or optional hook.
+pub fn Callback.none<A, R>() -> Callback<A, R> { Callback {} }
+
+/// Whether no target was bound (as in `Callback.none()`).
+pub fn Callback.is_none<A, R>(callback: Callback<A, R>) -> bool { callback.callable.object.is_null() && callback.callable.keeper.is_null() }
+
+/// Whether the bound target object still exists.
+pub fn Callback.is_alive<A, R>(callback: Callback<A, R>) -> bool needs { Godot } {
+    !callback.is_none() && callback.callable.object.is_alive()
+}
+
+/// Whether the bound target object is alive and has the method.
+pub fn Callback.is_valid<A, R>(callback: Callback<A, R>) -> bool needs { Godot } {
+    !callback.is_none() && callback.callable.is_valid()
+}
+
+/// The bound target object, or `Object.none()` for `Callback.none()`.
+pub fn Callback.target<A, R>(callback: Callback<A, R>) -> Object { callback.callable.object }
+
+/// The underlying Godot `Callable`, for engine APIs such as tweens or timers.
+pub fn Callback.as_callable<A, R>(callback: Callback<A, R>) -> Callable { callback.callable.clone() }
+
+/// Calls a 0-argument void callback.
+pub fn Callback.call0(callback: Callback<(), ()>) needs { Godot } {
+    call_callback_void(callback, [])
+}
+
+/// Calls a 1-argument void callback.
+pub fn Callback.call<A: GodotType>(callback: Callback<A, ()>, move arg: A) needs { Godot } {
+    let args: Vec<Variant> = []
+    if !(GodotType.variant_type<A>() is .Some(.Nil)) { push_value<A>(mut args, move arg) }
+    call_callback_void(callback, args)
+}
+
+/// Calls a 2-argument void callback.
+pub fn Callback.call2<A: GodotType, B: GodotType>(
+    callback: Callback<(A, B), ()>,
+    move first: A,
+    move second: B,
+) needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    call_callback_void(callback, args)
+}
+
+/// Calls a 3-argument void callback.
+pub fn Callback.call3<A: GodotType, B: GodotType, C: GodotType>(
+    callback: Callback<(A, B, C), ()>,
+    move first: A,
+    move second: B,
+    move third: C,
+) needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    push_value<C>(mut args, move third)
+    call_callback_void(callback, args)
+}
+
+/// Calls a 4-argument void callback.
+pub fn Callback.call4<A: GodotType, B: GodotType, C: GodotType, D: GodotType>(
+    callback: Callback<(A, B, C, D), ()>,
+    move first: A,
+    move second: B,
+    move third: C,
+    move fourth: D,
+) needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    push_value<C>(mut args, move third)
+    push_value<D>(mut args, move fourth)
+    call_callback_void(callback, args)
+}
+
+/// Calls a 0-argument callback at the end of the frame, on the main thread.
+pub fn Callback.call0_deferred<R>(callback: Callback<(), R>) needs { Godot } {
+    call_callback_deferred(callback, [])
+}
+
+/// Calls a 1-argument callback at the end of the frame, on the main thread.
+pub fn Callback.call_deferred<A: GodotType, R>(callback: Callback<A, R>, move arg: A) needs { Godot } {
+    let args: Vec<Variant> = []
+    if !(GodotType.variant_type<A>() is .Some(.Nil)) { push_value<A>(mut args, move arg) }
+    call_callback_deferred(callback, args)
+}
+
+/// Calls a 2-argument callback at the end of the frame, on the main thread.
+pub fn Callback.call2_deferred<A: GodotType, B: GodotType, R>(
+    callback: Callback<(A, B), R>,
+    move first: A,
+    move second: B,
+) needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    call_callback_deferred(callback, args)
+}
+
+/// Calls a 0-argument callback and returns its result, or `.None` if the target is missing or freed.
+pub fn Callback.ask0<R: GodotType>(callback: Callback<(), R>) -> Option<R> needs { Godot } {
+    ask_callback<(), R>(callback, [])
+}
+
+/// Calls a 1-argument callback and returns its result, or `.None` if the target is missing or freed.
+pub fn Callback.ask<A: GodotType, R: GodotType>(callback: Callback<A, R>, move arg: A) -> Option<R> needs { Godot } {
+    let args: Vec<Variant> = []
+    if !(GodotType.variant_type<A>() is .Some(.Nil)) { push_value<A>(mut args, move arg) }
+    ask_callback<A, R>(callback, args)
+}
+
+/// Calls a 2-argument callback and returns its result, or `.None` if the target is missing or freed.
+pub fn Callback.ask2<A: GodotType, B: GodotType, R: GodotType>(
+    callback: Callback<(A, B), R>,
+    move first: A,
+    move second: B,
+) -> Option<R> needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    ask_callback<(A, B), R>(callback, args)
+}
+
+/// Calls a 3-argument callback and returns its result, or `.None` if the target is missing or freed.
+pub fn Callback.ask3<A: GodotType, B: GodotType, C: GodotType, R: GodotType>(
+    callback: Callback<(A, B, C), R>,
+    move first: A,
+    move second: B,
+    move third: C,
+) -> Option<R> needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    push_value<C>(mut args, move third)
+    ask_callback<(A, B, C), R>(callback, args)
+}
+
+/// Calls a 4-argument callback and returns its result, or `.None` if the target is missing or freed.
+pub fn Callback.ask4<A: GodotType, B: GodotType, C: GodotType, D: GodotType, R: GodotType>(
+    callback: Callback<(A, B, C, D), R>,
+    move first: A,
+    move second: B,
+    move third: C,
+    move fourth: D,
+) -> Option<R> needs { Godot } {
+    let args: Vec<Variant> = []
+    push_value<A>(mut args, move first)
+    push_value<B>(mut args, move second)
+    push_value<C>(mut args, move third)
+    push_value<D>(mut args, move fourth)
+    ask_callback<(A, B, C, D), R>(callback, args)
+}
+
+priv fn call_callback_void<A>(callback: Callback<A, ()>, args: Vec<Variant>) needs { Godot } {
+    if callback.is_none() {
+        print_error("cannot call `Callback.none()`: no target was bound", "Callback.call", "gdblood", 0)
+        return
+    }
+    if !callback.callable.object.is_alive() {
+        print_error("cannot call `${callback.callable.method}`: the target object was freed", "Callback.call", "gdblood", 0)
+        return
+    }
+    callback.callable.call(args).release()
+}
+
+priv fn call_callback_deferred<A, R>(callback: Callback<A, R>, args: Vec<Variant>) needs { Godot } {
+    if callback.is_none() {
+        print_error("cannot call `Callback.none()`: no target was bound", "Callback.call_deferred", "gdblood", 0)
+        return
+    }
+    if !callback.callable.object.is_alive() {
+        print_error("cannot call `${callback.callable.method}`: the target object was freed", "Callback.call_deferred", "gdblood", 0)
+        return
+    }
+    callback.callable.call_deferred(args)
+}
+
+priv fn ask_callback<A, R: GodotType>(callback: Callback<A, R>, args: Vec<Variant>) -> Option<R> needs { Godot } {
+    if callback.is_none() || !callback.callable.object.is_alive() { return .None }
+    let held = callback.callable.call(args)
+    let result: Option<R> = held.value.to<R>()
+    if may_hold_refcounted(held.value) {
+        let _ = held.until_return()
+    } else {
+        held.release()
+    }
+    result
+}
+
+priv fn may_hold_refcounted(value: Variant) -> bool {
+    match value {
+        .Object(_) | .Callable(_) | .Array(_) | .Dictionary(_) => true
+        _ => false
+    }
 }
 
 /// `source.on()`: runs `handler` of `me` on every signal `S` of an object written in Blood.

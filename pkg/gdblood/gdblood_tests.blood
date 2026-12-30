@@ -823,6 +823,121 @@ test "a record may have its own kind in it" {
     assert GodotType.from_variant<TreeRecord>(move top) is .Some(found) && found.children.len() == 1 && found.children[0].name == "leaf"
 }
 
+priv struct FrozenSnap { pub value: i64, pub label: str }
+@derive(Copy)
+priv struct FrozenOther { pub count: i64 }
+priv struct EditTarget { pub sum: i64 = 0, pub tags: Vec<str> = [] }
+
+@inline(always)
+priv fn inline_edit_target<R>(mut target: EditTarget, body: |mut EditTarget| -> R) -> R {
+    body(mut target)
+}
+
+test "Frozen.read_with works nested inside an inlined edit block" {
+    let a = freeze_again<FrozenSnap>([FrozenSnap { value: 10, label: "a" }])
+    let b = freeze_again<FrozenSnap>([FrozenSnap { value: 25, label: "b" }])
+    let target = EditTarget {}
+    let extra = "outer"
+    let total = inline_edit_target(mut target) { mut h =>
+        h.tags.push(move extra)
+        a.read_with(mut h) { sa, mut h =>
+            b.read_with(mut h) { sb, mut h =>
+                h.sum += sa.value + sb.value
+                h.tags.push(sa.label.clone())
+                h.tags.push(sb.label.clone())
+            }
+            h.sum
+        }
+    }
+    assert total == 35 && target.sum == 35 && target.tags == ["outer", "a", "b"]
+    let dropped_a = false
+    drop_frozen<FrozenSnap>(mut dropped_a, a.box & ~HIGHEST_BIT)
+    let dropped_b = false
+    drop_frozen<FrozenSnap>(mut dropped_b, b.box & ~HIGHEST_BIT)
+    assert dropped_a && dropped_b
+}
+
+test "Frozen GodotType round-trips live handles and rejects forged or mistyped handles" {
+    let none_var = GodotType.to_variant<Frozen<FrozenSnap>>(Frozen.none<FrozenSnap>())
+    assert GodotType.from_variant<Frozen<FrozenSnap>>(move none_var) is .Some(empty) && empty.is_none()
+
+    let snap = freeze_again<FrozenSnap>([FrozenSnap { value: 77, label: "ok" }])
+    let encoded = GodotType.to_variant<Frozen<FrozenSnap>>(snap)
+    let .Some(decoded) = GodotType.from_variant<Frozen<FrozenSnap>>(encoded.clone()) else { assert false; return }
+    assert decoded == snap && decoded.read() { s => s.value } == 77
+
+    // Wrong type and forged integers are cleanly refused.
+    assert GodotType.from_variant<Frozen<FrozenOther>>(encoded.clone()) is .None
+    assert GodotType.from_variant<Frozen<FrozenSnap>>(.Int(999999)) is .None
+    assert GodotType.from_variant<Frozen<FrozenSnap>>(.String("bad")) is .None
+
+    let dropped = false
+    drop_frozen<FrozenSnap>(mut dropped, snap.box & ~HIGHEST_BIT)
+    assert dropped
+    // Stale handle is rejected after drop.
+    assert GodotType.from_variant<Frozen<FrozenSnap>>(move encoded) is .None
+}
+
+@derive(Copy, Eq)
+priv struct FakeWall { priv place: ObjectPlace }
+impl ClassHandle for FakeWall {
+    fn class_name() -> str { "FakeWall" }
+    fn base_name() -> str { "Node" }
+    fn at_place(place: ObjectPlace) -> FakeWall { FakeWall { place } }
+    fn place_of(me: FakeWall) -> ObjectPlace { me.place }
+}
+
+@derive(Copy, Eq)
+priv struct FakeFloor { priv place: ObjectPlace }
+impl ClassHandle for FakeFloor {
+    fn class_name() -> str { "FakeFloor" }
+    fn base_name() -> str { "Node" }
+    fn at_place(place: ObjectPlace) -> FakeFloor { FakeFloor { place } }
+    fn place_of(me: FakeFloor) -> ObjectPlace { me.place }
+}
+
+priv struct FakeHooks {
+    pub prepare: Callback<Vec<i64>> = Callback.none()
+    pub take: Callback<(), i64> = Callback.none()
+    pub swap: Callback<Frozen<FrozenSnap>> = Callback.none()
+}
+
+test "Callback erases target class while preserving arg, bound, and return types" {
+    let wall = FakeWall { place: ObjectPlace { block: 0, cell: 0, object: Object { id: 101 } } }
+    let floor = FakeFloor { place: ObjectPlace { block: 0, cell: 0, object: Object { id: 202 } } }
+    let wall_prepare: Handler<FakeWall, Vec<i64>> = Handler { name: "prepare" }
+    let wall_take: Handler<FakeWall, (), (), i64> = Handler { name: "take" }
+    let wall_swap: Handler<FakeWall, Frozen<FrozenSnap>, str> = Handler { name: "swap" }
+    let floor_prepare: Handler<FakeFloor, Vec<i64>> = Handler { name: "prepare_floor" }
+
+    let hooks: Vec<FakeHooks> = [
+        FakeHooks {
+            prepare: wall_prepare.on(wall)
+            take: wall_take.on(wall)
+            swap: wall_swap.with("main").on(wall)
+        }
+        FakeHooks {
+            prepare: floor_prepare.on(floor)
+        }
+    ]
+    assert !hooks[0].prepare.is_none() && hooks[0].prepare.target().id == 101 && hooks[0].prepare.as_callable().method == "prepare"
+    assert !hooks[0].take.is_none() && hooks[0].take.as_callable().method == "take"
+    assert hooks[0].swap.as_callable().bound.len() == 1
+    assert !hooks[1].prepare.is_none() && hooks[1].prepare.target().id == 202 && hooks[1].take.is_none() && hooks[1].swap.is_none()
+    assert same_callback(hooks[0].prepare, wall_prepare.on(wall))
+    assert !same_callback(hooks[0].prepare, hooks[1].prepare)
+}
+
+test "GodotType.holds_frozen flags Frozen and containers holding Frozen" {
+    assert GodotType.holds_frozen<Frozen<FrozenSnap>>()
+    assert GodotType.holds_frozen<Option<Frozen<FrozenSnap>>>()
+    assert GodotType.holds_frozen<Vec<Frozen<FrozenSnap>>>()
+    assert GodotType.holds_frozen<Map<str, Frozen<FrozenSnap>>>()
+    assert !GodotType.holds_frozen<i64>()
+    assert !GodotType.holds_frozen<Vec<i64>>()
+    assert !GodotType.holds_frozen<Option<str>>()
+}
+
 @derive(GodotType, Copy, Eq)
 priv enum Colour { Navy, Coral, Sage }
 

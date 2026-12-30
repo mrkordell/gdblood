@@ -812,6 +812,54 @@ test "too many calls of `edit` are explained before Blood speaks of recursion" {
     assert explain_many_edits(error.replace(".edit takes", ".visit takes")) is .None
 }
 
+test "a non-inlined closure capturing `mut` inside `edit` is explained" {
+    let error = "[access] rejected block_expand: a closure inside a block captures the block's `mut` parameter, and that closure is not expanded (shop:shop.Counter.apply) at shop/counter.blood:42:9 (expr 6)"
+    let explained = explain_block_capture(error) ?? ""
+    assert explained.starts_with("shop/counter.blood:42: error:") && explained.contains("read_with(mut s)")
+    assert explain_block_capture("other error at shop/counter.blood:42:9") is .None
+}
+
+test "handlers returning a value and handlers taking `Frozen` emit typed Handler constants" {
+    let code = """
+        pub struct Snapshot { pub tick: i64 }
+
+        /// @handler
+        pub fn Counter.prepare(me: Counter, chunks: Vec<i64>) needs { gdblood.Godot } {}
+
+        /// @handler
+        pub fn Counter.take(me: Counter) -> i64 needs { gdblood.Godot } { 0 }
+
+        /// @handler with tag
+        pub fn Counter.take_tagged(me: Counter, tag: str) -> i64 needs { gdblood.Godot } { 0 }
+
+        /// @handler
+        pub fn Counter.swap(me: Counter, snap: gdblood.Frozen<Snapshot>) needs { gdblood.Godot } {}
+        """
+    let plan = plan_with(code)
+    assert problems_of(plan) == ""
+    let list = plan.files[0].text
+    assert list.contains("pub const Counter.PREPARE: gdblood.Handler<Counter, Vec<i64>> = gdblood.Handler { name: \"prepare\" }")
+    assert list.contains("pub const Counter.TAKE: gdblood.Handler<Counter, (), (), i64> = gdblood.Handler { name: \"take\" }")
+    assert list.contains("pub const Counter.TAKE_TAGGED: gdblood.Handler<Counter, (), str, i64> = gdblood.Handler { name: \"take_tagged\" }")
+    assert list.contains("pub const Counter.SWAP: gdblood.Handler<Counter, gdblood.Frozen<Snapshot>> = gdblood.Handler { name: \"swap\" }")
+}
+
+test "binding a `Frozen` via `@handler with` is refused, directly or nested" {
+    let direct = "pub struct Snapshot { pub tick: i64 }\n/// @handler with snap\npub fn Counter.keep(me: Counter, snap: gdblood.Frozen<Snapshot>) needs { gdblood.Godot } {}"
+    assert only_says(plan_with(direct), "cannot be bound with `Handler.with`")
+    let nested_vec = "pub struct Snapshot { pub tick: i64 }\n/// @handler with snaps\npub fn Counter.keep(me: Counter, snaps: Vec<gdblood.Frozen<Snapshot>>) needs { gdblood.Godot } {}"
+    assert only_says(plan_with(nested_vec), "cannot be bound with `Handler.with`")
+    let wrapped = "pub struct Snapshot { pub tick: i64 }\npub struct Boxed { pub snap: gdblood.Frozen<Snapshot> }\nimpl gdblood.GodotType for Boxed {}\n/// @handler with boxed\npub fn Counter.keep(me: Counter, boxed: Boxed) needs { gdblood.Godot } {}"
+    assert only_says(plan_with(wrapped), "cannot be bound with `Handler.with`")
+}
+
+test "signal and job handlers declaring a return value are refused with a clear diagnostic" {
+    let sig = "/// @handler\npub fn Counter.on_counted(me: Counter, s: Counter.Counted) -> i64 needs { gdblood.Godot } { s.count }"
+    assert only_says(plan_with(sig), "handles a signal, so Godot ignores any return value. Remove `-> i64`.")
+    let job = "/// @handler\npub fn Counter.on_job(me: Counter, move r: gdblood.JobResult<i64>) -> i64 needs { gdblood.Godot } { 0 }"
+    assert only_says(plan_with(job), "handles a background job, so Godot ignores any return value. Remove `-> i64`.")
+}
+
 priv fn one_of_problems(variants: str) -> str {
     let game = "namespace shop\n@derive(gdblood.Class)\npub struct Box.State { pub node: gdblood.Button }\npub type Crate = Box\n@derive(Copy, gdblood.OneOf)\npub enum Target {\n"
     problems_of(plan_files([("shop/box.blood", "shop", "$game$variants\n}")]))

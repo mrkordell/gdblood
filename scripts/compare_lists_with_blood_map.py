@@ -242,8 +242,17 @@ def main() -> int:
             bound = len(rest.removeprefix("with ").split(",")) if rest else 0
             types = [declared for _, declared, _ in arguments]
             sent, given = types[: len(types) - bound], types[len(types) - bound :]
+            result_match = re.search(r"-> (.+?)(?: needs .*)?$", item["sig"])
+            result = result_match[1].strip() if result_match else "()"
             constant = f"{name}.{plain(function).upper()}"
-            handler = ", ".join([name, tuple_of(sent), *([tuple_of(given)] if given else [])])
+            parts = [name, tuple_of(sent)]
+            if given:
+                parts.append(tuple_of(given))
+            elif result != "()":
+                parts.append("()")
+            if result != "()":
+                parts.append(result)
+            handler = ", ".join(parts)
             expected[owner, squeeze(f"pub const {constant}: gdblood.Handler<{handler}>")] += 1
             namespace = owner.removesuffix("." + name)
             if len(sent) == 1 and (f"{namespace}.{sent[0]}" in signals or sent[0] in signals):

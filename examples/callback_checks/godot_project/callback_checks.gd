@@ -188,6 +188,7 @@ func _ready() -> void:
 	_check_threads()
 	await _check_jobs()
 	await _check_callables()
+	await _check_typed_callbacks()
 	await _check_waiting()
 	await _check_shared_behaviour()
 	_check_signal_enums()
@@ -1716,6 +1717,82 @@ func _check_odd_layouts() -> void:
 	field.free()
 	ledger.free()
 	_expect_errors([], "odd layouts")
+
+
+func _check_typed_callbacks() -> void:
+	var board := StageBoard.new()
+	var wall := WallLayer.new()
+	var floor := FloorLayer.new()
+	add_child(board)
+	add_child(wall)
+	add_child(floor)
+
+	board.add_wall(wall)
+	board.add_floor(floor)
+
+	# Heterogeneous layers driven purely via stored typed `gdblood.Callback` hooks.
+	var total: int = board.run_pass(5, PackedInt64Array([2, 3, 4]))
+	_expect(total == 9 + 30, "typed callback pass summed to %d, expected 39" % total)
+	_expect(wall.active_tick() == 5 and floor.active_tick() == 5, "Frozen snapshot reached both layers")
+	_expect(wall.get_notes() == PackedStringArray(["bound:0:pass"]), "bound + 2-arg callback on wall: %s" % [wall.get_notes()])
+	_expect(floor.get_notes() == PackedStringArray(["floor:1:pass"]), "2-arg callback on floor: %s" % [floor.get_notes()])
+	_expect(board.measure_all(3) == PackedStringArray(["wall:15", "floor:15"]), "ask returned %s" % [board.measure_all(3)])
+	_expect_errors([], "typed callbacks pass")
+
+	# Deferred typed callback.
+	board.prepare_later(PackedInt64Array([10, 20]))
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_expect(wall.take() == 30 and floor.take() == 20, "deferred typed callbacks ran")
+	_expect_errors([], "deferred typed callbacks")
+
+	# Nested `Frozen.read_with` inside `edit_in_place`, `edit`, and 3-deep nesting.
+	_expect(wall.apply_active_in_place(1) == 15, "read_with in edit_in_place gave %d" % wall.get_score())
+	_expect(wall.apply_active_edit(2) == 22, "read_with in edit gave %d" % wall.get_score())
+	wall.set_secondary_snap(3, 4)
+	# 22 + (5 * 10 + 3 + 8) = 83
+	_expect(wall.apply_two_in_place() == 83, "3-deep read_with gave %d" % wall.get_score())
+	_expect_errors([], "Frozen.read_with in edit and edit_in_place")
+
+	# Trap recovery inside `Frozen.read_with` inside `edit` (keeps prior state) and `edit_in_place` (resets defaults).
+	wall.trap_in_read_with(false)
+	_expect_errors(["out of bounds"], "trap in read_with inside edit")
+	_expect(wall.get_score() == 83, "edit kept score %d after trap in read_with" % wall.get_score())
+	wall.trap_in_read_with(true)
+	_expect_errors(["out of bounds"], "trap in read_with inside edit_in_place")
+	_expect(wall.get_score() == 0, "edit_in_place reset score to defaults after trap in read_with")
+
+	# Forged integers and wrong-type `Frozen` handles passed from GDScript are cleanly rejected.
+	var untyped_wall: Variant = wall
+	untyped_wall.callv("swap", [123456])
+	_expect_errors(["expected a live `Frozen` of this type", "Cannot convert argument 1"], "forged int for Frozen")
+	var other_handle: Variant = board.make_other_snap()
+	untyped_wall.callv("swap", [other_handle])
+	_expect_errors(["expected a live `Frozen` of this type", "Cannot convert argument 1"], "wrong Frozen type")
+
+	# `Callback.none()` reports cleanly.
+	board.call_unset()
+	_expect_errors(["cannot call `Callback.none()`"], "calling Callback.none()")
+
+	# Bind unguarded `ask0()` callbacks on `floor` before freeing it.
+	board.bind_floor_asks(floor)
+	_expect(board.ask_all_unguarded() == "opt=Some var=Some self=Some int=Some none=None",
+		"live unguarded asks: %s" % board.ask_all_unguarded())
+	_expect_errors([], "live unguarded asks")
+
+	# Freed target: `is_alive()` is false, unguarded `ask0()` returns `.None` for every return type
+	# with ZERO Godot errors, and void `call0()` reports a clear freed-target error.
+	floor.free()
+	_expect(board.measure_all(2) == PackedStringArray(["wall:-2", "freed"]), "freed target reported: %s" % [board.measure_all(2)])
+	_expect(board.ask_all_unguarded() == "opt=None var=None self=None int=None none=None",
+		"freed unguarded asks: %s" % board.ask_all_unguarded())
+	_expect_errors([], "freed callback target ask0")
+	board.call_void_floor()
+	_expect_errors(["cannot call `noop`: the target object was freed"], "void callback on freed target")
+
+	wall.free()
+	board.free()
+	_expect_errors([], "freeing typed callback test nodes")
 
 
 func _check_signal_enums() -> void:
