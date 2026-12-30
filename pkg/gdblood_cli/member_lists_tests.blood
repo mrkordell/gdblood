@@ -1014,3 +1014,33 @@ test "a script class uses script_class, allows global, and refuses @tool" {
     let tool_script = script.replace("/// @script", "/// @tool\n/// @script")
     assert only_says(plan_files([("shop/spin.blood", "shop", tool_script)]), "`@tool` scripts are not supported yet")
 }
+
+test "derived class handles forward tr, tr_n, and tween for Node subclasses" {
+    let node_plan = plan_with("")
+    assert problems_of(node_plan) == ""
+    let node_text = ""
+    for f in node_plan.files { if f.file_name.ends_with("_fields.blood") { node_text = f.text.clone() } }
+    assert node_text.contains("pub fn Counter.tr(me: Counter, message: str, context: str = \"\") -> str needs { gdblood.Godot }")
+    assert node_text.contains("pub fn Counter.tr_n(me: Counter, message: str, plural_message: str, n: i64, context: str = \"\") -> str needs { gdblood.Godot }")
+    assert node_text.contains("pub fn Counter.tween(me: Counter) -> gdblood.TweenBuilder needs { gdblood.Godot }")
+
+    let obj = "namespace shop\n@derive(gdblood.Class)\npub struct Token.State {\n    pub node: gdblood.Object\n    pub value: i64 = 0\n}\n"
+    let obj_plan = plan_files([("shop/token.blood", "shop", obj)])
+    assert problems_of(obj_plan) == ""
+    let obj_text = ""
+    for f in obj_plan.files { if f.file_name.ends_with("_fields.blood") { obj_text = f.text.clone() } }
+    assert obj_text.contains("pub fn Token.tr(me: Token,")
+    assert !obj_text.contains("pub fn Token.tween(")
+}
+
+test "raw Ref<T> in State and Keep<Node> are refused with clear advice" {
+    let raw_ref = "namespace shop\n@derive(gdblood.Class)\npub struct Icon.State {\n    pub node: gdblood.Button\n    pub glyph: Option<gdblood.Ref<gdblood.Object>> = .None\n}\n"
+    assert only_says(plan_files([("shop/icon.blood", "shop", raw_ref)]), "gdblood.Keep<T>")
+
+    let keep_node = "namespace shop\n@derive(gdblood.Class)\npub struct Holder.State {\n    pub node: gdblood.Node\n    pub child: gdblood.Keep<gdblood.Button> = gdblood.Keep.none()\n}\n"
+    assert only_says(plan_files([("shop/holder.blood", "shop", keep_node)]), "only for `RefCounted` resources")
+
+    let linear_err = "[check] rejected trait_bound: `gdblood.state_key` requires `Discard` on type argument 1, but found field `glyph`: a linear type at shop/icon.blood:5:5"
+    let explained = explain_linear_ref_in_state(linear_err) ?? ""
+    assert explained.starts_with("shop/icon.blood:5: error:") && explained.contains("gdblood.Keep<T>")
+}

@@ -57,7 +57,7 @@ priv fn Source.is_engine_enum(source: Source, type_name: str) -> bool {
 
 /// Whether a value is copied by using it, so that it needs neither `move` nor `.clone()`.
 pub fn Source.is_copied(source: Source, namespace_name: str, type_text: str) -> bool {
-    if is_number(type_text) || type_text == "bool" || type_text.starts_with("gdblood.Frozen<") || type_text.starts_with("gdblood.GodotValue<") || type_text.starts_with("gdblood.Flags<") { return true }
+    if is_number(type_text) || type_text == "bool" || type_text.starts_with("gdblood.Frozen<") || type_text.starts_with("gdblood.GodotValue<") || type_text.starts_with("gdblood.Flags<") || type_text.starts_with("gdblood.Keep<") { return true }
     if source.class_of_object(namespace_name, type_text) is .Some(_) { return true }
     if source.is_state(namespace_name, type_text) { return false }
     if type_arguments(type_text, "Option") is .Some(inner) { return source.is_copied(namespace_name, inner[0]) }
@@ -84,7 +84,7 @@ pub fn is_container(type_text: str) -> bool {
 
 /// Whether the type has a value that `me.take_rows()` can leave in the field.
 pub fn Source.has_default(source: Source, namespace_name: str, type_text: str) -> bool {
-    if is_container(type_text) || type_arguments(type_text, "Option") is .Some(_) { return true }
+    if is_container(type_text) || type_arguments(type_text, "Option") is .Some(_) || type_text.starts_with("gdblood.Keep<") { return true }
     let declared = source.declaration(namespace_name, type_text) ?? return false
     if declared.is_alias { return !declared.mentions.is_empty() && source.has_default(declared.namespace_name, declared.mentions[0]) }
     has_plain_derive(declared, "Default") || source.has_written_default(declared)
@@ -127,7 +127,7 @@ priv fn Source.reaches(source: Source, namespace_name: str, names: Vec<str>, wan
             "gdblood.Flags" => continue
             "gdblood.Variant" | "gdblood.Callable" | "gdblood.Callback" => { return true }
             // Counted like a resource.
-            "gdblood.Frozen" | "gdblood.GodotValue" => {
+            "gdblood.Frozen" | "gdblood.GodotValue" | "gdblood.Keep" => {
                 if wanted == .Resource { return true }
                 continue
             }

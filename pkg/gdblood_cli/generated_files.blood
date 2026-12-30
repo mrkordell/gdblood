@@ -153,7 +153,7 @@ priv fn write_generated(workspace: GameWorkspace, plan: GeneratedPlan) needs { s
 pub fn explain_first(plan: GeneratedPlan, output: str, mut said: Vec<str>) {
     let explained: Set<str> = Set.new()
     for line in output.lines() {
-        let text = plan.explain_engine_in_trait(line) ?? plan.explain_engine_in_rule(line) ?? explain_many_edits(line) ?? explain_block_capture(line) ?? continue
+        let text = plan.explain_engine_in_trait(line) ?? plan.explain_engine_in_rule(line) ?? explain_many_edits(line) ?? explain_block_capture(line) ?? explain_linear_ref_in_state(line) ?? continue
         if explained.insert(text.clone()) { said.push(text) }
     }
 }
@@ -183,6 +183,13 @@ pub fn explain_block_capture(line: str) -> Option<str> {
     if !line.contains("block_expand:") || !line.contains("captures the block's `mut` parameter") { return .None }
     let (path, number) = error_place(line) ?? return .None
     .Some("$path:$number: error: Blood cannot capture `mut s` from `edit` or `edit_in_place` inside a non-inlined closure such as `Frozen.read`. Move `read()` outside the `edit`, use `snap.read_with(mut s) { v, mut s => .. }` inside it, or move the body into a helper taking `mut State`.")
+}
+
+/// What to say when Blood reports a linear type / `Discard` failure on a class state containing `gdblood.Ref`.
+pub fn explain_linear_ref_in_state(line: str) -> Option<str> {
+    if !line.contains("requires `Discard`") || !line.contains("a linear type") { return .None }
+    let (path, number) = error_place(line) ?? return .None
+    .Some("$path:$number: error: a `gdblood.Ref<T>` is linear and cannot be stored directly in a class state. Store `gdblood.Keep<T>` (with `gdblood.Keep.none()` as default, filled via `ref.keep()` or `gdblood.Keep.from_option(...)`) instead.")
 }
 
 /// The file and the line that an error of Blood ends with.

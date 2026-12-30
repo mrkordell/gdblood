@@ -1,0 +1,171 @@
+namespace gdblood
+
+/// Keeps a Godot `RefCounted` resource (such as `DPITexture`, `ImageTexture`, `Font`,
+/// `StyleBoxFlat`, or `Tween`) in a class's `State` without dealing with linear `Ref<T>` fields.
+///
+/// Use `gdblood.Keep.none()` as the field default, fill it with `owned.keep()`,
+/// `gdblood.Keep.take(move owned)`, or `gdblood.Keep.from_option(move maybe_owned)`, and read it
+/// back with `.get()`. While stored in a class's `State`, gdblood holds a reference to the Godot
+/// resource in the object's cell resource table and releases it automatically when overwritten,
+/// cleared, or when the object is freed. Live reloads preserve the resource and its refcount.
+@derive(Copy)
+pub struct Keep<T> {
+    priv value: Option<T> = .None
+}
+
+impl<T> std.Default for Keep<T> {
+    fn default() -> Keep<T> { Keep.none<T>() }
+}
+
+impl<T: IsObject + std.Copy> std.Eq for Keep<T> {
+    fn eq(a: Keep<T>, b: Keep<T>) -> bool { keep_id(a) == keep_id(b) }
+}
+
+/// An empty `Keep`, for a `State` field default or clearing a kept resource.
+pub fn Keep.none<T>() -> Keep<T> { Keep { value: .None } }
+
+/// Takes ownership of a linear `Ref<T>` so it can be stored in a `State` field.
+///
+/// Releases the caller's temporary reference automatically when the callback returns or traps;
+/// storing the returned `Keep<T>` into a `State` field retains a reference for the object's lifetime.
+pub fn Keep.take<T: IsObject + std.Copy>(move owned: Ref<T>) -> Keep<T> needs { Godot } {
+    let object = owned.object
+    let id = unwrap_ref(move owned)
+    if id == 0 { return Keep.none<T>() }
+    gdblood_sys.GdExtensionDispatch.frame_take_reference(id)
+    Keep { value: .Some(object) }
+}
+
+/// Takes ownership of an `Option<Ref<T>>` (such as from `Control.get_theme_font` or
+/// `Node.create_tween`), returning `Keep.none()` when `.None`.
+pub fn Keep.from_option<T: IsObject + std.Copy>(move owned: Option<Ref<T>>) -> Keep<T> needs { Godot } {
+    match move owned {
+        .Some(value) => Keep.take(move value)
+        .None => Keep.none<T>()
+    }
+}
+
+/// Keeps a borrowed handle to a live `RefCounted` resource.
+///
+/// Takes a frame-scoped reference immediately so the resource stays alive until the `Keep<T>` is
+/// stored in a `State` field (or released automatically when the callback returns or traps).
+/// Null, freed, or non-`RefCounted` handles return `Keep.none()`.
+pub fn Keep.from<T: IsObject + std.Copy>(object: T) -> Keep<T> needs { Godot } {
+    let raw = IsObject.to_object(object)
+    if raw.is_null() { return Keep.none<T>() }
+    if raw.id >> 63 == 0 {
+        print_error(
+            "`gdblood.Keep` is for `RefCounted` resources (such as textures, fonts, styles, or tweens), not `Node` or plain `Object` handles",
+            "Keep.from",
+            "gdblood",
+            0,
+        )
+        return Keep.none<T>()
+    }
+    if !raw.is_alive() { return Keep.none<T>() }
+    retain_refcounted(raw.id)
+    gdblood_sys.GdExtensionDispatch.frame_take_reference(raw.id)
+    Keep { value: .Some(object) }
+}
+
+/// Fluent shorthand for `gdblood.Keep.take(move owned)`: `gdblood.ImageTexture.new().keep()`.
+pub fn Ref.keep<T: IsObject + std.Copy>(move owned: Ref<T>) -> Keep<T> needs { Godot } {
+    Keep.take(move owned)
+}
+
+/// The kept handle, or `.None` if empty.
+pub fn Keep.get<T: std.Copy>(kept: Keep<T>) -> Option<T> { kept.value }
+
+/// Whether no resource is kept.
+pub fn Keep.is_none<T>(kept: Keep<T>) -> bool { kept.value is .None }
+
+/// Whether a resource handle is present.
+pub fn Keep.is_some<T>(kept: Keep<T>) -> bool { kept.value is .Some(_) }
+
+/// Whether a resource handle is present and still alive in Godot.
+pub fn Keep.is_alive<T: IsObject + std.Copy>(kept: Keep<T>) -> bool needs { Godot } {
+    match kept.value {
+        .Some(obj) => IsObject.to_object(obj).is_alive()
+        .None => false
+    }
+}
+
+/// Hands the kept resource to a Godot method taking `Variant` (such as
+/// `ShaderMaterial.set_shader_parameter`), or `.Nil` when empty, without leaking a reference.
+pub fn Keep.to_variant<T: IsObject + std.Copy>(kept: Keep<T>) -> Variant {
+    match kept.value {
+        .Some(obj) => .Object(IsObject.to_object(obj))
+        .None => .Nil
+    }
+}
+
+/// Takes a new owned `Ref<T>` to the kept resource, or `.None` if empty or no longer alive.
+pub fn Keep.retain<T: IsObject + std.Copy + std.Clone>(kept: Keep<T>) -> Option<Ref<T>> needs { Godot } {
+    let .Some(obj) = kept.value else { return .None }
+    let raw = IsObject.to_object(obj)
+    if !raw.is_alive() { return .None }
+    retain_refcounted(raw.id)
+    .Some(adopt_ref(obj.clone(), raw.id))
+}
+
+priv fn keep_id<T: IsObject + std.Copy>(kept: Keep<T>) -> u64 {
+    match kept.value {
+        .Some(obj) => IsObject.to_object(obj).id
+        .None => 0
+    }
+}
+
+/// Called by derived code (`StateCode.resources`).
+pub fn push_keep_resource<T: IsObject + std.Copy>(mut out: Vec<u64>, kept: Keep<T>) {
+    push_resource(mut out, keep_id(kept))
+}
+
+/// Called by derived code (`StateComparison.same`).
+pub fn same_keep<T: IsObject + std.Copy>(a: Keep<T>, b: Keep<T>) -> bool {
+    keep_id(a) == keep_id(b)
+}
+
+/// Called by derived code (`StateCode.save`).
+@cold
+pub fn save_keep<T: GodotType + std.Copy + std.Storable>(kept: Keep<T>) -> Variant {
+    match kept.value {
+        .Some(obj) => {
+            let owned_obj: T = obj
+            save_value<T>(move owned_obj)
+        }
+        .None => .Nil
+    }
+}
+
+/// Called by derived code (`StateCode.load`).
+@cold
+pub fn load_keep<T: GodotType + IsObject + std.Copy>(value: Variant, mut objects: SavedObjects) -> Keep<T> fails { gdblood_state.NotKept } {
+    if value is .Nil { return Keep.none<T>() }
+    let obj = load_value<T>(value, mut objects)?
+    let id = IsObject.to_object(obj).id
+    if id == 0 { return Keep.none<T>() }
+    if id >> 63 == 0 { fail gdblood_state.NotKept {} }
+    Keep { value: .Some(obj) }
+}
+
+impl<T: GodotType + IsObject + std.Copy> GodotType for Keep<T> {
+    fn variant_type() -> Option<VariantType> { .Some(.Object) }
+    fn object_class() -> str { GodotType.object_class<T>() }
+    fn to_variant(move x: Keep<T>) -> Variant {
+        match x.value {
+            .Some(obj) => .Object(IsObject.to_object(obj))
+            .None => .Object(Object.none())
+        }
+    }
+    fn from_variant(move value: Variant) -> Option<Keep<T>> {
+        GodotType.from_godot<Keep<T>>(move value, cannot_check)
+    }
+    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Keep<T>> {
+        if value is .Nil { return .Some(Keep.none<T>()) }
+        if value is .Object(raw) && raw.is_null() { return .Some(Keep.none<T>()) }
+        let obj = GodotType.from_godot<T>(move value, find)?
+        let id = IsObject.to_object(obj).id
+        if id == 0 { .Some(Keep.none<T>()) } else if id >> 63 == 1 { .Some(Keep { value: .Some(obj) }) } else { .None }
+    }
+    fn may_be_missing() -> bool { true }
+}

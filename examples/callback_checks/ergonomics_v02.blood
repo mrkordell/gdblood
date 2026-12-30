@@ -1,0 +1,227 @@
+namespace callback_checks
+
+// End-to-end checks for v0.2 fluent ergonomics:
+// - `TweenBuilder` / `me.tween()` fluent chaining, typed handlers, and zero-leak cleanup
+// - `gdblood.Keep<T>` holding `RefCounted` resources in `State` (exact refcounts & zero leaks)
+// - `std.Show` on generated Godot enums (`gdblood.Error`, `Flags`) and `me.tr` / `me.tr_n`
+
+@derive(gdblood.Class)
+pub struct TweenProbe.State {
+    pub node: gdblood.Control
+    pub events: Vec<str> = []
+    pub method_last: f64 = 0.0
+    pub active_tween: gdblood.Keep<gdblood.Tween> = gdblood.Keep.none()
+}
+
+/// @handler
+pub fn TweenProbe.step_one(me: TweenProbe) needs { gdblood.Godot } {
+    me.edit() { mut s => s.events.push("step_one") }
+}
+
+/// @handler with tag
+pub fn TweenProbe.step_with(me: TweenProbe, tag: i64) needs { gdblood.Godot } {
+    me.edit() { mut s => s.events.push("with:$tag") }
+}
+
+/// @handler
+pub fn TweenProbe.step_bound(me: TweenProbe) needs { gdblood.Godot } {
+    me.edit() { mut s => s.events.push("bound") }
+}
+
+/// @handler
+pub fn TweenProbe.on_tween_done(me: TweenProbe) needs { gdblood.Godot } {
+    me.edit() { mut s => s.events.push("finished") }
+}
+
+/// @handler
+pub fn TweenProbe.on_progress(me: TweenProbe, v: f64) needs { gdblood.Godot } {
+    me.set_method_last(v)
+}
+
+/// @method
+pub fn TweenProbe.run_fluent_chain(me: TweenProbe, target: gdblood.Node2D) needs { gdblood.Godot } {
+    let cb: gdblood.Callback<()> = TweenProbe.STEP_BOUND.on(me)
+    // Mixes single-chain and multi-statement style with zero manual Ref<T> release.
+    let tw = me.tween()
+    let _ = tw.property(target, "position", .Vector2(gdblood.Vector2.new(100.0, 0.0)), 0.05)
+        .trans(.QUAD)
+        .ease(.OUT)
+    let _ = tw.parallel()
+        .property_value(target, "scale", gdblood.Vector2.new(2.0, 2.0), 0.05)
+    let _ = tw.chain()
+        .interval(0.02)
+        .callback(me, TweenProbe.STEP_ONE)
+        .callback(me, TweenProbe.STEP_WITH.with(42))
+        .callback_bound(cb)
+        .method(me, TweenProbe.ON_PROGRESS, .Float(0.0), .Float(10.0), 0.05)
+        .on_finished(me, TweenProbe.ON_TWEEN_DONE)
+    // Step deterministically to completion without frame timing flakiness.
+    for _i in 0..8 { let _ = tw.custom_step(0.03) }
+}
+
+/// @method
+pub fn TweenProbe.run_modifiers_and_keep(me: TweenProbe, target: gdblood.Node2D) -> bool needs { gdblood.Godot } {
+    let tw = me.tween()
+        .default_trans(.LINEAR)
+        .default_ease(.IN_OUT)
+        .speed_scale(2.0)
+        .property(target, "position", .Vector2(gdblood.Vector2.new(10.0, 5.0)), 0.1)
+        .from(.Vector2(gdblood.Vector2.new(4.0, 2.0)))
+        .as_relative()
+        .delay(0.02)
+    me.set_active_tween(tw.keep())
+    let valid_before = tw.is_valid()
+    for _i in 0..4 { let _ = tw.custom_step(0.05) }
+    if me.active_tween().get() is .Some(kept_tw) { kept_tw.kill() }
+    me.set_active_tween(gdblood.Keep.none())
+    valid_before
+}
+
+/// @method
+pub fn TweenProbe.leak_burst(me: TweenProbe, target: gdblood.Node2D, rounds: i64) needs { gdblood.Godot } {
+    for _i in 0..rounds {
+        let tw = me.tween()
+            .property(target, "position", .Vector2(gdblood.Vector2.new(1.0, 2.0)), 0.1)
+            .trans(.SINE)
+            .ease(.IN_OUT)
+            .parallel()
+            .property_value(target, "scale", gdblood.Vector2.ONE, 0.1)
+            .chain()
+            .interval(0.01)
+            .callback(me, TweenProbe.STEP_ONE)
+        tw.kill()
+    }
+}
+
+/// @method
+pub fn TweenProbe.check_out_of_tree_and_misuse(me: TweenProbe) -> bool needs { gdblood.Godot } {
+    // Calling `.from` without `.property` reports a clear error and does not crash.
+    let tw = me.tween()
+    let _ = tw.from(.Int(1))
+    tw.kill()
+    // Null builder safely no-ops across an entire chain.
+    let empty = gdblood.TweenBuilder.from_tween(gdblood.Tween.none())
+        .property(me, "position", .Vector2(gdblood.Vector2.ZERO), 0.1)
+        .trans(.QUAD)
+        .ease(.OUT)
+        .parallel()
+        .chain()
+        .interval(0.1)
+        .callback(me, TweenProbe.STEP_ONE)
+    !empty.is_valid() && !empty.is_running()
+}
+
+/// @method
+pub fn TweenProbe.get_method_last(me: TweenProbe) -> f64 needs { gdblood.Godot } {
+    me.method_last()
+}
+
+/// @method
+pub fn TweenProbe.take_events(me: TweenProbe) -> Vec<str> needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.take(mut s.events) }
+}
+
+@derive(gdblood.Class)
+pub struct ResourceCabinet.State {
+    pub node: gdblood.Control
+    pub tex: gdblood.Keep<gdblood.ImageTexture> = gdblood.Keep.none()
+    pub style: gdblood.Keep<gdblood.StyleBoxFlat> = gdblood.Keep.none()
+    pub font: gdblood.Keep<gdblood.Font> = gdblood.Keep.none()
+    pub shelf: Vec<gdblood.Keep<gdblood.StyleBoxFlat>> = []
+    @gdblood.Class(export)
+    pub exported_tex: gdblood.Keep<gdblood.Texture2D> = gdblood.Keep.none()
+}
+
+/// @method
+pub fn ResourceCabinet.stock(me: ResourceCabinet) -> i64 needs { gdblood.Godot } {
+    let tex = gdblood.ImageTexture.new().keep()
+    let style = gdblood.Keep.take(gdblood.StyleBoxFlat.new())
+    let font = gdblood.Keep.from_option(me.node().get_theme_font("font"))
+    // Borrowed handle kept via `Keep.from`.
+    let borrowed = if style.get() is .Some(st) { gdblood.Keep.from(st) } else { gdblood.Keep.none() }
+    me.edit() { mut s =>
+        s.tex = tex
+        s.style = style
+        s.font = font
+        s.shelf = [borrowed]
+    }
+    // Discarded `Keep.take` (not stored in State) must be released cleanly on return.
+    let _ephemeral = gdblood.ImageTexture.new().keep()
+    if me.tex().get() is .Some(t) { t.id.cast_signed() } else { 0 }
+}
+
+/// @method
+pub fn ResourceCabinet.tex_refcount(me: ResourceCabinet) -> i64 needs { gdblood.Godot } {
+    match me.tex().get() {
+        .Some(t) => t.get_reference_count()
+        .None => 0
+    }
+}
+
+/// @method
+pub fn ResourceCabinet.style_refcount(me: ResourceCabinet) -> i64 needs { gdblood.Godot } {
+    match me.style().get() {
+        .Some(st) => st.get_reference_count()
+        .None => 0
+    }
+}
+
+/// @method
+pub fn ResourceCabinet.has_font(me: ResourceCabinet) -> bool needs { gdblood.Godot } {
+    me.font().is_alive()
+}
+
+/// @method
+pub fn ResourceCabinet.retain_and_release_tex(me: ResourceCabinet) -> i64 needs { gdblood.Godot } {
+    let .Some(owned) = me.tex().retain() else { return -1 }
+    let during = owned.object.get_reference_count()
+    owned.release()
+    during
+}
+
+/// @method
+pub fn ResourceCabinet.bind_tex_to_shader(me: ResourceCabinet) -> bool needs { gdblood.Godot } {
+    let mat = gdblood.ShaderMaterial.new().until_return()
+    mat.set_shader_parameter("u_tex", me.tex().to_variant())
+    let read_back = mat.get_shader_parameter("u_tex")
+    let ok = read_back.value is .Object(obj) && me.tex().get() is .Some(t) && obj.id == t.id
+    read_back.release()
+    ok
+}
+
+/// @method
+pub fn ResourceCabinet.clear_all(me: ResourceCabinet) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.tex = gdblood.Keep.none()
+        s.style = gdblood.Keep.none()
+        s.font = gdblood.Keep.none()
+        s.shelf.clear()
+        s.exported_tex = gdblood.Keep.none()
+    }
+}
+
+/// @method
+pub fn ResourceCabinet.try_keep_node(me: ResourceCabinet) -> bool needs { gdblood.Godot } {
+    let bad = gdblood.Keep.from(me.node())
+    bad.is_none()
+}
+
+/// @method
+pub fn ResourceCabinet.cycle_keeps(me: ResourceCabinet, rounds: i64) needs { gdblood.Godot } {
+    for _i in 0..rounds {
+        me.set_tex(gdblood.ImageTexture.new().keep())
+    }
+    me.set_tex(gdblood.Keep.none())
+}
+
+/// @method
+pub fn ResourceCabinet.format_enums_and_tr(me: ResourceCabinet) -> str needs { gdblood.Godot } {
+    let e_ok = gdblood.Error.OK
+    let e_missing = gdblood.Error.ERR_FILE_NOT_FOUND
+    let e_future = gdblood.Error.from_i64(999)
+    let greeting = me.tr("GREETING")
+    let menu_open = me.tr("OPEN", "menu")
+    let one = me.tr_n("ITEM", "ITEMS", 1)
+    let many = me.tr_n("ITEM", "ITEMS", 3)
+    "$e_ok|$e_missing|$e_future|$greeting|$menu_open|$one|$many"
+}

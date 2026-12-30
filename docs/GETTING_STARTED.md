@@ -1169,7 +1169,16 @@ pub fn TeamScreen.player_picked(me: TeamScreen, picked: RatingsChart.Picked) nee
   through Godot: `chart.show(ratings)`. `RatingsChart.none()` is no object yet. `RatingsChart.downcast(object)` finds
   the Blood object behind an engine object, and `chart.as_object()` goes the other way. Where the engine wants a node, a
   Blood object is one.
-- **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`.
+- **Resources** made in a method: `gdblood.StyleBoxFlat.new().until_return()`. To keep a `RefCounted` resource
+  (such as a `DPITexture`, `ImageTexture`, `Font`, or `StyleBoxFlat`) in a class's `State` without linear `Ref<T>`
+  fields, declare `pub glyph: gdblood.Keep<gdblood.DPITexture> = gdblood.Keep.none()`, fill it with
+  `ref.keep()`, `gdblood.Keep.take(move owned)`, or `gdblood.Keep.from_option(move maybe)`, and read it with `.get()`.
+- **Tweens.** On any `Node`-based Blood class, `me.tween()` returns a fluent, zero-leak `gdblood.TweenBuilder`:
+  chain `.property(...)`, `.property_value(...)`, `.trans(.QUAD)`, `.ease(.OUT)`, `.parallel()`, `.chain()`,
+  `.interval(...)`, and typed `.callback(me, MyNode.DONE)` without manually releasing `Ref` handles. Call `.keep()`
+  to store the running `Tween` in `State`.
+- **Translations and Godot enums.** Every Blood class handle forwards `me.tr("KEY")` and `me.tr_n("ONE", "MANY", n)`,
+  and every generated Godot enum and `Flags<T>` implements `std.Show` (so `"$err"` formats `gdblood.Error` directly).
 - **Changing several fields at once** is done with `me.edit() { .. }`, which the
   [next section](#reading-and-changing-fields) shows. Do not call the engine inside its braces, and do it after them.
   `gdblood check` refuses such a call, also one that a function of yours makes. A plain `blood check`, `build`, `run` and `watch` do not, and

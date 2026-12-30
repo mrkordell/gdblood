@@ -1210,3 +1210,47 @@ test "a derived signal carries payload enums and reports malformed ones" {
     assert failed is .Err(WrongValue { index: 0 })
     assert Signal.misfit<HandChosen>(0, .Array([.String("Bogus")]), cannot_check) == "[0]: `Hand` has no variant `Bogus` (expected one of Nothing, Paint, Pair, Move)"
 }
+
+test "generated Godot enums and Flags implement std.Show" {
+    let ok = Error.OK
+    let missing = Error.ERR_FILE_NOT_FOUND
+    let future = Error.from_i64(9999)
+    assert "$ok" == "Error.OK"
+    assert "failed: $missing" == "failed: Error.ERR_FILE_NOT_FOUND"
+    assert "$future" == "Error.Other(9999)"
+    let trans = Tween.TransitionType.QUAD
+    assert "$trans" == "Tween.TransitionType.QUAD"
+    let flags = Flags.of([Control.SizeFlags.EXPAND, Control.SizeFlags.FILL])
+    assert "$flags" == "[Control.SizeFlags.FILL, Control.SizeFlags.EXPAND]" || "$flags" == "[Control.SizeFlags.EXPAND, Control.SizeFlags.FILL]"
+    let empty: Flags<Control.SizeFlags> = Flags.of([])
+    assert "$empty" == "[]"
+}
+
+test "Keep wraps RefCounted handles with Default, Eq, and GodotType" {
+    let empty: Keep<Texture2D> = Keep.none()
+    let def: Keep<Texture2D> = std.Default.default()
+    assert empty.is_none() && !empty.is_some() && empty.get() is .None
+    assert empty == def && same_keep(empty, def)
+    assert empty.to_variant() is .Nil
+
+    assert GodotType.variant_type<Keep<Texture2D>>() is .Some(.Object)
+    assert GodotType.object_class<Keep<Texture2D>>() == "Texture2D"
+    assert GodotType.from_variant<Keep<Texture2D>>(.Nil) is .Some(k0) && k0.is_none()
+    assert GodotType.from_variant<Keep<Texture2D>>(.Object(Object.none())) is .Some(k1) && k1.is_none()
+
+    // Godot marks RefCounted instance ids with bit 63 set; non-RefCounted ids (bit 63 clear) are rejected.
+    let rc_id: u64 = (1u64 << 63) | 42
+    let accepted = GodotType.from_godot<Keep<Texture2D>>(.Object(Object.from_id(rc_id))) { _obj, name, _kind =>
+        if name == "Texture2D" { 1 } else { 0 }
+    }
+    assert accepted is .Some(kept) && kept.is_some() && kept.get() is .Some(tex) && tex.id == rc_id
+    let non_rc = GodotType.from_godot<Keep<Texture2D>>(.Object(Object.from_id(42))) { _obj, name, _kind =>
+        if name == "Texture2D" { 1 } else { 0 }
+    }
+    assert non_rc is .None
+}
+
+test "TweenBuilder.from_tween preserves null handle" {
+    let tb = TweenBuilder.from_tween(Tween.none())
+    assert tb.tween().is_null()
+}
