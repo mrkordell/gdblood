@@ -63,7 +63,7 @@ test "remove_own_session_folder refuses foreign or copied folders and keeps stra
     } catch { _ => { assert false } }
 }
 
-test "ensure_blood_host installs and updates prebuilt host binary without a C compiler" {
+test "ensure_blood_host installs and updates prebuilt host binary from PR #110 archive layout" {
     provide { std.sys.Host } {
         let dir = std.r#test.TempDir.with_prefix("gdblood-host-")?
         defer { let _ = try dir.close() }
@@ -72,12 +72,13 @@ test "ensure_blood_host installs and updates prebuilt host binary without a C co
         let arch = this_processor()?
         let ext = if system == "windows" { "dll" } else if system == "macos" { "dylib" } else { "so" }
         let gdblood = std.path.join(root, "release_gdblood")
-        let prebuilt = std.path.join(gdblood, "bin/libblood_host.$system.$arch.$ext")
-        std.sys.Fs.make_dir_all(std.path.join(gdblood, "bin"))?
+        let prebuilt = std.path.join(gdblood, "addons/gdblood/bin/libblood_host.$system.$arch.$ext")
+        std.sys.Fs.make_dir_all(std.path.join(gdblood, "addons/gdblood/bin"))?
         write_file(prebuilt, "HOST_V1")?
 
         let game = std.path.join(root, "game")
         std.sys.Fs.make_dir_all(std.path.join(game, "godot"))?
+        assert prebuilt_blood_host(gdblood, system, arch, ext) == .Some(prebuilt.clone())
         assert needs_blood_host_update(gdblood, game, "godot")?
         ensure_blood_host(gdblood, game, "godot")?
         let installed = std.path.join(game, "godot/addons/gdblood/bin/libblood_host.$system.$arch.$ext")
@@ -91,5 +92,23 @@ test "ensure_blood_host installs and updates prebuilt host binary without a C co
         ensure_blood_host(gdblood, game, "godot")?
         assert read_file(installed)? == "HOST_V2"
         assert !needs_blood_host_update(gdblood, game, "godot")?
+    } catch { _ => { assert false } }
+}
+
+test "stale prebuilt host binary does not mask newer C sources" {
+    assert is_prebuilt_mtime_fresh(100i64, [])
+    assert is_prebuilt_mtime_fresh(100i64, [90i64, 100i64])
+    assert !is_prebuilt_mtime_fresh(100i64, [90i64, 101i64])
+}
+
+test "is_supervisor_alive and is_supervisor_pid fail closed on missing folders and unrelated PIDs" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-alive-")?
+        defer { let _ = try dir.close() }
+        assert !is_supervisor_alive(std.path.join(dir.path(), "does-not-exist"))
+        assert !is_supervisor_pid(0, dir.path())
+        if std.os.linux() {
+            assert !is_supervisor_pid(std.os.current_pid().to_u64(), dir.path())
+        }
     } catch { _ => { assert false } }
 }

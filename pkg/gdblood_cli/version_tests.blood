@@ -26,7 +26,16 @@ test "gdblood_commit reads COMMIT marker and avoids parent repo bleed" {
         std.sys.Fs.make_dir_all(release)?
         write_file(std.path.join(release, "COMMIT"), "deadbeef\n")?
         assert gdblood_commit(release) == "deadbeef"
+        // PR #110 release archives carry VERSION at the archive root.
+        assert gdblood_version(vendored) == GDBLOOD_VERSION
+        write_file(std.path.join(release, "VERSION"), "v0.2.1-rc1\n")?
+        assert gdblood_version(release) == "0.2.1-rc1"
     } catch { _ => { assert false } }
+}
+
+test "version subcommand has help usage" {
+    let usage = usage_of("version")
+    assert usage.contains("gdblood version") && usage.contains("--version")
 }
 
 test "wanted_blood reads pure Blood source without bash scripts" {

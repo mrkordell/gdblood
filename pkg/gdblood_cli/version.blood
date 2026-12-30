@@ -12,30 +12,57 @@ pub fn host_target() -> str needs { std.sys.Env } {
     "$system-$processor"
 }
 
-/// Short git commit of `gdblood` if it is a git checkout or carries a `COMMIT` file; empty otherwise.
-/// Never walks up into a parent game repository when `gdblood/` is vendored inside a game.
-pub fn gdblood_commit(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+priv fn first_nonempty_line(path: str) -> str needs { std.sys.Fs } {
+    if !exists(path) { return "" }
+    let text = ((try std.sys.Fs.read_text(path)).ok() ?? "").trim().clone()
+    if text == "" { return "" }
+    text.split("\n")[0].trim().clone()
+}
+
+/// Version string from a PR #110 release archive's `VERSION` file (beside `gdblood`, `GDBLOOD_TOOLS`,
+/// or the executable), falling back to the compiled-in `GDBLOOD_VERSION`.
+pub fn gdblood_version(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
     let roots: Vec<str> = []
     if gdblood != "" { roots.push(gdblood.clone()) }
     if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
-        if tools != "" && !roots.contains(tools) { roots.push(tools) }
+        if tools != "" && !roots.contains(tools) { roots.push(with_slashes(tools)) }
+    }
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    if own != "" {
+        let own_dir = parent_folder(own)
+        if !roots.contains(own_dir) { roots.push(own_dir) }
     }
     for root in roots {
-        let marker = std.path.join(root, "COMMIT")
-        if exists(marker) {
-            let text = ((try std.sys.Fs.read_text(marker)).ok() ?? "").trim().clone()
-            if text != "" { return text.split("\n")[0].trim().clone() }
+        let line = first_nonempty_line(std.path.join(root, "VERSION"))
+        if line != "" {
+            return if line.starts_with("v") && line.len() > 1 { line[1..line.len()].clone() } else { line }
         }
     }
-    if gdblood != "" && kind_at(std.path.join(gdblood, ".git")) is .Some(_) {
-        if std.sys.which("git", .AllowScripts) is .Some(git) {
-            let out = (try std.sys.Process.run_status(git_command(gdblood, git, ["rev-parse", "--short", "HEAD"]))).ok()
-            if out is .Some(output) {
-                if output.status is .Code { code: 0 } {
-                    let hash = output.stdout.trim().clone()
-                    if hash != "" { return hash }
+    GDBLOOD_VERSION.clone()
+}
+
+/// Short git commit of `gdblood`: prefers `gdblood/COMMIT`, then `gdblood/.git`, then `GDBLOOD_TOOLS/COMMIT`.
+/// Never walks up into a parent game repository when `gdblood/` is vendored inside a game.
+pub fn gdblood_commit(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    if gdblood != "" {
+        let from_file = first_nonempty_line(std.path.join(gdblood, "COMMIT"))
+        if from_file != "" { return from_file }
+        if kind_at(std.path.join(gdblood, ".git")) is .Some(_) {
+            if std.sys.which("git", .AllowScripts) is .Some(git) {
+                let out = (try std.sys.Process.run_status(git_command(gdblood, git, ["rev-parse", "--short", "HEAD"]))).ok()
+                if out is .Some(output) {
+                    if output.status is .Code { code: 0 } {
+                        let hash = output.stdout.trim().clone()
+                        if hash != "" { return hash }
+                    }
                 }
             }
+        }
+    }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
+        if tools != "" {
+            let from_tools = first_nonempty_line(std.path.join(with_slashes(tools), "COMMIT"))
+            if from_tools != "" { return from_tools }
         }
     }
     ""
@@ -67,5 +94,5 @@ pub fn format_version(version: str, commit: str, blood: str, target: str) -> str
 
 /// Full `--version` text for this gdblood installation.
 pub fn show_version(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
-    format_version(GDBLOOD_VERSION, gdblood_commit(gdblood), detected_blood_version(), host_target())
+    format_version(gdblood_version(gdblood), gdblood_commit(gdblood), detected_blood_version(), host_target())
 }

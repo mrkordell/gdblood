@@ -569,6 +569,17 @@ def check_bad_company() -> None:
     for raw in (b"\n", b"hello\n", b"[1]\n", b"{}\n", b'{"words":[]}\n', b'{"words":"tree"}\n', b"\xff\xfe\n"):
         expect(f"the answer to {raw!r}", "this is no command" in send(raw).get("error", ""), True)
     expect("a command without the session token", "unauthorized" in send(b'{"words":["status"]}\n').get("error", ""), True)
+    big = connect()
+    rejected = False
+    try:
+        big.sendall(b"x" * (2 * 1024 * 1024 + 64))
+        rejected = "maximum size" in answer_on(big).get("error", "")
+    except (BrokenPipeError, ConnectionResetError):
+        # Closing a socket with unread excess bytes triggers TCP RST on Linux — server rejected it without OOM.
+        big.close()
+        rejected = True
+    expect("an oversized unauthenticated request is rejected", rejected, True)
+    expect("server stays healthy after oversized request", "frame" in ask("status"), True)
     tok = endpoint().get("token", "")
     connect().close()
     line = connect()

@@ -413,6 +413,10 @@ for flag in --version -V version; do
   grep -q "^blood: " "$work/log" || fail "\`$flag\` does not print Blood version: $(<"$work/log")"
   grep -q "^target: " "$work/log" || fail "\`$flag\` does not print host target: $(<"$work/log")"
 done
+gdblood/gdblood version --help >"$work/log" 2>&1 || fail "\`version --help\` fails: $(<"$work/log")"
+grep -q "gdblood version" "$work/log" || fail "\`version --help\` does not print usage: $(<"$work/log")"
+gdblood/gdblood help version >"$work/log" 2>&1 || fail "\`help version\` fails: $(<"$work/log")"
+grep -q "gdblood version" "$work/log" || fail "\`help version\` does not print usage: $(<"$work/log")"
 session="$work/gdblood-engine"
 cp -r "$mine" "$session"
 if gdblood/gdblood _play-session stop "$session" 2>"$work/log"; then fail "\`play\` took a folder without a list"; fi

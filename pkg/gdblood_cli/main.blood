@@ -26,7 +26,7 @@ priv const USAGE: str = """
                                       new/gdblood --in my-game upgrade
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
-      version, --version              print gdblood version, Blood version, and host target
+      version                         print gdblood version, Blood version, and host target (same as --version, -V)
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line. `--release` makes it as fast
     as in an exported game. `build --for-debugger` makes a slower one in which a debugger sees every variable.
@@ -214,17 +214,17 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     if arguments.gdblood != "" {
         arguments.gdblood = (try resolved(arguments.gdblood)).ok() ?? with_slashes(arguments.gdblood)
     }
+    if arguments.is_question || arguments.command == "help" {
+        let usage = usage_of(if arguments.command == "help" { arguments.name.clone() } else { arguments.command.clone() })
+        std.sys.Stdio.write_out("${if usage == "" { USAGE.clone() } else { usage }}\n")?
+        return 0
+    }
     if arguments.is_version || arguments.command == "version" {
         std.sys.Stdio.write_out(show_version(arguments.gdblood))?
         return 0
     }
     if arguments.command == "_play-session" {
         return run_play_session_command(arguments.passed_on)?
-    }
-    if arguments.is_question || arguments.command == "help" {
-        let usage = usage_of(if arguments.command == "help" { arguments.name.clone() } else { arguments.command.clone() })
-        std.sys.Stdio.write_out("${if usage == "" { USAGE.clone() } else { usage }}\n")?
-        return 0
     }
     // A new game is not called as the one around it.
     let command = if arguments.command == "new" || arguments.command == "add" { USUAL_COMMAND.clone() } else { command_of(resolved(arguments.folder)?) }

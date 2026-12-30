@@ -100,22 +100,56 @@ pub fn write_plugin(files: Vec<PluginFile>) needs { std.sys.Fs } fails { Stopped
 
 priv const BLOOD_HOST_GDEXTENSION: str = "; Written by gdblood. It keeps this file up to date, so changes to it are lost.\n[configuration]\nentry_symbol = \"blood_host_init\"\ncompatibility_minimum = \"4.7\"\nreloadable = false\n\n[libraries]\nlinux.x86_64 = \"res://addons/gdblood/bin/libblood_host.linux.x86_64.so\"\nlinux.arm64 = \"res://addons/gdblood/bin/libblood_host.linux.arm64.so\"\nmacos.universal = \"res://addons/gdblood/bin/libblood_host.macos.universal.dylib\"\nmacos.arm64 = \"res://addons/gdblood/bin/libblood_host.macos.arm64.dylib\"\nmacos.x86_64 = \"res://addons/gdblood/bin/libblood_host.macos.x86_64.dylib\"\nwindows.x86_64 = \"res://addons/gdblood/bin/libblood_host.windows.x86_64.dll\"\nwindows.arm64 = \"res://addons/gdblood/bin/libblood_host.windows.arm64.dll\"\n"
 
-/// Finds a prebuilt `libblood_host.<system>.<arch>.<ext>` shipped beside the gdblood tools or release bundle, if any.
+/// The C source files that `libblood_host` is compiled from.
+priv fn blood_host_sources(gdblood: str) -> Vec<str> {
+    if gdblood == "" { return [] }
+    [
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_host.c")
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.c")
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.h")
+        std.path.join(gdblood, "pkg/gdblood_sys/script_behaviour.h")
+    ]
+}
+
+/// Whether `prebuilt_ns` is at least as new as every timestamp in `source_times`.
+pub fn is_prebuilt_mtime_fresh(prebuilt_ns: i64, source_times: Vec<i64>) -> bool {
+    for src_ns in source_times {
+        if src_ns > prebuilt_ns { return false }
+    }
+    true
+}
+
+/// Whether `prebuilt` is at least as new as any present C sources in `gdblood` (always true when C sources are absent).
+priv fn is_prebuilt_fresh(gdblood: str, prebuilt: str) -> bool needs { std.sys.Fs } {
+    let pt = (try std.sys.Fs.stat(prebuilt)).ok() ?? return false
+    let source_times: Vec<i64> = []
+    for src in blood_host_sources(gdblood) {
+        if (try std.sys.Fs.stat(src)).ok() is .Some(st) { source_times.push(st.modified.ns) }
+    }
+    is_prebuilt_mtime_fresh(pt.modified.ns, source_times)
+}
+
+/// Finds a fresh prebuilt `libblood_host.<system>.<arch>.<ext>` shipped beside the gdblood tools or release bundle, if any.
+/// Searches PR #110's release layout (`addons/gdblood/bin/<name>`) first, then `bin/` and flat tool folders.
+/// Skips any prebuilt binary older than local C sources so source edits are never masked by a stale prebuilt file.
 pub fn prebuilt_blood_host(gdblood: str, system: str, arch: str, ext: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
     let name = "libblood_host.$system.$arch.$ext"
     let candidates: Vec<str> = []
     if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
         if tools != "" {
-            candidates.push(std.path.join(with_slashes(tools), name))
-            candidates.push(std.path.join(with_slashes(tools), "bin/$name"))
+            let t = with_slashes(tools)
+            candidates.push(std.path.join(t, "$PLUGIN_FOLDER/bin/$name"))
+            candidates.push(std.path.join(t, "bin/$name"))
+            candidates.push(std.path.join(t, name))
         }
     }
     if gdblood != "" {
+        candidates.push(std.path.join(gdblood, "$PLUGIN_FOLDER/bin/$name"))
         candidates.push(std.path.join(gdblood, "bin/$name"))
         candidates.push(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER/bin/$name"))
     }
     for path in candidates {
-        if exists(path) && !is_link(path) { return .Some(path.clone()) }
+        if exists(path) && !is_link(path) && is_prebuilt_fresh(gdblood, path) { return .Some(path.clone()) }
     }
     .None
 }
@@ -214,8 +248,8 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
     } else { .None }
     let macos_clang: Option<str> = if system == "macos" && exists("/usr/bin/clang") { .Some("/usr/bin/clang") } else { .None }
     let cc = std.sys.Env.var("BLOOD_CC")
-        ?? own_clang()
         ?? mingw_clang
+        ?? own_clang()
         ?? macos_clang
         ?? std.sys.which("clang", .AllowScripts)
         ?? std.sys.which("cc", .AllowScripts)
