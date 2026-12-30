@@ -188,7 +188,8 @@ pub fn answer_about_library(words: Vec<str>) -> u8 needs { std.sys.Env, std.sys.
         return 3
     }
     if verb == "check" && words.len() == 4 {
-        let (code, why) = match check_library(words[2], words[3], hash_source(resolved(words[1])?)?)? {
+        let source = if exists(words[2]) { hash_source(resolved(words[1])?)? } else { "" }
+        let (code, why) = match check_library(words[2], words[3], source)? {
             .UpToDate => return 0
             .Outdated { why } => (3u8, why)
             .NotOurs { why } => (4u8, why)
