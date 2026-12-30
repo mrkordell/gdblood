@@ -1632,6 +1632,13 @@ func _check_plain_state() -> void:
 	_expect(plain.field_none() == 0, "plain field_none")
 	_expect_errors(["`PlainCounter.a` used through `none()`"], "plain field_none")
 
+	# Trap directly inside `change_field` poisons guard and recovers while keeping values.
+	plain.set_pair(5)
+	_expect(plain.trap_in_change_field() == 0, "plain trap_in_change_field")
+	_expect_errors(["bounds_check"], "plain trap_in_change_field")
+	_expect(plain.get_a() == 5 and plain.get_b() == -5, "plain kept values after trap_in_change_field")
+	_expect(plain.add_one_field() == 6 and plain.get_b() == -6, "plain field change usable after trap_in_change_field")
+
 	# Borrow violations: re-entering read/edit/field inside an open edit or edit_in_place traps cleanly.
 	plain.set_pair(5)
 	for kind: String in ["read_in_edit", "edit_in_edit", "in_place_in_edit", "field_get_in_edit", "field_set_in_edit"]:

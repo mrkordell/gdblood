@@ -44,6 +44,14 @@ func _check_plain() -> void:
 	for i in ROUNDS:
 		board.add(1)
 		await process_frame
+	for i in ROUNDS:
+		board.badge = -999
+	var simple := PlainSimpleBoard.new()
+	root.add_child(simple)
+	simple.set_trouble_mode(1)
+	for i in ROUNDS:
+		simple.add(1)
+		await process_frame
 	var more := _resident_mib() - before
 	print("%d plain errors: %d MiB more" % [ROUNDS, more])
 	_expect(more < 20, "plain errors kept %d MiB" % more)
@@ -53,6 +61,7 @@ func _check_plain() -> void:
 		plain.bump())
 	_expect(seen == before_a, "plain read_around saw %d instead of %d" % [seen, before_a])
 	_expect(plain.get_a() == before_a + 1, "plain went on after read_around")
+	simple.free()
 	board.free()
 	thread_plain.free()
 	plain.free()

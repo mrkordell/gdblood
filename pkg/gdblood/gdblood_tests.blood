@@ -880,12 +880,44 @@ impl ClassState for TestPlainOptionStr.State {
     fn resources(state: TestPlainOptionStr.State, mut out: Vec<u64>) {}
 }
 
+priv enum PlainDag0 { A(u8), B(u8) }
+priv enum PlainDag1 { A(PlainDag0), B(PlainDag0) }
+priv enum PlainDag2 { A(PlainDag1), B(PlainDag1) }
+priv enum PlainDag3 { A(PlainDag2), B(PlainDag2) }
+priv enum PlainDag4 { A(PlainDag3), B(PlainDag3) }
+priv enum PlainDag5 { A(PlainDag4), B(PlainDag4) }
+priv enum PlainDag6 { A(PlainDag5), B(PlainDag5) }
+priv enum PlainDag7 { A(PlainDag6), B(PlainDag6) }
+priv enum PlainDag8 { A(PlainDag7), B(PlainDag7) }
+priv enum PlainDag9 { A(PlainDag8), B(PlainDag8) }
+priv enum PlainDag10 { A(PlainDag9), B(PlainDag9) }
+priv enum PlainDag11 { A(PlainDag10), B(PlainDag10) }
+priv enum PlainDag12 { A(PlainDag11), B(PlainDag11) }
+priv enum PlainDag13 { A(PlainDag12), B(PlainDag12) }
+
+@derive(Class)
+priv struct TestPlainDag.State {
+    pub node: Node
+    pub dag: PlainDag13 = .A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(.A(1))))))))))))))
+}
+
+impl ClassState for TestPlainDag.State {
+    fn box_key() -> std.hot.BoxKey<StateBlock<TestPlainDag.State>> { state_key<TestPlainDag.State>() }
+    fn save(state: TestPlainDag.State, mut out: Vec<DictionaryEntry>) {}
+    fn load(mut state: TestPlainDag.State, mut saved: SavedFields, mut objects: SavedObjects) {}
+    fn resources(state: TestPlainDag.State, mut out: Vec<u64>) {}
+}
+
 test "only small states of plain values and handles keep their state directly in the cell" {
     assert Class.is_plain<TestPlainSmall.State>() && keeps_plain<TestPlainSmall.State>()
     assert Class.is_plain<TestPlainLarge.State>() && !keeps_plain<TestPlainLarge.State>()
+    assert Class.is_plain<TestPlainDag.State>() && keeps_plain<TestPlainDag.State>()
     assert !Class.is_plain<TestDoor.State>() && !keeps_plain<TestDoor.State>()
     assert !Class.is_plain<TestShop.State>() && !keeps_plain<TestShop.State>()
     assert !Class.is_plain<TestArchive.State>() && !keeps_plain<TestArchive.State>()
     assert !Class.is_plain<TestPlainRecursive.State>() && !keeps_plain<TestPlainRecursive.State>()
     assert !Class.is_plain<TestPlainOptionStr.State>() && !keeps_plain<TestPlainOptionStr.State>()
+    let slot: Vec<TestPlainSmall.State> = Vec.with_capacity(1)
+    slot.push(Class.create<TestPlainSmall.State>(Object.none()))
+    assert slot.len() == 1 && slot.cap() == 1
 }

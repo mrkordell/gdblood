@@ -43,19 +43,30 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     move value: V,
     change: |mut T, move V| -> R,
 ) -> R needs { Godot } {
-    if keeps_plain<T>() { return change_plain<T, V, R>(me, field, move value, change) }
-    let (state, guard) = begin_change<T>(me, field)
-    let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
-    let old: Option<Shared<CountedValue<T>>> = .Some(move changed)
-    match open_cell<T>(me) {
-        .Some(opened) => {
-            old = opened.swap_state(move old)
-            opened.block.cells[opened.index].user.editor = 0
-            opened.close()
+    let (shared, plain, guard) = begin_change<T>(me, field)
+    let (out_shared, out_plain, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
+    if keeps_plain<T>() {
+        if move out_plain is .Some(state) {
+            if open_cell<T>(me) is .Some(opened) {
+                opened.block.cells[opened.index].plain[0] = move state
+                opened.block.cells[opened.index].user.has_plain = true
+                opened.block.cells[opened.index].user.editor = 0
+                opened.close()
+            }
         }
-        .None => {}
+        release_state<T>(move out_shared)
+    } else {
+        let old = move out_shared
+        match open_cell<T>(me) {
+            .Some(opened) => {
+                old = opened.swap_state(move old)
+                opened.block.cells[opened.index].user.editor = 0
+                opened.close()
+            }
+            .None => {}
+        }
+        release_state<T>(move old)
     }
-    release_state<T>(move old)
     Shared.release_mutex(move guard)
     result
 }
@@ -68,10 +79,10 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
     move value: V,
     change: |mut T, move V| -> R,
 ) -> R needs { Godot } {
-    if keeps_plain<T>() { return change_plain<T, V, R>(me, field, move value, change) }
-    let (state, guard) = begin_change<T>(me, field)
-    let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
-    put_state<T>(me, move changed, false, false)
+    let (shared, plain, guard) = begin_change<T>(me, field)
+    let (changed, _, result) = apply_field_change<T, V, R>(move shared, move plain, guard, move value, change)
+    let .Some(kept) = move changed else { assert false }
+    put_state<T>(me, move kept, false, false)
     Shared.release_mutex(move guard)
     result
 }
@@ -84,54 +95,20 @@ pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.
     move empty: V,
     change: |mut T, move V| -> V,
 ) -> V needs { Godot } {
-    if keeps_plain<T>() { return change_plain<T, V, V>(me, field, move empty, change) }
-    let (state, guard) = begin_change<T>(me, field)
-    let (changed, taken) = change_guarded<T, V, V>(move state, guard, move empty, change)
-    put_state<T>(me, move changed, false, true)
+    let (shared, plain, guard) = begin_change<T>(me, field)
+    let (changed, _, taken) = apply_field_change<T, V, V>(move shared, move plain, guard, move empty, change)
+    let .Some(kept) = move changed else { assert false }
+    put_state<T>(me, move kept, false, true)
     Shared.release_mutex(move guard)
     taken
 }
 
-/// `change_field` for a plain state. The change is made to a copy, so a trap in it costs the object nothing.
-priv fn change_plain<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
-    me: ObjectPlace,
-    field: str,
-    move value: V,
-    change: |mut T, move V| -> R,
-) -> R needs { Godot } {
-    let wait = ThreadWait {}
-    loop {
-        let .Some(opened) = open_cell<T>(me) else {
-            trap_with(gone_text(me.object, field))
-            continue
-        }
-        // Another thread's `edit` would undo this change when it ends.
-        if opened.block.cells[opened.index].user.editor == 0 && opened.block.cells[opened.index].user.has_plain {
-            if opened.block.cells[opened.index].user.share_guard() is .Some(guard) {
-                let state = opened.copy_plain()
-                opened.block.cells[opened.index].user.editor = CHANGES_FIELD | std.perf.thread_id()
-                opened.close()
-                let given: Option<V> = .Some(move value)
-                let outcome: Option<R> = .None
-                Shared.with_mutex(guard) { mut _held =>
-                    if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut state, move taken)) }
-                }
-                return_plain<T>(me, move state)
-                Shared.release_mutex(move guard)
-                let .Some(result) = move outcome else { assert false }
-                return move result
-            }
-        }
-        close_and_wait<T>(me, move opened, mut wait, field)
-    }
-}
-
-/// Marks the cell as being changed by this thread. The state stays in it if somebody is reading it: then it has
-/// to be copied anyway, and the old one is still there after a trap.
+/// Marks the cell as being changed by this thread. For shared states, the state stays in it if somebody is reading it:
+/// then it has to be copied anyway, and the old one is still there after a trap.
 priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
     field: str,
-) -> (Shared<CountedValue<T>>, Shared<std.sync.Mutex<bool>>) needs { Godot } {
+) -> (Option<Shared<CountedValue<T>>>, Option<T>, Shared<std.sync.Mutex<bool>>) needs { Godot } {
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me) else {
@@ -141,11 +118,20 @@ priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
         // Another thread's `edit` would undo this change when it ends.
         if opened.block.cells[opened.index].user.editor == 0 {
             if opened.block.cells[opened.index].user.share_guard() is .Some(guard) {
-                let taken = if opened.is_read() { opened.share_state() } else { opened.swap_state(.None) }
-                if move taken is .Some(state) {
-                    opened.block.cells[opened.index].user.editor = CHANGES_FIELD | std.perf.thread_id()
-                    opened.close()
-                    return (move state, move guard)
+                if keeps_plain<T>() {
+                    if opened.block.cells[opened.index].user.has_plain {
+                        let state = Class.duplicate<T>(opened.block.cells[opened.index].plain[0])
+                        opened.block.cells[opened.index].user.editor = CHANGES_FIELD | std.perf.thread_id()
+                        opened.close()
+                        return (.None, .Some(move state), move guard)
+                    }
+                } else {
+                    let taken = if opened.is_read() { opened.share_state() } else { opened.swap_state(.None) }
+                    if move taken is .Some(state) {
+                        opened.block.cells[opened.index].user.editor = CHANGES_FIELD | std.perf.thread_id()
+                        opened.close()
+                        return (.Some(move state), .None, move guard)
+                    }
                 }
                 Shared.release_mutex(move guard)
             }
@@ -215,27 +201,34 @@ pub fn push_if_room<E: std.Storable>(mut list: Vec<E>, move given: NewElement<E>
 }
 
 /// Runs `change` on the state while `guard` tells other threads that somebody does.
-priv fn change_guarded<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
-    move state: Shared<CountedValue<T>>,
+/// One closure handles both plain and shared states so Blood does not monomorphize two copies per field.
+priv fn apply_field_change<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
+    move state: Option<Shared<CountedValue<T>>>,
+    move plain: Option<T>,
     guard: Shared<std.sync.Mutex<bool>>,
     move value: V,
     change: |mut T, move V| -> R,
-) -> (Shared<CountedValue<T>>, R) {
+) -> (Option<Shared<CountedValue<T>>>, Option<T>, R) {
     // A closure can neither move what is outside it nor return what it made from that, so all of it goes through
     // these.
-    let current: Option<Shared<CountedValue<T>>> = .Some(move state)
+    let current = move state
+    let plain_slot = move plain
     let given: Option<V> = .Some(move value)
     let outcome: Option<R> = .None
     Shared.with_mutex(guard) { mut _held =>
-        if std.mem.replace(mut current, .None) is .Some(shared) {
+        if keeps_plain<T>() {
+            if std.mem.replace(mut plain_slot, .None) is .Some(own) {
+                if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut own, move taken)) }
+                plain_slot = .Some(move own)
+            }
+        } else if std.mem.replace(mut current, .None) is .Some(shared) {
             let own = own_state<T>(move shared)
             if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut own, move taken)) }
             release_state<T>(std.mem.replace(mut current, .Some(Shared.new(CountedValue<T> { value: move own }))))
         }
     }
-    let .Some(changed) = move current else { assert false }
     let .Some(result) = move outcome else { assert false }
-    (move changed, result)
+    (move current, move plain_slot, result)
 }
 
 /// The element at `index`, or a trap that says why there is none.

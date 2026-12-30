@@ -101,6 +101,22 @@ pub fn PlainCounter.overflow_small(me: PlainCounter) needs { gdblood.Godot } {
     me.add_small(100)
 }
 
+/// Traps directly inside `change_field` on a plain state to guard poisoned-guard recovery.
+///
+/// @method
+pub fn PlainCounter.trap_in_change_field(me: PlainCounter) -> i64 needs { gdblood.Godot } {
+    let none: Vec<i64> = []
+    gdblood.change_field<PlainCounter.State, i64, i64>(
+        gdblood.ClassHandle.place_of<PlainCounter>(me),
+        gdblood.Class.box_key<PlainCounter.State>(),
+        "PlainCounter.a",
+        99,
+    ) { mut s, move v =>
+        s.a += v
+        none[0]
+    }
+}
+
 /// @method
 pub fn PlainCounter.read_none(_me: PlainCounter) -> i64 needs { gdblood.Godot } {
     let nobody: PlainCounter = PlainCounter.none()
@@ -117,6 +133,23 @@ pub fn PlainCounter.edit_none(_me: PlainCounter) -> i64 needs { gdblood.Godot } 
 pub fn PlainCounter.field_none(_me: PlainCounter) -> i64 needs { gdblood.Godot } {
     let nobody: PlainCounter = PlainCounter.none()
     nobody.a()
+}
+
+/// Operations exercised under TSan and ASan by `storage_stress_test.c`.
+///
+/// @method
+pub fn PlainCounter.stress_op(me: PlainCounter, kind: i64, value: i64, _other: i64) -> i64 needs { gdblood.Godot } {
+    match kind {
+        0 => me.edit() { mut s => s.a += value; s.b -= value; s.a }
+        1 => me.edit_in_place() { mut s => s.a += value; s.b -= value; s.a }
+        2 => { me.add_a(value); me.add_b(0 - value); me.a() }
+        3 => me.read() { s => if s.a + s.b == 0 { 1 } else { 0 } }
+        4 => me.trap_in_edit()
+        5 => me.trap_in_edit_in_place()
+        6 => me.trap_in_read(2)
+        7 => me.trap_in_change_field()
+        _ => me.a()
+    }
 }
 
 /// Re-entry borrow violations while an `edit` or `edit_in_place` is open on the same thread.
@@ -208,11 +241,28 @@ priv fn plain_stay_busy(milliseconds: i64) {
     while std.perf.now_ns() < end {}
 }
 
-/// A small plain-value class with `changed(me, s, was)`.
+/// A small plain value with a custom `GodotType` (`has_own_conversion == true`) that traps on `-999`.
+@derive(Copy, Eq)
+pub struct PlainBadge {
+    pub rank: i64 = 0
+}
+
+impl gdblood.GodotType for PlainBadge {
+    fn variant_type() -> Option<gdblood.VariantType> { .Some(.Int) }
+    fn to_variant(move value: PlainBadge) -> gdblood.Variant { .Int(value.rank) }
+    fn from_variant(move value: gdblood.Variant) -> Option<PlainBadge> {
+        let .Int(n) = value else { return .None }
+        if n == -999 { assert false }
+        .Some(PlainBadge { rank: n })
+    }
+}
+
+/// A small plain-value class with `changed(me, s, was)` and an own-conversion exported field.
 @derive(gdblood.Class)
 pub struct PlainBoard.State {
     pub node: gdblood.Node
     @gdblood.Class(export) pub score: i64 = 0
+    @gdblood.Class(export) pub badge: PlainBadge = PlainBadge {}
     pub trouble: i64 = 0
 }
 
@@ -270,6 +320,37 @@ pub fn PlainBoard.changed(me: PlainBoard, s: PlainBoard.State, was: Option<view 
     let before = if was is .Some(old) { "${old.score}" } else { "none" }
     let prev = me.as_object().get_meta("shown", .String(""))
     let text = "${prev.value.to<str>() ?? ""}$before->${s.score};"
+    prev.release()
+    me.as_object().set_meta("shown", .String(text))
+}
+
+/// A small plain-value class with 2-argument `changed(me, s)`.
+@derive(gdblood.Class)
+pub struct PlainSimpleBoard.State {
+    pub node: gdblood.Node
+    @gdblood.Class(export) pub score: i64 = 0
+    pub trouble: i64 = 0
+}
+
+/// @method
+pub fn PlainSimpleBoard.is_kept_plain(_me: PlainSimpleBoard) -> bool needs { gdblood.Godot } {
+    gdblood.keeps_plain<PlainSimpleBoard.State>()
+}
+
+/// @method
+pub fn PlainSimpleBoard.add(me: PlainSimpleBoard, delta: i64) needs { gdblood.Godot } {
+    me.edit() { mut s => s.score += delta }
+}
+
+/// @method
+pub fn PlainSimpleBoard.set_trouble_mode(me: PlainSimpleBoard, mode: i64) needs { gdblood.Godot } {
+    me.set_trouble(mode)
+}
+
+pub fn PlainSimpleBoard.changed(me: PlainSimpleBoard, s: PlainSimpleBoard.State) needs { gdblood.Godot } {
+    if s.trouble == 1 { assert false }
+    let prev = me.as_object().get_meta("shown", .String(""))
+    let text = "${prev.value.to<str>() ?? ""}${s.score};"
     prev.release()
     me.as_object().set_meta("shown", .String(text))
 }

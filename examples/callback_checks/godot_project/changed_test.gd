@@ -606,7 +606,33 @@ func _check_plain_board() -> void:
 	plain.set_trouble_mode(0)
 	await _expect_plain_shown(plain, "0->4;", "plain recovered after trap in changed with preserved `was`")
 
+	# Custom `GodotType` (`has_own_conversion == true`) on a plain class exercises `note_property` without leaking.
+	plain.badge = 5
+	await _expect_plain_shown(plain, "4->4;", "plain own-conversion property fired changed")
+	plain.badge = 5
+	await _expect_plain_shown(plain, "", "plain own-conversion unchanged property skipped changed")
+	plain.badge = -999
+	_expect_error("plain_guard.blood", "plain own-conversion property trap")
+	await _expect_plain_shown(plain, "", "plain own-conversion trap did not fire changed")
+	_expect(plain.badge == 5, "plain kept badge after own-conversion trap")
+
 	plain.free()
+
+	# Two-argument `changed(me, s)` on a plain class.
+	var simple := PlainSimpleBoard.new()
+	_expect(simple.is_kept_plain(), "PlainSimpleBoard must use the plain inline cell path")
+	root.add_child(simple)
+	await process_frame
+	_expect(simple.get_meta("shown", "") == "0;", "simple plain after _ready")
+	simple.set_meta("shown", "")
+	simple.set_trouble_mode(1)
+	simple.add(3)
+	await process_frame
+	_expect_error("plain_guard.blood", "simple plain trap inside changed")
+	simple.set_trouble_mode(0)
+	await process_frame
+	_expect(simple.get_meta("shown", "") == "3;", "simple plain recovered after trap in changed")
+	simple.free()
 	_expect_no_error("plain board cleanup")
 
 
