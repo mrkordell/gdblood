@@ -868,6 +868,123 @@ def try_other_languages(game: Path, name: str) -> str:
     return "\n".join(wrong)
 
 
+def try_silent_copies(game: Path, _name: str) -> str:
+    """What gets the warning does copy, and the line that `check` advises in its place compiles and copies nothing. Blood counts."""
+    pile = "ball/pile.blood"
+    # A line that copies, and what reads the value after it. Where the value has no name, the advised line comes before it.
+    lines = [("let from = if asked { p.rows } else { p.rough }", "from.len()"), ("let from = if asked { p.rows } else { [] }", "weigh(from)"),
+        ("let from: Vec<Row> = match asked { true => p.rows, false => p.rough }", "from[0].marks.len() - 1"),
+        ("let from = { let a = asked; if a { p.rows } else { [] } }", "from.len()"), ("let from = match p.kept { .Some(rows) => rows, .None => p.rough }", "weigh(from)"),
+        ("let from = match p.best { .Some(row) => row.marks, .None => [] }", "from.len() - 1"), ("let from = if p.best is .Some(row) { row.marks } else { [] }", "from.len() - 1"),
+        ("let from = match p.pile { .Heap(rows) => rows, .Gone => [] }", "from.len()"), ("let from: Option<Vec<Row>> = if asked { p.kept } else { .None }", "if from is .Some(rows) { rows.len() } else { 0 }"),
+        ("let from = p.kept ?? p.rough", "from.len()"), ("let from: view Vec<Row> = p.kept ?? []", "from.len()"), ("let from = p.kept ?? return 0", "from.len()"), ("let from = p.best ?? Row {}", "from.marks.len() - 1"),
+        ("let from = load(asked) catch { NotFound => p.rows }", "from.len()"), ("let from = try { load(asked)? } catch { _ => p.rows }", "weigh(from)"),
+        ("let from = loop { if asked { break p.rows }; break [] }", "from.len()"), ("let from = loop (i: u64 = 0) { if i == 3 { break p.rows }; continue(i + 1) }", "weigh(from)"),
+        ("weigh(if asked { p.rows } else { p.rough })", ""), ("(match asked { true => p.rows, false => p.rough }).len()", ""), ("weigh(p.kept ?? p.rough)", ""), ("weigh(load(asked) catch { _ => p.rows })", ""), ("weigh(loop { break p.rows })", ""),
+        ("count(if asked { p.rows } else { p.rough })", "")]
+    # These copy too, and no line in their place is certain to lend.
+    unsolved = [("let from = match made() { .Some(rows) => rows, .None => p.rows }", "from.len()"), ("let from = made() ?? p.rows", "from.len()"), ("weigh(made() ?? p.rows)", "")]
+    # Blood ends a view of what such a line takes out of a `view` parameter.
+    unsolved += [(line, after, "view ") for line, after in lines if "is .Some" in line or "{ .Some" in line or "{ .Heap" in line or "p.kept ??" in line and "return" not in line or "p.best ??" in line]
+    # Here the copy is needed, or there is none.
+    quiet = """
+pub fn name_of(p: Pile, asked: bool) -> str {
+    let row = if asked { p.first } else { Row { name: "x" } }
+    row.name
+}
+
+pub fn label_of(p: Pile, asked: bool) -> Label {
+    let row = if asked { p.first } else { Row {} }
+    row.label
+}
+
+pub fn names(p: Pile, asked: bool) -> Vec<str> {
+    let out: Vec<str> = []
+    let row = if asked { p.first } else { Row { name: "x" } }
+    out.push(row.name)
+    out
+}
+
+pub fn stow(move name: str) -> u64 { name.len() }
+pub fn stowed(p: Pile, asked: bool) -> u64 {
+    let row = if asked { p.first } else { Row { name: "x" } }
+    stow(row.name)
+}
+
+pub fn sorted(p: Pile, asked: bool) -> u64 {
+    let from = if asked { p.rows } else { [] }
+    from.sort_by_key() { row => row.marks.len() }
+    from.dedup_by() { a, b => a.name == b.name }
+    from.retain { row => row.name != "" }
+    from.sort_unstable_by() { a, b => a.name.cmp(b.name) }
+    from.len()
+}
+
+pub fn put(p: Pile, asked: bool) -> u64 {
+    let ways = if asked { p.ways } else { Map.new() }
+    ways.put("k", [1])
+    let few = ways.filter() { k, _ => k != "" }
+    few.len()
+}
+
+pub fn joined(p: Pile, asked: bool) -> u64 {
+    let tags = if asked { p.tags } else { Set.new() }
+    let both = tags.union(Set.new())
+    both.len()
+}
+
+pub fn moved(asked: bool) -> u64 {
+    let mine: Vec<Row> = [Row {}]
+    let kept: Option<Vec<Row>> = .None
+    let from = if asked { mine } else { [] }
+    from.len() + (kept ?? []).len()
+}
+"""
+
+    def write(bodies: list[tuple], is_counted: bool, more: str = "") -> None:
+        text = ("namespace ball\n\npub struct Row { pub marks: Vec<i64> = [], pub name: str = \"\", pub label: Label = Label {} }\npub struct Label { pub text: str = \"\" }\n"
+            "pub struct Pile { pub rows: Vec<Row> = [], pub rough: Vec<Row> = [], pub kept: Option<Vec<Row>> = .None, pub best: Option<Row> = .None, pub pile: Heap = .Gone, pub first: Row = Row {}, pub ways: Map<str, Vec<i64>> = Map.new(), pub tags: Set<str> = Set.new() }\npub enum Heap { Gone, Heap(Vec<Row>) }\n"
+            "pub fn weigh(rows: Vec<Row>) -> u64 { rows.len() }\npub fn count(rows: [Row]) -> u64 { rows.len() }\npub fn made() -> Option<Vec<Row>> { .None }\n"
+            "pub fn load(is_gone: bool) -> Vec<Row> fails { NotFound } { if is_gone { fail NotFound {} }; [] }\n")
+        for number, (*body, lending) in enumerate(body if len(body) == 3 else (*body, "") for body in bodies):
+            text += f"\npub fn look_{number}(p: {lending}Pile, asked: bool) -> u64 {{\n    " + "\n    ".join(line for line in body if line) + "\n}\n"
+            if is_counted:
+                text += (f"\n@budget(max_heap_allocs: 0)\npriv fn counted_{number}(p: Pile) -> u64 {{ look_{number}(p, true) }}\n\ntest \"look {number}\" {{\n"
+                    "    let rows: Vec<Row> = [Row { marks: [1, 2] }]\n    let p = Pile { rows: rows.clone(), rough: rows.clone(), best: .Some(rows[0].clone()), pile: .Heap(rows.clone()), kept: .Some(rows) }\n"
+                    f"    assert counted_{number}(p) == 1\n}}\n")
+        (game / pile).write_text(text + more)
+
+    write(lines + unsolved, True)
+    status, answer = check(game, "--quick")
+    failed = [found for found in answer.get("problems", []) if "heap_budget_exceeded" in found["message"]]
+    if status != 1 or len(failed) != len(lines + unsolved):
+        return f"not every line copies: {json.dumps(answer, indent=2)}"
+    write(lines + unsolved, False, quiet)
+    status, answer = check(game, "--quick")
+    said = [found for found in answer.get("warnings", []) if found["file"] == pile]
+    written = (game / pile).read_text().split("\n")
+    if status != 0 or [written[found["line"] - 1].strip() for found in said] != [body[0] for body in lines + unsolved]:
+        return f"not one warning for each line: {json.dumps(answer, indent=2)}"
+    if any("`let " in found["fix"] for found in said[len(lines):]):
+        return f"advises a line that does not lend: {json.dumps(said[len(lines):], indent=2)}"
+    advised = []
+    for (line, after), found in zip(lines, said):
+        new = re.search("`(let .*?)`", found["fix"])[1]
+        slices = re.search(r"or `: (\[.*?\])`", found["fix"])
+        if after:
+            advised.append((new, after))
+        elif line.startswith("count("):
+            advised.append((re.sub("view .*? =", f"{slices[1]} =", new, count=1), "count(lent)"))
+        else:
+            advised.append((new, "lent.len()" if line.startswith("(") else "weigh(lent)"))
+    write(advised, True)
+    status, answer = check(game, "--quick")
+    (game / pile).unlink()
+    if status != 0 or answer["warnings"]:
+        return f"what is advised does not lend: {json.dumps(answer, indent=2)}"
+    return ""
+
+
 def try_all_at_once(game: Path, _name: str) -> str:
     """Mistakes that Blood finds at different moments, in three files, and one of gdblood's own."""
     box = "ball/box.blood"
@@ -956,7 +1073,7 @@ def try_deleted_class(game: Path, _name: str) -> str:
 
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values,
+    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values, "silent copies": try_silent_copies,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
@@ -965,7 +1082,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "all mistakes at once", "Blood beside check", "nodes by name"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "all mistakes at once", "Blood beside check", "nodes by name", "silent copies"}
 
 
 def make_game(work: Path) -> Path:
