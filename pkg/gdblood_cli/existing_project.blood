@@ -151,7 +151,12 @@ pub fn with_ignored(text: str, name: str, project: str) -> str {
     let known: Vec<str> = text.lines().map { line => line.trim().clone() }
     let out = text.clone()
     if out != "" && !out.ends_with("\n") { out.push("\n") }
-    for line in [".gdblood/", "gdblood_generated/", "/${std.path.join(project, "bin/lib$name.*")}", ".godot/"] {
+    // Godot's editor on Windows loads a copy whose name begins with `~`.
+    let libraries: Vec<str> = ["/${std.path.join(project, "bin/$start$name.*")}" for start in ["lib", "", "~"]]
+    let lines: Vec<str> = [".gdblood/", "gdblood_generated/"]
+    for library in libraries { lines.push(library.clone()) }
+    lines.push(".godot/")
+    for line in lines {
         // Whoever has a rule for `.godot` has decided about it.
         let is_there = known.any() { rule => rule == line || (line == ".godot/" && rule.contains(".godot")) }
         if !is_there { out.push("$line\n") }

@@ -1,0 +1,15 @@
+namespace gdblood_cli
+
+test "only a newer Blood may do as well" {
+    assert is_newer("blood 0.0.27 (#1)") && is_newer("blood 0.1.0") && is_newer("blood 1.0.0 (#1)")
+    assert !is_newer("blood $WANTED_BLOOD (#1)") && !is_newer("blood 0.0.9") && !is_newer("bleed 9.9.9") && !is_newer("")
+}
+
+test "each system builds its own libraries" {
+    let file = "[libraries]\nlinux.debug.x86_64 = \"res://a.so\"\nwindows.debug.x86_64 = \"res://a.debug.dll\"\nwindows.release.x86_64 = \"res://a.dll\"\nmacos.debug.arm64 = \"res://a.dylib\"\n"
+    for (system, processor, wanted) in [("linux", "x86_64", "a.so"), ("windows", "x86_64", "a.debug.dll"), ("macos", "arm64", "a.dylib")] {
+        let chosen = choose_libraries(read_libraries(file, system)?, system, processor, "", "a.gdextension")?
+        assert chosen.for_editor == [wanted.clone()]
+        assert chosen.for_exports == if system == "windows" { ["a.dll"] } else { Vec.new<str>() }
+    }
+}

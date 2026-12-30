@@ -7,6 +7,15 @@ namespace gdblood_cli
 /// What Blood ends with, or its script, if there is no Blood to build with. The plugin for Godot's editor asks for that.
 pub const NO_BLOOD: u8 = 127
 
+/// Names the process without which nobody wants the result: Godot's editor. Linux has `setpriv` for that.
+priv const ONLY_WHILE: str = "GDBLOOD_ONLY_WHILE"
+
+/// Whether the process of `--while` has ended.
+pub fn is_unwanted() -> bool needs { std.sys.Env, std.sys.Process } {
+    let process = std.num.parse_u64(std.sys.Env.var(ONLY_WHILE) ?? return false) ?? return false
+    !is_running(process)
+}
+
 /// The program's variables together with `settings`, which come first.
 pub layer std.sys.Env.With(settings: Vec<(str, str)>): std.sys.Env needs { std.sys.Env } {
     fn var(name: str) -> Option<str> {
@@ -43,6 +52,11 @@ pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std
     // More of them do not make a build faster, but each needs memory.
     settings.push(("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4"))
     if choose_blood(tools) is .Some(blood) { settings.push(("BLOOD", blood)) }
+    loop (i: u64 = 2) {
+        if i + 1 >= words.len() { break }
+        if words[i] == "--while" { settings.push((ONLY_WHILE, words[i + 1].clone())) }
+        continue(i + 1)
+    }
     if std.os.windows() {
         settings.push(("GDBLOOD_LLVM_MINGW", std.sys.Env.var("GDBLOOD_LLVM_MINGW") ?? "$tools/llvm-mingw"))
         // Otherwise Blood links with the Visual Studio of a computer that has one, and the library needs files of that.
@@ -119,5 +133,10 @@ pub fn resolved(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError }
     if real.starts_with("\\\\?\\") && std.os.windows() { real = real[4..real.len()].clone() }
     with_slashes(real)
 }
+
+pub fn is_absolute(path: str) -> bool { path.starts_with("/") || (std.os.windows() && path.len() > 2 && path.byte(1) == ':' && (path.byte(2) == '/' || path.byte(2) == '\\')) }
+
+/// `path` seen from `folder`.
+pub fn path_from(folder: str, path: str) -> str { if is_absolute(path) { with_slashes(path) } else { std.path.join(folder, path) } }
 
 priv fn parent_folder(path: str) -> str { std.path.parent(path) catch { NotFound { .. } => "." } }

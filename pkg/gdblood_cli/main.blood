@@ -145,6 +145,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
+        } else if word == "--while" && i < words.len() {
+            i += 1  // `settings_without_launcher` has read it.
         } else if word == "--if-needed" {
             read.is_if_needed = true
         } else if word == "--to" && i < words.len() {
@@ -222,7 +224,7 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
 } fails { Stopped, std.sys.IoError } {
     let here = resolved(arguments.folder)?
     here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
-    if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = std.path.join(here, arguments.name) }
+    if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = path_from(here, arguments.name) }
     if arguments.is_if_needed {
         if is_editor_ready(here, arguments.name)? { return 0 }
         tell("gdblood: building the Blood code")
@@ -237,7 +239,7 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
         let kind: BuildKind = match arguments.wanted { .Some(.Debug) => .Debug, .Some(.Debugger) => .Debugger, _ => .Release }
-        builds = .Place { kind, path: std.path.join(resolved(".")?, arguments.output) }
+        builds = .Place { kind, path: path_from(resolved(".")?, arguments.output) }
     } else if builds_for_author {
         let exports_build = update_export_plugin(arguments.gdblood, here, arguments.name)?
         // Without the plugin nothing else would keep the library of exports up to date.

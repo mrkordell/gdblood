@@ -186,7 +186,8 @@ pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>
     let errors = "$files.errors"
     defer { for path in [out.clone(), errors.clone()] { let _ = try std.sys.Fs.remove(path) } }
     try {
-        let options = std.sys.SpawnOptions { stdin: .Null, stdout: if watched.is_shown { .Inherit } else { .File { path: out.clone() } }, stderr: .File { path: errors.clone() }, own_group: false, reset_sigpipe: true }
+        let options = std.sys.SpawnOptions { stdin: .Null, stdout: if watched.is_shown { .Inherit } else { .File { path: out.clone() } }, stderr: .File { path: errors.clone() }, own_group: std.os.windows(), reset_sigpipe: true }
+        // On Windows such a group ends with this process.
         let child = std.sys.spawn_io(tied_to_us(command), options)?
         let ended = await_end(mut child, watched, mut waits)
         if ended is .None { ask_to_end(mut child) }
@@ -200,8 +201,8 @@ pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>
     }
 }
 
-/// How it ended, or nothing when the limit is reached.
-priv fn await_end(mut child: std.sys.IoChild, watched: Watched, mut waits: Vec<Wait>) -> Option<std.sys.Exit> needs { std.sys.Fs, std.sys.Stdio } {
+/// How it ended, or nothing when the limit is reached or nobody wants it any more.
+priv fn await_end(mut child: std.sys.IoChild, watched: Watched, mut waits: Vec<Wait>) -> Option<std.sys.Exit> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let left = STEP_TIMEOUT_NS / SECOND_NS
     let line = watched.line.clone()
     let work = LongWork { what: watched.what.clone() }
@@ -211,6 +212,7 @@ priv fn await_end(mut child: std.sys.IoChild, watched: Watched, mut waits: Vec<W
             line.note_end(status, mut waits)
             return .Some(status)
         }
+        if is_unwanted() { return .None }
         if line.is_waiting(SECOND_NS, mut waits) { continue }
         if watched.has_limit { left -= 1 }
         work.pass(SECOND_NS)
@@ -235,7 +237,7 @@ pub fn owner_of(name: str) -> Option<u64> {
     .None
 }
 
-priv fn is_running(process: u64) -> bool needs { std.sys.Process } {
+pub fn is_running(process: u64) -> bool needs { std.sys.Process } {
     // Nothing is sent. One of another user's may not be asked, but it is there.
     try { std.sys.Process.kill(process, 0)?; true } catch { errno => errno.code != std.os.ESRCH }
 }

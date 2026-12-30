@@ -262,7 +262,8 @@ priv fn compile_library(
         if is_debug { arguments.push("--dev") }
         // C stays without optimization, by which it knows that this is a debug build.
         if build_kind is .Debug { arguments.push("--opt=1") }
-        let has_lines = is_debug || can_read_lines()?
+        // Blood writes no lines for the other systems.
+        let has_lines = std.os.linux() && (is_debug || can_read_lines()?)
         if has_lines { arguments.push("--symbols") }
         // Another version of Blood starts over too.
         let version = std.sys.Process.run_status(command_in(root, blood, ["--version"]))?.stdout
@@ -296,6 +297,7 @@ priv fn compile_library(
             if !(marked.status is .Code { code: 0 }) { said.push(why_slower(compiler.linker)) }
         }
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+    if !std.os.linux() { return library.clone() }
     let functions = ""
     for i in 0..plan.places.len() { if workspace.games[i].package == game.package { functions = plan.places[i].clone() } }
     if is_debug { add_functions(library, functions)? } else { add_lines_table(workspace, game, library, source, functions)? }
@@ -399,6 +401,7 @@ priv fn add_lines_table(workspace: GameWorkspace, game: Game, library: str, sour
 
 /// Whether a release build can have the table.
 priv fn can_read_lines() -> bool needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+    if !std.os.linux() { return false }
     let command = gdblood_script("author_lines_table.sh", ["can-read"])?
     let output = std.sys.Process.run_status(command) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     output.status is .Code { code: 0 }
@@ -432,7 +435,7 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
                     is_new = true
                     std.sys.Fs.make_dir_all(std.path.parent(library) catch { NotFound { .. } => "/" })?
                     claim_library(library, library_hash)?
-                    std.sys.Fs.write_atomic(library, bytes.view_of())?
+                    replace_library(library, bytes.view_of())?
                 }
                 note_library(library, compiled.builds[i].kind_name(), source, library_hash)?
             }
@@ -443,6 +446,22 @@ priv fn install_library(root: str, compiled: CompiledGame, source: str, is_for_e
         if !compiled.builds[0].is_up_to_date(root, source)? { file = 0 }
         BuiltGame { game, root: root.clone(), libraries: compiled.libraries.clone(), builds: compiled.builds.clone(), is_new, file }
     }? } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+}
+
+/// Windows does not let anybody write to a library that a game has loaded, or delete it, but it can have another name. It keeps
+/// that until a later build finds that the game has ended.
+priv fn replace_library(library: str, bytes: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !std.os.windows() { return std.sys.Fs.write_atomic(library, bytes)? }
+    let aside = ""
+    for i in 1..20u64 {
+        let old = "$library.old-$i"
+        let _ = try std.sys.Fs.remove(old)
+        if aside == "" && !exists(old) { aside = old }
+    }
+    if (try std.sys.Fs.write_atomic(library, bytes)).is_ok() { return }
+    std.sys.Fs.rename(library, aside)?
+    errdefer { let _ = try std.sys.Fs.rename(aside, library) }
+    std.sys.Fs.write_atomic(library, bytes)?
 }
 
 /// Deletes the libraries of exported games that this build leaves outdated. Without the plugin Godot would ship one and say
@@ -508,10 +527,10 @@ pub fn build_and_say(wanted: WantedGame) -> BuiltGame needs {
     let has_debug = false
     let has_release = false
     for build in built.builds { if build.kind is .Release { has_release = true } else { has_debug = true } }
-    if has_release && !can_read_lines()? {
+    if std.os.linux() && has_release && !can_read_lines()? {
         tell("gdblood: errors in exported games will not name your lines, because `objdump`, `addr2line` or `strip` is missing. Install binutils, delete the library and build again.")
     }
-    if has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
+    if std.os.linux() && has_debug && std.sys.which("addr2line", .AllowScripts) is .None && std.sys.which("llvm-symbolizer", .AllowScripts) is .None {
         tell("gdblood: errors will not name your lines, because `addr2line` is missing. Install binutils.")
     }
     for line in built.libraries.left_alone { tell("gdblood: $line") }

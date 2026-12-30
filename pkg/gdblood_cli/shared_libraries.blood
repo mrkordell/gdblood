@@ -21,9 +21,8 @@ pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Optio
     if kind == "debugger" { return .None }
     let folder = shared_folder() ?? return .None
     // Whoever installs a program that makes a better library, and builds again, wants that one.
-    let tools = ask_library_source(["tools"])?
-    if !(tools.status is .Code { code: 0 }) { return .None }
-    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version_line(blood)?, tools.stdout.clone(), this_processor()?]
+    let tools = tools_of_build()? ?? return .None
+    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version_line(blood)?, tools, this_processor()?]
     let settings: Vec<str> = []
     for (name, value) in std.sys.Env.vars() { if (name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name)) || STEAM_SETTINGS.contains(name) { settings.push("$name=$value") } }
     settings.sort()
@@ -31,9 +30,20 @@ pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Optio
     .Some("$folder/libraries/${sha256_of(std.bytes.of_str(std.text.join(made_from, "\n")).view_of())}")
 }
 
+/// The programs of this computer that decide what a build makes.
+priv fn tools_of_build() -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let answer = if std.os.linux() { ask_library_source(["tools"])? } else {
+        // Blood takes this one on macOS, whatever else is installed.
+        let clang = std.sys.Env.var("BLOOD_CC") ?? own_clang() ?? "/usr/bin/clang"
+        (try std.sys.Process.run_status(command_in(".", clang, ["--version"]))).ok() ?? return .None
+    }
+    if answer.status is .Code { code: 0 } { .Some(answer.stdout.clone()) } else { .None }
+}
+
 priv fn shared_folder() -> Option<str> needs { std.sys.Env } {
-    let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? "${std.sys.Env.var("HOME") ?? ""}/.cache"
-    if !caches.starts_with("/") || std.sys.Env.var("GDBLOOD_SHARED") == .Some("0") { .None } else { .Some("$caches/gdblood") }
+    let usual = if std.os.windows() { with_slashes(std.sys.Env.var("LOCALAPPDATA") ?? "") } else { "${std.sys.Env.var("HOME") ?? ""}/.cache" }
+    let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? usual
+    if !is_absolute(caches) || std.sys.Env.var("GDBLOOD_SHARED") == .Some("0") { .None } else { .Some("$caches/gdblood") }
 }
 
 /// Puts the library at `shared` into the file `to`. False if there is none, or not a whole one.
