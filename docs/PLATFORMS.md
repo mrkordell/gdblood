@@ -1,13 +1,13 @@
 # Platforms
 
-What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.26`; Windows and macOS were last
+What a `gdblood` extension can ship on. Linux and the Windows build were checked with Blood `0.0.26`; macOS was last
 tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
 or macOS.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Compiles and gets as far as linking | Not tried | MSVC and Windows SDK headers and libraries |
+| Windows `x86_64` | Yes, on Linux with llvm-mingw | Not tried | A run on Windows |
 | macOS `arm64` | Yes, by cross-linking | Not tried | A Mac to run it on, signing and notarization |
 | macOS `x86_64` | Yes, with `--lto full` only | Not tried | The same; every other build mode fails in Blood |
 
@@ -145,11 +145,29 @@ glibc. If the system refuses, and on Windows and macOS, they have the priority o
 
 ## Windows
 
-`blood build --target windows-x64` compiles everything and then needs, from the MSVC Build Tools and
-the Windows SDK: `stdlib.h`, `string.h`, and `kernel32`, `synchronization`, `bcrypt`, `ws2_32`,
-`legacy_stdio_definitions`, `msvcrt`, `ucrt`, `vcruntime` and `oldnames` `.lib`. It also needs
-`lld-link`. Those Microsoft files come under Microsoft's license terms, so a Windows machine or CI
-runner is the simplest place to link. Blood has an experimental Windows download since `0.0.21`.
+Blood compiles for Windows on Linux, but links with the libraries of Visual Studio and the Windows SDK, which come under
+Microsoft's license terms. `scripts/windows_from_linux_clang.sh` links with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
+instead. Unpack its `ucrt` release for Linux, then, in the folder of your game and after `gdblood generate`:
+
+```sh
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw BLOOD_CC="$PWD/gdblood/scripts/windows_from_linux_clang.sh" \
+  blood build my_game --emit cdylib --target windows-x64 -o godot/bin/my_game.dll
+```
+
+The library needs only what Windows 10 and 11 come with. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`,
+which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
+gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt`) beside your game's others.
+
+**No such library has run on Windows yet.** `scripts/windows_check/` builds two of the examples and a small program that loads
+libraries without Godot, and `.github/workflows/windows.yml` runs them there. `gdblood build` and the export plugin only make
+libraries for Linux so far.
+
+What is different there:
+
+- An error names the function and the line where it happened, which Blood writes itself, but not the functions that led there. An
+  error in an engine call names only the class and the method.
+- A crash leaves no note of what Blood was doing.
+- Nothing is reloaded, and the library stays in memory until the game ends.
 
 ## macOS
 

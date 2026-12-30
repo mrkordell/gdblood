@@ -59,6 +59,8 @@ language (`0.0.26`+) to Godot `4.7`+ via GDExtension.
   AddressSanitizer. Part of `verify.sh`; run it alone with more seeds after a change to how objects are stored.
 - `scripts/lines-clang` — Clang wrapper of debug and release builds: keeps equal calls apart, so that each has its line.
 - `scripts/steam_linux_clang.sh` — Clang wrapper for Linux libraries that must load on older glibc (see `docs/PLATFORMS.md`).
+- `scripts/windows_from_linux_clang.sh` — Clang wrapper that links Windows libraries on Linux, with llvm-mingw in place of Visual Studio.
+- `scripts/windows_check/` — Built on Linux by `build.sh` and run on Windows by `run.sh`; `.github/workflows/windows.yml` does both, by hand.
 - `docs/SMALL_GAME.md`, `docs/GETTING_STARTED.md` and `docs/RULES.md` — For authors of extensions.
 - `docs/ARCHITECTURE.md` and `docs/CODEGEN.md` — Technical design notes.
 
