@@ -360,7 +360,8 @@ one trait.
 - **Play waits for the build.** Godot asks a plugin's `_build()` before it plays any scene, and takes the answer at once. If the
   plugin said no and played later, Godot would print an error for each build. And no plugin can learn which scene, arguments or device
   somebody wanted. So `_build()` keeps Godot waiting, and `running_build.gd` draws a notice and reads the window's events
-  meanwhile. Only Esc and closing the window count. The build ends with the editor, by `setpriv` on Linux.
+  meanwhile. Only Esc and closing the window count. The build ends with the editor, by `setpriv` on Linux. Elsewhere
+  `gdblood` gets the editor's number with `--while`, and what it starts on Windows ends with it.
 - **The library is made before the scenes open.** Godot starts its plugins between looking through the project and opening scenes.
   A library that is loaded there gives scenes their real classes. Autoloads were read before that, so the
   plugin has them read again, and clears Godot's errors about the missing classes from Output. An outdated library is

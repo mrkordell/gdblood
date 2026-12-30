@@ -192,7 +192,7 @@ pub fn run_long(command: std.sys.Command, watched: Watched, mut waits: Vec<Wait>
         let ended = await_end(mut child, watched, mut waits)
         if ended is .None { ask_to_end(mut child) }
         child.abort()
-        let status = ended ?? fail Stopped { reason: took_too_long(watched.what) }
+        let status = ended ?? fail Stopped { reason: if is_unwanted() { "Godot's editor is gone, so this stopped" } else { took_too_long(watched.what) } }
         let stdout = if watched.is_shown { "" } else { std.text.from_utf8_lossy(std.sys.Fs.read(out)?) }
         std.sys.Output { status, stdout, stderr: std.text.from_utf8_lossy(std.sys.Fs.read(errors)?) }
     } catch {
