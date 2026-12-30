@@ -1,7 +1,7 @@
 # Platforms
 
-What a `gdblood` extension can ship on, with Blood `0.0.26` and Godot 4.7.2. Everything was built on Linux `x86_64`. The
-examples then ran on GitHub's Windows Server and macOS 15 with an Apple processor, without a window.
+What a `gdblood` extension can ship on, with Blood `0.0.28` and Godot 4.7.2. Everything was built on Linux `x86_64`. The
+examples last ran on GitHub's Windows Server and macOS 15 with an Apple processor, without a window, with Blood `0.0.26`.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|

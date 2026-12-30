@@ -76,6 +76,10 @@ pub fn Stock.sell(mut stock: Stock, item: i64) { stock.coins += item }
     "pub fn Main.State.reset": (MAIN + "@derive(gdblood.Signal)\npub struct Main.Counted { pub count: i64 }\n", ""),
     "let angle = gdblood.deg_to_rad": ("", STEPS.format("from: gdblood.Vector2, to: gdblood.Vector2")),
     "let roof = blocks.contains": ("", STEPS.format("blocks: Set<gdblood.Vector3i>, mut free: Set<gdblood.Vector3i>, tile: gdblood.Vector3i, corner: gdblood.Vector3i")),
+    "pub const PRICES: Vec<Price>": ("""
+pub struct Price { pub item: i64, pub coins: i64 }
+pub fn Price.new(item: i64, coins: i64) -> Price { Price { item, coins } }
+""", ""),
     "label.set_focus_mode(.NONE)": ("fn fire() {}\n", STEPS.format("label: gdblood.Label, event: gdblood.InputEventMouseButton")),
     # Stands for the package of that name, which the game would list.
     "pub fn make_waves(": ("""
