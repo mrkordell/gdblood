@@ -15,6 +15,7 @@ const UNKNOWN_SOURCE := "unknown"
 const COPIES := "res://.godot/gdblood_copies.cfg"
 
 var _builder := LibraryBuilder.new()
+var _colours := BloodColours.new()
 var _panel: BuildPanel
 var _guard := SceneGuard.new()
 var _is_building := false
@@ -33,9 +34,16 @@ var _loaded := {}
 var _skipped_source := ""
 
 
+static func strip_blood_script(source: String) -> String:
+	return LibraryBuilder.strip_blood_script(source)
+
+
 func _enter_tree() -> void:
 	_builder.is_running = _is_running
 	add_export_plugin(_builder)
+	var script_editor := EditorInterface.get_script_editor()
+	if script_editor != null:
+		script_editor.register_syntax_highlighter(_colours)
 	_panel = BuildPanel.new()
 	_panel.old_build_chosen.connect(_use_old_build)
 	_panel.reopening_chosen.connect(_reopen)
@@ -53,6 +61,9 @@ func _enter_tree() -> void:
 
 func _exit_tree() -> void:
 	remove_export_plugin(_builder)
+	var script_editor := EditorInterface.get_script_editor()
+	if script_editor != null:
+		script_editor.unregister_syntax_highlighter(_colours)
 	_guard.stop()
 	remove_control_from_bottom_panel(_panel)
 	_panel.queue_free()
@@ -412,9 +423,415 @@ class LibraryBuilder:
 
 	# Godot's own plugin has just named the library in the project for this file. Any command may replace that one before
 	# Godot copies it, even with a debug build. Godot copies in the order of the names, so this one replaces it.
+	# For `.blood` files inside the project, strip implementation source code and skip generated/manifest files.
 	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
 		if path in _libraries:
 			add_shared_object(_libraries[path], [], "")
+			return
+		if path.contains("/gdblood_generated/") or path.contains("/.gdblood/") or path.ends_with("/package.blood") or path == "res://package.blood":
+			skip()
+			return
+		if path.ends_with(".blood"):
+			var stripped := LibraryBuilder.strip_blood_script(FileAccess.get_file_as_string(path))
+			if stripped.is_empty():
+				skip()
+			else:
+				add_file(path, stripped.to_utf8_buffer(), false)
+				skip()
+
+	# Reduces a `.blood` script file to a tiny metadata header (local GodotType enums, class, base,
+	# exported fields with attributes and defaults, and signals) with zero function bodies or internal
+	# fields, so exported packs never ship `.blood` implementation source code.
+	# Returns "" for non-`@script` files so ClassDB `.blood` sources are skipped on export.
+	static func strip_blood_script(source: String) -> String:
+		if source.is_empty() or not source.contains(".State"):
+			return ""
+		var n := source.length()
+		var pos := 0
+		var enums := PackedStringArray()
+		var signals := PackedStringArray()
+		var out := PackedStringArray(["// exported Blood script metadata"])
+		var cls_name := ""
+		var base_type := ""
+		var is_script := false
+		var is_global := false
+		var found_state := false
+		var pending_doc_script := false
+		var pending_doc_global := false
+		var pending_derive_start := -1
+		var pending_derive_text := ""
+		var blank_lines := 0
+
+		while pos < n:
+			var ch := source[pos]
+			if ch == "\n":
+				pos += 1
+				blank_lines += 1
+				if blank_lines >= 2 and pending_derive_start < 0:
+					pending_doc_script = false
+					pending_doc_global = false
+				continue
+			if ch == " " or ch == "\t" or ch == "\r":
+				pos += 1
+				continue
+			if ch == "/" and pos + 1 < n and source[pos + 1] == "/":
+				blank_lines = 0
+				var line_end := source.find("\n", pos)
+				if line_end < 0:
+					line_end = n
+				if pos + 2 < n and source[pos + 2] == "/":
+					var doc := source.substr(pos + 3, line_end - (pos + 3)).strip_edges()
+					if doc == "@script":
+						pending_doc_script = true
+					elif doc == "@script global":
+						pending_doc_script = true
+						pending_doc_global = true
+					elif doc == "@global":
+						pending_doc_global = true
+				pos = line_end
+				continue
+			blank_lines = 0
+
+			if ch == "@":
+				var attr_start := pos
+				pos += 1
+				var aname_start := pos
+				while pos < n and _is_ident_or_dot(source[pos]):
+					pos += 1
+				var aname := source.substr(aname_start, pos - aname_start)
+				pos = _skip_ws_comments(source, pos)
+				if pos < n and source[pos] == "(":
+					pos = _skip_balanced(source, pos, "(", ")")
+				if aname == "derive":
+					if pending_derive_start < 0:
+						pending_derive_start = attr_start
+					pending_derive_text += source.substr(attr_start, pos - attr_start) + "\n"
+				continue
+
+			if ch == "\"" or (ch == "r" and pos + 1 < n and source[pos + 1] == "\""):
+				pos = _skip_string(source, pos)
+				continue
+			if ch == "'":
+				pos = _skip_char(source, pos)
+				continue
+			if ch == "{":
+				pos = _skip_balanced(source, pos, "{", "}")
+				pending_doc_script = false
+				pending_doc_global = false
+				pending_derive_start = -1
+				pending_derive_text = ""
+				continue
+			if ch == "(":
+				pos = _skip_balanced(source, pos, "(", ")")
+				continue
+
+			if _is_ident_start(ch):
+				var item_start := pos
+				while pos < n and _is_ident_char(source[pos]):
+					pos += 1
+				var word := source.substr(item_start, pos - item_start)
+				if word == "pub" or word == "priv" or word == "linear":
+					continue
+				if word == "enum":
+					var after_kw := _skip_ws_comments(source, pos)
+					var brace := _find_top_level_char(source, after_kw, "{")
+					if brace >= 0:
+						var block_end := _skip_balanced(source, brace, "{", "}")
+						if pending_derive_text.contains("GodotType"):
+							var prefix := pending_derive_text.strip_edges()
+							enums.append(prefix + "\npub " + source.substr(item_start, block_end - item_start).strip_edges())
+						pos = block_end
+					pending_doc_script = false
+					pending_doc_global = false
+					pending_derive_start = -1
+					pending_derive_text = ""
+					continue
+				if word == "struct":
+					var name_start := _skip_ws_comments(source, pos)
+					var name_end := name_start
+					while name_end < n and _is_ident_or_dot(source[name_end]):
+						name_end += 1
+					var sname := source.substr(name_start, name_end - name_start)
+					var brace := _skip_ws_comments(source, name_end)
+					if brace < n and source[brace] == "{":
+						var block_end := _skip_balanced(source, brace, "{", "}")
+						if pending_derive_text.contains("Class") and not found_state and sname.ends_with(".State"):
+							var stem := sname.substr(0, sname.length() - 6)
+							cls_name = stem.get_slice(".", stem.get_slice_count(".") - 1)
+							is_script = pending_doc_script
+							is_global = pending_doc_global
+							found_state = true
+							var body := source.substr(brace + 1, block_end - brace - 2)
+							var extracted := _extract_state_exports(body)
+							base_type = extracted["base"]
+							if is_script:
+								out.append("/// @script global" if is_global else "/// @script")
+							elif is_global:
+								out.append("/// @global")
+							out.append("@derive(gdblood.Class)")
+							out.append("pub struct %s.State {" % cls_name)
+							if not base_type.is_empty():
+								out.append("    pub node: gdblood.%s" % base_type)
+							for field_text: String in extracted["exports"]:
+								out.append("    " + field_text)
+							out.append("}")
+						elif pending_derive_text.contains("Signal"):
+							var prefix := pending_derive_text.strip_edges()
+							signals.append(prefix + "\npub " + source.substr(item_start, block_end - item_start).strip_edges())
+						pos = block_end
+					pending_doc_script = false
+					pending_doc_global = false
+					pending_derive_start = -1
+					pending_derive_text = ""
+					continue
+				if word in ["fn", "namespace", "use", "const", "trait", "impl", "test", "type"]:
+					pending_doc_script = false
+					pending_doc_global = false
+					pending_derive_start = -1
+					pending_derive_text = ""
+				continue
+			pos += 1
+
+		if not found_state or not is_script or cls_name.is_empty() or base_type.is_empty():
+			return ""
+		var final_out := PackedStringArray(["// exported Blood script metadata"])
+		for e_block in enums:
+			final_out.append(e_block)
+		for idx in range(1, out.size()):
+			final_out.append(out[idx])
+		for s_block in signals:
+			final_out.append(s_block)
+		return "\n".join(final_out) + "\n"
+
+	static func _is_ident_start(ch: String) -> bool:
+		var c := ch.unicode_at(0)
+		return (c >= 65 and c <= 90) or (c >= 97 and c <= 122) or c == 95
+
+	static func _is_ident_char(ch: String) -> bool:
+		var c := ch.unicode_at(0)
+		return _is_ident_start(ch) or (c >= 48 and c <= 57)
+
+	static func _is_ident_or_dot(ch: String) -> bool:
+		return _is_ident_char(ch) or ch == "."
+
+	static func _skip_string(src: String, pos: int) -> int:
+		var n := src.length()
+		var is_raw := src[pos] == "r" and pos + 1 < n and src[pos + 1] == "\""
+		pos += 2 if is_raw else 1
+		while pos < n:
+			var c := src[pos]
+			if not is_raw and c == "\\" and pos + 1 < n:
+				pos += 2
+				continue
+			if c == "\"":
+				return pos + 1
+			pos += 1
+		return n
+
+	static func _skip_char(src: String, pos: int) -> int:
+		var n := src.length()
+		pos += 1
+		while pos < n:
+			if src[pos] == "\\" and pos + 1 < n:
+				pos += 2
+				continue
+			if src[pos] == "'":
+				return pos + 1
+			pos += 1
+		return n
+
+	static func _skip_ws_comments(src: String, pos: int) -> int:
+		var n := src.length()
+		while pos < n:
+			var c := src[pos]
+			if c == " " or c == "\t" or c == "\r" or c == "\n":
+				pos += 1
+			elif c == "/" and pos + 1 < n and src[pos + 1] == "/":
+				var nl := src.find("\n", pos)
+				pos = n if nl < 0 else nl + 1
+			else:
+				break
+		return pos
+
+	static func _skip_balanced(src: String, pos: int, open_ch: String, close_ch: String) -> int:
+		var n := src.length()
+		if pos >= n or src[pos] != open_ch:
+			return pos
+		var depth := 0
+		while pos < n:
+			var c := src[pos]
+			if c == "/" and pos + 1 < n and src[pos + 1] == "/":
+				var nl := src.find("\n", pos)
+				pos = n if nl < 0 else nl + 1
+				continue
+			if c == "\"" or (c == "r" and pos + 1 < n and src[pos + 1] == "\""):
+				pos = _skip_string(src, pos)
+				continue
+			if c == "'":
+				pos = _skip_char(src, pos)
+				continue
+			if c == open_ch:
+				depth += 1
+			elif c == close_ch:
+				depth -= 1
+				if depth == 0:
+					return pos + 1
+			pos += 1
+		return n
+
+	static func _find_top_level_char(src: String, pos: int, target: String) -> int:
+		var n := src.length()
+		while pos < n:
+			pos = _skip_ws_comments(src, pos)
+			if pos >= n:
+				return -1
+			var c := src[pos]
+			if c == target:
+				return pos
+			if c == "\"" or (c == "r" and pos + 1 < n and src[pos + 1] == "\""):
+				pos = _skip_string(src, pos)
+			elif c == "'":
+				pos = _skip_char(src, pos)
+			elif c == "(":
+				pos = _skip_balanced(src, pos, "(", ")")
+			elif c == "[":
+				pos = _skip_balanced(src, pos, "[", "]")
+			elif c == "{":
+				pos = _skip_balanced(src, pos, "{", "}")
+			elif c == ";":
+				return -1
+			else:
+				pos += 1
+		return -1
+
+	static func _extract_state_exports(body: String) -> Dictionary:
+		var n := body.length()
+		var pos := 0
+		var base_type := ""
+		var exports := PackedStringArray()
+		var pending_attr := ""
+		var has_export := false
+
+		while pos < n:
+			pos = _skip_ws_comments(body, pos)
+			if pos >= n:
+				break
+			var c := body[pos]
+			if c == "@":
+				var astart := pos
+				pos += 1
+				var name_start := pos
+				while pos < n and _is_ident_or_dot(body[pos]):
+					pos += 1
+				var aname := body.substr(name_start, pos - name_start)
+				pos = _skip_ws_comments(body, pos)
+				if pos < n and body[pos] == "(":
+					pos = _skip_balanced(body, pos, "(", ")")
+				var attr_text := body.substr(astart, pos - astart).strip_edges()
+				if aname == "Class" or aname == "gdblood.Class" or aname.ends_with(".Class"):
+					pending_attr = (pending_attr + " " + attr_text).strip_edges()
+					if _attr_has_export(attr_text):
+						has_export = true
+				continue
+
+			if _is_ident_start(c):
+				var fstart := pos
+				var wstart := pos
+				while pos < n and _is_ident_char(body[pos]):
+					pos += 1
+				var word := body.substr(wstart, pos - wstart)
+				if word == "pub" or word == "priv":
+					pos = _skip_ws_comments(body, pos)
+					var nstart := pos
+					while pos < n and _is_ident_char(body[pos]):
+						pos += 1
+					word = body.substr(nstart, pos - nstart)
+				pos = _skip_ws_comments(body, pos)
+				if pos < n and body[pos] == ":":
+					pos += 1
+					var ty_start := _skip_ws_comments(body, pos)
+					# Advance across field type and optional `= default` up to top-level `,` or newline/comment.
+					var depth := 0
+					var ty_end := ty_start
+					var seen_eq := false
+					while pos < n:
+						var fc := body[pos]
+						if fc == "/" and pos + 1 < n and body[pos + 1] == "/":
+							break
+						if fc == "\"" or (fc == "r" and pos + 1 < n and body[pos + 1] == "\""):
+							pos = _skip_string(body, pos)
+							continue
+						if fc == "'":
+							pos = _skip_char(body, pos)
+							continue
+						if fc == "(" or fc == "[" or fc == "{" or fc == "<":
+							depth += 1
+							pos += 1
+							continue
+						if fc == ")" or fc == "]" or fc == "}" or fc == ">":
+							if depth > 0:
+								depth -= 1
+							pos += 1
+							continue
+						if depth == 0 and fc == "=" and not seen_eq:
+							ty_end = pos
+							seen_eq = true
+							pos += 1
+							continue
+						if depth == 0 and (fc == "," or fc == "\n"):
+							if not seen_eq:
+								ty_end = pos
+							if fc == ",":
+								pos += 1
+							break
+						pos += 1
+					if not seen_eq and ty_end == ty_start:
+						ty_end = pos
+					var field_decl := body.substr(fstart, pos - fstart).strip_edges().trim_suffix(",").strip_edges()
+					if word == "node" and base_type.is_empty():
+						var raw_ty := body.substr(ty_start, ty_end - ty_start).strip_edges()
+						base_type = raw_ty.trim_prefix("gdblood.")
+					elif has_export:
+						exports.append((pending_attr + " " + field_decl).strip_edges())
+					pending_attr = ""
+					has_export = false
+					continue
+			pos += 1
+		return {"base": base_type, "exports": exports}
+
+	static func _attr_has_export(attr_text: String) -> bool:
+		var open := attr_text.find("(")
+		if open < 0:
+			return false
+		var inner := attr_text.substr(open + 1, attr_text.length() - open - 2)
+		var n := inner.length()
+		var pos := 0
+		while pos < n:
+			pos = _skip_ws_comments(inner, pos)
+			if pos >= n:
+				break
+			var c := inner[pos]
+			if c == "\"" or (c == "r" and pos + 1 < n and inner[pos + 1] == "\""):
+				pos = _skip_string(inner, pos)
+			elif _is_ident_start(c):
+				var s := pos
+				while pos < n and _is_ident_char(inner[pos]):
+					pos += 1
+				var key := inner.substr(s, pos - s)
+				pos = _skip_ws_comments(inner, pos)
+				if key == "export":
+					if pos < n and inner[pos] == ":":
+						pos = _skip_ws_comments(inner, pos + 1)
+						var vs := pos
+						while pos < n and _is_ident_char(inner[pos]):
+							pos += 1
+						if inner.substr(vs, pos - vs) == "true":
+							return true
+					else:
+						return true
+			else:
+				pos += 1
+		return false
 
 	func _export_end() -> void:
 		for library: String in _libraries.values():
@@ -732,3 +1149,46 @@ class LibraryBuilder:
 				return ""
 			folder = folder.get_base_dir()
 		return ""
+class BloodColours extends EditorSyntaxHighlighter:
+	const WORDS := "namespace use pub priv fn struct enum trait impl let mut move linear needs fails provide test layer const type derive service bundle"
+	const FLOW := "if else match for in loop while return continue break is catch fail try defer errdefer fork ensures"
+	const TYPES := "u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 bool str Vec Map Set Option Result Self"
+	var _words := RegEx.create_from_string("(?<comment>//.*)|(?<string>\"(?:\\\\.|[^\"\\\\])*\"?)|(?<mark>@[\\w.]+)|(?<number>\\b\\d[\\w.]*)|(?<call>\\w+(?=\\())|(?<word>[A-Za-z_]\\w*)|(?<symbol>[^\\w\\s\"/@]+|/)")
+
+	func _get_name() -> String:
+		return "Blood"
+
+	func _get_supported_languages() -> PackedStringArray:
+		return PackedStringArray(["Blood"])
+
+	func _create() -> EditorSyntaxHighlighter:
+		return BloodColours.new()
+
+	func _colour(name: String) -> Color:
+		var settings := EditorInterface.get_editor_settings()
+		if settings == null:
+			return Color.WHITE
+		var key := "text_editor/theme/highlighting/%s_color" % name
+		return settings.get_setting(key) if settings.has_setting(key) else Color.WHITE
+
+	func _get_line_syntax_highlighting(line: int) -> Dictionary:
+		var found := {}
+		var edit := get_text_edit()
+		if edit == null:
+			return found
+		for part in _words.search_all(edit.get_line(line)):
+			var kind: String = part.names.keys()[0]
+			for name in part.names:
+				if part.get_start(name) >= 0:
+					kind = name
+			var word := part.get_string()
+			if word in FLOW.split(" "):
+				kind = "control_flow_keyword"
+			elif word in WORDS.split(" "):
+				kind = "keyword"
+			elif word in TYPES.split(" "):
+				kind = "base_type"
+			else:
+				kind = {"mark": "keyword", "call": "function", "word": "text"}.get(kind, kind)
+			found[part.get_start()] = {"color": _colour(kind)}
+		return found

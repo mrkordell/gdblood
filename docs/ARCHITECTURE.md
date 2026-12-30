@@ -772,3 +772,35 @@ silently dropping data.
 `GDExtensionInterfaceGetProcAddress` so the C11 dispatch shim is tested under
 ASan and UBSan without requiring a Godot binary. It stands in for an extension by
 defining `gdblood_dispatch` itself.
+
+### Real `.blood` Godot scripts (`ScriptLanguageExtension`)
+
+A class marked `/// @script` (or `/// @script global`) is compiled into the game's
+Blood library without registering a `ClassDB` type (`Extension.script_class`). Instead,
+a small portable C11 GDExtension host (`pkg/gdblood_sys/blood_host.c` +
+`pkg/gdblood_sys/blood_script_parse.c`, built into `addons/gdblood/bin/libblood_host` by
+`gdblood build` / `scripts/build_blood_host.sh`) registers `BloodLanguage`, `BloodScript`,
+`BloodLoader`, and `BloodSaver` with Godot:
+
+- **Direct `.blood` parsing (no manifest):** `blood_script_parse.c` extracts the class
+  name, base type, global flag, `@gdblood.Class(export ...)` properties and defaults
+  (including nullable `Option<T>` / `.None` defaults), `@derive(Signal)` declarations, and
+  methods with 1-based line numbers directly from each `.blood` file's source. Broken
+  source mid-edit preserves the last known good metadata.
+- **Behaviour bridge & live reload:** The game library publishes a versioned
+  `gdblood_script_behaviour_t` table (`pkg/gdblood_sys/script_behaviour.h`) with a
+  monotonic `generation` counter in `Engine` metadata (`gdblood_script_behaviour` /
+  `gdblood_script_generation`), and withdraws it on deinit. `blood_host.c` tracks the
+  active generation and invalidates per-script member caches under a recursive mutex so
+  concurrent calls and editor live reloads never dereference stale pointers or poison the
+  cache with a departing generation.
+- **Independent script & node state:** Blood scripts bind to their owner Godot object
+  under a dedicated token (`g_script_token`), separate from `ClassDB` Blood nodes.
+  `changed()` tracking carries the `is_script` discriminator and `@steps` methods are
+  scoped by class name (`__gdblood_steps_<Class>_<name>`), so attaching a Blood script to
+  a Blood node type runs both independently without collision.
+- **Portability & export hygiene:** File I/O uses `ClassDB.class_call_static` against
+  `FileAccess` / `DirAccess` (no hardcoded method-bind hashes, full `.pck` support,
+  non-ASCII path support) with atomic write-and-rename saves. `export_plugin.gd` strips
+  `.blood` files to metadata-only headers on export and skips `gdblood_generated/`,
+  `.gdblood/`, and `package.blood`, while registering `BloodColours` in the script editor.
