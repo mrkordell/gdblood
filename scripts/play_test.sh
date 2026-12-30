@@ -2,7 +2,7 @@
 # Opens a new game in Godot's editor and presses Play, with code that was never built, changed or has a mistake.
 #
 #   scripts/play_test.sh FOLDER GODOT        makes its game in FOLDER, unless one is there
-#   scripts/play_test.sh FOLDER --prepare    only makes the game, for windows_native/play_on_pc.ps1
+#   scripts/play_test.sh FOLDER --prepare    only makes the game, for windows_native/ and macos_native/
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
