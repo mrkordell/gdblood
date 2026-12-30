@@ -1,14 +1,15 @@
 # Platforms
 
-What a `gdblood` extension can ship on, with Blood `0.0.28` and Godot 4.7.2. Everything was built on Linux `x86_64`. The
-examples last ran on GitHub's Windows Server and macOS 15 with an Apple processor, without a window, with Blood `0.0.26`.
+What a `gdblood` extension can build and run on, with Blood `0.0.28` and Godot 4.7.2. Play in the editor builds and runs
+natively on Linux `x86_64`, Windows `x86_64` (headless, with `llvm-mingw`), and macOS 15 `arm64` (headless and Metal window,
+with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.yml`, `macos.yml`) last ran on Blood `0.0.26`.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Yes, on Linux with llvm-mingw | The examples as release builds, in headless Godot and its editor | `gdblood build` for Windows; a debug build, a window and an exported game are not tried |
-| macOS `arm64` | Yes, on Linux, debug and release | The examples, in headless Godot and its editor | `gdblood build` for macOS; a window and an exported game are not tried; signing and notarization |
-| macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta | The same, and an Intel Mac |
+| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS) and from Linux | Play in the headless editor (debug, Blood `0.0.28`) and cross-compiled release examples | Automatic download of `gdblood.exe`, Blood, and `llvm-mingw`; a window and an exported game are not tried |
+| macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.28`), and cross-compiled examples | Automatic download of `gdblood` and Blood; an exported app, signing, and notarization |
+| macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -183,8 +184,15 @@ GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood/scripts/macos_from_linux.sh
   blood build my_game --emit cdylib --release --target macos-arm64 -o libmy_game.dylib
 ```
 
-`--dev --opt=1` instead of `--release` gives a debug build. `gdblood build` itself knows no system but Linux. `lipo -create`
-on a Mac joined `macos-arm64` and `macos-x64` into a universal library that Godot loaded.
+`--dev --opt=1` instead of `--release` gives a debug build. `lipo -create` on a Mac joined `macos-arm64` and `macos-x64` into
+a universal library that Godot loaded.
+
+On a Mac (`arm64`), `gdblood build`, Play in the editor, and the export plugin build natively with only Apple's Command Line
+Tools — no Homebrew, Xcode, or Bash required. They expect the `gdblood` binary and Blood in `~/Library/Caches/gdblood/tools`
+(or `GDBLOOD_TOOLS`); nothing downloads them automatically yet. When Apple's Command Line Tools are missing, Play offers an
+**Install them** link that starts `xcode-select --install`, waits until the tools appear, and builds automatically. Pressing Esc
+cancels a running build and terminates its compiler process group. `.github/workflows/mac-play.yml` and `scripts/macos_native/`
+verify Play in the editor (both headless and in a Metal window, as a non-admin user with only Apple's Command Line Tools).
 
 - **It needs macOS 15**, the only one where it has run. `MACOSX_DEPLOYMENT_TARGET=14.4` is the lowest that Blood takes, because
   its threads use functions that came with 14.4. It ignores a lower number without a word and takes 15.
@@ -197,7 +205,8 @@ on a Mac joined `macos-arm64` and `macos-x64` into a universal library that Godo
   call that gdblood refuses. Threads keep their normal priority, nothing in the
   game's log explains a crash, and live reload and changed `.tres` files are off.
 
-The workflow `macOS` builds the examples this way and tries them on a Mac of GitHub's.
+The workflow `macOS` builds the examples from Linux and tries them on a Mac of GitHub's; `macOS, Play in the editor` builds and
+runs natively on macOS 15 `arm64`.
 
 ## Reloading in the editor
 

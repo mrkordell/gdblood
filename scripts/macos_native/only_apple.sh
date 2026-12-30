@@ -55,8 +55,9 @@ what_was_started() {
     $foreign{$program}++ if $program !~ m{^(/Users/player/|/usr/|/bin/|/sbin/|/System/|/Library/Apple/|/Library/Developer/CommandLineTools/)} or $program =~ m{^/usr/local/};
     my $before = "";
     for my $word (@{ $exec->{args} || [] }) {
-      # Clang looks into this folder of the SDK by itself, whether it is there or not.
-      my $is_usual = $before eq "-internal-isystem" && $word =~ m{^(/Library/Developer/CommandLineTools/SDKs/[^/]+)?/usr/local/include$};
+      # Clang and Blood add /usr/local/include to the search path whether it is there or not (hidden above).
+      my $is_usual = ($before eq "-internal-isystem" && $word =~ m{^(/Library/Developer/CommandLineTools/SDKs/[^/]+)?/usr/local/include$})
+        || $word eq "-I/usr/local/include";
       $named{"$program: $before $word"}++ if !$is_usual && $word =~ m{Xcode[^/]*\.app|homebrew|/usr/local/};
       $before = $word;
     }
