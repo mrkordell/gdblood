@@ -900,6 +900,18 @@ grep -q "turns on the plugin" "$work/log" || fail "did not say that the plugin i
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
 gdblood/gdblood upgrade >"$work/log" || fail "\`upgrade\` failed"
 grep -q '^enabled=.*"res://addons/gdblood/plugin.cfg"' godot/project.godot || fail "\`upgrade\` did not turn the plugin on"
+plugin=godot/addons/gdblood
+echo "# Mine." >>$plugin/scene_guard.gd
+rm $plugin/running_build.gd
+gdblood/gdblood upgrade --dry-run >"$work/log" || fail "\`upgrade --dry-run\` failed"
+grep -q "^$plugin/running_build.gd: new" "$work/log" || fail "did not name a new file of the plugin"
+grep -q "^$plugin/scene_guard.gd: .*kept as $plugin/scene_guard.gd.old" "$work/log" || fail "did not name a changed file of the plugin"
+[[ ! -e $plugin/running_build.gd && ! -e $plugin/scene_guard.gd.old ]] || fail "\`upgrade --dry-run\` wrote the plugin"
+gdblood/gdblood upgrade >"$work/log" || fail "\`upgrade\` failed"
+diff -r $plugin gdblood/starter/$plugin | grep -vx "Only in $plugin: .*" && fail "\`upgrade\` left an older plugin"
+grep -qx "# Mine." $plugin/scene_guard.gd.old || fail "\`upgrade\` wrote over a changed file of the plugin"
+rm $plugin/scene_guard.gd.old
+gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` changed the plugin"
 rm godot/export_presets.cfg
 mv godot/project.godot.on godot/project.godot
 

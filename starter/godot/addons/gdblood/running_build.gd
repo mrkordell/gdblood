@@ -10,12 +10,15 @@ extends RefCounted
 const STOPPED := -1
 # In milliseconds. The editor does nothing else, and a build needs the processor more.
 const STEP := 50
+const TIE: PackedStringArray = ["setpriv", "--pdeathsig", "TERM"]
 const DIM := Color(0, 0, 0, 0.5)
 const BACK := Color(0.1, 0.1, 0.12)
 const FAINT := Color(1, 1, 1, 0.6)
 
 ## All that the build has said, without colours.
 var output := ""
+
+static var _has_tie := OS.has_feature("linux") and OS.execute(TIE[0], TIE.slice(1) + PackedStringArray(["true"])) == 0
 
 var _title := ""
 var _item := RID()
@@ -58,12 +61,15 @@ func run(title: String, program: String, arguments: PackedStringArray) -> int:
 	return STOPPED if _is_stopped else OS.get_process_exit_code(started["pid"])
 
 
+## Starts a build that nobody waits for or hears of. Returns its process, or -1.
+func start(program: String, arguments: PackedStringArray) -> int:
+	var command := _tied_to_editor(PackedStringArray([program]) + arguments)
+	return OS.create_process(command[0], command.slice(1))
+
+
 # The build ends when the editor does, also when that crashes. Only Linux has a program for it.
 func _tied_to_editor(command: PackedStringArray) -> PackedStringArray:
-	var tie := PackedStringArray(["setpriv", "--pdeathsig", "TERM"])
-	if OS.has_feature("linux") and OS.execute(tie[0], tie.slice(1) + PackedStringArray(["true"])) == 0:
-		return tie + command
-	return command
+	return (TIE + command) if _has_tie else command
 
 
 func _stop() -> void:

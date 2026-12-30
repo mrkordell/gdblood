@@ -4,10 +4,12 @@ extends RichTextLabel
 ## Says below the editor why the game did not start, with the code around the first mistake. A click on a place opens it.
 
 signal old_build_chosen
-signal reopening_chosen
+signal reopening_chosen(is_told: bool)
 
+const NOT_SAVED := "Not saved:"
 const OLD_BUILD := "gdblood:old-build"
 const REOPEN := "gdblood:reopen"
+const REOPEN_ANYWAY := "gdblood:reopen-anyway"
 # Programs that open a file at a line, if the editor's settings name none.
 const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 
@@ -43,21 +45,44 @@ func show_failure(headline: String, said: String, folder: String, has_old_build 
 	scroll_to_line(0)
 
 
-## A scene that Godot would have saved without some of its values. What the build said stays below.
-func show_kept(path: String) -> void:
-	var before := get_parsed_text()
-	var headline := "%s was not saved." % path
-	if before.begins_with(headline):
-		return
+## Files that the editor could not save whole, and the files beside them that have what is in the editor.
+func show_copied(copies: Dictionary, reason: String) -> void:
+	var before := "" if get_parsed_text().begins_with(NOT_SAVED) else get_parsed_text()
 	clear()
-	_add_headline(headline, "")
-	add_text("This editor does not know all of your Blood code yet and would drop values from the file. Press Play to build the code. Then:\n")
-	push_meta(REOPEN)
+	_add_headline("%s %s" % [NOT_SAVED, ", ".join(copies.keys())], "")
+	add_text("This editor does not know all of your Blood code yet, and would drop values from there. gdblood could not put them back: %s.\n" % reason)
+	for path: String in copies:
+		var copy: String = copies[path]
+		if copy.is_empty():
+			add_text("What you changed in %s could not be written anywhere. Do not close Godot.\n" % path)
+		else:
+			add_text("What you have in the editor is now in %s, without those values.\n" % copy)
+	add_text("Press Play to build the code, open the project again, and make your changes once more, with that file beside you.\n")
+	push_meta(REOPEN_ANYWAY)
 	add_text("Open the project again")
 	pop()
 	add_text("\n\n")
 	_add_with_links(before, _folder)
 	scroll_to_line(0)
+
+
+## Copies from the last time that Godot was open.
+func show_older_copies(copies: Dictionary) -> void:
+	var before := get_parsed_text()
+	clear()
+	_add_headline("Edits from last time are in files of their own", "")
+	for path: String in copies:
+		add_text("What you had changed in %s is in %s.\n" % [path, copies[path]])
+	add_text("The editor could not save those files whole then. Make the changes once more, and delete the copies.\n\n")
+	_add_with_links(before, _folder)
+	scroll_to_line(0)
+
+
+## A scene that somebody saved under another name.
+func show_incomplete(path: String, original: String) -> void:
+	clear()
+	_add_headline("%s lacks some values" % path, "")
+	add_text("This editor does not know all of your Blood code yet. %s still has them. Open the project again, and then save it under the new name." % original)
 
 
 ## After a build in an editor that was opened without the library.
@@ -69,7 +94,7 @@ func offer_reopening() -> void:
 	push_meta(REOPEN)
 	add_text("Open the project again")
 	pop()
-	add_text("\n\nUntil then, scenes with classes or fields that it does not know stay on disk as they are when you save.")
+	add_text("\n\nUntil then, gdblood puts back the values that this editor would drop when you save a scene.")
 
 
 func _add_headline(text: String, folder: String) -> void:
@@ -140,7 +165,9 @@ func _open(meta: String) -> void:
 	if meta == OLD_BUILD:
 		old_build_chosen.emit()
 	elif meta == REOPEN:
-		reopening_chosen.emit()
+		reopening_chosen.emit(false)
+	elif meta == REOPEN_ANYWAY:
+		reopening_chosen.emit(true)
 	elif meta.begins_with("http"):
 		OS.shell_open(meta)
 	else:

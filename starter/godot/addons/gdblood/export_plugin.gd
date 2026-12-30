@@ -9,14 +9,22 @@ const BuildPanel := preload("build_panel.gd")
 const SceneGuard := preload("scene_guard.gd")
 # What the command `gdblood` ends with if there is no Blood to build with.
 const NO_BLOOD := 127
+# For the next start of the editor: Godot may quit right after it could not save a file.
+const COPIES := "res://.godot/gdblood_copies.cfg"
 
 var _builder := LibraryBuilder.new()
 var _panel: BuildPanel
 var _guard := SceneGuard.new()
 var _is_building := false
+# The builds that started when somebody came back to Godot.
+var _early_builds: Array[int] = []
 # Whether the editor began without the classes of the present source, so that Godot may hold stand-ins for some.
 var _began_behind := false
-var _has_kept := false
+# The files that the editor could not save, and where it put what it has of them.
+var _copies := {}
+var _copy_reason := ""
+# When Godot last asked this plugin to save.
+var _saved_in_frame := -1
 # The source that somebody wants to play an older library with, because this computer has no Blood.
 var _skipped_source := ""
 
@@ -25,12 +33,17 @@ func _enter_tree() -> void:
 	add_export_plugin(_builder)
 	_panel = BuildPanel.new()
 	_panel.old_build_chosen.connect(_use_old_build)
-	_panel.reopening_chosen.connect(EditorInterface.restart_editor.bind(true))
+	_panel.reopening_chosen.connect(_reopen)
 	add_control_to_bottom_panel(_panel, "Blood")
-	_guard.kept.connect(_say_kept)
+	_guard.copied.connect(_say_copied)
+	_guard.saved.connect(_forget_copy)
+	_guard.incomplete.connect(_say_incomplete)
 	_guard.is_behind = _is_behind
 	_guard.start()
+	_is_building = true
 	_prepare_editor()
+	_is_building = false
+	_show_older_copies()
 
 
 func _exit_tree() -> void:
@@ -54,10 +67,29 @@ func _build() -> bool:
 	for extension: String in _builder.find_extensions():
 		is_ready = is_ready and _make_ready(extension)
 	_is_building = false
-	if is_ready and (_began_behind or _has_kept):
-		_panel.offer_reopening()
+	if is_ready and (_began_behind or not _copies.is_empty()):
+		if _copies.is_empty():
+			_panel.offer_reopening()
+		else:
+			_panel.show_copied(_copies, _copy_reason)
 		make_bottom_panel_item_visible(_panel)
 	return is_ready
+
+
+# Somebody comes back from the program where they write code, and may press Play next. What is not done by then, Play waits
+# for: gdblood builds one after the other, and the second finds the library ready. Play also says what is wrong.
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_APPLICATION_FOCUS_IN or _is_building or DisplayServer.get_name() == "headless":
+		return
+	if _early_builds.any(OS.is_process_running):
+		return
+	_early_builds.clear()
+	var project := ProjectSettings.globalize_path("res://")
+	var gdblood := _builder.find_gdblood(project)
+	if gdblood.is_empty() or _builder.find_workspace().is_empty():
+		return
+	for extension: String in _builder.find_extensions():
+		_early_builds.append(RunningBuild.new().start(gdblood.path_join("gdblood"), ["build", extension.get_file().get_basename(), "--in", project]))
 
 
 # Gives the editor the library of the present source: there is none in a fresh clone, and after a pull it is old. Godot has
@@ -70,10 +102,10 @@ func _prepare_editor() -> void:
 		var is_loaded := GDExtensionManager.is_extension_loaded(extension)
 		if is_loaded and not is_shown:
 			continue  # Commands that start Godot without a window have built already, and save no scenes.
-		var before := FileAccess.get_modified_time(library) if is_loaded else 0
+		var before := FileAccess.get_sha256(library) if is_loaded else ""
 		if not _make_ready(extension):
 			_began_behind = true
-		elif not is_loaded or FileAccess.get_modified_time(library) != before:
+		elif not is_loaded or FileAccess.get_sha256(library) != before:
 			to_load.append(extension)
 	if to_load.is_empty():
 		return
@@ -85,9 +117,10 @@ func _prepare_editor() -> void:
 			_began_behind = true
 	if _began_behind:
 		return
-	_guard.read_again(unknown)
+	var repaired := _guard.read_again(unknown)
 	if is_shown:
 		_clear_output.call_deferred()
+		_close_popups.call_deferred(repaired)
 
 
 # Godot has written an error for each class that it did not know until now. What is still wrong shows up again as soon as
@@ -100,14 +133,27 @@ func _clear_output() -> void:
 				print("gdblood: The Blood code is built, and the editor knows its classes. What Godot said before that is no longer here.")
 
 
+# Godot made the autoloads before there was a library, and a red popup for each script that failed for that.
+func _close_popups(repaired: Array[String]) -> void:
+	for label: Label in EditorInterface.get_editor_toaster().find_children("*", "Label", true, false):
+		if repaired.any(func(path: String) -> bool: return label.text.begins_with("Failed to load script \"%s\"" % path)):
+			var buttons := label.find_parent("*PanelContainer*").find_children("*", "Button", true, false)
+			if not buttons.is_empty():
+				buttons[-1].pressed.emit()  # The cross.
+
+
 # Whether the editor runs another library than that of the present source.
 func _is_behind() -> bool:
 	if _began_behind:
 		return true
-	var script := _builder.find_gdblood(ProjectSettings.globalize_path("res://")).path_join("scripts/library_source.sh")
+	var workspace := _builder.find_workspace()
+	var gdblood := _builder.find_gdblood(ProjectSettings.globalize_path("res://"))
+	if workspace.is_empty() or gdblood.is_empty():
+		return false  # Somebody got the game without its Blood code, so its library is the right one.
+	var script := gdblood.path_join("scripts/library_source.sh")
 	for extension: String in _builder.find_extensions():
 		var library := _builder.find_editor_library(extension)
-		if _builder.run(script, ["check", _builder.find_workspace(), library, "any"], []) != 0 \
+		if _builder.run(script, ["check", workspace, library, "any"], []) != 0 \
 				or _builder.run(script, ["loaded", library, str(OS.get_process_id())], []) != 0:
 			return true
 	return false
@@ -165,14 +211,84 @@ func _source(script: String, workspace: String) -> String:
 	return "".join(output).strip_edges() if _builder.run(script, ["hash", workspace], output) == 0 else ""
 
 
-func _say_kept(path: String) -> void:
-	_has_kept = true
-	_panel.show_kept(path)
+func _say_copied(path: String, copy: String, reason: String) -> void:
+	_copies[path] = copy
+	_copy_reason = reason
+	_note_copies()
+	_panel.show_copied(_copies, reason)
 	make_bottom_panel_item_visible(_panel)
-	# Godot takes it for saved now.
 	var scene := EditorInterface.get_edited_scene_root()
 	if scene != null and scene.scene_file_path == path:
-		EditorInterface.mark_scene_as_unsaved.call_deferred()
+		EditorInterface.mark_scene_as_unsaved.call_deferred()  # The star of its tab, once Godot thinks it is saved.
+
+
+func _forget_copy(path: String) -> void:
+	if _copies.erase(path):
+		_note_copies()
+
+
+func _note_copies() -> void:
+	var notes := ConfigFile.new()
+	notes.load(COPIES)
+	for path: String in _copies:
+		notes.set_value("copies", path, _copies[path])
+	notes.save(COPIES)
+
+
+func _show_older_copies() -> void:
+	var notes := ConfigFile.new()
+	if notes.load(COPIES) != OK:
+		return
+	var older := {}
+	for path in notes.get_section_keys("copies"):
+		if FileAccess.file_exists(notes.get_value("copies", path)):
+			older[path] = notes.get_value("copies", path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(COPIES))
+	if older.is_empty():
+		return
+	for path: String in older:
+		notes.set_value("copies", path, older[path])
+	notes.save(COPIES)
+	_panel.show_older_copies(older)
+	make_bottom_panel_item_visible.call_deferred(_panel)
+
+
+# Makes Godot ask before it quits or closes the tab of a file that has only a copy.
+func _get_unsaved_status(for_scene: String) -> String:
+	if not for_scene.is_empty():
+		return _told(for_scene) if for_scene in _copies else ""
+	# Whoever says yes to saving would be asked the same again without an end.
+	if _saved_in_frame == Engine.get_process_frames():
+		return ""
+	var others := _copies.keys().filter(func(path: String) -> bool: return not path.get_extension() in ["tscn", "scn"])
+	return "\n".join(others.map(_told))
+
+
+func _told(path: String) -> String:
+	if _copies[path].is_empty():
+		return "%s could not be saved, and your changes to it are nowhere else." % path
+	return "%s could not be saved whole. What you have in the editor goes into %s." % [path, _copies[path]]
+
+
+func _save_external_data() -> void:
+	_saved_in_frame = Engine.get_process_frames()
+
+
+func _say_incomplete(path: String, original: String) -> void:
+	_panel.show_incomplete(path, original)
+	make_bottom_panel_item_visible(_panel)
+
+
+# Godot quits even if a file could not be saved. So this saves first, and stops if somebody should know something. Godot
+# itself asks about what is still unsaved then.
+func _reopen(is_told := false) -> void:
+	if not is_told:
+		EditorInterface.save_all_scenes()
+	if is_told or _copies.is_empty():
+		EditorInterface.restart_editor(false)
+	else:
+		_panel.show_copied(_copies, _copy_reason)
+		make_bottom_panel_item_visible(_panel)
 
 
 class LibraryBuilder:
