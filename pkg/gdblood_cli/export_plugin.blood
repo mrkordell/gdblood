@@ -33,3 +33,43 @@ pub fn update_export_plugin(gdblood: str, start: str, name: str) -> bool needs {
     std.sys.Stdio.eprintln("gdblood: an export can take an outdated library until you turn on the plugin `gdblood` in Godot's Project Settings > Plugins")
     false
 }
+
+priv const BLOOD_HOST_GDEXTENSION: str = "; Written by gdblood. It keeps this file up to date, so changes to it are lost.\n[configuration]\nentry_symbol = \"blood_host_init\"\ncompatibility_minimum = \"4.7\"\nreloadable = false\n\n[libraries]\nlinux.x86_64 = \"res://addons/gdblood/bin/libblood_host.linux.x86_64.so\"\nlinux.arm64 = \"res://addons/gdblood/bin/libblood_host.linux.arm64.so\"\nmacos.universal = \"res://addons/gdblood/bin/libblood_host.macos.universal.dylib\"\nmacos.arm64 = \"res://addons/gdblood/bin/libblood_host.macos.arm64.dylib\"\nwindows.x86_64 = \"res://addons/gdblood/bin/libblood_host.windows.x86_64.dll\"\n"
+
+/// Ensures `addons/gdblood/blood_host.gdextension` and the small C script host binary exist in the project
+/// when a game declares `/// @script` classes.
+pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let project = std.path.join(root, project_folder)
+    let folder = std.path.join(project, PLUGIN_FOLDER)
+    if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
+    let ext_path = std.path.join(folder, "blood_host.gdextension")
+    try {
+        std.sys.Fs.make_dir_all(std.path.join(folder, "bin"))?
+        if !exists(ext_path) || read_file(ext_path)? != BLOOD_HOST_GDEXTENSION {
+            if exists(ext_path) { stop_unless_marked(ext_path)? }
+            std.sys.Fs.write_atomic(ext_path, std.bytes.of_str(BLOOD_HOST_GDEXTENSION).view_of())?
+        }
+    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
+
+    let arch = this_processor()?
+    let lib_path = std.path.join(folder, "bin/libblood_host.linux.$arch.so")
+    let host_c = std.path.join(gdblood, "pkg/gdblood_sys/blood_host.c")
+    let parse_c = std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.c")
+    let needs_build = !exists(lib_path)
+    if !needs_build {
+        let lib_t = (try std.sys.Fs.stat(lib_path)).ok()
+        let host_t = (try std.sys.Fs.stat(host_c)).ok()
+        let parse_t = (try std.sys.Fs.stat(parse_c)).ok()
+        if lib_t is .Some(lt) && host_t is .Some(ht) && parse_t is .Some(pt) {
+            if ht.modified.ns > lt.modified.ns || pt.modified.ns > lt.modified.ns { needs_build = true }
+        }
+    }
+    if !needs_build { return }
+    let script = std.path.join(gdblood, "scripts/build_blood_host.sh")
+    let cmd = std.sys.command(script)
+    cmd.args.push(lib_path.clone())
+    let _ = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { output, .. } => fail Stopped { reason: "building the Blood script host failed: ${output.stderr.trim()}" }
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+}

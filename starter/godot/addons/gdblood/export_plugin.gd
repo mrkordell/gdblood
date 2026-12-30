@@ -4,14 +4,25 @@ extends EditorPlugin
 ## Builds the game's library before each export, from the editor's window and from the command line.
 
 var _builder := LibraryBuilder.new()
+var _colours := BloodColours.new()
+
+
+static func strip_blood_script(source: String) -> String:
+	return LibraryBuilder.strip_blood_script(source)
 
 
 func _enter_tree() -> void:
 	add_export_plugin(_builder)
+	var script_editor := EditorInterface.get_script_editor()
+	if script_editor != null:
+		script_editor.register_syntax_highlighter(_colours)
 
 
 func _exit_tree() -> void:
 	remove_export_plugin(_builder)
+	var script_editor := EditorInterface.get_script_editor()
+	if script_editor != null:
+		script_editor.unregister_syntax_highlighter(_colours)
 
 
 class LibraryBuilder:
@@ -82,9 +93,95 @@ class LibraryBuilder:
 
 	# Godot's own plugin has just named the library in the project for this file. Any command may replace that one before
 	# Godot copies it, even with a debug build. Godot copies in the order of the names, so this one replaces it.
+	# For `.blood` files inside the project, strip implementation source code and skip generated/manifest files.
 	func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:
 		if path in _libraries:
 			add_shared_object(_libraries[path], [], "")
+			return
+		if path.contains("/gdblood_generated/") or path.contains("/.gdblood/") or path.ends_with("/package.blood") or path == "res://package.blood":
+			skip()
+			return
+		if path.ends_with(".blood"):
+			var stripped := LibraryBuilder.strip_blood_script(FileAccess.get_file_as_string(path))
+			if stripped.is_empty():
+				skip()
+			else:
+				add_file(path, stripped.to_utf8_buffer(), false)
+				skip()
+
+	# Reduces a `.blood` script file to a tiny metadata header (class, base, exported fields, signals)
+	# with zero function bodies or game logic, so exported packs never ship `.blood` source code.
+	static func strip_blood_script(source: String) -> String:
+		if source.is_empty() or not source.contains(".State"):
+			return ""
+		var lines := source.split("\n")
+		var out := PackedStringArray(["// exported Blood script metadata"])
+		var cls_name := ""
+		var base_type := ""
+		var is_script := false
+		var is_global := false
+		var in_state := false
+		var brace_depth := 0
+		var pending_export := ""
+		var signals := PackedStringArray()
+		var i := 0
+		while i < lines.size():
+			var trimmed := lines[i].strip_edges()
+			if not in_state:
+				if trimmed == "/// @script":
+					is_script = true
+				elif trimmed == "/// @script global":
+					is_script = true
+					is_global = true
+				elif trimmed == "/// @global":
+					is_global = true
+				elif trimmed.contains("struct ") and trimmed.contains(".State") and trimmed.contains("{"):
+					var after_struct := trimmed.get_slice("struct ", 1)
+					var before_state := after_struct.get_slice(".State", 0).strip_edges()
+					cls_name = before_state.get_slice(".", before_state.get_slice_count(".") - 1)
+					in_state = true
+					brace_depth = trimmed.count("{") - trimmed.count("}")
+					if is_script:
+						out.append("/// @script global" if is_global else "/// @script")
+					elif is_global:
+						out.append("/// @global")
+					out.append("@derive(gdblood.Class)")
+					out.append("pub struct %s.State {" % cls_name)
+					if brace_depth <= 0:
+						out.append("}")
+						in_state = false
+				elif trimmed.contains("@derive(") and trimmed.contains("Signal"):
+					var sig_line := lines[i + 1].strip_edges() if i + 1 < lines.size() else ""
+					if sig_line.contains("struct ") and sig_line.contains("{"):
+						signals.append(trimmed)
+						signals.append(sig_line)
+						i += 1
+				elif trimmed.is_empty():
+					is_script = false
+					is_global = false
+			else:
+				brace_depth += trimmed.count("{") - trimmed.count("}")
+				if trimmed.begins_with("pub node:"):
+					var rest := trimmed.substr("pub node:".length()).strip_edges().get_slice(" ", 0).trim_suffix(",")
+					base_type = rest.trim_prefix("gdblood.")
+					out.append("    pub node: gdblood.%s" % base_type)
+				elif trimmed.contains("Class(") and trimmed.contains("export"):
+					if trimmed.contains("pub "):
+						out.append("    " + trimmed.get_slice("=", 0).strip_edges())
+					else:
+						pending_export = trimmed
+				elif not pending_export.is_empty() and trimmed.begins_with("pub "):
+					out.append("    " + pending_export + " " + trimmed.get_slice("=", 0).strip_edges())
+					pending_export = ""
+				if brace_depth <= 0:
+					out.append("}")
+					in_state = false
+			i += 1
+		if cls_name.is_empty() or base_type.is_empty():
+			return ""
+		for s_line in signals:
+			out.append(s_line)
+		return "\n".join(out) + "\n"
 
 	func _export_end() -> void:
 		for library: String in _libraries.values():
@@ -382,3 +479,48 @@ class LibraryBuilder:
 		font.draw_string(item, box.position + Vector2(size, size + font.get_ascent(size)), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size)
 		RenderingServer.force_draw()
 		return item
+
+
+class BloodColours extends EditorSyntaxHighlighter:
+	const WORDS := "namespace use pub priv fn struct enum trait impl let mut move linear needs fails provide test layer const type derive service bundle"
+	const FLOW := "if else match for in loop while return continue break is catch fail try defer errdefer fork ensures"
+	const TYPES := "u8 u16 u32 u64 i8 i16 i32 i64 f32 f64 bool str Vec Map Set Option Result Self"
+	var _words := RegEx.create_from_string("(?<comment>//.*)|(?<string>\"(?:\\\\.|[^\"\\\\])*\"?)|(?<mark>@[\\w.]+)|(?<number>\\b\\d[\\w.]*)|(?<call>\\w+(?=\\())|(?<word>[A-Za-z_]\\w*)|(?<symbol>[^\\w\\s\"/@]+|/)")
+
+	func _get_name() -> String:
+		return "Blood"
+
+	func _get_supported_languages() -> PackedStringArray:
+		return PackedStringArray(["Blood"])
+
+	func _create() -> EditorSyntaxHighlighter:
+		return BloodColours.new()
+
+	func _colour(name: String) -> Color:
+		var settings := EditorInterface.get_editor_settings()
+		if settings == null:
+			return Color.WHITE
+		var key := "text_editor/theme/highlighting/%s_color" % name
+		return settings.get_setting(key) if settings.has_setting(key) else Color.WHITE
+
+	func _get_line_syntax_highlighting(line: int) -> Dictionary:
+		var found := {}
+		var edit := get_text_edit()
+		if edit == null:
+			return found
+		for part in _words.search_all(edit.get_line(line)):
+			var kind: String = part.names.keys()[0]
+			for name in part.names:
+				if part.get_start(name) >= 0:
+					kind = name
+			var word := part.get_string()
+			if word in FLOW.split(" "):
+				kind = "control_flow_keyword"
+			elif word in WORDS.split(" "):
+				kind = "keyword"
+			elif word in TYPES.split(" "):
+				kind = "base_type"
+			else:
+				kind = {"mark": "keyword", "call": "function", "word": "text"}.get(kind, kind)
+			found[part.get_start()] = {"color": _colour(kind)}
+		return found

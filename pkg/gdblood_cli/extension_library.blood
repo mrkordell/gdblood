@@ -198,6 +198,8 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
     let blood = blood_program()?
     let unread = ""
     let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?
+    let has_scripts = plan.files.any({ f => f.package == game.package && f.file_name == "library_entry.blood" && f.text.contains("ext.script_class<") })
+    if has_scripts { ensure_blood_host(wanted.gdblood, root, game.project_folder)? }
 
     let builds = libraries.plan(wanted.builds)
     // Before the long part.

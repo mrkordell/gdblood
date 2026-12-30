@@ -562,7 +562,7 @@ priv fn is_marker_word(word: str) -> bool { word == "handler" || word == "method
 priv fn is_misspelt(marker: Marker) -> bool { marker.meant != "" && !marker.is_plain }
 
 // Where each marker belongs.
-priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps`, `@background`, `@pointed`, `@places`, `@load_save` and `@command` above a function, `@tool` above a class and `@constant` above a `const`"
+priv const MARKER_PLACES: str = "`@handler`, `@method`, `@property`, `@static`, `@steps`, `@background`, `@pointed`, `@places`, `@load_save` and `@command` above a function, `@tool` and `@script` above a class and `@constant` above a `const`"
 
 /// Whether a line of documentation that starts with this looks like a marker, and not like `@derive(..)`
 /// in an example.
@@ -593,7 +593,7 @@ priv fn Source.read_as_meant(mut source: Source, mut plan: GeneratedPlan) {
     }
     for i in 0..source.declared.types.len() {
         let declared = source.declared.types[i].clone()
-        source.declared.types[i].markers = source.mend(declared.file, declared.markers, if has_derive(declared, "Class") { ["tool"] } else { [] }, mut plan)
+        source.declared.types[i].markers = source.mend(declared.file, declared.markers, if has_derive(declared, "Class") { ["tool", "script", "global"] } else { [] }, mut plan)
     }
     for i in 0..source.declared.constants.len() {
         let constant = source.declared.constants[i].clone()
@@ -650,6 +650,8 @@ priv fn Source.mend(source: Source, file: u64, markers: Vec<Marker>, fitting: Ve
 priv fn marker_place(word: str) -> str {
     match word {
         "tool" => "`@tool` belongs above a struct with `@derive(gdblood.Class)`"
+        "script" => "`@script` belongs above a struct with `@derive(gdblood.Class)`"
+        "global" => "`@global` belongs above a `@script` struct with `@derive(gdblood.Class)`"
         "constant" => "`@constant` belongs above a `const` of a class, such as `pub const Hero.MAX_HEALTH: i64 = 100`"
         _ => "`@$word` belongs above a function"
     }
@@ -679,7 +681,7 @@ priv fn Source.report_misplaced(source: Source, index: u64, marker: Marker, mut 
     }
     let text = match marker.word {
         "override" => "Godot's own methods, such as `_ready`, need no marker any more: delete this line"
-        "handler" | "method" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "command" | "tool" | "constant" => marker_place(marker.word)
+        "handler" | "method" | "property" | "static" | "steps" | "background" | "pointed" | "places" | "load_save" | "command" | "tool" | "script" | "global" | "constant" => marker_place(marker.word)
         _ => {
             if !looks_like_marker(marker.word) || !source.uses_gdblood(file.package) { return }
             if gdscript_form(marker.word) is .Some(form) {
@@ -706,12 +708,25 @@ priv fn Source.check_stray_markers(source: Source, mut plan: GeneratedPlan) {
         }
     }
     for declared in source.declared.types {
+        let has_tool = false
+        let has_script = false
         for marker in declared.markers {
-            if marker.word != "tool" || !has_derive(declared, "Class") {
+            if !has_derive(declared, "Class") || (marker.word != "tool" && marker.word != "script" && marker.word != "global") {
                 source.report_misplaced(declared.file, marker, mut plan)
-            } else if marker.rest != "" {
-                plan.report(source.files[declared.file], marker.line, "nothing can follow `@tool`")
+            } else if marker.word == "tool" {
+                has_tool = true
+                if marker.rest != "" { plan.report(source.files[declared.file], marker.line, "nothing can follow `@tool`") }
+            } else if marker.word == "script" {
+                has_script = true
+                if marker.rest != "" && marker.rest != "global" {
+                    plan.report(source.files[declared.file], marker.line, "only `global` can follow `@script`")
+                }
+            } else if marker.word == "global" {
+                if marker.rest != "" { plan.report(source.files[declared.file], marker.line, "nothing can follow `@global`") }
             }
+        }
+        if has_tool && has_script {
+            plan.report(source.files[declared.file], declared.line, "`@tool` scripts are not supported yet; remove `@tool` or use a node type instead of `@script`")
         }
     }
     for constant in source.declared.constants {
@@ -939,6 +954,12 @@ priv fn Source.class_named(source: Source, namespace_name: str, name: str, class
 /// Whether the class also runs in the editor.
 priv fn is_tool(class: TypeDeclaration) -> bool {
     for marker in class.markers { if marker.word == "tool" { return true } }
+    false
+}
+
+/// Whether the class is the behaviour of a `.blood` script, and not a ClassDB node type.
+priv fn is_script(class: TypeDeclaration) -> bool {
+    for marker in class.markers { if marker.word == "script" { return true } }
     false
 }
 
@@ -2189,7 +2210,7 @@ priv fn Source.write_entry(source: Source, classes: Vec<ClassLines>, jobs: Vec<J
         let declared = source.declared.types[classes[i].class]
         if !game.packages.contains(source.files[declared.file].package) { continue }
         let name = full_name(declared.namespace_name, declared.name)
-        let form = if is_tool(declared) { "tool_class" } else { "class" }
+        let form = if is_script(declared) { "script_class" } else if is_tool(declared) { "tool_class" } else { "class" }
         let line = "ext.$form<${object_type(name)}, ${state_type(name)}>($name.$MEMBERS_FUNCTION)"
         let properties = if classes[i].changed is .Some(_) { "shown_properties" } else { "properties" }
         if declared.fields.any({ field => field.is_exported }) { line.push("; ext.$properties<${state_type(name)}>()") }

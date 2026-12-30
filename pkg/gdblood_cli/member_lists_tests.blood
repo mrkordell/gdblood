@@ -916,3 +916,21 @@ test "a word that no attribute of a field takes is an error at its line" {
     let right = plan_with("@derive(gdblood.Class)\npub struct Tag.State {\n    pub node: gdblood.Node\n    @gdblood.Class(export, group: \"Look\", range: \"0,9\") pub size: i64 = 0\n}")
     assert problems_of(right) == ""
 }
+
+test "a script class uses script_class, allows global, and refuses @tool" {
+    let script = "namespace shop\n\n/// @script\n@derive(gdblood.Class)\npub struct Spin.State {\n    pub node: gdblood.Node\n    @gdblood.Class(export) pub speed: f64 = 1.0\n}\n"
+    let plan = plan_files([("shop/spin.blood", "shop", script.clone())])
+    assert problems_of(plan) == ""
+    assert entry_of(plan, "shop").contains("ext.script_class<shop.Spin, shop.Spin.State>(shop.Spin.godot_members)")
+
+    let global_script = script.replace("/// @script", "/// @script global")
+    assert problems_of(plan_files([("shop/spin.blood", "shop", global_script.clone())])) == ""
+    assert declared_blood_global_class(global_script) == .Some("Spin")
+    assert declared_blood_global_class(script) is .None
+
+    let bad_arg = script.replace("/// @script", "/// @script bogus")
+    assert only_says(plan_files([("shop/spin.blood", "shop", bad_arg)]), "only `global` can follow `@script`")
+
+    let tool_script = script.replace("/// @script", "/// @tool\n/// @script")
+    assert only_says(plan_files([("shop/spin.blood", "shop", tool_script)]), "`@tool` scripts are not supported yet")
+}

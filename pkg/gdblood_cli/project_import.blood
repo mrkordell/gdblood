@@ -68,7 +68,36 @@ priv fn missing_imports(root: str, project: str) -> Vec<MissingImport> needs { s
         let name = declared_class(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) ?? continue
         if !known.contains("&\"$name\"") { missing.push(MissingImport { made: "the class $name of $file", source: file.clone() }) }
     }
+    for file in project_files(root, project, [".blood"])? {
+        let name = declared_blood_global_class(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) ?? continue
+        if !known.contains("&\"$name\"") { missing.push(MissingImport { made: "the class $name of $file", source: file.clone() }) }
+    }
     missing
+}
+
+/// `Painter` for a `.blood` script with `/// @script global` (or `/// @global`) above `pub struct Painter.State`.
+pub fn declared_blood_global_class(text: str) -> Option<str> {
+    let is_global = false
+    for raw in text.lines() {
+        let line: str = raw.trim()
+        if line == "/// @script global" || line == "/// @global" {
+            is_global = true
+            continue
+        }
+        if is_global && line.contains(".State") && line.contains("struct ") {
+            let after_struct = line.split("struct ")
+            if after_struct.len() >= 2 {
+                let before_state = after_struct[1].split(".State")
+                if before_state.len() >= 2 {
+                    let parts = before_state[0].trim().split(".")
+                    let name = parts[parts.len() - 1].trim()
+                    if name != "" { return .Some(name.clone()) }
+                }
+            }
+        }
+        if line == "" { is_global = false }
+    }
+    .None
 }
 
 /// The files that a `.import` file names, from the project's folder.
