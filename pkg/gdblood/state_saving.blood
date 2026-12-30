@@ -124,6 +124,9 @@ pub fn save_number<T: gdblood_state.SavedNumber>(value: T) -> Variant {
 @cold
 pub fn save_value<T: GodotType>(move value: T) -> Variant { GodotType.to_variant<T>(move value) }
 
+@cold
+pub fn save_callback<A, R>(callback: Callback<A, R>) -> Variant { save_value<Callable>(callback.callable.clone()) }
+
 /// A field whose type Godot has too, in one call: most fields are, and every class has them.
 @cold
 pub fn save_known_field<T: GodotType>(mut out: Vec<DictionaryEntry>, name: str, move value: T) {
@@ -263,6 +266,11 @@ pub fn load_value<T: GodotType>(value: Variant, mut objects: SavedObjects) -> T 
         if !known.fits { 0 } else if kind is .Cell { known.cell + 1 } else { std.num.max(known.block, 1) }
     }
     found ?? fail gdblood_state.NotKept {}
+}
+
+@cold
+pub fn load_callback<A, R>(value: Variant, mut objects: SavedObjects) -> Callback<A, R> fails { gdblood_state.NotKept } {
+    Callback { callable: load_value<Callable>(value, mut objects)? }
 }
 
 @cold

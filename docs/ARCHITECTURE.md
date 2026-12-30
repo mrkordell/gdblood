@@ -196,6 +196,13 @@ function. That is why `read` and `Frozen.read` still have it: only `Shared.with`
 closure. `read` cannot take the state out as `edit_in_place` does, because the engine may be called inside it, and what
 that runs may read the same object.
 
+In Blood 0.0.28, keeping `@inline(always)` on `edit` and `edit_in_place` still lets closures move owned outer values into
+state (`me.edit() { mut s => s.packed.push(move surface) }`), which a non-inlined closure refuses with `moved_read_param`.
+Because `std.sync.Shared.with` is not `@inline` in Blood 0.0.28, `block_expand` cannot expand `Frozen.read` inside an
+expanded `edit`/`edit_in_place` when its closure captures `mut s`. `Frozen.read_with(mut s) { v, mut s => .. }` passes
+`mut s` explicitly through `Shared.with` so authors can read any number of `Frozen` values inside `edit` or
+`edit_in_place` without moving the `read` outside or giving up outer `move` captures.
+
 `check` is another matter: it compiles nothing, so it can afford an `edit` that is a function of its own. It keeps a second copy of the
 game's Blood files in `.gdblood/edit_check`, in which `edit` is not inlined and asks for `std.tasks.Tasks`. Blood takes a closure for such
 a function for work on another thread, and refuses the engine in it, through any number of helpers. The check refuses what the running

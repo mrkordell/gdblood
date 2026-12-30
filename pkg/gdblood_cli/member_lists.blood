@@ -1370,9 +1370,9 @@ priv fn Source.refuses_types(source: Source, function: FunctionDeclaration, name
 }
 
 priv fn Source.refusal_of(source: Source, namespace_name: str, type_text: str) -> Option<str> {
-    // Never leaves Blood: Godot only carries the number of the job.
+    // Never leaves Blood: Godot only carries the number of the job or frozen box.
     if type_text.starts_with("gdblood.JobResult<") { return .None }
-    for part in names_in_type(type_text) {
+    for part in names_in_type(without_frozen_inner(type_text)) {
         if source.class_of_object(namespace_name, part) is .Some(_) { continue }
         let index = source.find_type(namespace_name, part) ?? continue
         let declared = source.declared.types[index]
@@ -1384,6 +1384,30 @@ priv fn Source.refusal_of(source: Source, namespace_name: str, type_text: str) -
         return .Some("give `$part` `@derive(gdblood.GodotType)`")
     }
     .None
+}
+
+/// Drops the inner type arguments of `gdblood.Frozen<..>`, which stay in Blood and need no `GodotType`.
+priv fn without_frozen_inner(type_text: str) -> str {
+    let prefix = "gdblood.Frozen<"
+    let out = ""
+    let at: u64 = 0
+    while at < type_text.len() {
+        let rest = type_text[at..type_text.len()]
+        if rest.starts_with(prefix) {
+            out.push("gdblood.Frozen")
+            at += prefix.len()
+            let depth: i64 = 1
+            while at < type_text.len() && depth > 0 {
+                let c = type_text.byte(at)
+                if c == '<' { depth += 1 } else if c == '>' { depth -= 1 }
+                at += 1
+            }
+            continue
+        }
+        out.push(type_text[at..at + 1])
+        at += 1
+    }
+    out
 }
 
 pub fn names_in_type(type_text: str) -> Vec<str> {
@@ -1568,7 +1592,13 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
     if source.refuses_types(function, name, if blood_signal { 2 } else { 1 }, count, mut plan) { return }
 
     let constant = "${owner_class(function)}.${constant_name(function.name)}"
-    let bound_type = if bound == 0 { "" } else { ", ${tuple_type(function.parameters, first_bound, count)}" }
+    let bound_type = if bound == 0 {
+        if function.result == "()" { "" } else { ", (), ${function.result}" }
+    } else if function.result == "()" {
+        ", ${tuple_type(function.parameters, first_bound, count)}"
+    } else {
+        ", ${tuple_type(function.parameters, first_bound, count)}, ${function.result}"
+    }
     let handler_type = "gdblood.Handler<${owner_class(function)}, ${tuple_type(function.parameters, 1, first_bound)}$bound_type>"
     lines.constants.push(ListLine {
         sort_key: constant.clone()

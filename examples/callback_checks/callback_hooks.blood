@@ -1,0 +1,281 @@
+/// Typed stored callbacks (`gdblood.Callback`) across different Blood classes, `Frozen` arguments
+/// passed through callbacks, and nested `Frozen.read_with` inside `edit` / `edit_in_place`.
+namespace callback_checks
+
+/// Plain Blood snapshot without `@derive(gdblood.GodotType)`, passed across callbacks via `Frozen`.
+pub struct BoardSnapshot {
+    pub tick: i64
+    pub weights: Vec<i64>
+}
+
+/// Another snapshot type, used to verify `Frozen` rejects cross-type handles from GDScript.
+@derive(Copy)
+pub struct OtherSnapshot {
+    pub id: i64
+}
+
+/// Typed hooks stored by a coordinator without naming the concrete child class.
+pub struct LayerHooks {
+    pub prepare: gdblood.Callback<Vec<i64>> = gdblood.Callback.none()
+    pub take: gdblood.Callback<(), i64> = gdblood.Callback.none()
+    pub swap: gdblood.Callback<gdblood.Frozen<BoardSnapshot>> = gdblood.Callback.none()
+    pub tag: gdblood.Callback<(i64, str)> = gdblood.Callback.none()
+    pub measure: gdblood.Callback<i64, str> = gdblood.Callback.none()
+}
+
+@derive(gdblood.Class)
+pub struct WallLayer.State {
+    pub node: gdblood.Node2D
+    pub prepared: Vec<i64> = []
+    pub active: gdblood.Frozen<BoardSnapshot> = gdblood.Frozen.none()
+    pub secondary: gdblood.Frozen<BoardSnapshot> = gdblood.Frozen.none()
+    pub score: i64 = 0
+    pub notes: Vec<str> = []
+}
+
+/// @handler
+pub fn WallLayer.prepare(me: WallLayer, move chunks: Vec<i64>) needs { gdblood.Godot } {
+    me.set_prepared(move chunks)
+}
+
+/// @handler
+pub fn WallLayer.take(me: WallLayer) -> i64 needs { gdblood.Godot } {
+    let total: i64 = 0
+    for n in me.prepared_copy() { total += n }
+    total
+}
+
+/// @handler
+pub fn WallLayer.swap(me: WallLayer, snap: gdblood.Frozen<BoardSnapshot>) needs { gdblood.Godot } {
+    me.set_active(snap)
+}
+
+/// @handler with prefix
+pub fn WallLayer.tag(me: WallLayer, index: i64, name: str, prefix: str) needs { gdblood.Godot } {
+    me.push_notes("$prefix:$index:$name")
+}
+
+/// @handler
+pub fn WallLayer.measure(me: WallLayer, scale: i64) -> str needs { gdblood.Godot } {
+    let tick = if me.active().is_none() { -1 } else { me.active().read() { s => s.tick } }
+    "wall:${tick * scale}"
+}
+
+/// @method
+pub fn WallLayer.set_secondary_snap(me: WallLayer, tick: i64, weight: i64) needs { gdblood.Godot } {
+    me.set_secondary(gdblood.Frozen.new(BoardSnapshot { tick, weights: [weight, weight * 2] }))
+}
+
+/// Reads `active` inside `edit_in_place` via `Frozen.read_with`, mutating state in place.
+///
+/// @method
+pub fn WallLayer.apply_active_in_place(me: WallLayer, bonus: i64) -> i64 needs { gdblood.Godot } {
+    let snap = me.active()
+    me.edit_in_place() { mut h =>
+        snap.read_with(mut h) { s, mut h =>
+            let sum: i64 = bonus
+            for w in s.weights { sum += w }
+            h.score += sum + s.tick
+            h.score
+        }
+    }
+}
+
+/// Reads `active` inside `edit` via `Frozen.read_with`.
+///
+/// @method
+pub fn WallLayer.apply_active_edit(me: WallLayer, bonus: i64) -> i64 needs { gdblood.Godot } {
+    let snap = me.active()
+    me.edit() { mut h =>
+        snap.read_with(mut h) { s, mut h =>
+            h.score += s.tick + bonus
+            h.score
+        }
+    }
+}
+
+/// Reads two `Frozen` values nested inside `edit_in_place`.
+///
+/// @method
+pub fn WallLayer.apply_two_in_place(me: WallLayer) -> i64 needs { gdblood.Godot } {
+    let first = me.active()
+    let second = me.secondary()
+    me.edit_in_place() { mut h =>
+        first.read_with(mut h) { a, mut h =>
+            second.read_with(mut h) { b, mut h =>
+                h.score += a.tick * 10 + b.tick + b.weights[1]
+                h.score
+            }
+        }
+    }
+}
+
+/// Traps inside `Frozen.read_with` inside either `edit` or `edit_in_place`.
+///
+/// @method
+pub fn WallLayer.trap_in_read_with(me: WallLayer, in_place: bool) -> i64 needs { gdblood.Godot } {
+    let snap = me.active()
+    if in_place {
+        me.edit_in_place() { mut h =>
+            h.score = 999
+            snap.read_with(mut h) { s, mut h =>
+                h.score += s.weights[s.weights.len()]
+                h.score
+            }
+        }
+    } else {
+        me.edit() { mut h =>
+            h.score = 999
+            snap.read_with(mut h) { s, mut h =>
+                h.score += s.weights[s.weights.len()]
+                h.score
+            }
+        }
+    }
+}
+
+/// @method
+pub fn WallLayer.get_score(me: WallLayer) -> i64 needs { gdblood.Godot } { me.score() }
+
+/// @method
+pub fn WallLayer.get_notes(me: WallLayer) -> Vec<str> needs { gdblood.Godot } { me.notes_copy() }
+
+/// @method
+pub fn WallLayer.active_tick(me: WallLayer) -> i64 needs { gdblood.Godot } {
+    if me.active().is_none() { -1 } else { me.active().read() { s => s.tick } }
+}
+
+/// A second concrete Blood class extending a different engine base (`Control`).
+@derive(gdblood.Class)
+pub struct FloorLayer.State {
+    pub node: gdblood.Control
+    pub prepared_count: i64 = 0
+    pub active: gdblood.Frozen<BoardSnapshot> = gdblood.Frozen.none()
+    pub notes: Vec<str> = []
+}
+
+/// @handler
+pub fn FloorLayer.prepare(me: FloorLayer, chunks: Vec<i64>) needs { gdblood.Godot } {
+    me.set_prepared_count(chunks.len().to_i64() * 10)
+}
+
+/// @handler
+pub fn FloorLayer.take(me: FloorLayer) -> i64 needs { gdblood.Godot } { me.prepared_count() }
+
+/// @handler
+pub fn FloorLayer.swap(me: FloorLayer, snap: gdblood.Frozen<BoardSnapshot>) needs { gdblood.Godot } {
+    me.set_active(snap)
+}
+
+/// @handler
+pub fn FloorLayer.tag(me: FloorLayer, index: i64, name: str) needs { gdblood.Godot } {
+    me.push_notes("floor:$index:$name")
+}
+
+/// @handler
+pub fn FloorLayer.measure(me: FloorLayer, scale: i64) -> str needs { gdblood.Godot } {
+    let tick = if me.active().is_none() { -1 } else { me.active().read() { s => s.tick } }
+    "floor:${tick * scale}"
+}
+
+/// @method
+pub fn FloorLayer.get_notes(me: FloorLayer) -> Vec<str> needs { gdblood.Godot } { me.notes_copy() }
+
+/// @method
+pub fn FloorLayer.active_tick(me: FloorLayer) -> i64 needs { gdblood.Godot } {
+    if me.active().is_none() { -1 } else { me.active().read() { s => s.tick } }
+}
+
+/// Coordinator that drives optional child layers purely through stored `gdblood.Callback` hooks.
+@derive(gdblood.Class)
+pub struct StageBoard.State {
+    pub node: gdblood.Node
+    pub layers: Vec<LayerHooks> = []
+    pub snapshot: gdblood.Frozen<BoardSnapshot> = gdblood.Frozen.none()
+    pub other_snap: gdblood.Frozen<OtherSnapshot> = gdblood.Frozen.none()
+    pub optional_hook: gdblood.Callback<Vec<i64>> = gdblood.Callback.none()
+}
+
+/// @method
+pub fn StageBoard.add_wall(me: StageBoard, wall: WallLayer) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.layers.push(LayerHooks {
+            prepare: WallLayer.PREPARE.on(wall)
+            take: WallLayer.TAKE.on(wall)
+            swap: WallLayer.SWAP.on(wall)
+            tag: WallLayer.TAG.with("bound").on(wall)
+            measure: WallLayer.MEASURE.on(wall)
+        })
+    }
+}
+
+/// @method
+pub fn StageBoard.add_floor(me: StageBoard, floor: FloorLayer) needs { gdblood.Godot } {
+    me.edit() { mut s =>
+        s.layers.push(LayerHooks {
+            prepare: FloorLayer.PREPARE.on(floor)
+            take: FloorLayer.TAKE.on(floor)
+            swap: FloorLayer.SWAP.on(floor)
+            tag: FloorLayer.TAG.on(floor)
+            measure: FloorLayer.MEASURE.on(floor)
+        })
+    }
+}
+
+/// Runs a full pass across every registered layer without knowing their concrete types.
+///
+/// @method
+pub fn StageBoard.run_pass(me: StageBoard, tick: i64, chunks: Vec<i64>) -> i64 needs { gdblood.Godot } {
+    let snap = gdblood.Frozen.new(BoardSnapshot { tick, weights: chunks.clone() })
+    me.set_snapshot(snap)
+    let total: i64 = 0
+    let idx: i64 = 0
+    for layer in me.layers_copy() {
+        if !layer.prepare.is_none() { layer.prepare.call(chunks.clone()) }
+        if !layer.take.is_none() { total += layer.take.ask0() ?? 0 }
+        if !layer.swap.is_none() { layer.swap.call(snap) }
+        if !layer.tag.is_none() { layer.tag.call2(idx, "pass") }
+        idx += 1
+    }
+    total
+}
+
+/// Collects typed string results from every layer via `Callback.ask`.
+///
+/// @method
+pub fn StageBoard.measure_all(me: StageBoard, scale: i64) -> Vec<str> needs { gdblood.Godot } {
+    let out: Vec<str> = []
+    for layer in me.layers_copy() {
+        if layer.measure.is_alive() {
+            out.push(layer.measure.ask(scale) ?? "missing")
+        } else {
+            out.push("freed")
+        }
+    }
+    out
+}
+
+/// Schedules deferred prepare calls on every layer.
+///
+/// @method
+pub fn StageBoard.prepare_later(me: StageBoard, chunks: Vec<i64>) needs { gdblood.Godot } {
+    for layer in me.layers_copy() {
+        if layer.prepare.is_valid() { layer.prepare.call_deferred(chunks.clone()) }
+    }
+}
+
+/// Calls an unset `Callback.none()` to verify it reports cleanly.
+///
+/// @method
+pub fn StageBoard.call_unset(me: StageBoard) needs { gdblood.Godot } {
+    me.optional_hook_copy().call([1, 2])
+}
+
+/// Produces a `Frozen<OtherSnapshot>` handle as an `Variant` so GDScript can try passing it to `WallLayer.swap`.
+///
+/// @method
+pub fn StageBoard.make_other_snap(me: StageBoard) -> gdblood.Frozen<OtherSnapshot> needs { gdblood.Godot } {
+    let other = gdblood.Frozen.new(OtherSnapshot { id: 7 })
+    me.set_other_snap(other)
+    other
+}

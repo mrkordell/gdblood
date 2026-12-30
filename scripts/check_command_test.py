@@ -354,6 +354,7 @@ ONLY_FORMS = ["operator between vectors", "hash of a float", "reference not give
 IN_EDIT = [
     ('me.edit() { mut s => s.clicks += 1; s.button.set_text("x") }', 's.button.set_text("x")', "then `button.set_text(\"x\")`"),
     ("me.edit_in_place() { mut s => s.clicks += 1; tell_twice(s.button) }", "tell_twice(s.button)", "then `tell_twice(button)`"),
+    ('me.edit_in_place() { mut s => gdblood.Frozen.new([1i64]).read_with(mut s) { _list, mut s => s.button.set_text("x") } }', 's.button.set_text("x")', "only when it is made here"),
     ("me.edit() { mut s => s.clicks += 1; other.tell_all() }", "other.tell_all()", "`other.tell_all()` after the `edit`"),
     ("me.edit() { mut s => s.clicks += other.node().get_child_count(false) }", "other.node().get_child_count(false)", "before the `edit`"),
     ('me.edit() { mut s => s.clicks += 1; other.edit() { mut o => o.clicks += 1; o.button.set_text("y") } }', 'o.button.set_text("y")', "after the outermost `edit`"),
@@ -398,6 +399,8 @@ IN_EDIT = [
         "me.edit() { mut s => for n in 0..2 { s.clicks += n.to_i64() } }",
         "me.edit() { mut s => s.clicks += (gdblood_state.Libm.sin(1.0) + gdblood.sin(1.0) + gdblood.Vector2.ONE.angle().to_f64()).to_i64() + gdblood.randi() }",
         "let rows = me.edit() { mut s => s.clicks += 1; gdblood.Frozen.new([s.clicks]) }; me.edit() { mut s => s.clicks = rows.read() { list => list[0] } }",
+        "let rows = gdblood.Frozen.new([1i64]); me.edit_in_place() { mut s => rows.read_with(mut s) { list, mut s => s.clicks += list[0] } }",
+        "let rows = gdblood.Frozen.new([1i64]); me.edit() { mut s => rows.read_with(mut s) { list, mut s => s.clicks += list[0] } }",
         "let run = gdblood.Run.none(); me.edit() { mut s => if run.is_running() { run.cancel(); s.clicks = 0 } }",
         "let target = me.node().as_object(); me.edit() { mut s => if target.is_alive() && s.button.is_alive() && ClickCounter.downcast(target) is .Some(_) { s.clicks = 0 } }",
         "me.edit() { mut s => s.clicks += (gdblood.Variant.Int(2).to<i64>() ?? 0) + gdblood.str([.Int(4)]).len().to_i64() }",
