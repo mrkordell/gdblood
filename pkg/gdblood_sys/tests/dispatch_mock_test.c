@@ -435,6 +435,10 @@ static void mock_from_vec2(GDExtensionUninitializedVariantPtr r_dest, GDExtensio
     mock_variant_t *mv = mock_var_alloc(r_dest, GDEXTENSION_VARIANT_TYPE_VECTOR2);
     memcpy(mv->data.v, p_src, sizeof(float) * 2);
 }
+static void mock_from_vec2i(GDExtensionUninitializedVariantPtr r_dest, GDExtensionTypePtr p_src) {
+    mock_variant_t *mv = mock_var_alloc(r_dest, GDEXTENSION_VARIANT_TYPE_VECTOR2I);
+    memcpy(mv->data.v, p_src, sizeof(int32_t) * 2);
+}
 static void mock_to_vec2(GDExtensionTypePtr r_dest, GDExtensionVariantPtr p_src) {
     const mock_variant_t *mv = NULL; memcpy(&mv, p_src, sizeof(mv));
     if (mv) { memcpy(r_dest, mv->data.v, sizeof(float) * 2); }
@@ -488,13 +492,26 @@ static void mock_from_array(GDExtensionUninitializedVariantPtr r_dest, GDExtensi
     memcpy(&list, p_src, sizeof(list));
     mock_var_alloc(r_dest, GDEXTENSION_VARIANT_TYPE_ARRAY)->data.list = mock_list_copy(list);
 }
+static void mock_from_packed_byte(GDExtensionUninitializedVariantPtr r_dest, GDExtensionTypePtr p_src) {
+    mock_list_t *list = NULL;
+    memcpy(&list, p_src, sizeof(list));
+    mock_var_alloc(r_dest, GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY)->data.list = mock_list_copy(list);
+}
+static void mock_from_packed_f32(GDExtensionUninitializedVariantPtr r_dest, GDExtensionTypePtr p_src) {
+    mock_list_t *list = NULL;
+    memcpy(&list, p_src, sizeof(list));
+    mock_var_alloc(r_dest, GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY)->data.list = mock_list_copy(list);
+}
 static void mock_to_array(GDExtensionTypePtr r_dest, GDExtensionVariantPtr p_src) {
     const mock_variant_t *mv = NULL; memcpy(&mv, p_src, sizeof(mv));
     mock_list_t *list = mock_list_copy(mv->data.list);
     memcpy(r_dest, &list, sizeof(list));
 }
 static GDExtensionPtrConstructor mock_get_constructor(GDExtensionVariantType t, int32_t index) {
-    return t == GDEXTENSION_VARIANT_TYPE_ARRAY && index == 0 ? mock_new_list : NULL;
+    return (t == GDEXTENSION_VARIANT_TYPE_ARRAY ||
+            t == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY ||
+            t == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY) && index == 0
+        ? mock_new_list : NULL;
 }
 static void mock_variant_construct(
     GDExtensionVariantType t, GDExtensionUninitializedVariantPtr r_base,
@@ -756,8 +773,40 @@ static void mock_dictionary_values(
     mock_dictionary_list(base, ret, 1);
 }
 static GDExtensionVariantGetInternalPtrFunc mock_get_internal_getter(GDExtensionVariantType t) {
-    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY) { return mock_array_in_variant; }
+    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY || t == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY) {
+        return mock_array_in_variant;
+    }
     return t == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY ? mock_list_in_variant : NULL;
+}
+static float *mock_packed_f32_index(GDExtensionTypePtr p_self, GDExtensionInt index) {
+    mock_list_t *list = NULL; memcpy(&list, p_self, sizeof(list));
+    assert(index >= 0 && (size_t)(index + 1) * sizeof(float) <= (size_t)list->byte_count);
+    return (float *)list->bytes + index;
+}
+static const float *mock_packed_f32_index_const(GDExtensionConstTypePtr p_self, GDExtensionInt index) {
+    return mock_packed_f32_index((GDExtensionTypePtr)(uintptr_t)p_self, index);
+}
+static void mock_packed_f32_size(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    (void)args; (void)count;
+    mock_list_t *list = NULL; memcpy(&list, base, sizeof(list));
+    int64_t n = list ? list->byte_count / (int64_t)sizeof(float) : 0;
+    memcpy(ret, &n, sizeof(n));
+}
+static void mock_packed_f32_resize(
+    GDExtensionTypePtr base, const GDExtensionConstTypePtr *args, GDExtensionTypePtr ret, int count) {
+    mock_list_t *list = NULL; memcpy(&list, base, sizeof(list));
+    const int64_t error = g_resize_fails ? 1 : 0;
+    memcpy(ret, &error, sizeof(error));
+    if (error) {
+        return;
+    }
+    assert(count == 1 && list != NULL);
+    int64_t n = 0;
+    memcpy(&n, args[0], sizeof(n));
+    list->byte_count = n * (int64_t)sizeof(float);
+    list->bytes = (uint8_t *)realloc(list->bytes, list->byte_count > 0 ? (size_t)list->byte_count : 1);
+    assert(list->bytes != NULL);
 }
 static uint8_t *mock_packed_byte_index(GDExtensionTypePtr p_self, GDExtensionInt index) {
     return ((mock_list_t *)p_self)->bytes + index;
@@ -770,7 +819,10 @@ static void mock_ref_set_object(GDExtensionRefPtr p_ref, GDExtensionObjectPtr p_
 }
 
 static GDExtensionPtrDestructor mock_get_destructor(GDExtensionVariantType t) {
-    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY || t == GDEXTENSION_VARIANT_TYPE_DICTIONARY) { return mock_destroy_list; }
+    if (t == GDEXTENSION_VARIANT_TYPE_ARRAY || t == GDEXTENSION_VARIANT_TYPE_DICTIONARY ||
+        t == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY || t == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY) {
+        return mock_destroy_list;
+    }
     if (t == GDEXTENSION_VARIANT_TYPE_STRING) { return mock_destroy_string; }
     if (t == GDEXTENSION_VARIANT_TYPE_STRING_NAME) { return mock_destroy_string_name; }
     return NULL;
@@ -784,10 +836,13 @@ static GDExtensionVariantFromTypeConstructorFunc mock_get_from_type(GDExtensionV
         case GDEXTENSION_VARIANT_TYPE_STRING: return mock_from_string;
         case GDEXTENSION_VARIANT_TYPE_STRING_NAME: return mock_from_string_name;
         case GDEXTENSION_VARIANT_TYPE_VECTOR2: return mock_from_vec2;
+        case GDEXTENSION_VARIANT_TYPE_VECTOR2I: return mock_from_vec2i;
         case GDEXTENSION_VARIANT_TYPE_VECTOR3: return mock_from_vec3;
         case GDEXTENSION_VARIANT_TYPE_COLOR: return mock_from_color;
         case GDEXTENSION_VARIANT_TYPE_OBJECT: return mock_from_object;
         case GDEXTENSION_VARIANT_TYPE_ARRAY: return mock_from_array;
+        case GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY: return mock_from_packed_byte;
+        case GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY: return mock_from_packed_f32;
         default: return NULL;
     }
 }
@@ -805,6 +860,8 @@ static GDExtensionTypeFromVariantConstructorFunc mock_get_to_type(GDExtensionVar
         case GDEXTENSION_VARIANT_TYPE_OBJECT: return mock_to_object;
         case GDEXTENSION_VARIANT_TYPE_ARRAY: return mock_to_array;
         case GDEXTENSION_VARIANT_TYPE_DICTIONARY: return mock_to_array;
+        case GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY: return mock_to_array;
+        case GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY: return mock_to_array;
         default: return NULL;
     }
 }
@@ -1049,6 +1106,8 @@ static GDExtensionPtrBuiltInMethod mock_get_builtin_method(
     g_value_method_lookups++;
     if (type == GDEXTENSION_VARIANT_TYPE_ARRAY && strcmp(name, "size") == 0) return mock_array_size;
     if (type == GDEXTENSION_VARIANT_TYPE_ARRAY && strcmp(name, "resize") == 0) return mock_array_resize;
+    if (type == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY && strcmp(name, "size") == 0) return mock_packed_f32_size;
+    if (type == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY && strcmp(name, "resize") == 0) return mock_packed_f32_resize;
     if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && strcmp(name, "keys") == 0) return mock_dictionary_keys;
     if (type == GDEXTENSION_VARIANT_TYPE_DICTIONARY && strcmp(name, "values") == 0) return mock_dictionary_values;
     if (type != GDEXTENSION_VARIANT_TYPE_VECTOR2 || hash != 5) return NULL;
@@ -1130,6 +1189,8 @@ static GDExtensionInterfaceFunctionPtr mock_get_proc_address(const char *p_name)
     if (strcmp(p_name, "array_operator_index_const") == 0) return MOCK_FN(mock_array_index_const);
     if (strcmp(p_name, "packed_byte_array_operator_index") == 0) return MOCK_FN(mock_packed_byte_index);
     if (strcmp(p_name, "packed_byte_array_operator_index_const") == 0) return MOCK_FN(mock_packed_byte_index_const);
+    if (strcmp(p_name, "packed_float32_array_operator_index") == 0) return MOCK_FN(mock_packed_f32_index);
+    if (strcmp(p_name, "packed_float32_array_operator_index_const") == 0) return MOCK_FN(mock_packed_f32_index_const);
     if (strcmp(p_name, "ref_set_object") == 0) return MOCK_FN(mock_ref_set_object);
     if (strcmp(p_name, "global_get_singleton") == 0) return MOCK_FN(mock_get_singleton);
     return NULL;
@@ -3733,6 +3794,136 @@ static void test_stack_without_tables(void) {
 }
 #endif
 
+static void test_fast_signals_and_packed_scratch(void) {
+    gdblood_sys_reset_thread_caches();
+    assert(g_live_variants == 0 && g_live_lists == 0 && g_live_string_names == 0);
+
+    // 1. Fast 0-arg and 4-arg emits cache StringName once and leave zero live variants.
+    const char *sig0 = "fast_zero";
+    uint64_t h0 = 1469598103934665603ULL;
+    for (size_t i = 0; i < strlen(sig0); ++i) {
+        h0 = (h0 ^ (uint64_t)(uint8_t)sig0[i]) * 1099511628211ULL;
+    }
+    int sent_before = g_signals_sent;
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)sig0, strlen(sig0), h0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(g_signals_sent == sent_before + 1 && g_live_variants == 0);
+    uint64_t lookups_after_first = gdblood_sys_name_lookups();
+    int names_after_first = g_string_names_made;
+    for (int i = 0; i < 100; ++i) {
+        assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)sig0, strlen(sig0), h0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    }
+    assert(gdblood_sys_name_lookups() == lookups_after_first);
+    assert(g_string_names_made == names_after_first);
+    assert(g_live_variants == 0);
+
+    // 4-arg mixed fast emit: BOOL, INT, FLOAT, VEC2, then OBJECT + VEC2I + NIL.
+    double fval = 3.25;
+    uint64_t fbits = 0;
+    memcpy(&fbits, &fval, sizeof(fbits));
+    float vx = 1.5f, vy = -2.5f;
+    uint32_t vxb = 0, vyb = 0;
+    memcpy(&vxb, &vx, 4);
+    memcpy(&vyb, &vy, 4);
+    uint64_t v2bits = (uint64_t)vxb | ((uint64_t)vyb << 32);
+    uint32_t tags4 = 4u | (1u << 4) | (2u << 8) | (3u << 12) | (5u << 16);
+    assert(gdblood_sys_emit_fast(
+        MOCK_NODE, (const uint8_t *)"fast_four", 9, 0, tags4,
+        1, (uint64_t)(int64_t)-42, fbits, v2bits) == GDEXTENSION_CALL_OK);
+    assert(g_live_variants == 0);
+
+    uint64_t v2ibits = (uint64_t)(uint32_t)(-5) | ((uint64_t)(uint32_t)9 << 32);
+    uint32_t tags3 = 3u | (4u << 4) | (6u << 8) | (7u << 12);
+    assert(gdblood_sys_emit_fast(
+        MOCK_NODE, (const uint8_t *)"fast_obj", 8, 0, tags3,
+        MOCK_NODE, v2ibits, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(g_live_variants == 0);
+
+    // Error paths: null emitter, freed emitter, freed object arg, invalid count > 4.
+    assert(gdblood_sys_emit_fast(0, (const uint8_t *)sig0, strlen(sig0), h0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL);
+    expect_refused("signal `fast_zero` emitted on a null object");
+    g_node_freed = 1;
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)sig0, strlen(sig0), h0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL);
+    expect_refused("signal `fast_zero` emitted on a freed object");
+    g_node_freed = 0;
+
+    // Freed object arg reports bad value and clears g_bad_value cleanly.
+    int errs = g_error_reports;
+    assert(gdblood_sys_emit_fast(
+        MOCK_NODE, (const uint8_t *)"fast_obj", 8, 0, 1u | (4u << 4),
+        MOCK_RESOURCE, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(g_error_reports == errs + 1);
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)sig0, strlen(sig0), h0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(g_error_reports == errs + 1);
+
+    // Invalid count > 4 returns TOO_MANY_ARGUMENTS.
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)sig0, strlen(sig0), h0, 5u, 0, 0, 0, 0) == GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS);
+    assert(g_live_variants == 0);
+
+    // 2. 120 distinct signal names all stay cached in the 256-slot TLS cache, plus explicit hash collision,
+    // embedded-NUL, and non-NUL-terminated slice checks.
+    for (int round = 0; round < 2; ++round) {
+        uint64_t l_before = gdblood_sys_name_lookups();
+        int sn_before = g_string_names_made;
+        for (int i = 0; i < 120; ++i) {
+            char name[32];
+            int n = snprintf(name, sizeof(name), "sig_many_%d", i);
+            assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)name, (size_t)n, 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+        }
+        if (round == 1) {
+            assert(gdblood_sys_name_lookups() == l_before);
+            assert(g_string_names_made == sn_before);
+        }
+    }
+    // Forced hash collision: two distinct names with the same pre_hash probe safely without colliding.
+    const uint64_t forced_hash = 0x123456789ABCDEF0ULL;
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_a", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_b", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    {
+        uint64_t l_col = gdblood_sys_name_lookups();
+        assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_a", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+        assert(gdblood_sys_emit_fast(MOCK_NODE, (const uint8_t *)"collide_b", 9, forced_hash, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+        assert(gdblood_sys_name_lookups() == l_col);
+    }
+    // Embedded NULs and non-NUL-terminated buffers.
+    const uint8_t nul_a[5] = {'a', 'b', '\0', 'c', 'd'};
+    const uint8_t nul_b[5] = {'a', 'b', '\0', 'e', 'f'};
+    assert(gdblood_sys_emit_fast(MOCK_NODE, nul_a, sizeof(nul_a), 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(gdblood_sys_emit_fast(MOCK_NODE, nul_b, sizeof(nul_b), 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    const uint8_t raw_non_nul[4] = {'p', 'i', 'n', 'g'};
+    assert(gdblood_sys_emit_fast(MOCK_NODE, raw_non_nul, sizeof(raw_non_nul), 0, 0, 0, 0, 0, 0) == GDEXTENSION_CALL_OK);
+    assert(g_live_variants == 0);
+
+    // 3. Direct ptrcall_push_packed_f32 + packed scratch reuse (f32 and raw bytes), resize, empty, and resize failure.
+    const float f4[4] = {1.0f, 2.5f, -3.0f, 4.25f};
+    const float f8[8] = {0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 5.5f, 6.5f, 7.5f};
+    void *mb = (void *)(uintptr_t)0x4000;
+    for (int i = 0; i < 3; ++i) {
+        gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+        gdblood_sys_ptrcall_push_packed_f32(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, f4, 4);
+        assert(gdblood_sys_ptrcall_commit_void() == 1);
+
+        gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+        gdblood_sys_ptrcall_push_packed_f32(GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY, f4, 4);
+        assert(gdblood_sys_ptrcall_commit_void() == 1);
+    }
+    // Resize up and empty buffer.
+    gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+    gdblood_sys_ptrcall_push_packed_f32(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, f8, 8);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+    gdblood_sys_ptrcall_push_packed_f32(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, NULL, 0);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    // Resize failure on reused scratch resets cleanly without leaking.
+    g_resize_fails = 1;
+    gdblood_sys_ptrcall_begin(mb, MOCK_NODE);
+    gdblood_sys_ptrcall_push_packed_f32(GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY, f4, 4);
+    assert(gdblood_sys_ptrcall_commit_void() == 1);
+    g_resize_fails = 0;
+
+    gdblood_sys_reset_thread_caches();
+    assert(g_live_variants == 0 && g_live_lists == 0 && g_live_strings == 0 && g_live_string_names == 0);
+}
+
 int main(void) {
     g_main = pthread_self();
     GDExtensionInitialization init;
@@ -3959,6 +4150,7 @@ int main(void) {
 
     // 20. Reset thread caches releases interned StringNames, Variants, Strings, and values left
     // on the stack.
+    test_fast_signals_and_packed_scratch();
     gdblood_sys_value_push_i64(1);
     gdblood_sys_reset_thread_caches();
     assert(g_live_variants == 0 && g_live_lists == 0);

@@ -2,12 +2,64 @@ namespace gdblood
 
 // Packed arrays cross the boundary as one block of scalars and are copied both ways.
 
+priv const TAG_PACKED_BYTE_ARRAY: i32 = 29
 priv const TAG_PACKED_FLOAT32_ARRAY: i32 = 32
 priv const TAG_PACKED_STRING_ARRAY: i32 = 34
 priv const TAG_PACKED_VECTOR2_ARRAY: i32 = 35
 priv const TAG_PACKED_VECTOR3_ARRAY: i32 = 36
 priv const TAG_PACKED_COLOR_ARRAY: i32 = 37
 priv const TAG_PACKED_VECTOR4_ARRAY: i32 = 38
+
+/// Reinterprets `f32` values as little-endian IEEE 754 bytes (`4 * floats.len()` bytes),
+/// ready for GPU data textures with float formats (`RF`, `RGF`, `RGBF`, `RGBAF`).
+///
+/// Works anywhere, including pure rules and `@background` jobs. When uploading directly to an
+/// engine image with `needs { Godot }`, `Image.create_from_floats` and `Image.set_data_floats`
+/// skip the intermediate `Vec<u8>` copy altogether.
+pub fn floats_as_bytes(floats: Vec<f32>) -> Vec<u8> {
+    let bytes = std.bytes.Bytes.with_capacity(floats.len() * 4)
+    for value in floats { bytes.push_u32_le(value.to_bits()) }
+    bytes.into_vec()
+}
+
+/// Called by generated `Image.create_from_floats` using the generated method slot and hash for `Image.create_from_data`.
+priv fn create_image_from_floats_id(
+    slot: u32,
+    hash: i64,
+    width: i64,
+    height: i64,
+    use_mipmaps: bool,
+    format: i64,
+    floats: Vec<f32>,
+) -> u64 needs { Godot } {
+    gdblood_sys.GdExtensionDispatch.ptrcall_begin_static(GodotCalls.find(slot, "Image.create_from_data", hash))
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_packed_f32(TAG_PACKED_BYTE_ARRAY, floats)
+    gdblood_sys.GdExtensionDispatch.ptrcall_commit_obj()
+}
+
+/// Called by generated `Image.set_data_floats` using the generated method slot and hash for `Image.set_data`.
+priv fn set_image_data_floats_id(
+    slot: u32,
+    hash: i64,
+    object_id: u64,
+    width: i64,
+    height: i64,
+    use_mipmaps: bool,
+    format: i64,
+    floats: Vec<f32>,
+) needs { Godot } {
+    GodotCalls.begin(slot, "Image.set_data", hash, object_id)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(width)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(height)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_bool(if use_mipmaps { 1 } else { 0 })
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_i64(format)
+    gdblood_sys.GdExtensionDispatch.ptrcall_push_packed_f32(TAG_PACKED_BYTE_ARRAY, floats)
+    let _ = gdblood_sys.GdExtensionDispatch.ptrcall_commit_void()
+}
 
 priv fn push_value_packed_byte_array(items: Vec<u8>) needs { ValueStack } {
     gdblood_sys.Values.value_push_packed_u8(items)

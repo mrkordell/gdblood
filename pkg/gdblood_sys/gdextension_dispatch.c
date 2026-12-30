@@ -49,7 +49,7 @@
 // The generated bindings number their methods; there are 14,864 in Godot 4.7. A number past the end works too, by name.
 #define GDBLOOD_METHOD_SLOTS 16384
 #define GDBLOOD_SINGLETON_SLOTS 64
-#define GDBLOOD_NAME_PROBES 8
+#define GDBLOOD_NAME_PROBES 16
 
 #define GDBLOOD_LIKELY(x) __builtin_expect(!!(x), 1)
 #define GDBLOOD_HOT static inline __attribute__((always_inline))
@@ -66,7 +66,7 @@ extern void (*g_test_race)(int step);
 
 #define GDBLOOD_MAX_STAGED_ARGS 16
 #define GDBLOOD_MAX_NAME_BYTES 128
-#define GDBLOOD_STRING_NAME_CACHE_CAP 64
+#define GDBLOOD_STRING_NAME_CACHE_CAP 256
 // Blocks of objects; see gdblood_block_t. Blood keeps at most 65,535 boxes in one library, and some are for
 // the texts of errors.
 #define GDBLOOD_MAX_BLOCKS 64000
@@ -247,6 +247,7 @@ static _Atomic uint64_t g_singleton_slots[GDBLOOD_SINGLETON_SLOTS];
 // Thread-local, to avoid lock contention and repeated StringName allocations.
 typedef struct {
     uint8_t occupied;
+    uint64_t hash;
     char text[GDBLOOD_MAX_NAME_BYTES];
     size_t len;
     gdblood_string_name_t sn;
@@ -259,6 +260,23 @@ typedef struct {
 } gdblood_sn_cache_t;
 
 static _Thread_local gdblood_sn_cache_t g_sn_cache;
+
+// 1-slot per-thread scratch buffers for high-frequency PackedByteArray / PackedFloat32Array ptrcalls
+// (e.g. MultiMesh.set_buffer, Image.set_data_floats) to avoid per-frame large mmap/munmap + page faults.
+// Moved out before each call so reentrant calls stay safe; Godot's CoW detaches if the engine kept a ref.
+#define GDBLOOD_PACKED_SCRATCH_MAX_BYTES (8u * 1024u * 1024u)
+
+typedef struct {
+    uint64_t epoch;
+    uint8_t has_bytes;
+    uint8_t has_f32;
+    uint64_t bytes_arr[2];
+    uint64_t f32_arr[2];
+    int64_t bytes_len;
+    int64_t f32_len;
+} gdblood_packed_scratch_t;
+
+static _Thread_local gdblood_packed_scratch_t g_packed_scratch;
 
 // Staging state for non-pointer-array registration, emission, and ptrcall from Blood.
 typedef struct {
@@ -427,6 +445,7 @@ static void gdblood_print_with_place(
     GDExtensionInterfacePrintError print, const char *message, const char *function, const gdblood_stack_t *stack);
 static gdblood_variant_t gdblood_value_pop(void);
 static const gdblood_string_name_t *gdblood_intern_string_name(const uint8_t *utf8, size_t len);
+static const gdblood_string_name_t *gdblood_intern_string_name_hashed(const uint8_t *utf8, size_t len, uint64_t pre_hash);
 
 // Objects kept alive. A Variant holds one reference to a RefCounted object, and none to a Node.
 typedef struct {
@@ -609,6 +628,73 @@ static void gdblood_clear_emit_stage(void) {
     gdblood_clear_emit_args(&left);
 }
 
+static void gdblood_free_at_thread_end(void);
+
+static void gdblood_destroy_packed_scratch(void) {
+    if (g_packed_scratch.has_bytes && g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY]) {
+        g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY](g_packed_scratch.bytes_arr);
+    }
+    if (g_packed_scratch.has_f32 && g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY]) {
+        g_rt.destroy_type[GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY](g_packed_scratch.f32_arr);
+    }
+    memset(&g_packed_scratch, 0, sizeof(g_packed_scratch));
+}
+
+static uint8_t gdblood_take_packed_scratch(int32_t variant_type, void *array, int64_t *out_len) {
+    if (g_packed_scratch.epoch != g_rt.epoch) {
+        gdblood_destroy_packed_scratch();
+        g_packed_scratch.epoch = g_rt.epoch;
+    }
+    if (variant_type == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY && g_packed_scratch.has_bytes) {
+        memcpy(array, g_packed_scratch.bytes_arr, sizeof(g_packed_scratch.bytes_arr));
+        *out_len = g_packed_scratch.bytes_len;
+        g_packed_scratch.has_bytes = 0;
+        g_packed_scratch.bytes_len = 0;
+        return 1;
+    }
+    if (variant_type == GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY && g_packed_scratch.has_f32) {
+        memcpy(array, g_packed_scratch.f32_arr, sizeof(g_packed_scratch.f32_arr));
+        *out_len = g_packed_scratch.f32_len;
+        g_packed_scratch.has_f32 = 0;
+        g_packed_scratch.f32_len = 0;
+        return 1;
+    }
+    return 0;
+}
+
+static uint8_t gdblood_park_packed_scratch(int32_t variant_type, const void *array) {
+    if ((variant_type != GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY &&
+         variant_type != GDEXTENSION_VARIANT_TYPE_PACKED_FLOAT32_ARRAY) ||
+        !g_rt.packed[variant_type].element_bytes || !g_rt.packed[variant_type].size) {
+        return 0;
+    }
+    if (g_packed_scratch.epoch != g_rt.epoch) {
+        gdblood_destroy_packed_scratch();
+        g_packed_scratch.epoch = g_rt.epoch;
+    }
+    uint8_t *has = variant_type == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY
+        ? &g_packed_scratch.has_bytes : &g_packed_scratch.has_f32;
+    if (*has) {
+        return 0;
+    }
+    int64_t count = 0;
+    g_rt.packed[variant_type].size((GDExtensionTypePtr)(uintptr_t)array, NULL, &count, 0);
+    if (count <= 0 || (uint64_t)count * g_rt.packed[variant_type].element_bytes > GDBLOOD_PACKED_SCRATCH_MAX_BYTES) {
+        return 0;
+    }
+    gdblood_free_at_thread_end();
+    if (variant_type == GDEXTENSION_VARIANT_TYPE_PACKED_BYTE_ARRAY) {
+        memcpy(g_packed_scratch.bytes_arr, array, sizeof(g_packed_scratch.bytes_arr));
+        g_packed_scratch.bytes_len = count;
+        g_packed_scratch.has_bytes = 1;
+    } else {
+        memcpy(g_packed_scratch.f32_arr, array, sizeof(g_packed_scratch.f32_arr));
+        g_packed_scratch.f32_len = count;
+        g_packed_scratch.has_f32 = 1;
+    }
+    return 1;
+}
+
 static void gdblood_destroy_ptrcall_args(gdblood_ptrcall_stage_t *stage) {
     for (int64_t i = 0; i < stage->arg_count; ++i) {
         gdblood_ptarg_t *arg = &stage->args[i];
@@ -619,7 +705,9 @@ static void gdblood_destroy_ptrcall_args(gdblood_ptrcall_stage_t *stage) {
         } else if (arg->kind == GDBLOOD_PTARG_VARIANT) {
             gdblood_destroy_variant_safe(&arg->data.var);
         } else if (arg->kind == GDBLOOD_PTARG_BUILTIN && g_rt.destroy_type[arg->builtin_type]) {
-            g_rt.destroy_type[arg->builtin_type](arg->data.builtin);
+            if (!gdblood_park_packed_scratch(arg->builtin_type, arg->data.builtin)) {
+                g_rt.destroy_type[arg->builtin_type](arg->data.builtin);
+            }
         }
     }
     stage->arg_count = 0;
@@ -782,6 +870,7 @@ static void gdblood_destroy_cached_names(void) {
         }
     }
     memset(&g_sn_cache, 0, sizeof(g_sn_cache));
+    gdblood_destroy_packed_scratch();
 }
 
 static void gdblood_sync_thread_caches(void) {
@@ -2767,8 +2856,11 @@ int32_t gdblood_sys_object_emit_signal(
     gdblood_string_name_t sig_sn = {{0}};
     gdblood_variant_t sig_var = {{0}};
     gdblood_variant_t ret_var = {{0}};
-    g_rt.string_name_new_utf8(&sig_sn, (const char *)signal_name, (GDExtensionInt)signal_len);
-    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&sig_var, &sig_sn);
+    const gdblood_string_name_t *known_sn = gdblood_intern_string_name_hashed(signal_name, signal_len, 0);
+    if (!known_sn) {
+        g_rt.string_name_new_utf8(&sig_sn, (const char *)signal_name, (GDExtensionInt)signal_len);
+    }
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&sig_var, known_sn ? (void *)(uintptr_t)known_sn : (void *)&sig_sn);
     g_rt.variant_new_nil(&ret_var);
 
     int64_t total = arg_count + 1;
@@ -2780,7 +2872,9 @@ int32_t gdblood_sys_object_emit_signal(
         if (!packed) {
             gdblood_destroy_variant_safe(&ret_var);
             gdblood_destroy_variant_safe(&sig_var);
-            gdblood_destroy_string_name_safe(&sig_sn);
+            if (!known_sn) {
+                gdblood_destroy_string_name_safe(&sig_sn);
+            }
             return (int32_t)GDEXTENSION_CALL_ERROR_INVALID_ARGUMENT;
         }
         heap_allocated = 1;
@@ -2802,7 +2896,9 @@ int32_t gdblood_sys_object_emit_signal(
     }
     gdblood_destroy_variant_safe(&ret_var);
     gdblood_destroy_variant_safe(&sig_var);
-    gdblood_destroy_string_name_safe(&sig_sn);
+    if (!known_sn) {
+        gdblood_destroy_string_name_safe(&sig_sn);
+    }
     return (int32_t)err.error;
 }
 
@@ -3453,59 +3549,150 @@ GDBLOOD_COLD void gdblood_report_signal(const char *format, const uint8_t *name,
     gdblood_report_in_caller(problem);
 }
 
+static int32_t gdblood_emit_variant_args(
+    uint64_t object_id, const uint8_t *name, size_t name_len, uint64_t name_hash,
+    const char *bad_value, gdblood_variant_t *args, int64_t count) {
+    void *object = gdblood_find_object(object_id);
+    if (!object) {
+        gdblood_report_signal("signal `%.*s` emitted on a %s object", name, name_len, object_id ? "freed" : "null");
+        return (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
+    }
+    if (bad_value) {
+        gdblood_report_signal("signal `%.*s` %s", name, name_len, gdblood_bad_value_in_signal(bad_value));
+        object = gdblood_find_object(object_id);  // Reporting ran a logger's script.
+        if (!object) {
+            return (int32_t)GDEXTENSION_CALL_OK;
+        }
+    }
+    gdblood_string_name_t own_name = {{0}};
+    gdblood_variant_t name_var = {{0}};
+    const gdblood_string_name_t *known = gdblood_intern_string_name_hashed(name, name_len, name_hash);
+    if (!known) {
+        g_rt.string_name_new_utf8(&own_name, (const char *)name, (GDExtensionInt)name_len);
+    }
+    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&name_var, known ? (void *)(uintptr_t)known : (void *)&own_name);
+    const void *pointers[GDBLOOD_MAX_STAGED_ARGS + 1];
+    pointers[0] = &name_var;
+    for (int64_t i = 0; i < count; ++i) {
+        pointers[i + 1] = &args[i];
+    }
+    gdblood_variant_t result;
+    memset(&result, 0, sizeof(result));
+    g_rt.variant_new_nil(&result);
+    GDExtensionCallError call_error;
+    memset(&call_error, 0, sizeof(call_error));
+    g_rt.object_call(g_rt.mb_object_emit_signal, object, (const GDExtensionConstVariantPtr *)pointers,
+        (GDExtensionInt)count + 1, &result, &call_error);
+    g_rt.variant_destroy(&result);
+    g_rt.variant_destroy(&name_var);
+    if (!known) {
+        gdblood_destroy_string_name_safe(&own_name);
+    }
+    return (int32_t)call_error.error;
+}
+
 // Emits a signal with the top `count` values as its arguments. They leave the value stack before any handler runs.
-int32_t gdblood_sys_emit_values(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t count) {
+int32_t gdblood_sys_emit_values_hashed(
+    uint64_t object_id, const uint8_t *name, size_t name_len, uint64_t name_hash, int64_t count) {
     if (count < 0 || count > GDBLOOD_MAX_STAGED_ARGS || count > g_values.count) {
         gdblood_report_internal_error("a signal has too many arguments", "gdblood_sys_emit_values");
         gdblood_clear_value_stack();
         return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
     }
     gdblood_check_state_released();
-    // Element 0 is the signal's name.
-    gdblood_variant_t values[GDBLOOD_MAX_STAGED_ARGS + 1];
-    const void *pointers[GDBLOOD_MAX_STAGED_ARGS + 1];
+    gdblood_variant_t values[GDBLOOD_MAX_STAGED_ARGS];
     g_values.count -= count;
     if (count > 0) {
-        memcpy(values + 1, &g_values.items[g_values.count], (size_t)count * sizeof(values[0]));
+        memcpy(values, &g_values.items[g_values.count], (size_t)count * sizeof(values[0]));
     }
-    int32_t error = (int32_t)GDEXTENSION_CALL_OK;
     const char *bad_value = gdblood_take_bad_value();
-    void *object = gdblood_find_object(object_id);
-    if (!object) {
-        gdblood_report_signal("signal `%.*s` emitted on a %s object", name, name_len, object_id ? "freed" : "null");
-        error = (int32_t)GDEXTENSION_CALL_ERROR_INSTANCE_IS_NULL;
-    } else {
-        if (bad_value) {
-            gdblood_report_signal("signal `%.*s` %s", name, name_len, gdblood_bad_value_in_signal(bad_value));
-            object = gdblood_find_object(object_id);  // Reporting ran a logger's script.
-        }
-        gdblood_string_name_t own_name = {{0}};
-        const gdblood_string_name_t *known = gdblood_intern_string_name(name, name_len);
-        if (!known) {
-            g_rt.string_name_new_utf8(&own_name, (const char *)name, (GDExtensionInt)name_len);
-        }
-        g_rt.from_type[GDEXTENSION_VARIANT_TYPE_STRING_NAME](&values[0], known ? (void *)(uintptr_t)known : (void *)&own_name);
-        for (int64_t i = 0; i <= count; ++i) {
-            pointers[i] = &values[i];
-        }
-        gdblood_variant_t result;
-        memset(&result, 0, sizeof(result));
-        g_rt.variant_new_nil(&result);
-        GDExtensionCallError call_error;
-        memset(&call_error, 0, sizeof(call_error));
-        if (object) {
-            g_rt.object_call(g_rt.mb_object_emit_signal, object, (const GDExtensionConstVariantPtr *)pointers,
-                (GDExtensionInt)count + 1, &result, &call_error);
-        }
-        error = (int32_t)call_error.error;
-        g_rt.variant_destroy(&result);
-        g_rt.variant_destroy(&values[0]);
-        if (!known) {
-            gdblood_destroy_string_name_safe(&own_name);
+    int32_t error = gdblood_emit_variant_args(object_id, name, name_len, name_hash, bad_value, values, count);
+    for (int64_t i = 0; i < count; ++i) {
+        g_rt.variant_destroy(&values[i]);
+    }
+    return error;
+}
+
+int32_t gdblood_sys_emit_values(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t count) {
+    return gdblood_sys_emit_values_hashed(object_id, name, name_len, 0, count);
+}
+
+enum {
+    GDBLOOD_FAST_ARG_BOOL = 1,
+    GDBLOOD_FAST_ARG_INT = 2,
+    GDBLOOD_FAST_ARG_FLOAT = 3,
+    GDBLOOD_FAST_ARG_OBJECT = 4,
+    GDBLOOD_FAST_ARG_VEC2 = 5,
+    GDBLOOD_FAST_ARG_VEC2I = 6,
+    GDBLOOD_FAST_ARG_NIL = 7,
+};
+
+// Zero-allocation fast emit path for 0..4 scalar, handle, or Vector2/Vector2i signal arguments.
+int32_t gdblood_sys_emit_fast(
+    uint64_t object_id, const uint8_t *name, size_t name_len, uint64_t name_hash,
+    uint32_t count_and_tags, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3) {
+    const int64_t count = (int64_t)(count_and_tags & 7u);
+    if (count > 4) {
+        gdblood_report_internal_error("a fast signal has too many arguments", "gdblood_sys_emit_fast");
+        return (int32_t)GDEXTENSION_CALL_ERROR_TOO_MANY_ARGUMENTS;
+    }
+    gdblood_check_state_released();
+    gdblood_variant_t args[4];
+    const uint64_t raw[4] = {a0, a1, a2, a3};
+    for (int64_t i = 0; i < count; ++i) {
+        const uint32_t tag = (count_and_tags >> (4u + (uint32_t)i * 4u)) & 0xFu;
+        switch (tag) {
+            case GDBLOOD_FAST_ARG_BOOL: {
+                GDExtensionBool b = raw[i] ? 1 : 0;
+                g_rt.from_type[GDEXTENSION_VARIANT_TYPE_BOOL](&args[i], &b);
+                break;
+            }
+            case GDBLOOD_FAST_ARG_INT: {
+                int64_t v = (int64_t)raw[i];
+                g_rt.from_type[GDEXTENSION_VARIANT_TYPE_INT](&args[i], &v);
+                break;
+            }
+            case GDBLOOD_FAST_ARG_FLOAT: {
+                double d = 0.0;
+                memcpy(&d, &raw[i], sizeof(d));
+                g_rt.from_type[GDEXTENSION_VARIANT_TYPE_FLOAT](&args[i], &d);
+                break;
+            }
+            case GDBLOOD_FAST_ARG_OBJECT: {
+                gdblood_variant_from_object(&args[i], gdblood_find_value_object(raw[i]));
+                break;
+            }
+            case GDBLOOD_FAST_ARG_VEC2: {
+                uint32_t lo = (uint32_t)(raw[i] & 0xFFFFFFFFULL);
+                uint32_t hi = (uint32_t)(raw[i] >> 32);
+                gdblood_vec2_t v2;
+                memcpy(&v2.x, &lo, sizeof(v2.x));
+                memcpy(&v2.y, &hi, sizeof(v2.y));
+                g_rt.from_type[GDEXTENSION_VARIANT_TYPE_VECTOR2](&args[i], &v2);
+                break;
+            }
+            case GDBLOOD_FAST_ARG_VEC2I: {
+                if (g_rt.from_type[GDEXTENSION_VARIANT_TYPE_VECTOR2I]) {
+                    uint32_t lo = (uint32_t)(raw[i] & 0xFFFFFFFFULL);
+                    uint32_t hi = (uint32_t)(raw[i] >> 32);
+                    gdblood_vec2i_t v2i;
+                    memcpy(&v2i.v[0], &lo, sizeof(v2i.v[0]));
+                    memcpy(&v2i.v[1], &hi, sizeof(v2i.v[1]));
+                    g_rt.from_type[GDEXTENSION_VARIANT_TYPE_VECTOR2I](&args[i], &v2i);
+                } else {
+                    g_rt.variant_new_nil(&args[i]);
+                }
+                break;
+            }
+            default:
+                g_rt.variant_new_nil(&args[i]);
+                break;
         }
     }
-    for (int64_t i = 1; i <= count; ++i) {
-        g_rt.variant_destroy(&values[i]);
+    const char *bad_value = gdblood_take_bad_value();
+    int32_t error = gdblood_emit_variant_args(object_id, name, name_len, name_hash, bad_value, args, count);
+    for (int64_t i = 0; i < count; ++i) {
+        g_rt.variant_destroy(&args[i]);
     }
     return error;
 }
@@ -3536,17 +3723,21 @@ void gdblood_sys_string_set_variant(void *out_var, const uint8_t *utf8, size_t l
     gdblood_destroy_string_safe(&str);
 }
 
-static const gdblood_string_name_t *gdblood_intern_string_name(const uint8_t *utf8, size_t len) {
+static const gdblood_string_name_t *gdblood_intern_string_name_hashed(
+    const uint8_t *utf8, size_t len, uint64_t pre_hash) {
     if (!utf8 || len >= GDBLOOD_MAX_NAME_BYTES || !g_rt.string_name_new_utf8) {
         return NULL;
     }
     gdblood_sync_thread_caches();
-    uint64_t slot = gdblood_hash_bytes(utf8, len, 0) % GDBLOOD_STRING_NAME_CACHE_CAP;
+    const uint64_t hash = pre_hash ? pre_hash : gdblood_hash_bytes(utf8, len, 0);
+    const size_t mask = GDBLOOD_STRING_NAME_CACHE_CAP - 1;
+    const size_t slot = (size_t)hash & mask;
     for (size_t probe = 0; probe < GDBLOOD_NAME_PROBES; ++probe) {
-        gdblood_sn_cache_entry_t *e = &g_sn_cache.entries[(slot + probe) % GDBLOOD_STRING_NAME_CACHE_CAP];
+        gdblood_sn_cache_entry_t *e = &g_sn_cache.entries[(slot + probe) & mask];
         if (!e->occupied) {
             gdblood_free_at_thread_end();
             e->occupied = 1;
+            e->hash = hash;
             e->len = len;
             if (len > 0) {
                 memcpy(e->text, utf8, len);
@@ -3557,11 +3748,15 @@ static const gdblood_string_name_t *gdblood_intern_string_name(const uint8_t *ut
             g_sn_cache.count++;
             return &e->sn;
         }
-        if (e->len == len && (len == 0 || memcmp(e->text, utf8, len) == 0)) {
+        if (e->hash == hash && e->len == len && (len == 0 || memcmp(e->text, utf8, len) == 0)) {
             return &e->sn;
         }
     }
     return NULL;
+}
+
+static const gdblood_string_name_t *gdblood_intern_string_name(const uint8_t *utf8, size_t len) {
+    return gdblood_intern_string_name_hashed(utf8, len, 0);
 }
 
 int32_t gdblood_sys_string_name_equals_utf8(const void *sn_ptr, const uint8_t *utf8, size_t len) {
@@ -3861,6 +4056,24 @@ void gdblood_sys_value_push_staged_pod(int32_t variant_type) {
 
 // Makes the array of `count` elements in `array`, which the caller destroys. If it returns 0, the array is empty.
 static uint8_t gdblood_new_packed(int32_t variant_type, void *array, const void *data, int64_t count) {
+    int64_t current_len = 0;
+    if (count > 0 && gdblood_take_packed_scratch(variant_type, array, &current_len)) {
+        int64_t error = 0;
+        if (current_len != count) {
+            const GDExtensionConstTypePtr args[1] = {&count};
+            g_rt.packed[variant_type].resize(array, args, &error, 1);
+        }
+        void *first = error == 0 ? (void *)g_rt.packed[variant_type].at(array, 0) : NULL;
+        if (!first) {
+            if (g_rt.destroy_type[variant_type]) {
+                g_rt.destroy_type[variant_type](array);
+            }
+            g_rt.construct_type[variant_type](array, NULL);
+            return 0;
+        }
+        memcpy(first, data, (size_t)count * g_rt.packed[variant_type].element_bytes);
+        return 1;
+    }
     g_rt.construct_type[variant_type](array, NULL);
     if (count <= 0) {
         return 0;
@@ -4193,6 +4406,35 @@ void gdblood_sys_ptrcall_push_value(int32_t variant_type) {
     memset(slot->data.builtin, 0, sizeof(slot->data.builtin));
     g_rt.to_type[variant_type](slot->data.builtin, &value);
     gdblood_destroy_variant_safe(&value);
+}
+
+// Constructs a Packed*Array directly in the ptrcall stage, skipping the Variant wrapper round-trip.
+static void gdblood_ptrcall_push_packed(int32_t variant_type, const void *data, size_t byte_len) {
+    if (g_ptrcall_stage.arg_count >= GDBLOOD_MAX_STAGED_ARGS ||
+        !gdblood_is_builtin_type(variant_type)) {
+        g_ptrcall_stage.overflowed = 1;
+        return;
+    }
+    if (g_rt.packed[variant_type].element_bytes) {
+        gdblood_ptarg_t *slot = &g_ptrcall_stage.args[g_ptrcall_stage.arg_count++];
+        slot->kind = GDBLOOD_PTARG_BUILTIN;
+        slot->builtin_type = variant_type;
+        memset(slot->data.builtin, 0, sizeof(slot->data.builtin));
+        const int64_t count = (data && byte_len > 0)
+            ? (int64_t)(byte_len / g_rt.packed[variant_type].element_bytes) : 0;
+        gdblood_new_packed(variant_type, slot->data.builtin, data, count);
+        return;
+    }
+    gdblood_value_push_packed(variant_type, data, byte_len);
+    gdblood_sys_ptrcall_push_value(variant_type);
+}
+
+void gdblood_sys_ptrcall_push_packed_f32(int32_t variant_type, const float *data, size_t len) {
+    if (len > SIZE_MAX / sizeof(*data)) {
+        g_ptrcall_stage.overflowed = 1;
+        return;
+    }
+    gdblood_ptrcall_push_packed(variant_type, data, len * sizeof(*data));
 }
 
 // Moves the top value into a slot Godot already initialized, such as a virtual method's

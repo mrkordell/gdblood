@@ -400,6 +400,7 @@ void gdblood_sys_value_push_packed_f32(int32_t variant_type, const float *data, 
 void gdblood_sys_value_push_strings(int64_t count);
 int64_t gdblood_sys_packed_string_utf8(const void *var_ptr, int64_t index);
 void gdblood_sys_ptrcall_push_value(int32_t variant_type);
+void gdblood_sys_ptrcall_push_packed_f32(int32_t variant_type, const float *data, size_t len);
 void gdblood_sys_value_pop_into(void *slot, int32_t variant_type);
 void gdblood_sys_variant_box_free(void *box);
 int64_t gdblood_sys_live_variant_boxes(void);
@@ -701,6 +702,11 @@ void gdblood_sys_begin_numbered(GDBLOOD_METHOD, uint64_t object_id);
 uint64_t gdblood_sys_numbered_singleton(uint32_t number, const uint8_t *name, size_t name_len);
 void gdblood_sys_push_pod(const void *value, size_t byte_size);
 int32_t gdblood_sys_emit_values(uint64_t object_id, const uint8_t *name, size_t name_len, int64_t count);
+int32_t gdblood_sys_emit_values_hashed(
+    uint64_t object_id, const uint8_t *name, size_t name_len, uint64_t name_hash, int64_t count);
+int32_t gdblood_sys_emit_fast(
+    uint64_t object_id, const uint8_t *name, size_t name_len, uint64_t name_hash,
+    uint32_t count_and_tags, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3);
 int64_t gdblood_sys_packed_len(const void *var_ptr, int32_t variant_type);
 
 // library_builds.c: which build serves a call of the entry symbol.

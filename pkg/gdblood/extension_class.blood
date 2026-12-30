@@ -956,17 +956,62 @@ pub fn SignalList.add<S: Signal>(signals: SignalList) needs { Godot } {
     let _ = finish_signal()
 }
 
+/// Packed arguments for a zero-allocation 0..4 arg signal emit.
+@derive(Copy)
+pub struct FastSignalPack {
+    pub count_and_tags: u32 = 0
+    pub a0: u64 = 0
+    pub a1: u64 = 0
+    pub a2: u64 = 0
+    pub a3: u64 = 0
+}
+
 /// A struct whose fields are a signal's arguments: `BurstTriggered` is `burst_triggered`.
 @deriver(
     gdblood.derive_signal,
-    uses: [gdblood.GodotType, gdblood.describe_argument, gdblood.push_value, gdblood.read_value, gdblood.signal_misfit],
+    uses: [
+        gdblood.GodotType,
+        gdblood.ClassHandle,
+        gdblood.FastSignalPack,
+        gdblood.describe_argument,
+        gdblood.push_value,
+        gdblood.read_value,
+        gdblood.signal_misfit,
+        gdblood.make_fast_signal_pack,
+        gdblood.signal_pack_bool,
+        gdblood.signal_pack_i8,
+        gdblood.signal_pack_i16,
+        gdblood.signal_pack_i32,
+        gdblood.signal_pack_i64,
+        gdblood.signal_pack_u8,
+        gdblood.signal_pack_u16,
+        gdblood.signal_pack_u32,
+        gdblood.signal_pack_u64,
+        gdblood.signal_pack_f32,
+        gdblood.signal_pack_f64,
+        gdblood.signal_pack_vector2,
+        gdblood.signal_pack_vector2i,
+        gdblood.signal_pack_object,
+        gdblood.feed_signal_str,
+        gdblood.feed_signal_field,
+    ],
 )
 pub trait Signal {
     fn signal_name() -> str
+    /// FNV-1a 64-bit hash of `signal_name()`, computed at compile time for O(1) StringName cache lookup.
+    fn signal_hash() -> u64 { 0 }
     fn arguments(mut out: Vec<SignalArgument>)
     fn values(signal: Self, mut out: Vec<Variant>)
     fn from_values(mut values: Vec<Variant>, find: |Object, str, ObjectKind| -> u64) -> Self fails { WrongValue }
     fn misfit(index: u64, move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str { "" }
+    /// Whether this signal fits the single-call zero-allocation 0..4 arg fast path.
+    fn is_fast() -> bool { false }
+    fn fast_pack(signal: Self) -> FastSignalPack { FastSignalPack {} }
+    /// Whether `feed_args` streams fields directly without allocating a `Vec<Variant>`.
+    fn has_derived_feed() -> bool { false }
+    fn arg_count() -> u64 { 0 }
+    fn has_array_args() -> bool { true }
+    fn feed_args(signal: Self, on_str: |str| -> (), on_part: |Variant, i64, u64| -> ()) {}
 }
 
 /// Called by derived code.
@@ -1002,9 +1047,58 @@ pub struct WrongValue { pub index: u64 }
 /// Called by derived code.
 pub fn push_value<T: GodotType>(mut out: Vec<Variant>, move value: T) { out.push(GodotType.to_variant<T>(move value)) }
 
-/// Emits `signal` from this object, which may be any engine object. Every handler has run when this
-/// returns.
-pub fn Object.emit<S: Signal>(obj: Object, signal: S) needs { Godot } {
+/// Called by derived code for 0..4 scalar, handle, or Vector2/Vector2i signal fields.
+@inline(always)
+pub fn make_fast_signal_pack(count_and_tags: u32, a0: u64, a1: u64, a2: u64, a3: u64) -> FastSignalPack {
+    FastSignalPack { count_and_tags, a0, a1, a2, a3 }
+}
+
+@inline(always) pub fn signal_pack_bool(v: bool) -> u64 { if v { 1 } else { 0 } }
+@inline(always) pub fn signal_pack_i8(v: i8) -> u64 { v.to_i64().cast_unsigned() }
+@inline(always) pub fn signal_pack_i16(v: i16) -> u64 { v.to_i64().cast_unsigned() }
+@inline(always) pub fn signal_pack_i32(v: i32) -> u64 { v.to_i64().cast_unsigned() }
+@inline(always) pub fn signal_pack_i64(v: i64) -> u64 { v.cast_unsigned() }
+@inline(always) pub fn signal_pack_u8(v: u8) -> u64 { v.to_u64() }
+@inline(always) pub fn signal_pack_u16(v: u16) -> u64 { v.to_u64() }
+@inline(always) pub fn signal_pack_u32(v: u32) -> u64 { v.to_u64() }
+@inline(always) pub fn signal_pack_u64(v: u64) -> u64 {
+    if v > 9223372036854775807 { trap_with("$v is too large for Godot, whose numbers end at 9223372036854775807. Hand it over as a text") }
+    v
+}
+@inline(always) pub fn signal_pack_f32(v: f32) -> u64 { v.to_f64().to_bits() }
+@inline(always) pub fn signal_pack_f64(v: f64) -> u64 { v.to_bits() }
+@inline(always) pub fn signal_pack_vector2(v: Vector2) -> u64 { v.x.to_bits().to_u64() | (v.y.to_bits().to_u64() << 32) }
+@inline(always) pub fn signal_pack_vector2i(v: Vector2i) -> u64 { v.x.cast_unsigned().to_u64() | (v.y.cast_unsigned().to_u64() << 32) }
+@inline(always) pub fn signal_pack_object<T: ClassHandle>(v: T) -> u64 { ClassHandle.place_of<T>(v).object.id }
+
+/// Called by derived code for `str` fields in `feed_args` (borrows without cloning).
+@inline(always)
+pub fn feed_signal_str(value: str, on_str: |str| -> ()) { on_str(value) }
+
+/// Called by derived code for non-`str` fields in `feed_args`.
+pub fn feed_signal_field<T: GodotType>(
+    move value: T,
+    arg_index: u64,
+    on_part: |Variant, i64, u64| -> (),
+) {
+    if GodotType.variant_type<T>() is .Some(.Array) {
+        if GodotType.gives_parts<T>() {
+            GodotType.give_to_godot<T>(move value) { part, count, _item_type =>
+                on_part(part, count, arg_index)
+            }
+            // Apply outer typed-array restriction once after all nested arrays have closed.
+            on_part(.Nil, -4, arg_index)
+            return
+        }
+        on_part(GodotType.to_variant<T>(move value), -3, arg_index)
+        return
+    }
+    let v = GodotType.to_variant<T>(move value)
+    if v is .Array(_) { on_part(v, -3, arg_index) } else { on_part(v, -2, arg_index) }
+}
+
+/// Fallback emission for hand-written `impl Signal` types that do not override `feed_args`.
+priv fn emit_signal_fallback<S: Signal>(object_id: u64, signal: S) needs { Godot } {
     let values: Vec<Variant> = []
     Signal.values<S>(signal, mut values)
     let arguments: Vec<SignalArgument> = []
@@ -1012,5 +1106,48 @@ pub fn Object.emit<S: Signal>(obj: Object, signal: S) needs { Godot } {
     for i in 0..values.len() {
         if values[i] is .Array(_) { push_list(values[i], arguments[i].shape) } else { push_value_variant(values[i]) }
     }
-    let _ = GodotCalls.emit(obj.id, Signal.signal_name<S>(), values.len().to_i64())
+    let _ = GodotCalls.emit_hashed(object_id, Signal.signal_name<S>(), Signal.signal_hash<S>(), values.len().to_i64())
+}
+
+priv fn emit_signal_general<S: Signal>(object_id: u64, signal: S) needs { Godot } {
+    if !Signal.has_derived_feed<S>() {
+        emit_signal_fallback<S>(object_id, signal)
+        return
+    }
+    let arguments: Vec<SignalArgument> = []
+    Signal.feed_args<S>(
+        signal,
+        { text => gdblood_sys.Values.value_push_text(TAG_STRING, text) },
+        { value, count, arg_index =>
+            if count == -2 || count == -1 {
+                push_value_variant(value)
+            } else if count >= 0 {
+                gdblood_sys.Values.value_push_array(count)
+            } else if count == -4 {
+                if Signal.has_array_args<S>() {
+                    if arguments.is_empty() { Signal.arguments<S>(mut arguments) }
+                    if arg_index < arguments.len() { restrict_array(arguments[arg_index].shape) }
+                }
+            } else {
+                if arguments.is_empty() { Signal.arguments<S>(mut arguments) }
+                if arg_index < arguments.len() { push_list(value, arguments[arg_index].shape) } else { push_value_variant(value) }
+            }
+        },
+    )
+    let _ = GodotCalls.emit_hashed(object_id, Signal.signal_name<S>(), Signal.signal_hash<S>(), Signal.arg_count<S>().to_i64())
+}
+
+/// Emits `signal` from this object, which may be any engine object. Every handler has run when this
+/// returns.
+@inline(always)
+pub fn Object.emit<S: Signal>(obj: Object, signal: S) needs { Godot } {
+    if Signal.is_fast<S>() {
+        let p = Signal.fast_pack<S>(signal)
+        let _ = GodotCalls.emit_fast(
+            obj.id, Signal.signal_name<S>(), Signal.signal_hash<S>(),
+            p.count_and_tags, p.a0, p.a1, p.a2, p.a3,
+        )
+        return
+    }
+    emit_signal_general<S>(obj.id, signal)
 }
