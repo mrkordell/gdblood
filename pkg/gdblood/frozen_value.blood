@@ -37,7 +37,7 @@ pub fn Frozen.is_none<T>(frozen: Frozen<T>) -> bool { frozen.box == 0 }
 
 /// Takes `value`. Put the result in a field of your object, or it lasts only until the callback returns.
 pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T) -> Frozen<T> needs { Godot } {
-    match std.hot.try_box_new_shared<Shared<CountedValue<T>>>(count_value<T>(move value)) {
+    match std.hot.try_box_new_shared<Shared<CountedValue<T>>>(Shared.new(CountedValue<T> { value: move value })) {
         .Ok(box) => {
             gdblood_sys.GdExtensionDispatch.frozen_new(box & ~HIGHEST_BIT)
             Frozen { box }
@@ -109,7 +109,7 @@ pub fn take_out<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T
 @cold
 pub fn give_back<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move values: Vec<T>) {
     let value = values.pop() catch { NotFound => return }
-    put_in<T>(frozen, count_value<T>(move value))
+    put_in<T>(frozen, Shared.new(CountedValue<T> { value: move value }))
 }
 
 priv fn put_in<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>, move shared: Shared<CountedValue<T>>) {
@@ -120,7 +120,7 @@ priv fn put_in<T: std.Portable + std.Shareable + std.Storable>(frozen: Frozen<T>
 @cold
 pub fn freeze_again<T: std.Portable + std.Shareable + std.Storable>(move values: Vec<T>) -> Frozen<T> {
     let own = values.pop() catch { NotFound => return Frozen {} }
-    match std.hot.try_box_new_shared<Shared<CountedValue<T>>>(count_value<T>(move own)) {
+    match std.hot.try_box_new_shared<Shared<CountedValue<T>>>(Shared.new(CountedValue<T> { value: move own })) {
         .Ok(box) => Frozen { box }
         .Err(refused) => {
             Shared.release(move refused)
@@ -144,12 +144,12 @@ pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_droppe
 /// give it back later. So this puts the number right where Blood keeps it, if that is where the C layer looks for it.
 /// `is_right` says whether the box was of this type and its number is right now.
 @cold
-pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
+pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
     for handle in [box, box | HIGHEST_BIT] {
         if is_right { return }
         let .Claimed(ticket) = std.hot.try_box_ticket<Shared<CountedValue<T>>>(handle, std.hot.box_key<Shared<CountedValue<T>>>()) else { continue }
         let (lease, shared) = std.hot.box_open<Shared<CountedValue<T>>>(move ticket)
-        is_right = mend_count<T>(shared, 1, counter)
+        is_right = mend_count<T>(shared, 1, place_of, counter)
         std.hot.box_restore<Shared<CountedValue<T>>>(move lease, move shared)
     }
 }

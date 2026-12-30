@@ -1879,9 +1879,10 @@ static void test_errors_with_frozen_values(void *class_tag) {
 
     // Blood's number lies before the value, as far away as its alignment asks for.
     _Alignas(16) uint64_t memory[4] = {5, 6, 7, 8};
-    assert(gdblood_sys_frozen_counter(&memory[2], 1, 8, 0) == 6 && gdblood_sys_frozen_counter(&memory[2], 1, 1, 0) == 6);
-    assert(gdblood_sys_frozen_counter(&memory[2], 1, 16, 2) == 5 && memory[0] == 2 && memory[1] == 6);
-    assert(gdblood_sys_frozen_counter(NULL, 0, 8, 2) == 0);
+    const uint64_t place = gdblood_sys_place_of(&memory[2], 1);
+    assert(gdblood_sys_counter(place, 8, 0) == 6 && gdblood_sys_counter(place, 1, 0) == 6);
+    assert(gdblood_sys_counter(place, 16, 2) == 5 && memory[0] == 2 && memory[1] == 6);
+    assert(gdblood_sys_place_of(NULL, 0) == 0 && gdblood_sys_counter(0, 8, 2) == 0);
 }
 
 static void trap_in_call(void) { g_trapped = 1; }
@@ -1918,10 +1919,9 @@ static void test_errors_with_states(void *class_tag) {
     g_after_frame();
 
     uint64_t memory[2] = {3, 0};
-    assert(gdblood_sys_state_counter(&memory[1], 1, 8, 0) == 3);
-    assert(gdblood_sys_state_counter(&memory[1], 1, 8, 2) == 3 && memory[0] == 2);
-    assert(gdblood_sys_is_same_place(memory, 1, memory, 1) && !gdblood_sys_is_same_place(memory, 1, memory + 1, 1));
-    assert(!gdblood_sys_is_same_place(NULL, 0, NULL, 0));
+    const uint64_t place = gdblood_sys_place_of(&memory[1], 1);
+    assert(gdblood_sys_counter(place, 8, 0) == 3);
+    assert(gdblood_sys_counter(place, 8, 2) == 3 && memory[0] == 2);
 }
 
 // A frozen value goes when no state has it, and never while a callback runs that may still name it.

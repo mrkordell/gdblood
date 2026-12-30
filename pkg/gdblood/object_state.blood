@@ -23,6 +23,15 @@ pub linear struct StateCell<T> {
     /// Missing while the thread in `editor` has taken it out. If there is no such thread, a trap lost it, and
     /// whoever needs it next puts the class's defaults here.
     priv state: Option<Shared<CountedValue<T>>>
+    /// The last state that a `changed` showed to its end, kept only for one that asks for it. Not one in which
+    /// it trapped: the author's code takes this for what is on the screen.
+    priv last: Option<Shared<CountedValue<T>>>
+    priv user: CellUser
+}
+
+/// Who has the cell and who is changing it. It does not depend on the class, so that Blood compiles what works on it once and not
+/// again for each class of the game.
+pub linear struct CellUser {
     /// Held by a field method while it changes the state. See `CHANGES_FIELD`.
     priv guard: Option<Shared<std.sync.Mutex<bool>>>
     /// The thread whose `edit` is running, or 0. With `CHANGES_FIELD` it is one in a field method.
@@ -32,9 +41,6 @@ pub linear struct StateCell<T> {
     /// The id of the object that has the cell, or 0. Godot uses no id twice, so the handle of an object
     /// that was freed does not fit the one that has the cell now.
     priv owner: u64 = 0
-    /// The last state that a `changed` showed to its end, kept only for one that asks for it. Not one in which
-    /// it trapped: the author's code takes this for what is on the screen.
-    priv last: Option<Shared<CountedValue<T>>>
 }
 
 /// Marks an `editor` that is in a field method. The C layer ends an `edit` that a trap cut off, but it does
@@ -47,6 +53,9 @@ pub linear struct OpenedCell<T> {
     priv lease: std.hot.BoxLease<StateBlock<T>>
     priv block: StateBlock<T>
     priv index: u64
+    /// The C layer's name for the cell. Not taken from the handle: C reads the parts of that without a lock, so
+    /// they could be of two objects when one is freed while another thread calls it.
+    priv name: u64
 }
 
 priv const EDIT_IS_RUNNING: str = "this object's `edit` closure is still running further up. Call the engine, emit signals and use the object itself after the closure, not in it."
@@ -88,7 +97,7 @@ pub trait ClassHandle {
 pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |T| -> R) -> R needs { Godot } {
     let shared = match open_state<T>(me, Class.box_key<T>(), Class.class_name<T>()) {
         .Some(opened) => share_opened<T>(move opened)
-        .None => count_value<T>(blank_state<T>(me))
+        .None => Shared.new(CountedValue<T> { value: blank_state<T>(me) })
     }
     let result = look_at<T, R>(shared, body)
     Shared.release(move shared)
@@ -157,7 +166,7 @@ priv fn open_cell<T: Class + std.Storable + std.Portable + std.Shareable>(
 ) -> Option<OpenedCell<T>> {
     let index = me.cell & 0xFFFF
     let .Some(opened) = open_block<T>(me.block, index, key) else { return .None }
-    if index < opened.block.cells.len() && opened.block.cells[index].owner == me.object.id { return .Some(move opened) }
+    if index < opened.block.cells.len() && opened.block.cells[index].user.owner == me.object.id { return .Some(move opened) }
     opened.close()
     .None
 }
@@ -172,7 +181,8 @@ priv fn open_block<T: Class + std.Storable + std.Portable + std.Shareable>(
         match std.hot.try_box_ticket<StateBlock<T>>(handle, key) {
             .Claimed(ticket) => {
                 let (lease, block) = std.hot.box_open<StateBlock<T>>(move ticket)
-                return .Some(OpenedCell { lease: move lease, block: move block, index })
+                let name = block.first + index
+                return .Some(OpenedCell { lease: move lease, block: move block, index, name })
             }
             .Busy => wait.pause(Class.class_name<T>())
             .Invalid => return .None
@@ -185,14 +195,6 @@ pub fn OpenedCell.close<T: std.Storable + std.Portable + std.Shareable>(move ope
     std.hot.box_restore<StateBlock<T>>(move lease, move block)
 }
 
-/// The C layer's name for the cell. Not taken from the handle: C reads the parts of that without a lock, so
-/// they could be of two objects when one is freed while another thread calls it.
-pub fn OpenedCell.name<T>(opened: OpenedCell<T>) -> u64 { opened.block.first + opened.index }
-
-pub fn OpenedCell.editor<T>(opened: OpenedCell<T>) -> u64 { opened.block.cells[opened.index].editor }
-
-pub fn OpenedCell.set_editor<T>(mut opened: OpenedCell<T>, editor: u64) { opened.block.cells[opened.index].editor = editor }
-
 pub fn OpenedCell.has_state<T>(opened: OpenedCell<T>) -> bool { opened.block.cells[opened.index].state is .Some(_) }
 
 /// Puts `state` in the cell and returns what was there.
@@ -203,13 +205,6 @@ pub fn OpenedCell.swap_state<T: std.Portable + std.Shareable>(
     std.mem.replace(mut opened.block.cells[opened.index].state, move state)
 }
 
-pub fn OpenedCell.swap_guard<T: std.Portable + std.Shareable>(
-    mut opened: OpenedCell<T>,
-    move guard: Option<Shared<std.sync.Mutex<bool>>>,
-) -> Option<Shared<std.sync.Mutex<bool>>> {
-    std.mem.replace(mut opened.block.cells[opened.index].guard, move guard)
-}
-
 pub fn OpenedCell.share_state<T: std.Portable + std.Shareable>(opened: OpenedCell<T>) -> Option<Shared<CountedValue<T>>> {
     match opened.block.cells[opened.index].state {
         .Some(state) => .Some(Shared.share(state))
@@ -217,8 +212,8 @@ pub fn OpenedCell.share_state<T: std.Portable + std.Shareable>(opened: OpenedCel
     }
 }
 
-pub fn OpenedCell.share_guard<T: std.Portable + std.Shareable>(opened: OpenedCell<T>) -> Option<Shared<std.sync.Mutex<bool>>> {
-    match opened.block.cells[opened.index].guard {
+pub fn CellUser.share_guard(user: CellUser) -> Option<Shared<std.sync.Mutex<bool>>> {
+    match user.guard {
         .Some(guard) => .Some(Shared.share(guard))
         .None => .None
     }
@@ -233,12 +228,11 @@ pub fn OpenedCell.is_read<T: std.Portable + std.Shareable>(opened: OpenedCell<T>
 }
 
 /// Whether a trap ended the change of a field, or left no state behind.
-pub fn OpenedCell.is_left_by_trap<T: std.Portable + std.Shareable>(opened: OpenedCell<T>) -> bool {
-    let editor = opened.editor()
-    if editor == 0 { return !opened.has_state() }
-    if editor < CHANGES_FIELD { return false }
-    if editor == CHANGES_FIELD { return true }
-    match opened.block.cells[opened.index].guard {
+pub fn CellUser.is_left_by_trap(user: CellUser, has_state: bool) -> bool {
+    if user.editor == 0 { return !has_state }
+    if user.editor < CHANGES_FIELD { return false }
+    if user.editor == CHANGES_FIELD { return true }
+    match user.guard {
         .Some(guard) => Shared.with(guard) { mutex => std.sync.Mutex.is_poisoned(mutex) }
         .None => false
     }
@@ -260,7 +254,7 @@ priv fn open_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else { return .None }
-        if opened.editor() & (CHANGES_FIELD - 1) != std.perf.thread_id() {
+        if opened.block.cells[opened.index].user.editor & (CHANGES_FIELD - 1) != std.perf.thread_id() {
             if opened.swap_state(.None) is .Some(state) { return .Some(OpenedState { state: move state, cell: move opened }) }
         }
         close_and_wait<T>(me, key, move opened, mut wait, what)
@@ -290,8 +284,8 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
     mut wait: ThreadWait,
     what: str,
 ) needs { Godot } {
-    let is_left = opened.is_left_by_trap()
-    let is_own = opened.editor() & (CHANGES_FIELD - 1) == std.perf.thread_id()
+    let is_left = opened.block.cells[opened.index].user.is_left_by_trap(opened.has_state())
+    let is_own = opened.block.cells[opened.index].user.editor & (CHANGES_FIELD - 1) == std.perf.thread_id()
     opened.close()
     if is_left {
         restore_cell<T>(me, key)
@@ -305,21 +299,21 @@ priv fn close_and_wait<T: Class + std.Storable + std.Portable + std.Shareable>(
 /// Makes a cell usable that a trap left. The values from before are kept if they are still there, and are the
 /// class's defaults otherwise.
 priv fn restore_cell<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
-    let state: Option<Shared<CountedValue<T>>> = .Some(count_value<T>(Class.create<T>(me.object)))
+    let state: Option<Shared<CountedValue<T>>> = .Some(Shared.new(CountedValue<T> { value: Class.create<T>(me.object) }))
     let guard: Option<Shared<std.sync.Mutex<bool>>> = .Some(Shared.new_mutex(false))
     match open_cell<T>(me, key) {
         .Some(opened) => {
             // Another thread may have been faster.
-            if opened.is_left_by_trap() {
-                guard = opened.swap_guard(move guard)
+            if opened.block.cells[opened.index].user.is_left_by_trap(opened.has_state()) {
+                guard = std.mem.replace(mut opened.block.cells[opened.index].user.guard, move guard)
                 if !opened.has_state() {
                     state = opened.swap_state(move state)
-                    opened.block.cells[opened.index].lost_by = opened.editor() & (CHANGES_FIELD - 1)
-                    gdblood_sys.GdExtensionDispatch.state_changed(opened.name())
+                    opened.block.cells[opened.index].user.lost_by = opened.block.cells[opened.index].user.editor & (CHANGES_FIELD - 1)
+                    gdblood_sys.GdExtensionDispatch.state_changed(opened.name)
                     // Defaults hold no job.
                     if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, []) }
                 }
-                opened.set_editor(0)
+                opened.block.cells[opened.index].user.editor = 0
             }
             opened.close()
         }
@@ -344,9 +338,9 @@ priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
             gdblood_sys.GdExtensionDispatch.state_release()
             return (blank_state<T>(me), false)
         }
-        if opened.editor() == 0 {
+        if opened.block.cells[opened.index].user.editor == 0 {
             if (if in_place { opened.swap_state(.None) } else { opened.share_state() }) is .Some(shared) {
-                opened.set_editor(std.perf.thread_id())
+                opened.block.cells[opened.index].user.editor = std.perf.thread_id()
                 opened.close()
                 return (if in_place { own_state<T>(move shared) } else { copy_state<T>(move shared) }, true)
             }
@@ -399,7 +393,7 @@ priv fn return_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     key: std.hot.BoxKey<StateBlock<T>>,
     move state: T,
 ) needs { Godot } {
-    put_state<T>(me, key, count_value<T>(move state), true, false)
+    put_state<T>(me, key, Shared.new(CountedValue<T> { value: move state }), true, false)
 }
 
 /// Puts `state` in the cell of an object that this thread is changing. The object keeps the resources in it, and lets
@@ -419,10 +413,10 @@ priv fn put_state<T: Class + std.Storable + std.Portable + std.Shareable>(
     match open_cell<T>(me, key) {
         .Some(opened) => {
             old = opened.swap_state(move old)
-            opened.set_editor(0)
+            opened.block.cells[opened.index].user.editor = 0
             // With the box open, so that two threads get here in the same order.
             if Class.holds_runs<T>() { gdblood_sys.GdExtensionDispatch.job_fields(me.object.id, runs.view_of()) }
-            if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
+            if is_prepared { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name) }
             opened.close()
             if is_prepared && holds_dropped { gdblood_sys.GdExtensionDispatch.state_hold_dropped() }
         }
@@ -443,7 +437,7 @@ priv fn prepare_resources<T: Class + std.Storable + std.Portable + std.Shareable
     let ids: Vec<u64> = []
     look_at(state) { s => Class.resources<T>(s, mut ids) }
     let .Some(opened) = open_cell<T>(me, key) else { return false }
-    let keeps = gdblood_sys.GdExtensionDispatch.state_keeps(opened.name(), ids.view_of()) != 0
+    let keeps = gdblood_sys.GdExtensionDispatch.state_keeps(opened.name, ids.view_of()) != 0
     opened.close()
     if !keeps { gdblood_sys.GdExtensionDispatch.state_prepare(ids.view_of()) }
     !keeps
@@ -480,10 +474,9 @@ priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(
     let key = Class.box_key<T>()
     let index = me.cell & 0xFFFF
     let cell: StateCell<T> = StateCell {
-        state: .Some(count_value<T>(Class.create<T>(me.object)))
-        guard: .Some(Shared.new_mutex(false))
-        owner: me.object.id
+        state: .Some(Shared.new(CountedValue<T> { value: Class.create<T>(me.object) }))
         last: .None
+        user: CellUser { guard: .Some(Shared.new_mutex(false)), owner: me.object.id }
     }
     if me.block == 0 {
         let cells = blank_cells<T>(gdblood_sys.GdExtensionDispatch.frame_block_size().to_u64())
@@ -507,7 +500,7 @@ priv fn create_instance<T: Class + std.Storable + std.Portable + std.Shareable>(
     me.block.to_i64()
 }
 
-priv fn blank_cell<T>() -> StateCell<T> { StateCell { state: .None, guard: .None, last: .None } }
+priv fn blank_cell<T>() -> StateCell<T> { StateCell { state: .None, last: .None, user: CellUser { guard: .None } } }
 
 priv fn blank_cells<T: std.Portable + std.Shareable>(count: u64) -> Vec<StateCell<T>> {
     let cells: Vec<StateCell<T>> = Vec.new_linear()
@@ -516,7 +509,8 @@ priv fn blank_cells<T: std.Portable + std.Shareable>(count: u64) -> Vec<StateCel
 }
 
 priv fn release_cell<T: std.Portable + std.Shareable>(move cell: StateCell<T>) {
-    let StateCell { state, guard, last, .. } = move cell
+    let StateCell { state, last, user } = move cell
+    let CellUser { guard, .. } = move user
     release_state<T>(move state)
     release_state<T>(move last)
     release_guard(move guard)
@@ -551,19 +545,19 @@ priv fn free_instance<T: Class + std.Storable + std.Portable + std.Shareable>(me
     let wait = ThreadWait {}
     loop {
         let .Some(opened) = open_cell<T>(me, key) else { return }
-        let editor = opened.editor()
+        let editor = opened.block.cells[opened.index].user.editor
         let is_own = editor & (CHANGES_FIELD - 1) == std.perf.thread_id()
         if is_read && (is_own || !opened.has_state()) {
             close_and_wait<T>(me, key, move opened, mut wait, Class.class_name<T>())
             continue
         }
-        if saves && !is_read && editor != 0 && !is_own && !opened.is_left_by_trap() && !wait.is_longer_than(LONGEST_WAIT_IN_RELOAD_NS) {
+        if saves && !is_read && editor != 0 && !is_own && !opened.block.cells[opened.index].user.is_left_by_trap(opened.has_state()) && !wait.is_longer_than(LONGEST_WAIT_IN_RELOAD_NS) {
             opened.close()
             wait.pause(Class.class_name<T>())
             continue
         }
         let cell = if is_read {
-            StateCell { state: opened.share_state(), guard: .None, last: .None }
+            StateCell { state: opened.share_state(), last: .None, user: CellUser { guard: .None } }
         } else {
             std.mem.replace(mut opened.block.cells[opened.index], blank_cell<T>())
         }
@@ -587,36 +581,46 @@ priv fn find_lost<T: Class + std.Storable + std.Portable + std.Shareable>(handle
     let thread = std.perf.thread_id()
     let lost: u64 = 0
     for i in 0..opened.block.cells.len() {
-        if opened.block.cells[i].lost_by == thread {
-            opened.block.cells[i].lost_by = 0
-            lost = opened.block.cells[i].owner
+        if opened.block.cells[i].user.lost_by == thread {
+            opened.block.cells[i].user.lost_by = 0
+            lost = opened.block.cells[i].user.owner
         }
-        if opened.block.cells[i].editor == CHANGES_FIELD | thread {
-            opened.block.cells[i].editor = CHANGES_FIELD
-            if opened.block.cells[i].state is .None { lost = opened.block.cells[i].owner }
+        if opened.block.cells[i].user.editor == CHANGES_FIELD | thread {
+            opened.block.cells[i].user.editor = CHANGES_FIELD
+            if opened.block.cells[i].state is .None { lost = opened.block.cells[i].user.owner }
         }
     }
     opened.close()
     lost.cast_signed()
 }
 
-/// Gives back the references that errors left of the states in a box, such as one in a `read`. Otherwise the next change of such an object
-/// would copy the state, and the old one would never go. Only while no callback runs.
-priv fn mend_states<T: Class + std.Storable + std.Portable + std.Shareable>(handle: u64) needs { Godot } {
-    let .Some(opened) = open_block<T>(handle, 0, Class.box_key<T>()) else { return }
+/// Gives back the references that errors left of the states in the box `instance`, such as one in a `read`. Otherwise the next change of
+/// such an object would copy the state, and the old one would never go. Only while no callback runs. Without `of_states` it does the same for
+/// the frozen value in the box `member`, and returns whether that is right now. Both are here so that the closures are there once.
+priv fn mend<T: Class + std.Storable + std.Portable + std.Shareable>(
+    of_states: bool,
+    instance: u64,
+    member: i64,
+    place_of: |[u64]| -> u64,
+    counter: |u64, u64, u64| -> u64,
+) -> bool {
+    if !of_states {
+        let is_right = false
+        Class.mend_frozen<T>(mut is_right, member.to_u64(), place_of, counter)
+        return is_right
+    }
+    let .Some(opened) = open_block<T>(instance, 0, Class.box_key<T>()) else { return true }
     for i in 0..opened.block.cells.len() {
+        let shown = if opened.block.cells[i].last is .Some(last) { value_place<T>(last, place_of) } else { 0 }
         let is_shown = false
-        if opened.block.cells[i].state is .Some(state) && opened.block.cells[i].last is .Some(last) {
-            is_shown = Shared.with(state) { a => Shared.with(last) { b => gdblood_sys.GdExtensionDispatch.is_same_place(a.mark[0..1], b.mark[0..1]) != 0 } }
-        }
         if opened.block.cells[i].state is .Some(state) {
-            let _ = mend_count<T>(state, if is_shown { 2 } else { 1 }) { mark, align, value => gdblood_sys.GdExtensionDispatch.state_counter(mark, align, value) }
+            is_shown = shown != 0 && value_place<T>(state, place_of) == shown
+            let _ = mend_count<T>(state, if is_shown { 2 } else { 1 }, place_of, counter)
         }
-        if !is_shown && opened.block.cells[i].last is .Some(last) {
-            let _ = mend_count<T>(last, 1) { mark, align, value => gdblood_sys.GdExtensionDispatch.state_counter(mark, align, value) }
-        }
+        if !is_shown && opened.block.cells[i].last is .Some(last) { let _ = mend_count<T>(last, 1, place_of, counter) }
     }
     opened.close()
+    true
 }
 
 /// Makes the object usable again after a trap ended this thread's edit of it.
@@ -625,11 +629,11 @@ priv fn recover_state<T: Class + std.Storable + std.Portable + std.Shareable>(me
     // The trap may have come just before the references were for this object.
     gdblood_sys.GdExtensionDispatch.state_release_dropped()
     let .Some(opened) = open_cell<T>(me, key) else { return }
-    let is_own = opened.editor() == std.perf.thread_id()
+    let is_own = opened.block.cells[opened.index].user.editor == std.perf.thread_id()
     let is_lost = is_own && !opened.has_state()
-    if is_own { opened.set_editor(0) }
+    if is_own { opened.block.cells[opened.index].user.editor = 0 }
     // Defaults hold no resource, so the object now keeps none.
-    if is_lost { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name()) }
+    if is_lost { gdblood_sys.GdExtensionDispatch.state_exchange(opened.name) }
     opened.close()
     if is_lost {
         gdblood_sys.GdExtensionDispatch.state_release_dropped()

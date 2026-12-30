@@ -577,11 +577,11 @@ void gdblood_sys_steps_set_run(uint64_t object_id, const uint8_t *name, size_t n
 int64_t gdblood_sys_steps_new_run(void);
 // Takes over the box of a frozen value until no state has it and no callback runs. state_keep counts it like a resource.
 void gdblood_sys_frozen_new(uint64_t box);
-// How often Blood has the value that begins with `mark`; puts `value` there unless it is 0.
-uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value);
-// The same for the state of an object, during GDBLOOD_EVENT_MEND_STATES.
-uint64_t gdblood_sys_state_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value);
-uint8_t gdblood_sys_is_same_place(const uint64_t *a, size_t a_len, const uint64_t *b, size_t b_len);
+// Where in memory the value is that begins with `mark`, for `gdblood_sys_counter`.
+uint64_t gdblood_sys_place_of(const uint64_t *mark, size_t mark_len);
+// How often Blood has the value at `place`; puts `value` there unless it is 0. Of the box that is being mended, or, during
+// GDBLOOD_EVENT_MEND_STATES, of an object's state.
+uint64_t gdblood_sys_counter(uint64_t place, uint64_t align, uint64_t value);
 // Background jobs, as the object sees them. Takes the handler, a Callable, from the value stack, and the box
 // `input`, or 0 if there was no room for one: then its handler hears that the job failed. `name` is what errors call the
 // job. `lent` are the boxes of frozen values that it reads. Returns the number of the run, or 0 after reporting an error.

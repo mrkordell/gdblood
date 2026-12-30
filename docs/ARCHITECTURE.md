@@ -230,7 +230,10 @@ class and member, and the failed call returns a zero of its declared type.
 Blood compiles a generic function again for every class, and most classes have no exported fields and no nodes of the
 scene. So only the entry of a class with exported fields goes on with `ext.properties`, and only that of one with nodes
 with `ext.scene_fields`. For the same reason a closure in such a function, which is one more function for every class,
-should be there once and not in two branches.
+should be there once and not in two branches. And so what does not depend on the class is in types without it: `CellUser` has who
+owns an object's cell and who changes it, and only `StateCell` around it is there for each class. `@inline(always)` changes nothing
+about this: Blood still compiles such a function for each class before it puts it into others. Nor does a function in place of a closure,
+because Blood wraps it in one wherever it is given to a generic function.
 
 Blood refuses a function in which it has to expand more than 256 inlined functions that
 take a closure, and each line of these lists is one. So the command writes a list of more
