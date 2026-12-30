@@ -14,6 +14,8 @@
 
 #ifdef __linux__
 #define _GNU_SOURCE
+#elif defined(_WIN32)
+#include <windows.h>
 #endif
 
 #include "gdextension_dispatch.h"
@@ -232,15 +234,21 @@ uint8_t gdblood_can_reload(void) { return g_builds.reloadable; }
 
 #else
 
-// Tried on Linux only. A port has to do here what gdblood_hold_first_build does: keep this library in memory for good,
-// also after Godot has closed it. Blood's threads need it, and so does a background job that did not stop in time
-// (gdblood_stop_jobs). On Windows that is GetModuleHandleEx with GET_MODULE_HANDLE_EX_FLAG_PIN.
+// Reloading was tried on Linux only.
 int32_t gdblood_open_build(
     void *get_proc_address, void *library, void *r_initialization, gdblood_report_fn report) {
     (void)get_proc_address;
     (void)library;
     (void)r_initialization;
     (void)report;
+#ifdef _WIN32
+    // What gdblood_hold_first_build does on Linux: this library stays in memory after Godot has closed it. Blood's
+    // threads need it, and so does a background job that did not stop in time (gdblood_stop_jobs).
+    HMODULE self = NULL;
+    GetModuleHandleExW(
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)(void *)&gdblood_open_build,
+        &self);
+#endif
     return GDBLOOD_BUILD_IS_THIS;
 }
 

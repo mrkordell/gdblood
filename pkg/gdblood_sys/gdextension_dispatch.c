@@ -4,6 +4,10 @@
 #ifdef __linux__
 #define _GNU_SOURCE
 #endif
+// For GetCurrentThreadStackLimits, which MinGW's headers hide from a program for Windows 7.
+#if defined(_WIN32) && !defined(_WIN32_WINNT)
+#define _WIN32_WINNT 0x0A00
+#endif
 
 #include "author_lines.h"
 #include "crash_log.h"
@@ -806,13 +810,60 @@ void gdblood_sys_reset_thread_caches(void) {
 static atomic_flag g_running_lock = ATOMIC_FLAG_INIT;
 static uint8_t g_is_running;
 
+static void gdblood_forget_thread(void) {
+    free(g_held);
+    g_held = NULL;
+    g_held_cap = 0;
+    g_held_count = 0;
+    g_held_base = 0;
+    free(g_last_utf8_heap);
+    g_last_utf8_heap = NULL;
+    g_last_utf8_len = 0;
+    // Values are left here only by a trap between two calls. They leak: freeing one can free an
+    // object, which runs any code, and this thread has already lost part of what such code needs.
+    free(g_values.items);
+    memset(&g_values, 0, sizeof(g_values));
+}
+
 #ifdef _WIN32
-// Tried on Linux only. What a thread keeps is lost when it ends.
-static void gdblood_free_at_thread_end(void) {}
+// Windows has at most one build in a process, as there is no reload, so the slot stays for good. Giving it back would
+// also call gdblood_end_thread at once for every thread, on the one that stops the build and has the lock.
+static DWORD g_thread_end_slot = FLS_OUT_OF_INDEXES;
+static _Thread_local uint8_t g_has_thread_end;
+
+static void WINAPI gdblood_end_thread(void *unused) {
+    (void)unused;
+    g_has_thread_end = 0;
+    gdblood_forget_thread();
+    // The main thread comes here too as the process ends, after Windows has stopped all others wherever they were. One
+    // of them may have the lock then, but the build has stopped by that time.
+    if (!__atomic_load_n(&g_is_running, __ATOMIC_ACQUIRE)) {
+        return;
+    }
+    gdblood_lock(&g_running_lock);
+    if (g_is_running) {
+        gdblood_destroy_cached_names();
+    }
+    gdblood_unlock(&g_running_lock);
+}
+
+// Called wherever a thread starts to keep memory.
+static void gdblood_free_at_thread_end(void) {
+    if (g_has_thread_end) {
+        return;
+    }
+    gdblood_lock(&g_running_lock);
+    if (g_is_running && g_thread_end_slot == FLS_OUT_OF_INDEXES) {
+        g_thread_end_slot = FlsAlloc(gdblood_end_thread);
+    }
+    // The value only has to be other than NULL. Without a slot the memory leaks, as it is small.
+    g_has_thread_end = g_thread_end_slot != FLS_OUT_OF_INDEXES && FlsSetValue(g_thread_end_slot, &g_rt);
+    gdblood_unlock(&g_running_lock);
+}
 
 static void gdblood_set_running(uint8_t is_running) {
     gdblood_lock(&g_running_lock);
-    g_is_running = is_running;
+    __atomic_store_n(&g_is_running, is_running, __ATOMIC_RELEASE);
     gdblood_unlock(&g_running_lock);
 }
 #else
@@ -827,18 +878,7 @@ static void gdblood_end_thread(void *unused) {
     (void)unused;
     // Another library's destructor may still call in after this one, which then runs again.
     g_thread_end_key_set = 0;
-    free(g_held);
-    g_held = NULL;
-    g_held_cap = 0;
-    g_held_count = 0;
-    g_held_base = 0;
-    free(g_last_utf8_heap);
-    g_last_utf8_heap = NULL;
-    g_last_utf8_len = 0;
-    // Values are left here only by a trap between two calls. They leak: freeing one can free an
-    // object, which runs any code, and this thread has already lost part of what such code needs.
-    free(g_values.items);
-    memset(&g_values, 0, sizeof(g_values));
+    gdblood_forget_thread();
     // Godot's table of names may be gone once the build has stopped.
     gdblood_lock(&g_running_lock);
     if (g_is_running) {
