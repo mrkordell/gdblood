@@ -530,7 +530,52 @@ pub fn run_binding_checks() -> str needs { gdblood.Godot } {
     if failure.is_empty() {
         failure = check_changes_in_place()
     }
+    if failure.is_empty() {
+        failure = check_shader_parameter_ref()
+    }
     failure
+}
+
+/// Passing a `Ref<ImageTexture>` into a `Variant` parameter (`ShaderMaterial.set_shader_parameter`)
+/// must leave exactly one reference held by the material, with zero leaks when cleared or freed.
+priv fn check_shader_parameter_ref() -> str needs { gdblood.Godot } {
+    let material = gdblood.ShaderMaterial.new()
+    defer material.release()
+    let .Some(image) = gdblood.Image.create_empty(2, 2, false, .RGBA8) else {
+        return "Image.create_empty returned none"
+    }
+    let .Some(tex) = gdblood.ImageTexture.create_from_image(image.object) else {
+        image.release()
+        return "ImageTexture.create_from_image returned none"
+    }
+    image.release()
+    let counted = tex.object.as_ref_counted()
+    let id = tex.object.as_object().get_instance_id()
+    material.object.set_shader_parameter("tex", gdblood.GodotType.to_variant(tex.object))
+    let while_both = reference_count(counted)
+    tex.release()
+    let held_by_material = reference_count(counted)
+    material.object.set_shader_parameter("tex", .Nil)
+    if while_both != 2 || held_by_material != 1 || gdblood.is_instance_id_valid(id) {
+        return "shader parameter refcounts: ${while_both}, ${held_by_material}, alive=${gdblood.is_instance_id_valid(id)}"
+    }
+    ""
+}
+
+/// Sets a fresh `Ref<ImageTexture>` on `material` using `Ref.to_variant()` and returns its instance id.
+/// After this callback returns, only `material` may hold a reference to the texture.
+///
+/// @method
+pub fn BindingChecks.set_shader_texture(_me: BindingChecks, material: gdblood.ShaderMaterial) -> i64 needs { gdblood.Godot } {
+    let .Some(image) = gdblood.Image.create_empty(2, 2, false, .RGBA8) else { return 0 }
+    let .Some(tex) = gdblood.ImageTexture.create_from_image(image.object) else {
+        image.release()
+        return 0
+    }
+    image.release()
+    let id = tex.object.as_object().get_instance_id()
+    material.set_shader_parameter("tex", tex.to_variant())
+    id
 }
 
 /// Creates and releases a style box; its id must no longer be valid afterwards.

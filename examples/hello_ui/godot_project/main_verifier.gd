@@ -359,6 +359,14 @@ func _random_list(depth: int) -> Array:
 func _verify_ownership() -> void:
 	var checks: Object = ClassDB.instantiate("BindingChecks")
 	_expect(not is_instance_id_valid(checks.call("released_style_box_id")), "a released object is still alive")
+	var mat := ShaderMaterial.new()
+	var tex_id: int = checks.call("set_shader_texture", mat)
+	_expect(tex_id != 0 and is_instance_id_valid(tex_id), "set_shader_texture did not keep texture alive")
+	var tex: ImageTexture = mat.get_shader_parameter("tex")
+	_expect(tex != null and tex.get_reference_count() == 2, "ShaderMaterial + local ref should be 2, got %d" % (tex.get_reference_count() if tex != null else -1))
+	tex = null
+	mat.set_shader_parameter("tex", null)
+	_expect(not is_instance_id_valid(tex_id), "Ref.to_variant leaked a reference in ShaderMaterial.set_shader_parameter")
 	# The first rounds fill caches that later rounds reuse.
 	for i in 10:
 		_run_binding_round(checks)
