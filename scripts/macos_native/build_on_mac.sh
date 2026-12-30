@@ -6,9 +6,11 @@
 set -uo pipefail
 in="$1" out="$2"
 home="$HOME/gdblood_try"
-mkdir -p "$home/downloads" "$out"
+mkdir -p "$home" "$out"
 # shellcheck source=scripts/macos_native/steps.sh
 source "$in/macos_native/steps.sh"
+# shellcheck source=scripts/macos_native/downloads.sh
+source "$in/macos_native/downloads.sh"
 
 echo "user $(id -un), groups: $(id -Gn), PATH=$PATH"
 sw_vers
@@ -20,26 +22,11 @@ see "which Clang that is" clang --version
 see "which linker" xcrun --find ld
 see "which SDK" xcrun --show-sdk-path
 
-# ---- What a person would have to have, and we fetch.
-fetch() {
-  local url="$1" bits="$2" sum="$3" file="$home/downloads/${1##*/}"
-  step "fetch ${file##*/}" curl -fsSL --retry 5 --retry-all-errors "$url" -o "$file"
-  if ! echo "$sum  $file" | shasum -a "$bits" -c - >/dev/null; then failed "the sum of ${file##*/}" && exit 1; fi
-  note "size of ${file##*/}" "$(size "$file")"
-}
-archive="blood-0.0.26-macos-arm64.tar.gz"
-archive_sum=d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
-fetch "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" 256 "$archive_sum"
-fetch https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh 256 274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3
-fetch https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_macos.universal.zip 512 \
-  38aa16e5bba2083941fc5b3e54be0089bd4cc35e32415f5b9fd9a8a6a7b9818255d44532ea8ef94b5aef56c4b407c2d634fa4f657e4ebe681ebbf59b7bac69ca
-echo "$archive_sum  $archive" >"$home/downloads/SHA256SUMS.txt"
-
-step "install Blood with its own installer" sh "$home/downloads/install.sh" --version 0.0.26 --root "$home/blood" \
-  --archive "$home/downloads/$archive" --checksums "$home/downloads/SHA256SUMS.txt"
+fetch_all "$home/downloads"
+install_blood "$home/downloads" "$home/blood"
 blood="$home/blood/bin/blood"
 note "size of Blood on the disk" "$(size "$home/blood")"
-step "unpack Godot" ditto -xk "$home/downloads/Godot_v4.7.2-stable_macos.universal.zip" "$home"
+step "unpack Godot" ditto -xk "$home/downloads/$godot_zip" "$home"
 godot="$home/Godot.app/Contents/MacOS/Godot"
 step "Blood starts" "$blood" --version
 see "whose Blood that is" codesign -dvv "$home/blood/default/blood"

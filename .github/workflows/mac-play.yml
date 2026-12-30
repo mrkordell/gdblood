@@ -1,0 +1,67 @@
+name: macOS, Play in the editor
+
+# Whether pressing Play in Godot's editor builds and starts a game on a Mac with nothing but Godot and Apple's Command Line Tools,
+# and what it does without those. By hand only. GitHub offers that once the file is on the default branch, so the first run
+# comes from a push to the branch below.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [mac-play]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-play-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG: zig-x86_64-linux-0.15.2
+  ZIG_SHA256: 02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239
+
+jobs:
+  prepare:
+    name: The program and a game, on Linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          lld: true
+      - name: Get the headers of macOS, which Zig has
+        run: |
+          mkdir "$RUNNER_TEMP/zig"
+          cd "$RUNNER_TEMP/zig"
+          curl -fsSL --retry 5 --retry-all-errors "https://ziglang.org/download/0.15.2/$ZIG.tar.xz" -o zig.tar.xz
+          sha256sum -c - <<<"$ZIG_SHA256  zig.tar.xz"
+          tar -xJf zig.tar.xz
+          echo "GDBLOOD_ZIG=$RUNNER_TEMP/zig/$ZIG" >>"$GITHUB_ENV"
+      - run: scripts/macos_native/prepare_play.sh "$RUNNER_TEMP/in.tar.gz"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: in
+          path: ${{ runner.temp }}/in.tar.gz
+
+  play:
+    name: Press Play on a Mac
+    needs: prepare
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: in
+      - run: |
+          mkdir in
+          tar -xzf in.tar.gz -C in
+          /bin/bash in/macos_native/play.sh "$PWD/in" "$PWD/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: out
+          path: out
+          retention-days: 7
