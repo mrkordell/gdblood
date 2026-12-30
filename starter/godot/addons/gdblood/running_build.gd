@@ -46,7 +46,7 @@ func run(title: String, program: String, arguments: PackedStringArray) -> int:
 			_draw((Time.get_ticks_msec() - began) / 1000, _last_line(bytes))
 		if _window != null:
 			DisplayServer.process_events()
-			if _is_stopped or Input.is_key_pressed(KEY_ESCAPE):
+			if _is_stopped:
 				# What the build has started ends with it.
 				OS.kill(started["pid"])
 				_is_stopped = true
@@ -68,6 +68,12 @@ func _tied_to_editor(command: PackedStringArray) -> PackedStringArray:
 
 func _stop() -> void:
 	_is_stopped = true
+
+
+# A short press may begin and end between two looks at the keyboard.
+func _hear(event: InputEvent) -> void:
+	if event is InputEventKey and event.is_pressed() and event.get_keycode() == KEY_ESCAPE:
+		_stop()
 
 
 func _read(pipes: Array[FileAccess], bytes: Array[PackedByteArray]) -> void:
@@ -100,6 +106,7 @@ func _open() -> void:
 	# Only Esc is for us. A click on a button of the editor would start something in the middle of this.
 	for window in _windows():
 		window.gui_disable_input = true
+		window.window_input.connect(_hear)
 
 
 func _close() -> void:
@@ -109,6 +116,7 @@ func _close() -> void:
 	_window.get_tree().root.close_requested.disconnect(_stop)
 	for window in _windows():
 		window.gui_disable_input = false
+		window.window_input.disconnect(_hear)
 	_window = null
 
 

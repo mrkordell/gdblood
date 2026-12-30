@@ -10,29 +10,50 @@ extends ResourceFormatSaver
 
 signal kept(path: String)
 
+const SIGN := "gdblood-scene-guard"
+
 ## Returns whether the editor runs another library than that of the present source. It takes a moment to find out.
 var is_behind: Callable
 
+var _is_looking := false
 var _section := RegEx.create_from_string("^\\[(gd_scene|gd_resource|ext_resource|sub_resource|node|resource)\\b(?:.*? type=\"(\\w+)\")?")
 var _field := RegEx.create_from_string("^(\\w+) = ")
 # For the files of one question.
 var _answers := {}
 
 
-## Godot asks this before its own savers from now on.
 func start() -> void:
-	ResourceSaver.add_resource_format_saver(self, true)
-	# Right after this signal Godot takes away every saver that is a script.
+	come_first()
+	# After this signal Godot takes away every saver that is a script, at once or somewhat later.
 	EditorInterface.get_resource_filesystem().script_classes_updated.connect(_come_back)
 
 
 func stop() -> void:
-	ResourceSaver.remove_resource_format_saver(self)
 	EditorInterface.get_resource_filesystem().script_classes_updated.disconnect(_come_back)
+	if _is_asked():
+		ResourceSaver.remove_resource_format_saver(self)
+
+
+## Has Godot ask this before its own savers from now on.
+func come_first() -> void:
+	if not _is_asked():
+		ResourceSaver.add_resource_format_saver(self, true)
 
 
 func _come_back() -> void:
-	ResourceSaver.add_resource_format_saver.call_deferred(self, true)
+	(Engine.get_main_loop() as SceneTree).process_frame.connect(come_first, CONNECT_ONE_SHOT)
+
+
+# Godot does not say which savers it has, but asks each of them this.
+func _is_asked() -> bool:
+	_is_looking = true
+	var answers := ResourceSaver.get_recognized_extensions(Resource.new())
+	_is_looking = false
+	return SIGN in answers
+
+
+func _get_recognized_extensions(_resource: Resource) -> PackedStringArray:
+	return [SIGN] if _is_looking else []
 
 
 func _recognize(_resource: Resource) -> bool:

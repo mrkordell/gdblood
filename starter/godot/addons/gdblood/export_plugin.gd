@@ -16,6 +16,7 @@ var _guard := SceneGuard.new()
 var _is_building := false
 # Whether the editor began without the classes of the present source, so that Godot may hold stand-ins for some.
 var _began_behind := false
+var _has_kept := false
 # The source that somebody wants to play an older library with, because this computer has no Blood.
 var _skipped_source := ""
 
@@ -39,6 +40,11 @@ func _exit_tree() -> void:
 	_panel.queue_free()
 
 
+# Godot calls this right before it saves a scene.
+func _apply_changes() -> void:
+	_guard.come_first()
+
+
 # Godot calls this before it plays any scene, here or on another device. `false` keeps it from starting.
 func _build() -> bool:
 	if _is_building:
@@ -48,7 +54,7 @@ func _build() -> bool:
 	for extension: String in _builder.find_extensions():
 		is_ready = is_ready and _make_ready(extension)
 	_is_building = false
-	if is_ready and _began_behind:
+	if is_ready and (_began_behind or _has_kept):
 		_panel.offer_reopening()
 		make_bottom_panel_item_visible(_panel)
 	return is_ready
@@ -160,6 +166,7 @@ func _source(script: String, workspace: String) -> String:
 
 
 func _say_kept(path: String) -> void:
+	_has_kept = true
 	_panel.show_kept(path)
 	make_bottom_panel_item_visible(_panel)
 	# Godot takes it for saved now.

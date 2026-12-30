@@ -64,7 +64,7 @@ func show_kept(path: String) -> void:
 func offer_reopening() -> void:
 	clear()
 	push_font_size(roundi(18 * EditorInterface.get_editor_scale()))
-	add_text("Your code runs. This editor was opened without it, so it does not know its classes yet.\n")
+	add_text("Your code runs, but this editor still knows only the code from when it was opened.\n")
 	pop()
 	push_meta(REOPEN)
 	add_text("Open the project again")
@@ -89,8 +89,11 @@ func headline_of(said: String, folder: String) -> String:
 			if not FileAccess.file_exists(_path_of(found.get_string(1), folder)):
 				continue
 			var words := line.replace(found.get_string(), "").strip_edges()
+			var kind := RegEx.create_from_string("^\\[\\w+\\] rejected (\\w+)").search(line)
 			# "[check] rejected type_mismatch: expected .. (game.Main.State.clicked) at PLACE (expr 3)"
 			words = RegEx.create_from_string("^\\[\\w+\\] rejected \\w+:? ?|^: (error: )?| \\([^()]*\\)(?= at)| at *(\\(expr \\d+\\))?$").sub(words, "", true).strip_edges()
+			if kind != null and not " " in words:
+				words = "%s: %s" % [kind.get_string(1).replace("_", " "), words]  # As in "unbound_name: x".
 			return "%s: %s" % [found.get_string(), words]
 	var lines := said.strip_edges().split("\n")
 	return lines[-1].trim_prefix("gdblood: ")

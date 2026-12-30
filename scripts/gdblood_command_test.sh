@@ -433,6 +433,8 @@ gdblood/gdblood build
 echo "A game from an older gdblood is stopped once, with one command to copy"
 rm .gdblood/engine/.made-by-gdblood
 sed -i 1d godot/addons/gdblood/{plugin.cfg,export_plugin.gd} "$debug_library.xml"
+sed -i 's/^description=.*/description="Builds the Blood library of the game in every export."/' godot/addons/gdblood/plugin.cfg
+sed -i "s/^## Builds the game's library when .*/## Builds the game's library before each export./" godot/addons/gdblood/export_plugin.gd
 # A page that somebody else wrote is not in the command.
 cp "$debug_library.xml" "$work/page.xml"
 printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_description>\n' >"$debug_library.xml"
@@ -888,7 +890,7 @@ sed -i.on '/^enabled=/d' godot/project.godot
 rm godot/addons/gdblood/export_plugin.gd
 rm "$library"
 gdblood/gdblood build 2>&1 | tee "$work/log"
-grep -q "turn on the plugin" "$work/log" || fail "did not say that the plugin is off"
+grep -q "turns on the plugin" "$work/log" || fail "did not say that the plugin is off"
 [[ -f "$library" ]] || fail "without the plugin nothing makes the library of exports"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
 rm godot/export_presets.cfg
