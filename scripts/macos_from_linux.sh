@@ -10,6 +10,7 @@
 #
 # Blood 0.0.26 links a debug library for macOS with `/usr/bin/clang`, whatever BLOOD_CC says, and no option reaches that one.
 # But any Clang looks on the PATH for a linker that has the name of the target in front, so that is where ours is.
+# The PATH has no other new name but `macos-clang` and `macos-ld`, so what the command builds for Linux still gets the linker of Linux.
 set -euo pipefail
 
 if [[ ! -f "${GDBLOOD_ZIG:-}/lib/libc/darwin/libSystem.tbd" ]]; then
@@ -25,6 +26,7 @@ fi
 
 # As Clang spells the target: with the version that Blood asks for.
 version="${MACOSX_DEPLOYMENT_TARGET:-15.0}"
+if [[ "$version" != *.* ]]; then version="$version.0"; fi
 # The same folder each time, because Blood compiles everything anew for a compiler with another path.
 caches="${XDG_CACHE_HOME:-$HOME/.cache}/gdblood"
 finished="$caches/macos-$({ echo "$zig $linker $version ${GDBLOOD_CLANG:-clang}" && cat "$0"; } | sha256sum | cut -c 1-16)"
@@ -43,7 +45,7 @@ END
 
   # Clang passes the version in an old way, because it takes the linker for an old one of Apple's. The signature is for Intel:
   # without one from the linker Blood calls \`codesign\`, which only a Mac has.
-  cat >"$work/bin/ld" <<END
+  cat >"$work/bin/macos-ld" <<END
 #!/usr/bin/env bash
 arguments=()
 while ((\$#)); do
@@ -57,9 +59,9 @@ while ((\$#)); do
 done
 exec "$linker" -syslibroot "$finished/sdk" -adhoc_codesign "\${arguments[@]}"
 END
-  chmod +x "$work/bin/macos-clang" "$work/bin/ld"
+  chmod +x "$work/bin/macos-clang" "$work/bin/macos-ld"
 
-  for processor in arm64 x86_64; do ln -s ld "$work/bin/$processor-apple-macosx$version-ld"; done
+  for processor in arm64 x86_64; do ln -s macos-ld "$work/bin/$processor-apple-macosx$version-ld"; done
   # Two may do this at once, and both make the same.
   mv -T "$work" "$finished" 2>/dev/null || rm -rf "$work"
 fi

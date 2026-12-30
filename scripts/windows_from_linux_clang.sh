@@ -48,8 +48,9 @@ while (($#)); do
     -Xlinker)
       shift
       case "$1" in
-        /IMPLIB:*) args+=("-Wl,--out-implib,${1#/IMPLIB:}") ;;
-        /PDB:*) args+=("-Wl,--pdb=${1#/PDB:}") ;;
+        # Not with -Wl, which would take a path apart at its commas.
+        /IMPLIB:*) args+=(-Xlinker "--out-implib=${1#/IMPLIB:}") ;;
+        /PDB:*) args+=(-Xlinker "--pdb=${1#/PDB:}") ;;
         *) echo "windows_from_linux_clang.sh: does not know the linker option $1" >&2 && exit 1 ;;
       esac
       ;;

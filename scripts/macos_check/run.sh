@@ -51,7 +51,7 @@ xcrun clang -std=c11 -Wall -Wextra -Werror "$root/scripts/macos_check/host.c" -o
 for kind in debug release; do
   try "check.$kind: calls, errors on purpose, threads" "$work/host" "$libraries/check.$kind.dylib"
   for game in hello_gdblood callback_checks; do
-    try "$game.$kind loads without Godot" "$work/host" --only-load "$libraries/$game.$kind.dylib"
+    try "$game.$kind without Godot" "$work/host" --game "$libraries/$game.$kind.dylib"
   done
 done
 

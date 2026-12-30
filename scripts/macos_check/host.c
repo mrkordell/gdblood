@@ -1,5 +1,8 @@
 // Loads a library as Godot does and says what works: `host LIBRARY` for the one made of check.blood, and
-// `host --only-load LIBRARY` for a game's, which cannot do more without Godot.
+// `host --game LIBRARY` for a game's: starts it with a Godot that has none of the functions it needs, which it has to refuse,
+// and closes it, which must leave it in memory. The system would keep it for its thread-local variables alone, so this shows
+// what happens and not that our own hold does it.
+#define _GNU_SOURCE  // For dladdr, where Linux builds this.
 #include <assert.h>
 #include <dlfcn.h>
 #include <pthread.h>
@@ -44,9 +47,30 @@ static void *use_on_thread(void *given) {
     return (void *)wrong;
 }
 
+static void *no_function(const char *name) {
+    (void)name;
+    return NULL;
+}
+
+static void check_game(void *library) {
+    uint8_t (*start)(void *, void *, void *) = NULL;
+    *(void **)&start = find(library, "gdblood_library_init");
+    *(void **)&g_last_trap = find(library, "blood_cdylib_last_trap");
+    if (g_failures) {
+        return;
+    }
+    uint64_t initialization[8] = {0};  // Larger than GDExtensionInitialization.
+    void *functions = NULL;
+    *(void *(**)(const char *))&functions = no_function;
+    expect(!start(functions, &start, initialization) && !g_last_trap(), "it refuses a Godot without functions, and not by an error");
+    dlclose(library);
+    Dl_info still;
+    expect(dladdr((void *)start, &still) != 0, "it stays in memory after it was closed");
+}
+
 int main(int count, char **arguments) {
-    const int only_loads = count == 3 && strcmp(arguments[1], "--only-load") == 0;
-    if (count != 2 && !only_loads) {
+    const int is_game = count == 3 && strcmp(arguments[1], "--game") == 0;
+    if (count != 2 && !is_game) {
         return 2;
     }
     void *library = dlopen(arguments[count - 1], RTLD_NOW);
@@ -55,8 +79,8 @@ int main(int count, char **arguments) {
         return 1;
     }
     expect(1, "it loads");
-    if (only_loads) {
-        find(library, "gdblood_library_init");
+    if (is_game) {
+        check_game(library);
         return g_failures != 0;
     }
     *(void **)&g_add = find(library, "check_add");

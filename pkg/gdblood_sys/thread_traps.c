@@ -189,9 +189,15 @@ typedef void (*gdblood_jump_t)(void *env, int value);
 static gdblood_jump_t gdblood_find_jump(void) {
     gdblood_jump_t jump = NULL;
 #ifdef _WIN32
-    *(FARPROC *)&jump = GetProcAddress(GetModuleHandleW(L"ucrtbase.dll"), GDBLOOD_JUMP);
+    HMODULE system = GetModuleHandleW(L"ucrtbase.dll");
+    if (system) {
+        *(FARPROC *)&jump = GetProcAddress(system, GDBLOOD_JUMP);
+    }
 #else
-    *(void **)&jump = dlsym(dlopen("/usr/lib/libSystem.B.dylib", RTLD_LAZY | RTLD_NOLOAD), GDBLOOD_JUMP);
+    void *system = dlopen("/usr/lib/libSystem.B.dylib", RTLD_LAZY | RTLD_NOLOAD);
+    if (system) {
+        *(void **)&jump = dlsym(system, GDBLOOD_JUMP);
+    }
 #endif
     return jump;
 }

@@ -1,14 +1,14 @@
 # Platforms
 
 What a `gdblood` extension can ship on, with Blood `0.0.26` and Godot 4.7.2. Everything was built on Linux `x86_64`. The
-examples then ran on Windows Server and on macOS 15 with an Apple processor, without a window.
+examples then ran on GitHub's Windows Server and macOS 15 with an Apple processor, without a window.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Yes, on Linux with llvm-mingw | The examples, in headless Godot | `gdblood build` for Windows; the editor and an exported game are not tried |
-| macOS `arm64` | Yes, on Linux, debug and release | The examples, in headless Godot | `gdblood build` for macOS; the editor and an exported game are not tried; signing and notarization |
-| macOS `x86_64` | Yes, on Linux | Not tried | The same |
+| Windows `x86_64` | Yes, on Linux with llvm-mingw | The examples as release builds, in headless Godot and its editor | `gdblood build` for Windows; a debug build, a window and an exported game are not tried |
+| macOS `arm64` | Yes, on Linux, debug and release | The examples, in headless Godot and its editor | `gdblood build` for macOS; a window and an exported game are not tried; signing and notarization |
+| macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta | The same, and an Intel Mac |
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -153,8 +153,8 @@ GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw BLOOD_CC="$PWD/gdblood/scripts/windows_fr
   blood build my_game --emit cdylib --target windows-x64 -o godot/bin/my_game.dll
 ```
 
-The library needs only what Windows 10 and 11 come with. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`,
-which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
+By its list of imports the library needs only what Windows 10 and 11 come with, but it has not run on one that has nothing
+else. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`, which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
 gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt`) beside your game's others.
 
 `scripts/windows_check/` builds two of the examples and a small program that loads libraries without Godot, and
@@ -165,8 +165,7 @@ far. Before the first import, write the list of extensions as `gdblood build` do
 What is different there:
 
 - An error names the function and the line where it happened, which Blood writes itself, but not the functions that led there. An
-  error in an engine call names only the class and the method. An error in `par_map` had no line when the examples ran there;
-  gdblood now keeps it, which has not run there yet.
+  error in an engine call names only the class and the method.
 - A crash leaves no note of what Blood was doing. A function that calls itself without end is one: it fills the stack and ends
   the game, as on Linux.
 - Nothing is reloaded, and the library stays in memory until the game ends.
@@ -182,18 +181,18 @@ GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood/scripts/macos_from_linux.sh
   blood build my_game --emit cdylib --release --target macos-arm64 -o libmy_game.dylib
 ```
 
-`--dev --opt=1` instead of `--release` gives a debug build. `gdblood build` itself knows no system but Linux. `llvm-lipo -create`
-joins `macos-arm64` and `macos-x64` into a universal library.
+`--dev --opt=1` instead of `--release` gives a debug build. `gdblood build` itself knows no system but Linux. `lipo -create`
+on a Mac joined `macos-arm64` and `macos-x64` into a universal library that Godot loaded.
 
-- **It needs macOS 15**, where it has run, or 14.4 with `MACOSX_DEPLOYMENT_TARGET=14.4`. Blood cannot go lower: its
-  threads use functions that came with 14.4. It ignores a lower number without a word and takes 15.
+- **It needs macOS 15**, the only one where it has run. `MACOSX_DEPLOYMENT_TARGET=14.4` is the lowest that Blood takes, because
+  its threads use functions that came with 14.4. It ignores a lower number without a word and takes 15.
 - **It has the signature that Apple's processors ask for**, but nobody's name in it. The official Godot loads such libraries:
   it has the entitlement for libraries of others.
 - **A project that somebody downloads as a zip with a browser is in quarantine.** What macOS then does with the library has not
   been tried. `xattr -dr com.apple.quarantine path/to/project` ends the quarantine. Files from `git clone` or `curl` have
   none. For players, sign and notarize the exported app.
 - **Errors say less.** An error in your code still names its line. The calls that led there are missing, and so is the line of a
-  call that gdblood refuses. For `par_map` it is as on Windows. Threads keep their normal priority, nothing in the
+  call that gdblood refuses. Threads keep their normal priority, nothing in the
   game's log explains a crash, and live reload and changed `.tres` files are off.
 
 The workflow `macOS` builds the examples this way and tries them on a Mac of GitHub's.
