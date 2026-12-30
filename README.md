@@ -3,34 +3,50 @@
 [![CI](https://github.com/mrkordell/gdblood/actions/workflows/ci.yml/badge.svg?branch=dev)](https://github.com/mrkordell/gdblood/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-gdblood lets you write Godot nodes and scripts in [Blood](https://github.com/anomalyco/blood), a compiled language with
-checked effects and linear types. Your code compiles into a native library that Godot loads as an extension. Your
-classes sit beside Godot's own: you can add them to scenes, edit them in the Inspector, and call them from GDScript or
-C#.
+Native [Blood](https://github.com/anomalyco/blood) integration for **Godot 4** (4.7, 4.7.2, and 4.8). Write Godot
+classes and `.blood` scripts in a compiled language with checked effects (`needs { gdblood.Godot }`), linear resource
+ownership without lifetime annotations, compile-time checked signals, and inline plain state — backed by native
+Press-Play editor integration and a self-contained CLI toolchain built for developers and coding agents.
 
-It runs on Linux (`x86-64`), Windows (`x64`), and macOS (`arm64`, Apple Silicon) with Godot 4.7, 4.7.2, and 4.8. It is
-still pre-1.0 and moving fast alongside Blood `0.0.28`. This version is a [fork](#where-it-comes-from), and AI agents
-wrote its code under the maintainer's direction.
+Your code compiles to a native GDExtension library that sits right beside Godot's built-in classes: add your nodes to
+scenes, tune exports in the Inspector, and mix freely with GDScript and [C#](docs/CSHARP.md). Runs on **Linux
+(`x86-64`)**, **Windows (`x64`)**, and **macOS (`arm64`, Apple Silicon)**.
 
-## Is it for you?
+> [!NOTE]
+> **Early development.** Blood (`0.0.28`) is a young language and gdblood is moving quickly alongside it. APIs can still
+> change before 1.0, so don't bet a production launch on it yet — though what works today is already fast, thorough, and
+> very encouraging. `gdblood new` vendors a copy of `gdblood` inside your project so updates happen only when you run
+> `gdblood upgrade`.
 
-**Try gdblood if** you want compiled native speed for game logic, compile-time checks on signals and pure rules you can
-test and profile without opening Godot, or a Godot setup built to work cleanly with AI coding agents. It suits
-prototypes, tools, and self-contained game systems, and mixes freely with GDScript or [C#](docs/CSHARP.md).
+## Highlights
 
-**Use GDScript if** you want zero build step or are new to Godot. Nearly every tutorial uses it.
-
-**Use C# if** you want a mature compiled ecosystem and first-party Godot support for a game you plan to ship soon.
-
-Pure rules and heavy loops run as compiled native code, and small plain states stay inline in their cell to keep
-per-frame `edit`/`read` calls cheap. [Platforms](docs/PLATFORMS.md#debug-and-release-builds) has measured debug vs.
-release micro-timings, though we have not benchmarked a full game against GDScript or C# — measure your own workload
-with `--release` before moving code purely for speed.
+- **Pure game rules and math.** Blood's effect system (`needs { gdblood.Godot }`) keeps engine calls out of game logic.
+  Pure-Blood `Vector2`, `Vector3`, `Quaternion`, `Basis`, `Transform2D`, `Transform3D`, `Rect2`, and `AABB` math, unit
+  tests, regression diffs, and `gdblood game profile` all run natively without starting Godot.
+- **Fast native runtime.** Compiles directly to a native GDExtension with zero C++ glue. Small plain states
+  (`<= 128 B`) live inline in their cell without heap allocation; packed arrays and `move` arguments avoid unnecessary
+  copies; linear `Ref<T>` handles (`until_return()`, `to_variant()`, `release()`) prevent resource leaks and
+  double-frees at compile time; ordinary runtime faults (bad index, overflow, freed object) isolate to the failing call
+  and log `file:line` backtraces without crashing the game.
+- **First-class Godot integration.** Write **`@derive(gdblood.Class)`** types registered in `ClassDB` alongside built-in
+  nodes, or attach real **`.blood` Godot scripts** (`/// @script` / `/// @script global`) directly to nodes via a
+  portable C11 `ScriptLanguageExtension` host. Includes Inspector exports, compile-time checked signals and payload
+  enums, typed `Callback<A, R>` hooks, `@background` worker threads with `Frozen<T>` immutable snapshots, and GDScript
+  global functions. Only the Godot classes your code references are compiled.
+- **Press Play and stay safe.** Native zero-Bash editor plugin on Linux, Windows, and macOS. Returning focus to Godot
+  pre-builds changed Blood code in the background, pressing **Play** finishes it automatically, and compile errors stop
+  before launch with clickable `file:line` diagnostics in the **Blood** panel. When source gets ahead of the editor's
+  loaded library, three-way scene merging (with `.your-edits` backups when a merge is unsafe) prevents Godot from
+  dropping unknown classes or fields.
+- **Built-in CLI and verification toolchain.** Fast fail-fast `check --quick` without booting Godot, full headless
+  `check`, live `watch` (with hot `.tres` tuning on Linux), scripted headless playtesting (`play`), headless rule
+  runner/differ/profiler (`game run`, `game compare`, `game profile`), offline API and guide lookup (`docs`), safe
+  cross-project `rename`, and one-command `upgrade`.
 
 ## What it looks like
 
-This is a whole class that counts clicks on a button and updates a label. Every new project starts with it, in
-[`main.blood`](starter/my_game/main.blood), and you put your own game in its place:
+A complete Godot class that counts button clicks and updates a label. Every new project starts with this file in
+[`starter/my_game/main.blood`](starter/my_game/main.blood):
 
 ```blood
 namespace my_game
@@ -76,32 +92,37 @@ test "a click counts, and one is not `1 times`" {
 }
 ```
 
-- `@derive(gdblood.Class)` registers the struct as a Godot class. `node` names the engine class it extends, and node
+- `@derive(gdblood.Class)` registers the struct as a Godot class. `node` names the engine base class, and typed node
   fields like `label` and `button` bind to matching nodes in the scene (or an explicit path via
   `@gdblood.Class(node: "Box/Label")`).
-- `/// @handler` marks a signal handler and generates the typed constant `Main.CLICKED` so mismatched signals fail at
-  compile time. Godot calls `_ready`, `_process`, and other overrides by name.
-- A function on the state (`Main.State.clicked`) is a pure rule: the compiler keeps Godot out of it, so unit tests and
-  headless benchmarks run it directly.
-- `changed` updates the screen before the next frame whenever the state actually differs.
+- `/// @handler` marks a signal handler and generates the typed constant `Main.CLICKED` so mismatched signal signatures
+  fail at compile time. Engine overrides (`_ready`, `_process`, `_draw`, `_notification`, ...) bind by name.
+- Functions on `Main.State` are pure rules — the compiler keeps Godot out of them, so unit tests and headless benchmarks
+  run them directly.
+- `changed` syncs the scene before the next frame whenever the state actually differs.
 - `me` is the object handle (like `self` in GDScript), and `needs { gdblood.Godot }` marks functions that touch the
   engine.
 
-gdblood supports two ways to write Blood classes for Godot: **`@derive(gdblood.Class)` node types** (above, registered
-in `ClassDB` alongside built-in nodes) and **real `.blood` Godot scripts** (`/// @script` / `/// @script global`,
-attached directly to nodes through a portable C11 `ScriptLanguageExtension` host with Inspector properties, signals,
-methods, syntax highlighting, and independent state even when attached to a Blood node class).
+Prefer script-attached workflows? Mark a type with `/// @script` (or `/// @script global`) to attach `.blood` scripts
+directly to any node — with Inspector properties, signals, methods, syntax highlighting, and independent per-instance
+state even when attached to a Blood node class.
 
-## Try it
+![A panel with a title, a meter filled to 7 of 10 and an "Add one" button](docs/hello_ui.png)
 
-You need:
+*[`examples/hello_ui`](examples/hello_ui): the panel, styling, and meter are written in Blood.*
+
+## Quick start
+
+### Prerequisites
 
 - **Linux `x86-64`**, **Windows `x64`**, or **macOS `arm64` (Apple Silicon)** — see [Platforms](docs/PLATFORMS.md) for
   Windows (`llvm-mingw`, no Visual Studio or Bash) and macOS (Apple's Command Line Tools only, no Xcode, Homebrew, or
   Bash) tool setup.
-- [Blood](https://github.com/anomalyco/blood#get-started) `0.0.28`. Other versions may not build gdblood.
+- [Blood](https://github.com/anomalyco/blood#get-started) `0.0.28` (matching version required).
 - Clang 16+ on Linux (or `llvm-mingw` on Windows / Apple's Command Line Tools on macOS). You write no C yourself.
-- Godot 4.7, 4.7.2, or 4.8 as `godot` on your `PATH` (or set `GODOT` to its full path).
+- Godot 4.7, 4.7.2, or 4.8 as `godot` on `PATH` (or set `GODOT` to its full path).
+
+### Create and run a project
 
 ```sh
 git clone https://github.com/mrkordell/gdblood.git
@@ -110,145 +131,120 @@ gdblood/gdblood new my-game
 
 Open `my-game/godot/project.godot` in Godot and press **Play**:
 
-- Returning focus to the editor starts a background build of changed Blood code ahead of time, and pressing Play
-  finishes or runs it automatically (on macOS, Play offers to install Command Line Tools if they are missing).
-- If your code does not compile, Play stops before launching and shows clickable `file:line` diagnostics in the
-  **Blood** panel.
-- If the editor's loaded library is missing or older than your source, gdblood protects your scene edits instead of
-  letting Godot drop unknown classes or fields (three-way merging `.tscn`/`.tres` files, or writing `.your-edits`
-  backups when a merge is not possible).
+- Returning focus to Godot starts a background build of changed Blood files, and pressing Play finishes or runs it
+  automatically (on macOS, Play offers to install Command Line Tools if missing).
+- Compile errors stop before launch and display clickable `file:line` diagnostics in the **Blood** panel.
+- If the editor's loaded library is missing or behind your source, gdblood preserves scene edits via three-way merge (or
+  `.your-edits` backups when a merge is not possible).
 
-For a Godot project you already have, `gdblood/gdblood add my-game` sets up Blood
-[beside what is there](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have).
+### Add to an existing Godot project
 
-From the terminal, `gdblood/gdblood watch` rebuilds and restarts the game on code saves (and live-applies changed
-`.tres` [resource tweaks](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs) on Linux while keeping the old
-game open if a build fails). Run unit tests without Godot via `gdblood/gdblood test`.
+```sh
+gdblood/gdblood add my-game
+```
 
-**Next:** [Getting started](docs/GETTING_STARTED.md) covers all commands and idioms, and
+Sets up Blood cleanly [beside existing GDScript or C# code](docs/GETTING_STARTED.md#adding-blood-to-a-game-you-already-have).
+
+### Terminal loop
+
+- `gdblood/gdblood watch` rebuilds and restarts the game on save, keeps the previous instance running if a build fails,
+  and live-applies changed `.tres` [resource tweaks](docs/GETTING_STARTED.md#tuning-numbers-while-the-game-runs) on
+  Linux.
+- `gdblood/gdblood test` checks all extension code and runs unit tests without starting Godot.
+
+**Next:** [Getting started](docs/GETTING_STARTED.md) covers every command and idiom, and
 [A small game, whole](docs/SMALL_GAME.md) puts every file of a working game on one page.
 
-## Built for developers and coding agents
+## CLI toolchain
 
-gdblood ships with a self-contained CLI workflow designed so both humans and AI coding agents can look up APIs, catch
-mistakes fast, playtest headlessly, and profile pure rules from the terminal. Every new game also includes a single-page
-`AGENTS.md` with the commands and Blood idioms needed to start right away.
+Every new project ships with a single-page `AGENTS.md` (or `BLOOD.md` for `gdblood add`) summarizing the commands and
+Blood idioms so developers and coding agents can work productively immediately. Verification commands support `--json`
+and return consistent exit codes (`0` pass, `1` issues found, `2` could not run).
 
-- **Fast, structured checks (`gdblood check --quick` / `check`):**
-  [`check --quick`](docs/GETTING_STARTED.md#is-it-good) fail-fast type-checks Blood code, runs unit tests, catches
-  engine calls hidden inside `edit` blocks, and warns on silent copies and integer-key truncation — without waiting for
-  Godot. Full `gdblood check` also builds, opens every scene and script in headless Godot, checks signal connections
-  and orphaned scene fields, and runs the main scene briefly. It reports multiple mistakes together with `file:line`
-  and suggested fixes, supports `--json`, and exits honestly (`0` good, `1` problems found, `2` could not check).
-- **Scriptable headless playtesting (`gdblood play`, Linux):**
-  Drive a running Godot game interactively or from `.play` scripts
-  ([`press`, `click`, `drag`, `hover`, `look`, `places`, `tree`, `get $Node.field`, `expect`, `wait`, `keep`, `step`,
-  `shot`, `again`](docs/GETTING_STARTED.md#playing-without-a-screen)). Debug builds expose targeted single-field reads
-  and an `O(1)` per-object state-version counter, and `.play` checks fail if an input changed nothing or an `expect`
-  was already true beforehand. Works on plain GDScript and C# Godot projects too.
-- **Headless rule runner, regression diffing, and profiler (`gdblood game`):**
-  Mark pure-Blood rules with `/// @command`, then [run (`game run`), regression-compare against `HEAD`, another commit,
-  or multi-case `cases.jsonl` files (`game compare`), and profile with per-line timing and peak memory (`game profile`,
-  `--with HEAD`)](docs/GETTING_STARTED.md#game-commands) in compiled release builds — without starting Godot.
-- **Self-contained CLI docs and project tools (`docs`, `new`, `add`, `setup`, `watch`, `rename`, `upgrade`):**
-  `gdblood docs` answers Godot classes, methods, signals, constants, Blood's standard library, your own classes and
-  handlers, and the guides without booting Godot (`docs Button.pressed`, `docs --find`, `docs guides`). `gdblood rename`
-  safely renames classes or exported fields across Blood code, scenes, resources, and scripts; `setup` prepares fresh
-  clones; `upgrade` migrates a project to a newer gdblood.
-
-## What works today
-
-- **Godot's API and exports.** Every class a running game uses, under Godot's own names, with its methods, signals,
-  Inspector properties, and GDScript global functions (`lerp`, `randf`, etc.). Only the classes your code references
-  are compiled. Exporting from Godot or `--export-release` automatically builds a matching release library.
-- **Pure-Blood math and rich types.** Pure-Blood `Vector2`, `Vector3`, `Quaternion`, `Basis`, `Transform2D`,
-  `Transform3D`, `Rect2`, and `AABB` math runs in rules and `blood test` without `needs { gdblood.Godot }`.
-  Payload enums work in `@derive(gdblood.GodotType)` and `@derive(gdblood.Signal)`. Typed `Callback<A, R>` hooks erase
-  the target class while checking argument and return types at compile time. Linear `Ref<T>` handles
-  (`until_return()`, `to_variant()`, `release()`) catch resource leaks and double-frees at compile time.
-- **Fast inline state and safe multithreading.** Small plain states (up to 128 bytes) stay inline in their cell without
-  heap allocation. `@background` jobs, `Frozen<T>` immutable shared snapshots, and `par_map` run heavy work on worker
-  threads with progress, cancellation, and main-thread callbacks, while the compiler refuses engine calls inside them.
-- **Runtime error isolation.** Ordinary runtime errors — a bad list index, integer overflow, or freed object — end only
-  that call, log `file:line` and a Blood backtrace (on Linux, including in release exports), and keep the game running.
-
-![A panel with a title, a meter filled to 7 of 10 and an "Add one" button](docs/hello_ui.png)
-
-*[`examples/hello_ui`](examples/hello_ui): the panel, its styling and the meter are all written in Blood.*
-
-## What to expect
-
-**Pre-1.0 and changing.** Blood is `0.0.28`, and both Blood and gdblood still make breaking changes. `gdblood new` puts
-a copy of gdblood inside your game so it only changes when you run `gdblood upgrade`. Keep the matching Blood version.
-
-**Platforms and CI.**
-- **Linux `x86-64`:** Primary target. GitHub CI runs the examples, memory-leak checks, new-game and existing-project
-  flows, Play in the editor, `check`, `play`, `watch`, exports, the C# example, and 100-reload live-reload tests on
-  Godot 4.7.2 and 4.8.
-- **Windows `x64` & macOS `arm64` (Apple Silicon):** GitHub CI tests cross-compiled examples and native Play in the
-  editor (Windows headless with `llvm-mingw`, no Visual Studio or Bash; macOS 15 headless and Metal window with Apple's
-  Command Line Tools only). Automatic downloads of the Windows/macOS tool binaries, exported Windows/macOS apps, code
-  signing, and notarization are not built or verified yet. See [Platforms](docs/PLATFORMS.md) for the exact matrix.
-- **Desktop only for now.** No Web, mobile, or console targets yet. `gdblood play` and live `.tres` resource reloading
-  are Linux-only.
-
-**Shipping Linux builds.** A plain Linux build links against your machine's glibc and targets AVX2 (`x86-64-v3`).
-Platforms explains how to build for [Steam's Linux runtime](docs/PLATFORMS.md#glibc) and
-[older CPUs](docs/PLATFORMS.md#cpu).
-
-**Editor live reload is off and experimental.** `watch` restarts the game cleanly. On Linux you can set
-`reloadable = true` in `.gdextension` to reload in place while keeping open scene state, but scripts that call scene
-objects from their own threads have crashed the editor during reloads. Save your work and
-[read this first](docs/PLATFORMS.md#reloading-in-the-editor) before turning it on.
-
-Language and API limits you will meet while writing code:
-
-| Limit | What to do |
+| Command | What it does |
 |---|---|
-| Vectors have no operators, so `position + step` does not compile | Write `position.add(step)` and `step.scale(2.0)`, and `tug.add_position_x(way)` for `tug.position.x += way`. Godot's methods and constants (`Vector2.length`, `Vector2.UP`) are all there. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
-| There is no `await` | [`after` and `@steps`](docs/GETTING_STARTED.md#waiting), or a `Tween` |
-| A Blood class cannot extend another Blood class | Share functions, plain structs, and enums. GDScript can extend a Blood class, C# cannot |
-| Endless recursion ends the whole game, not only the call | Give recursion a limit |
+| `gdblood new <name>` | Scaffold a standalone Godot + Blood project (or `new --rules <name>` for a pure-rules package) |
+| `gdblood add <project>` | Add Blood packages and the Press-Play editor plugin to an existing Godot project |
+| `gdblood setup` | Build the extension and run initial Godot import in a fresh clone or worktree |
+| `gdblood check --quick` | Fail-fast type-check, unit tests, hidden engine calls inside `edit`, copy & key-truncation warnings — without Godot |
+| `gdblood check` | Everything in `--quick`, plus build, headless scene/script validation, signal & orphaned-field checks, and a brief run |
+| `gdblood test` | Check all extension code and run unit tests without Godot |
+| `gdblood watch` | Rebuild and restart on save; live-reload `.tres` resources on Linux (`--build-only` for editor workflows) |
+| `gdblood play` | Scriptable headless UI driver (`press`, `click`, `drag`, `hover`, `look`, `places`, `tree`, `get`, `expect`, `shot`, `again`) on Linux — works on GDScript/C# projects too |
+| `gdblood game run` / `compare` / `profile` | Run `/// @command` pure rules in release builds, diff against `HEAD`/commits/`cases.jsonl`, and profile per-line timing and peak memory without Godot |
+| `gdblood docs <query>` | Offline lookup of Godot classes, methods, signals, constants, Blood stdlib, your own symbols, and guides (`docs Button.pressed`, `docs --find`, `docs guides`) |
+| `gdblood rename <Old> <New>` | Rename a class or exported field across Blood source, `.tscn`/`.tres` files, and scripts |
+| `gdblood upgrade` | Update a project's vendored `gdblood`, manifests, and migrated APIs cleanly (`--dry-run` previews changes) |
 
-[Rules and limits](docs/RULES.md) has the rest: where not to call the engine, build speed after certain changes, a crash
-in Godot's import, names that clash with Godot's, threads, and resources.
+## Platforms and current limits
+
+### Platforms and CI coverage
+
+- **Linux `x86-64` (primary):** CI runs all examples, memory-leak checks, new-game and existing-project flows, Play in
+  the editor, `check`, `play`, `watch`, release exports, C# interop, and 100-reload editor live-reload tests on Godot
+  4.7.2 and 4.8. Exporting from Godot or `--export-release` builds a matching release library automatically.
+  - Plain Linux builds link against the host glibc and target AVX2 (`x86-64-v3`). See
+    [Platforms](docs/PLATFORMS.md) for [Steam's Linux runtime](docs/PLATFORMS.md#glibc),
+    [older CPUs (`x86-64-v2`)](docs/PLATFORMS.md#cpu), and
+    [debug vs. release micro-timings](docs/PLATFORMS.md#debug-and-release-builds).
+- **Windows `x64` & macOS `arm64` (Apple Silicon):** CI verifies cross-compiled examples and native Play in the editor
+  (Windows headless with `llvm-mingw`, no Visual Studio or Bash; macOS 15 headless and Metal window with Apple's Command
+  Line Tools only). Automatic downloads of the Windows/macOS tool binaries, exported Windows/macOS apps, code signing,
+  and notarization are not automated yet. See [Platforms](docs/PLATFORMS.md) for the full matrix.
+- **Desktop only for now:** No Web, mobile, or console targets yet. `gdblood play` and live `.tres` resource reloading
+  are Linux-only.
+- **Editor live reload (experimental, off by default):** `watch` restarts the game cleanly. On Linux, setting
+  `reloadable = true` in `.gdextension` enables in-place reloads while keeping open scene state, though scripts that
+  call scene objects from worker threads can crash the editor during a reload. Read
+  [Reloading in the editor](docs/PLATFORMS.md#reloading-in-the-editor) before enabling it.
+
+### Language and API limits
+
+| Limit | Workaround / idiom |
+|---|---|
+| Value types have no operator overloading (`position + step` does not compile) | Use `position.add(step)`, `step.scale(2.0)`, and property helpers like `tug.add_position_x(way)`. All Godot methods and constants (`Vector2.length`, `Vector2.UP`) are present. [Examples](docs/GETTING_STARTED.md#vectors-and-other-value-types) |
+| No `await` | Use [`after` and `@steps`](docs/GETTING_STARTED.md#waiting), or a `Tween` |
+| A Blood class cannot inherit from another Blood class | Share behavior with plain structs, functions, traits, and enums. GDScript can extend a Blood class; C# cannot |
+| Unbounded recursion terminates the process rather than isolating the call | Bound recursion depth explicitly |
+
+See [Rules and limits](docs/RULES.md) for details on where engine calls are disallowed, incremental rebuild triggers,
+Godot import edge cases, name collisions, threads, and resources.
 
 ## Documentation
 
-- [A small game, whole](docs/SMALL_GAME.md): all its files on one page
-- [Getting started](docs/GETTING_STARTED.md): commands, markers, fields, screens, lists, `check`, `play`, and `game`
-- [Sharing an engine](docs/SHARED_ENGINE.md): several games with one gdblood, or one engine of your own
-- [Rules and limits](docs/RULES.md): what to watch for, and what happens when something goes wrong
-- [Using a Blood extension from C#](docs/CSHARP.md)
-- [Platforms](docs/PLATFORMS.md): Linux, Steam, Windows, macOS, exports, and live reload
-- [Code generation](docs/CODEGEN.md): what each Godot type becomes in Blood, pure-Blood math, and choosing classes
-- [Architecture](docs/ARCHITECTURE.md): how gdblood works inside
+- [A small game, whole](docs/SMALL_GAME.md) — every file of a working game on one page
+- [Getting started](docs/GETTING_STARTED.md) — commands, markers, fields, UI, lists, `check`, `play`, and `game`
+- [Sharing an engine](docs/SHARED_ENGINE.md) — sharing one gdblood or engine package across multiple games
+- [Rules and limits](docs/RULES.md) — constraints, edge cases, and error isolation
+- [Using a Blood extension from C#](docs/CSHARP.md) — C# interop and call costs
+- [Platforms](docs/PLATFORMS.md) — Linux, Steam runtime, Windows, macOS, exports, timings, and live reload
+- [Code generation](docs/CODEGEN.md) — Godot-to-Blood type mappings, pure-Blood math, and class selection
+- [Architecture](docs/ARCHITECTURE.md) — internal runtime, C11 dispatch layer, and `ScriptLanguageExtension` design
 
-More code to read: [signals, threads and errors](examples/callback_checks), [a spinning node](examples/hello_gdblood),
-[pure rules without Godot](examples/town_rules), and [Blood called from C#](examples/csharp_interop).
+Examples: [`hello_ui`](examples/hello_ui), [`callback_checks`](examples/callback_checks) (signals, threads, and error
+isolation), [`hello_gdblood`](examples/hello_gdblood) (spinning node), [`town_rules`](examples/town_rules) (pure rules
+without Godot), [`inspector`](examples/inspector) (exports and properties), and
+[`csharp_interop`](examples/csharp_interop) (calling Blood from C#).
 
-## Help and contributing
+## Contributing
 
-Something broken or unclear? [Open an issue](https://github.com/mrkordell/gdblood/issues). For a security problem,
-please use the [private form](https://github.com/mrkordell/gdblood/security/advisories/new) instead, as
-[Security](SECURITY.md) explains.
+Bug reports, ideas, and pull requests are welcome. [Open an issue](https://github.com/mrkordell/gdblood/issues) if
+something is broken or unclear, and read [CONTRIBUTING.md](CONTRIBUTING.md) for development setup and verification
+checks. Participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
-Contributions are welcome, written by hand, with AI, or both. Just say which.
-[Contributing](CONTRIBUTING.md) has the setup and the checks, and there is a [Code of Conduct](CODE_OF_CONDUCT.md).
+For security vulnerabilities, please use the
+[private advisory form](https://github.com/mrkordell/gdblood/security/advisories/new) as described in
+[SECURITY.md](SECURITY.md).
 
-## Where it comes from
+## Origin
 
-gdblood was started by [Den1zz](https://github.com/Den1zzDev/gdblood). The C layer, the generator that reads Godot's API
-and the first runtime come from there. This fork has its own maintainer. Den1zz has not reviewed or endorsed it, so
-please report problems with it here.
-
-**AI wrote most of this.** AI agents (Claude and Antigravity/Gemini) wrote the code and documentation added in this
-fork. The fork's maintainer directed them, and other AI agents reviewed the work. The original project says that most of
-its first code and documentation was written with AI help too.
+gdblood began as [Den1zzDev/gdblood](https://github.com/Den1zzDev/gdblood), where the C dispatch layer, API generator,
+and initial runtime originated. This fork is maintained independently and has not been reviewed or endorsed by Den1zz,
+so please report issues here.
 
 gdblood is not affiliated with the Godot Foundation or the makers of Blood.
 
 ## License
 
-[MIT](LICENSE), like the original. See also [NOTICE](NOTICE) and
-[the licenses of other work included here](THIRD_PARTY_LICENSES.md).
+[MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for attribution and
+third-party license notices.

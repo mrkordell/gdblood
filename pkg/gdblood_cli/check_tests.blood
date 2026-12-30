@@ -144,9 +144,24 @@ test "a text that is set again while the player types gets a warning" {
 test "a report of failed tests gives the place of each" {
     let text = "{\"picked\":2,\"passed\":1,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"observation\":{\"stop\":\"Trap\",\"detail\":\"assertion_failed in shop.b (shop/till.blood:14:5)\\n  1\\n  != 2\"}},{\"name\":\"shop.c\",\"observation\":null}]}"
     let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
-    assert report.picked == 2 && report.passed == 1 && report.failures.len() == 1 && report.right == ["shop.a"]
+    assert report.picked == 2 && report.passed == 1 && report.failures.len() == 1 && report.right == ["shop.a"] && report.cached.is_empty()
     let (path, line) = report.failures[0].place()
     assert path == "shop/till.blood" && line == 14
+}
+
+test "cached tests in a report are told apart from those that ran" {
+    let text = "{\"picked\":4,\"passed\":3,\"refusals\":[],\"choices\":[{\"name\":\"shop.a\",\"cached\":true,\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.b\",\"cached\":false,\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.c\",\"observation\":{\"stop\":\"Complete\"}},{\"name\":\"shop.d\",\"cached\":true,\"observation\":{\"stop\":\"Skipped\",\"detail\":\"later\"}}]}"
+    let report = read_test_report(text) catch { std.json.Bad { .. } => { assert false; return } }
+    assert report.right == ["shop.a", "shop.b", "shop.c"] && report.cached == ["shop.a"]
+    assert describe_tests(0, 0, 0, 0) == "0 tests"
+    assert describe_tests(1, 1, 0, 0) == "1 test"
+    assert describe_tests(3, 3, 0, 0) == "3 tests"
+    assert describe_tests(3, 3, 0, 2) == "3 tests (2 skipped)"
+    assert describe_tests(4, 1, 3, 0) == "1 test ran, 3 unchanged"
+    assert describe_tests(5, 2, 3, 0) == "2 tests ran, 3 unchanged"
+    assert describe_tests(5, 2, 3, 1) == "2 tests ran, 3 unchanged (1 skipped)"
+    assert describe_tests(4, 0, 4, 0) == "0 tests ran, 4 unchanged"
+    assert describe_tests(4, 0, 4, 2) == "0 tests ran, 4 unchanged (2 skipped)"
 }
 
 test "a long list of calls in a function gets a warning, and in a constant none" {
