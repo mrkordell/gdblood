@@ -7,10 +7,19 @@ namespace gdblood_cli
 /// project's folder after it, because a workspace may have several.
 priv const LEFT_FILE: str = ".gdblood/left-by-import"
 
+/// File endings that Godot imports into `.godot/imported/` with a sibling `.import` file.
+pub const IMPORTED_ASSET_ENDINGS: [str; 29] = [
+    ".bmp", ".dds", ".exr", ".hdr", ".jpg", ".jpeg", ".ktx", ".png", ".svg", ".tga", ".webp"
+    ".dae", ".escn", ".fbx", ".glb", ".gltf", ".obj"
+    ".bdf", ".fnt", ".fontdata", ".otf", ".pcf", ".ttf", ".woff", ".woff2"
+    ".mp3", ".ogg", ".wav"
+    ".ogv"
+]
+
 /// What an import has to make, and the file it makes it from.
-priv struct MissingImport {
-    made: str
-    source: str
+pub struct MissingImport {
+    pub made: str
+    pub source: str
 }
 
 /// Lets Godot import the project if something that its scripts and scenes need is not there.
@@ -60,13 +69,27 @@ priv fn tried(root: str, missing: Vec<MissingImport>) -> str needs { std.sys.Fs 
     out
 }
 
-/// What an import would make: files in `.godot/imported`, and the names of the classes that scripts declare.
-priv fn missing_imports(root: str, project: str) -> Vec<MissingImport> needs { std.sys.Fs } fails { Stopped } {
+/// What an import would make: `.import` files for raw assets, files in `.godot/imported`, and the names of the classes that scripts declare.
+pub fn missing_imports(root: str, project: str) -> Vec<MissingImport> needs { std.sys.Fs } fails { Stopped } {
     let at = std.path.join(root, project)
     let missing: Vec<MissingImport> = []
+    for file in project_files(root, project, IMPORTED_ASSET_ENDINGS.to_vec())? {
+        let import_file = "$file.import"
+        if !exists(std.path.join(root, import_file)) {
+            missing.push(MissingImport { made: import_file, source: file.clone() })
+        }
+    }
     for file in project_files(root, project, [".import"])? {
-        for made in made_by_import(read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }) {
-            if !exists(std.path.join(at, made)) { missing.push(MissingImport { made: made.clone(), source: file[0..file.len() - ".import".len()].clone() }) }
+        let text = read_file(std.path.join(root, file)) catch { Stopped { .. } => continue }
+        let source = file[0..file.len() - ".import".len()].clone()
+        if is_invalid_import(text) {
+            if exists(std.path.join(root, source)) {
+                missing.push(MissingImport { made: file.clone(), source: source.clone() })
+            }
+            continue
+        }
+        for made in made_by_import(text) {
+            if !exists(std.path.join(at, made)) { missing.push(MissingImport { made: made.clone(), source: source.clone() }) }
         }
     }
     let cache = std.path.join(at, ".godot/global_script_class_cache.cfg")
@@ -80,6 +103,14 @@ priv fn missing_imports(root: str, project: str) -> Vec<MissingImport> needs { s
         if !known.contains("&\"$name\"") { missing.push(MissingImport { made: "the class $name of $file", source: file.clone() }) }
     }
     missing
+}
+
+/// Whether a `.import` file was left marked invalid by an earlier failed import.
+pub fn is_invalid_import(text: str) -> bool {
+    for line in text.lines() {
+        if line.trim() == "valid=false" { return true }
+    }
+    false
 }
 
 /// `Painter` for a `.blood` script with `/// @script global` (or `/// @global`) above `pub struct Painter.State`.

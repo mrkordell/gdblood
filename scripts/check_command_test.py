@@ -1152,9 +1152,87 @@ pub fn ClickCounter.leaking_variant(_me: ClickCounter) needs { gdblood.Godot } {
     return ""
 
 
+def try_test_timeout(game: Path, _name: str) -> str:
+    """`--test-timeout` and `GDBLOOD_TEST_TIMEOUT` override Blood's per-test timeout, and invalid values exit 2."""
+    append(game, COUNTER, """
+test "slow check test" {
+    provide { std.sys.Clock.Live } {
+        std.time.sleep(std.time.Duration { ns: 2000000000 })
+    }
+    assert true
+}
+""")
+    status, answer = check(game, "--quick", "--test-timeout", "1")
+    if status != 1 or answer["ok"] or answer["stopped_at"] != "tests":
+        return f"expected timeout failure with --test-timeout 1, got {status}:\n{json.dumps(answer, indent=2)}"
+    status, answer = check(game, "--quick", "--test-timeout", "10")
+    if status != 0 or not answer["ok"]:
+        return f"expected pass with --test-timeout 10, got {status}:\n{json.dumps(answer, indent=2)}"
+    env = {**os.environ, "GDBLOOD_TEST_TIMEOUT": "10"}
+    run = subprocess.run([game / "gdblood/gdblood", "check", "--quick", "--json"], cwd=game, env=env, capture_output=True, text=True, timeout=1800)
+    if run.returncode != 0 or not json.loads(run.stdout)["ok"]:
+        return f"expected pass with GDBLOOD_TEST_TIMEOUT=10, got {run.returncode}:\n{run.stdout}{run.stderr}"
+    status, answer = check(game, "--quick", "--test-timeout", "0")
+    if status != 2 or answer["ok"]:
+        return f"expected exit 2 for --test-timeout 0, got {status}:\n{json.dumps(answer, indent=2)}"
+    return ""
+
+
+def try_pointing_aliases(game: Path, _name: str) -> str:
+    """Refined type aliases and qualified `std.` types work in `@pointed`, `@places`, and `@load_save` signatures."""
+    append(game, COUNTER, """
+pub type SavePath = str where self.len() >= 0
+impl gdblood.GodotType for SavePath {
+    fn variant_type() -> Option<gdblood.VariantType> { .Some(.String) }
+    fn to_variant(move x: SavePath) -> gdblood.Variant { .String(x.clone()) }
+    fn from_variant(move v: gdblood.Variant) -> Option<SavePath> {
+        match move v {
+            .String(s) => .Some(SavePath(s))
+            _ => .None
+        }
+    }
+}
+
+/// @pointed
+pub fn ClickCounter.pointed_alias(_me: ClickCounter, at: gdblood.Vector2) -> gdblood.Pointed {
+    let _ = at
+    gdblood.Pointed {}
+}
+
+/// @places
+pub fn ClickCounter.places_alias(_me: ClickCounter) -> std.Vec<gdblood.Place> { [] }
+
+/// @load_save
+pub fn ClickCounter.load_alias(_me: ClickCounter, path: SavePath) -> std.Result<str, str> { .Ok(path.clone()) }
+""")
+    status, answer = check(game, "--quick")
+    if status != 0 or not answer["ok"]:
+        return f"type aliases in @pointed/@places/@load_save failed check:\n{json.dumps(answer, indent=2)}"
+    return ""
+
+
+def try_ungenerated_class_hint(game: Path, _name: str) -> str:
+    """Plain `blood check` on a newly referenced Godot class points to `gdblood generate`."""
+    subprocess.run([game / "gdblood/gdblood", "generate"], cwd=game, check=True, capture_output=True)
+    append(game, COUNTER, """
+pub fn ClickCounter.make_tex(_me: ClickCounter, img: gdblood.Image) -> Option<gdblood.Ref<gdblood.ImageTexture>> needs { gdblood.Godot } {
+    gdblood.ImageTexture.create_from_image(img)
+}
+""")
+    blood = os.environ.get("BLOOD", "blood")
+    run = subprocess.run([blood, "check"], cwd=game, capture_output=True, text=True, timeout=600)
+    both = run.stdout + run.stderr
+    if run.returncode == 0 or "run_gdblood_generate.ImageTexture" not in both:
+        return f"expected run_gdblood_generate.ImageTexture hint from plain blood check, got {run.returncode}:\n{both}"
+    status, answer = check(game, "--quick")
+    if status != 0 or not answer["ok"]:
+        return f"after gdblood check generates ImageTexture, expected pass, got {status}:\n{json.dumps(answer, indent=2)}"
+    return ""
+
+
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "edit check blocked": try_edit_check_could_not_check, "ref to_variant refused": try_ref_to_variant_refused, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values, "silent copies": try_silent_copies,
+    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "edit check blocked": try_edit_check_could_not_check, "ref to_variant refused": try_ref_to_variant_refused, "test timeout": try_test_timeout, "pointing aliases": try_pointing_aliases, "ungenerated class hint": try_ungenerated_class_hint, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values, "silent copies": try_silent_copies,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
@@ -1163,7 +1241,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "edit check blocked", "ref to_variant refused", "all mistakes at once", "Blood beside check", "nodes by name", "silent copies"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "edit check blocked", "ref to_variant refused", "test timeout", "pointing aliases", "ungenerated class hint", "all mistakes at once", "Blood beside check", "nodes by name", "silent copies"}
 
 
 def make_game(work: Path) -> Path:

@@ -1,0 +1,48 @@
+namespace gdblood_cli
+
+test "missing_imports detects newly added assets even when .godot/imported already exists" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/game/client/.godot/imported")?
+        std.sys.Fs.make_dir_all("/game/client/ui/icons")?
+        std.sys.Fs.make_dir_all("/game/client/models")?
+        std.sys.Fs.make_dir_all("/game/client/fonts")?
+        std.sys.Fs.make_dir_all("/game/client/ignored")?
+        std.sys.write_text("/game/client/project.godot", "config_version=5\n")?
+        std.sys.write_text("/game/client/.godot/imported/old.png-111.ctex", "ok")?
+        std.sys.write_text("/game/client/old.png", "png")?
+        std.sys.write_text("/game/client/old.png.import", "[remap]\nimporter=\"texture\"\ndest_files=[\"res://.godot/imported/old.png-111.ctex\"]\n")?
+        // Kept-as-is asset has a .import file with no dest_files and must not trigger re-import.
+        std.sys.write_text("/game/client/raw.png", "png")?
+        std.sys.write_text("/game/client/raw.png.import", "[remap]\nimporter=\"keep\"\n")?
+        // Ignored folder must not trigger import.
+        std.sys.write_text("/game/client/ignored/.gdignore", "")?
+        std.sys.write_text("/game/client/ignored/skip.svg", "<svg/>")?
+
+        assert missing_imports("/game", "client")?.is_empty()
+
+        // Newly added assets without .import files are detected even though .godot/imported already exists.
+        std.sys.write_text("/game/client/ui/icons/rows.svg", "<svg/>")?
+        std.sys.write_text("/game/client/models/bench.GLB", "glb")?
+        std.sys.write_text("/game/client/fonts/title.ttf", "ttf")?
+        let found = missing_imports("/game", "client")?
+        let made: Vec<str> = [item.made.clone() for item in found]
+        assert made == ["client/fonts/title.ttf.import", "client/models/bench.GLB.import", "client/ui/icons/rows.svg.import"]
+
+        // Writing .import files whose dest_files are still absent catches the missing .godot/imported artifacts.
+        std.sys.write_text("/game/client/ui/icons/rows.svg.import", "[remap]\ndest_files=[\"res://.godot/imported/rows.svg-222.ctex\"]\n")?
+        std.sys.write_text("/game/client/models/bench.GLB.import", "[remap]\ndest_files=[\"res://.godot/imported/bench.GLB-333.scn\"]\n")?
+        std.sys.write_text("/game/client/fonts/title.ttf.import", "[remap]\nvalid=false\n")?
+        let after_meta = missing_imports("/game", "client")?
+        let made_after: Vec<str> = [item.made.clone() for item in after_meta]
+        assert made_after.contains(".godot/imported/rows.svg-222.ctex")
+        assert made_after.contains(".godot/imported/bench.GLB-333.scn")
+        assert made_after.contains("client/fonts/title.ttf.import")
+
+        // Once all artifacts are in place, nothing is missing.
+        std.sys.write_text("/game/client/.godot/imported/rows.svg-222.ctex", "ok")?
+        std.sys.write_text("/game/client/.godot/imported/bench.GLB-333.scn", "ok")?
+        std.sys.write_text("/game/client/fonts/title.ttf.import", "[remap]\ndest_files=[\"res://.godot/imported/title.ttf-444.fontdata\"]\n")?
+        std.sys.write_text("/game/client/.godot/imported/title.ttf-444.fontdata", "ok")?
+        assert missing_imports("/game", "client")?.is_empty()
+    }
+}
