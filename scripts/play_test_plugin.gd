@@ -11,18 +11,34 @@ extends EditorPlugin
 ##   press WORD       a click on what the panel Blood has for the signal, such as gdblood:reopen
 ##   quit             the same as closing the window and choosing Save & Quit
 ##   play             the same as F5. Waits for the game to end
+##   play_scene       the same as F6
 ##   change OLD NEW   in the Blood code
 ##   code FILE        put this in place of the Blood code
+##   choose LINK      click on a link in the panel below the editor
+##   until FILE       go on when the file is there, from the project's folder
 
-var _steps := OS.get_environment("PLAY_TEST").split("\n", false)
+var _steps: Array[String] = []
 var _is_busy := false
 var _edited: Array[Resource] = []
+# What `until` waits for.
+var _awaited := ""
+
+
+func _enter_tree() -> void:
+	var file := OS.get_environment("PLAY_TEST_FILE")
+	var raw := FileAccess.get_file_as_string(file) if not file.is_empty() else OS.get_environment("PLAY_TEST")
+	for line in raw.replace("\r\n", "\n").split("\n", false):
+		_steps.append(line)
+	print("PLAY_TEST steps: ", _steps.size())
 
 
 func _process(_delta: float) -> void:
 	var files := EditorInterface.get_resource_filesystem()
 	if _is_busy or files.is_scanning() or files.get_filesystem() == null or EditorInterface.is_playing_scene():
 		return
+	if not _awaited.is_empty() and not FileAccess.file_exists(_awaited):
+		return
+	_awaited = ""
 	if _steps.is_empty():
 		get_tree().quit()
 		return
@@ -77,6 +93,16 @@ func _process(_delta: float) -> void:
 			print("PLAY_TEST plays: ", EditorInterface.is_playing_scene())
 		"code":
 			DirAccess.copy_absolute(step[1], ProjectSettings.globalize_path("res://").path_join("../space_race/main.blood"))
+		"play_scene":
+			EditorInterface.play_current_scene()
+			print("PLAY_TEST plays the scene: ", EditorInterface.is_playing_scene())
+		"choose":
+			var panel: RichTextLabel = EditorInterface.get_base_control().find_children("Blood", "RichTextLabel", true, false)[0]
+			print("PLAY_TEST panel: ", panel.get_parsed_text().strip_edges().replace("\n", " "))
+			panel.meta_clicked.emit(step[1])
+		"until":
+			_awaited = ProjectSettings.globalize_path("res://").path_join(step[1])
+			print("PLAY_TEST waits for ", step[1])
 		"change":
 			var path := ProjectSettings.globalize_path("res://").path_join("../space_race/main.blood")
 			var text := FileAccess.get_file_as_string(path).replace(step[1], step[2])
