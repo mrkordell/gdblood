@@ -83,7 +83,7 @@ pub fn cache_of(program: str, name: str) -> str needs { std.sys.Env, std.sys.Fs 
     let home = std.sys.Env.var("HOME") ?? ""
     let caches = std.sys.Env.var("XDG_CACHE_HOME") ?? if home == "" { "" } else { "$home/.cache" }
     if !caches.starts_with("/") { return "" }
-    let real = (try std.sys.Fs.resolve(program)).ok() ?? program.clone()
+    let real = (try resolved(program)).ok() ?? program.clone()
     let found = (try std.sys.Fs.stat(real)).ok() ?? return ""
     let hash = std.hash.Xxh64.new(0)
     hash.update(std.bytes.of_str("$real ${found.len} ${found.modified.ns}").view_of())

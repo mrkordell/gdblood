@@ -1,82 +1,78 @@
 namespace gdblood_cli
 
-test "in-process source hash matches library_source.sh bit for bit" {
-    provide { std.sys.Host } {
+/// On Linux, also checks parity against `scripts/library_source.sh hash` (skipped on Windows/macOS where Bash may be absent).
+priv fn assert_matches_shell_hash(root: str, dir: str, actual: str) needs { std.sys.Process } fails { std.sys.IoError } {
+    if !std.os.linux() { return }
+    let command = std.sys.command(std.path.join(root, "scripts/library_source.sh"))
+    command.args = ["hash", dir.clone()]
+    let expected: str = std.sys.Process.run_status(command)?.stdout.trim()
+    assert actual == expected
+}
+
+test "cached source hash matches hash_source, hash_source_at_once, and library_source.sh bit for bit" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let root = std.sys.Fs.resolve("../..")?
         let examples = std.path.join(root, "examples")
-        let script = std.path.join(root, "scripts/library_source.sh")
-        let command = std.sys.command(script)
-        command.args = ["hash", examples.clone()]
-        let expected: str = std.sys.Process.run_status(command)?.stdout.trim()
+        let expected = hash_source_in(examples, root)?
+        let parallel = hash_source_at_once_in(examples, root)?
         let cache = SourceHashCache {}
-        let actual1 = try_hash_source(examples, root, mut cache)? ?? ""
-        let actual2 = try_hash_source(examples, root, mut cache)? ?? ""
-        assert expected.len() == 64 && actual1 == expected && actual2 == expected
+        let actual1 = hash_source_fast(examples, root, mut cache)?
+        let actual2 = hash_source_fast(examples, root, mut cache)?
+        assert expected.len() == 64 && parallel == expected && actual1 == expected && actual2 == expected
+        assert_matches_shell_hash(root, examples, actual1)?
     }
 }
 
-test "in-process source hash matches library_source.sh for trailing-slash workspace members" {
-    provide { std.sys.Host } {
+test "source hash handles trailing-slash workspace members consistently" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
         let root = std.sys.Fs.resolve("../..")?
-        let script = std.path.join(root, "scripts/library_source.sh")
         let tmp = std.r#test.TempDir.with_prefix("gdblood-hash-slash-")?
         let dir = tmp.path()
         defer tmp.close_quiet()
         std.sys.Fs.make_dir_all(std.path.join(dir, "ball"))?
         std.sys.write_text(std.path.join(dir, "workspace.blood"), "Workspace {\n    members: [\n        \"ball/\"\n    ]\n}\n")?
         std.sys.write_text(std.path.join(dir, "ball/main.blood"), "namespace ball\npub const N: i64 = 1\n")?
-        let command = std.sys.command(script)
-        command.args = ["hash", dir.clone()]
-        let expected: str = std.sys.Process.run_status(command)?.stdout.trim()
+        let expected = hash_source_in(dir, root)?
+        let parallel = hash_source_at_once_in(dir, root)?
         let cache = SourceHashCache {}
-        let actual = try_hash_source(dir, root, mut cache)? ?? ""
-        assert expected.len() == 64 && actual == expected
+        let actual = hash_source_fast(dir, root, mut cache)?
+        assert expected.len() == 64 && parallel == expected && actual == expected
+        assert_matches_shell_hash(root, dir, actual)?
     }
 }
 
-test "in-process source hash matches library_source.sh on Windows CRLF and special CR files" {
+test "source hash normalizes Windows CRLF and matches on special CR and binary files" {
     provide { std.sys.Host } {
         let root = std.sys.Fs.resolve("../..")?
-        let script = std.path.join(root, "scripts/library_source.sh")
         let tmp = std.r#test.TempDir.with_prefix("gdblood-hash-crlf-")?
         let dir = tmp.path()
         defer tmp.close_quiet()
         std.sys.Fs.make_dir_all(std.path.join(dir, "ball"))?
-        // Baseline LF workspace.
         let ws_lf = "Workspace {\n    members: [\n        \"ball\"\n    ]\n}\n"
         let main_lf = "namespace ball\npub const N: i64 = 1\n"
         std.sys.write_text(std.path.join(dir, "workspace.blood"), ws_lf)?
         std.sys.write_text(std.path.join(dir, "ball/main.blood"), main_lf)?
-        let cmd_lf = std.sys.command(script.clone())
-        cmd_lf.args = ["hash", dir.clone()]
-        let expected_lf: str = std.sys.Process.run_status(cmd_lf)?.stdout.trim()
-        // Same workspace with Windows CRLF line endings must hash identically to LF.
+        let expected_lf = hash_source_in(dir, root)?
+        // Windows CRLF line endings must hash identically to LF.
         std.sys.write_text(std.path.join(dir, "workspace.blood"), ws_lf.replace("\n", "\r\n"))?
         std.sys.write_text(std.path.join(dir, "ball/main.blood"), main_lf.replace("\n", "\r\n"))?
-        let cmd_crlf = std.sys.command(script.clone())
-        cmd_crlf.args = ["hash", dir.clone()]
-        let expected_crlf: str = std.sys.Process.run_status(cmd_crlf)?.stdout.trim()
+        let expected_crlf = hash_source_in(dir, root)?
         let cache = SourceHashCache {}
-        let actual_crlf = try_hash_source(dir, root, mut cache)? ?? ""
+        let actual_crlf = hash_source_fast(dir, root, mut cache)?
         assert expected_lf.len() == 64 && expected_crlf == expected_lf && actual_crlf == expected_crlf
-        // Mid-line CR, double CR before LF, and trailing CR at EOF match sed `s/\r$//` bit for bit.
+        assert_matches_shell_hash(root, dir, actual_crlf)?
+        // Mid-line CR, double CR before LF, and trailing CR at EOF match across all hashers.
         std.sys.write_text(std.path.join(dir, "ball/edge.txt"), "a\rb\nline\r\r\nend\r")?
-        let cmd_edge = std.sys.command(script.clone())
-        cmd_edge.args = ["hash", dir.clone()]
-        let expected_edge: str = std.sys.Process.run_status(cmd_edge)?.stdout.trim()
-        let actual_edge = try_hash_source(dir, root, mut cache)? ?? ""
+        let expected_edge = hash_source_in(dir, root)?
+        let actual_edge = hash_source_fast(dir, root, mut cache)?
         assert actual_edge == expected_edge
-        // Binary file containing a leading NUL + CR stays on the fast path and matches `library_source.sh` (`grep -I` skips it).
+        assert_matches_shell_hash(root, dir, actual_edge)?
+        // Binary file containing NUL + CR is treated as raw bytes across all hashers.
         let bin: Vec<u8> = [0, 13, 10]
         std.sys.Fs.write(std.path.join(dir, "ball/bin.dat"), bin)?
-        let cmd_bin = std.sys.command(script.clone())
-        cmd_bin.args = ["hash", dir.clone()]
-        let expected_bin: str = std.sys.Process.run_status(cmd_bin)?.stdout.trim()
-        let actual_bin = try_hash_source(dir, root, mut cache)? ?? ""
+        let expected_bin = hash_source_in(dir, root)?
+        let actual_bin = hash_source_fast(dir, root, mut cache)?
         assert actual_bin == expected_bin
-        // Non-UTF-8 file with CR (no NUL) falls back (`.None`) so `library_source.sh` decides identically to `grep -I`.
-        let odd: Vec<u8> = [255, 13, 10]
-        std.sys.Fs.write(std.path.join(dir, "ball/odd.dat"), odd)?
-        assert try_hash_source(dir, root, mut cache)? is .None
+        assert_matches_shell_hash(root, dir, actual_bin)?
     }
 }

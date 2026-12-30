@@ -20,7 +20,7 @@ pub fn work_folder(command: str, here: str, asked: str, words: Vec<str>) -> str 
     }
     let folder = here.clone()
     if asked != "" {
-        folder = std.sys.Fs.resolve(asked)?
+        folder = resolved(asked)?
         let is_there = exists(std.path.join(folder, "workspace.blood")) || (command == "play" && exists(std.path.join(folder, "project.godot")))
         if !is_there { fail Stopped { reason: "there is no workspace.blood in $folder, which --root names. Nothing was written" } }
     }
@@ -83,7 +83,7 @@ pub fn PlaceForBlood.find(project: str, here: str, asked: str) -> PlaceForBlood 
         }
         return PlaceForBlood { root, is_in_git }
     }
-    let root = std.sys.Fs.resolve(asked)?
+    let root = resolved(asked)?
     if root != project && !project.starts_with("$root/") { fail Stopped { reason: "$project is not in $root, which --root names. Nothing was written" } }
     if around is .Some(repository) {
         if repository.starts_with("$root/") { fail Stopped { reason: "$repository is a git repository or worktree of its own, and no part of $root. Nothing was written. Name that or a folder in it with --root" } }
@@ -130,7 +130,7 @@ priv fn ask_git(folder: str, words: Vec<str>) -> std.sys.Output needs { std.sys.
 }
 
 /// Git in this folder's own repository, also when a hook of another one started this program.
-pub fn git_command(folder: str, git: str, words: Vec<str>) -> std.sys.Command needs { std.sys.Env } {
+pub fn git_command(folder: str, git: str, words: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let command = command_in(folder, git, words)
     let environment: Vec<str> = []
     let left_out: Vec<str> = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"]
