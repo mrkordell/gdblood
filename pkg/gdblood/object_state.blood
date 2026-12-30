@@ -41,6 +41,8 @@ pub linear struct CellUser {
     /// The id of the object that has the cell, or 0. Godot uses no id twice, so the handle of an object
     /// that was freed does not fit the one that has the cell now.
     priv owner: u64 = 0
+    /// In how many copies `edit` times one again. 0 for the first copy, and after one that took long: see `COPIES_UNTIMED`.
+    priv until_timed: u64 = 0
 }
 
 /// Marks an `editor` that is in a field method. The C layer ends an `edit` that a trap cut off, but it does
@@ -341,8 +343,15 @@ priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
         if opened.block.cells[opened.index].user.editor == 0 {
             if (if in_place { opened.swap_state(.None) } else { opened.share_state() }) is .Some(shared) {
                 opened.block.cells[opened.index].user.editor = std.perf.thread_id()
+                if in_place {
+                    opened.close()
+                    return (own_state<T>(move shared), true)
+                }
+                let until_timed = opened.block.cells[opened.index].user.until_timed
+                opened.block.cells[opened.index].user.until_timed = if until_timed <= 1 { COPIES_UNTIMED } else { until_timed - 1 }
                 opened.close()
-                return (if in_place { own_state<T>(move shared) } else { copy_state<T>(move shared) }, true)
+                if until_timed > 1 { return (duplicate_state<T>(move shared), true) }
+                return (time_copy_of_state<T>(me, key, move shared, until_timed == 0), true)
             }
         }
         gdblood_sys.GdExtensionDispatch.state_release()
@@ -353,14 +362,29 @@ priv fn take_state<T: Class + std.Storable + std.Portable + std.Shareable>(
 // Shorter copies are not worth adding up.
 priv const LONG_COPY_NS: u64 = 10000
 
-/// `own_state` for an `edit`, which warns an author who copies a long list again and again.
-priv fn copy_state<T: Class + std.Storable + std.Portable + std.Shareable>(move shared: Shared<CountedValue<T>>) -> T needs { Godot } {
+// Reading the clock twice takes as long as the rest of an `edit` of a small state. So an object's first copy is timed,
+// and then each 16th, until one was long: from then on all are, as long as they stay long.
+priv const COPIES_UNTIMED: u64 = 16
+
+/// `duplicate_state` for an `edit`, which warns an author who copies a long list again and again.
+priv fn time_copy_of_state<T: Class + std.Storable + std.Portable + std.Shareable>(
+    me: ObjectPlace,
+    key: std.hot.BoxKey<StateBlock<T>>,
+    move shared: Shared<CountedValue<T>>,
+    may_be_long: bool,
+) -> T needs { Godot } {
     let begin = std.perf.now_ns()
-    let begun = gdblood_sys.GdExtensionDispatch.state_copy_begins(begin)
-    let state = own_state<T>(move shared)
+    // Asking for the thread's own time takes longer still. On a busy machine any copy may look long, so one that is short
+    // as a rule must not ask.
+    let begun = if may_be_long { gdblood_sys.GdExtensionDispatch.state_copy_begins(begin) } else { 0 }
+    let state = duplicate_state<T>(move shared)
     let end = std.perf.now_ns()
     // On a busy machine the thread may only have waited for its turn.
     if end - begin >= LONG_COPY_NS {
+        if open_cell<T>(me, key) is .Some(opened) {
+            opened.block.cells[opened.index].user.until_timed = 0
+            opened.close()
+        }
         let spent = gdblood_sys.GdExtensionDispatch.state_copy_ends(end, begun, LONG_COPY_NS)
         if spent != 0 {
             let told = gdblood_sys.GdExtensionDispatch.state_copied(Class.class_name<T>(), end, spent)
@@ -377,14 +401,14 @@ priv fn own_state<T: Class + std.Storable + std.Portable + std.Shareable>(move s
             let CountedValue { value, .. } = move counted
             move value
         }
-        .Err(others) => {
-            let copy: Option<T> = .None
-            look_at(others) { state => copy = .Some(Class.duplicate<T>(state)) }
-            Shared.release(move others)
-            let .Some(state) = move copy else { assert false; return Class.create<T>(Object.none()) }
-            move state
-        }
+        .Err(others) => duplicate_state<T>(move others)
     }
+}
+
+priv fn duplicate_state<T: Class + std.Storable + std.Portable + std.Shareable>(move shared: Shared<CountedValue<T>>) -> T {
+    let state = look_at(shared) { state => Class.duplicate<T>(state) }
+    Shared.release(move shared)
+    state
 }
 
 /// Ends an edit. If the object was freed meanwhile, its last state goes with it.
