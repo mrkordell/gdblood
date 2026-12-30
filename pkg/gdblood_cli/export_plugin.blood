@@ -2,34 +2,45 @@ namespace gdblood_cli
 
 pub const PLUGIN_FOLDER: str = "addons/gdblood"
 
-/// Gives a game that is exported the present version of the plugin that builds its library in Godot's exports, and says
-/// how to turn it on. `gdblood new` made it part of newer games. Returns whether it is on.
+/// The parts that others load come first.
+priv const PLUGIN_FILES: Vec<str> = ["running_build.gd", "build_panel.gd", "scene_guard.gd", "export_plugin.gd", "plugin.cfg"]
+
+/// Keeps the plugin up to date that builds the library for Play and for exports, in a game that has it or that is
+/// exported. `gdblood new` made it part of newer games, and `gdblood upgrade` adds it to older ones. Returns whether it is on.
 ///
-/// `project.godot` is the author's: an open editor would write its own version over a change to it.
+/// `project.godot` is the author's, so a build does not change it.
 pub fn update_export_plugin(gdblood: str, start: str, name: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let root = find_workspace(start)?
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(name, start)?
     workspace.stop_at_older_files()?
     let project = std.path.join(root, game.project_folder)
-    let folder = std.path.join(project, PLUGIN_FOLDER)
-    if !exists(folder) && !exists(std.path.join(project, "export_presets.cfg")) { return false }
-    if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
-    let source = std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER")
-    try {
-        for file in ["plugin.cfg", "export_plugin.gd"] {
-            let copy = std.path.join(folder, file)
-            if !exists(copy) || read_file(copy)? != read_file(std.path.join(source, file))? { stop_unless_marked(copy)? }
-        }
-        std.sys.Fs.make_dir_all(folder)?
-        for file in ["plugin.cfg", "export_plugin.gd"] {
-            let text = read_file(std.path.join(source, file))?
-            let copy = std.path.join(folder, file)
-            if exists(copy) && read_file(copy)? == text { continue }
-            std.sys.Fs.write_atomic(copy, std.bytes.of_str(text).view_of())?
-        }
-        if read_file(std.path.join(project, "project.godot"))?.contains("res://$PLUGIN_FOLDER/plugin.cfg") { return true }
-    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    std.sys.Stdio.eprintln("gdblood: an export can take an outdated library until you turn on the plugin `gdblood` in Godot's Project Settings > Plugins")
+    if exists(std.path.join(project, PLUGIN_FOLDER)) || exists(std.path.join(project, "export_presets.cfg")) {
+        write_plugin(gdblood, project)?
+        if read_file(std.path.join(project, "project.godot"))?.contains(PLUGIN_PATH) { return true }
+    }
+    std.sys.Stdio.eprintln("gdblood: Play in Godot's editor does not build this game yet, and an export can take an outdated library. `gdblood upgrade` turns on the plugin for both")
     false
+}
+
+/// Fails before it changes anything if there are files of somebody else.
+pub fn check_plugin(gdblood: str, project: str) needs { std.sys.Fs } fails { Stopped } {
+    let folder = std.path.join(project, PLUGIN_FOLDER)
+    if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
+    for file in PLUGIN_FILES {
+        let copy = std.path.join(folder, file)
+        if !exists(copy) || read_file(copy)? != read_file(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER/$file"))? { stop_unless_marked(copy)? }
+    }
+}
+
+/// Puts the present version of the plugin into the Godot project.
+pub fn write_plugin(gdblood: str, project: str) needs { std.sys.Fs } fails { Stopped } {
+    check_plugin(gdblood, project)?
+    let folder = std.path.join(project, PLUGIN_FOLDER)
+    std.sys.Fs.make_dir_all(folder) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    for file in PLUGIN_FILES {
+        let text = read_file(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER/$file"))?
+        let copy = std.path.join(folder, file)
+        if !exists(copy) || read_file(copy)? != text { write_file(copy, text)? }
+    }
 }

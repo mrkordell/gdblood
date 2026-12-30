@@ -37,7 +37,7 @@ hash_source() {
     if [[ -d "$root/$member" ]]; then folders+=("$member"); fi
   done < <(list_members <"$root/workspace.blood")
   {
-    (cd "$root" && sha256sum workspace.blood && hash_files "${folders[@]}")
+    (cd "$root" && hash_files workspace.blood && hash_files "${folders[@]}")
     (cd "$here" && hash_files pkg scripts/author_lines_table.sh scripts/lines-clang)
   } | sha256sum | cut -d ' ' -f 1
 }
@@ -60,8 +60,25 @@ print_tools() {
 
 hash_files() {
   if [[ $# == 0 ]]; then return; fi  # `find` would take the whole folder.
-  find -H "$@" \( -name '.?*' -o -name gdblood_generated -o -type d -exec test -e '{}/project.godot' \; \) -prune \
-    -o \( -type f -o -type l \) -print0 | sort -zu | xargs -0r sha256sum
+  # Git on Windows gives a text other line endings, and it is the same source all the same. Both parts run at once,
+  # because Godot's editor waits for this whenever somebody presses Play.
+  awk 'FILENAME == ARGV[1] { plain[substr($0, 67)] = $0; next } { path = substr($0, 67); print path in plain ? plain[path] : $0 }' \
+    <(hash_without_returns "$@") <(list_files "$@" | xargs -0r sha256sum)
+}
+
+hash_without_returns() {
+  local file
+  list_files "$@" | { xargs -0r grep -lIUZF $'\r' -- || true; } | while IFS= read -r -d '' file; do
+    echo "$(sed 's/\r$//' "$file" | sha256sum | cut -d ' ' -f 1)  $file"
+  done
+}
+
+list_files() {
+  local -a project=()
+  # Asking each folder starts a program for each.
+  if [[ -n "$(find -H "$@" -name project.godot -print -quit)" ]]; then project=(-o -type d -exec test -e '{}/project.godot' \;); fi
+  find -H "$@" \( -name '.?*' -o -name gdblood_generated "${project[@]}" \) -prune \
+    -o \( -type f -o -type l \) -print0 | sort -zu
 }
 
 field() { sed -n "s/^$2 //p" "$1" | head -n 1; }
