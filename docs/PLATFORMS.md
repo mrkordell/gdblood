@@ -158,8 +158,10 @@ else. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`, w
 gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt`) beside your game's others.
 
 `scripts/windows_check/` builds two of the examples and a small program that loads libraries without Godot, and
-`.github/workflows/windows.yml` runs them on Windows Server. `gdblood build` and the export plugin only make libraries for Linux so
-far. Before the first import, write the list of extensions as `gdblood build` does, or
+`.github/workflows/windows.yml` runs them on Windows Server. `gdblood build`, Play in the editor and the export plugin make libraries for the
+system that they run on. On Windows they need the program `gdblood.exe`, Blood, `gdblood-clang.exe` and `llvm-mingw` in one folder,
+`%LOCALAPPDATA%\gdblood\tools` or that in GDBLOOD_TOOLS. Nothing fetches these yet; `scripts/windows_native/` does it for a test, and
+`.github/workflows/windows-play.yml` presses Play there. Before the first import, write the list of extensions as `gdblood build` does, or
 [Godot may crash](RULES.md#when-godots-import-crashes): `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
 
 What is different there:

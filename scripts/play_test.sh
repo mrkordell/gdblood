@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Opens a new game in Godot's editor and presses Play, with code that was never built, changed or has a mistake.
 #
-#   scripts/play_test.sh FOLDER GODOT    makes its game in FOLDER, unless one is there
+#   scripts/play_test.sh FOLDER GODOT        makes its game in FOLDER, unless one is there
+#   scripts/play_test.sh FOLDER --prepare    only makes the game, for windows_native/play_on_pc.ps1
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 folder="$(cd "$1" && pwd)"
-godot="$(realpath "$(command -v "$2")")"
+if [[ "$2" != --prepare ]]; then godot="$(realpath "$(command -v "$2")")"; fi
 fail() { echo "error: $1" >&2; cat "$folder/log" >&2; exit 1; }
 game="$folder/space-race"
 [[ -e "$game" ]] || "$ROOT/gdblood" new "$game"
@@ -56,6 +57,7 @@ friends = [NodePath("../Friend")]
 END
 sed -i 's/^    me.button().on_pressed(.*$/&\n    gdblood.print([.String("version-1")])/' space_race/main.blood
 cp godot/heroes.tscn "$folder/heroes.tscn"
+if [[ "$2" == --prepare ]]; then exit; fi
 edit() { PLAY_TEST="$1" "$godot" --headless --path godot --editor >"$folder/log" 2>&1 || fail "the editor failed"; }
 expect() { [[ "$(grep -o "$1" "$folder/log" | wc -l)" == "$2" ]] || fail "not $2 times: $1"; }
 keeps_scene() { diff "$folder/heroes.tscn" godot/heroes.tscn || fail "$1"; }

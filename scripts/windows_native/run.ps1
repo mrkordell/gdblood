@@ -1,6 +1,6 @@
 # On a runner of GitHub: makes it as empty as a computer that has only Godot, lets a new user without rights run
-# build_on_pc.ps1, and then says which programs that user started.
-param([string]$In = $PSScriptRoot)
+# build_on_pc.ps1 or play_on_pc.ps1, and then says which programs that user started.
+param([string]$In = $PSScriptRoot, [string]$Script = 'build_on_pc.ps1')
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -47,9 +47,9 @@ $credential = [pscredential]::new("$env:COMPUTERNAME\$user", $password)
 $powershell = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
 $script:is_player = $true
 
-# Runs build_on_pc.ps1, prints what it says, and returns its exit code and the number of its process.
+# Runs the script, prints what it says, and returns its exit code and the number of its process.
 function Invoke-Player([string]$more, [int]$minutes) {
-    $arguments = "-NoProfile -ExecutionPolicy Bypass -File $shared\windows_native\build_on_pc.ps1 -In $shared $more"
+    $arguments = "-NoProfile -ExecutionPolicy Bypass -File $shared\windows_native\$Script -In $shared $more"
     $who = if ($script:is_player) { @{ Credential = $credential; LoadUserProfile = $true } } else { @{} }
     Remove-Item "$logs\*.txt" -ErrorAction SilentlyContinue
     try {
@@ -90,7 +90,7 @@ $started = @(Get-WinEvent -Oldest -FilterHashtable @{ LogName = 'Security'; Id =
 ''
 'PROGRAMS THAT WERE STARTED'
 $started | Group-Object Program | Sort-Object Count -Descending | ForEach-Object { '  {0,5}  {1}' -f $_.Count, $_.Name }
-$own = [regex]::Escape("\gdblood_try\")
+$own = '\\(gdblood_try|gdblood\\tools)\\'
 $foreign = @($started | Where-Object { $_.Program -notmatch $own -and ($_.Program -notlike "$env:SystemRoot\*" -or $_.Program -match '\\(bash|wsl)\.exe$') })
 if (-not $started) { 'FAILED: Windows noted nothing, so this proves nothing'; $code = 1 }
 if ($foreign) { 'FAILED: programs from elsewhere'; $foreign | Select-Object -First 20 | Format-List; $code = 1 }

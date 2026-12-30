@@ -72,14 +72,15 @@ priv fn choose_blood(tools: str) -> Option<str> needs { std.sys.Env, std.sys.Fs,
     let home = with_slashes(std.sys.Env.var(if std.os.windows() { "USERPROFILE" } else { "HOME" }) ?? "")
     let programs = with_slashes(std.sys.Env.var("LOCALAPPDATA") ?? "")
     let candidates: Vec<str> = if named is .Some(program) { [program.clone()] } else {
+        let ending = if std.os.windows() { ".exe" } else { "" }
         [
-            "$tools/blood/blood"
-            "$tools/blood/bin/blood"
+            "$tools/blood/blood$ending"
+            "$tools/blood/bin/blood$ending"
             "blood"
-            "$home/.blood/toolchains/v$WANTED_BLOOD/blood"
-            "$home/.blood/bin/blood"
-            "$home/.local/blood/blood"
-            "$programs/Programs/Blood/bin/blood"
+            "$home/.blood/toolchains/v$WANTED_BLOOD/blood$ending"
+            "$home/.blood/bin/blood$ending"
+            "$home/.local/blood/blood$ending"
+            "$programs/Programs/Blood/bin/blood$ending"
         ]
     }
     let newer: Option<(str, str)> = .None

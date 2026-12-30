@@ -387,10 +387,11 @@ one trait.
   target may hold files of someone else: a wrong library, or the zip it is in, only gets another name.
 - **Two games in one Godot project cannot have libraries with one file name.** Godot puts all libraries of an export
   into one folder, and the later would replace the earlier without a word. `gdblood build` and the plugin both refuse.
-- **`scripts/library_source.sh` alone says whether a library is up to date.** Builds and exports ask it, so they cannot
-  disagree. A changed file is one with other content: time and Windows line endings do not count. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
-  compares that and Blood's version with the notes beside the library. It is a shell script because it also has to
-  answer where there is no Blood, and the command is written in Blood.
+- **One rule says whether a library is up to date, in two programs.** `source_hash.blood` and `library_source.blood` have it for builds and
+  for Play, `scripts/library_source.sh` for exports on Linux. A test asks both, because they may not disagree. A changed file is one with other content: time and Windows line endings do not count. It hashes every file in the workspace's packages and in gdblood's `pkg`, and the script that makes the table of lines, but nothing that a build writes, and
+  compares that and Blood's version with the notes beside the library. The shell script is there because it has to
+  answer where there is no Blood too, and on Linux Blood builds the command. Windows and macOS get the command ready-made, and have
+  no use for the script.
 - **Godot lets no plugin stop an export**, so after a failed build the plugin names a library that does not exist. Godot
   copies the plugin's libraries before the extension's, and stops at the first it cannot copy. An export of only a pack
   copies none, and Godot ignores a plugin's errors, so on the command line the plugin also sets the exit code. It defers
