@@ -62,8 +62,8 @@ pub trait Class {
     fn runs(state: Self, mut out: Vec<u64>)
     /// Drops the value in `box` if a field can hold such a `Frozen`.
     fn drop_frozen(mut is_dropped: bool, box: u64)
-    /// Gives back what errors left of it. `counter` is the C layer's.
-    fn mend_frozen(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64)
+    /// Gives back what errors left of it. `place_of` and `counter` are the C layer's: a trait cannot ask for a service.
+    fn mend_frozen(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64)
     /// Hands the fields to the next build when the editor reloads the extension.
     fn save(state: Self, mut out: Vec<DictionaryEntry>)
     /// Fills a state that has its default values with what the last build saved.
@@ -331,10 +331,6 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             ext.answer = find_lost<T>(ext.instance)
             .None
         }
-        .MendStates => {
-            mend_states<T>(ext.instance)
-            .None
-        }
         .Recover => {
             recover_state<T>(running_place(ext.instance, ext.object, ext.cell))
             .None
@@ -359,9 +355,10 @@ priv fn Extension.begin_members<H: ClassHandle, T: Class + std.Storable + std.Po
             ext.answer = if is_dropped { 1 } else { 0 }
             .None
         }
-        .MendFrozen => {
-            let is_right = false
-            Class.mend_frozen<T>(mut is_right, ext.member.to_u64()) { mark, align, value => gdblood_sys.GdExtensionDispatch.frozen_counter(mark, align, value) }
+        .MendStates | .MendFrozen => {
+            let is_right = mend<T>(event is .MendStates, ext.instance, ext.member, { mark => gdblood_sys.GdExtensionDispatch.place_of(mark) }) { place, align, value =>
+                gdblood_sys.GdExtensionDispatch.counter(place, align, value)
+            }
             ext.answer = if is_right { 1 } else { 0 }
             .None
         }

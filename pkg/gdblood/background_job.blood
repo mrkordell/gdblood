@@ -152,7 +152,7 @@ pub trait Lent {
     fn push_boxes(lent: Self, mut out: Vec<u64>)
     /// Drops the value in `box` if one of them has its type.
     fn drop_box(mut is_dropped: bool, box: u64)
-    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64)
+    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64)
 }
 
 impl<F: std.Portable + std.Shareable + std.Storable> Lent for Frozen<F> {
@@ -161,8 +161,8 @@ impl<F: std.Portable + std.Shareable + std.Storable> Lent for Frozen<F> {
         push_frozen<F>(mut out, lent)
     }
     fn drop_box(mut is_dropped: bool, box: u64) { drop_frozen<F>(mut is_dropped, box) }
-    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
-        mend_frozen<F>(mut is_right, box, counter)
+    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+        mend_frozen<F>(mut is_right, box, place_of, counter)
     }
 }
 
@@ -175,9 +175,9 @@ impl<A: Lent + std.Copy + std.Storable + std.Portable, B: Lent + std.Copy + std.
         Lent.drop_box<A>(mut is_dropped, box)
         Lent.drop_box<B>(mut is_dropped, box)
     }
-    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
-        Lent.mend_box<A>(mut is_right, box, counter)
-        Lent.mend_box<B>(mut is_right, box, counter)
+    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+        Lent.mend_box<A>(mut is_right, box, place_of, counter)
+        Lent.mend_box<B>(mut is_right, box, place_of, counter)
     }
 }
 
@@ -194,9 +194,9 @@ impl<
         Lent.drop_box<(A, B)>(mut is_dropped, box)
         Lent.drop_box<C>(mut is_dropped, box)
     }
-    fn mend_box(mut is_right: bool, box: u64, counter: |[u64], u64, u64| -> u64) {
-        Lent.mend_box<(A, B)>(mut is_right, box, counter)
-        Lent.mend_box<C>(mut is_right, box, counter)
+    fn mend_box(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+        Lent.mend_box<(A, B)>(mut is_right, box, place_of, counter)
+        Lent.mend_box<C>(mut is_right, box, place_of, counter)
     }
 }
 
@@ -280,7 +280,7 @@ pub fn JobCall.job_sharing<L: Lent + std.Copy + std.Storable + std.Portable, A: 
         if call.request is .DropFrozen {
             Lent.drop_box<L>(mut is_done, call.box)
         } else {
-            Lent.mend_box<L>(mut is_done, call.box) { mark, align, value => gdblood_sys.Jobs.frozen_counter(mark, align, value) }
+            Lent.mend_box<L>(mut is_done, call.box, { mark => gdblood_sys.Jobs.place_of(mark) }) { place, align, value => gdblood_sys.Jobs.counter(place, align, value) }
         }
         call.answer = if is_done { 1 } else { 0 }
         return

@@ -4850,13 +4850,16 @@ void gdblood_sys_frozen_new(uint64_t box) {
 // whether it does before it has anything written there. The box is open meanwhile, so nobody new gets the value. But a callback
 // or a job that began just before may have it, and then nothing is written. Only the main thread asks: nobody else could tell
 // whether that one is reading the value.
+//
+// For the state of an object it is the same. Its box is open too, and a callback of another thread's that began before may have it.
+#define GDBLOOD_MENDS_STATES UINT64_MAX
 static uint64_t g_mended_box;  // 0 if no field has the value any more, so that nobody new gets it.
-uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value) {
-    const uint64_t distance = align > sizeof(uint64_t) ? align : sizeof(uint64_t);
-    _Atomic uint64_t *counter = (_Atomic uint64_t *)((uintptr_t)mark - (uintptr_t)distance);
-    if (mark_len == 0) {
+uint64_t gdblood_sys_counter(uint64_t place, uint64_t align, uint64_t value) {
+    if (place == 0) {
         return 0;
     }
+    const uint64_t distance = align > sizeof(uint64_t) ? align : sizeof(uint64_t);
+    _Atomic uint64_t *counter = (_Atomic uint64_t *)(uintptr_t)(place - distance);
     if (value == 0) {
         return atomic_load(counter);
     }
@@ -4867,6 +4870,8 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
         if (atomic_load(&g_callbacks_elsewhere) > 0) {
             return 0;
         }
+    }
+    if (g_mended_box != 0 && g_mended_box != GDBLOOD_MENDS_STATES) {
         gdblood_lock(&g_frozen_lock);
         const gdblood_frozen_t *frozen = g_frozen_slots ? *gdblood_frozen_link(g_mended_box) : NULL;
         const uint8_t has_job = frozen && frozen->jobs > 0;
@@ -4878,17 +4883,8 @@ uint64_t gdblood_sys_frozen_counter(const uint64_t *mark, size_t mark_len, uint6
     return atomic_exchange(counter, value);
 }
 
-// Its box is open, so nobody new gets the state. Another thread's callback that began before may have it, and then nothing is written.
-uint64_t gdblood_sys_state_counter(const uint64_t *mark, size_t mark_len, uint64_t align, uint64_t value) {
-    if (value != 0 && atomic_load(&g_callbacks_elsewhere) > 0) {
-        return 0;
-    }
-    g_mended_box = 0;
-    return gdblood_sys_frozen_counter(mark, mark_len, align, value);
-}
-
-uint8_t gdblood_sys_is_same_place(const uint64_t *a, size_t a_len, const uint64_t *b, size_t b_len) {
-    return a_len > 0 && b_len > 0 && a == b;
+uint64_t gdblood_sys_place_of(const uint64_t *mark, size_t mark_len) {
+    return mark_len > 0 ? (uint64_t)(uintptr_t)mark : 0;
 }
 
 // Whether `gdblood_keep_value` made it, which gave it the metadata. An author's object dies when the field lets go of it, and
@@ -5353,6 +5349,7 @@ GDBLOOD_COLD void gdblood_mend_states(void) {
             break;
         }
         if (handle) {
+            g_mended_box = GDBLOOD_MENDS_STATES;
             gdblood_ask_box(GDBLOOD_EVENT_MEND_STATES, class_id, handle);
         }
     }

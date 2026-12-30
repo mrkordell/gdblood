@@ -146,7 +146,7 @@ def state_of(place, state_type):
     cell = (cells["ptr"] + index).dereference()
     # An `Option` of a pointer is only that, and null for `.None`.
     (shared,) = words(int(cell["state"].address), 1)
-    if shared == 0 or int(cell["owner"]) != int(place["object"]["id"]):
+    if shared == 0 or int(cell["user"]["owner"]) != int(place["object"]["id"]):
         return None
     # The state is in a `CountedValue`, after its `mark`. In front of that is the number of references, with as much room.
     return gdb.Value(shared + 2 * room_of_mark(state_type)).cast(state_type.pointer()).dereference()

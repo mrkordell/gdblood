@@ -49,7 +49,7 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     match open_cell<T>(me, key) {
         .Some(opened) => {
             old = opened.swap_state(move old)
-            opened.set_editor(0)
+            opened.block.cells[opened.index].user.editor = 0
             opened.close()
         }
         .None => {}
@@ -103,11 +103,11 @@ priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
             continue
         }
         // Another thread's `edit` would undo this change when it ends.
-        if opened.editor() == 0 {
-            if opened.share_guard() is .Some(guard) {
+        if opened.block.cells[opened.index].user.editor == 0 {
+            if opened.block.cells[opened.index].user.share_guard() is .Some(guard) {
                 let taken = if opened.is_read() { opened.share_state() } else { opened.swap_state(.None) }
                 if move taken is .Some(state) {
-                    opened.set_editor(CHANGES_FIELD | std.perf.thread_id())
+                    opened.block.cells[opened.index].user.editor = CHANGES_FIELD | std.perf.thread_id()
                     opened.close()
                     return (move state, move guard)
                 }
@@ -194,7 +194,7 @@ priv fn change_guarded<T: Class + std.Storable + std.Portable + std.Shareable, V
         if std.mem.replace(mut current, .None) is .Some(shared) {
             let own = own_state<T>(move shared)
             if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut own, move taken)) }
-            release_state<T>(std.mem.replace(mut current, .Some(count_value<T>(move own))))
+            release_state<T>(std.mem.replace(mut current, .Some(Shared.new(CountedValue<T> { value: move own }))))
         }
     }
     let .Some(changed) = move current else { assert false }

@@ -13,25 +13,36 @@ pub struct CountedValue<T> {
     pub value: T
 }
 
-pub fn count_value<T: std.Portable + std.Shareable>(move value: T) -> Shared<CountedValue<T>> { Shared.new(CountedValue<T> { value: move value }) }
-
 @inline(always)
 pub fn look_at<T: std.Portable + std.Shareable, R>(shared: Shared<CountedValue<T>>, body: |T| -> R) -> R {
     Shared.with(shared) { counted => body(counted.value) }
 }
 
-/// Makes `wanted` the number of references, if there are more. `counter` is the C layer's `frozen_counter` or `state_counter`. Returns
-/// whether the number is right now.
-priv fn mend_count<T: std.Portable + std.Shareable>(shared: Shared<CountedValue<T>>, wanted: u64, counter: |[u64], u64, u64| -> u64) -> bool {
+/// Where in memory the value is. `place_of` is the C layer's.
+priv fn value_place<T: std.Portable + std.Shareable>(shared: Shared<CountedValue<T>>, place_of: |[u64]| -> u64) -> u64 {
+    let place: u64 = 0
+    Shared.with(shared) { counted => place = place_of(counted.mark[0..1]) }
+    place
+}
+
+/// Makes `wanted` the number of references, if there are more. Returns whether the number is right now.
+///
+/// `place_of` and `counter` are the C layer's. They are handed on from one place, because each closure that is written down is one more
+/// function for every class.
+priv fn mend_count<T: std.Portable + std.Shareable>(
+    shared: Shared<CountedValue<T>>,
+    wanted: u64,
+    place_of: |[u64]| -> u64,
+    counter: |u64, u64, u64| -> u64,
+) -> bool {
     let count = Shared.strong_count(shared)
     if count <= wanted { return true }
+    let place = value_place<T>(shared, place_of)
     let align = std.mem.align_of<CountedValue<T>>()
     // Another Blood may keep it elsewhere. Then the value stays until the game quits.
-    let is_there = Shared.with(shared) { counted => counter(counted.mark[0..1], align, 0) == count }
+    if counter(place, align, 0) != count { return false }
     let another = shared.share()
-    let is_right = Shared.with(shared) { counted =>
-        is_there && counter(counted.mark[0..1], align, 0) == count + 1 && counter(counted.mark[0..1], align, wanted + 1) == count + 1
-    }
+    let is_right = counter(place, align, 0) == count + 1 && counter(place, align, wanted + 1) == count + 1
     Shared.release(move another)
     is_right
 }
