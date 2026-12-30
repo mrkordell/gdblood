@@ -103,7 +103,7 @@ pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command 
 pub const MAX_TRIES: u64 = 10
 
 /// What the command tells `lines-clang`.
-priv const OWN_SETTINGS: Vec<str> = ["GDBLOOD_LINES_CLANG", "GDBLOOD_ROOT", "GDBLOOD_CLANG_VERSION", "GDBLOOD_OBJECTS"]
+priv const OWN_SETTINGS: Vec<str> = ["GDBLOOD_LINES_CLANG", "GDBLOOD_RESOLVED_CLANG", "GDBLOOD_ROOT", "GDBLOOD_CLANG_VERSION", "GDBLOOD_OBJECTS"]
 
 /// Of the store that builds use in Blood's cache. In one store, a command that starts after a change stops the one that
 /// is running. So a build of `watch` would end the author's `blood test` with an error that is not about their code.
@@ -159,11 +159,13 @@ pub fn build_game(wanted: WantedGame) -> BuiltGame needs { std.sys.Clock, std.sy
 }
 
 priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let hash_cache = SourceHashCache {}
+    let stamp = ToolStamp {}
     for tries in 1..MAX_TRIES + 1 {
-        let source = hash_source(root)?
+        let source = hash_source_fast(root, wanted.gdblood, mut hash_cache)?
         let said: Vec<str> = []
-        let tried = try compile_game(wanted, root, source, mut said)
-        let is_outdated = hash_source(root)? != source
+        let tried = try compile_game(wanted, root, source, mut stamp, mut said)
+        let is_outdated = hash_source_fast(root, wanted.gdblood, mut hash_cache)? != source
         if is_outdated && wanted.is_watched { fail Stopped { reason: OVERTAKEN } }
         if is_outdated && tries < MAX_TRIES {
             tell("gdblood: the source changed during the build, which starts over")
@@ -172,17 +174,17 @@ priv fn build_in(root: str, wanted: WantedGame) -> BuiltGame needs { std.sys.Env
         if !wanted.is_reported || is_outdated || tried is .Err(_) { for text in said { tell(text) } }
         if is_outdated { fail give_up(tried is .Ok(_), if tried is .Err(Stopped { reason }) { reason } else { "" }) }
         let built = install_library(root, tried?, source, wanted.builds is .Place { .. })?
-        built.share(source) catch { std.sys.IoError { kind, path } => { tell("gdblood: warning: other folders have to build this again: ${stop_on_io(std.sys.IoError { kind, path }).reason}") }, _ => ? }
+        built.share(source, mut stamp) catch { std.sys.IoError { kind, path } => { tell("gdblood: warning: other folders have to build this again: ${stop_on_io(std.sys.IoError { kind, path }).reason}") }, _ => ? }
         return built
     }
     fail Stopped { reason: "the source keeps changing" }
 }
 
 /// Leaves the libraries to the other clones and worktrees, if these can come to have the same source.
-priv fn BuiltGame.share(built: BuiltGame, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+priv fn BuiltGame.share(built: BuiltGame, source: str, mut stamp: ToolStamp) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let missing: Vec<(str, str)> = []
     for build in built.builds {
-        let path = shared_library(source, built.game.package, build.kind_name(), blood_program()?)? ?? continue
+        let path = shared_library(source, built.game.package, build.kind_name(), blood_program()?, mut stamp)? ?? continue
         // The notes say that this file is the one from this source.
         if !exists("$path.sha256") && build.is_up_to_date(built.root, source)? { missing.push((std.path.join(built.root, build.paths[0]), path)) }
     }
@@ -208,7 +210,7 @@ priv struct CompiledGame {
     class_docs: str
 }
 
-priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: ToolStamp, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(wanted.name, wanted.here)?
     let libraries = game.find_libraries()?
@@ -217,6 +219,10 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
     let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?
 
     let builds = libraries.plan(wanted.builds)
+    if libraries.shared is .Some(_) && (wanted.builds is .Every || wanted.builds is .Editor) {
+        let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+        tell("gdblood: making a release build because $file names one library for debug and release. Pass --debug, enable the export plugin, or give each its own library for faster debug builds")
+    }
     // Before the long part.
     for build in builds { for path in build.paths { stop_unless_own(std.path.join(root, path))? } }
     let compiled: Vec<Option<str>> = []
@@ -230,11 +236,11 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<s
         }
         // Not to `output`, which Blood compares with what it wrote.
         let taken = "$output.shared"
-        let shared = shared_library(source, game.package, build.kind_name(), blood)?
+        let shared = shared_library(source, game.package, build.kind_name(), blood, mut stamp)?
         let is_taken = if shared is .Some(path) { take_shared(path, taken) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) } } else { false }
         if is_taken { tell("gdblood: this source is built already, in another folder on this computer") }
         if is_taken && build.kind is .Release { say_if_slower(mut said)? }
-        compiled.push(.Some(if is_taken { taken } else { compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, mut said)? }))
+        compiled.push(.Some(if is_taken { taken } else { compile_library(workspace, wanted, plan, game, blood, build.kind, output, source, mut stamp, mut said)? }))
     }
     if unread != "" { fail Stopped { reason: "gdblood cannot read $unread, although Blood can. Please report this." } }
     let class_docs = ""
@@ -252,6 +258,7 @@ priv fn compile_library(
     build_kind: BuildKind,
     library: str,
     source: str,
+    mut stamp: ToolStamp,
     mut said: Vec<str>,
 ) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let root = workspace.root
@@ -266,7 +273,7 @@ priv fn compile_library(
         let has_lines = std.os.linux() && (is_debug || can_read_lines()?)
         if has_lines { arguments.push("--symbols") }
         // Another version of Blood starts over too.
-        let version = std.sys.Process.run_status(command_in(root, blood, ["--version"]))?.stdout
+        let version = stamp.blood_version(blood)?
         let built_with = "$library.built-with"
         if !std.sys.Fs.exists(library)? || (try std.sys.Fs.read_text(built_with)).ok() != .Some(version.clone()) {
             tell("gdblood: the first build in a folder goes through the whole game and can take minutes. After that, only through what changed")
@@ -340,6 +347,10 @@ priv fn ClangChoice.find(build_kind: BuildKind, root: str) -> ClangChoice needs 
     asked.env = .Some(environment.clone())
     let answer = std.sys.Process.run_status(asked)?
     if !(answer.status is .Code { code: 0 }) { return ClangChoice { environment: unchanged } }
+    let resolved_asked = gdblood_script("lines-clang", ["--gdblood-clang"])?
+    resolved_asked.env = .Some(environment.clone())
+    let resolved: str = std.sys.Process.run_status(resolved_asked)?.stdout.trim()
+    if resolved != "" { environment.push("GDBLOOD_RESOLVED_CLANG=$resolved") }
     if build_kind is .Debug {
         environment.push("GDBLOOD_ROOT=$root")
         environment.push("GDBLOOD_CLANG_VERSION=${answer.stdout}")

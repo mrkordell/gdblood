@@ -1079,11 +1079,15 @@ def try_deleted_class(game: Path, _name: str) -> str:
 
 def try_edit_check_could_not_check(game: Path, _name: str) -> str:
     """When edit_check cannot verify `edit` closures, `check` and `check --quick` fail non-zero and never print GOOD."""
+    # Plain `move items` inside `edit_in_place` is rewritten and verified directly; moving a field of a captured struct
+    # (`move b.items`) still hits `[check] unsupported closure` in the non-inlined copy and must exit 2 (`could_not_check`).
     append(game, COUNTER, """
-pub fn ClickCounter.move_in_edit(me: ClickCounter) needs { gdblood.Godot } {
-    let items: Vec<i64> = [1, 2]
+pub struct Boxed { pub items: Vec<i64> }
+
+pub fn ClickCounter.move_field_in_edit(me: ClickCounter) needs { gdblood.Godot } {
+    let b = Boxed { items: [1, 2] }
     me.edit_in_place() { mut s =>
-        let taken: Vec<i64> = move items
+        let taken: Vec<i64> = move b.items
         s.clicks += taken.len().to_i64()
     }
 }

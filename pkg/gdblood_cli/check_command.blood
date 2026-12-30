@@ -255,7 +255,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let checked = in_turn(workspace.root) {
         has_turn = true
         state.note_turn(begin)
-        check_code(workspace, gdblood, game, mut state)?
+        check_code(workspace, gdblood, game, options.is_quick, mut state)?
     } catch {
         Stopped { reason } => {
             if !has_turn { state.note_turn(begin) }
@@ -287,8 +287,8 @@ priv struct CheckedCode {
     knowledge: Option<GameKnowledge> = .None
 }
 
-/// The steps before the build.
-priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+/// The steps before the build. With `is_quick`, stops before the edit-safety pass once code errors are already found.
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
     let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
@@ -296,7 +296,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
     if has_error(found) {
         let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !plan.is_mended(problem) })
         for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
-        knowledge.add_edits(mut found)?
+        if !is_quick { knowledge.add_edits(mut found)? }
         return CheckedCode { found }
     }
     state.done.push("markers")
@@ -306,7 +306,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
     }
     state.done.push("rules")
     for problem in check_types(mut knowledge, false, mut state)? { found.push(problem.clone()) }
-    knowledge.add_edits(mut found)?
+    if !is_quick || !has_error(found) { knowledge.add_edits(mut found)? }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("types")
     for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
@@ -319,7 +319,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
 priv fn GameKnowledge.add_edits(mut k: GameKnowledge, mut found: Vec<Problem>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let is_right = !has_error(found)
     let blocked = ""
-    for problem in k.check_edits()? {
+    for problem in k.check_edits(is_right)? {
         if problem.kind == "could_not_check" {
             // With a mistake elsewhere, that Blood has something to say is no news.
             if is_right && blocked == "" { blocked = problem.message.clone() }
@@ -664,14 +664,15 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
 }
 
 /// Builds what `play` and `check` run: a debug build, whose errors name lines and whose fields can be read. If
-/// exported games load the same file, it stays a release build, so that no debug build is shipped by accident.
+/// exported games load the same file and the export plugin is not enabled, it stays a release build, so that no debug
+/// build is shipped by accident.
 ///
 /// With `is_reported` the caller has what a build warns of, and says it itself.
 pub fn build_for_tools(workspace: GameWorkspace, gdblood: str, game: Game, is_reported: bool = false) -> BuiltGame needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
     let libraries = game.find_libraries()?
     let wanted = WantedGame { gdblood: gdblood.clone(), here: workspace.root.clone(), name: game.package.clone(), builds: .Debug, is_reported }
-    if libraries.shared is .None { return build_game(wanted)? }
+    if libraries.shared is .None || has_enabled_export_plugin(workspace.root, game.project_folder) { return build_game(wanted)? }
     std.sys.Stdio.eprintln("gdblood: this makes a release build, whose fields cannot be read: $file names one library for `linux.debug` and `linux.release`. Give each its own.")
     wanted.builds = .Release
     build_game(wanted)?

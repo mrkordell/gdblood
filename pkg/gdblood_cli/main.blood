@@ -244,8 +244,9 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
         builds = .Place { kind, path: path_from(resolved(".")?, arguments.output) }
     } else if builds_for_author {
         let exports_build = update_export_plugin(arguments.gdblood, here, arguments.name)?
-        // Without the plugin nothing else would keep the library of exports up to date.
-        if arguments.command == "build" && arguments.wanted is .None { builds = if exports_build { .Editor } else { .Every } }
+        // With the export plugin enabled, exports always build their own release library, so `build` can stay a fast debug
+        // build even when `.gdextension` names one library for both. Without the plugin, `build` keeps exports up to date.
+        if arguments.command == "build" && arguments.wanted is .None { builds = if exports_build { .Debug } else { .Every } }
     }
     let wanted = WantedGame { gdblood: arguments.gdblood.clone(), here: here.clone(), name: arguments.name.clone(), builds, is_watched: arguments.command == "watch" }
     match arguments.command {
