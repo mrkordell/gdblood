@@ -697,10 +697,6 @@ pub fn Quaternion.get_axis(value: Quaternion) -> Vector3 {
     Vector3 { x: value.x * r, y: value.y * r, z: value.z * r }
 }
 pub fn Quaternion.get_angle(value: Quaternion) -> f32 { 2.0 * godot_acosf(value.w) }
-pub fn Quaternion.log(value: Quaternion) -> Quaternion {
-    let v = value.get_axis().scale(value.get_angle())
-    Quaternion { x: v.x, y: v.y, z: v.z, w: 0.0 }
-}
 pub fn Quaternion.exp(value: Quaternion) -> Quaternion {
     let src_v = Vector3 { x: value.x, y: value.y, z: value.z }
     let theta = src_v.length()
@@ -755,81 +751,6 @@ pub fn Quaternion.slerpni(value: Quaternion, to: Quaternion, weight: f32) -> Qua
         z: inv_factor * value.z + new_factor * to.z
         w: inv_factor * value.w + new_factor * to.w
     }
-}
-priv fn align_cubic_quaternions(
-    value: Quaternion, b: Quaternion, pre_a: Quaternion, post_b: Quaternion,
-) -> (Quaternion, Quaternion, Quaternion, Quaternion) {
-    let from_q = Basis.from_quaternion(value).get_rotation_quaternion()
-    let pre_q = Basis.from_quaternion(pre_a).get_rotation_quaternion()
-    let to_q = Basis.from_quaternion(b).get_rotation_quaternion()
-    let post_q = Basis.from_quaternion(post_b).get_rotation_quaternion()
-    if signbit_f32(from_q.dot(pre_q)) { pre_q = pre_q.neg() }
-    let flip2 = signbit_f32(from_q.dot(to_q))
-    if flip2 { to_q = to_q.neg() }
-    let flip3 = if flip2 { to_q.dot(post_q) <= 0.0 } else { signbit_f32(to_q.dot(post_q)) }
-    if flip3 { post_q = post_q.neg() }
-    (from_q, pre_q, to_q, post_q)
-}
-/// Identity when `value` or `b` is not unit length, matching Godot's `MATH_CHECKS` fallback.
-pub fn Quaternion.spherical_cubic_interpolate(
-    value: Quaternion, b: Quaternion, pre_a: Quaternion, post_b: Quaternion, weight: f32,
-) -> Quaternion {
-    if !value.is_normalized() || !b.is_normalized() { return Quaternion.IDENTITY }
-    let (from_q, pre_q, to_q, post_q) = align_cubic_quaternions(value, b, pre_a, post_b)
-    let from_inv = from_q.inverse()
-    let ln_to = from_inv.mul(to_q).log()
-    let ln_pre = from_inv.mul(pre_q).log()
-    let ln_post = from_inv.mul(post_q).log()
-    let ln1 = Quaternion {
-        x: cubic_mix(0.0, ln_to.x, ln_pre.x, ln_post.x, weight)
-        y: cubic_mix(0.0, ln_to.y, ln_pre.y, ln_post.y, weight)
-        z: cubic_mix(0.0, ln_to.z, ln_pre.z, ln_post.z, weight)
-        w: 0.0
-    }
-    let q1 = from_q.mul(ln1.exp())
-    let to_inv = to_q.inverse()
-    let ln_from = to_inv.mul(from_q).log()
-    let ln_pre2 = to_inv.mul(pre_q).log()
-    let ln_post2 = to_inv.mul(post_q).log()
-    let ln2 = Quaternion {
-        x: cubic_mix(ln_from.x, 0.0, ln_pre2.x, ln_post2.x, weight)
-        y: cubic_mix(ln_from.y, 0.0, ln_pre2.y, ln_post2.y, weight)
-        z: cubic_mix(ln_from.z, 0.0, ln_pre2.z, ln_post2.z, weight)
-        w: 0.0
-    }
-    let q2 = to_q.mul(ln2.exp())
-    q1.slerp(q2, weight)
-}
-/// Identity when `value` or `b` is not unit length, matching Godot's `MATH_CHECKS` fallback.
-pub fn Quaternion.spherical_cubic_interpolate_in_time(
-    value: Quaternion, b: Quaternion, pre_a: Quaternion, post_b: Quaternion,
-    weight: f32, b_t: f32, pre_a_t: f32, post_b_t: f32,
-) -> Quaternion {
-    if !value.is_normalized() || !b.is_normalized() { return Quaternion.IDENTITY }
-    let (from_q, pre_q, to_q, post_q) = align_cubic_quaternions(value, b, pre_a, post_b)
-    let from_inv = from_q.inverse()
-    let ln_to = from_inv.mul(to_q).log()
-    let ln_pre = from_inv.mul(pre_q).log()
-    let ln_post = from_inv.mul(post_q).log()
-    let ln1 = Quaternion {
-        x: cubic_mix_in_time(0.0, ln_to.x, ln_pre.x, ln_post.x, weight, b_t, pre_a_t, post_b_t)
-        y: cubic_mix_in_time(0.0, ln_to.y, ln_pre.y, ln_post.y, weight, b_t, pre_a_t, post_b_t)
-        z: cubic_mix_in_time(0.0, ln_to.z, ln_pre.z, ln_post.z, weight, b_t, pre_a_t, post_b_t)
-        w: 0.0
-    }
-    let q1 = from_q.mul(ln1.exp())
-    let to_inv = to_q.inverse()
-    let ln_from = to_inv.mul(from_q).log()
-    let ln_pre2 = to_inv.mul(pre_q).log()
-    let ln_post2 = to_inv.mul(post_q).log()
-    let ln2 = Quaternion {
-        x: cubic_mix_in_time(ln_from.x, 0.0, ln_pre2.x, ln_post2.x, weight, b_t, pre_a_t, post_b_t)
-        y: cubic_mix_in_time(ln_from.y, 0.0, ln_pre2.y, ln_post2.y, weight, b_t, pre_a_t, post_b_t)
-        z: cubic_mix_in_time(ln_from.z, 0.0, ln_pre2.z, ln_post2.z, weight, b_t, pre_a_t, post_b_t)
-        w: 0.0
-    }
-    let q2 = to_q.mul(ln2.exp())
-    q1.slerp(q2, weight)
 }
 /// Zero for a non-unit quaternion, matching Godot's `MATH_CHECKS` fallback.
 pub fn Quaternion.get_euler(value: Quaternion, order: i64 = 2) -> Vector3 {
