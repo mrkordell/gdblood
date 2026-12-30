@@ -1040,7 +1040,12 @@ test "raw Ref<T> in State and Keep<Node> are refused with clear advice" {
     let keep_node = "namespace shop\n@derive(gdblood.Class)\npub struct Holder.State {\n    pub node: gdblood.Node\n    pub child: gdblood.Keep<gdblood.Button> = gdblood.Keep.none()\n}\n"
     assert only_says(plan_files([("shop/holder.blood", "shop", keep_node)]), "only for `RefCounted` resources")
 
+    let keep_nested = "namespace shop\n@derive(gdblood.Class)\npub struct Holder.State {\n    pub node: gdblood.Node\n    pub children: Vec<gdblood.Keep<gdblood.Button>> = []\n}\n"
+    assert only_says(plan_files([("shop/holder.blood", "shop", keep_nested)]), "only for `RefCounted` resources")
+
     let linear_err = "[check] rejected trait_bound: `gdblood.state_key` requires `Discard` on type argument 1, but found field `glyph`: a linear type at shop/icon.blood:5:5"
     let explained = explain_linear_ref_in_state(linear_err) ?? ""
     assert explained.starts_with("shop/icon.blood:5: error:") && explained.contains("gdblood.Keep<T>")
+    let other_linear = "[check] rejected trait_bound: `shop.drop_it` requires `Discard` on type argument 1, but found a linear type at shop/icon.blood:9:5"
+    assert explain_linear_ref_in_state(other_linear) is .None
 }

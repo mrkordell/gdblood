@@ -456,15 +456,13 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
                 )
                 continue
             }
-            if field.name != "node" && type_arguments(field.type_text, "gdblood.Keep") is .Some(args) && args.len() == 1 {
-                if source.engine_class(args[0]) is .Some(cls) && !source.bindings.is_counted(cls) {
-                    plan.report(
-                        file,
-                        field.line,
-                        "`gdblood.Keep<gdblood.$cls>` is only for `RefCounted` resources (such as textures, fonts, styles, or tweens), not `Node` classes. Store `gdblood.$cls` or `Option<gdblood.$cls>` directly",
-                    )
-                    continue
-                }
+            if field.name != "node" && source.non_counted_in_keep(field.type_text) is .Some(cls) {
+                plan.report(
+                    file,
+                    field.line,
+                    "`gdblood.Keep<gdblood.$cls>` is only for `RefCounted` resources (such as textures, fonts, styles, or tweens), not `Node` classes. Store `gdblood.$cls` or `Option<gdblood.$cls>` directly",
+                )
+                continue
             }
             if !field.unknown_keys.is_empty() || field.is_unclear || field.has_default || field.name == "node" || source.is_scene_field(declared, field) { continue }
             plan.report(file, field.line, "`${plain_name(field.name)}` needs a default value: Godot creates objects with no arguments")
@@ -473,6 +471,21 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         classes.push(ClassLines { class: i, has_node_base: base != "" && source.bindings.is_node(base) })
     }
     classes
+}
+
+priv fn Source.non_counted_in_keep(source: Source, type_text: str) -> Option<str> {
+    if type_arguments(type_text, "gdblood.Keep") is .Some(args) && args.len() == 1 {
+        if source.engine_class(args[0]) is .Some(cls) && !source.bindings.is_counted(cls) { return .Some(cls) }
+        return .None
+    }
+    for container in ["Option", "Vec", "Map", "Set", "OrderedMap"] {
+        if type_arguments(type_text, container) is .Some(args) {
+            for arg in args {
+                if source.non_counted_in_keep(arg) is .Some(found) { return .Some(found) }
+            }
+        }
+    }
+    .None
 }
 
 priv fn unknown_key(key: str) -> str {

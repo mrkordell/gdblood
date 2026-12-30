@@ -183,6 +183,18 @@ pub fn TweenBuilder.method<T: ClassHandle, A: GodotType>(
     TweenBuilder { tween: b.tween, step }
 }
 
+/// Like `method`, converting typed `GodotType` `from` and `to` values automatically.
+pub fn TweenBuilder.method_value<T: ClassHandle, A: GodotType>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, A>,
+    move from: A,
+    move to: A,
+    duration: f64,
+) -> TweenBuilder needs { Godot } {
+    b.method(me, handler, GodotType.to_variant<A>(move from), GodotType.to_variant<A>(move to), duration)
+}
+
 /// Runs `sub` as a nested subtween step inside `b`.
 pub fn TweenBuilder.subtween(b: TweenBuilder, sub: TweenBuilder) -> TweenBuilder needs { Godot } {
     if b.tween.is_null() || sub.tween.is_null() { return TweenBuilder { tween: b.tween, step: .None } }
