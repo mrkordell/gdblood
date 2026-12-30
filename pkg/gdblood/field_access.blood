@@ -16,7 +16,7 @@ pub fn open_to_read<T: Class + std.Storable + std.Portable + std.Shareable>(
     field: str,
 ) -> OpenedState<T> needs { Godot } {
     loop {
-        match open_state<T>(me, key, field) {
+        match open_state<T>(me, field) {
             .Some(opened) => return move opened
             .None => trap_with(gone_text(me.object, field))
         }
@@ -43,10 +43,11 @@ pub fn change_field<T: Class + std.Storable + std.Portable + std.Shareable, V: s
     move value: V,
     change: |mut T, move V| -> R,
 ) -> R needs { Godot } {
-    let (state, guard) = begin_change<T>(me, key, field)
+    if keeps_plain<T>() { return change_plain<T, V, R>(me, field, move value, change) }
+    let (state, guard) = begin_change<T>(me, field)
     let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
     let old: Option<Shared<CountedValue<T>>> = .Some(move changed)
-    match open_cell<T>(me, key) {
+    match open_cell<T>(me) {
         .Some(opened) => {
             old = opened.swap_state(move old)
             opened.block.cells[opened.index].user.editor = 0
@@ -67,9 +68,10 @@ pub fn change_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: st
     move value: V,
     change: |mut T, move V| -> R,
 ) -> R needs { Godot } {
-    let (state, guard) = begin_change<T>(me, key, field)
+    if keeps_plain<T>() { return change_plain<T, V, R>(me, field, move value, change) }
+    let (state, guard) = begin_change<T>(me, field)
     let (changed, result) = change_guarded<T, V, R>(move state, guard, move value, change)
-    put_state<T>(me, key, move changed, false, false)
+    put_state<T>(me, move changed, false, false)
     Shared.release_mutex(move guard)
     result
 }
@@ -82,23 +84,57 @@ pub fn take_kept<T: Class + std.Storable + std.Portable + std.Shareable, V: std.
     move empty: V,
     change: |mut T, move V| -> V,
 ) -> V needs { Godot } {
-    let (state, guard) = begin_change<T>(me, key, field)
+    if keeps_plain<T>() { return change_plain<T, V, V>(me, field, move empty, change) }
+    let (state, guard) = begin_change<T>(me, field)
     let (changed, taken) = change_guarded<T, V, V>(move state, guard, move empty, change)
-    put_state<T>(me, key, move changed, false, true)
+    put_state<T>(me, move changed, false, true)
     Shared.release_mutex(move guard)
     taken
+}
+
+/// `change_field` for a plain state. The change is made to a copy, so a trap in it costs the object nothing.
+priv fn change_plain<T: Class + std.Storable + std.Portable + std.Shareable, V: std.Storable, R: std.Storable>(
+    me: ObjectPlace,
+    field: str,
+    move value: V,
+    change: |mut T, move V| -> R,
+) -> R needs { Godot } {
+    let wait = ThreadWait {}
+    loop {
+        let .Some(opened) = open_cell<T>(me) else {
+            trap_with(gone_text(me.object, field))
+            continue
+        }
+        // Another thread's `edit` would undo this change when it ends.
+        if opened.block.cells[opened.index].user.editor == 0 && opened.block.cells[opened.index].user.has_plain {
+            if opened.block.cells[opened.index].user.share_guard() is .Some(guard) {
+                let state = opened.copy_plain()
+                opened.block.cells[opened.index].user.editor = CHANGES_FIELD | std.perf.thread_id()
+                opened.close()
+                let given: Option<V> = .Some(move value)
+                let outcome: Option<R> = .None
+                Shared.with_mutex(guard) { mut _held =>
+                    if std.mem.replace(mut given, .None) is .Some(taken) { outcome = .Some(change(mut state, move taken)) }
+                }
+                return_plain<T>(me, move state)
+                Shared.release_mutex(move guard)
+                let .Some(result) = move outcome else { assert false }
+                return move result
+            }
+        }
+        close_and_wait<T>(me, move opened, mut wait, field)
+    }
 }
 
 /// Marks the cell as being changed by this thread. The state stays in it if somebody is reading it: then it has
 /// to be copied anyway, and the old one is still there after a trap.
 priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
     me: ObjectPlace,
-    key: std.hot.BoxKey<StateBlock<T>>,
     field: str,
 ) -> (Shared<CountedValue<T>>, Shared<std.sync.Mutex<bool>>) needs { Godot } {
     let wait = ThreadWait {}
     loop {
-        let .Some(opened) = open_cell<T>(me, key) else {
+        let .Some(opened) = open_cell<T>(me) else {
             trap_with(gone_text(me.object, field))
             continue
         }
@@ -114,7 +150,7 @@ priv fn begin_change<T: Class + std.Storable + std.Portable + std.Shareable>(
                 Shared.release_mutex(move guard)
             }
         }
-        close_and_wait<T>(me, key, move opened, mut wait, field)
+        close_and_wait<T>(me, move opened, mut wait, field)
     }
 }
 

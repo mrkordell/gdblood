@@ -82,15 +82,14 @@ priv fn fill_scene_fields<T: Class + std.Storable + std.Portable + std.Shareable
     }
     if nodes.is_empty() { return }
 
-    let key = Class.box_key<T>()
-    let (state, found) = take_state<T>(me, key, true)
+    let (state, found) = take_state<T>(me, true)
     for node in mut nodes {
         if node.object.is_null() { continue }
         node.fits = Class.set_scene_field<T>(mut state, node.index, .Object(node.object)) { object, class_name, kind =>
             find_object(object, class_name, kind)
         }
     }
-    if found { return_state<T>(me, key, move state) }
+    if found { return_state<T>(me, move state) }
 
     for node in nodes {
         let field = fields[node.index].clone()

@@ -201,6 +201,9 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
     let mend_frozen = std.meta.block_stmts(mut b, mends)
     let holds_resources = std.meta.bool_lit(mut b, holds)
     let holds_runs = std.meta.bool_lit(mut b, !runs.is_empty())
+    let is_all_plain = !holds && runs.is_empty() && frozen.is_empty()
+    for f in fields { if is_all_plain && !is_plain_type(s, mut b, f.ty, 0) { is_all_plain = false } }
+    let is_plain = std.meta.bool_lit(mut b, is_all_plain)
     let list_runs = std.meta.block_stmts(mut b, runs)
 
     let class_type = std.meta.push_ty(mut b, .Named { def: s.target, args: [] })
@@ -251,6 +254,7 @@ priv fn plan_class(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.R
         member("scene_fields", scene_fields)
         member("set_scene_field", set_scene_field)
         member("holds_resources", holds_resources)
+        member("is_plain", is_plain)
         member("resources", resources)
         member("holds_runs", holds_runs)
         member("runs", list_runs)

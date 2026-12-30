@@ -6,7 +6,7 @@ namespace gdblood
 
 /// Says that the state of the object is another one now. Written after each change by the `gdblood` command.
 pub fn note_change<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, key: std.hot.BoxKey<StateBlock<T>>) needs { Godot } {
-    let .Some(opened) = open_cell<T>(me, key) else { return }
+    let .Some(opened) = open_cell<T>(me) else { return }
     gdblood_sys.GdExtensionDispatch.state_changed(opened.name)
     opened.close()
 }
@@ -25,8 +25,14 @@ pub fn end_shown_edit<T: Class + ComparedState + std.Storable + std.Portable + s
 }
 
 priv fn is_kept_state<T: Class + ComparedState + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, state: T) -> bool {
-    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return true }
+    let .Some(opened) = open_cell<T>(me) else { return true }
     // Comparing takes too long for an open box.
+    if keeps_plain<T>() {
+        let before = opened.copy_plain()
+        let has_before = opened.has_state()
+        opened.close()
+        return has_before && ComparedState.same<T>(before, state, ALL_FIELDS)
+    }
     let kept = opened.share_state()
     opened.close()
     let is_same = if kept is .Some(before) { look_at(before) { s => ComparedState.same<T>(s, state, ALL_FIELDS) } } else { false }
@@ -132,7 +138,7 @@ priv fn share_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: 
 
 /// The state that `changed` showed last.
 priv fn share_last<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace) -> Option<Shared<CountedValue<T>>> {
-    let .Some(opened) = open_cell<T>(me, Class.box_key<T>()) else { return .None }
+    let .Some(opened) = open_cell<T>(me) else { return .None }
     let last: Option<Shared<CountedValue<T>>> = if opened.block.cells[opened.index].last is .Some(shown) { .Some(Shared.share(shown)) } else { .None }
     opened.close()
     last
@@ -141,7 +147,7 @@ priv fn share_last<T: Class + std.Storable + std.Portable + std.Shareable>(me: O
 /// Remembers what `changed` has shown, for its next `was`.
 priv fn keep_shown<T: Class + std.Storable + std.Portable + std.Shareable>(me: ObjectPlace, move state: Shared<CountedValue<T>>) {
     let last: Option<Shared<CountedValue<T>>> = .Some(move state)
-    match open_cell<T>(me, Class.box_key<T>()) {
+    match open_cell<T>(me) {
         .Some(opened) => {
             last = std.mem.replace(mut opened.block.cells[opened.index].last, move last)
             opened.close()

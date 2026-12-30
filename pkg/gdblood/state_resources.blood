@@ -125,6 +125,36 @@ priv fn holds_objects(
     }
 }
 
+/// Whether a value of type `ty` is one piece of memory: numbers, handles, and structs, enums and tuples of those.
+priv fn is_plain_type(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty, depth: u64) -> bool {
+    if depth >= gdblood_state.MAX_TYPE_DEPTH { return false }
+    let (def, args) = match gdblood_state.type_node(b, ty) {
+        .Unit | .Bool | .Scalar { .. } => { return true }
+        .Tuple { items } => {
+            for item in items { if !is_plain_type(s, mut b, item, depth + 1) { return false } }
+            return true
+        }
+        .Array { elem, .. } => { return is_plain_type(s, mut b, elem, depth + 1) }
+        .Named { def, args } => (def, args)
+        _ => { return false }
+    }
+    let path = std.meta.def_info(s, def).path
+    if path.starts_with("std.") && path != "std.Option" { return false }
+    match std.meta.instantiated_shape(mut b, s, def, args) {
+        .Struct { linear, fields } => {
+            if linear { return false }
+            for field in fields { if !is_plain_type(s, mut b, field.ty, depth + 1) { return false } }
+            true
+        }
+        .Enum { linear, variants } => {
+            if linear { return false }
+            for field in gdblood_state.shape_fields(.Enum { linear, variants }) { if !is_plain_type(s, mut b, field.ty, depth + 1) { return false } }
+            true
+        }
+        _ => false
+    }
+}
+
 priv fn can_hold_objects(s: std.meta.Schema, mut b: std.meta.Builder, ty: std.meta.Ty) -> bool fails { std.meta.Refused } {
     let seen: Set<str> = Set.new()
     holds_objects(s, mut b, ty, 0, mut seen)?
