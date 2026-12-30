@@ -48,6 +48,8 @@ priv struct CheckOptions {
 priv struct CheckState {
     done: Vec<str> = []
     test_count: u64 = 0
+    tests_ran: u64 = 0
+    tests_cached: u64 = 0
     /// Why tests of the game were skipped, each reason once.
     skipped: Vec<SkipReason> = []
     /// Handlers and functions for input, which may only run when a player does something. Once the game has run, those
@@ -178,7 +180,17 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+}
+
+/// How the `tests` step is described in `GOOD: ...`.
+pub fn describe_tests(total: u64, ran: u64, cached: u64, skipped: u64) -> str {
+    let summary = if cached == 0 {
+        "$total ${if total == 1 { "test" } else { "tests" }}"
+    } else {
+        "$ran ${if ran == 1 { "test" } else { "tests" }} ran, $cached unchanged"
+    }
+    if skipped == 0 { summary } else { "$summary ($skipped skipped)" }
 }
 
 /// Whom the command waited for, in JSON.
@@ -200,7 +212,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     let what: Vec<str> = []
     for step in state.done {
         what.push(match step {
-            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}${if state.skipped.is_empty() { "" } else { " (${count_skipped(state.skipped)} skipped)" }}"
+            "tests" => describe_tests(state.test_count, state.tests_ran, state.tests_cached, count_skipped(state.skipped))
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames${if state.build == "" { "" } else { " (${state.build} build)" }}"
             _ => step.clone()
@@ -504,6 +516,8 @@ priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem>
     if report.passed + report.skipped.len() < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
     // Without names Blood also runs the few tests that gdblood itself has.
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.tests_cached = report.cached.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.tests_ran = if state.test_count >= state.tests_cached { state.test_count - state.tests_cached } else { 0 }
     state.skipped = skip_reasons(report.skipped, packages)
     let found: Vec<Problem> = []
     k.learn_library(report.refusals)
@@ -629,6 +643,8 @@ pub struct TestReport {
     pub skipped: Vec<SkippedTest> = []
     /// The names of those that passed.
     pub right: Vec<str> = []
+    /// The names of those that passed from the cache without running again.
+    pub cached: Vec<str> = []
 }
 
 pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
@@ -640,7 +656,13 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
         let observation = choice.opt_field("observation")? ?? continue
         let stop = observation.str_or("stop", "")?
         if stop == "Complete" {
-            report.right.push(choice.str_or("name", "")?)
+            let name = choice.str_or("name", "")?
+            let is_cached = match choice.opt_field("cached")? {
+                .Some(v) => v.as_bool()?
+                .None => false
+            }
+            if is_cached { report.cached.push(name.clone()) }
+            report.right.push(name)
             continue
         }
         if stop == "Skipped" {
