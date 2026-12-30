@@ -318,8 +318,13 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, mut state
 /// Adds the calls inside `edit`. A mistake elsewhere does not hide them.
 priv fn GameKnowledge.add_edits(mut k: GameKnowledge, mut found: Vec<Problem>) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let is_right = !has_error(found)
+    let blocked = ""
     for problem in k.check_edits()? {
-        // With a mistake elsewhere, that Blood has something to say is no news.
+        if problem.kind == "could_not_check" {
+            // With a mistake elsewhere, that Blood has something to say is no news.
+            if is_right && blocked == "" { blocked = problem.message.clone() }
+            continue
+        }
         if !problem.is_error() && !is_right { continue }
         if found.any({ known => known.is_error() && known.file == problem.file && known.line == problem.line }) { continue }
         // The rules warn of some of them already.
@@ -332,6 +337,7 @@ priv fn GameKnowledge.add_edits(mut k: GameKnowledge, mut found: Vec<Problem>) n
         found[i].kind = "godot_in_edit"
         found[i].stage = "types"
     }
+    if is_right && blocked != "" && !has_error(found) { fail Stopped { reason: blocked } }
 }
 
 priv fn has_error(problems: Vec<Problem>) -> bool {
