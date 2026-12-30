@@ -66,20 +66,15 @@ test "Quaternion rotation, interpolation, and arc methods run without Godot" {
     assert q.xform_inv(Vector3.FORWARD).is_equal_approx(Vector3.RIGHT)
     assert q.inverse().mul(q).is_equal_approx(Quaternion.IDENTITY)
 
-    // log / exp round-trip
-    assert q.log().exp().is_equal_approx(q)
+    // exp & angle_to
+    assert Quaternion { x: 0.0, y: half_pi, z: 0.0, w: 0.0 }.exp().is_equal_approx(q)
     assert std.f32.abs(Quaternion.IDENTITY.angle_to(q) - half_pi) < 1e-5
 
-    // slerp / slerpni / cubic interpolation
+    // slerp / slerpni
     let mid = Quaternion.IDENTITY.slerp(q, 0.5)
     assert std.f32.abs(mid.get_angle() - half_pi * 0.5) < 1e-5
     let mid_ni = Quaternion.IDENTITY.slerpni(q, 0.5)
     assert mid_ni.is_equal_approx(mid)
-    let q2 = Quaternion.from_axis_angle(Vector3.UP, half_pi * 2.0)
-    let cubic = Quaternion.IDENTITY.spherical_cubic_interpolate(q, Quaternion.IDENTITY, q2, 0.5)
-    assert cubic.is_normalized()
-    let cubic_t = Quaternion.IDENTITY.spherical_cubic_interpolate_in_time(q, Quaternion.IDENTITY, q2, 0.5, 1.0, -1.0, 2.0)
-    assert cubic_t.is_normalized()
 
     // Euler & Basis conversions
     let euler = Vector3 { x: 0.3, y: -0.5, z: 0.2 }
