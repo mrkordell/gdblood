@@ -161,6 +161,10 @@ MISTAKES = {
         "types", COUNTER, "", "lives only in Blood memory, so neither a scene nor the inspector can set it"),
     "frozen bound in handler with": ([(COUNTER, 'test "one', '/// @handler with snap\npub fn ClickCounter.bound_snap(me: ClickCounter, snap: gdblood.Frozen<i64>) needs { gdblood.Godot } {}\n\ntest "one')],
         "markers", COUNTER, "pub fn ClickCounter.bound_snap", "cannot be bound with `Handler.with`"),
+    "linear Ref in state": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    pub tex: Option<gdblood.Ref<gdblood.ImageTexture>> = .None\n")],
+        "markers", COUNTER, "pub tex:", "gdblood.Keep<T>"),
+    "Keep on non-RefCounted node": ([(COUNTER, "    pub clicks: i64 = 0\n", "    pub clicks: i64 = 0\n    pub child: gdblood.Keep<gdblood.Node2D> = gdblood.Keep.none()\n")],
+        "markers", COUNTER, "pub child:", "only for `RefCounted` resources"),
     "wider class first": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found {\n    Any(gdblood.Node)\n    Label(gdblood.Label)\n}\n\ntest "one')],
         "markers", COUNTER, "Label(gdblood.Label)", "Put the narrower class first"),
     "enum of objects used like an object": ([(COUNTER, 'test "one', '@derive(Copy, gdblood.OneOf)\npub enum Found { Label(gdblood.Label) }\n\n'

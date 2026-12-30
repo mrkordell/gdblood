@@ -229,6 +229,7 @@ pub struct ClassLines {
     constants: Vec<ListLine> = []
     members: Vec<ListLine> = []
     has_steps: bool = false
+    has_node_base: bool = false
     /// The functions of the state that Godot calls, as places in `declared.functions`.
     rules: Vec<u64> = []
     /// The function that shows the state after a change.
@@ -450,12 +451,44 @@ priv fn Source.find_classes(source: Source, mut plan: GeneratedPlan) -> Vec<Clas
         // The derive refuses this too, but can only name the line of `@derive`.
         for field in declared.fields {
             for (key, line) in field.unknown_keys { plan.report(file, line, unknown_key(key)) }
+            if field.name != "node" && names_in_type(field.type_text).contains("gdblood.Ref") {
+                plan.report(
+                    file,
+                    field.line,
+                    "a `gdblood.Ref<T>` is linear and cannot be stored directly in a class state. Store `gdblood.Keep<T>` (with `gdblood.Keep.none()` as default, filled via `ref.keep()` or `gdblood.Keep.from_option(...)`) instead",
+                )
+                continue
+            }
+            if field.name != "node" && source.non_counted_in_keep(field.type_text) is .Some(cls) {
+                plan.report(
+                    file,
+                    field.line,
+                    "`gdblood.Keep<gdblood.$cls>` is only for `RefCounted` resources (such as textures, fonts, styles, or tweens), not `Node` classes. Store `gdblood.$cls` or `Option<gdblood.$cls>` directly",
+                )
+                continue
+            }
             if !field.unknown_keys.is_empty() || field.is_unclear || field.has_default || field.name == "node" || source.is_scene_field(declared, field) { continue }
             plan.report(file, field.line, "`${plain_name(field.name)}` needs a default value: Godot creates objects with no arguments")
         }
-        classes.push(ClassLines { class: i })
+        let base = source.base_of(declared)
+        classes.push(ClassLines { class: i, has_node_base: base != "" && source.bindings.is_node(base) })
     }
     classes
+}
+
+priv fn Source.non_counted_in_keep(source: Source, type_text: str) -> Option<str> {
+    if type_arguments(type_text, "gdblood.Keep") is .Some(args) && args.len() == 1 {
+        if source.engine_class(args[0]) is .Some(cls) && !source.bindings.is_counted(cls) { return .Some(cls) }
+        return .None
+    }
+    for container in ["Option", "Vec", "Map", "Set", "OrderedMap"] {
+        if type_arguments(type_text, container) is .Some(args) {
+            for arg in args {
+                if source.non_counted_in_keep(arg) is .Some(found) { return .Some(found) }
+            }
+        }
+    }
+    .None
 }
 
 priv fn unknown_key(key: str) -> str {

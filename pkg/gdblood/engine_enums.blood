@@ -9,6 +9,14 @@ pub struct UnknownValue { priv number: i64 }
 
 pub fn UnknownValue.to_i64(value: UnknownValue) -> i64 { value.number }
 
+impl std.Show for UnknownValue {
+    fn show(value: UnknownValue, mut s: str) {
+        s.push("UnknownValue(")
+        std.text.push_i64(mut s, value.number)
+        s.push(")")
+    }
+}
+
 /// An enum of Godot's whose values can be combined, such as `Control.SizeFlags`.
 pub trait Flag {
     fn mask(flag: Self) -> i64
@@ -86,6 +94,18 @@ impl<F: Flag + GodotType> GodotType for Flags<F> {
     fn to_variant(move x: Flags<F>) -> Variant { .Int(x.mask) }
     fn from_variant(move value: Variant) -> Option<Flags<F>> {
         if value is .Int(mask) { .Some(Flags { mask }) } else { .None }
+    }
+}
+
+impl<F: Flag + std.Show> std.Show for Flags<F> {
+    fn show(flags: Flags<F>, mut s: str) {
+        let items = flags.list()
+        s.push("[")
+        for i in 0..items.len() {
+            if i > 0 { s.push(", ") }
+            std.Show.show(items[i], mut s)
+        }
+        s.push("]")
     }
 }
 

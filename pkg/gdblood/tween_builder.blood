@@ -1,0 +1,400 @@
+namespace gdblood
+
+/// Which tweener the last step added, so chained `.trans()`, `.ease()`, `.from()`, `.as_relative()`,
+/// and `.delay()` configure that step instead of only the `Tween`'s defaults.
+@derive(Copy)
+priv enum TweenStep {
+    None
+    Property(PropertyTweener)
+    Callback(CallbackTweener)
+    Method(MethodTweener)
+}
+
+/// Fluent, zero-leak builder around Godot's `Tween`.
+///
+/// Start one with `me.tween()` on any `Node`-based Blood class (or `gdblood.TweenBuilder.for_node(node)` /
+/// `gdblood.TweenBuilder.for_tree(tree)`). Intermediate `Ref<Tween>` and `Ref<*Tweener>` handles are
+/// released immediately inside each method while `SceneTree` and `Tween` retain their own references,
+/// and the initial `Tween` reference is released when the callback returns or traps:
+///
+/// ```blood
+/// let tw = me.tween()
+///     .property(target, "position", .Vector2(gdblood.Vector2.new(100.0, 0.0)), 0.05)
+///     .trans(.QUAD)
+///     .ease(.OUT)
+///     .parallel()
+///     .property(target, "scale", .Vector2(gdblood.Vector2.new(2.0, 2.0)), 0.05)
+///     .chain()
+///     .interval(0.02)
+///     .callback(me, MyNode.STEP_ONE)
+/// ```
+///
+/// Multi-statement style works the same way (`tw` keeps `step = .None` while each `.property(...)`
+/// returns a builder focused on that step). To store the running `Tween` in `State` (e.g. to `kill()`
+/// it later), call `tw.keep()`.
+@derive(Copy)
+pub struct TweenBuilder {
+    priv tween: Tween
+    priv step: TweenStep = .None
+}
+
+priv fn drop_ref<T>(move maybe: Option<Ref<T>>) needs { Godot } {
+    if move maybe is .Some(owned) { owned.release() }
+}
+
+priv fn borrow_and_release<T: std.Copy>(move maybe: Option<Ref<T>>) -> Option<T> needs { Godot } {
+    match move maybe {
+        .Some(owned) => {
+            let obj = owned.object
+            owned.release()
+            .Some(obj)
+        }
+        .None => .None
+    }
+}
+
+/// Creates a `Tween` bound to `node` (equivalent to `node.create_tween()`) and wraps it in a fluent builder.
+pub fn TweenBuilder.for_node<A0: IsNode>(node: A0) -> TweenBuilder needs { Godot } {
+    let raw = IsNode.to_node(node)
+    match raw.create_tween() {
+        .Some(owned) => TweenBuilder { tween: owned.until_return() }
+        .None => TweenBuilder { tween: Tween.none() }
+    }
+}
+
+/// Creates a `Tween` on `tree` (equivalent to `tree.create_tween()`) and wraps it in a fluent builder.
+pub fn TweenBuilder.for_tree(tree: SceneTree) -> TweenBuilder needs { Godot } {
+    match tree.create_tween() {
+        .Some(owned) => TweenBuilder { tween: owned.until_return() }
+        .None => TweenBuilder { tween: Tween.none() }
+    }
+}
+
+/// Wraps an already-alive `Tween` handle in a fluent builder.
+pub fn TweenBuilder.from_tween(tween: Tween) -> TweenBuilder {
+    TweenBuilder { tween }
+}
+
+/// Tweens `property` on `object` to `final_val` over `duration` seconds.
+///
+/// Subsequent `.trans()`, `.ease()`, `.from()`, `.from_current()`, `.as_relative()`, and `.delay()`
+/// calls on the returned builder configure this property step.
+pub fn TweenBuilder.property<A0: IsObject>(
+    b: TweenBuilder,
+    object: A0,
+    property: str,
+    final_val: Variant,
+    duration: f64,
+) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    let step = match borrow_and_release(b.tween.tween_property(object, property, final_val, duration)) {
+        .Some(pt) => TweenStep.Property(pt)
+        .None => TweenStep.None
+    }
+    TweenBuilder { tween: b.tween, step }
+}
+
+/// Like `property`, converting any `GodotType` value (`Vector2`, `f32`, `Color`, etc.) automatically.
+pub fn TweenBuilder.property_value<A0: IsObject, V: GodotType>(
+    b: TweenBuilder,
+    object: A0,
+    property: str,
+    move final_val: V,
+    duration: f64,
+) -> TweenBuilder needs { Godot } {
+    b.property(object, property, GodotType.to_variant<V>(move final_val), duration)
+}
+
+/// Waits `time` seconds before the next chained step.
+pub fn TweenBuilder.interval(b: TweenBuilder, time: f64) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.tween_interval(time))
+    TweenBuilder { tween: b.tween, step: .None }
+}
+
+/// Schedules a typed `@handler` on `me` (`Handler<T, ()>`, including `.with(...)` bound arguments).
+///
+/// Chain `.delay(seconds)` on the returned builder to delay this callback.
+pub fn TweenBuilder.callback<T: ClassHandle>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, ()>,
+) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    let object = ClassHandle.place_of<T>(me).object
+    if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "schedule it on a Tween") {
+        return TweenBuilder { tween: b.tween, step: .None }
+    }
+    let callable = Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
+    let step = match borrow_and_release(b.tween.tween_callback(callable)) {
+        .Some(ct) => TweenStep.Callback(ct)
+        .None => TweenStep.None
+    }
+    TweenBuilder { tween: b.tween, step }
+}
+
+/// Schedules a typed target-erased `Callback<()>` (built with `Handler.on(me)`).
+pub fn TweenBuilder.callback_bound(b: TweenBuilder, cb: Callback<()>) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    if cb.is_none() {
+        print_error("cannot schedule `Callback.none()` on a Tween: no target was bound", "TweenBuilder.callback_bound", "gdblood", 0)
+        return TweenBuilder { tween: b.tween, step: .None }
+    }
+    if !cb.target().is_alive() {
+        print_error("cannot schedule `${cb.as_callable().method}` on a Tween: the target object was freed", "TweenBuilder.callback_bound", "gdblood", 0)
+        return TweenBuilder { tween: b.tween, step: .None }
+    }
+    let step = match borrow_and_release(b.tween.tween_callback(cb.as_callable())) {
+        .Some(ct) => TweenStep.Callback(ct)
+        .None => TweenStep.None
+    }
+    TweenBuilder { tween: b.tween, step }
+}
+
+/// Escape hatch for scheduling a raw Godot `Callable` (such as an engine method).
+pub fn TweenBuilder.callback_callable(b: TweenBuilder, callable: Callable) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    let step = match borrow_and_release(b.tween.tween_callback(callable)) {
+        .Some(ct) => TweenStep.Callback(ct)
+        .None => TweenStep.None
+    }
+    TweenBuilder { tween: b.tween, step }
+}
+
+/// Interpolates from `from` to `to` over `duration` seconds, calling a typed `@handler` on `me` each step.
+pub fn TweenBuilder.method<T: ClassHandle, A: GodotType>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, A>,
+    from: Variant,
+    to: Variant,
+    duration: f64,
+) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    let object = ClassHandle.place_of<T>(me).object
+    if !has_handler(object, ClassHandle.class_name<T>(), handler.name, "schedule it on a Tween") {
+        return TweenBuilder { tween: b.tween, step: .None }
+    }
+    let callable = Callable { object, method: handler.name.clone(), bound: handler.bound.clone() }
+    let step = match borrow_and_release(b.tween.tween_method(callable, from, to, duration)) {
+        .Some(mt) => TweenStep.Method(mt)
+        .None => TweenStep.None
+    }
+    TweenBuilder { tween: b.tween, step }
+}
+
+/// Like `method`, converting typed `GodotType` `from` and `to` values automatically.
+pub fn TweenBuilder.method_value<T: ClassHandle, A: GodotType>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, A>,
+    move from: A,
+    move to: A,
+    duration: f64,
+) -> TweenBuilder needs { Godot } {
+    b.method(me, handler, GodotType.to_variant<A>(move from), GodotType.to_variant<A>(move to), duration)
+}
+
+/// Runs `sub` as a nested subtween step inside `b`.
+pub fn TweenBuilder.subtween(b: TweenBuilder, sub: TweenBuilder) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() || sub.tween.is_null() { return TweenBuilder { tween: b.tween, step: .None } }
+    drop_ref(b.tween.tween_subtween(sub.tween))
+    TweenBuilder { tween: b.tween, step: .None }
+}
+
+/// Runs the next step in parallel with the previous step (`Tween.parallel()`).
+pub fn TweenBuilder.parallel(b: TweenBuilder) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.parallel())
+    TweenBuilder { tween: b.tween, step: .None }
+}
+
+/// Sets whether all subsequent steps run in parallel by default (`Tween.set_parallel()`).
+pub fn TweenBuilder.set_parallel(b: TweenBuilder, parallel: bool = true) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_parallel(parallel))
+    TweenBuilder { tween: b.tween, step: .None }
+}
+
+/// Runs the next step sequentially after the previous step (`Tween.chain()`).
+pub fn TweenBuilder.chain(b: TweenBuilder) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.chain())
+    TweenBuilder { tween: b.tween, step: .None }
+}
+
+/// Sets the transition curve on the current `property`/`method` step, or the `Tween`'s default when
+/// called before any step or after `.parallel()` / `.chain()`.
+pub fn TweenBuilder.trans(b: TweenBuilder, trans: Tween.TransitionType) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    match b.step {
+        .Property(pt) => drop_ref(pt.set_trans(trans))
+        .Method(mt) => drop_ref(mt.set_trans(trans))
+        .None | .Callback(_) => drop_ref(b.tween.set_trans(trans))
+    }
+    b
+}
+
+/// Sets the easing direction on the current `property`/`method` step, or the `Tween`'s default when
+/// called before any step or after `.parallel()` / `.chain()`.
+pub fn TweenBuilder.ease(b: TweenBuilder, ease: Tween.EaseType) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    match b.step {
+        .Property(pt) => drop_ref(pt.set_ease(ease))
+        .Method(mt) => drop_ref(mt.set_ease(ease))
+        .None | .Callback(_) => drop_ref(b.tween.set_ease(ease))
+    }
+    b
+}
+
+/// Always sets the `Tween`'s default transition curve (`Tween.set_trans()`).
+pub fn TweenBuilder.default_trans(b: TweenBuilder, trans: Tween.TransitionType) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_trans(trans))
+    b
+}
+
+/// Always sets the `Tween`'s default easing direction (`Tween.set_ease()`).
+pub fn TweenBuilder.default_ease(b: TweenBuilder, ease: Tween.EaseType) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_ease(ease))
+    b
+}
+
+/// Sets a custom starting value on the preceding `.property(...)` step (`PropertyTweener.from()`).
+pub fn TweenBuilder.from(b: TweenBuilder, value: Variant) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    match b.step {
+        .Property(pt) => drop_ref(pt.from(value))
+        _ => print_error("`TweenBuilder.from` must follow `.property(...)`", "TweenBuilder.from", "gdblood", 0)
+    }
+    b
+}
+
+/// Like `from`, converting any `GodotType` value automatically.
+pub fn TweenBuilder.from_value<V: GodotType>(b: TweenBuilder, move value: V) -> TweenBuilder needs { Godot } {
+    b.from(GodotType.to_variant<V>(move value))
+}
+
+/// Uses the property's current value when the preceding `.property(...)` step starts (`PropertyTweener.from_current()`).
+pub fn TweenBuilder.from_current(b: TweenBuilder) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    match b.step {
+        .Property(pt) => drop_ref(pt.from_current())
+        _ => print_error("`TweenBuilder.from_current` must follow `.property(...)`", "TweenBuilder.from_current", "gdblood", 0)
+    }
+    b
+}
+
+/// Treats the preceding `.property(...)` target value as relative (`PropertyTweener.as_relative()`).
+pub fn TweenBuilder.as_relative(b: TweenBuilder) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    match b.step {
+        .Property(pt) => drop_ref(pt.as_relative())
+        _ => print_error("`TweenBuilder.as_relative` must follow `.property(...)`", "TweenBuilder.as_relative", "gdblood", 0)
+    }
+    b
+}
+
+/// Delays the preceding `.property(...)`, `.callback(...)`, or `.method(...)` step by `seconds`.
+pub fn TweenBuilder.delay(b: TweenBuilder, seconds: f64) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    match b.step {
+        .Property(pt) => drop_ref(pt.set_delay(seconds))
+        .Callback(ct) => drop_ref(ct.set_delay(seconds))
+        .Method(mt) => drop_ref(mt.set_delay(seconds))
+        .None => print_error("`TweenBuilder.delay` must follow `.property(...)`, `.callback(...)`, or `.method(...)`", "TweenBuilder.delay", "gdblood", 0)
+    }
+    b
+}
+
+/// Sets the number of loops (`0` loops indefinitely; `Tween.set_loops()`).
+pub fn TweenBuilder.loops(b: TweenBuilder, loops: i64 = 0) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_loops(loops))
+    b
+}
+
+/// Scales the tween playback speed (`Tween.set_speed_scale()`).
+pub fn TweenBuilder.speed_scale(b: TweenBuilder, speed: f64) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_speed_scale(speed))
+    b
+}
+
+/// Sets pause behavior (`Tween.set_pause_mode()`).
+pub fn TweenBuilder.pause_mode(b: TweenBuilder, mode: Tween.TweenPauseMode) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_pause_mode(mode))
+    b
+}
+
+/// Sets process callback mode (`Tween.set_process_mode()`).
+pub fn TweenBuilder.process_mode(b: TweenBuilder, mode: Tween.TweenProcessMode) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_process_mode(mode))
+    b
+}
+
+/// Configures whether the tween ignores `Engine.time_scale` (`Tween.set_ignore_time_scale()`).
+pub fn TweenBuilder.ignore_time_scale(b: TweenBuilder, ignore: bool = true) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.set_ignore_time_scale(ignore))
+    b
+}
+
+/// Binds the tween's lifetime to `node` (`Tween.bind_node()`).
+pub fn TweenBuilder.bind_node<A0: IsNode>(b: TweenBuilder, node: A0) -> TweenBuilder needs { Godot } {
+    if b.tween.is_null() { return b }
+    drop_ref(b.tween.bind_node(node))
+    b
+}
+
+/// Connects a typed `finished()` handler to the tween and returns the builder.
+pub fn TweenBuilder.on_finished<T: ClassHandle>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, ()>,
+    flags: [Object.ConnectFlags] = [],
+) -> TweenBuilder needs { Godot } {
+    if !b.tween.is_null() { b.tween.on_finished(me, handler, flags) }
+    b
+}
+
+/// Connects a typed `step_finished(idx)` handler to the tween and returns the builder.
+pub fn TweenBuilder.on_step_finished<T: ClassHandle>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, i64>,
+    flags: [Object.ConnectFlags] = [],
+) -> TweenBuilder needs { Godot } {
+    if !b.tween.is_null() { b.tween.on_step_finished(me, handler, flags) }
+    b
+}
+
+/// Connects a typed `loop_finished(loop_count)` handler to the tween and returns the builder.
+pub fn TweenBuilder.on_loop_finished<T: ClassHandle>(
+    b: TweenBuilder,
+    me: T,
+    handler: Handler<T, i64>,
+    flags: [Object.ConnectFlags] = [],
+) -> TweenBuilder needs { Godot } {
+    if !b.tween.is_null() { b.tween.on_loop_finished(me, handler, flags) }
+    b
+}
+
+/// The underlying borrowed `Tween` handle (or `Tween.none()` if creation failed).
+pub fn TweenBuilder.tween(b: TweenBuilder) -> Tween { b.tween }
+
+/// Keeps the underlying `Tween` so it can be stored in a class's `State` (e.g. to `kill()` later).
+pub fn TweenBuilder.keep(b: TweenBuilder) -> Keep<Tween> needs { Godot } { Keep.from(b.tween) }
+
+pub fn TweenBuilder.is_valid(b: TweenBuilder) -> bool needs { Godot } { !b.tween.is_null() && b.tween.is_valid() }
+pub fn TweenBuilder.is_running(b: TweenBuilder) -> bool needs { Godot } { !b.tween.is_null() && b.tween.is_running() }
+pub fn TweenBuilder.play(b: TweenBuilder) needs { Godot } { if !b.tween.is_null() { b.tween.play() } }
+pub fn TweenBuilder.pause(b: TweenBuilder) needs { Godot } { if !b.tween.is_null() { b.tween.pause() } }
+pub fn TweenBuilder.stop(b: TweenBuilder) needs { Godot } { if !b.tween.is_null() { b.tween.stop() } }
+pub fn TweenBuilder.kill(b: TweenBuilder) needs { Godot } { if !b.tween.is_null() { b.tween.kill() } }
+pub fn TweenBuilder.custom_step(b: TweenBuilder, delta: f64) -> bool needs { Godot } {
+    !b.tween.is_null() && b.tween.custom_step(delta)
+}
