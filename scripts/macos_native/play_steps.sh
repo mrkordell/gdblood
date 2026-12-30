@@ -40,7 +40,12 @@ expect() {
     if [[ "$count" != "$2" ]]; then wrong="$wrong; $count times instead of $2: $1"; fi
     shift 2
   done
-  if [[ -n "$wrong" ]]; then failed "$name$wrong"; fi
+  if [[ -n "$wrong" ]]; then
+    echo "::group::full output of $name"
+    cat "$said"
+    echo "::endgroup::"
+    failed "$name$wrong"
+  fi
   # What the builds said about their time.
   grep -E '^gdblood: (built|up to date)' "$said" | sed 's/^gdblood: //' | while read -r line; do printf '  %-52s %s\n' "  $name" "$line"; done | tee -a "$table"
 }

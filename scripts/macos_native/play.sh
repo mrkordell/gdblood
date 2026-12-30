@@ -10,11 +10,12 @@ source "$1/macos_native/only_apple.sh"
 as_user play_on_mac.sh
 
 home="$HOME/play"
+mkdir -p "$home"
 # shellcheck source=scripts/macos_native/play_steps.sh
 source "$in/macos_native/play_steps.sh"
-sudo cp -R "/Users/$user/play/downloads" "$HOME/downloads"
-sudo chown -R "$(id -un)" "$HOME/downloads"
-install_all "$HOME/downloads"
+sudo cp -R "/Users/$user/play/downloads" "$home/downloads"
+sudo chown -R "$(id -un)" "$home/downloads"
+install_all "$home/downloads"
 
 # launchd opens it, because `open` would pass on what this script has in its environment.
 log="$home/window.log"
@@ -25,7 +26,7 @@ open_editor() {
   {
     echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>gdblood.open'"$number"'</string><key>RunAtLoad</key><true/><key>ProgramArguments</key><array>'
     for word in /usr/bin/open -n -a "$home/Godot.app" --stdout "$log" --stderr "$log" --env "PLAY_TEST=$1" --env "BLOOD_CACHE_DIR=$BLOOD_CACHE_DIR" \
-      --args "${options[@]}" --path "$game/godot" --editor; do echo "<string>$word</string>"; done
+      --args ${options[@]+"${options[@]}"} --path "$game/godot" --editor; do echo "<string>$word</string>"; done
     echo '</array></dict></plist>'
   } >"$home/open.plist"
   launchctl bootstrap "gui/$(id -u)" "$home/open.plist"
