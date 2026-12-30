@@ -2,6 +2,9 @@ namespace gdblood_cli
 
 pub const PLUGIN_FOLDER: str = "addons/gdblood"
 
+/// The parts that others load come first.
+priv const PLUGIN_FILES: Vec<str> = ["running_build.gd", "build_panel.gd", "scene_merge.gd", "scene_guard.gd", "export_plugin.gd", "plugin.cfg"]
+
 /// Whether `project.godot` has gdblood's export plugin turned on.
 pub fn has_enabled_export_plugin(root: str, project_folder: str) -> bool needs { std.sys.Fs } {
     let project = std.path.join(root, project_folder)
@@ -10,34 +13,87 @@ pub fn has_enabled_export_plugin(root: str, project_folder: str) -> bool needs {
     text.contains("res://$PLUGIN_FOLDER/plugin.cfg")
 }
 
-/// Gives a game that is exported the present version of the plugin that builds its library in Godot's exports, and says
-/// how to turn it on. `gdblood new` made it part of newer games. Returns whether it is on.
+/// Keeps the plugin up to date that builds the library for Play and for exports, in a game that has it or that is
+/// exported. `gdblood new` made it part of newer games, and `gdblood upgrade` adds it to older ones. Returns whether it is on.
 ///
-/// `project.godot` is the author's: an open editor would write its own version over a change to it.
-pub fn update_export_plugin(gdblood: str, start: str, name: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
+/// `project.godot` is the author's, so a build does not change it.
+pub fn update_export_plugin(gdblood: str, start: str, name: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let root = find_workspace(start)?
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(name, start)?
     workspace.stop_at_older_files()?
     let project = std.path.join(root, game.project_folder)
-    let folder = std.path.join(project, PLUGIN_FOLDER)
-    if !exists(folder) && !exists(std.path.join(project, "export_presets.cfg")) { return false }
-    if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
-    let source = std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER")
-    try {
-        for file in ["plugin.cfg", "export_plugin.gd"] {
-            let copy = std.path.join(folder, file)
-            if !exists(copy) || read_file(copy)? != read_file(std.path.join(source, file))? { stop_unless_marked(copy)? }
-        }
-        std.sys.Fs.make_dir_all(folder)?
-        for file in ["plugin.cfg", "export_plugin.gd"] {
-            let text = read_file(std.path.join(source, file))?
-            let copy = std.path.join(folder, file)
-            if exists(copy) && read_file(copy)? == text { continue }
-            std.sys.Fs.write_atomic(copy, std.bytes.of_str(text).view_of())?
-        }
-        if read_file(std.path.join(project, "project.godot"))?.contains("res://$PLUGIN_FOLDER/plugin.cfg") { return true }
-    } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }), _ => ? }
-    std.sys.Stdio.eprintln("gdblood: an export can take an outdated library until you turn on the plugin `gdblood` in Godot's Project Settings > Plugins")
+    if exists(std.path.join(project, PLUGIN_FOLDER)) || exists(std.path.join(project, "export_presets.cfg")) {
+        let files = plan_plugin(gdblood, gdblood, project)?
+        for file in files { if file.is_changed { std.sys.Stdio.eprintln("gdblood: ${file.show()}") } }
+        write_plugin(files)?
+        if read_file(std.path.join(project, "project.godot"))?.contains(PLUGIN_PATH) { return true }
+    }
+    std.sys.Stdio.eprintln("gdblood: Play in Godot's editor does not build this game yet, and an export can take an outdated library. `gdblood upgrade` turns on the plugin for both")
     false
+}
+
+/// A file of the plugin that is new or gets another text.
+pub struct PluginFile {
+    path: str
+    text: str
+    is_new: bool
+    /// Where the present one goes, if somebody may have changed it and git does not have it. Empty if nothing can get lost.
+    kept_as: str
+    /// Whether somebody may have changed the present one.
+    is_changed: bool
+}
+
+/// What `write_plugin` does. Changes nothing, and fails if there are files of somebody else. `older` is the gdblood that the
+/// present files may come from.
+pub fn plan_plugin(gdblood: str, older: str, project: str) -> Vec<PluginFile> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
+    let folder = std.path.join(project, PLUGIN_FOLDER)
+    if is_link(folder) { fail Stopped { reason: "$folder is a link, and gdblood keeps its own plugin there. Put a folder there instead" } }
+    let files: Vec<PluginFile> = []
+    for name in PLUGIN_FILES {
+        let path = std.path.join(folder, name)
+        let text = read_file(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER/$name"))?
+        if !exists(path) {
+            files.push(PluginFile { path, text, is_new: true, kept_as: "", is_changed: false })
+            continue
+        }
+        let present = without_returns((try read_file(path)).ok() ?? "")
+        if present != "" && present == without_returns(text) { continue }
+        let former = std.path.join(older, "starter/godot/$PLUGIN_FOLDER/$name")
+        let is_changed = !exists(former) || present != without_returns(read_file(former)?)
+        if is_changed { stop_unless_marked(path)? }
+        let is_safe = !is_changed || files_not_in_git(folder, [name.clone()])? == ""
+        files.push(PluginFile { path, text, is_new: false, kept_as: if is_safe { "" } else { unused_name("$path.old") }, is_changed })
+    }
+    files
+}
+
+/// Git on Windows may have written them so.
+priv fn without_returns(text: str) -> str { text.replace("\r\n", "\n") }
+
+priv fn unused_name(wanted: str) -> str needs { std.sys.Fs } {
+    let name = wanted.clone()
+    let number: u64 = 2
+    while exists(name) {
+        name = "$wanted$number"
+        number += 1
+    }
+    name
+}
+
+/// One line about what happens to the file.
+pub fn PluginFile.show(file: PluginFile) -> str {
+    if file.is_new { return "${file.path}: new, part of the plugin that builds for Play" }
+    if file.kept_as != "" { return "${file.path}: a newer version. Somebody may have changed the present one, so it is kept as ${file.kept_as}" }
+    if file.is_changed { return "${file.path}: a newer version. Somebody may have changed the present one, which is in git" }
+    "${file.path}: a newer version"
+}
+
+/// Puts the present version of the plugin into the Godot project.
+pub fn write_plugin(files: Vec<PluginFile>) needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    for file in files {
+        std.sys.Fs.make_dir_all(std.path.parent(file.path) catch { NotFound { .. } => "." })?
+        if file.kept_as != "" { std.sys.Fs.rename(file.path, file.kept_as)? }
+        write_file(file.path, file.text)?
+    }
 }

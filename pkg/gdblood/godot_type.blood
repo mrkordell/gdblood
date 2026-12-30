@@ -103,8 +103,6 @@ pub trait GodotType {
     fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
     /// Whether `give_to_godot` always gives the parts of an array. What does not, reaches Godot as `to_variant` makes it.
     fn gives_parts() -> bool { false }
-    /// Whether an object made by `to_variant` comes with a reference that the caller has to give back.
-    fn hands_over_reference() -> bool { false }
 
     /// The type of a list of these, if it is not an `Array`.
     fn packed_type() -> Option<VariantType> { .None }
@@ -479,15 +477,6 @@ impl GodotType for Object {
     }
 }
 
-/// A new or borrowed resource, as a method's result: Godot takes its own reference.
-/// Arguments are never owned, so nothing converts to it.
-impl<T> GodotType for Ref<T> {
-    fn variant_type() -> Option<VariantType> { .Some(.Object) }
-    fn to_variant(move x: Ref<T>) -> Variant { .Object(Object { id: unwrap_ref(move x) }) }
-    fn from_variant(move value: Variant) -> Option<Ref<T>> { .None }
-    fn hands_over_reference() -> bool { true }
-}
-
 impl GodotType for RID {
     fn variant_type() -> Option<VariantType> { .Some(.Rid) }
     fn to_variant(move x: RID) -> Variant { .RID(x) }
@@ -613,7 +602,7 @@ impl<T: GodotType> GodotType for Vec<T> {
 /// A value or null. For an object Godot knows the class all the same. Any other type may be anything to
 /// Godot, which has no number or text that can also be null; a value of the wrong type is refused when it
 /// arrives.
-impl<T: ?Discard + GodotType> GodotType for Option<T> {
+impl<T: GodotType> GodotType for Option<T> {
     fn variant_type() -> Option<VariantType> {
         if GodotType.variant_type<T>() is .Some(.Object) { .Some(.Object) } else { .None }
     }
@@ -642,7 +631,6 @@ impl<T: ?Discard + GodotType> GodotType for Option<T> {
     fn is_float() -> bool { GodotType.is_float<T>() }
     fn wanted(mut parts: WantedParts) -> u64 { GodotType.wanted<T>(mut parts) }
     fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
-    fn hands_over_reference() -> bool { GodotType.hands_over_reference<T>() }
 }
 
 priv fn is_nothing(value: Variant) -> bool {
@@ -776,7 +764,7 @@ priv fn refuse_argument(index: i64, wanted: Option<VariantType>) needs { Godot }
 }
 
 /// Hands `result` back to Godot as the result of the callback being served.
-priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
+priv fn write_result<R: GodotType>(move result: R) needs { Godot } {
     let declared = GodotType.variant_type<R>()
     if declared is .Some(.Array) {
         if !GodotType.gives_parts<R>() {
@@ -795,9 +783,6 @@ priv fn write_result<R: ?Discard + GodotType>(move result: R) needs { Godot } {
     let value = GodotType.to_variant(move result)
     if declared is .Some(.Nil) { return }
     write_declared_result(value, declared)
-    if GodotType.hands_over_reference<R>() && value is .Object(object) {
-        gdblood_sys.GdExtensionDispatch.frame_take_reference(object.id)
-    }
 }
 
 @inline(always)

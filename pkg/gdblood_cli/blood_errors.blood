@@ -176,6 +176,8 @@ priv fn GameKnowledge.advise(mut k: GameKnowledge, r: Rejection) -> str needs { 
             "`hash([a, b])` of GDScript is `gdblood_state.hash_of_list((a, b))`, for two to six values in round brackets. For more, or for a list in a loop: `let list = gdblood_state.ListHash.new()`, `list.add(a)` for each, and then `gdblood_state.hash_of(list)`. Whole numbers in it are `i64`. If you mean the hash of a `Vector2i`, `Vector3i` or `Vector4i`, `hash_of` wants `i32`: `gdblood_state.hash_of((x.to_i32(), y.to_i32()))`. For a `Vector2`, `Vector3` or `Vector4` it wants `f32`"
         "trait_impl" if r.message.contains("`gdblood_state.GodotHash`") =>
             "`hash_of` takes an `i64`, an `f64`, a `str`, Godot's vectors, a tuple of two to four `i32` or `f32`, or a `Vec` of these. For an `i32`, write `x.to_i64()`, and for an `f32` `x.to_f64()`, as GDScript does"
+        "trait_impl" if r.message.contains("`gdblood.GodotType` for `gdblood.Ref<") =>
+            "a `Ref` owns its reference, so `GodotType.to_variant` does not take it. Call `.to_variant()` on the `Ref` (released when this call returns), or pass `gdblood.GodotType.to_variant(x.object)` and call `x.release()`"
         "trait_impl" => k.advise_function(r)?
         "invalid_operator" => {
             // Between two calls, Blood says no more than that.
@@ -647,6 +649,9 @@ priv fn GameKnowledge.advise_type(mut k: GameKnowledge, r: Rejection, source: st
     if text_between(r.message, "found `gdblood.Handler<", ">`") is .Some(found) && source.contains(".on_") {
         let parts = split_outside_brackets(found)
         if parts.len() >= 2 { return k.advise_handler(r, source, parts[0], parts[1])? }
+    }
+    if r.message.starts_with("expected `gdblood.Variant`, found `gdblood.Ref<") {
+        return "call `.to_variant()` on the `Ref` (released when this call returns), or pass `.Object(x.object.as_object())` and call `x.release()`"
     }
     if r.message.contains("gdblood.Frozen<") { k.source.advise_lent(r) ?? "" } else { "" }
 }

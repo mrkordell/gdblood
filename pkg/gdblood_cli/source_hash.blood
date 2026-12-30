@@ -5,7 +5,7 @@ namespace gdblood_cli
 // `gdblood/pkg` is ~35 MB across ~2,000 files and almost never changes between builds. Caching per-file SHA-256 digests
 // by `(size, mtime_ns, inode)` avoids reading and hashing `gdblood/pkg` twice on every build while staying exact.
 
-priv const ENGINE_HASH_CACHE_VERSION: str = "v1"
+priv const ENGINE_HASH_CACHE_VERSION: str = "v2"
 
 priv struct CachedFileHash {
     len: u64
@@ -46,10 +46,12 @@ priv fn try_hash_source(root: str, gdblood: str, mut cache: SourceHashCache) -> 
     let gdblood_files = collect_hash_files(gdblood, ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"])? ?? return .None
 
     let outer = std.crypto.Sha256.new()
-    push_hash_line(mut outer, sha256_of(manifest_bytes.view_of()), "workspace.blood")
+    let manifest_digest = sha256_normalized(manifest_bytes.view_of()) ?? return .None
+    push_hash_line(mut outer, manifest_digest, "workspace.blood")
     for rel in workspace_files {
         let bytes = std.sys.Fs.read(std.path.join(root, rel)) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-        push_hash_line(mut outer, sha256_of(bytes.view_of()), rel)
+        let digest = sha256_normalized(bytes.view_of()) ?? return .None
+        push_hash_line(mut outer, digest, rel)
     }
 
     cache.load(root, gdblood)
@@ -63,7 +65,7 @@ priv fn try_hash_source(root: str, gdblood: str, mut cache: SourceHashCache) -> 
             digest = prev.sha256.clone()
         } else {
             let bytes = std.sys.Fs.read(full) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-            digest = sha256_of(bytes.view_of())
+            digest = sha256_normalized(bytes.view_of()) ?? return .None
             cache.dirty = true
         }
         next_entries.insert(rel.clone(), CachedFileHash { len: info.len, modified_ns: info.modified.ns, inode: info.inode, sha256: digest.clone() })
@@ -80,6 +82,35 @@ priv fn try_hash_source(root: str, gdblood: str, mut cache: SourceHashCache) -> 
 
 priv fn push_hash_line(mut sum: std.crypto.Sha256, digest: str, rel: str) {
     sum.update(std.bytes.of_str("$digest  $rel\n").view_of())
+}
+
+/// Mirrors `hash_without_returns()` in `scripts/library_source.sh` (`grep -lIUZF $'\r'` + `sed 's/\r$//'`).
+/// - Files without `\r` hash raw bytes directly.
+/// - Binary files with a NUL byte in the leading 32 KiB (such as `.gz` / `.png` / `.o`) are skipped by `grep -I` and hash raw bytes directly.
+/// - Valid UTF-8 text files without NUL bytes strip `\r` before `\n` or EOF (matching `sed 's/\r$//'`).
+/// - Rare files with `\r` plus invalid UTF-8 or a late NUL byte return `.None` so `scripts/library_source.sh` decides identically to `grep -I`.
+priv fn sha256_normalized(bytes: [u8]) -> Option<str> {
+    let has_cr = false
+    let has_nul = false
+    let has_early_nul = false
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b == 13 { has_cr = true }
+        else if b == 0 {
+            has_nul = true
+            if i < 32768 { has_early_nul = true }
+        }
+    }
+    if !has_cr || has_early_nul { return .Some(sha256_of(bytes)) }
+    if has_nul { return .None }
+    if (try std.text.from_utf8_slice(bytes)).ok() is .None { return .None }
+    let cleaned: Vec<u8> = []
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b == 13 && (i + 1 == bytes.len() || bytes[i + 1] == 10) { continue }
+        cleaned.push(b)
+    }
+    .Some(sha256_of(cleaned.view_of()))
 }
 
 /// Mirrors `list_members()` in `scripts/library_source.sh`: strips `//` comments per line, extracts quoted strings,

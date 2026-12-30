@@ -64,9 +64,9 @@ func states() -> Dictionary:
 		if node is Eye or node is Ear:
 			continue
 		if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
-			var fields: Variant = node.get("gdblood_fields")
-			if fields is Dictionary:
-				found[node.get_instance_id()] = hash(fields)
+			var version: Variant = node.get("gdblood_state_version")
+			if version is int:
+				found[node.get_instance_id()] = version
 		if node.get_script():
 			found[node.get_instance_id()] = hash([found.get(node.get_instance_id()), variables_of(node, DEEPEST)])
 	play.is_peeking = false

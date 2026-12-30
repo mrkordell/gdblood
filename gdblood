@@ -14,6 +14,8 @@ cure="Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and
 installs="${BLOOD_TOOLCHAIN_AUTO:-1}"
 if [[ "${BLOOD_OFFLINE:-0}" != 0 ]]; then installs=0; fi
 export BLOOD_TOOLCHAIN=local
+# What this ends with if there is no Blood it can use. The plugin for Godot's editor asks for that.
+no_blood=127
 version_of() { "$1" --version 2>/dev/null | sed -n 's/^blood \([0-9.]*\).*/\1/p' || true; }
 
 # The path of the right one is remembered: in this copy, for a Godot that was started from a desktop icon and has another
@@ -26,7 +28,9 @@ installed="${HOME:-}/.blood/toolchains/v$wanted/blood"
 blood="$(command -v "${BLOOD:-blood}" || true)"
 found="${blood:+$(version_of "$blood")}"
 if [[ -z "${BLOOD:-}" && "$found" != "$wanted" ]]; then
-  for candidate in "$(cat "$remembered" 2>/dev/null || true)" "$(cat "$shared" 2>/dev/null || true)" "$installed"; do
+  # The last two are where Blood's installers put it.
+  for candidate in "$(cat "$remembered" 2>/dev/null || true)" "$(cat "$shared" 2>/dev/null || true)" "$installed" \
+    "${HOME:-}/.blood/bin/blood" "${HOME:-}/.local/blood/blood"; do
     if [[ -x "$candidate" && "$(version_of "$candidate")" == "$wanted" ]]; then blood="$candidate" found="$wanted" && break; fi
   done
   # As good as a newer one on the PATH, and Godot from a desktop icon may have none there. The lines below say what it is.
@@ -46,7 +50,7 @@ if [[ -n "$blood" ]]; then
   if [[ -n "$found" && "$found" != "$wanted" ]]; then
     if [[ "$(printf '%s\n' "$found" "$wanted" | sort -V | head -n 1)" == "$found" ]]; then
       echo "gdblood: $BLOOD is Blood $found, and gdblood needs $wanted. $cure" >&2
-      exit 1
+      exit $no_blood
     fi
     echo "gdblood: $BLOOD is Blood $found, and gdblood is made for $wanted. If Blood finds errors in gdblood's own code, that is why. $cure" >&2
   fi
@@ -62,11 +66,15 @@ fi
 # More of them do not make a build faster, but each needs memory, and several people or agents may build at once.
 export BLOOD_JOBS="${BLOOD_JOBS:-4}"
 
-if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood' -newer "$program" -print -quit)" ]]; then
-  if [[ -z "$blood" ]]; then
-    echo "gdblood: cannot run \`${BLOOD:-blood}\`. $cure" >&2
-    exit 1
-  fi
+# By what is in the files: another branch or a clock that was set back can make newer files look older.
+made_from="$(cd "$source" && sha256sum ./*.blood | sha256sum | cut -d ' ' -f 1)"
+is_old=""
+if [[ ! -x "$program" || "$(cat "$program.made-from" 2>/dev/null || true)" != "$made_from" ]]; then is_old=1; fi
+if [[ -z "$blood" && (-n "$is_old" || "${1:-}" == build) ]]; then
+  echo "gdblood: cannot run \`${BLOOD:-blood}\`. $cure" >&2
+  exit $no_blood
+fi
+if [[ -n "$is_old" ]]; then
   if ! mkdir -p "$source/.gdblood" 2>/dev/null || [[ ! -w "$source/.gdblood" ]]; then
     echo "gdblood: cannot write its own command to $source/.gdblood: permission denied" >&2
     exit 1
@@ -100,5 +108,7 @@ if [[ ! -x "$program" || -n "$(find "$source" -maxdepth 1 -type f -name '*.blood
     } 2>/dev/null || true
   fi
   mv "$program.$$" "$program"
+  echo "$made_from" >"$program.made-from.$$"
+  mv "$program.made-from.$$" "$program.made-from"
 fi
 GDBLOOD_FOLDER="$here" exec "$program" --gdblood "$here" "$@"

@@ -364,7 +364,8 @@ IN_EDIT = [
     ('me.edit() { mut s => s.clicks = "${other.node().get_name()}".len().to_i64() }', "other.node().get_name()", "write `let name = other.node().get_name()` before the `edit`"),
     ("me.edit() { mut s => s.clicks += 1; world_tell(other) }", "world_tell(other)", "`world_tell(other)` after the `edit`"),
     ('me.edit() { mut s => gdblood.print_godot("${s.clicks}") }', "gdblood.print_godot(", "then `gdblood.print_godot("),
-    ("me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }", "each_click(2) { .. }", "after the `edit`"),
+    ('me.edit() { mut s => s.clicks += 1; each_click(2) { _n => () } }', "each_click(2) { .. }", "after the `edit`"),
+    ('me.edit() { mut s => s.clicks += 1; with_filling() { flag => if flag { gdblood.print_godot("fill") } } }', 'gdblood.print_godot("fill")', "only when it is made here"),
     ("me.edit() { mut s => s.clicks += 1; [other][0].tell_all() }", "[other][0].tell_all()", "before or after the `edit`"),
     # Through helpers in two files.
     ("me.edit() { mut s => s.clicks += 1; tell_from_afar(other) }", "tell_from_afar(other)", "`tell_from_afar(other)` after the `edit`"),
@@ -395,6 +396,7 @@ IN_EDIT = [
         "let _ = me.edit() { mut s => s.clicks += 1; me.to_node() }",
         "let _ = me.edit() { mut s => s.button.to_node() }",
         'each_click(2) { n => gdblood.print_godot("$n") }',
+        'with_filling() { flag => if flag { gdblood.print_godot("fill") } }',
         "me.edit() { mut s => for n in 0..2 { s.clicks += n.to_i64() } }",
         "me.edit() { mut s => s.clicks += (gdblood_state.Libm.sin(1.0) + gdblood.sin(1.0) + gdblood.Vector2.ONE.angle().to_f64()).to_i64() + gdblood.randi() }",
         "let rows = me.edit() { mut s => s.clicks += 1; gdblood.Frozen.new([s.clicks]) }; me.edit() { mut s => s.clicks = rows.read() { list => list[0] } }",
@@ -432,6 +434,10 @@ pub fn ClickCounter.handle(me: ClickCounter) -> gdblood.Control needs { gdblood.
 pub fn each_click(count: u64, body: |u64| -> ()) needs { gdblood.Godot } {
     gdblood.print_godot("clicks")
     for n in 0..count { body(n) }
+}
+/// Standard parenthesized closure syntax must also be recognized.
+pub fn with_filling(set_filling: (bool) -> ()) needs { gdblood.Godot } {
+    set_filling(true)
 }
 """ + "".join(f"\n/// @method\npub fn ClickCounter.case_{i}(me: ClickCounter, other: ClickCounter) needs {{ gdblood.Godot }} {{\n    " + code.replace("; me.edit", "\n    me.edit").replace("; it.edit", "\n    it.edit").replace("; tin.", "\n    tin.")
     + "\n}\n" for i, (code, _, _) in enumerate(IN_EDIT))
@@ -1071,9 +1077,67 @@ def try_deleted_class(game: Path, _name: str) -> str:
     return ""
 
 
+def try_edit_check_could_not_check(game: Path, _name: str) -> str:
+    """When edit_check cannot verify `edit` closures, `check` and `check --quick` fail non-zero and never print GOOD."""
+    # Plain `move items` inside `edit_in_place` is rewritten and verified directly; moving a field of a captured struct
+    # (`move b.items`) still hits `[check] unsupported closure` in the non-inlined copy and must exit 2 (`could_not_check`).
+    append(game, COUNTER, """
+pub struct Boxed { pub items: Vec<i64> }
+
+pub fn ClickCounter.move_field_in_edit(me: ClickCounter) needs { gdblood.Godot } {
+    let b = Boxed { items: [1, 2] }
+    me.edit_in_place() { mut s =>
+        let taken: Vec<i64> = move b.items
+        s.clicks += taken.len().to_i64()
+    }
+}
+""")
+    for flags in (["check", "--quick"], ["check", "--quick", "--json"], ["check"]):
+        run = subprocess.run([game / "gdblood/gdblood", *flags], cwd=game, capture_output=True, text=True, timeout=1800)
+        both = run.stdout + run.stderr
+        if run.returncode != 2:
+            return f"`gdblood {' '.join(flags)}` exited {run.returncode}, expected 2:\n{both}"
+        if "GOOD:" in both:
+            return f"`gdblood {' '.join(flags)}` printed GOOD:\n{both}"
+        if "--json" in flags:
+            answer = json.loads(run.stdout)
+            if answer["ok"] or not answer["problems"] or answer["problems"][0]["kind"] != "could_not_check":
+                return f"unexpected json:\n{run.stdout}"
+        elif "could not check" not in both:
+            return f"missing 'could not check':\n{both}"
+    return ""
+
+
+def try_ref_to_variant_refused(game: Path, _name: str) -> str:
+    """Passing `Ref<T>` to `GodotType.to_variant` must fail to compile rather than leaking a reference,
+    and a game's own `struct Ref<T>` must not be wrapped as `gdblood.Ref<T>`."""
+    append(game, COUNTER, """
+@derive(gdblood.GodotType)
+pub struct Ref<T> { pub val: T }
+
+/// @method
+pub fn ClickCounter.own_ref(_me: ClickCounter) -> Ref<i64> { Ref { val: 1 } }
+""")
+    status, answer = check(game, "--quick")
+    if status != 0 or not answer["ok"]:
+        return f"game's own `struct Ref<T>` failed check:\n{json.dumps(answer, indent=2)}"
+    append(game, COUNTER, """
+pub fn ClickCounter.leaking_variant(_me: ClickCounter) needs { gdblood.Godot } {
+    let style = gdblood.StyleBoxFlat.new()
+    let _ = gdblood.GodotType.to_variant(move style)
+}
+""")
+    status, answer = check(game, "--quick")
+    if status != 1 or answer["ok"] or answer["stopped_at"] != "types":
+        return f"expected compile error in types, got {status}:\n{json.dumps(answer, indent=2)}"
+    if not any(".to_variant()" in problem.get("fix", "") for problem in answer.get("problems", [])):
+        return f"missing `.to_variant()` hint:\n{json.dumps(answer, indent=2)}"
+    return ""
+
+
 CASES = {
     **{name: try_mistake for name in MISTAKES}, **{name: try_not_ours for name in NOT_OURS}, **{name: try_unsure for name in UNSURE},
-    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values, "silent copies": try_silent_copies,
+    "calls in edit": try_calls_in_edit, "calls in edit when they run": try_running_edits, "edit check blocked": try_edit_check_could_not_check, "ref to_variant refused": try_ref_to_variant_refused, "nodes by name": try_named_nodes, "unmarked setter": try_unmarked_setter, "only a scene names a class": try_class_of_a_scene, "renamed field": try_renamed_field, "odd values": try_odd_values, "silent copies": try_silent_copies,
     "hang without binutils": try_hang_without_binutils,
     **{name: try_other_languages for name in FORMS},
     "all mistakes at once": try_all_at_once, "Blood beside check": try_blood_beside_check,
@@ -1082,7 +1146,7 @@ CASES = {
 
 
 # These end before Godot starts, so which Godot there is changes nothing. They run with a program in its place that fails.
-WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "all mistakes at once", "Blood beside check", "nodes by name", "silent copies"}
+WITHOUT_GODOT = {name for name, (_, stage, *_) in MISTAKES.items() if stage in ("markers", "rules", "types", "tests", "build")} | set(NOT_OURS) | set(FORMS) | {"calls in edit", "edit check blocked", "ref to_variant refused", "all mistakes at once", "Blood beside check", "nodes by name", "silent copies"}
 
 
 def make_game(work: Path) -> Path:

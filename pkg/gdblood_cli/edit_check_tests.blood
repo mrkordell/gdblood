@@ -103,11 +103,54 @@ test "only functions that lend the engine's caller a closure are inlined in the 
     assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == expected
 }
 
+test "closure parameter syntax with parentheses or bare arrow is inlined, and tuples or fn pointers are not" {
+    let should_inline = [
+        "pub fn with_parens(set_filling: (bool) -> ()) needs { gdblood.Godot } { set_filling(true) }"
+        "pub fn with_zero(body: () -> ()) needs { gdblood.Godot } { body() }"
+        "pub fn with_two(body: (i64, str) -> bool) needs { gdblood.Godot } { let _ = body(1, \"a\") }"
+        "pub fn with_mut(body: (mut i64, move str) -> ()) needs { gdblood.Godot } { let n = 0; body(mut n, move \"a\") }"
+        "pub fn with_bare(body: i64 -> ()) needs { gdblood.Godot } { body(1) }"
+        "pub fn with_generic_bare(body: std.Vec<i64> -> ()) needs { gdblood.Godot } { body([]) }"
+        "pub fn with_slice_bare(body: [u8] -> ()) needs { gdblood.Godot } { body([]) }"
+        "pub fn after_map_and_default(m: Map<str, i64>, flag: bool = 1 < 2, body: (bool) -> ()) needs { gdblood.Godot } { let _ = m; body(flag) }"
+    ]
+    for line in should_inline {
+        let code = "namespace a\n$line\n"
+        assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == "namespace a\n@inline $line\n"
+    }
+    let should_not_inline = [
+        "pub fn stored(f: fn(bool) -> ()) needs { gdblood.Godot } { f(true) }"
+        "pub fn pair(p: (i64, str)) needs { gdblood.Godot } { let _ = p }"
+        "pub fn nested_pair(xs: Vec<(i64, str)>, f: Option<fn(i64) -> i64>) needs { gdblood.Godot } { let _ = xs; let _ = f }"
+        "pub fn arrow_text(s: str = \"->\") needs { gdblood.Godot } { let _ = s }"
+        "pub fn plain_parens(body: (bool) -> ()) { body(true) }"
+    ]
+    for line in should_not_inline {
+        let code = "namespace a\n$line\n"
+        assert for_edit_check(SourceFile.read("a.blood", "a", code), [], []) == code
+    }
+}
+
+test "edit_check captures unsupported closure, spanless rejections and block_expand diagnostics even alongside access rejections" {
+    let unsupported = "[check] unsupported closure: a closure or function can be stored or returned only as a `fn(T) -> R` (shop.f) at shop/till.blood:10:5\n  --> shop/till.blood:10:5\nerror: 1 definition(s) refused\n"
+    assert parse_edit_check_output(unsupported).other.starts_with("[check] unsupported closure:")
+    let access_only = "[access] rejected moved_read_param: cannot move out of closure capture `x` (shop.g) at shop/till.blood:20:5\n  --> shop/till.blood:20:5\n"
+    assert parse_edit_check_output(access_only).other == ""
+    assert parse_edit_check_output("$access_only$unsupported").other.starts_with("[check] unsupported closure:")
+    let block_expand = "[contract] rejected block_expand: remove @inline to pass a multi-site stack closure (shop.h) at shop/till.blood:30:5\n  --> shop/till.blood:30:5\n"
+    let parsed_block = parse_edit_check_output(block_expand)
+    assert parsed_block.other.starts_with("[contract] rejected block_expand:") && parsed_block.block_expand.len() == 1
+    let spanless = "[check] rejected internal_fault: generated item could not be checked\n"
+    assert parse_edit_check_output(spanless).other == "[check] rejected internal_fault: generated item could not be checked"
+    let spanless_access = "[access] rejected moved_read_param: cannot move out of closure capture\n"
+    assert parse_edit_check_output(spanless_access).other == ""
+}
+
 test "in the copy the engine that authors name has `Tasks`, whatever else it has" {
-    assert ask_for_tasks("pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { gdblood_sys.GdExtensionDispatch, GodotCalls, A, b.C }\npub bundle Tasks = { A, b.C, std.tasks.Tasks }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\npub fn take_for_edit<T: ?Discard>(x: T) -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
+    assert ask_for_tasks("pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, ValueStack, A, b.C }\nfn f() needs { Godot, D } {}\n") == "pub bundle Godot = { gdblood_sys.GdExtensionDispatch, GodotCalls, ValueStack, A, b.C, std.tasks.Tasks }\npub bundle EngineAlone = { gdblood_sys.GdExtensionDispatch, GodotCalls, ValueStack, A, b.C }\npub bundle Tasks = { A, b.C, std.tasks.Tasks }\npub fn never_runs<T: ?Discard>() -> T { never_runs<T>() }\npub fn take_for_edit<T: ?Discard>(x: T) -> T { never_runs<T>() }\nfn f() needs { EngineAlone, D } {}\n"
     provide { std.sys.Host } {
         let copy = ask_for_tasks(read_file("../gdblood/godot_type.blood")?)
-        assert copy.contains("pub bundle EngineAlone = {") && copy.contains("pub bundle Tasks = { ValueStack, gdblood_state.Libm, std.tasks.Tasks }")
+        assert copy.contains("pub bundle EngineAlone = {") && copy.contains("pub bundle Tasks = { gdblood_state.Libm, std.tasks.Tasks }")
     }
 }
 
@@ -146,6 +189,11 @@ test "nested closure params, match/if-is/catch bindings, and shadowing `let x = 
                     .Some(m) => s.items.push(move m)
                     .None => ()
                 }
+                match flag {
+                    true =>
+                        s.items.push(move outer)
+                    false => ()
+                }
                 try { work()? } catch { err => s.errs.push(move err) }
             }
         }
@@ -161,9 +209,10 @@ test "nested closure params, match/if-is/catch bindings, and shadowing `let x = 
     // `for elem in move items` rewrites captured `items`, keeps local `elem`.
     assert copy.contains("for elem in gdblood.take_for_edit(items)")
     assert copy.contains("s.items.push(move elem)")
-    // `if is`, `match`, and `catch` bindings stay untouched.
+    // `if is`, `match`, and `catch` bindings stay untouched, while multiline match bodies still rewrite captures.
     assert copy.contains("s.items.push(move v)")
     assert copy.contains("s.items.push(move m)")
+    assert copy.contains("s.items.push(gdblood.take_for_edit(outer))")
     assert copy.contains("s.errs.push(move err)")
 }
 

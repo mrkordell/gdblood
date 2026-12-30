@@ -104,18 +104,41 @@ def parameters_of(signature: str) -> list[tuple[str, str, str]]:
     return pairs
 
 
+def ref_return_kind(signature: str) -> str:
+    found = re.search(r"\)\s*->\s*(.+?)(?:\s+(?:needs|fails|from)\b|$)", signature)
+    if not found:
+        return ""
+    result = found[1].strip()
+    if result.startswith("gdblood.Ref<") and result.endswith(">"):
+        return "ref"
+    for prefix in ("Option<", "std.Option<", "std.option.Option<"):
+        if result.startswith(prefix) and result.endswith(">"):
+            inner = result[len(prefix) : -1].strip()
+            if inner.startswith("gdblood.Ref<") and inner.endswith(">"):
+                return "optional_ref"
+    return ""
+
+
 def method_call(function: str, signature: str, path: str, is_static: bool = False) -> str:
-    """The line for a function that Godot calls. One with a `move` parameter is given its arguments."""
+    """The line for a function that Godot calls. One with a `move` parameter or `Ref` result is wrapped."""
     arguments = parameters_of(signature)[0 if is_static else 1 :]
     names = "[" + ", ".join(f'"{name}"' for name, *_ in arguments) + "], " if arguments else ""
     form = "static" if is_static else "method"
     moves = re.findall(r"[(,]\s*move (?:r#)?(\w+):", signature)
-    if moves:
-        form = "static_taking" if is_static else "taking"
+    ref_kind = ref_return_kind(signature)
+    if moves or ref_kind:
+        if moves:
+            form = "static_taking" if is_static else "taking"
         me, first = ([], 0) if is_static else (["me"], 1)
-        taken = [f"move _{i}" for i in range(first, first + len(arguments))]
+        taken = [f"{'move ' if moves else ''}_{i}" for i in range(first, first + len(arguments))]
         given = [f"move _{i}" if name in moves else f"_{i}" for i, (name, *_) in enumerate(arguments, first)]
-        path = f"{{ {', '.join(me + taken)} => {path}({', '.join(me + given)}) }}"
+        invoked = f"{path}({', '.join(me + given)})"
+        if ref_kind == "ref":
+            invoked = f"{invoked}.until_return()"
+        elif ref_kind == "optional_ref":
+            invoked = f"gdblood.optional_ref_until_return({invoked})"
+        params = ", ".join(me + taken)
+        path = f"{{ {params} => {invoked} }}" if params else f"{{ {invoked} }}"
     return f'm.{form}{len(arguments)}("{function}", {names}{path})'
 
 

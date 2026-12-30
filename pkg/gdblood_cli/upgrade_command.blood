@@ -14,6 +14,9 @@ pub const UPGRADE_USAGE: str = """
     the package.blood of its rules, and changes names in the code that have moved. A second run changes nothing.
     In a project of `new --rules` it replaces `gdblood_state`.
 
+    It turns on the plugin that builds the code when you press Play in Godot's editor, and puts it into `addons/gdblood`.
+    A file of it that you have changed is kept beside the new one, unless it is in git.
+
     It also lets the tests of your rules provide `gdblood_state.Libm`, so run it when `check` asks for that. The game's own
     `gdblood/gdblood upgrade` does that too.
     """
@@ -27,6 +30,8 @@ pub struct Upgrade {
     reasons: Vec<(str, str)> = []
     /// What only the author can do.
     by_hand: Vec<str> = []
+    /// In the Godot projects.
+    plugin_files: Vec<PluginFile> = []
     /// The author has to change workspace.blood first, and nothing else was looked at.
     is_blocked: bool = false
 }
@@ -55,7 +60,11 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
     if has_other && is_dry_run && !upgrade.is_blocked { std.sys.Stdio.eprintln("gdblood: this would replace $root/gdblood with a copy of $gdblood") }
     let out = ""
     for file in upgrade.files { out.push(upgrade.show(file)) }
+    for file in upgrade.plugin_files { out.push("${file.show().replace("$root/", "")}\n") }
+    let has_changes = !out.is_empty()
     if !out.is_empty() { std.sys.Stdio.write_out("${if is_dry_run { "This would change" } else { "Changing" }} in $root:\n$out")? }
+    // Before Godot hears of it.
+    if !is_dry_run && !upgrade.is_blocked { write_plugin(upgrade.plugin_files)? }
     if !is_dry_run && write_all(root, upgrade.files)? is .Some(failure) {
         let kept = if failure.kept.is_empty() { "Nothing was changed" } else { "These files are changed already: ${std.text.join(failure.kept, ", ")}" }
         fail Stopped { reason: "${failure.reason}. $kept" }
@@ -65,9 +74,9 @@ pub fn run_upgrade(gdblood: str, here: str, words: Vec<str>) -> u8 needs { std.s
         std.sys.Stdio.eprintln("gdblood: replaced $root/gdblood with a copy of $gdblood")
     }
     for text in upgrade.by_hand { std.sys.Stdio.eprintln("gdblood: $text") }
-    let end: str = if is_dry_run && !upgrade.files.is_empty() {
+    let end: str = if is_dry_run && has_changes {
         "Nothing was written."
-    } else if !upgrade.files.is_empty() {
+    } else if has_changes {
         "Now run `gdblood check`. In generic code of your own it may ask for `+ std.Storable`, and says where."
     } else if is_replaced {
         "Nothing else was changed. Now run `gdblood check`."
@@ -117,7 +126,7 @@ priv fn replace_copy(root: str, next: str) needs { std.sys.Fs } fails { Stopped,
 }
 
 /// Changes nothing.
-priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fails { Stopped } {
+priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped, std.sys.IoError } {
     let upgrade = Upgrade {}
     let before = read_file(std.path.join(root, "workspace.blood"))?
     let after = with_blood(add_state_member(before) ?? before.clone(), wanted_blood(gdblood)?)
@@ -134,6 +143,17 @@ priv fn plan_upgrade(gdblood: str, root: str) -> Upgrade needs { std.sys.Fs } fa
     upgrade.change("workspace.blood", before, after)
 
     let workspace = GameWorkspace.with_members(root, members)?
+    let seen: Vec<str> = []
+    for game in workspace.games {
+        let settings = std.path.join(game.project_folder, "project.godot")
+        let before = read_file(std.path.join(root, settings))?
+        if seen.contains(settings) { continue }
+        seen.push(settings.clone())
+        for file in plan_plugin(gdblood, std.path.join(root, "gdblood"), std.path.join(root, game.project_folder))? { upgrade.plugin_files.push(file.clone()) }
+        let after = enable_plugin(before) ?? continue
+        upgrade.change(settings, before, after)
+        upgrade.reasons.push((settings, "because this plugin builds the code when you press Play in Godot, and for exports. Restart Godot if it is open"))
+    }
     // A type that can be saved may hold one of another package, which only then has to be saved too.
     loop {
         let unread = ""

@@ -1404,7 +1404,7 @@ pub fn names_in_type(type_text: str) -> Vec<str> {
 priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mut plan: GeneratedPlan) {
     let function = source.declared.functions[index]
     let file = source.files[function.file]
-    let line = method_line(function, file, index, "")
+    let line = source.method_line(function, file, index, "")
     let defaults: Vec<str> = []
     for parameter in function.parameters {
         if parameter.default_text != "" {
@@ -1429,8 +1429,41 @@ priv fn Source.push_method(source: Source, index: u64, mut lines: ClassLines, mu
 /// What the names of a property's two methods begin with, as `gdblood.Members.property` expects.
 priv const ACCESSOR_START: str = "_gdblood_"
 
+@derive(Copy, Eq)
+priv enum RefReturn { None, Ref, OptionalRef }
+
+/// Whether `type_text` is `gdblood.Ref<T>` or `Option<gdblood.Ref<T>>` (following type aliases).
+/// Bare `Ref<T>` is not matched, because a game may declare a `struct Ref<T>` of its own.
+priv fn Source.ref_return_kind(source: Source, namespace_name: str, type_text: str, depth: u64 = 0) -> RefReturn {
+    if depth > 16 { return .None }
+    let trimmed: str = type_text.trim().clone()
+    if trimmed.starts_with("gdblood.Ref<") && trimmed.ends_with(">") { return .Ref }
+    for prefix in ["Option<", "std.Option<", "std.option.Option<"] {
+        if trimmed.starts_with(prefix) && trimmed.ends_with(">") {
+            let inner: str = trimmed[prefix.len()..trimmed.len() - 1].trim()
+            if source.ref_return_kind(namespace_name, inner, depth + 1) is .Ref { return .OptionalRef }
+            return .None
+        }
+    }
+    if source.find_type(namespace_name, trimmed) is .Some(index) {
+        let declared = source.declared.types[index]
+        if declared.is_alias && !declared.mentions.is_empty() {
+            return source.ref_return_kind(declared.namespace_name, declared.mentions[0], depth + 1)
+        }
+    }
+    .None
+}
+
+priv fn wrap_ref_return(call: str, kind: RefReturn) -> str {
+    match kind {
+        .None => call.clone()
+        .Ref => "$call.until_return()"
+        .OptionalRef => "gdblood.optional_ref_until_return($call)"
+    }
+}
+
 /// `start` comes before the name that Godot gets.
-priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64, start: str) -> ListLine {
+priv fn Source.method_line(source: Source, function: FunctionDeclaration, file: SourceFile, index: u64, start: str) -> ListLine {
     let is_static = false
     for marker in function.markers { if marker.word == "static" { is_static = true } }
     let first: u64 = if is_static { 0 } else { 1 }
@@ -1438,17 +1471,19 @@ priv fn method_line(function: FunctionDeclaration, file: SourceFile, index: u64,
     for i in first..function.parameters.len() { names.push("\"${plain_name(function.parameters[i].name)}\"") }
     let listed = if names.is_empty() { "" } else { "[${std.text.join(names, ", ")}], " }
     let target = "${owner_class(function)}.${function.name}"
-    let form = if is_static { "static" } else { "method" }
+    let has_move = function.parameters.slice(first, function.parameters.len()).any({ parameter => parameter.convention == "move" })
+    let ref_kind = source.ref_return_kind(function.namespace_name, function.result)
+    let form = if has_move { if is_static { "static_taking" } else { "taking" } } else if is_static { "static" } else { "method" }
     let body = target.clone()
-    if function.parameters.slice(first, function.parameters.len()).any({ parameter => parameter.convention == "move" }) {
-        form = if is_static { "static_taking" } else { "taking" }
+    if has_move || !(ref_kind is .None) {
         let given: Vec<str> = if is_static { [] } else { ["me"] }
         let passed = given.clone()
         for i in first..function.parameters.len() {
-            given.push("move _$i")
+            given.push(if has_move { "move _$i" } else { "_$i" })
             passed.push(if function.parameters[i].convention == "move" { "move _$i" } else { "_$i" })
         }
-        body = "{ ${std.text.join(given, ", ")} => $target(${std.text.join(passed, ", ")}) }"
+        let invoked = wrap_ref_return("$target(${std.text.join(passed, ", ")})", ref_kind)
+        body = if given.is_empty() { "{ $invoked }" } else { "{ ${std.text.join(given, ", ")} => $invoked }" }
     }
     let call = "m.$form${function.parameters.len() - first}(\"$start${plain_name(function.name)}\", $listed$body)"
     ListLine { sort_key: "$start${function.name}", text: "$call // ${file_name(file.path)}", function: .Some(index), member_name: "$start${plain_name(function.name)}" }
@@ -1515,7 +1550,7 @@ priv fn Source.list_pointing(source: Source, index: u64, marker: Marker, name: s
         plan.report(file, function.line, problem)
         return
     }
-    let line = method_line(function, file, index, "")
+    let line = source.method_line(function, file, index, "")
     let godots = "_play_${marker.word}"
     line.text = line.text.replace("(\"${line.member_name}\"", "(\"$godots\"")
     line.member_name = godots
@@ -1586,9 +1621,22 @@ priv fn Source.list_handler(source: Source, index: u64, marker: Marker, name: st
         1 => "${kind}_with"
         _ => "${kind}_with$bound"
     }
+    let target = "${owner_class(function)}.${function.name}"
+    let ref_kind = source.ref_return_kind(function.namespace_name, function.result)
+    let body = target.clone()
+    if !(ref_kind is .None) {
+        let given: Vec<str> = ["me", if takes_result { "move _1" } else { "_1" }]
+        let passed = given.clone()
+        for i in 0..bound {
+            let arg = "_${i + 2}"
+            given.push(arg.clone())
+            passed.push(arg)
+        }
+        body = "{ ${std.text.join(given, ", ")} => ${wrap_ref_return("$target(${std.text.join(passed, ", ")})", ref_kind)} }"
+    }
     lines.members.push(ListLine {
         sort_key: function.name.clone()
-        text: "m.$form($constant, ${owner_class(function)}.${function.name}) // ${file_name(file.path)}"
+        text: "m.$form($constant, $body) // ${file_name(file.path)}"
         function: .Some(index)
         member_name: plain_name(function.name)
     })
@@ -1761,8 +1809,8 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
     source.check_tool_property(source.declared.types[lines.class], property, getter.result, file, getter.line, mut plan)
     source.refuse_name_of_base(source.declared.types[lines.class], property, file, getter.line, mut plan)
     // Under names that hide nothing of the engine's. Scripts use the property.
-    lines.members.push(method_line(getter, file, index, ACCESSOR_START))
-    lines.members.push(method_line(setter, setter_file, at, ACCESSOR_START))
+    lines.members.push(source.method_line(getter, file, index, ACCESSOR_START))
+    lines.members.push(source.method_line(setter, setter_file, at, ACCESSOR_START))
     lines.members.push(ListLine {
         // After every method, since Godot looks for both when it learns of the property.
         sort_key: "~$property"

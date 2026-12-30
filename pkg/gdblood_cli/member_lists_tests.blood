@@ -146,6 +146,34 @@ test "a function that Godot calls can keep its arguments" {
     assert members.contains("m.taking2(\"keep\", [\"first\", \"count\"], { me, move _1, move _2 => Counter.keep(me, move _1, _2) })")
     assert members.contains("m.static_taking1(\"joined\", [\"first\"], { move _0 => Counter.joined(move _0) })")
     assert members.contains("m.taking1(\"typed\", [\"text\"], { me, move _1 => Counter.typed(me, move _1) })")
+    let refs = plan_with("""
+        @derive(gdblood.GodotType)
+        pub struct Ref<T> { pub val: T }
+        pub type StyleRef = gdblood.Ref<gdblood.StyleBoxFlat>
+        /// @method
+        pub fn Counter.make_style(me: Counter) -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } { gdblood.StyleBoxFlat.new() }
+        /// @method
+        pub fn Counter.maybe_style(me: Counter, ok: bool) -> Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } { if ok { .Some(gdblood.StyleBoxFlat.new()) } else { .None } }
+        /// @method
+        pub fn Counter.std_maybe_style(me: Counter) -> std.Option<gdblood.Ref<gdblood.StyleBoxFlat>> needs { gdblood.Godot } { .None }
+        /// @method
+        pub fn Counter.aliased_style(me: Counter) -> StyleRef needs { gdblood.Godot } { gdblood.StyleBoxFlat.new() }
+        /// @method
+        pub fn Counter.own_ref(me: Counter) -> Ref<i64> { Ref { val: 1 } }
+        /// @method
+        pub fn Counter.maybe_own_ref(me: Counter) -> Option<Ref<i64>> { .None }
+        /// @static
+        pub fn Counter.build_style() -> gdblood.Ref<gdblood.StyleBoxFlat> needs { gdblood.Godot } { gdblood.StyleBoxFlat.new() }
+        """)
+    assert problems_of(refs) == ""
+    let ref_members = list_named(refs, "shop.Counter_members.blood")
+    assert ref_members.contains("m.method0(\"make_style\", { me => Counter.make_style(me).until_return() })")
+    assert ref_members.contains("m.method1(\"maybe_style\", [\"ok\"], { me, _1 => gdblood.optional_ref_until_return(Counter.maybe_style(me, _1)) })")
+    assert ref_members.contains("m.method0(\"std_maybe_style\", { me => gdblood.optional_ref_until_return(Counter.std_maybe_style(me)) })")
+    assert ref_members.contains("m.method0(\"aliased_style\", { me => Counter.aliased_style(me).until_return() })")
+    assert ref_members.contains("m.method0(\"own_ref\", Counter.own_ref)")
+    assert ref_members.contains("m.method0(\"maybe_own_ref\", Counter.maybe_own_ref)")
+    assert ref_members.contains("m.static0(\"build_style\", { Counter.build_style().until_return() })")
     assert only_says(plan_with("/// @steps\npub fn Counter.cycle(me: Counter, move step: i64) -> gdblood.Wait { gdblood.Wait.done() }"), "`step` cannot be `move`")
     // It compiles only where the closure around the rule is inlined, and that of a rule that reads is not.
     assert only_says(plan_with("/// @method\npub fn Counter.State.look(s: Counter.State, move text: str) -> u64 { text.len() }"), "`text` cannot be `move`")
