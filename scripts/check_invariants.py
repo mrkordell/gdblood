@@ -92,16 +92,19 @@ def check_no_unsafe_in_runtime_or_examples(errors: list[str]) -> None:
 
 
 # Those that only count, compare, mark, or move what is there already.
-CALLS_WITH_OPEN_BOX = {"job_fields", "state_changed", "state_exchange", "state_keeps", "state_release"}
+CALLS_WITH_OPEN_BOX = {"counter", "job_fields", "place_of", "state_changed", "state_exchange", "state_keeps", "state_release"}
 
 
 def check_calls_with_open_box(errors: list[str]) -> None:
     for blood_file in sorted((ROOT / "pkg/gdblood").glob("*.blood")):
         is_open = False
+        given = 0  # How deep in the closures that a mending function gets, which it calls with a box open.
         for number, line in enumerate(blood_file.read_text(encoding="utf-8").splitlines(), 1):
             if ".Some(opened) =>" in line or "let opened =" in line or "let .Some(opened) =" in line:
                 is_open = True
-            for call in re.findall(r"GdExtensionDispatch\.(\w+)\(", line) if is_open else []:
+            is_given = given > 0 or re.search(r"\bmend(_box)?<\w+>\(", line)
+            given = given + line.count("{") - line.count("}") if is_given else 0
+            for call in re.findall(r"\b(?:GdExtensionDispatch|Jobs)\.(\w+)\(", line) if is_open or is_given else []:
                 if call not in CALLS_WITH_OPEN_BOX:
                     errors.append(f"{blood_file.relative_to(ROOT)}:{number}: `{call}` while a box is open")
             if "opened.close()" in line or line == "}":

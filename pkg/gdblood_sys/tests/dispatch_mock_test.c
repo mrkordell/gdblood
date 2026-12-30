@@ -1899,6 +1899,19 @@ static void trap_in_inner_call(void) {
     g_trapped = 0;
 }
 
+// Right after a mend: no number changes while another thread runs a callback, which may have the value.
+static void expect_no_mend_beside_callbacks(void *instance) {
+    uint64_t memory[2] = {3, 0};
+    pthread_t thread;
+    assert(pthread_barrier_init(&g_reads_frozen, NULL, 2) == 0);
+    g_in_call = read_frozen;
+    assert(pthread_create(&thread, NULL, call_from_thread, instance) == 0);
+    pthread_barrier_wait(&g_reads_frozen);
+    assert(gdblood_sys_counter(gdblood_sys_place_of(&memory[1], 1), 8, 2) == 0 && memory[0] == 3);
+    pthread_barrier_wait(&g_reads_frozen);
+    assert(pthread_join(thread, NULL) == 0 && pthread_barrier_destroy(&g_reads_frozen) == 0);
+}
+
 // References that errors leave are given back when no callback runs: right after the outermost one, or after the frame.
 static void test_errors_with_states(void *class_tag) {
     g_last_class_info.create_instance_func(class_tag, 0);
@@ -1915,6 +1928,7 @@ static void test_errors_with_states(void *class_tag) {
     assert(g_state_mends == 1);
     g_after_frame();
     assert(g_state_mends == 2);
+    expect_no_mend_beside_callbacks(g_last_instance);
     g_last_class_info.free_instance_func(class_tag, g_last_instance);
     g_after_frame();
 
@@ -2049,6 +2063,7 @@ static void test_inspection(void *instance) {
         mock_variant_destroy(&fields);
         assert(g_mends_refused == 0 && g_frozen_mended == (i > 0) && (i == 0 || g_mended_box == box));
     }
+    expect_no_mend_beside_callbacks(instance);
     // No job has this number.
     gdblood_string_name_t asked = {0};
     gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_run_999", 15);
