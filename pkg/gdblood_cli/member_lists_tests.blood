@@ -210,6 +210,38 @@ test "what tells play about a place has the same name in every class" {
     assert only_says(plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> bool { true }"), "return `Result<str, str>`")
     assert only_says(plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> str { \"\" }"), "has to return `gdblood.Pointed`")
     assert only_says(plan_with("/// @places\npub fn Counter.all($me) -> Vec<str> { [] }"), "return `Vec<gdblood.Place>`")
+    let aliased2d = plan_with("""
+        pub type ScreenPoint = gdblood.Vector2
+        pub type HitInfo = gdblood.Pointed
+        pub type Spot = gdblood.Place
+        pub type SpotList = Vec<Spot>
+        pub type SavePath = str
+        pub type SaveErr = str
+        pub type LoadOutcome = Result<SavePath, SaveErr>
+        /// @pointed
+        pub fn Counter.what2d($me, at: ScreenPoint) -> HitInfo { gdblood.Pointed {} }
+        /// @places
+        pub fn Counter.spots($me) -> SpotList { [] }
+        /// @load_save
+        pub fn Counter.restore($me, path: SavePath) -> LoadOutcome { .Ok("") }
+        """)
+    assert problems_of(aliased2d) == ""
+    let aliased2d_members = list_named(aliased2d, "shop.Counter_members.blood")
+    assert aliased2d_members.contains("m.method1(\"_play_pointed\", [\"at\"], Counter.what2d)")
+    assert aliased2d_members.contains("m.method0(\"_play_places\", Counter.spots)")
+    assert aliased2d_members.contains("m.method1(\"_play_load_save\", [\"path\"], { me, path => gdblood.load_result(Counter.restore(me, path)) })")
+    let aliased3d = plan_with("""
+        pub type RayVec = gdblood.Vector3
+        pub type RayOrigin = RayVec
+        pub type HitInfo = gdblood.Pointed
+        /// @pointed
+        pub fn Counter.what3d($me, from: RayOrigin, along: RayVec) -> HitInfo { gdblood.Pointed {} }
+        """)
+    assert problems_of(aliased3d) == ""
+    assert list_named(aliased3d, "shop.Counter_members.blood").contains("m.method2(\"_play_pointed\", [\"from\", \"along\"], Counter.what3d)")
+    assert only_says(plan_with("pub type BadOutcome = Result<str, i64>\n/// @load_save\npub fn Counter.load($me, path: str) -> BadOutcome { .Ok(\"\") }"), "return `Result<str, str>`")
+    assert only_says(plan_with("pub struct Vector2 { pub x: f64 = 0.0 }\n/// @pointed\npub fn Counter.what($me, at: Vector2) -> gdblood.Pointed { gdblood.Pointed {} }"), "has to return `gdblood.Pointed`")
+    assert only_says(plan_with("pub type Loop = Loop\n/// @places\npub fn Counter.all($me) -> Loop { [] }"), "return `Vec<gdblood.Place>`")
 }
 
 test "a background job gets a constant, and a line in the export without an engine" {

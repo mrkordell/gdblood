@@ -779,21 +779,45 @@ priv fn AuthorSource.uses_gdblood(source: AuthorSource, path: str) -> bool {
     false
 }
 
-/// A name of Godot's without its prefix, or misspelled after it.
-priv fn GameKnowledge.advise_name(k: GameKnowledge, r: Rejection) -> str {
+/// A name of Godot's without its prefix, an ungenerated engine class/enum, or misspelled after `gdblood.`.
+priv fn GameKnowledge.advise_name(k: GameKnowledge, r: Rejection) -> str needs { std.sys.Fs } {
     let end: u64 = 0
     while end < r.message.len() && (is_name_start(r.message.byte(end)) || is_digit(r.message.byte(end)) || r.message.byte(end) == '.') { end += 1 }
     let whole: str = r.message[0..end].clone()
     let has_prefix = whole.starts_with("gdblood.")
-    let name = without_prefix(whole).split(".")[0].clone()
+    let rest = without_prefix(whole)
+    let name = rest.split(".")[0].clone()
     if name == "" { return "" }
     if !has_prefix { return k.advise_prefix(r, name) }
+    let missing = k.ungenerated_engine_hint(rest)
+    if missing != "" { return missing }
     // Blood's own guess only knows the classes that this game uses already. But it knows `gdblood.Class`, which is none.
     let near = k.api.close_types(name)
     if near.is_empty() || blood_is_nearer(r, name, near[0]) { return "" }
     let full: Vec<str> = []
     for found in near { full.push("gdblood.$found") }
     "did you mean ${one_of(full)}?"
+}
+
+/// Hints to run `gdblood generate` when `rest` names a known Godot class or enum whose binding file has not been generated yet.
+priv fn GameKnowledge.ungenerated_engine_hint(k: GameKnowledge, rest: str) -> str needs { std.sys.Fs } {
+    let parts = rest.split(".")
+    let name = parts[0].clone()
+    if k.api.bindings.has_class(name) && !k.has_generated_engine_type(name) {
+        return "`gdblood.$name` is a Godot class whose binding has not been generated yet. Run `gdblood generate`"
+    }
+    if parts.len() >= 2 {
+        let enum_name = "$name.${parts[1]}"
+        if k.api.bindings.enums.has(enum_name) && !k.has_generated_engine_type(enum_name) {
+            return "`gdblood.$enum_name` is a Godot enum whose binding has not been generated yet. Run `gdblood generate`"
+        }
+    }
+    ""
+}
+
+priv fn GameKnowledge.has_generated_engine_type(k: GameKnowledge, name: str) -> bool needs { std.sys.Fs } {
+    let file = k.api.class_file_name(name) ?? return false
+    exists(std.path.join(k.workspace.root, "$ENGINE_FOLDER/gdblood/generated/classes/$file"))
 }
 
 /// Whether the one name that Blood offers for `name` is at least as near as `ours`.

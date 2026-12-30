@@ -232,3 +232,56 @@ test "`docs` finds what is no type and no function" {
     assert shown_core(file, "Class") == "@derive(gdblood.Class) A class."
     assert shown_core(file, "Progress.steps") == ""
 }
+
+test "check parses --test-timeout and GDBLOOD_TEST_TIMEOUT with CLI taking precedence" {
+    assert chosen_test_timeout("")? is .None
+    assert chosen_test_timeout("300")? == .Some(300)
+    assert (try chosen_test_timeout("0")).is_err()
+    assert (try chosen_test_timeout("abc")).is_err()
+    assert (try chosen_test_timeout("-5")).is_err()
+    provide { std.sys.Host } {
+        provide { std.sys.Env.With([("GDBLOOD_TEST_TIMEOUT", "180")]) } {
+            assert read_check_options([])?.test_timeout == .Some(180)
+            assert read_check_options(["--test-timeout", "45"])?.test_timeout == .Some(45)
+            assert read_check_options(["--test-timeout=90"])?.test_timeout == .Some(90)
+            assert (try read_check_options(["--test-timeout"])).is_err()
+            assert (try read_check_options(["--test-timeout", "0"])).is_err()
+            assert (try read_check_options(["--test-timeout=nope"])).is_err()
+        }
+        provide { std.sys.Env.With([("GDBLOOD_TEST_TIMEOUT", "")]) } {
+            assert read_check_options([])?.test_timeout is .None
+            assert read_check_options(["--quick", "--test-timeout", "300"])?.test_timeout == .Some(300)
+        }
+    }
+}
+
+test "unbound_name for an ungenerated Godot class or enum hints to run gdblood generate" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/work/.gdblood/engine/gdblood/generated/classes")?
+        std.sys.Fs.make_dir_all("/gdblood/pkg/gdblood/generated/classes")?
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/overrides.tsv", "class\tObject\t\nclass\tRefCounted\tObject\nclass\tResource\tRefCounted\nclass\tTexture2D\tResource\nclass\tImageTexture\tTexture2D\nclass\tRenderingServer\tObject\n")?
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/enums.tsv", "enum\tRenderingServer.ArrayType\tARRAY_VERTEX=ARRAY_VERTEX\n")?
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/classes/image_texture.blood", "namespace gdblood\npub struct ImageTexture {}\n")?
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/classes/rendering_server.blood", "namespace gdblood\npub struct RenderingServer {}\n")?
+        std.sys.write_text("/gdblood/pkg/gdblood/generated/classes/rendering_server.array_type.enum.blood", "namespace gdblood\npub enum RenderingServer.ArrayType { ARRAY_VERTEX }\n")?
+        let workspace = GameWorkspace { root: "/work" }
+        let api = ApiLookup.open(workspace, "/gdblood")?
+        let source = AuthorSource.from_files([SourceFile.read("shop/a.blood", "shop", "namespace shop\npub fn f(t: gdblood.ImageTexture) {}\n")])
+        let game = Game { package: "shop", project_folder: "", extension: "", libraries: [] }
+        let k = GameKnowledge { workspace, game, plan: GeneratedPlan {}, source, api }
+        let err = "[load] rejected unbound_name: gdblood.ImageTexture is not bound; did you mean gdblood.ImageTexture? (shop/a.blood) at shop/a.blood:2:13\n  --> shop/a.blood:2:13"
+        let problem = k.explain_rejection(err, "types")?
+        assert problem.fix.contains("`gdblood.ImageTexture`") && problem.fix.contains("Run `gdblood generate`")
+        let static_err = "[load] rejected unbound_name: gdblood.ImageTexture.create_from_image is not bound (shop/a.blood) at shop/a.blood:2:13\n  --> shop/a.blood:2:13"
+        assert k.explain_rejection(static_err, "types")?.fix.contains("Run `gdblood generate`")
+        let enum_err = "[load] rejected unbound_name: gdblood.RenderingServer.ArrayType is not bound (shop/a.blood) at shop/a.blood:2:13\n  --> shop/a.blood:2:13"
+        assert k.explain_rejection(enum_err, "types")?.fix.contains("Run `gdblood generate`")
+        // Once the generated class file exists, do not give a misleading generate hint.
+        std.sys.write_text("/work/.gdblood/engine/gdblood/generated/classes/image_texture.blood", "namespace gdblood\n")?
+        assert !k.explain_rejection(err, "types")?.fix.contains("gdblood generate")
+        // A misspelled class name still suggests the close Godot class, not generate.
+        let typo_err = "[load] rejected unbound_name: gdblood.ImageTextur is not bound (shop/a.blood) at shop/a.blood:2:13\n  --> shop/a.blood:2:13"
+        let typo_fix = k.explain_rejection(typo_err, "types")?.fix
+        assert typo_fix.contains("did you mean `gdblood.ImageTexture`") && !typo_fix.contains("gdblood generate")
+    }
+}
