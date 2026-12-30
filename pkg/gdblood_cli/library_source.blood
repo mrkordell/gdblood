@@ -74,8 +74,30 @@ pub fn note_library(library: str, kind: str, source: str, library_hash: str) nee
 
 /// What the program says about itself: "blood 0.0.26 (#9278c48e, store vintage #33f2e756)".
 pub fn version_line(blood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    version_among(std.sys.Env.var("GDBLOOD_TOOLS") ?? "", blood)?
+}
+
+/// The same for the Blood in the folder `tools`, which keeps the answer beside it: to start Blood takes a good part of the time
+/// that Play may take when nothing has changed. Of others nobody knows what they start in turn, so they are asked each time.
+pub fn version_among(tools: str, blood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let file = if tools != "" && with_slashes(blood).starts_with("$tools/blood/") { size_and_time(blood) } else { "" }
+    let note = "$tools/blood.version"
+    if file != "" {
+        let lines = ((try std.sys.Fs.read_text(note)).ok() ?? "").split("\n")
+        if lines.len() == 3 && lines[0] == file && lines[1].starts_with("blood ") { return lines[1].clone() }
+    }
     let output = std.sys.Process.run_status(command_in(".", blood, ["--version"])) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
-    output.stdout.trim_end()
+    let version: str = output.stdout.trim_end()
+    // Without the note the next one asks again.
+    if file != "" && output.status is .Code { code: 0 } { let _ = (try write_file(note, "$file\n$version\n")).is_ok() }
+    version
+}
+
+priv fn size_and_time(path: str) -> str needs { std.sys.Fs } {
+    let about = (try std.sys.Fs.stat(path)).ok() ?? return ""
+    // A link stays the same when the file behind it changes.
+    if !(about.kind is .File) { return "" }
+    "${about.len} ${about.modified.ns}"
 }
 
 /// Whether the library is there and made from `source`, the hash of what is there now. `kind` is `debug`, `debugger` or

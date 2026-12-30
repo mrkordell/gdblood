@@ -37,29 +37,46 @@ function Edit([string[]]$steps, [int]$limit = 900) {
 # `$wanted` has a pattern for a line, and how often it has to be there.
 function Expect([string]$what, $result, $wanted) {
     Step $what $result
-    foreach ($line in $wanted.Keys) {
+    $wrong = @(foreach ($line in $wanted.Keys) {
         $count = [regex]::Matches($result.Text, "(?m)$line").Count
-        if ($count -ne $wanted[$line]) { Show $result 80; Fail "$what`: $count times instead of $($wanted[$line]): $line" }
+        if ($count -ne $wanted[$line]) { "$count times instead of $($wanted[$line]): $line" }
+    })
+    if ($wrong) {
+        Show $result 80
+        Fail "$what`: $($wrong -join '; ')"
+        # Without a library everything after this would fail too, and hide why.
+        if (-not (Test-Path $library)) {
+            $said = @($result.Text -split "`n" | Where-Object { $_ -match '^gdblood: ' } | ForEach-Object { $_.Trim() } | Select-Object -Unique)
+            throw "nothing was built. $($said -join ' | ')"
+        }
     }
     # What the builds said about their time.
     $result.Text -split "`n" | Where-Object { $_ -match '^gdblood: (built|up to date)' } | ForEach-Object { Note "  $what" ($_ -replace '^gdblood: ', '' -replace '\s+$', '') }
 }
 
-# How long Play waits when nothing has changed: the same command that the plugin gives.
-function Measure-Check([string]$what) {
-    $words = "--gdblood `"$game\gdblood`" --while $PID build space_race --if-needed --in `"$game\godot`" --root `"$game`""
+# Starts a program six times. Returns what it said if it failed, and otherwise notes how long each took.
+function Measure-Program([string]$what, [string]$program, [string]$words, [bool]$is_silent) {
     $all = @()
     for ($i = 0; $i -lt 6; $i++) {
         $watch = [Diagnostics.Stopwatch]::StartNew()
-        $start = [Diagnostics.ProcessStartInfo]::new("$tools\gdblood.exe", $words)
+        $start = [Diagnostics.ProcessStartInfo]::new($program, $words)
         $start.UseShellExecute = $false; $start.RedirectStandardOutput = $true; $start.RedirectStandardError = $true
         $process = [Diagnostics.Process]::Start($start)
         $said = $process.StandardError.ReadToEnd() + $process.StandardOutput.ReadToEnd()
         $process.WaitForExit()
         $all += [int]$watch.Elapsed.TotalMilliseconds
-        if ($process.ExitCode -ne 0 -or $said) { Fail "$what`: ended with $($process.ExitCode) and said: $said" }
+        if ($process.ExitCode -ne 0 -or ($is_silent -and $said)) { Fail "$what`: ended with $($process.ExitCode) and said: $($said.Trim())"; return }
     }
     Note $what "$($all -join ', ') ms"
+}
+
+# How long Play waits when nothing has changed: the same command that the plugin gives. The others show what of that is to start
+# a program at all.
+function Measure-Check([string]$what) {
+    Measure-Program $what "$tools\gdblood.exe" "--gdblood `"$game\gdblood`" --while $PID build space_race --if-needed --in `"$game\godot`" --root `"$game`"" $true
+    Measure-Program '  a program of Windows' "$env:SystemRoot\System32\whoami.exe" '' $false
+    Measure-Program '  gdblood.exe, which only says its commands' "$tools\gdblood.exe" 'help' $false
+    Measure-Program '  blood.exe, which only says its version' "$tools\blood\bin\blood.exe" '--version' $false
 }
 
 function Get-Ours { @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($tools) }) }

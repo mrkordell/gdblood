@@ -100,6 +100,8 @@ $named = @($started | Where-Object { $_.Line -match 'Windows Kits|Microsoft Visu
 if ($named) { $code = 1; $named | Select-Object -First 5 | Format-List }
 "users: $(($started | ForEach-Object { $_.User } | Sort-Object -Unique) -join ', ')"
 
+if ($main.Said -match 'nothing was built') { exit 1 }
+
 # ---- The same builds without and with Windows' virus scanner, which looks at every file and program. This only informs.
 ''
 'TIMES WITHOUT DEFENDER'
