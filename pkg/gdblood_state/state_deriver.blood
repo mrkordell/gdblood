@@ -260,35 +260,62 @@ pub fn save_fields(
     within: StateWalk,
 ) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
     let steps: Vec<std.meta.Expr> = []
+    for f in fields { steps.push(save_field_step(s, mut b, out, value, f, within)?) }
+    steps
+}
+
+/// Like `save_fields`, for the top-level fields of a class: each field runs only when `wants_field(mut out, only, name)` returns true.
+pub fn save_class_fields(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    out: std.meta.Expr,
+    value: std.meta.Expr,
+    fields: Vec<std.meta.Field>,
+    within: StateWalk,
+    only: std.meta.Expr,
+) -> Vec<std.meta.Expr> fails { std.meta.Refused } {
+    let steps: Vec<std.meta.Expr> = []
     for f in fields {
-        let part = std.meta.field_expr(mut b, value, f.name)
-        if is_run(s, b, f.ty) {
-            let name = text(mut b, f.name)
-            steps.push(call_fn(s, mut b, "save_run", [], [std.meta.inout_arg(out), name, std.meta.read_arg(part)])?)
-            continue
-        }
-        if within.depth == 1 && within.exported.contains(f.name) {
-            let copy = std.meta.copy_expr(mut b, part)
-            let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
-            let name = text(mut b, f.name)
-            steps.push(call_fn(s, mut b, "save_exported_field", [], [std.meta.inout_arg(out), name, move_arg(shown)])?)
-            continue
-        }
-        if saved_form(s, mut b, f.ty, within) is .Known {
-            let name = text(mut b, f.name)
-            let copy = std.meta.copy_expr(mut b, part)
-            steps.push(call_fn(s, mut b, "save_known_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?)
-            continue
-        }
-        let saved = if can_save(s, mut b, f.ty, within) {
-            save_expr(s, mut b, part, f.ty, within)?
-        } else {
-            call_fn(s, mut b, "save_nothing", [], [])?
-        }
+        let step = save_field_step(s, mut b, out, value, f, within)?
         let name = text(mut b, f.name)
-        steps.push(call_fn(s, mut b, "save_field", [], [std.meta.inout_arg(out), name, move_arg(saved)])?)
+        let wants = call_fn(s, mut b, "wants_field", [], [std.meta.inout_arg(out), std.meta.read_arg(only), name])?
+        let nothing = std.meta.unit(mut b)
+        steps.push(std.meta.if_expr(mut b, wants, step, nothing))
     }
     steps
+}
+
+priv fn save_field_step(
+    s: std.meta.Schema,
+    mut b: std.meta.Builder,
+    out: std.meta.Expr,
+    value: std.meta.Expr,
+    f: std.meta.Field,
+    within: StateWalk,
+) -> std.meta.Expr fails { std.meta.Refused } {
+    let part = std.meta.field_expr(mut b, value, f.name)
+    if is_run(s, b, f.ty) {
+        let name = text(mut b, f.name)
+        return call_fn(s, mut b, "save_run", [], [std.meta.inout_arg(out), name, std.meta.read_arg(part)])?
+    }
+    if within.depth == 1 && within.exported.contains(f.name) {
+        let copy = std.meta.copy_expr(mut b, part)
+        let shown = std.meta.trait_call_typed(mut b, use_fn(s, "GodotType")?, "to_variant", [f.ty], [move_arg(copy)])
+        let name = text(mut b, f.name)
+        return call_fn(s, mut b, "save_exported_field", [], [std.meta.inout_arg(out), name, move_arg(shown)])?
+    }
+    if saved_form(s, mut b, f.ty, within) is .Known {
+        let name = text(mut b, f.name)
+        let copy = std.meta.copy_expr(mut b, part)
+        return call_fn(s, mut b, "save_known_field", [f.ty], [std.meta.inout_arg(out), name, move_arg(copy)])?
+    }
+    let saved = if can_save(s, mut b, f.ty, within) {
+        save_expr(s, mut b, part, f.ty, within)?
+    } else {
+        call_fn(s, mut b, "save_nothing", [], [])?
+    }
+    let name = text(mut b, f.name)
+    call_fn(s, mut b, "save_field", [], [std.meta.inout_arg(out), name, move_arg(saved)])?
 }
 
 /// An expression for the saved value of `value`.

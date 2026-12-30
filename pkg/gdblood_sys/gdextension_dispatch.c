@@ -6336,16 +6336,37 @@ static void gdblood_restore_steps(gdblood_instance_t *instance) {
 #ifndef __OPTIMIZE__
 // The object whose fields a tool asked for; see "Looking at a running game".
 static gdblood_instance_t *g_inspected;
+static uint8_t g_inspect_mode;
+static char g_inspected_field[GDBLOOD_MAX_NAME_BYTES];
+static size_t g_inspected_field_len;
 #endif
 
 uint8_t gdblood_sys_state_is_moving(void) {
 #ifndef __OPTIMIZE__
     if (g_inspected && g_frame && g_frame->instance == g_inspected) {
-        return GDBLOOD_STATE_IS_READ;
+        return g_inspect_mode;
     }
 #endif
     return atomic_load(&g_build_phase) == GDBLOOD_BUILD_LEAVES && g_is_main_thread && g_frame &&
         g_frame->event == GDBLOOD_EVENT_FREE && g_frame->instance;
+}
+
+int64_t gdblood_sys_state_field_copy(uint8_t *out_buf, size_t max_len) {
+#ifndef __OPTIMIZE__
+    if (!g_inspected || g_inspect_mode != GDBLOOD_STATE_IS_FIELD || g_inspected_field_len == 0) {
+        return 0;
+    }
+    if (!out_buf || max_len == 0) {
+        return (int64_t)g_inspected_field_len;
+    }
+    const size_t n = g_inspected_field_len < max_len ? g_inspected_field_len : max_len;
+    memcpy(out_buf, g_inspected_field, n);
+    return (int64_t)n;
+#else
+    (void)out_buf;
+    (void)max_len;
+    return 0;
+#endif
 }
 
 static uint8_t gdblood_is_editor(void) {
@@ -8479,9 +8500,13 @@ static void gdblood_free_unused_blocks(void) {
 // Looking at a running game
 //
 // `gdblood play` starts a game with GDBLOOD_INSPECT=1. Then `object.get("gdblood_fields")` is a dictionary
-// with every field of a Blood object, exported or not. `gdblood_run_7` is how far the job with the number 7 is, or null once
-// it has ended. `gdblood_called` names every member that Godot has called, of any class: "Boat._ready Boat.hit". Only a debug build, which Blood compiles without
-// optimization, has any of this: what an author exports has no way to read its fields, and no `_play_` methods.
+// with every field of a Blood object, exported or not; `object.get("gdblood_field:<name>")` serializes only
+// that one field (or `{}` if there is none); `object.get("gdblood_field_names")` lists the field names without
+// serializing any value; `object.get("gdblood_state_version")` is an integer that changes whenever the object's
+// state is written. `gdblood_run_7` is how far the job with the number 7 is, or null once it has ended.
+// `gdblood_called` names every member that Godot has called, of any class: "Boat._ready Boat.hit". Only a debug
+// build, which Blood compiles without optimization, has any of this: what an author exports has no way to read
+// its fields, and no `_play_` methods.
 // ---------------------------------------------------------------------------
 
 #ifndef __OPTIMIZE__
@@ -8519,7 +8544,7 @@ static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void 
     if (!g_allows_inspection || !g_is_main_thread || g_inspected || !gdblood_can_serve(instance)) {
         return 0;
     }
-    char asked[40];
+    char asked[GDBLOOD_MAX_NAME_BYTES + 24];
     const int64_t length = gdblood_sys_string_name_to_utf8_len(name);
     if (length < 8 || length >= (int64_t)sizeof(asked)) {
         return 0;
@@ -8539,16 +8564,41 @@ static uint8_t gdblood_blood_inspect(void *instance_ptr, const void *name, void 
         gdblood_list_called(ret);
         return 1;
     }
-    if (strcmp(asked, "gdblood_fields") != 0) {
+    uint8_t mode = 0;
+    const char *field = NULL;
+    size_t field_len = 0;
+    if (strcmp(asked, "gdblood_fields") == 0) {
+        mode = GDBLOOD_STATE_IS_READ;
+    } else if (strcmp(asked, "gdblood_state_version") == 0) {
+        mode = GDBLOOD_STATE_IS_VERSION;
+    } else if (strcmp(asked, "gdblood_field_names") == 0) {
+        mode = GDBLOOD_STATE_IS_FIELD_NAMES;
+    } else if (strncmp(asked, "gdblood_field:", 14) == 0) {
+        field = asked + 14;
+        field_len = (size_t)(length - 14);
+        if (field_len == 0 || field_len >= GDBLOOD_MAX_NAME_BYTES || (field_len == 1 && field[0] == '*')) {
+            return 0;
+        }
+        mode = GDBLOOD_STATE_IS_FIELD;
+    } else {
         return 0;
     }
     gdblood_frame_t frame = {0};
     frame.instance = instance;
     frame.ret = ret;
     g_inspected = instance;
-    gdblood_mend_before_saving(&instance->kept);
+    g_inspect_mode = mode;
+    g_inspected_field_len = field_len;
+    if (field_len > 0) {
+        memcpy(g_inspected_field, field, field_len);
+    }
+    if (mode == GDBLOOD_STATE_IS_READ || mode == GDBLOOD_STATE_IS_FIELD) {
+        gdblood_mend_before_saving(&instance->kept);
+    }
     gdblood_run_frame(&frame, GDBLOOD_EVENT_FREE, instance->class_id, 0);
     g_inspected = NULL;
+    g_inspect_mode = 0;
+    g_inspected_field_len = 0;
     return 1;
 }
 
