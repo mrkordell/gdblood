@@ -16,15 +16,14 @@ priv const HARMLESS_SETTINGS: Vec<str> = [
 priv const STEAM_SETTINGS: Vec<str> = ["GDBLOOD_LINUX_SYSROOT", "GDBLOOD_CLANG"]
 
 /// Where the library of this source would be, or nothing if it is not shared.
-pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Option<str> needs { std.sys.Env, std.sys.Process } fails { Stopped } {
+pub fn shared_library(source: str, package: str, kind: str, blood: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     // A debugger would look for the source in the other folder.
     if kind == "debugger" { return .None }
     let folder = shared_folder() ?? return .None
-    let version = std.sys.Process.run_status(command_in("/", blood, ["--version"])) catch { std.sys.IoError { kind: why, path } => fail stop_on_io(std.sys.IoError { kind: why, path }) }
     // Whoever installs a program that makes a better library, and builds again, wants that one.
     let tools = ask_library_source(["tools"])?
     if !(tools.status is .Code { code: 0 }) { return .None }
-    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version.stdout.clone(), tools.stdout.clone(), this_processor()?]
+    let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), version_line(blood)?, tools.stdout.clone(), this_processor()?]
     let settings: Vec<str> = []
     for (name, value) in std.sys.Env.vars() { if (name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name)) || STEAM_SETTINGS.contains(name) { settings.push("$name=$value") } }
     settings.sort()

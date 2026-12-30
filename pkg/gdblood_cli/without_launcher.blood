@@ -1,0 +1,123 @@
+namespace gdblood_cli
+
+// The script `gdblood` finds Blood, builds this program and starts it. A computer without Bash gets the program ready-made, and in
+// the same folder what it needs: `blood/`, and on Windows `gdblood-clang.exe` and `llvm-mingw/`. Whoever starts it names the
+// folder of gdblood with `--gdblood`. This does the script's part then.
+
+/// What Blood ends with, or its script, if there is no Blood to build with. The plugin for Godot's editor asks for that.
+pub const NO_BLOOD: u8 = 127
+
+/// The program's variables together with `settings`, which come first.
+pub layer std.sys.Env.With(settings: Vec<(str, str)>): std.sys.Env needs { std.sys.Env } {
+    fn var(name: str) -> Option<str> {
+        for (known, value) in settings { if known == name { return .Some(value.clone()) } }
+        std.sys.Env.var(name)
+    }
+    fn vars_bytes() -> Vec<std.sys.EnvEntryBytes> {
+        let all = std.sys.Env.vars_bytes()
+        for (name, value) in settings {
+            all.retain() { entry => entry.key.view_of() != std.bytes.of_str(name).view_of() }
+            all.push(std.sys.EnvEntryBytes { key: bytes_of(name), value: bytes_of(value) })
+        }
+        all
+    }
+    ..
+}
+
+priv fn bytes_of(text: str) -> std.bytes.Bytes {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str(text)
+    bytes
+}
+
+/// What the script would have set. Nothing if it did.
+pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let settings: Vec<(str, str)> = []
+    if std.sys.Env.var("GDBLOOD_FOLDER") is .Some(_) || words.len() < 2 || words[0] != "--gdblood" { return settings }
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
+    settings.push(("GDBLOOD_FOLDER", with_slashes(words[1])))
+    settings.push(("GDBLOOD_TOOLS", tools.clone()))
+    // What a project says about versions is for a plain `blood`.
+    settings.push(("BLOOD_TOOLCHAIN", "local"))
+    // More of them do not make a build faster, but each needs memory.
+    settings.push(("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4"))
+    if choose_blood(tools) is .Some(blood) { settings.push(("BLOOD", blood)) }
+    if std.os.windows() {
+        settings.push(("GDBLOOD_LLVM_MINGW", std.sys.Env.var("GDBLOOD_LLVM_MINGW") ?? "$tools/llvm-mingw"))
+        // Otherwise Blood links with the Visual Studio of a computer that has one, and the library needs files of that.
+        settings.push(("BLOOD_WIN_DIRECT_LLD", "0"))
+    }
+    settings
+}
+
+/// The one that the author names, the one beside this program, one that is installed. A newer one than gdblood is made for may
+/// do as well, an older one does not: the errors would be in gdblood's code and say nothing of the reason.
+priv fn choose_blood(tools: str) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let named = std.sys.Env.var("BLOOD")
+    let home = with_slashes(std.sys.Env.var(if std.os.windows() { "USERPROFILE" } else { "HOME" }) ?? "")
+    let programs = with_slashes(std.sys.Env.var("LOCALAPPDATA") ?? "")
+    let candidates: Vec<str> = if named is .Some(program) { [program.clone()] } else {
+        [
+            "$tools/blood/blood"
+            "$tools/blood/bin/blood"
+            "blood"
+            "$home/.blood/toolchains/v$WANTED_BLOOD/blood"
+            "$home/.blood/bin/blood"
+            "$home/.local/blood/blood"
+            "$programs/Programs/Blood/bin/blood"
+        ]
+    }
+    let newer: Option<(str, str)> = .None
+    for candidate in candidates {
+        let program = std.sys.which(candidate, .AllowScripts) ?? continue
+        let version = (try version_line(program)).ok() ?? continue
+        if "$version ".starts_with("blood $WANTED_BLOOD ") { return .Some(with_slashes(program)) }
+        if newer is .None && is_newer(version) { newer = .Some((with_slashes(program), version)) }
+    }
+    let (program, version) = newer ?? return .None
+    tell("gdblood: $program is $version, and gdblood is made for $WANTED_BLOOD. If Blood finds errors in gdblood's own code, that is why")
+    .Some(program)
+}
+
+/// Whether "blood 0.1.0 (..)" is newer than the one gdblood is made for.
+pub fn is_newer(version: str) -> bool {
+    let words = version.split(" ")
+    if words.len() < 2 || words[0] != "blood" { return false }
+    let found = words[1].split(".")
+    let wanted = WANTED_BLOOD.split(".")
+    if found.len() != wanted.len() { return false }
+    for i in 0..wanted.len() {
+        let a = std.num.parse_u64(found[i]) ?? return false
+        let b = std.num.parse_u64(wanted[i]) ?? return false
+        if a != b { return a > b }
+    }
+    false
+}
+
+/// The variables for Blood, after `settings_without_launcher`.
+pub fn blood_environment() -> Vec<str> needs { std.sys.Env, std.sys.Fs } {
+    let all: Vec<str> = []
+    // It names one store of Blood for everything, and Blood refuses to use another folder's.
+    for (name, value) in std.sys.Env.vars() { if name != "BLOOD_DB" { all.push("$name=$value") } }
+    if own_clang() is .Some(clang) { if std.sys.Env.var("BLOOD_CC") is .None { all.push("BLOOD_CC=$clang") } }
+    all
+}
+
+/// The Clang that comes with this program. Blood asks for one with the options of Microsoft's, and this translates them.
+pub fn own_clang() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let path = "${std.sys.Env.var("GDBLOOD_TOOLS") ?? return .None}/gdblood-clang.exe"
+    if std.os.windows() && exists(path) { .Some(path) } else { .None }
+}
+
+/// With `/` between folders, as everything here takes paths apart. Windows takes both.
+pub fn with_slashes(path: str) -> str { if std.os.windows() { path.replace("\\", "/") } else { path.clone() } }
+
+/// `std.sys.Fs.resolve`, with `/`.
+pub fn resolved(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    let real = std.sys.Fs.resolve(path)?
+    if real.starts_with("\\\\?\\") && std.os.windows() { real = real[4..real.len()].clone() }
+    with_slashes(real)
+}
+
+priv fn parent_folder(path: str) -> str { std.path.parent(path) catch { NotFound { .. } => "." } }

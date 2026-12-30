@@ -12,7 +12,7 @@ test "a folder's name becomes a package's" {
 priv fn written(libraries: str) -> Vec<str> fails { Stopped } { planned(libraries, .Release)?[0].paths.clone() }
 
 priv fn planned(libraries: str, wanted: WantedBuilds) -> Vec<PlannedBuild> fails { Stopped } {
-    choose_libraries(read_libraries("[libraries]\n$libraries")?, "x86_64", "", "addons/x/a.gdextension")?.plan(wanted)
+    choose_libraries(read_libraries("[libraries]\n$libraries")?, "linux", "x86_64", "", "addons/x/a.gdextension")?.plan(wanted)
 }
 
 test "the editor gets a debug build, and an exported game a release build" {
@@ -43,7 +43,7 @@ test "a build writes the editor's library, then those of exported games for the 
 test "a build names the lines for Linux whose library it is not" {
     for key in ["linux.release.arm64", "linux.release.x86_64.double", "linux.release.demo", "release.x86_64", "Linux.release"] {
         let file = "[libraries]\nlinux.debug = \"res://b.so\"\n$key = \"res://a.so\"\nwindows.release = \"res://a.dll\"\n"
-        let chosen = choose_libraries(read_libraries(file)?, "x86_64", "game", "game/a.gdextension")?
+        let chosen = choose_libraries(read_libraries(file)?, "linux", "x86_64", "game", "game/a.gdextension")?
         assert chosen.for_editor == ["game/b.so"] && chosen.for_exports.is_empty()
         assert chosen.left_alone.len() == 1 && chosen.left_alone[0].starts_with("game/a.gdextension:3: ") && chosen.left_alone[0].contains("`$key`")
     }

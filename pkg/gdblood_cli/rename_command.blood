@@ -671,11 +671,11 @@ pub fn files_not_in_git(root: str, paths: Vec<str>) -> str needs { std.sys.Env, 
 
 /// The files under their real paths, each once. Writing to a link would put a file in its place.
 priv fn without_links(root: str, options: RenameOptions, files: Vec<ChangedFile>) -> Vec<ChangedFile> needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
-    let real_root = std.sys.Fs.resolve(root)?
+    let real_root = resolved(root)?
     let found: Vec<ChangedFile> = []
     let outside: Vec<str> = []
     for file in files {
-        let real = std.sys.Fs.resolve(std.path.join(root, file.path))?
+        let real = resolved(std.path.join(root, file.path))?
         if !real.starts_with("$real_root/") {
             outside.push("${file.path} is $real")
             continue

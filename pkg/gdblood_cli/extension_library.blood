@@ -88,11 +88,12 @@ pub fn program_from(variable: str, fallback: str, about: str) -> str needs { std
 }
 
 pub fn blood_program() -> str needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
-    program_from("BLOOD", "blood", "Install Blood 0.0.26 (https://github.com/anomalyco/blood#get-started) and put it on your PATH")?
+    program_from("BLOOD", "blood", "Install Blood $WANTED_BLOOD (https://github.com/anomalyco/blood#get-started) and put it on your PATH")?
 }
 
-pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command {
+pub fn command_in(folder: str, program: str, args: Vec<str>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
     let command = std.sys.command(program)
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(_) { command.env = .Some(blood_environment()) }
     command.args = args.clone()
     command.cwd = folder.clone()
     command
@@ -120,6 +121,23 @@ pub fn has_no_answer(errors: str) -> bool {
         "K2 form unavailable"
     ] { if errors.contains(said) { return true } }
     false
+}
+
+/// Whether the editor's library is made from the present source, whatever kind of build it is.
+pub fn is_editor_ready(here: str, name: str) -> bool needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+    let root = find_workspace(here)?
+    let game = GameWorkspace.open(root)?.choose_game(name, here)?
+    let source = hash_source(root)?
+    for path in game.find_libraries()?.for_editor {
+        if !(check_library(std.path.join(root, path), "any", source)? is .UpToDate) { return false }
+    }
+    true
+}
+
+/// Which libraries of the game this computer builds.
+pub fn Game.find_libraries(game: Game) -> ChosenLibraries needs { std.sys.Env } fails { Stopped } {
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    choose_libraries(game.libraries, this_system(), this_processor()?, game.project_folder, file)?
 }
 
 /// Writes the generated files, builds the library and puts it wherever the `.gdextension` file says.
@@ -193,8 +211,7 @@ priv struct CompiledGame {
 priv fn compile_game(wanted: WantedGame, root: str, source: str, mut said: Vec<str>) -> CompiledGame needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(wanted.name, wanted.here)?
-    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
-    let libraries = choose_libraries(game.libraries, this_processor()?, game.project_folder, file)?
+    let libraries = game.find_libraries()?
     let blood = blood_program()?
     let unread = ""
     let plan = generate_files(workspace, wanted.gdblood, workspace.packages_of(game), mut unread, mut said)?

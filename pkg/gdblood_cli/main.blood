@@ -63,6 +63,11 @@ pub fn usage_of(command: str) -> str {
 /// `--gdblood FOLDER` comes first and is added by the script that starts this program.
 pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.sys.Unix } {
     let arguments = std.os.args()
+    let settings = settings_without_launcher(arguments)
+    provide { std.sys.Env.With(settings) } { run_and_say(arguments) }
+}
+
+priv fn run_and_say(arguments: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.sys.Unix } {
     try { run_command(arguments)? } catch {
         Stopped { reason } => {
             std.sys.Stdio.eprintln("gdblood: $reason")
@@ -86,6 +91,8 @@ priv struct Arguments {
     /// Where to write the library for an export, if this is for one.
     output: str = ""
     is_build_only: bool = false
+    /// Whether to do nothing if the editor's library is up to date.
+    is_if_needed: bool = false
     is_clean: bool = false
     /// Whether `new` makes a project without a game.
     is_rules: bool = false
@@ -138,6 +145,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             i += 1
         } else if word == "--build-only" {
             read.is_build_only = true
+        } else if word == "--if-needed" {
+            read.is_if_needed = true
         } else if word == "--to" && i < words.len() {
             read.output = words[i].clone()
             i += 1
@@ -170,6 +179,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
     if read.wanted is .Some(.Debugger) && read.command != "build" { fail Stopped { reason: "only `build` takes --for-debugger" } }
     if read.wanted is .Some(.Every) && read.command != "build" { fail Stopped { reason: "only `build` takes --exports" } }
     if read.output != "" && read.command != "build" { fail Stopped { reason: "only `build` takes --to" } }
+    if read.is_if_needed && (read.command != "build" || read.output != "" || read.wanted is .Some(_)) { fail Stopped { reason: "only a plain `build` takes --if-needed" } }
     if read.is_rules && read.command != "new" { fail Stopped { reason: "only `new` takes --rules" } }
     if read.is_clean && read.command != "generate" { fail Stopped { reason: "only `generate` takes --clean" } }
     if read.is_build_only && read.command != "watch" { fail Stopped { reason: "only `watch` takes --build-only" } }
@@ -196,7 +206,7 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
         return 0
     }
     // A new game is not called as the one around it.
-    let command = if arguments.command == "new" || arguments.command == "add" { USUAL_COMMAND.clone() } else { command_of(std.sys.Fs.resolve(arguments.folder)?) }
+    let command = if arguments.command == "new" || arguments.command == "add" { USUAL_COMMAND.clone() } else { command_of(resolved(arguments.folder)?) }
     provide { std.sys.Stdio.CallingIt(command) } { run_arguments(arguments)? }
 }
 
@@ -210,14 +220,24 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
     std.sys.Stdio
     std.sys.Unix
 } fails { Stopped, std.sys.IoError } {
-    let here = std.sys.Fs.resolve(arguments.folder)?
+    let here = resolved(arguments.folder)?
     here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
     if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = std.path.join(here, arguments.name) }
+    if arguments.is_if_needed {
+        if is_editor_ready(here, arguments.name)? { return 0 }
+        tell("gdblood: building the Blood code")
+    }
+    if arguments.command == "build" {
+        let _ = blood_program() catch { Stopped { reason } => {
+            tell("gdblood: $reason")
+            return NO_BLOOD
+        } }
+    }
     let builds_for_author = arguments.command == "setup" || arguments.command == "build" || arguments.command == "run" || arguments.command == "watch"
     let builds = arguments.wanted.clone() ?? WantedBuilds.Debug
     if arguments.output != "" {
         let kind: BuildKind = match arguments.wanted { .Some(.Debug) => .Debug, .Some(.Debugger) => .Debugger, _ => .Release }
-        builds = .Place { kind, path: std.path.join(std.sys.Fs.resolve(".")?, arguments.output) }
+        builds = .Place { kind, path: std.path.join(resolved(".")?, arguments.output) }
     } else if builds_for_author {
         let exports_build = update_export_plugin(arguments.gdblood, here, arguments.name)?
         // Without the plugin nothing else would keep the library of exports up to date.
