@@ -8033,6 +8033,16 @@ static size_t gdblood_copy_library_path(char *path, size_t room) {
     return (size_t)length;
 }
 
+// Opens a file for reading. Godot's paths are UTF-8, and Windows would take one for a path in the letters of its own country.
+static FILE *gdblood_open_file(const char *path) {
+#ifdef _WIN32
+    wchar_t wide[4096];
+    return MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, 4096) > 0 ? _wfopen(wide, L"rb") : NULL;
+#else
+    return fopen(path, "rb");
+#endif
+}
+
 // Reads the file that the `gdblood` command left beside the library, under its name and `ending`. NULL if there is
 // none. The caller frees it.
 static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
@@ -8042,7 +8052,7 @@ static char *gdblood_read_beside_library(const char *ending, size_t *size_out) {
         return NULL;
     }
     strcpy(path + length, ending);
-    FILE *file = fopen(path, "rb");
+    FILE *file = gdblood_open_file(path);
     if (!file) {
         return NULL;
     }
@@ -8311,7 +8321,7 @@ static void gdblood_print_build(void) {
 
 // Which builds the `.gdextension` file at `path` wants from the library called `file`: 1 for debug, 2 for release, 3 for both.
 static int gdblood_wanted_kinds(const char *path, const char *file) {
-    FILE *extension = fopen(path, "r");
+    FILE *extension = gdblood_open_file(path);
     char line[4096];
     int kinds = 0;
     while (extension && fgets(line, sizeof(line), extension)) {
