@@ -176,6 +176,18 @@ and return consistent exit codes (`0` pass, `1` issues found, `2` could not run)
 | `gdblood rename <Old> <New>` | Rename a class or exported field across Blood source, `.tscn`/`.tres` files, and scripts |
 | `gdblood upgrade` | Update a project's vendored `gdblood`, manifests, and migrated APIs cleanly (`--dry-run` previews changes) |
 
+## How gdblood compares
+
+A quick snapshot against the other ways to write Godot 4 code — see [How gdblood compares](docs/COMPARISON.md) for the
+full 14-dimension matrix, honest trade-offs, and benchmark tables.
+
+| Area | GDScript | C# (.NET) | Rust (`gdext`) | Blood (`gdblood`) |
+|---|---|---|---|---|
+| **Pure logic without Godot** | Convention only (runs in Godot) | Separate `.csproj` | Separate pure crate | Compiler-enforced `needs { gdblood.Godot }` + pure-Blood value math |
+| **Built-in CLI check / play / profile** | Editor + third-party plugins | `dotnet test` + third-party plugins | `cargo test` + custom harnesses | Built-in `check`, `play` (Linux), `game run`/`compare`/`profile`, `docs` |
+| **Memory & resource safety** | Ref-counted + runtime checks | Tracing GC + `IDisposable` | Ownership + lifetimes + runtime `bind_mut` | No GC, no lifetimes; linear `Ref<T>` + isolated call traps |
+| **Platform reach & maturity** | Desktop, Mobile, Web, Console; mature | Desktop, Mobile; mature | Desktop, Mobile, exp. Web; mature | Desktop only (Linux, Windows, macOS); pre-1.0 |
+
 ## Platforms and current limits
 
 ### Platforms and CI coverage
@@ -212,6 +224,7 @@ Godot import edge cases, name collisions, threads, and resources.
 
 ## Documentation
 
+- [How gdblood compares](docs/COMPARISON.md) — honest matrix against GDScript, Godot C# (.NET), and Rust (`gdext`), plus benchmarks
 - [A small game, whole](docs/SMALL_GAME.md) — every file of a working game on one page
 - [Getting started](docs/GETTING_STARTED.md) — commands, markers, fields, UI, lists, `check`, `play`, and `game`
 - [Sharing an engine](docs/SHARED_ENGINE.md) — sharing one gdblood or engine package across multiple games
