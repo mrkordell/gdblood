@@ -882,6 +882,11 @@ gdblood/gdblood build
 printf '%s\n' "$before_change" > "$rules"
 gdblood/gdblood build --exports
 
+# As git writes a text on Windows.
+sed -i 's/$/\r/' "$rules"
+expect_answer 0 ""
+printf '%s\n' "$before_change" > "$rules"
+
 echo "Blood is found again without the PATH and the variable that named it"
 env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail "forgot where Blood is"
 
@@ -893,6 +898,8 @@ gdblood/gdblood build 2>&1 | tee "$work/log"
 grep -q "turns on the plugin" "$work/log" || fail "did not say that the plugin is off"
 [[ -f "$library" ]] || fail "without the plugin nothing makes the library of exports"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
+gdblood/gdblood upgrade >"$work/log" || fail "\`upgrade\` failed"
+grep -q '^enabled=.*"res://addons/gdblood/plugin.cfg"' godot/project.godot || fail "\`upgrade\` did not turn the plugin on"
 rm godot/export_presets.cfg
 mv godot/project.godot.on godot/project.godot
 
