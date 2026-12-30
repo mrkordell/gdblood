@@ -1,15 +1,14 @@
 # Platforms
 
-What a `gdblood` extension can ship on. Linux was checked with Blood `0.0.26`; Windows and macOS were last
-tried with `0.0.19`. Everything was built from Linux `x86_64`, using Godot 4.7.2. Godot was not run on Windows
-or macOS.
+What a `gdblood` extension can ship on, with Blood `0.0.26` and Godot 4.7.2. Everything was built on Linux `x86_64`. The
+examples then ran on GitHub's Windows Server and macOS 15 with an Apple processor, without a window.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Compiles and gets as far as linking | Not tried | MSVC and Windows SDK headers and libraries |
-| macOS `arm64` | Yes, by cross-linking | Not tried | A Mac to run it on, signing and notarization |
-| macOS `x86_64` | Yes, with `--lto full` only | Not tried | The same; every other build mode fails in Blood |
+| Windows `x86_64` | Yes, on Linux with llvm-mingw | The examples as release builds, in headless Godot and its editor | `gdblood build` for Windows; a debug build, a window and an exported game are not tried |
+| macOS `arm64` | Yes, on Linux, debug and release | The examples, in headless Godot and its editor | `gdblood build` for macOS; a window and an exported game are not tried; signing and notarization |
+| macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta | The same, and an Intel Mac |
 
 `hello_gdblood.gdextension` lists Linux only. Add an entry for another platform after Godot has
 loaded the library there.
@@ -145,23 +144,58 @@ glibc. If the system refuses, and on Windows and macOS, they have the priority o
 
 ## Windows
 
-`blood build --target windows-x64` compiles everything and then needs, from the MSVC Build Tools and
-the Windows SDK: `stdlib.h`, `string.h`, and `kernel32`, `synchronization`, `bcrypt`, `ws2_32`,
-`legacy_stdio_definitions`, `msvcrt`, `ucrt`, `vcruntime` and `oldnames` `.lib`. It also needs
-`lld-link`. Those Microsoft files come under Microsoft's license terms, so a Windows machine or CI
-runner is the simplest place to link. Blood has an experimental Windows download since `0.0.21`.
+Blood compiles for Windows on Linux, but links with the libraries of Visual Studio and the Windows SDK, which come under
+Microsoft's license terms. `scripts/windows_from_linux_clang.sh` links with [llvm-mingw](https://github.com/mstorsjo/llvm-mingw)
+instead. Unpack its `ucrt` release for Linux, then, in the folder of your game and after `gdblood generate`:
+
+```sh
+GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw BLOOD_CC="$PWD/gdblood/scripts/windows_from_linux_clang.sh" \
+  blood build my_game --emit cdylib --target windows-x64 -o godot/bin/my_game.dll
+```
+
+By its list of imports the library needs only what Windows 10 and 11 come with, but it has not run on one that has nothing
+else. One linked with Visual Studio's libraries also needs `VCRUNTIME140.dll`, which players may not have ([anomalyco/blood#1470](https://github.com/anomalyco/blood/issues/1470)). A little code of MinGW-w64
+gets into the library, so put its license notice (`COPYING.MinGW-w64-runtime.txt`) beside your game's others.
+
+`scripts/windows_check/` builds two of the examples and a small program that loads libraries without Godot, and
+`.github/workflows/windows.yml` runs them on Windows Server. `gdblood build` and the export plugin only make libraries for Linux so
+far. Before the first import, write the list of extensions as `gdblood build` does, or
+[Godot may crash](RULES.md#when-godots-import-crashes): `mkdir -p .godot && echo res://my_game.gdextension >.godot/extension_list.cfg`
+
+What is different there:
+
+- An error names the function and the line where it happened, which Blood writes itself, but not the functions that led there. An
+  error in an engine call names only the class and the method.
+- A crash leaves no note of what Blood was doing. A function that calls itself without end is one: it fills the stack and ends
+  the game, as on Linux.
+- Nothing is reloaded, and the library stays in memory until the game ends.
 
 ## macOS
 
-Clang and LLD 20 on Linux produced both slices without an Apple SDK, using the macOS headers and
-`libSystem.tbd` that ship with Zig 0.15.2. `llvm-lipo -create` joins them into the universal library
-Godot expects. For release builds use a Mac or a macOS CI runner, where Xcode supplies the SDK and signing tools.
+Linux builds libraries for macOS without a Mac and without Apple's SDK. Unpack Zig 0.15.2, whose archive has the headers of
+macOS and `libSystem.tbd`, and install Clang and lld:
 
-- `--target macos-x64` fails with `unsupported relocation with subtraction expression`
-  ([anomalyco/blood#179](https://github.com/anomalyco/blood/issues/179)) unless it is built with
-  `--lto full`.
-- Libraries require macOS 15 by default. `MACOSX_DEPLOYMENT_TARGET=12.0` lowers the version recorded
-  in the library; it has not been run on one that old.
+```bash
+gdblood/gdblood generate
+GDBLOOD_ZIG=/path/to/zig-x86_64-linux-0.15.2 gdblood/scripts/macos_from_linux.sh \
+  blood build my_game --emit cdylib --release --target macos-arm64 -o libmy_game.dylib
+```
+
+`--dev --opt=1` instead of `--release` gives a debug build. `gdblood build` itself knows no system but Linux. `lipo -create`
+on a Mac joined `macos-arm64` and `macos-x64` into a universal library that Godot loaded.
+
+- **It needs macOS 15**, the only one where it has run. `MACOSX_DEPLOYMENT_TARGET=14.4` is the lowest that Blood takes, because
+  its threads use functions that came with 14.4. It ignores a lower number without a word and takes 15.
+- **It has the signature that Apple's processors ask for**, but nobody's name in it. The official Godot loads such libraries:
+  it has the entitlement for libraries of others.
+- **A project that somebody downloads as a zip with a browser is in quarantine.** What macOS then does with the library has not
+  been tried. `xattr -dr com.apple.quarantine path/to/project` ends the quarantine. Files from `git clone` or `curl` have
+  none. For players, sign and notarize the exported app.
+- **Errors say less.** An error in your code still names its line. The calls that led there are missing, and so is the line of a
+  call that gdblood refuses. Threads keep their normal priority, nothing in the
+  game's log explains a crash, and live reload and changed `.tres` files are off.
+
+The workflow `macOS` builds the examples this way and tries them on a Mac of GitHub's.
 
 ## Reloading in the editor
 

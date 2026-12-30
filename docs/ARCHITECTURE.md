@@ -296,7 +296,7 @@ cannot reach the scene: Blood refuses the export if any of its jobs needs the en
   in reach.
 
 On Windows this was not tried. Blood starts the threads there too, and the C part uses C11 atomics only. But the
-library has to stay loaded while such a job goes on, which only the Linux half of `library_builds.c` does. The other half says how.
+library has to stay loaded while such a job goes on, which `library_builds.c` sees to on Linux and macOS. It says how on Windows.
 On the web, Blood cannot start a thread. A job would have to run inside the frame or in slices, which this design does
 not do; there its handler gets `.Failed`.
 
@@ -481,6 +481,7 @@ would name no line of the author's. The stack has it.
 - **A trap in a `par_map` closure** ends on Blood's thread. The one that waits for it traps again, with a message that has no place
   in Blood 0.0.26. So the same `_longjmp` also keeps the message and the stack of each trap, and whoever reports the second one
   looks for the first among those since its call or job began. Nothing says which of them it was, so different places are all named.
+  `thread_traps.c` keeps them. On Windows and macOS it stands in front of the jump itself, and keeps the message without a stack.
 - **A crash or a stack overflow** ends an exported game without a word from Godot, so `crash_log_linux.c` handles the signal, in
   release builds on x86_64. Everything it needs is made beforehand: a stack for each thread that runs Blood, the open log,
   the table. It asks only for what POSIX allows in a signal handler, so it follows frame pointers and not `backtrace`, and
