@@ -559,8 +559,15 @@ enum {
     GDBLOOD_STATE_IS_MOVING = 1,
     // Only in debug builds: a tool asked for the fields. Save them and drop nothing.
     GDBLOOD_STATE_IS_READ = 2,
+    // Only in debug builds: a tool asked for the state's change counter.
+    GDBLOOD_STATE_IS_VERSION = 3,
+    // Only in debug builds: a tool asked for one field, named by state_field_copy.
+    GDBLOOD_STATE_IS_FIELD = 4,
+    // Only in debug builds: a tool asked for the names of the fields, without their values.
+    GDBLOOD_STATE_IS_FIELD_NAMES = 5,
 };
 uint8_t gdblood_sys_state_is_moving(void);
+int64_t gdblood_sys_state_field_copy(uint8_t *out_buf, size_t max_len);
 void gdblood_sys_state_save(const uint8_t *too_deep, size_t len);
 // That value, boxed, during GDBLOOD_EVENT_RESTORE and GDBLOOD_EVENT_TRY; nil if the last build saved none.
 void *gdblood_sys_state_saved_box(void);

@@ -190,6 +190,7 @@ func _ready() -> void:
 	await _check_callables()
 	await _check_waiting()
 	await _check_shared_behaviour()
+	_check_signal_enums()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -1715,3 +1716,78 @@ func _check_odd_layouts() -> void:
 	field.free()
 	ledger.free()
 	_expect_errors([], "odd layouts")
+
+
+func _check_signal_enums() -> void:
+	var palette := Palette.new()
+	add_child(palette)
+	palette.listen()
+	var observed: Array = []
+	palette.chosen.connect(func(hand: Array): observed.append(hand))
+	palette.chosen.connect(palette.on_unpacked_hand)
+
+	# Blood -> Blood (both Signal struct and unpacked handler) and Blood -> GDScript wire format.
+	palette.emit_samples()
+	_expect(observed == [["Nothing"], ["Paint", 1], ["Pair", 7, "ok"], ["Move", 3, -4]],
+			"payload enum signal wire values: %s" % [observed])
+	var heard: Array = Array(palette.take_heard())
+	_expect(heard == [
+		"chosen:Nothing", "unpacked:Nothing",
+		"chosen:Paint(Coral)", "unpacked:Paint(Coral)",
+		"chosen:Pair(7,ok)", "unpacked:Pair(7,ok)",
+		"chosen:Move(3,-4)", "unpacked:Move(3,-4)",
+		"batch:Many([Nothing;Paint(Sage);Move(1,2)],done)",
+	], "payload enum signals heard in Blood: %s" % [heard])
+	_expect_errors([], "Blood-emitted payload enum signals")
+
+	# Direct method round-trip (uses give_to_godot and read_argument), including Vec<Palette.Hand>.
+	_expect(palette.echo_hand(["Move", 8, 9]) == ["Move", 8, 9], "echo_hand struct variant")
+	_expect(palette.echo_hand([&"Paint", 2]) == ["Paint", 2], "echo_hand with StringName tag")
+	var batch: Array = palette.echo_hands([["Nothing"], ["Pair", -2, "two"], ["Move", 4, 5]])
+	_expect(batch == [["Nothing"], ["Pair", -2, "two"], ["Move", 4, 5]], "echo_hands list: %s" % [batch])
+	_expect_errors([], "payload enum method round-trip")
+
+	# GDScript -> Blood signal delivery (including StringName tag).
+	palette.chosen.disconnect(palette.on_unpacked_hand)
+	palette.chosen.emit([&"Move", 10, 20])
+	palette.batch_sent.emit(["One", ["Paint", 0]])
+	_expect(Array(palette.take_heard()) == ["chosen:Move(10,20)", "batch:One(Paint(Navy))"], "GDScript-emitted payload enum signals")
+	_expect_errors([], "GDScript-emitted payload enum signals")
+
+	# Handler.with(payload_enum) bound to a Button.pressed signal.
+	var button := Button.new()
+	add_child(button)
+	palette.connect_button_with_hand(button, ["Move", -1, 6])
+	button.pressed.emit()
+	_expect(Array(palette.take_heard()) == ["bound:Move(-1,6)"], "Handler.with payload enum")
+	_expect_errors([], "Handler.with payload enum")
+	button.free()
+
+	# Engine object inside a payload enum signal: right class passes, wrong class is refused.
+	var good := _wide_icon()
+	var bad := Gradient.new()
+	palette.emit_tip(good)
+	palette.tip_picked.emit(["Dry"])
+	_expect(Array(palette.take_heard()) == ["tip:Stamped(7)", "tip:Dry"], "object payload enum signal")
+	_expect_errors([], "valid object payload enum signal")
+	palette.tip_picked.emit(["Stamped", bad])
+	_expect(Array(palette.take_heard()).is_empty(), "wrong object in payload enum signal must not run handler")
+	var obj_err := _log.take()
+	_expect(obj_err.size() == 2 and obj_err[0].contains("expected a Texture2D in the Array, got a Gradient")
+			and obj_err[1].contains("Cannot convert argument 1"), "wrong object in payload enum signal said %s" % [obj_err])
+
+	# Malformed payload enums emitted from GDScript are refused with clear diagnostics.
+	palette.chosen.emit(["Bogus"])
+	_expect(Array(palette.take_heard()).is_empty(), "unknown variant must not run handler")
+	_expect_errors(["[0]: `Hand` has no variant `Bogus`", "Cannot convert argument 1"], "unknown variant in signal")
+
+	palette.chosen.emit(["Move", 1])
+	_expect(Array(palette.take_heard()).is_empty(), "wrong arity must not run handler")
+	_expect_errors(["`Hand.Move` holds 2 values, and the Array has 2 items", "Cannot convert argument 1"], "wrong arity in signal")
+
+	palette.chosen.emit(["Move", 1, "bad"])
+	_expect(Array(palette.take_heard()).is_empty(), "wrong field type must not run handler")
+	_expect_errors(["[2]: expected int, got String \"bad\"", "Cannot convert argument 1"], "wrong field type in signal")
+
+	palette.free()
+	_expect_errors([], "signal enums")

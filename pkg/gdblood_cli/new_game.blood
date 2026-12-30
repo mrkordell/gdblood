@@ -19,7 +19,7 @@ priv const DEVICES_OF_WINDOWS: Vec<str> = ["con", "prn", "aux", "nul"]
 /// Makes a game in the new folder `target` from the starter, named after the folder, with a copy of
 /// this gdblood inside.
 pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
-    let folder = std.sys.Fs.resolve(target) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let folder = resolved(target) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
     let name = package_name(file_name(folder))?
     if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
     if folder == gdblood || folder.starts_with("$gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-game." } }

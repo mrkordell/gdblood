@@ -123,7 +123,7 @@ pub fn World.points(me: World) -> i64 needs {{ gdblood.Godot }} {{ me.read() {{ 
 pub fn World.saved_points(me: World) -> i64 needs {{ gdblood.Godot }} {{
     me.read() {{ s =>
         let entries: Vec<gdblood.DictionaryEntry> = []
-        gdblood.ClassState.save<World.State>(s, mut entries)
+        gdblood.ClassState.save<World.State>(s, mut entries, "")
         find_points(.Dictionary(entries))
     }}
 }}

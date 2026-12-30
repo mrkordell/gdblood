@@ -53,6 +53,13 @@ test "an enum that converts itself may be saved as a text" {
     assert lost(classes, "element = \"fire\"").is_empty()
 }
 
+test "a payload enum is saved as an Array, not a number" {
+    let code = "@derive(gdblood.GodotType)\npub enum Hand { Nothing, Move { x: i64, y: i64 } }"
+    let classes = classes_with(field("hand", "Hand"), code)
+    assert lost(classes, "hand = [\"Move\", 1, 2]").is_empty()
+    assert lost(classes, "hand = 1") == ["handHand"]
+}
+
 test "a script may take a value of any name" {
     assert takes_any_name("func _set(name, value): return true") && takes_any_name("public override bool _Set(StringName p, Variant v)")
     assert !takes_any_name("func _set_speed(a): pass\nhero._set()")

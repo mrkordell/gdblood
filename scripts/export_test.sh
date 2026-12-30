@@ -107,7 +107,7 @@ export_pack
 if grep -q test_speed "$folder/game.pck"; then exit 1; fi
 sed -i 's/^    pub clicks: i64 = 0$/&\n    @gdblood.Class(export) pub test_speed: i64 = 1/' space_race/main.blood
 if export_pack; then exit 1; fi
-grep -q 'ERROR: gdblood: .*Run `gdblood build`, then export again' "$folder/log"
+grep -q 'ERROR: gdblood: .*Run `gdblood build` or open the project again' "$folder/log"
 gdblood/gdblood build
 export_pack
 grep -q test_speed "$folder/game.pck"

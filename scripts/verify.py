@@ -350,6 +350,7 @@ PARTS = [
         Check("a project that was there before", 'mkdir -p "$work/pkg/existing" && scripts/existing_project_test.sh "$work/pkg/existing" "$GODOT"', GAME, 900, godot="one"),
         Check("new game", 'mkdir -p "$work/pkg/games" && scripts/new_game_test.sh "$work/pkg/games" "$GODOT"', GAME, 400, godot="each"),
         Check("blood scripts", 'mkdir -p "$work/pkg/scripts" && scripts/blood_scripts_test.sh "$work/pkg/scripts" "$GODOT"', GAME, 600, godot="each"),
+        Check("Play in the editor", 'mkdir -p "$work/pkg/play" && scripts/play_test.sh "$work/pkg/play" "$GODOT"', GAME, 600, godot="each"),
         Check("exports", 'mkdir -p "$work/pkg/exports" && scripts/export_test.sh "$work/pkg/exports" "$GODOT"', GAME, 900, godot="one"),
     ]),
     Part("exported", "An exported game", [

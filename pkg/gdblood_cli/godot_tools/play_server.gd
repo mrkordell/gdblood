@@ -399,6 +399,25 @@ func fields_of(object: Object) -> Variant:
 	return shown_fields(object, fields) if fields is Dictionary else null
 
 
+# One field of a Blood object, without serializing the rest. `{name: value}` if the struct has that field,
+# `{}` if it is a Blood object without that field, or null for anything else.
+func field_of(object: Object, name: String) -> Variant:
+	if ClassDB.class_get_api_type(object.get_class()) != ClassDB.API_EXTENSION:
+		return null
+	var found: Variant = object.get("gdblood_field:" + name)
+	if found is Dictionary:
+		return {name: shown_fields(object, found[name])} if found.has(name) else {}
+	return null
+
+
+# The names of a Blood object's fields, without serializing any of their values. Null for anything else.
+func field_names_of(object: Object) -> Variant:
+	if ClassDB.class_get_api_type(object.get_class()) != ClassDB.API_EXTENSION:
+		return null
+	var found: Variant = object.get("gdblood_field_names")
+	return found.keys() if found is Dictionary else null
+
+
 # A job is only a number in there, and what gdblood cannot save has only a mark.
 func shown_fields(object: Object, value: Variant) -> Variant:
 	if value is Dictionary:
@@ -616,8 +635,9 @@ func assign(rest: String) -> void:
 		return
 	var name := target.substr(dot + 1)
 	if not name in node:
+		var names: Variant = field_names_of(node)
 		reply.error = "%s has no property `%s` that can be set%s" % [short_path(node), name,
-			". It is a field of the Blood struct; only exported ones can be set from outside" if fields_of(node) is Dictionary and fields_of(node).has(name) else ""]
+			". It is a field of the Blood struct; only exported ones can be set from outside" if names is Array and name in names else ""]
 		return
 	var value: Variant = evaluate(parts[1].strip_edges())
 	if reply.has("error"):
@@ -649,13 +669,14 @@ func read_part(found: RegExMatch) -> Variant:
 	var where := short_path(node)
 	for name in found.get_string(3).split(".", false):
 		if value is Object:
-			var fields: Variant = fields_of(value)
-			if fields is Dictionary and fields.has(name):
-				value = fields[name]
+			var field: Variant = field_of(value, name)
+			if field is Dictionary and field.has(name):
+				value = field[name]
 			elif name in value:
 				value = value.get(name)
 			else:
-				reply.error = "%s has no `%s`%s" % [where, name, ". Its fields: %s" % ", ".join(fields.keys()) if fields is Dictionary else ""]
+				var names: Variant = field_names_of(value) if field is Dictionary else null
+				reply.error = "%s has no `%s`%s" % [where, name, ". Its fields: %s" % ", ".join(names) if names is Array else ""]
 				return null
 		elif value is Dictionary:
 			value = value.get(name)

@@ -433,6 +433,8 @@ gdblood/gdblood build
 echo "A game from an older gdblood is stopped once, with one command to copy"
 rm .gdblood/engine/.made-by-gdblood
 sed -i 1d godot/addons/gdblood/{plugin.cfg,export_plugin.gd} "$debug_library.xml"
+sed -i 's/^description=.*/description="Builds the Blood library of the game in every export."/' godot/addons/gdblood/plugin.cfg
+sed -i "s/^## Builds the game's library when .*/## Builds the game's library before each export./" godot/addons/gdblood/export_plugin.gd
 # A page that somebody else wrote is not in the command.
 cp "$debug_library.xml" "$work/page.xml"
 printf '<?xml version="1.0"?>\n<class name="Mine" inherits="Node">\n\t<brief_description>\n' >"$debug_library.xml"
@@ -794,10 +796,14 @@ echo "An export gets a library made from the present source, and keeps one that 
 for_export="$work/for_export/libspace_race.so"
 export_build() { "$game/gdblood/gdblood" build --to "$for_export" --in "$game/godot" "$@" >"$work/log" 2>&1; }
 in_project() { stat -c '%n %i %Y' godot/bin/* godot/.godot/*; }
-# expect_answer CODE WORDS: what an export hears about the library.
+# The program itself, without the script that would build it again after a change.
+ask_program() { GDBLOOD_FOLDER="$game/gdblood" "$game/gdblood/pkg/gdblood_cli/.gdblood/gdblood" library "$@"; }
+# expect_answer CODE WORDS: what an export hears about the library, from the script and from the program.
 expect_answer() {
-  local code=0
+  local code=0 program_code=0
   "$game/gdblood/scripts/library_source.sh" check "$game" "$game/$library_name" release >"$work/log" 2>&1 || code=$?
+  ask_program check "$game" "$game/$library_name" release >"$work/program_log" 2>&1 || program_code=$?
+  [[ "$program_code" == "$code" ]] && cmp "$work/log" "$work/program_log" || fail "the program answered $program_code: $(<"$work/program_log")"
   [[ "$code" == "$1" && "$(<"$work/log")" == *"$2"* ]] || fail "answered $code about the library, not $1 with: $2"
 }
 library_name="${library#"$game/"}"
@@ -819,7 +825,31 @@ echo 'pub const NEW: i64 = 1' >space_race_rules/new.blood
 expect_answer 3 "made from other source"
 rm space_race_rules/new.blood
 # The packages that a build writes into `.gdblood` tell nothing about gdblood's own files, and a clone has none of them.
-source_hash() { gdblood/scripts/library_source.sh hash .; }
+source_hash() {
+  local hash
+  hash="$(gdblood/scripts/library_source.sh hash .)"
+  [[ "$(ask_program hash .)" == "$hash" ]] || fail "the program and library_source.sh count other files"
+  echo "$hash"
+}
+# Files that one of the two could easily count in another way.
+odd="space_race_rules/odd files"
+mkdir -p "$odd/.hidden" "$odd/gdblood_generated" "$odd/a_project"
+printf 'one\r\ntwo\rtwo\r\n\r' >"$odd/returns.blood"
+printf 'one\r\n\0\r\n' >"$odd/zero.bin"
+: >"$odd/empty"
+for left_out in .hidden/a .b gdblood_generated/c a_project/project.godot a_project/d; do echo x >"$odd/$left_out"; done
+ln -s returns.blood "$odd/link.blood"
+echo x >"$odd-a"
+echo x >"$odd.a"
+source_hash >/dev/null
+rm -r "$odd" "$odd-a" "$odd.a"
+# `loaded` agrees between library_source.sh and `gdblood library loaded`.
+loaded_code=0; program_loaded_code=0
+gdblood/scripts/library_source.sh loaded "$library" "$$" >"$work/log" 2>&1 || loaded_code=$?
+ask_program loaded "$library" "$$" >"$work/program_log" 2>&1 || program_loaded_code=$?
+[[ "$program_loaded_code" == "$loaded_code" && "$loaded_code" == 3 ]] && cmp "$work/log" "$work/program_log" \
+  || fail "loaded differed: script=$loaded_code program=$program_loaded_code ($(<"$work/program_log"))"
+ask_program loaded "$library" "no-such-pid" >"$work/program_log" 2>&1 || fail "loaded with unreadable /proc failed"
 with_engine="$(source_hash)"
 echo '// A change.' >>.gdblood/engine/gdblood_sys/gdextension_dispatch.c
 [[ "$(source_hash)" == "$with_engine" ]] || fail "took what a build writes for source"
@@ -880,6 +910,11 @@ gdblood/gdblood build
 printf '%s\n' "$before_change" > "$rules"
 gdblood/gdblood build --exports
 
+# As git writes a text on Windows.
+sed -i 's/$/\r/' "$rules"
+expect_answer 0 ""
+printf '%s\n' "$before_change" > "$rules"
+
 echo "Blood is found again without the PATH and the variable that named it"
 env -u BLOOD PATH=/usr/bin:/bin gdblood/gdblood build --to "$for_export" || fail "forgot where Blood is"
 
@@ -888,9 +923,23 @@ sed -i.on '/^enabled=/d' godot/project.godot
 rm godot/addons/gdblood/export_plugin.gd
 rm "$library"
 gdblood/gdblood build 2>&1 | tee "$work/log"
-grep -q "turn on the plugin" "$work/log" || fail "did not say that the plugin is off"
+grep -q "turns on the plugin" "$work/log" || fail "did not say that the plugin is off"
 [[ -f "$library" ]] || fail "without the plugin nothing makes the library of exports"
 [[ -f godot/addons/gdblood/export_plugin.gd ]] || fail "did not bring the plugin back"
+gdblood/gdblood upgrade >"$work/log" || fail "\`upgrade\` failed"
+grep -q '^enabled=.*"res://addons/gdblood/plugin.cfg"' godot/project.godot || fail "\`upgrade\` did not turn the plugin on"
+plugin=godot/addons/gdblood
+echo "# Mine." >>$plugin/scene_guard.gd
+rm $plugin/running_build.gd
+gdblood/gdblood upgrade --dry-run >"$work/log" || fail "\`upgrade --dry-run\` failed"
+grep -q "^$plugin/running_build.gd: new" "$work/log" || fail "did not name a new file of the plugin"
+grep -q "^$plugin/scene_guard.gd: .*kept as $plugin/scene_guard.gd.old" "$work/log" || fail "did not name a changed file of the plugin"
+[[ ! -e $plugin/running_build.gd && ! -e $plugin/scene_guard.gd.old ]] || fail "\`upgrade --dry-run\` wrote the plugin"
+gdblood/gdblood upgrade >"$work/log" || fail "\`upgrade\` failed"
+diff -r $plugin gdblood/starter/$plugin | grep -vx "Only in $plugin: .*" && fail "\`upgrade\` left an older plugin"
+grep -qx "# Mine." $plugin/scene_guard.gd.old || fail "\`upgrade\` wrote over a changed file of the plugin"
+rm $plugin/scene_guard.gd.old
+gdblood/gdblood upgrade | grep -qx "There is nothing to upgrade." || fail "a second \`upgrade\` changed the plugin"
 rm godot/export_presets.cfg
 mv godot/project.godot.on godot/project.godot
 

@@ -224,6 +224,39 @@ imports 3
 git checkout -q client
 rm .gdblood/left-by-import-client
 
+echo "A Godot that crashes or fails during import stops setup without saying ready"
+cat >"$folder/godot_crash" <<'END'
+#!/usr/bin/env bash
+case " $* " in
+  *" --version "*) echo "4.7.2.stable" ;;
+  *" --import "*) echo "importing font" >&2; kill -11 $$ ;;
+esac
+END
+chmod +x "$folder/godot_crash"
+if GODOT="$folder/godot_crash" gdblood/gdblood setup >"$folder/log" 2>&1; then
+  fail "\`setup\` succeeded after Godot crashed during import"
+fi
+if grep -q "ready\." "$folder/log"; then
+  fail "\`setup\` said ready after Godot crashed during import: $(cat "$folder/log")"
+fi
+grep -q "signal 11" "$folder/log" || fail "\`setup\` did not report signal 11: $(cat "$folder/log")"
+[[ ! -e .gdblood/left-by-import-client ]] || fail "crashed import wrote left-by-import"
+cat >"$folder/godot_fail" <<'END'
+#!/usr/bin/env bash
+case " $* " in
+  *" --version "*) echo "4.7.2.stable" ;;
+  *" --import "*) echo "import failed" >&2; exit 2 ;;
+esac
+END
+chmod +x "$folder/godot_fail"
+if GODOT="$folder/godot_fail" gdblood/gdblood setup >"$folder/log" 2>&1; then
+  fail "\`setup\` succeeded after Godot exited non-zero during import"
+fi
+if grep -q "ready\." "$folder/log"; then
+  fail "\`setup\` said ready after Godot exited non-zero: $(cat "$folder/log")"
+fi
+[[ ! -e .gdblood/left-by-import-client ]] || fail "failed import wrote left-by-import"
+
 echo "Rules without a game, and later in one"
 "$ROOT/gdblood" new --rules "$folder/yields"
 (

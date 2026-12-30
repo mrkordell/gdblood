@@ -1,0 +1,148 @@
+namespace callback_checks
+
+/// Unit-only enum inside a payload enum, to verify both enum forms compose cleanly.
+@derive(gdblood.GodotType, Copy, Eq)
+pub enum InkColour { Navy, Coral, Sage }
+
+/// Payload enum owned by a class: must not register integer `enum_constants` on `Palette`.
+@derive(gdblood.GodotType, Eq)
+pub enum Palette.Hand {
+    Nothing
+    Paint(InkColour)
+    Pair(i64, str)
+    Move { x: i64, y: i64 }
+}
+
+/// Nested payload enum carrying another payload enum and a list of them.
+@derive(gdblood.GodotType, Eq)
+pub enum PaletteAction {
+    One(Palette.Hand)
+    Many { hands: Vec<Palette.Hand>, note: Option<str> }
+}
+
+/// Payload enum carrying an engine object, whose class `from_godot` must verify.
+@derive(gdblood.GodotType, Copy)
+pub enum BrushTip {
+    Dry
+    Stamped(gdblood.Texture2D)
+}
+
+@derive(gdblood.Signal)
+pub struct Palette.Chosen {
+    pub hand: Palette.Hand
+}
+
+@derive(gdblood.Signal)
+pub struct Palette.BatchSent {
+    pub action: PaletteAction
+}
+
+@derive(gdblood.Signal)
+pub struct Palette.TipPicked {
+    pub tip: BrushTip
+}
+
+@derive(gdblood.Class)
+pub struct Palette.State {
+    pub node: gdblood.Node
+    pub heard: Vec<str> = []
+}
+
+priv fn describe_colour(colour: InkColour) -> str {
+    match colour {
+        .Navy => "Navy"
+        .Coral => "Coral"
+        .Sage => "Sage"
+    }
+}
+
+priv fn describe_hand(hand: Palette.Hand) -> str {
+    match hand {
+        .Nothing => "Nothing"
+        .Paint(colour) => "Paint(${describe_colour(colour)})"
+        .Pair(n, label) => "Pair($n,$label)"
+        .Move { x, y } => "Move($x,$y)"
+    }
+}
+
+priv fn describe_action(action: PaletteAction) -> str {
+    match action {
+        .One(hand) => "One(${describe_hand(hand)})"
+        .Many { hands, note } => {
+            let parts: Vec<str> = [describe_hand(h) for h in hands]
+            let tail = match note {
+                .Some(text) => text.clone()
+                .None => "none"
+            }
+            "Many([${std.text.join(parts, ";")}],$tail)"
+        }
+    }
+}
+
+/// @method
+pub fn Palette.listen(me: Palette) needs { gdblood.Godot } {
+    me.on(me, Palette.ON_CHOSEN)
+    me.on(me, Palette.ON_BATCH_SENT)
+    me.on(me, Palette.ON_TIP_PICKED)
+}
+
+/// @method
+pub fn Palette.connect_button_with_hand(me: Palette, button: gdblood.Button, hand: Palette.Hand) needs { gdblood.Godot } {
+    button.on_pressed(me, Palette.ON_BOUND_HAND.with(hand.clone()))
+}
+
+/// @method
+pub fn Palette.emit_samples(me: Palette) needs { gdblood.Godot } {
+    me.emit(Palette.Chosen { hand: .Nothing })
+    me.emit(Palette.Chosen { hand: .Paint(.Coral) })
+    me.emit(Palette.Chosen { hand: .Pair(7, "ok") })
+    me.emit(Palette.Chosen { hand: .Move { x: 3, y: -4 } })
+    me.emit(Palette.BatchSent {
+        action: .Many { hands: [.Nothing, .Paint(.Sage), .Move { x: 1, y: 2 }], note: .Some("done") }
+    })
+}
+
+/// @method
+pub fn Palette.emit_tip(me: Palette, icon: gdblood.Texture2D) needs { gdblood.Godot } {
+    me.emit(Palette.TipPicked { tip: .Stamped(icon) })
+}
+
+/// @method
+pub fn Palette.echo_hand(_me: Palette, move hand: Palette.Hand) -> Palette.Hand { move hand }
+
+/// @method
+pub fn Palette.echo_hands(_me: Palette, hands: Vec<Palette.Hand>) -> Vec<Palette.Hand> { hands.clone() }
+
+/// @handler
+pub fn Palette.on_chosen(me: Palette, signal: Palette.Chosen) needs { gdblood.Godot } {
+    me.push_heard("chosen:${describe_hand(signal.hand)}")
+}
+
+/// @handler
+pub fn Palette.on_unpacked_hand(me: Palette, hand: Palette.Hand) needs { gdblood.Godot } {
+    me.push_heard("unpacked:${describe_hand(hand)}")
+}
+
+/// @handler
+pub fn Palette.on_batch_sent(me: Palette, signal: Palette.BatchSent) needs { gdblood.Godot } {
+    me.push_heard("batch:${describe_action(signal.action)}")
+}
+
+/// @handler
+pub fn Palette.on_tip_picked(me: Palette, signal: Palette.TipPicked) needs { gdblood.Godot } {
+    let text = match signal.tip {
+        .Dry => "Dry"
+        .Stamped(icon) => if icon.is_null() { "Stamped(null)" } else { "Stamped(${icon.get_width()})" }
+    }
+    me.push_heard("tip:$text")
+}
+
+/// @handler with hand
+pub fn Palette.on_bound_hand(me: Palette, hand: Palette.Hand) needs { gdblood.Godot } {
+    me.push_heard("bound:${describe_hand(hand)}")
+}
+
+/// @method
+pub fn Palette.take_heard(me: Palette) -> Vec<str> needs { gdblood.Godot } {
+    me.edit() { mut s => std.mem.take(mut s.heard) }
+}

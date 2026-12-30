@@ -1458,20 +1458,39 @@ int64_t gdblood_dispatch(int32_t event, int64_t class_id, int64_t member, uint64
             gdblood_sys_reload_note((const uint8_t *)"a field is gone", 15);
             return 0;
         }
-        case GDBLOOD_EVENT_FREE:
+        case GDBLOOD_EVENT_FREE: {
             assert(instance == 77);
-            if (gdblood_sys_state_is_moving() == GDBLOOD_STATE_IS_READ) {
+            const uint8_t mode = gdblood_sys_state_is_moving();
+            if (mode == GDBLOOD_STATE_IS_READ) {
                 gdblood_sys_value_push_i64(4321);
                 gdblood_sys_state_save((const uint8_t *)"", 0);
                 return 0;
             }
+            if (mode == GDBLOOD_STATE_IS_VERSION) {
+                gdblood_sys_value_push_i64(77);
+                gdblood_sys_state_save((const uint8_t *)"", 0);
+                return 0;
+            }
+            if (mode == GDBLOOD_STATE_IS_FIELD) {
+                uint8_t field[64] = {0};
+                const int64_t len = gdblood_sys_state_field_copy(field, sizeof(field));
+                gdblood_sys_value_push_i64(len == 5 && memcmp(field, "count", 5) == 0 ? 555 : -1);
+                gdblood_sys_state_save((const uint8_t *)"", 0);
+                return 0;
+            }
+            if (mode == GDBLOOD_STATE_IS_FIELD_NAMES) {
+                gdblood_sys_value_push_i64(888);
+                gdblood_sys_state_save((const uint8_t *)"", 0);
+                return 0;
+            }
             g_free_events++;
-            assert(gdblood_sys_state_is_moving() == g_reloading);
+            assert(mode == g_reloading);
             if (g_reloading) {
                 gdblood_sys_value_push_i64(1234);
                 gdblood_sys_state_save((const uint8_t *)"", 0);
             }
             return 0;
+        }
         case GDBLOOD_EVENT_EXPLAIN:
             assert(class_id == 1);
             if (instance == UINT64_MAX) {
@@ -2145,6 +2164,40 @@ static void test_inspection(void *instance) {
     assert(strstr(called, "Adder.add"));
     mock_variant_destroy(&fields);
     gdblood_sys_string_name_destroy(&asked);
+    // Targeted single-field read, field names, and O(1) version counter.
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_state_version", 21);
+    assert(g_last_class_info.get_func(instance, &asked, &fields));
+    assert(gdblood_sys_variant_to_i64(&fields) == 77 && g_free_events == freed);
+    mock_variant_destroy(&fields);
+    gdblood_sys_string_name_destroy(&asked);
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_field:count", 19);
+    assert(g_last_class_info.get_func(instance, &asked, &fields));
+    assert(gdblood_sys_variant_to_i64(&fields) == 555 && g_free_events == freed);
+    mock_variant_destroy(&fields);
+    gdblood_sys_string_name_destroy(&asked);
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_field_names", 19);
+    assert(g_last_class_info.get_func(instance, &asked, &fields));
+    assert(gdblood_sys_variant_to_i64(&fields) == 888 && g_free_events == freed);
+    mock_variant_destroy(&fields);
+    gdblood_sys_string_name_destroy(&asked);
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_field:", 14);
+    assert(!g_last_class_info.get_func(instance, &asked, &fields));
+    gdblood_sys_string_name_destroy(&asked);
+    gdblood_sys_string_name_new_utf8(&asked, (const uint8_t *)"gdblood_field:*", 15);
+    assert(!g_last_class_info.get_func(instance, &asked, &fields));
+    gdblood_sys_string_name_destroy(&asked);
+#endif
+#ifdef __OPTIMIZE__
+    gdblood_string_name_t targeted = {0};
+    gdblood_sys_string_name_new_utf8(&targeted, (const uint8_t *)"gdblood_state_version", 21);
+    assert(!g_last_class_info.get_func(instance, &targeted, &fields));
+    gdblood_sys_string_name_destroy(&targeted);
+    gdblood_sys_string_name_new_utf8(&targeted, (const uint8_t *)"gdblood_field:count", 19);
+    assert(!g_last_class_info.get_func(instance, &targeted, &fields));
+    gdblood_sys_string_name_destroy(&targeted);
+    gdblood_sys_string_name_new_utf8(&targeted, (const uint8_t *)"gdblood_field_names", 19);
+    assert(!g_last_class_info.get_func(instance, &targeted, &fields));
+    gdblood_sys_string_name_destroy(&targeted);
 #endif
     gdblood_sys_string_name_destroy(&names[1]);
     gdblood_sys_string_name_destroy(&names[0]);
