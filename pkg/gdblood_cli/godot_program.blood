@@ -33,15 +33,23 @@ pub fn godot_command(folder: str, godot: str, args: Vec<str>) -> std.sys.Command
 
 /// Godot for a run that nobody looks at. Other programs on the machine come first.
 pub fn quiet_godot(folder: str, godot: str, args: Vec<str>, changes: Vec<(str, str)>) -> std.sys.Command needs { std.sys.Env, std.sys.Fs } {
-    let all: Vec<str> = ["-n", "19", godot.clone()]
-    for arg in args { all.push(arg.clone()) }
-    let command = command_in(folder, "nice", all)
+    let command = if !std.os.windows() {
+        if std.sys.which("nice", .AllowScripts) is .Some(nice) {
+            let all: Vec<str> = ["-n", "19", godot.clone()]
+            for arg in args { all.push(arg.clone()) }
+            command_in(folder, nice, all)
+        } else {
+            command_in(folder, godot, args)
+        }
+    } else {
+        command_in(folder, godot, args)
+    }
     command.env = .Some(godot_environment(godot, changes))
     command
 }
 
 /// The variable that names a file to a launcher in `GODOT`. While the file is there, the launcher waits for its turn to
-/// start Godot, and that time counts against no limit. `play_session_linux.sh` sets it for a game.
+/// start Godot, and that time counts against no limit. `_play-session` sets it for a game.
 priv const WAITING: str = "GDBLOOD_WAITING"
 
 /// Runs a Godot that ends by itself, in the workspace `root`. The limit counts from when Godot starts.

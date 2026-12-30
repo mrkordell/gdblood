@@ -26,6 +26,7 @@ priv const USAGE: str = """
                                       new/gdblood --in my-game upgrade
       generate [--clean]              only write the generated files, for `blood check` or an editor. Classes of
                                       Godot that the code no longer uses stay, unless you add `--clean`
+      version, --version              print gdblood version, Blood version, and host target
 
     `build`, `run` and `watch` make the library of the editor a debug build: errors name your line. `--release` makes it as fast
     as in an exported game. `build --for-debugger` makes a slower one in which a debugger sees every variable.
@@ -60,14 +61,14 @@ pub fn usage_of(command: str) -> str {
     std.text.join(lines, "\n")
 }
 
-/// `--gdblood FOLDER` comes first and is added by the script that starts this program.
-pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.sys.Unix } {
+/// `--gdblood FOLDER` comes first when started by the bash launcher; optional on Windows/macOS/native installs.
+pub fn main() -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } {
     let arguments = std.os.args()
     let settings = settings_without_launcher(arguments)
     provide { std.sys.Env.With(settings), std.tasks.PoolTasks } { run_and_say(arguments) }
 }
 
-priv fn run_and_say(arguments: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Signals, std.sys.Stdio, std.sys.Unix, std.tasks.Tasks } {
+priv fn run_and_say(arguments: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio, std.tasks.Tasks } {
     try { run_command(arguments)? } catch {
         Stopped { reason } => {
             std.sys.Stdio.eprintln("gdblood: $reason")
@@ -98,6 +99,8 @@ priv struct Arguments {
     is_rules: bool = false
     /// Whether to say how the command is used, and do nothing.
     is_question: bool = false
+    /// Whether to print version information and exit.
+    is_version: bool = false
     /// Unless the author said otherwise, each command decides.
     wanted: Option<WantedBuilds> = .None
     /// What follows `--`.
@@ -164,6 +167,8 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
             read.wanted = .Some(.Every)
         } else if word == "--help" || word == "-h" {
             read.is_question = true
+        } else if word == "--version" || word == "-V" {
+            read.is_version = true
         } else if word.starts_with("-") {
             fail Stopped { reason: "unknown option $word\n$USAGE" }
         } else if read.command == "" {
@@ -189,7 +194,7 @@ priv fn read_arguments(words: Vec<str>) -> Arguments fails { Stopped } {
 }
 
 /// Whether everything after the command's name is its own.
-priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "game" || command == "library" || command == "play" || command == "rename" || command == "upgrade" }
+priv fn reads_own_options(command: str) -> bool { command == "add" || command == "check" || command == "docs" || command == "game" || command == "library" || command == "play" || command == "rename" || command == "upgrade" || command == "_play-session" }
 
 priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Clock
@@ -197,12 +202,25 @@ priv fn run_command(words: Vec<str>) -> u8 needs {
     std.sys.Fs
     std.sys.Net
     std.sys.Process
+    std.sys.Random
     std.sys.Signals
     std.sys.Stdio
-    std.sys.Unix
     std.tasks.Tasks
 } fails { Stopped, std.sys.IoError } {
     let arguments = read_arguments(words)?
+    if arguments.gdblood == "" {
+        arguments.gdblood = std.sys.Env.var("GDBLOOD_FOLDER") ?? ""
+    }
+    if arguments.gdblood != "" {
+        arguments.gdblood = (try resolved(arguments.gdblood)).ok() ?? with_slashes(arguments.gdblood)
+    }
+    if arguments.is_version || arguments.command == "version" {
+        std.sys.Stdio.write_out(show_version(arguments.gdblood))?
+        return 0
+    }
+    if arguments.command == "_play-session" {
+        return run_play_session_command(arguments.passed_on)?
+    }
     if arguments.is_question || arguments.command == "help" {
         let usage = usage_of(if arguments.command == "help" { arguments.name.clone() } else { arguments.command.clone() })
         std.sys.Stdio.write_out("${if usage == "" { USAGE.clone() } else { usage }}\n")?
@@ -219,13 +237,21 @@ priv fn run_arguments(move arguments: Arguments) -> u8 needs {
     std.sys.Fs
     std.sys.Net
     std.sys.Process
+    std.sys.Random
     std.sys.Signals
     std.sys.Stdio
-    std.sys.Unix
     std.tasks.Tasks
 } fails { Stopped, std.sys.IoError } {
     let here = resolved(arguments.folder)?
     here = work_folder(arguments.command, here, arguments.root, arguments.passed_on)?
+    if arguments.gdblood == "" {
+        if (try find_workspace(here)).ok() is .Some(ws) {
+            let bundled = std.path.join(ws, "gdblood")
+            if exists(std.path.join(bundled, "pkg/gdblood/package.blood")) {
+                arguments.gdblood = (try resolved(bundled)).ok() ?? with_slashes(bundled)
+            }
+        }
+    }
     if arguments.command == "new" && arguments.name != "" && arguments.folder != "." { arguments.name = path_from(here, arguments.name) }
     if arguments.is_if_needed {
         if is_editor_ready(here, arguments.name)? { return 0 }

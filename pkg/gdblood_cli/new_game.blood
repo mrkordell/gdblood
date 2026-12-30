@@ -20,9 +20,10 @@ priv const DEVICES_OF_WINDOWS: Vec<str> = ["con", "prn", "aux", "nul"]
 /// this gdblood inside.
 pub fn new_game(gdblood: str, target: str) needs { std.sys.Fs, std.sys.Stdio } fails { Stopped } {
     let folder = resolved(target) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
     let name = package_name(file_name(folder))?
     if exists(folder) && !list_folder(folder)?.is_empty() { fail Stopped { reason: "$folder is not empty" } }
-    if folder == gdblood || folder.starts_with("$gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-game." } }
+    if folder == real_gdblood || folder.starts_with("$real_gdblood/") { fail Stopped { reason: "$folder is inside gdblood. Give a folder beside it, such as ../my-game." } }
     std.sys.Stdio.eprintln("gdblood: writing into $folder: a first game, and a copy of gdblood in `gdblood`")
     try {
         copy_starter(std.path.join(gdblood, "starter"), folder, name)?
@@ -52,13 +53,23 @@ pub fn copy_gdblood(gdblood: str, copy: str) needs { std.sys.Fs } fails { std.sy
     std.sys.Fs.make_dir_all(std.path.join(copy, "docs"))?
     // The guides link to these two.
     for example in [("inspector", "backpack.blood"), ("callback_checks", "shared_behaviour.blood")] {
+        let src = std.path.join(gdblood, "examples/${example.0}/${example.1}")
+        if !exists(src) { continue }
         let to = std.path.join(copy, "examples/${example.0}")
         std.sys.Fs.make_dir_all(to)?
-        copy_tree(std.path.join(gdblood, "examples/${example.0}/${example.1}"), std.path.join(to, example.1))?
+        copy_tree(src, std.path.join(to, example.1))?
     }
-    for guide in GUIDES { copy_tree(std.path.join(gdblood, "docs/$guide.md"), std.path.join(copy, "docs/$guide.md"))? }
-    for part in ["gdblood", "workspace.blood", "pkg", "starter", "starter_existing", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/commit_source.sh", "scripts/rule_samples.c", "scripts/author_lines_table.sh", "scripts/lines-clang", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
+    for guide in GUIDES {
+        let src = std.path.join(gdblood, "docs/$guide.md")
+        if exists(src) { copy_tree(src, std.path.join(copy, "docs/$guide.md"))? }
+    }
+    for part in ["workspace.blood", "pkg", "starter", "starter_existing", "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md"] {
         copy_tree(std.path.join(gdblood, part), std.path.join(copy, part))?
+    }
+    // Optional helper scripts and release metadata: present in full checkouts, may be omitted in minimal release archives.
+    for part in ["gdblood", "COMMIT", "scripts/library_source.sh", "scripts/own_files.sh", "scripts/commit_source.sh", "scripts/rule_samples.c", "scripts/author_lines_table.sh", "scripts/lines-clang", "scripts/steam_linux_clang.sh", "scripts/gdb_blood_values.py"] {
+        let src = std.path.join(gdblood, part)
+        if exists(src) { copy_tree(src, std.path.join(copy, part))? }
     }
     std.sys.Fs.write_atomic(std.path.join(copy, ".ignore"), std.bytes.of_str("""
         $OUT_OF_LISTINGS Why `rg` finds nothing in pkg/: this file keeps its 1,900 files out of listings and searches.

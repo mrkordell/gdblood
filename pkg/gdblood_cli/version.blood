@@ -1,0 +1,71 @@
+namespace gdblood_cli
+
+// `gdblood --version` (and `gdblood version` / `-V`): prints gdblood version and commit,
+// the active Blood version, and the host target triple. Works anywhere, with or without Blood.
+
+pub const GDBLOOD_VERSION: str = "0.2.0"
+
+/// The host `<os>-<arch>` target string, such as `linux-x86_64`, `windows-x86_64`, or `macos-arm64`.
+pub fn host_target() -> str needs { std.sys.Env } {
+    let system = this_system()
+    let processor = (try this_processor()).ok() ?? "unknown"
+    "$system-$processor"
+}
+
+/// Short git commit of `gdblood` if it is a git checkout or carries a `COMMIT` file; empty otherwise.
+/// Never walks up into a parent game repository when `gdblood/` is vendored inside a game.
+pub fn gdblood_commit(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let roots: Vec<str> = []
+    if gdblood != "" { roots.push(gdblood.clone()) }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
+        if tools != "" && !roots.contains(tools) { roots.push(tools) }
+    }
+    for root in roots {
+        let marker = std.path.join(root, "COMMIT")
+        if exists(marker) {
+            let text = ((try std.sys.Fs.read_text(marker)).ok() ?? "").trim().clone()
+            if text != "" { return text.split("\n")[0].trim().clone() }
+        }
+    }
+    if gdblood != "" && kind_at(std.path.join(gdblood, ".git")) is .Some(_) {
+        if std.sys.which("git", .AllowScripts) is .Some(git) {
+            let out = (try std.sys.Process.run_status(git_command(gdblood, git, ["rev-parse", "--short", "HEAD"]))).ok()
+            if out is .Some(output) {
+                if output.status is .Code { code: 0 } {
+                    let hash = output.stdout.trim().clone()
+                    if hash != "" { return hash }
+                }
+            }
+        }
+    }
+    ""
+}
+
+/// Describes the active Blood toolchain for `--version`, never failing if Blood is absent.
+pub fn detected_blood_version() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
+    let program: Option<str> = if std.sys.Env.var("BLOOD") is .Some(named) {
+        std.sys.which(named, .AllowScripts)
+    } else if choose_blood(tools) is .Some(found) {
+        .Some(found)
+    } else {
+        std.sys.which("blood", .AllowScripts)
+    }
+    let chosen = program ?? return "not found (requires $WANTED_BLOOD)"
+    let found = (try version_among(tools, chosen)).ok() ?? ""
+    if found == "" { return "not found (requires $WANTED_BLOOD)" }
+    if "$found ".starts_with("blood $WANTED_BLOOD ") { return found }
+    "$found (wants $WANTED_BLOOD)"
+}
+
+/// Formats the multi-line `--version` output.
+pub fn format_version(version: str, commit: str, blood: str, target: str) -> str {
+    let head = if commit == "" { "gdblood $version" } else { "gdblood $version ($commit)" }
+    "$head\nblood: $blood\ntarget: $target\n"
+}
+
+/// Full `--version` text for this gdblood installation.
+pub fn show_version(gdblood: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    format_version(GDBLOOD_VERSION, gdblood_commit(gdblood), detected_blood_version(), host_target())
+}

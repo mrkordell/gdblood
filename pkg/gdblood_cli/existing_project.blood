@@ -54,7 +54,8 @@ pub fn run_add(gdblood: str, here: str, asked_root: str, words: Vec<str>) -> u8 
     let root = place.root.clone()
     let name = package_name(if words.len() == 2 { words[1].clone() } else { file_name(root) })?
     let project_folder = if project == root { "" } else { project[root.len() + 1..project.len()].clone() }
-    if root == gdblood || gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
+    let real_gdblood = (try resolved(gdblood)).ok() ?? with_slashes(gdblood)
+    if root == real_gdblood || real_gdblood.starts_with("$root/") { fail Stopped { reason: "this gdblood is inside $root already. Start one from another folder" } }
     if !is_named { command = find_wrapper(root)? ?? command }
     let code = "$CODE_FOLDER/$name"
     let extension = std.path.join(project_folder, "$name.gdextension")

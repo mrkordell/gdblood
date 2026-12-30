@@ -5,7 +5,7 @@ extends SceneTree
 @warning_ignore_start("narrowing_conversion", "unused_parameter", "unused_signal", "unused_variable", "standalone_ternary")
 @warning_ignore_start("shadowed_variable", "shadowed_variable_base_class", "shadowed_global_identifier")
 @warning_ignore_start("int_as_enum_without_cast", "int_as_enum_without_match", "incompatible_ternary")
-# Runs a game for `gdblood play`: it stands still between commands, and answers on a socket only this user can open.
+# Runs a game for `gdblood play`: it stands still between commands, and answers on loopback TCP authenticated with a per-session token.
 
 const IDLE_MS := 15 * 60 * 1000
 const READ_MS := 5000            # A command is sent in one piece. Whoever sends half of one must not stop the game for good.
@@ -19,8 +19,9 @@ signal passed                    # At the start of each frame while a command ru
 var limit: RefCounted
 var watch: RefCounted
 
-var server := UDSServer.new()
-var peer: StreamPeerUDS          # Who waits for the running command.
+var server := TCPServer.new()
+var peer: StreamPeerTCP          # Who waits for the running command.
+var session_token := ""          # Per-session secret token written into the endpoint file.
 var frame := 0
 var drawn := 0                   # The frame that was drawn last.
 var work_us := 0                 # What the last frame took, without the pause that keeps the game slow.
@@ -95,9 +96,21 @@ func _initialize() -> void:
 	elif change_scene_to_file(scene) != OK:
 		push_error("cannot open %s" % scene)
 	var path := OS.get_environment("GDBLOOD_PLAY_SOCKET")
-	# A socket has its name before it takes connections. Whoever sees it under the final name can connect.
-	if server.listen(path + ".new") != OK or DirAccess.rename_absolute(path + ".new", path) != OK:
-		printerr("gdblood play: cannot listen on ", path)
+	session_token = OS.get_environment("GDBLOOD_PLAY_TOKEN")
+	if session_token.is_empty():
+		session_token = Crypto.new().generate_random_bytes(16).hex_encode()
+	# Listen on loopback TCP (ephemeral port), then atomically publish the endpoint + token under `path`.
+	if server.listen(0, "127.0.0.1") != OK:
+		printerr("gdblood play: cannot listen on 127.0.0.1")
+		quit(3)
+	var endpoint_file := FileAccess.open(path + ".new", FileAccess.WRITE)
+	if endpoint_file == null:
+		printerr("gdblood play: cannot write ", path)
+		quit(3)
+	endpoint_file.store_string(JSON.stringify({"host": "127.0.0.1", "port": server.get_local_port(), "token": session_token}) + "\n")
+	endpoint_file.close()
+	if DirAccess.rename_absolute(path + ".new", path) != OK:
+		printerr("gdblood play: cannot publish ", path)
 		quit(3)
 	if DisplayServer.get_name() == "headless":
 		# A window that is not there has 64 x 64 pixels, and no button would be inside.
@@ -161,6 +174,7 @@ func answer() -> void:
 	lock.unlock()
 	reply.frame = frame
 	peer.put_data((JSON.stringify(reply) + "\n").to_utf8_buffer())
+	peer.poll()
 	peer.disconnect_from_host()
 	peer = null
 	reply = {}
@@ -175,9 +189,10 @@ func serve() -> bool:
 			OS.delay_msec(50)    # Most of the time nobody asks, and then the game should cost nothing.
 			continue
 		peer = server.take_connection()
+		peer.set_no_delay(true)
 		var text := PackedByteArray()
 		var until := Time.get_ticks_msec() + READ_MS
-		while peer.get_status() == StreamPeerSocket.STATUS_CONNECTED and (text.is_empty() or text[-1] != 10) and Time.get_ticks_msec() < until:
+		while peer.get_status() == StreamPeerTCP.STATUS_CONNECTED and (text.is_empty() or text[-1] != 10) and Time.get_ticks_msec() < until:
 			peer.poll()
 			if peer.get_available_bytes() > 0:
 				text.append_array(peer.get_data(peer.get_available_bytes())[1])
@@ -186,9 +201,12 @@ func serve() -> bool:
 		var ask: Variant = JSON.parse_string(text.get_string_from_utf8())
 		reply = {}
 		if ask is Dictionary and ask.get("words") is Array and ask.words:
-			watch.beat += 1
-			watch.is_resting = false
-			start_command(ask)
+			if not session_token.is_empty() and str(ask.get("token", "")) != session_token:
+				reply.error = "unauthorized play command"
+			else:
+				watch.beat += 1
+				watch.is_resting = false
+				start_command(ask)
 		else:
 			reply.error = "this is no command: %s" % JSON.stringify(text.get_string_from_utf8().left(200))
 		if reply.get("stops", false):

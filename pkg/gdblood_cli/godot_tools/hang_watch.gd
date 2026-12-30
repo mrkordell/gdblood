@@ -127,6 +127,10 @@ func is_anyone_in_line() -> bool:
 func end(computed: int, waited: int, all: int, passed: int, is_certain: bool) -> void:
 	var seconds := [passed / 1000, computed / 1000, waited / 1000, all / 1000, "" if is_certain else ", too few to be certain"]
 	printerr("gdblood: no frame ended within %d seconds, %d of them computing, %d waiting, %d for all threads%s" % seconds)
-	# Any thread may take the signal, and starting a program ends with one looking for signals. So it comes after that: a
-	# main thread that got no processor for a while would otherwise be too late, and this one would take it.
-	OS.execute("sh", ["-c", "sleep 1; kill -FPE %d" % OS.get_process_id()])
+	if OS.has_feature("linux"):
+		# Any thread may take the signal, and starting a program ends with one looking for signals. So it comes after that: a
+		# main thread that got no processor for a while would otherwise be too late, and this one would take it.
+		OS.execute("sh", ["-c", "sleep 1; kill -FPE %d" % OS.get_process_id()])
+	else:
+		# Windows and macOS terminate the hung process directly without relying on a POSIX shell.
+		OS.kill(OS.get_process_id())

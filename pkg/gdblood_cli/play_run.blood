@@ -74,7 +74,7 @@ priv fn session_of(script: PlayScript, options: RunOptions) -> PlaySession needs
     if scene != "" { session.scene = scene }
     if options.max_fps is .Some(most) { session.max_fps = most }
     if session.save != "" {
-        if !session.save.starts_with("/") { session.save = std.path.join(std.path.parent(script.path) catch { NotFound { .. } => "." }, session.save) }
+        if !is_absolute(session.save) { session.save = std.path.join(std.path.parent(with_slashes(script.path)) catch { NotFound { .. } => "." }, session.save) }
         if !exists(session.save) { fail Stopped { reason: "${script.path}: there is no save ${session.save}" } }
     }
     // Only a picture needs a screen.
@@ -83,7 +83,7 @@ priv fn session_of(script: PlayScript, options: RunOptions) -> PlaySession needs
 }
 
 /// Returns the exit status: 0 if every session passed.
-pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let options = read_run_options(words)?
     if options.shots != "" {
         std.sys.Fs.make_dir_all(options.shots)?
@@ -131,7 +131,7 @@ pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdbl
 
 priv const TURN_TIMEOUT_MS: u64 = 600000
 
-priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Stdio, std.sys.Unix } fails { Stopped, std.sys.IoError } {
+priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> ScriptResult needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
     let result = ScriptResult { file: script.path.clone() }
     let first = p.start(mut result.waits)?
     if first.text != "" && p.session.save != "" { result.notes.push(first.text.clone()) }
@@ -204,7 +204,7 @@ priv fn Player.play_script(mut p: Player, script: PlayScript, shots: str) -> Scr
         if result.line is .None { result.line = .Some(1) }
         if shots != "" && p.is_running() {
             // Two folders may have a file of the same name.
-            let name = std.path.join(shots, "${std.text.join([part.clone() for part in script.path.split("/") if part != "" && part != "." && part != ".."], "_").replace(".", "_")}.png")
+            let name = std.path.join(shots, "${std.text.join([part.clone() for part in with_slashes(script.path).replace(":", "").split("/") if part != "" && part != "." && part != ".."], "_").replace(".", "_")}.png")
             // A game that crashed gives none, and the files after this one are still played.
             let picture: Option<PlayAnswer> = try p.ask("shot $name")
             if picture is .Some(answer) { if answer.error == "" { result.shot = name } }

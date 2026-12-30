@@ -1,0 +1,464 @@
+namespace gdblood_cli
+
+// Cross-platform session launcher, supervisor, and loopback TCP endpoint for `gdblood play`.
+// Replaces `play_session_linux.sh` and Unix domain sockets so `gdblood play` runs natively on
+// Linux, Windows, and macOS with zero shell or Bash dependencies.
+
+/// Files that gdblood creates inside a play session folder and may delete on cleanup.
+priv const SESSION_FILES: Vec<str> = ["pid", "screen", "play", "play.new", "waiting", "waiting.new", "alive", ".alive.lock", "stop"]
+
+/// Where `play_server.gd` listens on loopback TCP, written atomically into `<folder>/play`.
+@derive(std.Json)
+pub struct PlayEndpoint {
+    pub host: str = "127.0.0.1"
+    pub port: u64 = 0
+    pub token: str = ""
+}
+
+priv fn random_bytes(n: u64) -> Vec<u8> needs { std.sys.Clock, std.sys.Random } {
+    std.sys.Random.bytes(n) catch { std.os.Errno { .. } => std.rand.stream_bytes(std.sys.Clock.now() ^ std.os.current_pid().to_u64(), n) }
+}
+
+pub fn random_hex(n: u64) -> str needs { std.sys.Clock, std.sys.Random } {
+    std.enc.hex_str(random_bytes(n).view_of())
+}
+
+/// Writes `.made-by-gdblood` in the session folder with its real path so a copied list is never trusted.
+pub fn write_session_own_list(folder: str, names: Vec<str>) needs { std.sys.Fs } fails { Stopped } {
+    let real = resolved(folder) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+    let text = "$OWN_MARK It deletes the files with these names, and the folder if nothing else is in it.\nfolder $real\n"
+    for name in names { text.push("file $name\n") }
+    write_file(std.path.join(folder, OWN_LIST), text)?
+}
+
+/// Whether `folder` carries a genuine `.made-by-gdblood` list pointing to `folder` itself.
+pub fn is_own_session_folder(folder: str) -> bool needs { std.sys.Fs } {
+    let list = std.path.join(folder, OWN_LIST)
+    if is_link(folder) || is_link(list) || !exists(list) { return false }
+    let real = (try resolved(folder)).ok() ?? return false
+    let text = (try read_file(list)).ok() ?? return false
+    let lines = text.lines()
+    if lines.is_empty() || !lines[0].contains(OWN_MARK) { return false }
+    lines.any({ line => line == "folder $real" })
+}
+
+/// Deletes only the listed files and `.made-by-gdblood`, then removes `folder` if nothing else remains.
+/// Returns `false` if `folder` is not demonstrably a gdblood session folder.
+pub fn remove_own_session_folder(folder: str) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    if !is_own_session_folder(folder) {
+        tell("Nothing shows that gdblood made $folder, so it stays.")
+        return false
+    }
+    let list = std.path.join(folder, OWN_LIST)
+    let text = (try read_file(list)).ok() ?? return false
+    for line in text.lines() {
+        if !line.starts_with("file ") { continue }
+        let name = line["file ".len()..line.len()].clone()
+        if name == "" || name == "." || name == ".." || name.contains("/") || name.contains("\\") { continue }
+        let target = std.path.join(folder, name)
+        if exists(target) { let _ = try std.sys.Fs.remove(target) }
+    }
+    let _ = try std.sys.Fs.remove(list)
+    let remaining = (try list_folder(folder)).ok() ?? return true
+    if remaining.is_empty() {
+        let _ = try std.sys.Fs.remove_tree(folder)
+    } else {
+        tell("$folder has files that gdblood did not write, so it stays.")
+    }
+    true
+}
+
+/// Picks a per-user temporary directory for play session metadata.
+priv fn session_base_dir() -> str needs { std.sys.Env, std.sys.Fs } {
+    let candidates: Vec<str> = if std.os.windows() {
+        let list: Vec<str> = []
+        if std.sys.Env.var("TEMP") is .Some(v) { list.push(with_slashes(v)) }
+        if std.sys.Env.var("TMP") is .Some(v) { list.push(with_slashes(v)) }
+        if std.sys.Env.var("LOCALAPPDATA") is .Some(v) { list.push("${with_slashes(v)}/Temp") }
+        list
+    } else {
+        let list: Vec<str> = []
+        if std.sys.Env.var("XDG_RUNTIME_DIR") is .Some(v) { list.push(v) }
+        if std.sys.Env.var("TMPDIR") is .Some(v) { list.push(v) }
+        list.push("/tmp")
+        list
+    }
+    for dir in candidates {
+        if dir != "" && exists(dir) { return dir.clone() }
+    }
+    if std.os.windows() { "." } else { "/tmp" }
+}
+
+/// Creates a private session folder (`0700` on POSIX) and writes its `.made-by-gdblood` list.
+pub fn create_session_folder() -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Random } fails { Stopped } {
+    let base = session_base_dir()
+    for _attempt in 0..16 {
+        let folder = std.path.join(base, "gdblood-${random_hex(6)}")
+        let created = try std.sys.Fs.create_dir_mode(folder, 448u32)
+        if created is .Ok(()) {
+            let real = resolved(folder) catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+            write_session_own_list(real, SESSION_FILES)?
+            return real
+        }
+    }
+    fail Stopped { reason: "cannot create a play session folder in $base" }
+}
+
+/// Reads the loopback TCP endpoint and token written by `play_server.gd`.
+pub fn read_play_endpoint(folder: str) -> PlayEndpoint needs { std.sys.Fs } fails { Stopped, std.sys.IoError } {
+    let path = std.path.join(folder, "play")
+    let text = read_file(path)?
+    std.json.decode<PlayEndpoint>(text.trim()) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "the play endpoint in $path cannot be read" }
+    }
+}
+
+/// Spawns `gdblood _play-session run ...` detached in its own session, redirecting stdout/stderr to `log`.
+/// Returns the newly created session folder path.
+pub fn launch_play_session(
+    root: str,
+    gdblood: str,
+    log: str,
+    size: str,
+    godot: str,
+    godot_args: Vec<str>,
+    godot_env: Vec<str>,
+) -> str needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random } fails { Stopped, std.sys.IoError } {
+    let folder = create_session_folder()?
+    let self_bin = std.sys.Process.self_path()?
+    let args: Vec<str> = []
+    if gdblood != "" {
+        args.push("--gdblood")
+        args.push(gdblood.clone())
+    }
+    args.push("_play-session")
+    args.push("run")
+    args.push(folder.clone())
+    args.push("${std.os.current_pid()}")
+    args.push(size.clone())
+    args.push(godot.clone())
+    for arg in godot_args { args.push(arg.clone()) }
+
+    let token = random_hex(16)
+    let env: Vec<str> = []
+    for entry in godot_env {
+        if !entry.starts_with("GDBLOOD_PLAY_SOCKET=") && !entry.starts_with("GDBLOOD_PLAY_TOKEN=") && !entry.starts_with("GDBLOOD_WAITING=") {
+            env.push(entry.clone())
+        }
+    }
+    env.push("GDBLOOD_PLAY_SOCKET=${std.path.join(folder, "play")}")
+    env.push("GDBLOOD_PLAY_TOKEN=$token")
+    env.push("GDBLOOD_WAITING=${std.path.join(folder, "waiting")}")
+
+    let command = command_in(root, self_bin, args)
+    command.env = .Some(env)
+    let options = std.sys.SpawnOptions {
+        stdin: .Null
+        stdout: .File { path: log.clone() }
+        stderr: .MergeStdout
+        own_group: true
+        reset_sigpipe: true
+        detached: true
+    }
+    let child = std.sys.spawn_io(command, options) catch {
+        std.sys.IoError { kind, path } => {
+            let _ = try std.sys.Fs.remove_tree(folder)
+            fail std.sys.IoError { kind, path }
+        }
+    }
+    match move child.detach() {
+        .Ok(_) => {}
+        .Err(std.sys.IoDetachError { child: failed_child, error }) => {
+            failed_child.abort()
+            let _ = try std.sys.Fs.remove_tree(folder)
+            fail error
+        }
+    }
+    folder
+}
+
+/// Whether the `_play-session` supervisor currently holds its liveness lock in `folder`.
+priv fn is_supervisor_alive(folder: str) -> bool needs { std.sys.Fs } {
+    let alive = std.path.join(folder, "alive")
+    let lock_file = std.path.join(folder, ".alive.lock")
+    if !exists(alive) && !exists(lock_file) { return false }
+    let attempt = (try std.sys.Fs.try_lock_path(alive, .Exclusive)).ok() ?? return true
+    match attempt {
+        .Some(lock) => {
+            lock.release()
+            false
+        }
+        .None => true
+    }
+}
+
+/// Stops a hung or orphaned play session cleanly without `/proc` or Bash.
+/// Returns `true` if the folder was a valid gdblood session folder and is now cleaned up.
+pub fn stop_play_session(folder: str) -> bool needs { std.sys.Clock, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
+    if !is_own_session_folder(folder) {
+        tell("Nothing shows that gdblood made $folder, so it stays.")
+        return false
+    }
+    if !is_supervisor_alive(folder) {
+        return remove_own_session_folder(folder)
+    }
+    // Signal the supervisor portably via `<folder>/stop` (immune to PID reuse on every OS).
+    let _ = try write_file(std.path.join(folder, "stop"), "stop\n")
+    for _wait in 0..200 {
+        if !exists(std.path.join(folder, OWN_LIST)) { return true }
+        pause()
+    }
+    // Fallback: if supervisor still holds the lock, send SIGTERM to its recorded PID.
+    if is_supervisor_alive(folder) {
+        let pid_text = ((try read_file(std.path.join(folder, "pid"))).ok() ?? "").trim().clone()
+        if number_in(pid_text) is .Some(pid) {
+            if pid > 0 { let _ = (try std.sys.Process.kill(pid, 15)).is_ok() }
+        }
+        for _wait in 0..100 {
+            if !exists(std.path.join(folder, OWN_LIST)) { return true }
+            pause()
+        }
+    }
+    if !exists(std.path.join(folder, OWN_LIST)) { return true }
+    if !is_supervisor_alive(folder) { return remove_own_session_folder(folder) }
+    false
+}
+
+/// Internal subcommand `gdblood _play-session run|stop ...` (not in public `USAGE`).
+pub fn run_play_session_command(words: Vec<str>) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Random
+    std.sys.Signals
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    if words.len() >= 2 && words[0] == "stop" {
+        return if stop_play_session(words[1]) { 0 } else { 1 }
+    }
+    if words.len() >= 5 && words[0] == "run" {
+        let folder = words[1].clone()
+        let starter = number_in(words[2]) ?? 0
+        let size = words[3].clone()
+        let godot = words[4].clone()
+        let godot_args = words.slice(5, words.len())
+        return run_play_supervisor(folder, starter, size, godot, godot_args)?
+    }
+    fail Stopped { reason: "`_play-session` expects `run FOLDER STARTER SIZE GODOT [ARGS..]` or `stop FOLDER`" }
+}
+
+priv fn signal_arrived(watcher: Option<std.sys.SignalWatcher>) -> bool needs { std.sys.Signals } {
+    match watcher {
+        .Some(w) => ((try std.sys.Signals.try_recv(w)).ok() ?? .None) is .Some(_)
+        .None => false
+    }
+}
+
+/// Whether `play start` has already exited (including zombie state on Linux).
+priv fn is_starter_gone(starter: u64) -> bool needs { std.sys.Fs, std.sys.Process } {
+    if starter == 0 { return false }
+    if std.os.linux() {
+        let bytes = (try std.sys.Fs.read("/proc/$starter/cmdline")).ok() ?? return true
+        // Empty cmdline means the process exited or is a zombie waiting to be reaped.
+        return !bytes.any({ b => b != 0u8 })
+    }
+    !is_running(starter)
+}
+
+/// Builds a binary Xauthority entry (`FamilyWild`, `MIT-MAGIC-COOKIE-1`, 16 random bytes).
+pub fn build_xauth_cookie(cookie: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(255u8)
+    out.push_byte(255u8)
+    out.push_byte(0u8)
+    out.push_byte(0u8)
+    out.push_byte(0u8)
+    out.push_byte(0u8)
+    out.push_byte(0u8)
+    out.push_byte(18u8)
+    out.push_str("MIT-MAGIC-COOKIE-1")
+    out.push_byte(0u8)
+    out.push_byte(cookie.len().to_u8())
+    out.push_bytes(cookie)
+    out.into_vec()
+}
+
+/// Starts Xvfb on Linux for offscreen screenshots, returning `(display_number, child)`.
+priv fn start_xvfb(folder: str) -> Option<(u64, std.sys.IoChild)> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
+    let xvfb = std.sys.which("Xvfb", .AllowScripts) ?? {
+        std.sys.Stdio.write_out("a game nobody sees needs Xvfb (package xvfb). `play start --headless` works without it and takes no pictures.\n")?
+        return .None
+    }
+    let auth = std.path.join(folder, "screen")
+    let cookie = random_bytes(16)
+    std.sys.Fs.write(auth, build_xauth_cookie(cookie.view_of()))?
+    let rng = std.rand.seeded(std.sys.Clock.now() ^ std.os.current_pid().to_u64())
+    for _attempt in 0..5 {
+        let number = 1000 + rng.below(30000)
+        let socket_path = "/tmp/.X11-unix/X$number"
+        if exists(socket_path) { continue }
+        let cmd = std.sys.command(xvfb)
+        cmd.args = [":$number", "-noreset", "-screen", "0", "2560x1600x24", "-nolisten", "tcp", "-auth", auth.clone()]
+        let opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Null, stderr: .Null, own_group: true, reset_sigpipe: true }
+        let child = (try std.sys.spawn_io(cmd, opts)).ok() ?? continue
+        let started = false
+        for _wait in 0..400 {
+            if exists(socket_path) {
+                started = true
+                break
+            }
+            if ((try child.try_wait()).ok() ?? .None) is .Some(_) { break }
+            std.time.sleep(std.time.Duration { ns: (50 * MILLISECOND).to_i64() })
+        }
+        if started && ((try child.try_wait()).ok() ?? .None) is .None {
+            return .Some((number, move child))
+        }
+        child.abort()
+    }
+    std.sys.Stdio.write_out("Xvfb did not start\n")?
+    .None
+}
+
+/// Runs inside the detached `_play-session` process, supervising Godot (and Xvfb on Linux) and cleaning up on exit.
+priv fn run_play_supervisor(
+    folder: str,
+    starter: u64,
+    size: str,
+    godot: str,
+    godot_args: Vec<str>,
+) -> u8 needs {
+    std.sys.Clock
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Random
+    std.sys.Signals
+    std.sys.Stdio
+} fails { std.sys.IoError } {
+    // Watch termination signals first so repeated signals during shutdown never interrupt cleanup.
+    let watcher = (try std.sys.Signals.open([.Term, .Int, .Hup])).ok()
+    let alive_lock = match (try std.sys.Fs.lock_path(std.path.join(folder, "alive"), .Exclusive)) {
+        .Ok(lock) => lock
+        .Err(err) => {
+            match move watcher { .Some(w) => { let _ = try w.close() }, .None => {} }
+            fail err
+        }
+    }
+    let _ = try write_file(std.path.join(folder, "pid"), "${std.os.current_pid()}\n")
+
+    let extra_env: Vec<(str, str)> = [
+        ("GDBLOOD_PLAY_SOCKET", std.path.join(folder, "play"))
+        ("GDBLOOD_WAITING", std.path.join(folder, "waiting"))
+    ]
+    if std.sys.Env.var("GDBLOOD_PLAY_TOKEN") is .None {
+        extra_env.push(("GDBLOOD_PLAY_TOKEN", random_hex(16)))
+    }
+
+    let launch_args = godot_args.clone()
+    let drop_wayland = false
+    let setup_ok = true
+    let xvfb_child: Option<std.sys.IoChild> = if size != "none" && std.os.linux() {
+        match move (start_xvfb(folder) catch { std.sys.IoError { .. } => .None }) {
+            .Some((display_num, child)) => {
+                extra_env.push(("DISPLAY", ":$display_num"))
+                extra_env.push(("XAUTHORITY", std.path.join(folder, "screen")))
+                drop_wayland = true
+                for arg in ["--display-driver", "x11", "--rendering-method", "gl_compatibility", "--resolution", size.clone()] {
+                    launch_args.push(arg.clone())
+                }
+                .Some(move child)
+            }
+            .None => {
+                setup_ok = false
+                .None
+            }
+        }
+    } else {
+        if size != "none" {
+            for arg in ["--windowed", "--resolution", size.clone()] {
+                launch_args.push(arg.clone())
+            }
+        }
+        .None
+    }
+
+    let exit_code: u8 = if !setup_ok { 1 } else {
+        let env: Vec<str> = []
+        for entry in environment_with(extra_env) {
+            if drop_wayland && entry.starts_with("WAYLAND_DISPLAY=") { continue }
+            env.push(entry.clone())
+        }
+        let command = if !std.os.windows() {
+            if std.sys.which("nice", .AllowScripts) is .Some(nice) {
+                let all: Vec<str> = ["-n", "19", godot.clone()]
+                for arg in launch_args { all.push(arg.clone()) }
+                let c = std.sys.command(nice)
+                c.args = all
+                c
+            } else {
+                let c = std.sys.command(godot)
+                c.args = launch_args.clone()
+                c
+            }
+        } else {
+            let c = std.sys.command(godot)
+            c.args = launch_args.clone()
+            c
+        }
+        command.env = .Some(env)
+        let opts = std.sys.SpawnOptions { stdin: .Null, stdout: .Inherit, stderr: .Inherit, own_group: std.os.windows(), reset_sigpipe: true }
+        match (try std.sys.spawn_io(command, opts)) {
+            .Err(err) => {
+                let _ = try std.sys.Stdio.write_out("gdblood play: cannot start $godot: ${stop_on_io(err).reason}\n")
+                1
+            }
+            .Ok(game) => {
+                let ended: Option<std.sys.Exit> = .None
+                let stop_file = std.path.join(folder, "stop")
+                let play_file = std.path.join(folder, "play")
+                let list_file = std.path.join(folder, OWN_LIST)
+                loop {
+                    let done = (try game.wait_within(50 * MILLISECOND)).ok() ?? .Some(.Unknown)
+                    if done is .Some(status) {
+                        ended = .Some(status)
+                        break
+                    }
+                    let want_stop = exists(stop_file) || signal_arrived(watcher)
+                    let starter_left = starter > 0 && exists(list_file) && !exists(play_file) && is_starter_gone(starter) && !exists(play_file)
+                    if want_stop || starter_left {
+                        ask_to_end_within(mut game, 3 * 1000 * MILLISECOND)
+                        break
+                    }
+                }
+                game.abort()
+                if ended is .Some(status) {
+                    let note = match status {
+                        .Code { code } if code > 128 && code < 160 => "the game was ended by signal ${code - 128}\n"
+                        .Code { code } => "the game ended with exit code $code\n"
+                        .Signal { number } => "the game was ended by signal $number\n"
+                        .Unknown => "the game ended\n"
+                    }
+                    let _ = try std.sys.Stdio.write_out(note)
+                }
+                0
+            }
+        }
+    }
+
+    match move xvfb_child {
+        .Some(screen) => {
+            ask_to_end_within(mut screen, 2 * 1000 * MILLISECOND)
+            screen.abort()
+        }
+        .None => {}
+    }
+    // Release the lock BEFORE deleting files/folder (required on Windows where open locks block unlink/rmdir).
+    alive_lock.release()
+    let _ = remove_own_session_folder(folder)
+    match move watcher {
+        .Some(w) => { let _ = try w.close() }
+        .None => {}
+    }
+    exit_code
+}
