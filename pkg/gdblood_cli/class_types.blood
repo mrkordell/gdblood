@@ -39,19 +39,23 @@ pub fn Source.is_state(source: Source, namespace_name: str, type_text: str) -> b
 }
 
 /// For every class.
-priv const OBJECT_MEMBERS: [str; 17] = [
+priv const OBJECT_MEMBERS: [str; 19] = [
     "read", "edit", "edit_in_place", "emit", "on", "as_object", "node",
     "new", "none", "downcast", "is_null", "is_alive", "at_place", "place_of",
-    "after", "start_job", "start_job_sharing",
+    "after", "start_job", "start_job_sharing", "tr", "tr_n",
 ]
 
 /// Only for a class with a function marked `@steps`: `is_waiting` is a name that others may want.
 priv const STEPS_MEMBERS: [str; 3] = ["start_steps", "stop_steps", "is_waiting"]
 
+/// Only for a class extending `Node` (or any subclass of `Node`).
+priv const NODE_MEMBERS: [str; 1] = ["tween"]
+
 /// Whether gdblood writes a function of this name whatever fields a class has.
 pub fn is_object_member(name: str) -> bool {
     for reserved in OBJECT_MEMBERS { if reserved == name { return true } }
     for reserved in STEPS_MEMBERS { if reserved == name { return true } }
+    for reserved in NODE_MEMBERS { if reserved == name { return true } }
     false
 }
 
@@ -59,6 +63,7 @@ pub fn is_object_member(name: str) -> bool {
 pub fn ClassLines.object_members(class: ClassLines) -> Vec<str> {
     let names = [name.clone() for name in OBJECT_MEMBERS]
     if class.has_steps { for name in STEPS_MEMBERS { names.push(name.clone()) } }
+    if class.has_node_base { for name in NODE_MEMBERS { names.push(name.clone()) } }
     names
 }
 
@@ -160,6 +165,10 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         /// Whether the object still exists: false for `none()` and after it has been freed.
         pub fn $name.is_alive(me: $name) -> bool needs { gdblood.Godot } { me.place.object.is_alive() }
         pub fn $name.as_object(me: $name) -> gdblood.Object { me.place.object }
+        /// Translates `message` using the loaded translation catalogs, as `Object.tr` does.
+        pub fn $name.tr(me: $name, message: str, context: str = "") -> str needs { gdblood.Godot } { me.place.object.tr(message, context) }
+        /// Translates a pluralizable `message` for count `n`, as `Object.tr_n` does.
+        pub fn $name.tr_n(me: $name, message: str, plural_message: str, n: i64, context: str = "") -> str needs { gdblood.Godot } { me.place.object.tr_n(message, plural_message, n, context) }
         """)
     if class.has_steps {
         file.push_line("""
@@ -177,6 +186,10 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         file.push_line("pub fn $state.$BLANK() -> $state { gdblood.Class.create<$state>(gdblood.Object.none()) }")
     }
     if base == "" { return }
+    if class.has_node_base {
+        file.push_line("/// Starts a fluent `gdblood.TweenBuilder` bound to this node.")
+        file.push_line("pub fn $name.tween(me: $name) -> gdblood.TweenBuilder needs { gdblood.Godot } { gdblood.TweenBuilder.for_node(gdblood.Node.from_id(me.place.object.id)) }")
+    }
     file.push_line("/// The object as the engine class it extends.")
     file.push_line("pub fn $name.node(me: $name) -> gdblood.$base { gdblood.$base.from_id(me.place.object.id) }")
     // So that `panel.add_child(counter)` takes it.

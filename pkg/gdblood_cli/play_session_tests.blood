@@ -1,0 +1,114 @@
+namespace gdblood_cli
+
+test "build_xauth_cookie produces exact MIT-MAGIC-COOKIE-1 binary record" {
+    let cookie: Vec<u8> = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    let record = build_xauth_cookie(cookie.view_of())
+    assert record.len() == 44
+    assert record[0] == 255u8 && record[1] == 255u8
+    assert record[7] == 18u8
+    assert record[26] == 0u8 && record[27] == 16u8
+    assert record[28] == 1u8 && record[43] == 16u8
+}
+
+test "read_play_endpoint parses loopback TCP endpoint JSON" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-ep-")?
+        defer { let _ = try dir.close() }
+        write_file(std.path.join(dir.path(), "play"), "{\"host\":\"127.0.0.1\",\"port\":45678,\"token\":\"deadbeef\"}\n")?
+        let ep = read_play_endpoint(dir.path())?
+        assert ep.host == "127.0.0.1" && ep.port == 45678 && ep.token == "deadbeef"
+    } catch { _ => { assert false } }
+}
+
+test "remove_own_session_folder refuses foreign or copied folders and keeps stranger files" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-sess-")?
+        defer { let _ = try dir.close() }
+        let foreign = std.path.join(dir.path(), "foreign")
+        std.sys.Fs.make_dir_all(foreign)?
+        write_file(std.path.join(foreign, "keep.txt"), "mine")?
+        assert !is_own_session_folder(foreign)
+        assert !remove_own_session_folder(foreign)
+        assert exists(std.path.join(foreign, "keep.txt"))
+
+        let session = std.path.join(dir.path(), "session")
+        std.sys.Fs.make_dir_all(session)?
+        write_session_own_list(session, ["pid", "play"])?
+        write_file(std.path.join(session, "pid"), "123\n")?
+        write_file(std.path.join(session, "stranger.txt"), "stay")?
+        assert is_own_session_folder(session)
+
+        // A copied list in another folder must NOT be trusted.
+        let copied = std.path.join(dir.path(), "copied")
+        std.sys.Fs.make_dir_all(copied)?
+        let _ = std.sys.Fs.copy_file(std.path.join(session, OWN_LIST), std.path.join(copied, OWN_LIST))?
+        write_file(std.path.join(copied, "pid"), "123\n")?
+        assert !is_own_session_folder(copied)
+        assert !remove_own_session_folder(copied)
+        assert exists(std.path.join(copied, "pid"))
+
+        // Real session deletes owned files + list, leaving stranger.txt intact.
+        assert remove_own_session_folder(session)
+        assert !exists(std.path.join(session, "pid"))
+        assert !exists(std.path.join(session, OWN_LIST))
+        assert exists(std.path.join(session, "stranger.txt"))
+
+        // An empty owned session folder is removed completely.
+        let clean = std.path.join(dir.path(), "clean")
+        std.sys.Fs.make_dir_all(clean)?
+        write_session_own_list(clean, ["pid"])?
+        write_file(std.path.join(clean, "pid"), "1\n")?
+        assert remove_own_session_folder(clean)
+        assert !exists(clean)
+    } catch { _ => { assert false } }
+}
+
+test "ensure_blood_host installs and updates prebuilt host binary from PR #110 archive layout" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-host-")?
+        defer { let _ = try dir.close() }
+        let root = resolved(dir.path())?
+        let system = this_system()
+        let arch = this_processor()?
+        let ext = if system == "windows" { "dll" } else if system == "macos" { "dylib" } else { "so" }
+        let gdblood = std.path.join(root, "release_gdblood")
+        let prebuilt = std.path.join(gdblood, "addons/gdblood/bin/libblood_host.$system.$arch.$ext")
+        std.sys.Fs.make_dir_all(std.path.join(gdblood, "addons/gdblood/bin"))?
+        write_file(prebuilt, "HOST_V1")?
+
+        let game = std.path.join(root, "game")
+        std.sys.Fs.make_dir_all(std.path.join(game, "godot"))?
+        assert prebuilt_blood_host(gdblood, system, arch, ext) == .Some(prebuilt.clone())
+        assert needs_blood_host_update(gdblood, game, "godot")?
+        ensure_blood_host(gdblood, game, "godot")?
+        let installed = std.path.join(game, "godot/addons/gdblood/bin/libblood_host.$system.$arch.$ext")
+        assert exists(std.path.join(game, "godot/addons/gdblood/blood_host.gdextension"))
+        assert read_file(installed)? == "HOST_V1"
+        assert !needs_blood_host_update(gdblood, game, "godot")?
+
+        // Upgrading prebuilt binary is detected and applied atomically.
+        write_file(prebuilt, "HOST_V2")?
+        assert needs_blood_host_update(gdblood, game, "godot")?
+        ensure_blood_host(gdblood, game, "godot")?
+        assert read_file(installed)? == "HOST_V2"
+        assert !needs_blood_host_update(gdblood, game, "godot")?
+    } catch { _ => { assert false } }
+}
+
+test "stale prebuilt host binary does not mask newer C sources" {
+    assert is_prebuilt_mtime_fresh(100i64, [])
+    assert is_prebuilt_mtime_fresh(100i64, [90i64, 100i64])
+    assert !is_prebuilt_mtime_fresh(100i64, [90i64, 101i64])
+}
+
+test "is_supervisor_alive and is_supervisor_pid fail closed on missing folders and unrelated PIDs" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-alive-")?
+        defer { let _ = try dir.close() }
+        assert !is_supervisor_alive(std.path.join(dir.path(), "does-not-exist"))
+        assert !is_supervisor_pid(0, dir.path())
+        if std.os.linux() {
+            assert !is_supervisor_pid(std.os.current_pid().to_u64(), dir.path())
+        }
+    } catch { _ => { assert false } }
+}

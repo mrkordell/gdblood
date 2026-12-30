@@ -1,0 +1,74 @@
+namespace gdblood_cli
+
+test "format_version formats with and without commit" {
+    assert format_version("0.2.0", "abc1234", "blood 0.0.28 (#1)", "linux-x86_64") == "gdblood 0.2.0 (abc1234)\nblood: blood 0.0.28 (#1)\ntarget: linux-x86_64\n"
+    assert format_version("0.2.0", "", "not found (requires 0.0.28)", "windows-x86_64") == "gdblood 0.2.0\nblood: not found (requires 0.0.28)\ntarget: windows-x86_64\n"
+}
+
+test "host_target reports current system and processor" {
+    provide { std.sys.Host } {
+        let target = host_target()
+        assert target.starts_with("${this_system()}-")
+        assert !target.ends_with("-")
+    }
+}
+
+test "gdblood_commit reads COMMIT marker and avoids parent repo bleed" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-ver-")?
+        defer { let _ = try dir.close() }
+        // A vendored gdblood folder without .git or COMMIT has no commit (never walks up).
+        let vendored = std.path.join(dir.path(), "vendored")
+        std.sys.Fs.make_dir_all(vendored)?
+        assert gdblood_commit(vendored) == ""
+        // A release folder with COMMIT reports that exact commit.
+        let release = std.path.join(dir.path(), "release")
+        std.sys.Fs.make_dir_all(release)?
+        write_file(std.path.join(release, "COMMIT"), "deadbeef\n")?
+        assert gdblood_commit(release) == "deadbeef"
+        // PR #110 release archives carry VERSION at the archive root.
+        assert gdblood_version(vendored) == GDBLOOD_VERSION
+        write_file(std.path.join(release, "VERSION"), "v0.2.1-rc1\n")?
+        assert gdblood_version(release) == "0.2.1-rc1"
+    } catch { _ => { assert false } }
+}
+
+test "version subcommand has help usage" {
+    let usage = usage_of("version")
+    assert usage.contains("gdblood version") && usage.contains("--version")
+}
+
+test "wanted_blood reads pure Blood source without bash scripts" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-wanted-")?
+        defer { let _ = try dir.close() }
+        // Release bundle with only Blood source (zero .sh files).
+        let blood_only = std.path.join(dir.path(), "blood_only")
+        std.sys.Fs.make_dir_all(std.path.join(blood_only, "pkg/gdblood_cli"))?
+        write_file(std.path.join(blood_only, "pkg/gdblood_cli/library_source.blood"), "pub const WANTED_BLOOD: str = \"0.0.99\"\n")?
+        assert wanted_blood(blood_only)? == "0.0.99"
+        // Older checkout with only scripts/library_source.sh.
+        let legacy = std.path.join(dir.path(), "legacy")
+        std.sys.Fs.make_dir_all(std.path.join(legacy, "scripts"))?
+        write_file(std.path.join(legacy, "scripts/library_source.sh"), "#!/bin/sh\nBLOOD_VERSION=\"blood 0.0.27\"\n")?
+        assert wanted_blood(legacy)? == "0.0.27"
+        // Standalone binary with no gdblood folder falls back to compiled-in WANTED_BLOOD.
+        assert wanted_blood("")? == WANTED_BLOOD
+    } catch { _ => { assert false } }
+}
+
+test "discover_gdblood locates gdblood folder from release and build paths" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("gdblood-disc-")?
+        defer { let _ = try dir.close() }
+        let root = resolved(dir.path())?
+        std.sys.Fs.make_dir_all(std.path.join(root, "pkg/gdblood"))?
+        write_file(std.path.join(root, "pkg/gdblood/package.blood"), "Package { name: \"gdblood\" }\n")?
+        // Beside binary at root.
+        assert discover_gdblood(std.path.join(root, "gdblood")) == root
+        // Inside bin/ or tools/ subdirectory.
+        assert discover_gdblood(std.path.join(root, "bin/gdblood.exe")) == root
+        // Inside pkg/gdblood_cli/.gdblood/gdblood.
+        assert discover_gdblood(std.path.join(root, "pkg/gdblood_cli/.gdblood/gdblood")) == root
+    } catch { _ => { assert false } }
+}

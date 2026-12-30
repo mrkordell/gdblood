@@ -210,6 +210,38 @@ test "what tells play about a place has the same name in every class" {
     assert only_says(plan_with("/// @load_save\npub fn Counter.load($me, path: str) -> bool { true }"), "return `Result<str, str>`")
     assert only_says(plan_with("/// @pointed\npub fn Counter.what($me, at: gdblood.Vector2) -> str { \"\" }"), "has to return `gdblood.Pointed`")
     assert only_says(plan_with("/// @places\npub fn Counter.all($me) -> Vec<str> { [] }"), "return `Vec<gdblood.Place>`")
+    let aliased2d = plan_with("""
+        pub type ScreenPoint = gdblood.Vector2
+        pub type HitInfo = gdblood.Pointed
+        pub type Spot = gdblood.Place
+        pub type SpotList = Vec<Spot>
+        pub type SavePath = str
+        pub type SaveErr = str
+        pub type LoadOutcome = Result<SavePath, SaveErr>
+        /// @pointed
+        pub fn Counter.what2d($me, at: ScreenPoint) -> HitInfo { gdblood.Pointed {} }
+        /// @places
+        pub fn Counter.spots($me) -> SpotList { [] }
+        /// @load_save
+        pub fn Counter.restore($me, path: SavePath) -> LoadOutcome { .Ok("") }
+        """)
+    assert problems_of(aliased2d) == ""
+    let aliased2d_members = list_named(aliased2d, "shop.Counter_members.blood")
+    assert aliased2d_members.contains("m.method1(\"_play_pointed\", [\"at\"], Counter.what2d)")
+    assert aliased2d_members.contains("m.method0(\"_play_places\", Counter.spots)")
+    assert aliased2d_members.contains("m.method1(\"_play_load_save\", [\"path\"], { me, path => gdblood.load_result(Counter.restore(me, path)) })")
+    let aliased3d = plan_with("""
+        pub type RayVec = gdblood.Vector3
+        pub type RayOrigin = RayVec
+        pub type HitInfo = gdblood.Pointed
+        /// @pointed
+        pub fn Counter.what3d($me, from: RayOrigin, along: RayVec) -> HitInfo { gdblood.Pointed {} }
+        """)
+    assert problems_of(aliased3d) == ""
+    assert list_named(aliased3d, "shop.Counter_members.blood").contains("m.method2(\"_play_pointed\", [\"from\", \"along\"], Counter.what3d)")
+    assert only_says(plan_with("pub type BadOutcome = Result<str, i64>\n/// @load_save\npub fn Counter.load($me, path: str) -> BadOutcome { .Ok(\"\") }"), "return `Result<str, str>`")
+    assert only_says(plan_with("pub struct Vector2 { pub x: f64 = 0.0 }\n/// @pointed\npub fn Counter.what($me, at: Vector2) -> gdblood.Pointed { gdblood.Pointed {} }"), "has to return `gdblood.Pointed`")
+    assert only_says(plan_with("pub type Loop = Loop\n/// @places\npub fn Counter.all($me) -> Loop { [] }"), "return `Vec<gdblood.Place>`")
 }
 
 test "a background job gets a constant, and a line in the export without an engine" {
@@ -1013,4 +1045,39 @@ test "a script class uses script_class, allows global, and refuses @tool" {
 
     let tool_script = script.replace("/// @script", "/// @tool\n/// @script")
     assert only_says(plan_files([("shop/spin.blood", "shop", tool_script)]), "`@tool` scripts are not supported yet")
+}
+
+test "derived class handles forward tr, tr_n, and tween for Node subclasses" {
+    let node_plan = plan_with("")
+    assert problems_of(node_plan) == ""
+    let node_text = ""
+    for f in node_plan.files { if f.file_name.ends_with("_fields.blood") { node_text = f.text.clone() } }
+    assert node_text.contains("pub fn Counter.tr(me: Counter, message: str, context: str = \"\") -> str needs { gdblood.Godot }")
+    assert node_text.contains("pub fn Counter.tr_n(me: Counter, message: str, plural_message: str, n: i64, context: str = \"\") -> str needs { gdblood.Godot }")
+    assert node_text.contains("pub fn Counter.tween(me: Counter) -> gdblood.TweenBuilder needs { gdblood.Godot }")
+
+    let obj = "namespace shop\n@derive(gdblood.Class)\npub struct Token.State {\n    pub node: gdblood.Object\n    pub value: i64 = 0\n}\n"
+    let obj_plan = plan_files([("shop/token.blood", "shop", obj)])
+    assert problems_of(obj_plan) == ""
+    let obj_text = ""
+    for f in obj_plan.files { if f.file_name.ends_with("_fields.blood") { obj_text = f.text.clone() } }
+    assert obj_text.contains("pub fn Token.tr(me: Token,")
+    assert !obj_text.contains("pub fn Token.tween(")
+}
+
+test "raw Ref<T> in State and Keep<Node> are refused with clear advice" {
+    let raw_ref = "namespace shop\n@derive(gdblood.Class)\npub struct Icon.State {\n    pub node: gdblood.Button\n    pub glyph: Option<gdblood.Ref<gdblood.Object>> = .None\n}\n"
+    assert only_says(plan_files([("shop/icon.blood", "shop", raw_ref)]), "gdblood.Keep<T>")
+
+    let keep_node = "namespace shop\n@derive(gdblood.Class)\npub struct Holder.State {\n    pub node: gdblood.Node\n    pub child: gdblood.Keep<gdblood.Button> = gdblood.Keep.none()\n}\n"
+    assert only_says(plan_files([("shop/holder.blood", "shop", keep_node)]), "only for `RefCounted` resources")
+
+    let keep_nested = "namespace shop\n@derive(gdblood.Class)\npub struct Holder.State {\n    pub node: gdblood.Node\n    pub children: Vec<gdblood.Keep<gdblood.Button>> = []\n}\n"
+    assert only_says(plan_files([("shop/holder.blood", "shop", keep_nested)]), "only for `RefCounted` resources")
+
+    let linear_err = "[check] rejected trait_bound: `gdblood.state_key` requires `Discard` on type argument 1, but found field `glyph`: a linear type at shop/icon.blood:5:5"
+    let explained = explain_linear_ref_in_state(linear_err) ?? ""
+    assert explained.starts_with("shop/icon.blood:5: error:") && explained.contains("gdblood.Keep<T>")
+    let other_linear = "[check] rejected trait_bound: `shop.drop_it` requires `Discard` on type argument 1, but found a linear type at shop/icon.blood:9:5"
+    assert explain_linear_ref_in_state(other_linear) is .None
 }

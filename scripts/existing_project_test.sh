@@ -218,8 +218,9 @@ echo "# A cure" >>client/fields/crop.gd
 imports 2
 mkdir -p client/.godot
 echo '&"Crop"' >client/.godot/global_script_class_cache.cfg
+printf '[remap]\nimporter="keep"\n' >client/fields/corn.svg.import
 imports 2
-rm -r client/.godot
+rm -r client/.godot client/fields/corn.svg.import
 imports 3
 git checkout -q client
 rm .gdblood/left-by-import-client
@@ -446,8 +447,22 @@ printf 'class_name Barn\nextends RefCounted\n' >client/fields/barn.gd
 sed -i 's/Crop.new().seeds)/Crop.new().seeds, Barn.new() != null)/' tests/crop_test.gd
 gdblood/gdblood run -- --headless --script ../tests/crop_test.gd 2>&1 | tee "$folder/log"
 grep -q "TEST Hello from Blood 3true" "$folder/log" || fail "a new class of a script is not known"
-gdblood/gdblood check --scene res://fields/field.tscn --max-fps 60 | tee "$folder/log"
+# A newly added asset without a `.import` file is imported even when `.godot/imported` already exists.
+[[ -d client/.godot/imported ]] || fail "expected .godot/imported after first import"
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><circle cx="4" cy="4" r="3"/></svg>\n' >client/fields/wheat.svg
+gdblood/gdblood check --scene res://fields/field.tscn --max-fps 60 2>&1 | tee "$folder/log"
+grep -q "Godot imports the project first" "$folder/log" || fail "\`check\` did not import newly added svg"
+[[ -f client/fields/wheat.svg.import ]] || fail "\`check\` did not create wheat.svg.import"
 grep -q "client/fields/field.tscn ran" "$folder/log" || fail "\`check\` ran another scene"
+sed -i 's/corn.svg") != null)/corn.svg") != null)\n\tassert(load("res:\/\/fields\/wheat.svg") != null)/' tests/crop_test.gd
+gdblood/gdblood run -- --headless --script ../tests/crop_test.gd 2>&1 | tee "$folder/log"
+grep -q "TEST Hello from Blood 3true" "$folder/log" || fail "newly imported wheat.svg did not load"
+# A newly added asset with a failing Godot fails setup non-zero.
+printf '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8"/></svg>\n' >client/fields/oat.svg
+if GODOT="$folder/godot_fail" gdblood/gdblood setup >"$folder/log" 2>&1; then
+  fail "\`setup\` succeeded when importing a newly added asset failed"
+fi
+rm client/fields/oat.svg
 gdblood/gdblood play start --headless --max-fps 60 --scene res://fields/field.tscn "get Field" | tee "$folder/log"
 gdblood/gdblood play stop
 

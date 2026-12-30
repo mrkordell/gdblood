@@ -37,10 +37,13 @@ def start(*options: str) -> None:
     folder = Path(json.loads((GAME / ".gdblood/play/session.json").read_text())["folder"])
 
 
+def endpoint() -> dict:
+    return json.loads((folder / "play").read_text())
+
+
 def connect() -> socket.socket:
-    line = socket.socket(socket.AF_UNIX)
-    line.settimeout(400)
-    line.connect(str(folder / "play"))
+    ep = endpoint()
+    line = socket.create_connection((ep.get("host", "127.0.0.1"), int(ep["port"])), timeout=400)
     return line
 
 
@@ -65,7 +68,7 @@ def send(raw: bytes) -> dict:
 
 
 def ask(*words: str, frames: int = 0) -> dict:
-    return send(json.dumps({"words": words, "frames": frames}).encode() + b"\n")
+    return send(json.dumps({"words": words, "frames": frames, "token": endpoint().get("token", "")}).encode() + b"\n")
 
 
 def value(expression: str) -> object:
@@ -565,6 +568,19 @@ def check_bad_company() -> None:
     """Whoever does not keep to the form must not end the game, nor keep it from others."""
     for raw in (b"\n", b"hello\n", b"[1]\n", b"{}\n", b'{"words":[]}\n', b'{"words":"tree"}\n', b"\xff\xfe\n"):
         expect(f"the answer to {raw!r}", "this is no command" in send(raw).get("error", ""), True)
+    expect("a command without the session token", "unauthorized" in send(b'{"words":["status"]}\n').get("error", ""), True)
+    big = connect()
+    rejected = False
+    try:
+        big.sendall(b"x" * (2 * 1024 * 1024 + 64))
+        rejected = "maximum size" in answer_on(big).get("error", "")
+    except (BrokenPipeError, ConnectionResetError):
+        # Closing a socket with unread excess bytes triggers TCP RST on Linux — server rejected it without OOM.
+        big.close()
+        rejected = True
+    expect("an oversized unauthenticated request is rejected", rejected, True)
+    expect("server stays healthy after oversized request", "frame" in ask("status"), True)
+    tok = endpoint().get("token", "")
     connect().close()
     line = connect()
     line.sendall(b'{"words":["st')
@@ -576,23 +592,24 @@ def check_bad_company() -> None:
     expect("it waits no longer than needed", time.monotonic() - begin < 30, True)
     silent.close()
     line = connect()
-    line.sendall(b'{"words":["get","$Stage.big_text()"]}\n')
+    line.sendall(json.dumps({"words": ["get", "$Stage.big_text()"], "token": tok}).encode() + b"\n")
     line.close()
     line = connect()
-    line.sendall(b'{"words":["step","5"]}\n')
+    line.sendall(json.dumps({"words": ["step", "5"], "token": tok}).encode() + b"\n")
     line.close()
     expect("a command after one whose sender left", "frame" in ask("status"), True)
     # Two at once are answered in turn, each with its own answer.
     first, second = connect(), connect()
-    first.sendall(b'{"words":["step","5"]}\n')
-    second.sendall(b'{"words":["get","$Total.text"]}\n')
+    first.sendall(json.dumps({"words": ["step", "5"], "token": tok}).encode() + b"\n")
+    second.sendall(json.dumps({"words": ["get", "$Total.text"], "token": tok}).encode() + b"\n")
     ends = answer_on(first)["frame"], answer_on(second)
     expect("the second of two at once", (ends[1].get("frame"), "value" in ends[1]), (ends[0], True))
     # A command in two pieces, as a busy machine may deliver it.
     line = connect()
-    line.sendall(b'{"words":["get",')
+    payload = json.dumps({"words": ["get", "$Buy.text"], "token": tok}).encode() + b"\n"
+    line.sendall(payload[:15])
     time.sleep(0.5)
-    line.sendall(b'"$Buy.text"]}\n')
+    line.sendall(payload[15:])
     expect("a command in two pieces", answer_on(line).get("value"), "Buy one")
 
 

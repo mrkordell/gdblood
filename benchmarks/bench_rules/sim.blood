@@ -1,0 +1,75 @@
+namespace bench_rules
+
+/// Modulus used across all benchmark checksums so Blood and GDScript stay identically within signed 64-bit bounds.
+pub const CHECKSUM_MOD: i64 = 1_000_000_007
+
+/// Deterministic 2D entity + spatial-grid simulation using exact 64-bit fixed-point arithmetic (1.0 = 1024).
+/// Runs `steps` ticks over `entity_count` entities with gravity, damping, wall bounces, and a 32x32 cell occupancy
+/// accumulation pass, returning a checksum verified against the identical GDScript implementation.
+pub fn simulate_entities(entity_count: i64, steps: i64) -> i64 {
+    let n = entity_count.to_u64()
+    let px: Vec<i64> = []
+    let py: Vec<i64> = []
+    let vx: Vec<i64> = []
+    let vy: Vec<i64> = []
+    let seed: i64 = 1234567
+    for _ in 0..n {
+        seed = (seed * 1103515245 + 12345) % 2_147_483_647
+        px.push(seed % 65536)
+        seed = (seed * 1103515245 + 12345) % 2_147_483_647
+        py.push(seed % 65536)
+        seed = (seed * 1103515245 + 12345) % 2_147_483_647
+        vx.push((seed % 513) - 256)
+        seed = (seed * 1103515245 + 12345) % 2_147_483_647
+        vy.push((seed % 513) - 256)
+    }
+
+    let cells: Vec<i64> = []
+    for _ in 0..1024u64 { cells.push(0) }
+
+    let checksum: i64 = 0
+    for _ in 0..steps.to_u64() {
+        for c in 0..1024u64 { cells[c] = 0 }
+        for i in 0..n {
+            let nvx = vx[i] - (vx[i] / 64)
+            let nvy = vy[i] - 12 - (vy[i] / 64)
+            let nx = px[i] + nvx
+            let ny = py[i] + nvy
+            if nx < 0 {
+                nx = -nx
+                nvx = -nvx
+            } else if nx >= 65536 {
+                nx = 131071 - nx
+                nvx = -nvx
+            }
+            if ny < 0 {
+                ny = -ny
+                nvy = -nvy
+            } else if ny >= 65536 {
+                ny = 131071 - ny
+                nvy = -nvy
+            }
+            px[i] = nx
+            py[i] = ny
+            vx[i] = nvx
+            vy[i] = nvy
+            let gx = (nx / 2048).to_u64()
+            let gy = (ny / 2048).to_u64()
+            let idx = gy * 32 + gx
+            cells[idx] += 1
+        }
+        let step_sum: i64 = 0
+        for c in 0..1024u64 {
+            let count = cells[c]
+            if count > 0 { step_sum = (step_sum + count * (c.to_i64() + 1)) % CHECKSUM_MOD }
+        }
+        checksum = (checksum * 31 + step_sum) % CHECKSUM_MOD
+    }
+    checksum
+}
+
+test "simulate_entities is deterministic and non-trivial" {
+    let a = simulate_entities(64, 20)
+    let b = simulate_entities(64, 20)
+    assert a == b && a > 0
+}

@@ -15,6 +15,12 @@ priv const LONGEST_WAIT: u64 = 900
 priv const NANOSECONDS: u64 = 1000000000
 priv const LOOK_NS: i64 = 100000000
 
+/// Who held the lock when a waiting command last checked, so a single holder's age never goes backwards.
+pub struct SeenHolder {
+    pub pid: str = ""
+    pub since: u64 = 0
+}
+
 /// Runs `work` when no other command of gdblood is at it in this workspace. Whoever waits longer than a second says for whom, and again now and then.
 ///
 /// Not for a command that starts Godot or waits for the author: the others would wait for that too. It cannot stand in
@@ -30,22 +36,23 @@ priv fn take_turn(root: str) -> std.sys.Fs.Lock needs { std.sys.Clock, std.sys.E
     let longest = longest_wait(std.sys.Env.var("GDBLOOD_WAIT") ?? "")?
     let begin = std.sys.Clock.now()
     let next_ns = NANOSECONDS
+    let seen = SeenHolder {}
     try {
         loop {
             if std.sys.Fs.try_lock_path(std.path.join(root, TURN_FILE))? is .Some(lock) {
                 errdefer lock.release()
-                write_file(std.path.join(root, HOLDER_FILE), "${process_number()} ${std.sys.Clock.wall().ns} ${own_command()}\n")?
+                write_file(std.path.join(root, HOLDER_FILE), "${process_number()} ${std.sys.Clock.now()} ${own_command()}\n")?
                 return move lock
             }
             let waited_ns = std.sys.Clock.now() - begin
             let waited = waited_ns / NANOSECONDS
             if waited >= longest {
-                fail Stopped { reason: "gave up after $waited seconds, because ${describe_holder(root)} is still at work in this folder. Wait for it, or work in a folder of your own: `git worktree add ../NAME`, then `gdblood/gdblood setup` there. GDBLOOD_WAIT sets how many seconds to wait" }
+                fail Stopped { reason: "gave up after $waited seconds, because ${describe_holder(root, mut seen)} is still at work in this folder. Wait for it, or work in a folder of your own: `git worktree add ../NAME`, then `gdblood/gdblood setup` there. GDBLOOD_WAIT sets how many seconds to wait" }
             }
             if waited_ns >= next_ns {
                 let words = if waited_ns >= NEXT_WORD_NS { "still waiting, after $waited seconds," } else { "waiting" }
                 next_ns = waited_ns + NEXT_WORD_NS
-                tell("gdblood: $words for ${describe_holder(root)}, which is at work in this folder")
+                tell("gdblood: $words for ${describe_holder(root, mut seen)}, which is at work in this folder")
             }
             std.time.sleep(std.time.Duration { ns: LOOK_NS })
         }
@@ -59,14 +66,25 @@ pub fn longest_wait(text: str) -> u64 fails { Stopped } {
 }
 
 /// "`gdblood check` (process 1234, for 12 seconds)"
-priv fn describe_holder(root: str) -> str needs { std.sys.Clock, std.sys.Fs } {
+pub fn describe_holder(root: str, mut seen: SeenHolder) -> str needs { std.sys.Clock, std.sys.Fs } {
     let said = (try std.sys.Fs.read_text(std.path.join(root, HOLDER_FILE))).ok() ?? ""
+    describe_holder_line(said, std.sys.Clock.now(), mut seen)
+}
+
+/// Formats `HOLDER_FILE` using the monotonic clock `now`, keeping age monotonic if the same process takes another turn while we wait.
+pub fn describe_holder_line(said: str, now: u64, mut seen: SeenHolder) -> str {
     let words = said.trim().split(" ")
     if words.len() < 3 { return "another command of gdblood" }
-    let since = (try std.num.parse_i64(words[1])).ok() ?? return "another command of gdblood"
-    // The computer's clock may have been set back since.
-    let seconds = std.num.max((std.sys.Clock.wall().ns - since) / NANOSECONDS.to_i64(), 0)
-    "`${std.text.join(words.slice(2, words.len()), " ")}` (process ${words[0]}, for $seconds seconds)"
+    let pid = words[0].clone()
+    let since = (try std.num.parse_u64(words[1])).ok() ?? return "another command of gdblood"
+    if pid == seen.pid && seen.since <= since {
+        since = seen.since
+    } else {
+        seen.pid = pid.clone()
+        seen.since = since
+    }
+    let seconds = if now >= since { (now - since) / NANOSECONDS } else { 0 }
+    "`${std.text.join(words.slice(2, words.len()), " ")}` (process $pid, for $seconds seconds)"
 }
 
 /// What the author typed, without what the script `gdblood` adds.

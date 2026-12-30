@@ -50,24 +50,53 @@ priv fn bytes_of(text: str) -> std.bytes.Bytes {
     bytes
 }
 
+/// Finds the gdblood source/assets folder relative to the executable when invoked without the bash launcher.
+pub fn discover_gdblood(self_bin: str) -> str needs { std.sys.Fs } {
+    if self_bin == "" { return "" }
+    let dir = parent_folder(with_slashes(self_bin))
+    let candidates: Vec<str> = [
+        dir.clone()
+        parent_folder(dir)
+        parent_folder(parent_folder(parent_folder(dir)))
+        std.path.join(dir, "gdblood")
+    ]
+    for candidate in candidates {
+        if exists(std.path.join(candidate, "pkg/gdblood/package.blood")) {
+            return (try resolved(candidate)).ok() ?? with_slashes(candidate)
+        }
+    }
+    ""
+}
+
 /// What the script would have set. Nothing if it did.
 pub fn settings_without_launcher(words: Vec<str>) -> Vec<(str, str)> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } {
     let settings: Vec<(str, str)> = []
-    if std.sys.Env.var("GDBLOOD_FOLDER") is .Some(_) || words.len() < 2 || words[0] != "--gdblood" { return settings }
+    if std.sys.Env.var("GDBLOOD_FOLDER") is .Some(_) { return settings }
     let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
     let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
-    settings.push(("GDBLOOD_FOLDER", with_slashes(words[1])))
+    let asked_gdblood = ""
+    let asked_while = ""
+    loop (i: u64 = 0) {
+        if i >= words.len() || words[i] == "--" { break }
+        if words[i] == "--gdblood" && i + 1 < words.len() {
+            asked_gdblood = with_slashes(words[i + 1])
+            continue(i + 2)
+        }
+        if words[i] == "--while" && i + 1 < words.len() {
+            asked_while = words[i + 1].clone()
+            continue(i + 2)
+        }
+        continue(i + 1)
+    }
+    let folder = if asked_gdblood != "" { asked_gdblood } else { discover_gdblood(own) }
+    if folder != "" { settings.push(("GDBLOOD_FOLDER", folder)) }
     settings.push(("GDBLOOD_TOOLS", tools.clone()))
     // What a project says about versions is for a plain `blood`.
     settings.push(("BLOOD_TOOLCHAIN", "local"))
     // More of them do not make a build faster, but each needs memory.
     settings.push(("BLOOD_JOBS", std.sys.Env.var("BLOOD_JOBS") ?? "4"))
     if choose_blood(tools) is .Some(blood) { settings.push(("BLOOD", blood)) }
-    loop (i: u64 = 2) {
-        if i + 1 >= words.len() { break }
-        if words[i] == "--while" { settings.push((ONLY_WHILE, words[i + 1].clone())) }
-        continue(i + 1)
-    }
+    if asked_while != "" { settings.push((ONLY_WHILE, asked_while)) }
     if std.os.windows() {
         settings.push(("GDBLOOD_LLVM_MINGW", std.sys.Env.var("GDBLOOD_LLVM_MINGW") ?? "$tools/llvm-mingw"))
         // Otherwise Blood links with the Visual Studio of a computer that has one, and the library needs files of that.

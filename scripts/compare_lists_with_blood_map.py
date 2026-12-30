@@ -377,6 +377,8 @@ def main() -> int:
                 for field, declared in re.findall(getter, text, re.M):
                     # `rows_len` belongs to `rows`, unless there is a field of that name.
                     field = plain(field)
+                    if field == "tween" and declared.startswith("gdblood.TweenBuilder"):
+                        continue
                     if field not in known and field.endswith("_len") and declared == "u64":
                         continue
                     # `take_rows` gives what `rows` holds.

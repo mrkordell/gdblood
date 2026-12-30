@@ -208,6 +208,36 @@ verify Play in the editor (both headless and in a Metal window, as a non-admin u
 The workflow `macOS` builds the examples from Linux and tries them on a Mac of GitHub's; `macOS, Play in the editor` builds and
 runs natively on macOS 15 `arm64`.
 
+## Releases
+
+Tagged releases (`v*.*.*`, built by `.github/workflows/release.yml` with Blood `0.0.28`) publish four archives and a checksum
+file:
+
+| File | Contents |
+|---|---|
+| `gdblood-v<version>-linux-x86_64.tar.gz` | Release `gdblood` CLI binary (built on Ubuntu 24.04; needs glibc 2.38+ and `x86-64-v3`), `addons/gdblood/` with `blood_host.gdextension` and `addons/gdblood/bin/libblood_host.linux.x86_64.so`, `LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md`, and `VERSION` |
+| `gdblood-v<version>-windows-x64.zip` | Release `gdblood.exe` and `gdblood-clang.exe` (linked with `llvm-mingw` UCRT, no Visual Studio runtime), `addons/gdblood/` with `blood_host.gdextension` and `addons/gdblood/bin/libblood_host.windows.x86_64.dll`, licenses (and `COPYING.MinGW-w64-runtime.txt` when present in `llvm-mingw`), and `VERSION` |
+| `gdblood-v<version>-macos-arm64.tar.gz` | Ad-hoc-signed `arm64` release `gdblood` CLI binary (built on macOS 15 with Apple Clang `/usr/bin/clang`, no Homebrew or `/usr/local` links), `addons/gdblood/` with `blood_host.gdextension` and `addons/gdblood/bin/libblood_host.macos.arm64.dylib`, licenses, and `VERSION` |
+| `gdblood-addon-v<version>.zip` | Pure GDScript editor plugin (`addons/gdblood/`), licenses, and `VERSION`, with no compiled binaries (for dropping into a Godot project or the Godot Asset Library) |
+| `SHA256SUMS.txt` | SHA-256 checksums for all four archives |
+
+These archives do not bundle Blood `0.0.28`, `llvm-mingw`, or Apple's Command Line Tools; compiling a game still needs Blood and
+the platform's C toolchain as described in the sections above. macOS binaries are ad-hoc signed, not notarized; if downloaded
+with a browser, remove quarantine with `xattr -dr com.apple.quarantine` before running them.
+
+Verify a downloaded archive against `SHA256SUMS.txt`:
+
+```sh
+# Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+# macOS
+shasum -a 256 -c --ignore-missing SHA256SUMS.txt
+```
+
+On Windows PowerShell, compare `(Get-FileHash gdblood-v<version>-windows-x64.zip -Algorithm SHA256).Hash` against the matching
+line in `SHA256SUMS.txt`.
+
 ## Reloading in the editor
 
 This is experimental and off by default. The main reason: a script that calls scene objects from a thread of its
@@ -285,13 +315,16 @@ On Windows and macOS `gdblood` leaves this off, because nobody has tried it ther
 
 ## Playing without a screen
 
-Linux only: `gdblood play` starts Xvfb and a process of its own, and talks over a Unix socket. The first two are in
-`godot_tools/play_session_linux.sh`. `gdblood docs` needs nothing of the kind.
+`gdblood play` (`start`, `run`, `stop`, and interactive commands) talks to `godot_tools/play_server.gd` over loopback TCP
+(`127.0.0.1` on an ephemeral port, authenticated with a per-session token) and supervises the game natively inside `gdblood`
+with zero Bash scripts or Unix domain sockets across Linux, Windows, and macOS. On Linux, non-headless sessions start Xvfb
+for offscreen screenshots (`--headless` needs no display server); on Windows and macOS, non-headless sessions open a native
+window and `--headless` opens none. `gdblood docs` and `gdblood --version` need nothing of the kind.
 
-`setpriv` (`tied_to_us` in `waiting.blood`) ends what a command has started when somebody ends the command. Elsewhere
-`kill` and `kill -9` leave the game of `gdblood run` running. `gdblood check` uses one more thing of Linux:
-`godot_tools/hang_watch.gd` reads `/proc` to see that a game hangs, then ends it with a signal, so that Godot says where it
-was.
+`setpriv` (`tied_to_us` in `waiting.blood`) ends what a command has started when somebody ends the command on Linux. Elsewhere
+`kill` and `kill -9` leave the game of `gdblood run` running. `gdblood check` and `gdblood play` use `godot_tools/hang_watch.gd`:
+on Linux it reads `/proc` to detect a hang and triggers a signal so Godot prints the hung stack; on Windows and macOS it watches
+wall-clock progress and ends a hung process directly without a shell.
 
 ## A running game
 

@@ -194,6 +194,7 @@ func _ready() -> void:
 	await _check_shared_behaviour()
 	_check_signal_enums()
 	_check_fast_signals_and_buffers()
+	await _check_v02_ergonomics()
 	_check_odd_layouts()
 	_check_repeated_calls()
 	_expect_errors([], "the whole run")
@@ -2113,3 +2114,98 @@ func _check_fast_signals_and_buffers() -> void:
 
 	fc.free()
 	_expect_errors([], "fast signals and buffers cleanup")
+
+
+func _check_v02_ergonomics() -> void:
+	# 1. Fluent TweenBuilder (`me.tween()`): chaining, parallel, chain, interval, typed Handler + Callback, method, zero leaks.
+	var probe := TweenProbe.new()
+	var target := Node2D.new()
+	add_child(probe)
+	add_child(target)
+
+	probe.run_fluent_chain(target)
+	_expect(target.position.is_equal_approx(Vector2(100.0, 0.0)), "fluent tween position=%s" % target.position)
+	_expect(target.scale.is_equal_approx(Vector2(2.0, 2.0)), "fluent tween scale=%s" % target.scale)
+	_expect(absf(probe.get_method_last() - 10.0) < 0.01, "fluent tween method_last=%s" % probe.get_method_last())
+	_expect(Array(probe.take_events()) == ["step_one", "with:42", "bound", "finished"], "fluent tween events")
+	_expect_errors([], "fluent tween chain")
+
+	_expect(probe.run_modifiers_and_keep(target), "modifiers + keep tween was valid")
+	_expect(target.position.is_equal_approx(Vector2(14.0, 7.0)), "from + as_relative position=%s" % target.position)
+	_expect_errors([], "tween modifiers and keep")
+
+	_expect(probe.check_out_of_tree_and_misuse(), "null builder safely no-ops")
+	_expect_errors(["`TweenBuilder.from` must follow `.property(...)`"], "TweenBuilder.from without property")
+
+	# Leak check for 100 fluent tween chains.
+	probe.leak_burst(target, 5)
+	await get_tree().process_frame
+	var live_before := Performance.get_monitor(Performance.OBJECT_COUNT)
+	probe.leak_burst(target, 100)
+	await get_tree().process_frame
+	var live_after := Performance.get_monitor(Performance.OBJECT_COUNT)
+	_expect(live_after - live_before < 10, "100 fluent tweens left %d objects" % [live_after - live_before])
+	_expect_errors([], "fluent tween leak check")
+
+	target.free()
+	probe.free()
+	_expect_errors([], "freeing tween probe")
+
+	# 2. `gdblood.Keep<T>` in State: exact refcounts, zero leaks, shader Variant pass, export, and non-RefCounted guard.
+	var cabinet := ResourceCabinet.new()
+	add_child(cabinet)
+	var tex_id: int = cabinet.stock()
+	_expect(tex_id != 0, "Keep.take stored ImageTexture")
+	_expect(cabinet.tex_refcount() == 1, "kept tex refcount=%d (expected 1)" % cabinet.tex_refcount())
+	# `style` is kept in both `style` and `shelf[0]` -> 2 references held by the cell, both released on `clear_all()`.
+	_expect(cabinet.style_refcount() == 2, "kept style refcount=%d (expected 2)" % cabinet.style_refcount())
+	_expect(cabinet.has_font(), "Keep.from_option captured theme font")
+	_expect(cabinet.retain_and_release_tex() == 2, "Keep.retain bumped refcount to 2")
+	_expect(cabinet.tex_refcount() == 1, "Keep.retain release restored refcount to 1")
+	_expect(cabinet.bind_tex_to_shader(), "Keep.to_variant passed texture to ShaderMaterial")
+	_expect(cabinet.tex_refcount() == 1, "ShaderMaterial temp freed, refcount back to 1")
+	_expect_errors([], "Keep resource refcounts")
+
+	# Exported `Keep<Texture2D>` accepts a Texture2D from Godot and holds it alive.
+	var exported_icon := _wide_icon()
+	cabinet.exported_tex = exported_icon
+	_expect(cabinet.exported_tex == exported_icon, "exported Keep<Texture2D> round-trips")
+	_expect_errors([], "exported Keep<Texture2D>")
+
+	# Clearing drops the last reference so Godot frees the ImageTexture.
+	cabinet.clear_all()
+	_expect(not is_instance_id_valid(tex_id), "cleared Keep<ImageTexture> was freed")
+	_expect_errors([], "clearing Keep fields")
+
+	# Keep.from on a Node reports a clear error and returns Keep.none().
+	_expect(cabinet.try_keep_node(), "Keep.from(Node) returned Keep.none()")
+	_expect_errors(["`gdblood.Keep` is for `RefCounted` resources"], "Keep.from(Node) refusal")
+
+	# 100-round Keep churn leaves zero leaks.
+	cabinet.cycle_keeps(5)
+	var keep_before := Performance.get_monitor(Performance.OBJECT_COUNT)
+	cabinet.cycle_keeps(100)
+	var keep_after := Performance.get_monitor(Performance.OBJECT_COUNT)
+	_expect(keep_after - keep_before < 10, "100 Keep cycles left %d objects" % [keep_after - keep_before])
+	_expect_errors([], "Keep leak check")
+
+	# 3. `std.Show` for generated Godot enums + `me.tr` / `me.tr_n` forwarded on Blood handles.
+	var prev_locale := TranslationServer.get_locale()
+	var tr_cat := Translation.new()
+	tr_cat.locale = "en"
+	tr_cat.add_message("GREETING", "Hello from Blood")
+	tr_cat.add_message("OPEN", "Open Menu", "menu")
+	tr_cat.add_plural_message("ITEM", PackedStringArray(["1 item", "many items"]))
+	TranslationServer.add_translation(tr_cat)
+	TranslationServer.set_locale("en")
+	var formatted: String = cabinet.format_enums_and_tr()
+	TranslationServer.remove_translation(tr_cat)
+	TranslationServer.set_locale(prev_locale)
+	_expect(
+		formatted == "Error.OK|Error.ERR_FILE_NOT_FOUND|Error.Other(999)|Hello from Blood|Open Menu|1 item|many items",
+		"enum Show + me.tr gave: %s" % formatted,
+	)
+	_expect_errors([], "enum Show and me.tr")
+
+	cabinet.free()
+	_expect_errors([], "freeing resource cabinet")

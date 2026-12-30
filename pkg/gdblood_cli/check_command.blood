@@ -5,7 +5,7 @@ namespace gdblood_cli
 // not looked at.
 
 pub const CHECK_USAGE: str = """
-    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--quick]
+    Usage: gdblood check [GAME] [--json] [--scene res://x.tscn] [--frames 120] [--max-fps 10] [--patience 10] [--test-timeout SECONDS] [--quick]
 
     Steps. The first three find all mistakes in the code at once, and each of the others waits for those before it:
       markers  what `/// @handler` and the others say, and the overrides, against Godot
@@ -20,6 +20,7 @@ pub const CHECK_USAGE: str = """
     The run is of low priority, so that it does not get in the way of anything else, and slow after the first 120 frames:
     10 in a second. With --max-fps, or the variable GDBLOOD_MAX_FPS, all frames come at that speed. A game that
     computes for 10 seconds without a frame is ended, and the answer says where it was; --patience gives it longer.
+    --test-timeout SECONDS (or GDBLOOD_TEST_TIMEOUT) sets the per-test timeout passed to `blood test --timeout`.
     --quick stops after the tests. The exit code is 0 for good, 1 for not good, and 2 if it could not check.
     """
 
@@ -42,12 +43,27 @@ priv struct CheckOptions {
     /// So many frames come at the speed that players have. None if somebody named a speed.
     brisk_frames: u64 = 120
     patience: u64 = PATIENCE
+    /// Per-test timeout in seconds passed to `blood test --timeout`, when set via `--test-timeout` or `GDBLOOD_TEST_TIMEOUT`.
+    test_timeout: Option<u64> = .None
+}
+
+/// Per-test timeout from `GDBLOOD_TEST_TIMEOUT`, or `.None` when unset/empty.
+pub fn chosen_test_timeout(text: str) -> Option<u64> fails { Stopped } {
+    let trimmed: str = text.trim()
+    if trimmed == "" { return .None }
+    let seconds = number_in(trimmed) ?? 0
+    if seconds == 0 {
+        fail Stopped { reason: "GDBLOOD_TEST_TIMEOUT is `$text`, and has to be a positive number of seconds, such as 300" }
+    }
+    .Some(seconds)
 }
 
 /// What is known so far.
 priv struct CheckState {
     done: Vec<str> = []
     test_count: u64 = 0
+    tests_ran: u64 = 0
+    tests_cached: u64 = 0
     /// Why tests of the game were skipped, each reason once.
     skipped: Vec<SkipReason> = []
     /// Handlers and functions for input, which may only run when a player does something. Once the game has run, those
@@ -94,11 +110,25 @@ priv fn read_check_options(words: Vec<str>) -> CheckOptions needs { std.sys.Env 
         } else if word == "--patience" && i < words.len() {
             options.patience = number_in(words[i]) ?? fail Stopped { reason: "--patience needs a number of seconds" }
             i += 1
+        } else if word == "--test-timeout" {
+            if i >= words.len() { fail Stopped { reason: "--test-timeout needs a positive number of seconds" } }
+            let seconds = number_in(words[i]) ?? 0
+            if seconds == 0 { fail Stopped { reason: "--test-timeout needs a positive number of seconds" } }
+            options.test_timeout = .Some(seconds)
+            i += 1
+        } else if word.starts_with("--test-timeout=") {
+            let value = word["--test-timeout=".len()..word.len()].clone()
+            let seconds = number_in(value) ?? 0
+            if seconds == 0 { fail Stopped { reason: "--test-timeout needs a positive number of seconds" } }
+            options.test_timeout = .Some(seconds)
         } else if word.starts_with("-") || options.game != "" {
             fail Stopped { reason: "`check` does not know `$word`\n$CHECK_USAGE" }
         } else {
             options.game = word
         }
+    }
+    if options.test_timeout is .None {
+        options.test_timeout = chosen_test_timeout(std.sys.Env.var("GDBLOOD_TEST_TIMEOUT") ?? "")?
     }
     if options.max_fps == 0 || options.frames / options.max_fps > LONGEST_RUN {
         fail Stopped { reason: "${options.frames} frames at ${options.max_fps} in a second take too long. Raise --max-fps, or use fewer --frames" }
@@ -178,7 +208,17 @@ priv fn show_failure(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckStat
 }
 
 priv fn show_success(warnings: Vec<Problem>, state: CheckState) -> str {
-    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+    "{\"ok\":true,\"checked\":${std.json.encode<Vec<str>>(state.done)},\"tests_passed\":${state.test_count},\"tests_ran\":${state.tests_ran},\"tests_cached\":${state.tests_cached},\"tests_skipped\":${count_skipped(state.skipped)},\"skipped\":${std.json.encode<Vec<SkipReason>>(state.skipped)},\"frames\":${state.frames},\"build\":\"${state.build}\",\"warnings\":${std.json.encode<Vec<Problem>>(warnings)},\"not_checked\":${std.json.encode<Vec<str>>(state.not_checked())}${show_waits(state)}}"
+}
+
+/// How the `tests` step is described in `GOOD: ...`.
+pub fn describe_tests(total: u64, ran: u64, cached: u64, skipped: u64) -> str {
+    let summary = if cached == 0 {
+        "$total ${if total == 1 { "test" } else { "tests" }}"
+    } else {
+        "$ran ${if ran == 1 { "test" } else { "tests" }} ran, $cached unchanged"
+    }
+    if skipped == 0 { summary } else { "$summary ($skipped skipped)" }
 }
 
 /// Whom the command waited for, in JSON.
@@ -200,7 +240,7 @@ priv fn describe(bad: Vec<Problem>, warnings: Vec<Problem>, state: CheckState) -
     let what: Vec<str> = []
     for step in state.done {
         what.push(match step {
-            "tests" => "${state.test_count} ${if state.test_count == 1 { "test" } else { "tests" }}${if state.skipped.is_empty() { "" } else { " (${count_skipped(state.skipped)} skipped)" }}"
+            "tests" => describe_tests(state.test_count, state.tests_ran, state.tests_cached, count_skipped(state.skipped))
             "scenes" => "${state.scenes.len()} ${if state.scenes.len() == 1 { "scene opens" } else { "scenes open" }}"
             "run" => "${state.main_scene} ran ${state.frames} frames${if state.build == "" { "" } else { " (${state.build} build)" }}"
             _ => step.clone()
@@ -255,7 +295,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let checked = in_turn(workspace.root) {
         has_turn = true
         state.note_turn(begin)
-        check_code(workspace, gdblood, game, options.is_quick, mut state)?
+        check_code(workspace, gdblood, game, options.is_quick, options.test_timeout, mut state)?
     } catch {
         Stopped { reason } => {
             if !has_turn { state.note_turn(begin) }
@@ -266,6 +306,7 @@ priv fn run_steps(here: str, gdblood: str, options: CheckOptions, mut state: Che
     let .Some(knowledge) = checked.knowledge else { return found }
     for problem in workspace.check_scenes(knowledge.plan.scene_classes, [game.package.clone()])? { if knowledge.source.find_file(problem.file) is .Some(_) { found.push(problem.clone()) } }
     if options.is_quick || has_error(found) { return found }
+    knowledge.ensure_api()?
     let _ = build_for_tools(workspace, gdblood, game, true) catch {
         Stopped { reason } => {
             found.push(Problem { message: "the code is right, and yet the library was not built: $reason", kind: "build_failed", stage: "build" })
@@ -288,13 +329,13 @@ priv struct CheckedCode {
 }
 
 /// The steps before the build. With `is_quick`, stops before the edit-safety pass once code errors are already found.
-priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
-    let knowledge = GameKnowledge.open(workspace, gdblood, game, plan)?
+    let knowledge = GameKnowledge.open_lazy(workspace, gdblood, game, move plan)?
     // What is wrong in the code, all at once. Only what builds and runs it has to wait.
     if has_error(found) {
-        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !plan.is_mended(problem) })
+        let has_old_files = found.any({ problem => problem.stage == "markers" && problem.is_error() && !knowledge.plan.is_mended(problem) })
         for problem in check_types(mut knowledge, has_old_files, mut state)? { found.push(problem.clone()) }
         if !is_quick { knowledge.add_edits(mut found)? }
         return CheckedCode { found }
@@ -309,7 +350,7 @@ priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick:
     if !is_quick || !has_error(found) { knowledge.add_edits(mut found)? }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("types")
-    for problem in check_tests(mut knowledge, mut state)? { found.push(problem.clone()) }
+    for problem in check_tests(mut knowledge, test_timeout, mut state)? { found.push(problem.clone()) }
     if has_error(found) { return CheckedCode { found } }
     state.done.push("tests")
     CheckedCode { found, knowledge: .Some(knowledge) }
@@ -363,8 +404,8 @@ priv fn check_markers(workspace: GameWorkspace, gdblood: str, game: Game, mut pl
 }
 
 /// Runs `blood VERB ..` in the workspace. Returns the JSON it wrote, and whether it found nothing.
-priv fn blood_answer(root: str, words: Vec<str>) -> (str, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let output = run_step(own_folder(root, ".gdblood")?, command_in(root, blood_program()?, words), "blood ${words[0]}")?
+priv fn blood_answer(root: str, words: Vec<str>, has_limit: bool = true) -> (str, bool) needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let output = run_step(own_folder(root, ".gdblood")?, command_in(root, blood_program()?, words), "blood ${words[0]}", has_limit)?
     let said = "${output.stdout}${output.stderr}"
     refuse_other_folder(said)?
     let answer: str = output.stdout.trim()
@@ -373,8 +414,8 @@ priv fn blood_answer(root: str, words: Vec<str>) -> (str, bool) needs { std.sys.
 }
 
 /// Runs a program whose files may go to `folder`, again if Blood was stopped by another command.
-pub fn run_step(folder: str, command: std.sys.Command, what: str) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
-    let watched = Watched { what: what.clone(), folder: folder.clone() }
+pub fn run_step(folder: str, command: std.sys.Command, what: str, has_limit: bool = true) -> std.sys.Output needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    let watched = Watched { what: what.clone(), folder: folder.clone(), has_limit }
     let waits: Vec<Wait> = []
     let output = run_long(command, watched, mut waits)?
     for _try in 0..MAX_TRIES {
@@ -491,19 +532,25 @@ priv fn GameKnowledge.trace_generated(k: GameKnowledge, mut problems: Vec<Proble
 }
 
 /// Runs the game's tests as `gdblood test` does, so that the two never differ.
-priv fn check_tests(mut k: GameKnowledge, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let packages = k.workspace.packages_of(k.game)
     let written: u64 = 0
     for package in packages { written += k.source.count_tests(package) }
     if written == 0 { return [] }
     let words: Vec<str> = ["test", "--json"]
+    if test_timeout is .Some(seconds) {
+        words.push("--timeout")
+        words.push("$seconds")
+    }
     for package in tested_packages(k.workspace, k.game) { words.push(package.clone()) }
-    let (text, _) = blood_answer(k.workspace.root, words)?
+    let (text, _) = blood_answer(k.workspace.root, words, test_timeout is .None)?
     let report = read_test_report(text) catch { std.json.Bad { .. } => fail unexpected("blood test", text) }
     if report.picked == 0 { fail Stopped { reason: "${k.game.package} has $written tests and Blood ran none of them" } }
     if report.passed + report.skipped.len() < report.picked && report.refusals.is_empty() && report.failures.is_empty() { fail unexpected("blood test", text) }
     // Without names Blood also runs the few tests that gdblood itself has.
     state.test_count = report.right.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.tests_cached = report.cached.filter { name => packages.any({ package => name.starts_with("$package.") }) }.len()
+    state.tests_ran = if state.test_count >= state.tests_cached { state.test_count - state.tests_cached } else { 0 }
     state.skipped = skip_reasons(report.skipped, packages)
     let found: Vec<Problem> = []
     k.learn_library(report.refusals)
@@ -629,6 +676,8 @@ pub struct TestReport {
     pub skipped: Vec<SkippedTest> = []
     /// The names of those that passed.
     pub right: Vec<str> = []
+    /// The names of those that passed from the cache without running again.
+    pub cached: Vec<str> = []
 }
 
 pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
@@ -640,7 +689,13 @@ pub fn read_test_report(text: str) -> TestReport fails { std.json.Bad } {
         let observation = choice.opt_field("observation")? ?? continue
         let stop = observation.str_or("stop", "")?
         if stop == "Complete" {
-            report.right.push(choice.str_or("name", "")?)
+            let name = choice.str_or("name", "")?
+            let is_cached = match choice.opt_field("cached")? {
+                .Some(v) => v.as_bool()?
+                .None => false
+            }
+            if is_cached { report.cached.push(name.clone()) }
+            report.right.push(name)
             continue
         }
         if stop == "Skipped" {

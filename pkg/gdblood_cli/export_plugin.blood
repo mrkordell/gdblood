@@ -100,8 +100,95 @@ pub fn write_plugin(files: Vec<PluginFile>) needs { std.sys.Fs } fails { Stopped
 
 priv const BLOOD_HOST_GDEXTENSION: str = "; Written by gdblood. It keeps this file up to date, so changes to it are lost.\n[configuration]\nentry_symbol = \"blood_host_init\"\ncompatibility_minimum = \"4.7\"\nreloadable = false\n\n[libraries]\nlinux.x86_64 = \"res://addons/gdblood/bin/libblood_host.linux.x86_64.so\"\nlinux.arm64 = \"res://addons/gdblood/bin/libblood_host.linux.arm64.so\"\nmacos.universal = \"res://addons/gdblood/bin/libblood_host.macos.universal.dylib\"\nmacos.arm64 = \"res://addons/gdblood/bin/libblood_host.macos.arm64.dylib\"\nmacos.x86_64 = \"res://addons/gdblood/bin/libblood_host.macos.x86_64.dylib\"\nwindows.x86_64 = \"res://addons/gdblood/bin/libblood_host.windows.x86_64.dll\"\nwindows.arm64 = \"res://addons/gdblood/bin/libblood_host.windows.arm64.dll\"\n"
 
+/// The C source files that `libblood_host` is compiled from.
+priv fn blood_host_sources(gdblood: str) -> Vec<str> {
+    if gdblood == "" { return [] }
+    [
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_host.c")
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.c")
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.h")
+        std.path.join(gdblood, "pkg/gdblood_sys/script_behaviour.h")
+    ]
+}
+
+/// Whether `prebuilt_ns` is at least as new as every timestamp in `source_times`.
+pub fn is_prebuilt_mtime_fresh(prebuilt_ns: i64, source_times: Vec<i64>) -> bool {
+    for src_ns in source_times {
+        if src_ns > prebuilt_ns { return false }
+    }
+    true
+}
+
+/// Whether `prebuilt` is at least as new as any present C sources in `gdblood` (always true when C sources are absent).
+priv fn is_prebuilt_fresh(gdblood: str, prebuilt: str) -> bool needs { std.sys.Fs } {
+    let pt = (try std.sys.Fs.stat(prebuilt)).ok() ?? return false
+    let source_times: Vec<i64> = []
+    for src in blood_host_sources(gdblood) {
+        if (try std.sys.Fs.stat(src)).ok() is .Some(st) { source_times.push(st.modified.ns) }
+    }
+    is_prebuilt_mtime_fresh(pt.modified.ns, source_times)
+}
+
+/// Finds a fresh prebuilt `libblood_host.<system>.<arch>.<ext>` shipped beside the gdblood tools or release bundle, if any.
+/// Searches PR #110's release layout (`addons/gdblood/bin/<name>`) first, then `bin/` and flat tool folders.
+/// Skips any prebuilt binary older than local C sources so source edits are never masked by a stale prebuilt file.
+pub fn prebuilt_blood_host(gdblood: str, system: str, arch: str, ext: str) -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    let name = "libblood_host.$system.$arch.$ext"
+    let candidates: Vec<str> = []
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
+        if tools != "" {
+            let t = with_slashes(tools)
+            candidates.push(std.path.join(t, "$PLUGIN_FOLDER/bin/$name"))
+            candidates.push(std.path.join(t, "bin/$name"))
+            candidates.push(std.path.join(t, name))
+        }
+    }
+    if gdblood != "" {
+        candidates.push(std.path.join(gdblood, "$PLUGIN_FOLDER/bin/$name"))
+        candidates.push(std.path.join(gdblood, "bin/$name"))
+        candidates.push(std.path.join(gdblood, "starter/godot/$PLUGIN_FOLDER/bin/$name"))
+    }
+    for path in candidates {
+        if exists(path) && !is_link(path) && is_prebuilt_fresh(gdblood, path) { return .Some(path.clone()) }
+    }
+    .None
+}
+
+/// Whether `addons/gdblood/blood_host.gdextension` or the host binary for this platform is missing or outdated.
+pub fn needs_blood_host_update(gdblood: str, root: str, project_folder: str) -> bool needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
+    let project = std.path.join(root, project_folder)
+    let folder = std.path.join(project, PLUGIN_FOLDER)
+    let ext_path = std.path.join(folder, "blood_host.gdextension")
+    if !exists(ext_path) || without_returns((try read_file(ext_path)).ok() ?? "") != without_returns(BLOOD_HOST_GDEXTENSION) { return true }
+    let system = this_system()
+    let arch = this_processor()?
+    let ext = if system == "windows" { "dll" } else if system == "macos" { "dylib" } else { "so" }
+    let lib_path = std.path.join(folder, "bin/libblood_host.$system.$arch.$ext")
+    if !exists(lib_path) { return true }
+    if prebuilt_blood_host(gdblood, system, arch, ext) is .Some(prebuilt) {
+        let cur = (try std.sys.Fs.read(lib_path)).ok() ?? return true
+        let want = (try std.sys.Fs.read(prebuilt)).ok() ?? return true
+        return cur != want
+    }
+    let sources: Vec<str> = [
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_host.c")
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.c")
+        std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.h")
+        std.path.join(gdblood, "pkg/gdblood_sys/script_behaviour.h")
+    ]
+    if (try std.sys.Fs.stat(lib_path)).ok() is .Some(lt) {
+        for src in sources {
+            if (try std.sys.Fs.stat(src)).ok() is .Some(st) {
+                if st.modified.ns > lt.modified.ns { return true }
+            }
+        }
+    }
+    false
+}
+
 /// Ensures `addons/gdblood/blood_host.gdextension` and the small C script host binary exist in the project
-/// when a game declares `/// @script` classes. Compiles directly with C11 (no shell scripts required).
+/// when a game declares `/// @script` classes. Installs a prebuilt host binary if bundled, or compiles directly
+/// with C11 (zero shell scripts required across Linux, Windows, and macOS).
 pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let project = std.path.join(root, project_folder)
     let folder = std.path.join(project, PLUGIN_FOLDER)
@@ -109,7 +196,7 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
     let ext_path = std.path.join(folder, "blood_host.gdextension")
     try {
         std.sys.Fs.make_dir_all(std.path.join(folder, "bin"))?
-        if !exists(ext_path) || read_file(ext_path)? != BLOOD_HOST_GDEXTENSION {
+        if !exists(ext_path) || without_returns(read_file(ext_path)?) != without_returns(BLOOD_HOST_GDEXTENSION) {
             if exists(ext_path) { stop_unless_marked(ext_path)? }
             std.sys.Fs.write_atomic(ext_path, std.bytes.of_str(BLOOD_HOST_GDEXTENSION).view_of())?
         }
@@ -119,6 +206,16 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
     let arch = this_processor()?
     let ext = if system == "windows" { "dll" } else if system == "macos" { "dylib" } else { "so" }
     let lib_path = std.path.join(folder, "bin/libblood_host.$system.$arch.$ext")
+
+    if prebuilt_blood_host(gdblood, system, arch, ext) is .Some(prebuilt) {
+        try {
+            let want = std.sys.Fs.read(prebuilt)?
+            let is_same = if (try std.sys.Fs.read(lib_path)).ok() is .Some(cur) { cur == want } else { false }
+            if !is_same { std.sys.Fs.write_atomic(lib_path, want.view_of())? }
+        } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
+        return
+    }
+
     let host_c = std.path.join(gdblood, "pkg/gdblood_sys/blood_host.c")
     let parse_c = std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.c")
     let parse_h = std.path.join(gdblood, "pkg/gdblood_sys/blood_script_parse.h")
@@ -136,8 +233,24 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
     }
     if !needs_build { return }
 
+    if !has_compiler() {
+        fail Stopped { reason: "cannot build the Blood script host: Apple's Command Line Tools are not installed (`xcode-select --install`)" }
+    }
+    let mingw_clang: Option<str> = if system == "windows" {
+        if std.sys.Env.var("GDBLOOD_LLVM_MINGW") is .Some(mingw) {
+            let base = with_slashes(mingw)
+            if std.sys.which("$base/bin/x86_64-w64-mingw32-clang.exe", .AllowScripts) is .Some(p) {
+                .Some(p)
+            } else {
+                std.sys.which("$base/bin/clang.exe", .AllowScripts)
+            }
+        } else { .None }
+    } else { .None }
+    let macos_clang: Option<str> = if system == "macos" && exists("/usr/bin/clang") { .Some("/usr/bin/clang") } else { .None }
     let cc = std.sys.Env.var("BLOOD_CC")
+        ?? mingw_clang
         ?? own_clang()
+        ?? macos_clang
         ?? std.sys.which("clang", .AllowScripts)
         ?? std.sys.which("cc", .AllowScripts)
         ?? fail Stopped { reason: "cannot build the Blood script host: no C compiler found (set BLOOD_CC or install clang)" }
@@ -174,6 +287,8 @@ pub fn ensure_blood_host(gdblood: str, root: str, project_folder: str) needs { s
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
     try {
-        std.sys.Fs.rename(tmp_path, lib_path)?
+        let built = std.sys.Fs.read(tmp_path)?
+        let _ = try std.sys.Fs.remove(tmp_path)
+        std.sys.Fs.write_atomic(lib_path, built.view_of())?
     } catch { std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path }) }
 }

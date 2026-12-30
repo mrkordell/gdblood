@@ -638,10 +638,13 @@ pub const FREE_FUNCTIONS: [str; 17] = [
 
 /// The functions that use up a `Held` or a `Ref`, with what they do in the copy: they only forget what it holds. `Ref.release` is none of
 /// them, since the last one frees the object, and its script hears of that.
-pub const FREE_ENDS: [(str, str); 5] = [
+pub const FREE_ENDS: [(str, str); 8] = [
     ("Held.release", "let Held { value, owner } = move held; let _ = owner"), ("Held.until_return", "let Held { value, owner } = move held; let _ = owner; value")
     ("Ref.until_return", "let Ref { object, id } = move owned; let _ = id; object"), ("Ref.to_variant", "let Ref { object, id } = move owned; let _ = object; .Object(Object { id })")
-    ("optional_ref_until_return", "match move owned { .Some(value) => .Some(value.until_return()), .None => .None }"),
+    ("optional_ref_until_return", "match move owned { .Some(value) => .Some(value.until_return()), .None => .None }")
+    ("Keep.take", "let Ref { object, id } = move owned; if id == 0 { Keep.none() } else { Keep { value: .Some(object) } }")
+    ("Keep.from_option", "match move owned { .Some(value) => Keep.take(move value), .None => Keep.none() }")
+    ("Ref.keep", "Keep.take(move owned)"),
 ]
 
 priv fn is_among(names: [str], wanted: str) -> bool {
@@ -693,7 +696,7 @@ pub fn free_functions(text: str, is_plain: bool) -> str {
 priv const ENGINE_BUNDLE: str = "pub bundle Godot = {"
 
 /// What gdblood writes for each class and what reaches the engine. All else that begins with the object only reaches its state.
-priv const ENGINE_MEMBERS: [str; 6] = ["emit", "on", "after", "start_job", "start_job_sharing", "start_steps"]
+priv const ENGINE_MEMBERS: [str; 9] = ["emit", "on", "after", "start_job", "start_job_sharing", "start_steps", "tr", "tr_n", "tween"]
 
 /// A generated file for the copy. Its lines keep their numbers.
 pub fn free_state(text: str) -> str {

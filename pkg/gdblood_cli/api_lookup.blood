@@ -53,18 +53,26 @@ pub struct ApiEntry {
     pub values: Vec<(str, Vec<str>)> = []
 }
 
+pub fn ApiLookup.empty() -> ApiLookup {
+    ApiLookup { bindings: Bindings {}, api: EngineApi {}, index: EditorIndex {}, class_files: Map.new() }
+}
+
 pub fn ApiLookup.open(workspace: GameWorkspace, gdblood: str) -> ApiLookup needs { std.sys.Fs } fails { Stopped } {
     let whole = std.path.join(gdblood, "pkg/gdblood")
     // Joining the whole path of a gdblood elsewhere to the workspace's gives that path again.
     let package = if whole.starts_with("${workspace.root}/") { whole[workspace.root.len() + 1..whole.len()].clone() } else { whole }
-    let lookup = ApiLookup { bindings: read_bindings(gdblood)?, api: EngineApi {}, index: EditorIndex {}, class_files: Map.new() }
+    let lookup = ApiLookup.empty()
+    let files: Vec<SourceFile> = []
     for part in [package.clone(), "$package/generated"] {
         for entry in list_folder(std.path.join(workspace.root, part))? {
-            if !entry.name.ends_with(".blood") || entry.name.ends_with("_tests.blood") { continue }
+            if !entry.name.ends_with(".blood") || entry.name == "package.blood" { continue }
             let path = "$part/${entry.name}"
-            lookup.api.add(SourceFile.read(path, "gdblood", read_file(std.path.join(workspace.root, path))?))
+            let file = SourceFile.read(path, "gdblood", read_file(std.path.join(workspace.root, path))?)
+            if !entry.name.ends_with("_tests.blood") { lookup.api.add(file) }
+            files.push(move file)
         }
     }
+    lookup.bindings = Bindings.read(read_file("$whole/generated/overrides.tsv")?, read_file("$whole/generated/enums.tsv")?, files)
     let classes = "$package/generated/classes"
     for entry in list_folder(std.path.join(workspace.root, classes))? {
         lookup.class_files.insert(entry.name.replace("_", "").replace(".enum.blood", "").replace(".blood", ""), "$classes/${entry.name}")
@@ -90,6 +98,12 @@ pub fn ApiLookup.is_singleton(mut lookup: ApiLookup, workspace: GameWorkspace, c
     if !lookup.learn_class(workspace, class_name)? { return false }
     for function in lookup.api.functions_of(class_name) { if function.name == "singleton" { return true } }
     false
+}
+
+/// The file name (e.g. `image_texture.blood` or `image.format.enum.blood`) for a known Godot class or enum.
+pub fn ApiLookup.class_file_name(lookup: ApiLookup, name: str) -> Option<str> {
+    let path = lookup.class_files.get_cloned(name.replace("_", "").lower()) ?? return .None
+    .Some(file_name(path))
 }
 
 /// Reads the functions of an engine class or of an enum of one, once.

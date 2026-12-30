@@ -6,23 +6,43 @@ namespace gdblood_cli
 /// What an explanation knows: the author's code, and the bindings of gdblood.
 pub struct GameKnowledge {
     pub workspace: GameWorkspace
+    pub gdblood: str = ""
     pub game: Game
     pub source: AuthorSource
     pub api: ApiLookup
+    pub api_loaded: bool = true
     /// What gdblood writes for this code.
     pub plan: GeneratedPlan = GeneratedPlan {}
     /// Blood's own names, once `learn_library` was called.
     pub library: StdNames = StdNames {}
 }
 
-pub fn GameKnowledge.open(workspace: GameWorkspace, gdblood: str, game: Game, plan: GeneratedPlan) -> GameKnowledge needs { std.sys.Fs } fails { Stopped } {
+pub fn GameKnowledge.open(workspace: GameWorkspace, gdblood: str, game: Game, move plan: GeneratedPlan) -> GameKnowledge needs { std.sys.Fs } fails { Stopped } {
+    let k = GameKnowledge.open_lazy(workspace, gdblood, game, move plan)?
+    k.ensure_api()?
+    k
+}
+
+/// Opens `GameKnowledge` reusing source files from `plan` when present and deferring `ApiLookup.open` until
+/// error explanation or post-`--quick` steps actually need engine bindings.
+pub fn GameKnowledge.open_lazy(workspace: GameWorkspace, gdblood: str, game: Game, move plan: GeneratedPlan) -> GameKnowledge needs { std.sys.Fs } fails { Stopped } {
+    let source = AuthorSource.take_from_plan(workspace, game, mut plan)?
     GameKnowledge {
         workspace: workspace.clone()
+        gdblood: gdblood.clone()
         game: game.clone()
-        source: AuthorSource.read(workspace, game)?
-        api: ApiLookup.open(workspace, gdblood)?
-        plan: plan.clone()
+        source: move source
+        api: ApiLookup.empty()
+        api_loaded: false
+        plan: move plan
     }
+}
+
+/// Loads `ApiLookup` on first use. No-op if already loaded.
+pub fn GameKnowledge.ensure_api(mut k: GameKnowledge) needs { std.sys.Fs } fails { Stopped } {
+    if k.api_loaded { return }
+    k.api = ApiLookup.open(k.workspace, k.gdblood)?
+    k.api_loaded = true
 }
 
 // How many variables may lead to each other.
@@ -141,7 +161,10 @@ priv fn GameKnowledge.type_between(mut k: GameKnowledge, file: SourceFile, first
     } else if own_class != "" && names.len() > 1 {
         current = match names[1] {
             "none" => names[0].clone()
-            "new" => if k.api.bindings.is_counted(k.source.base_of(own_class)) { "gdblood.Ref<${names[0]}>" } else { names[0].clone() }
+            "new" => {
+                k.ensure_api()?
+                if k.api.bindings.is_counted(k.source.base_of(own_class)) { "gdblood.Ref<${names[0]}>" } else { names[0].clone() }
+            }
             "downcast" => "Option<${names[0]}>"
             _ => return ""
         }
@@ -234,6 +257,7 @@ priv fn GameKnowledge.result_of(mut k: GameKnowledge, type_text: str, member: st
     let counted = inside(without_prefix(type_text), "Ref")
     if counted != "" { return if member == "until_return" { counted } else { "" } }
     if !type_text.starts_with("gdblood.") { return "" }
+    k.ensure_api()?
     let owner = without_prefix(type_text)
     if !k.api.has_name(owner) { return "" }
     let function = k.api.method(k.workspace, owner, member)? ?? return ""

@@ -229,6 +229,9 @@ pub fn emit_enum(mut out: std.bytes.Bytes, binding: EnumBinding) {
     out.push_str("    fn from_variant(move value: Variant) -> Option<$name> {\n")
     out.push_str("        if value is .Int(number) { .Some($name.from_i64(number)) } else { .None }\n    }\n")
     out.push_str("}\n")
+    out.push_str("impl std.Show for $name {\n    fn show(value: $name, mut s: str) {\n        match value {\n")
+    for v in binding.variants { out.push_str("            .${v.name} => s.push(\"$name.${v.name}\")\n") }
+    out.push_str("            .Other(unknown) => { s.push(\"$name.Other(\"); std.text.push_i64(mut s, unknown.to_i64()); s.push(\")\") }\n        }\n    }\n}\n")
     if binding.is_bitfield {
         let every: Vec<str> = []
         for v in binding.variants { every.push(".${v.name}") }
