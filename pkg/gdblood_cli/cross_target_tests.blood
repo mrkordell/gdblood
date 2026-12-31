@@ -69,6 +69,12 @@ test "targets_in_extension discovers multi-platform targets without clobbering u
     let found_untagged = targets_in_extension(untagged, "godot", "godot/game.gdextension")?
     assert found_untagged == [BuildTarget.LinuxX86_64, BuildTarget.MacosArm64]
 
+    // Preferred host architecture wins for untagged entries (for example Linux arm64 or Intel Mac hosts).
+    let found_arm_host = targets_in_extension(untagged, "godot", "godot/game.gdextension", .Some(.LinuxArm64))?
+    assert found_arm_host == [BuildTarget.LinuxArm64, BuildTarget.MacosArm64]
+    let found_intel_mac = targets_in_extension(untagged, "godot", "godot/game.gdextension", .Some(.MacosX86_64))?
+    assert found_intel_mac == [BuildTarget.MacosX86_64, BuildTarget.LinuxX86_64]
+
     // Release-only cross target plans cleanly with .Every without producing an empty Debug plan.
     let win_libs = choose_libraries(read_libraries(explicit, "windows")?, "windows", "x86_64", "godot", "godot/game.gdextension", true)?
     assert win_libs.for_editor.is_empty() && win_libs.for_exports == ["godot/bin/game.dll"]
@@ -189,20 +195,33 @@ test "cross_wrapper_kind and newest_versioned_tool identify wrappers and linkers
     assert newest_versioned_tool(["clang", "lld"], "ld64.lld-") is .None
 }
 
-test "CrossToolchain.apply_env replaces BLOOD_CC, drops BLOOD_DB, and prefixes PATH" {
-    let tc = CrossToolchain {
+test "CrossToolchain.apply_env replaces BLOOD_CC, drops BLOOD_DB, drops BLOOD_CPU on cross-arch, and prefixes PATH" {
+    let tc_arm = CrossToolchain {
         target: .MacosArm64
         is_cross: true
+        drops_blood_cpu: true
         path_prefix: "/cache/macos/bin"
         env_overrides: [("BLOOD_CC", "/cache/macos/bin/gdblood-macos-clang"), ("GDBLOOD_MACOS_SDK", "/cache/macos/sdk")]
     }
-    let out = tc.apply_env(["PATH=/usr/bin", "BLOOD_DB=/old/db", "BLOOD_CC=/usr/bin/clang", "HOME=/home/user"])
+    let out = tc_arm.apply_env(["PATH=/usr/bin", "BLOOD_DB=/old/db", "BLOOD_CC=/usr/bin/clang", "BLOOD_CPU=x86-64-v2", "HOME=/home/user"])
     assert out.contains("PATH=/cache/macos/bin:/usr/bin")
     assert out.contains("BLOOD_CC=/cache/macos/bin/gdblood-macos-clang")
     assert out.contains("GDBLOOD_MACOS_SDK=/cache/macos/sdk")
     assert out.contains("HOME=/home/user")
     assert !out.any({ e => e.starts_with("BLOOD_DB=") })
+    assert !out.any({ e => e.starts_with("BLOOD_CPU=") })
     assert !out.contains("BLOOD_CC=/usr/bin/clang")
+
+    // Same-architecture cross builds (x86_64 -> windows-x86_64) preserve BLOOD_CPU.
+    let tc_win = CrossToolchain {
+        target: .WindowsX86_64
+        is_cross: true
+        drops_blood_cpu: false
+        env_overrides: [("BLOOD_CC", "/cache/win/bin/gdblood-windows-clang")]
+    }
+    let out_win = tc_win.apply_env(["BLOOD_CPU=x86-64-v2", "BLOOD_CC=/usr/bin/clang"])
+    assert out_win.contains("BLOOD_CPU=x86-64-v2")
+    assert out_win.contains("BLOOD_CC=/cache/win/bin/gdblood-windows-clang")
 }
 
 test "prepare_cross_toolchain gives actionable setup hints when SDKs are missing and stages symlinks when present" {
@@ -258,9 +277,62 @@ test "prepare_cross_toolchain gives actionable setup hints when SDKs are missing
             assert exists("${mac_ok.path_prefix}/arm64-apple-macosx15.0-ld")
             assert exists("${mac_ok.path_prefix}/x86_64-apple-macosx15.0-ld")
             let mac_sdk = ""
-            for (k, v) in mac_ok.env_overrides { if k == "GDBLOOD_MACOS_SDK" { mac_sdk = v.clone() } }
+            let mac_ld = ""
+            for (k, v) in mac_ok.env_overrides {
+                if k == "GDBLOOD_MACOS_SDK" { mac_sdk = v.clone() }
+                if k == "GDBLOOD_MACOS_LD64" { mac_ld = v.clone() }
+            }
             assert exists("$mac_sdk/usr/lib/libSystem.tbd") && exists("$mac_sdk/usr/include")
+            // Regression: GDBLOOD_MACOS_LD64 must preserve its ld64.lld* symlink name rather than
+            // dereferencing to generic `lld`, and invoking `--version` must succeed as the Mach-O driver.
+            assert file_name(mac_ld).starts_with("ld64.lld")
+            let cfg_text = read_file(std.path.join(cross_parent(mac_ok.path_prefix), "macos.cfg"))?
+            assert cfg_text.contains("linker=$mac_ld\n")
+            let ld_ver = std.sys.Process.run_status(command_in(".", mac_ld, ["--version"]))?
+            assert ld_ver.status is .Code { code: 0 } && !ld_ver.stderr.contains("generic driver")
         }
+    }
+}
+
+test "cross-target .made-from and shared cache ignore outer host BLOOD_CC" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-cross-madefrom-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let lib = std.path.join(root, "game.dll")
+        let content = std.bytes.of_str("fake-dll-bytes")
+        let lib_hash = sha256_of(content.view_of())
+        let source = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        // Simulate a host Linux Steam build environment with outer BLOOD_CC set.
+        let host_env: Vec<(str, str)> = [
+            ("BLOOD_CC", "/tmp/steam_linux_clang.sh")
+            ("GDBLOOD_LINUX_SYSROOT", "/tmp/steam-sysroot")
+            ("GDBLOOD_CACHE_DIR", std.path.join(root, "cache"))
+        ]
+        provide { std.sys.Env.With(host_env) } {
+            claim_library(lib, lib_hash)?
+            std.sys.Fs.write_atomic(lib, content.view_of())?
+            note_library(lib, "release", source, lib_hash, true)?
+            let notes = read_file("$lib.made-from")?
+            assert notes.contains("\ncompiler \n") && !notes.contains("steam_linux_clang.sh")
+            assert check_library(lib, "release", source, true)? is .UpToDate
+        }
+        // Without outer BLOOD_CC (playtester or Godot export), check_library also reports UpToDate.
+        provide { std.sys.Env.With([("BLOOD_CC", "")]) } {
+            assert check_library(lib, "release", source, false)? is .UpToDate
+        }
+        // Shared library cache key for a cross build is unaffected by outer BLOOD_CC / GDBLOOD_LINUX_SYSROOT.
+        let blood = blood_program()?
+        let s1 = ToolStamp {}
+        let k1 = provide { std.sys.Env.With(host_env) } {
+            shared_library(source, "game", "release", blood, mut s1, "windows-llvm-mingw:20", false)?
+        }
+        let s2 = ToolStamp {}
+        let k2 = provide { std.sys.Env.With([("BLOOD_CC", ""), ("GDBLOOD_LINUX_SYSROOT", ""), ("GDBLOOD_CACHE_DIR", std.path.join(root, "cache"))]) } {
+            shared_library(source, "game", "release", blood, mut s2, "windows-llvm-mingw:20", false)?
+        }
+        assert k1.is_some() && k1 == k2
     }
 }
 

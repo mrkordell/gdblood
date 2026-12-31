@@ -65,10 +65,17 @@ pub fn claim_library(library: str, library_hash: str) needs { std.sys.Fs } fails
 }
 
 /// Writes beside the library what it was made from. `library_hash` is that of what was written, since another build may have
-/// replaced it.
-pub fn note_library(library: str, kind: str, source: str, library_hash: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+/// replaced it. Cross-target builds pass `ignore_blood_cc: true` so a host `BLOOD_CC` (such as a Steam Linux wrapper)
+/// never leaks into a Windows/macOS library's `.made-from`.
+pub fn note_library(
+    library: str,
+    kind: str,
+    source: str,
+    library_hash: str,
+    ignore_blood_cc: bool = false,
+) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     stop_unless_own(library)?
-    let compiler = file_name(std.sys.Env.var("BLOOD_CC") ?? "")
+    let compiler = if ignore_blood_cc { "" } else { file_name(std.sys.Env.var("BLOOD_CC") ?? "") }
     write_file("$library.made-from", "$OWN_MARK\nlibrary $library_hash\nsource $source\nkind $kind\nblood ${version_line(blood_program()?)?}\ncompiler $compiler\n")?
 }
 
@@ -102,10 +109,15 @@ priv fn size_and_time(path: str) -> str needs { std.sys.Fs } {
 
 /// Whether the library is there and made from `source`, the hash of what is there now. `kind` is `debug`, `debugger` or
 /// `release`, or `any` for the library of the editor.
-pub fn check_library(library: str, kind: str, source: str) -> LibraryState needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn check_library(
+    library: str,
+    kind: str,
+    source: str,
+    ignore_blood_cc: bool = false,
+) -> LibraryState needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let notes = LibraryNotes.read(library)
     let compiler = notes.field("compiler")
-    let wanted_compiler = file_name(std.sys.Env.var("BLOOD_CC") ?? "")
+    let wanted_compiler = if ignore_blood_cc { "" } else { file_name(std.sys.Env.var("BLOOD_CC") ?? "") }
     if !exists(library) {
         // `forget_library` leaves the notes of such a library, or an export would build a plain one in its place.
         if kind == "release" && wanted_compiler == "" && compiler != "" {
@@ -132,9 +144,9 @@ pub fn check_library(library: str, kind: str, source: str) -> LibraryState needs
 }
 
 /// Deletes a release library that is outdated, if it is gdblood's.
-pub fn forget_library(library: str, source: str) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn forget_library(library: str, source: str, ignore_blood_cc: bool = false) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     if (try stop_unless_own(library)).is_err() { return }
-    match check_library(library, "release", source)? {
+    match check_library(library, "release", source, ignore_blood_cc)? {
         .Outdated { .. } | .OtherCompiler { .. } => {}
         _ => return
     }

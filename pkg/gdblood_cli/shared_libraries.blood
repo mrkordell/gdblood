@@ -40,15 +40,29 @@ priv fn ToolStamp.tools(mut stamp: ToolStamp) -> Option<str> needs { std.sys.Env
 }
 
 /// Where the library of this source would be, or nothing if it is not shared.
-pub fn shared_library(source: str, package: str, kind: str, blood: str, mut stamp: ToolStamp, cross_stamp: str = "") -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
+pub fn shared_library(
+    source: str,
+    package: str,
+    kind: str,
+    blood: str,
+    mut stamp: ToolStamp,
+    cross_stamp: str = "",
+    drops_blood_cpu: bool = false,
+) -> Option<str> needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     // A debugger would look for the source in the other folder.
     if kind == "debugger" { return .None }
     let folder = shared_folder() ?? return .None
     // Whoever installs a program that makes a better library, and builds again, wants that one.
-    let tools = if cross_stamp != "" { cross_stamp.clone() } else { stamp.tools()? ?? return .None }
+    let is_cross = cross_stamp != ""
+    let tools = if is_cross { cross_stamp.clone() } else { stamp.tools()? ?? return .None }
     let made_from: Vec<str> = [source.clone(), package.clone(), kind.clone(), stamp.blood_version(blood)?, tools, this_processor()?]
     let settings: Vec<str> = []
-    for (name, value) in std.sys.Env.vars() { if (name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name)) || STEAM_SETTINGS.contains(name) { settings.push("$name=$value") } }
+    for (name, value) in std.sys.Env.vars() {
+        if is_cross && (name == "BLOOD_CC" || (drops_blood_cpu && name == "BLOOD_CPU")) { continue }
+        if (name.starts_with("BLOOD") && !HARMLESS_SETTINGS.contains(name)) || (!is_cross && STEAM_SETTINGS.contains(name)) {
+            settings.push("$name=$value")
+        }
+    }
     settings.sort()
     for setting in settings { made_from.push(setting.clone()) }
     .Some("$folder/libraries/${sha256_of(std.bytes.of_str(std.text.join(made_from, "\n")).view_of())}")
