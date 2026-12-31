@@ -1,12 +1,12 @@
 extends SceneTree
 
-# Reproducible Blood vs GDScript benchmark harness for gdblood.
+# Reproducible 4-language benchmark harness for gdblood (GDScript, Blood, Rust gdext, C# .NET).
 # Invoked by benchmarks/run.py via:
-#   godot --headless --path benchmarks/godot --script res://run_benchmarks.gd -- --runs=5 --warmup=1
+#   godot --headless --path <staged_project> --script res://run_benchmarks.gd -- --lang=blood --mode=release --runs=5 --warmup=1
 
 const CHECKSUM_MOD: int = 1000000007
 
-# Workload parameters (identical across Blood and GDScript).
+# Workload parameters (identical across GDScript, Blood, Rust, and C#).
 const SIM_ENTITIES: int = 512
 const SIM_STEPS: int = 200
 const PROCESS_NODES: int = 2000
@@ -16,23 +16,36 @@ const SIGNAL_COUNT: int = 10000
 const PACKED_INSTANCES: int = 10000
 const PACKED_FRAMES: int = 20   # 20 * 120,000 = 2,400,000 f32 floats uploaded
 
+var _lang: String = "blood"
+var _mode_label: String = "release"
 var _runs: int = 5
 var _warmup: int = 1
 var _only: PackedStringArray = PackedStringArray()
-var _run_gdscript: bool = true
-var _mode_label: String = "blood"
 
 
-class GdState:
+class GdStateNode extends Node:
 	var counter: int = 0
 	var energy: int = 1000
 	var checksum: int = 0
+
+	func reset_state() -> void:
+		counter = 0
+		energy = 1000
+		checksum = 0
+
+	func edit_step(i: int) -> void:
+		counter += 1
+		energy = (energy * 3 + i) % CHECKSUM_MOD
+		checksum = (checksum + counter + energy) % CHECKSUM_MOD
+
+	func read_checksum() -> int:
+		return checksum
 
 
 class GdBenchRunner extends Node:
 	signal pulse(seq: int, payload: int)
 
-	var _state := GdState.new()
+	var _state_node: GdStateNode = null
 	var _signal_count: int = 0
 	var _signal_sum: int = 0
 	var _signals_connected: bool = false
@@ -96,22 +109,15 @@ class GdBenchRunner extends Node:
 			checksum = (checksum * 31 + step_sum) % CHECKSUM_MOD
 		return checksum
 
-	func _edit_step(i: int) -> void:
-		_state.counter += 1
-		_state.energy = (_state.energy * 3 + i) % CHECKSUM_MOD
-		_state.checksum = (_state.checksum + _state.counter + _state.energy) % CHECKSUM_MOD
-
-	func _read_checksum() -> int:
-		return _state.checksum
-
 	func run_state_edit_read(iterations: int) -> int:
-		_state.counter = 0
-		_state.energy = 1000
-		_state.checksum = 0
+		if _state_node == null:
+			_state_node = GdStateNode.new()
+			add_child(_state_node)
+		_state_node.reset_state()
 		var total: int = 0
 		for i in range(iterations):
-			_edit_step(i)
-			var snap: int = _read_checksum()
+			_state_node.edit_step(i)
+			var snap: int = _state_node.read_checksum()
 			total = (total + snap) % CHECKSUM_MOD
 		return total
 
@@ -179,7 +185,11 @@ func _initialize() -> void:
 
 func _parse_args() -> void:
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--runs="):
+		if arg.begins_with("--lang="):
+			_lang = arg.substr(7)
+		elif arg.begins_with("--mode="):
+			_mode_label = arg.substr(7)
+		elif arg.begins_with("--runs="):
 			_runs = maxi(1, int(arg.substr(7)))
 		elif arg.begins_with("--warmup="):
 			_warmup = maxi(0, int(arg.substr(9)))
@@ -187,10 +197,6 @@ func _parse_args() -> void:
 			var raw: String = arg.substr(7).strip_edges()
 			if raw != "":
 				_only = raw.split(",", false)
-		elif arg == "--skip-gdscript":
-			_run_gdscript = false
-		elif arg.begins_with("--mode="):
-			_mode_label = arg.substr(7)
 
 
 func _want(bench_name: String) -> bool:
@@ -221,7 +227,72 @@ func _buffer_checksum(mesh: MultiMesh) -> int:
 	return total
 
 
-func _bench_process_ticks(is_blood: bool) -> Dictionary:
+func _make_runner() -> Node:
+	match _lang:
+		"gdscript":
+			return GdBenchRunner.new()
+		"blood":
+			if not ClassDB.class_exists("BenchRunner") or not ClassDB.class_exists("BenchTickNode"):
+				push_error("gdblood benchmark classes not loaded (BenchRunner / BenchTickNode missing)")
+				return null
+			return ClassDB.instantiate("BenchRunner")
+		"rust":
+			if not ClassDB.class_exists("RustBenchRunner") or not ClassDB.class_exists("RustTickNode"):
+				push_error("Rust gdext benchmark classes not loaded (RustBenchRunner / RustTickNode missing)")
+				return null
+			return ClassDB.instantiate("RustBenchRunner")
+		"csharp":
+			var script_res = load("res://CsBenchRunner.cs")
+			if script_res == null:
+				push_error("Failed to load res://CsBenchRunner.cs (is Godot .NET installed and built?)")
+				return null
+			var inst = script_res.new()
+			if inst == null:
+				push_error("Failed to instantiate CsBenchRunner")
+				return null
+			return inst
+		_:
+			push_error("Unknown --lang=%s" % _lang)
+			return null
+
+
+func _make_tick_node(runner: Node, step_size: int) -> Node:
+	match _lang:
+		"gdscript":
+			var n := GdTickNode.new()
+			n.configure(step_size)
+			return n
+		"blood":
+			var n: Node = ClassDB.instantiate("BenchTickNode")
+			n.configure(step_size)
+			return n
+		"rust":
+			var n: Node = ClassDB.instantiate("RustTickNode")
+			n.configure(step_size)
+			return n
+		"csharp":
+			return runner.call("MakeTickNode", step_size)
+		_:
+			return null
+
+
+func _configure_tick_node(node: Node, step_size: int) -> void:
+	if _lang == "csharp":
+		node.call("Configure", step_size)
+	else:
+		node.configure(step_size)
+
+
+func _read_tick_node(node: Node) -> Vector2i:
+	if _lang == "csharp":
+		return Vector2i(int(node.call("ReadTicks")), int(node.call("ReadAcc")))
+	if _lang == "gdscript":
+		var gn: GdTickNode = node
+		return Vector2i(gn.ticks, gn.acc)
+	return Vector2i(int(node.read_ticks()), int(node.read_acc()))
+
+
+func _bench_process_ticks(runner: Node) -> Dictionary:
 	var samples_ms: Array[float] = []
 	var last_checksum: int = 0
 	var total_iters: int = _warmup + _runs
@@ -231,14 +302,13 @@ func _bench_process_ticks(is_blood: bool) -> Dictionary:
 		var nodes: Array[Node] = []
 		nodes.resize(PROCESS_NODES)
 		for i in range(PROCESS_NODES):
-			var n: Node = ClassDB.instantiate("BenchTickNode") if is_blood else GdTickNode.new()
-			n.configure((i % 7) + 1)
+			var n: Node = _make_tick_node(runner, (i % 7) + 1)
 			nodes[i] = n
 			holder.add_child(n)
 		# Wait one frame boundary before timing so the first counted frame is clean.
 		await process_frame
 		for i in range(PROCESS_NODES):
-			nodes[i].configure((i % 7) + 1)
+			_configure_tick_node(nodes[i], (i % 7) + 1)
 		var t0: int = Time.get_ticks_usec()
 		for _f in range(PROCESS_FRAMES):
 			await process_frame
@@ -246,17 +316,13 @@ func _bench_process_ticks(is_blood: bool) -> Dictionary:
 		var total_ticks: int = 0
 		var acc_sum: int = 0
 		for i in range(PROCESS_NODES):
-			if is_blood:
-				total_ticks += nodes[i].read_ticks()
-				acc_sum = (acc_sum + nodes[i].read_acc()) % CHECKSUM_MOD
-			else:
-				var gn: GdTickNode = nodes[i]
-				total_ticks += gn.ticks
-				acc_sum = (acc_sum + gn.acc) % CHECKSUM_MOD
+			var stats := _read_tick_node(nodes[i])
+			total_ticks += stats.x
+			acc_sum = (acc_sum + stats.y) % CHECKSUM_MOD
 		holder.queue_free()
 		await process_frame
 		if total_ticks != PROCESS_NODES * PROCESS_FRAMES:
-			push_error("process_ticks mismatch (blood=%s): got %d expected %d" % [str(is_blood), total_ticks, PROCESS_NODES * PROCESS_FRAMES])
+			push_error("process_ticks mismatch (%s): got %d expected %d" % [_lang, total_ticks, PROCESS_NODES * PROCESS_FRAMES])
 			quit(1)
 			return {}
 		last_checksum = acc_sum
@@ -265,109 +331,99 @@ func _bench_process_ticks(is_blood: bool) -> Dictionary:
 	return {"samples_ms": samples_ms, "checksum": last_checksum}
 
 
+func _call_pure_sim(runner: Node) -> int:
+	if _lang == "csharp":
+		return int(runner.call("RunPureSim", SIM_ENTITIES, SIM_STEPS))
+	return int(runner.run_pure_sim(SIM_ENTITIES, SIM_STEPS))
+
+
+func _call_state_edit_read(runner: Node) -> int:
+	if _lang == "csharp":
+		return int(runner.call("RunStateEditRead", STATE_ITERS))
+	return int(runner.run_state_edit_read(STATE_ITERS))
+
+
+func _call_prepare_signals(runner: Node) -> void:
+	if _lang == "csharp":
+		runner.call("PrepareSignals")
+	else:
+		runner.prepare_signals()
+
+
+func _call_signal_storm(runner: Node) -> int:
+	if _lang == "csharp":
+		return int(runner.call("RunSignalStorm", SIGNAL_COUNT))
+	return int(runner.run_signal_storm(SIGNAL_COUNT))
+
+
+func _call_packed_upload(runner: Node, mesh: MultiMesh) -> int:
+	if _lang == "csharp":
+		return int(runner.call("RunPackedUpload", mesh, PACKED_INSTANCES, PACKED_FRAMES))
+	return int(runner.run_packed_upload(mesh, PACKED_INSTANCES, PACKED_FRAMES))
+
+
 func _run_all() -> void:
-	if not ClassDB.class_exists("BenchRunner") or not ClassDB.class_exists("BenchTickNode"):
-		push_error("gdblood benchmark extension classes not loaded (BenchRunner / BenchTickNode missing)")
+	var runner: Node = _make_runner()
+	if runner == null:
 		quit(1)
 		return
-
-	var blood_runner: Node = ClassDB.instantiate("BenchRunner")
-	var gd_runner := GdBenchRunner.new()
-	root.add_child(blood_runner)
-	root.add_child(gd_runner)
+	root.add_child(runner)
 
 	var results: Array[Dictionary] = []
 
-	# 1. Pure rules / simulation loop
 	if _want("pure_sim"):
-		var b_res: Dictionary = _measure_sync(func() -> int: return blood_runner.run_pure_sim(SIM_ENTITIES, SIM_STEPS))
-		var g_res: Dictionary = _measure_sync(func() -> int: return gd_runner.run_pure_sim(SIM_ENTITIES, SIM_STEPS)) if _run_gdscript else {}
-		if _run_gdscript and b_res["checksum"] != g_res["checksum"]:
-			push_error("pure_sim checksum mismatch: blood=%d gd=%d" % [b_res["checksum"], g_res["checksum"]])
-			quit(1)
-			return
+		var res: Dictionary = _measure_sync(func() -> int: return _call_pure_sim(runner))
 		results.append({
 			"name": "pure_sim",
 			"label": "Pure rules / sim loop (512 entities x 200 steps)",
-			"blood": b_res,
-			"gdscript": g_res,
+			"result": res,
 		})
 
-	# 2. 10,000 _process(delta) ticks
 	if _want("process_ticks"):
-		var b_res: Dictionary = await _bench_process_ticks(true)
-		if b_res.is_empty():
+		var res: Dictionary = await _bench_process_ticks(runner)
+		if res.is_empty():
 			return
-		var g_res: Dictionary = await _bench_process_ticks(false) if _run_gdscript else {}
-		if _run_gdscript:
-			if g_res.is_empty():
-				return
-			if b_res["checksum"] != g_res["checksum"]:
-				push_error("process_ticks checksum mismatch: blood=%d gd=%d" % [b_res["checksum"], g_res["checksum"]])
-				quit(1)
-				return
 		results.append({
 			"name": "process_ticks",
 			"label": "10k _process ticks (2,000 nodes x 5 frames)",
-			"blood": b_res,
-			"gdscript": g_res,
+			"result": res,
 		})
 
-	# 3. State edit / read cycles
 	if _want("state_edit_read"):
-		var b_res: Dictionary = _measure_sync(func() -> int: return blood_runner.run_state_edit_read(STATE_ITERS))
-		var g_res: Dictionary = _measure_sync(func() -> int: return gd_runner.run_state_edit_read(STATE_ITERS)) if _run_gdscript else {}
-		if _run_gdscript and b_res["checksum"] != g_res["checksum"]:
-			push_error("state_edit_read checksum mismatch: blood=%d gd=%d" % [b_res["checksum"], g_res["checksum"]])
-			quit(1)
-			return
+		var res: Dictionary = _measure_sync(func() -> int: return _call_state_edit_read(runner))
 		results.append({
 			"name": "state_edit_read",
 			"label": "State edit/read (50k edit+read cycles)",
-			"blood": b_res,
-			"gdscript": g_res,
+			"result": res,
 		})
 
-	# 4. Signal storm
 	if _want("signal_storm"):
-		blood_runner.prepare_signals()
-		gd_runner.prepare_signals()
-		var b_res: Dictionary = _measure_sync(func() -> int: return blood_runner.run_signal_storm(SIGNAL_COUNT))
-		var g_res: Dictionary = _measure_sync(func() -> int: return gd_runner.run_signal_storm(SIGNAL_COUNT)) if _run_gdscript else {}
-		if b_res["checksum"] < 0 or (_run_gdscript and b_res["checksum"] != g_res["checksum"]):
-			push_error("signal_storm checksum mismatch: blood=%d gd=%d" % [b_res["checksum"], g_res.get("checksum", -1)])
+		_call_prepare_signals(runner)
+		var res: Dictionary = _measure_sync(func() -> int: return _call_signal_storm(runner))
+		if int(res["checksum"]) < 0:
+			push_error("signal_storm failed for %s: checksum=%d" % [_lang, int(res["checksum"])])
 			quit(1)
 			return
 		results.append({
 			"name": "signal_storm",
 			"label": "Signal storm (10k typed signal emits + handlers)",
-			"blood": b_res,
-			"gdscript": g_res,
+			"result": res,
 		})
 
-	# 5. Packed-array upload (MultiMesh.set_buffer)
 	if _want("packed_array_upload"):
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.instance_count = PACKED_INSTANCES
-		var b_res: Dictionary = _measure_sync(func() -> int: return blood_runner.run_packed_upload(mm, PACKED_INSTANCES, PACKED_FRAMES))
-		b_res["checksum"] = (int(b_res["checksum"]) * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
-		var g_res: Dictionary = {}
-		if _run_gdscript:
-			g_res = _measure_sync(func() -> int: return gd_runner.run_packed_upload(mm, PACKED_INSTANCES, PACKED_FRAMES))
-			g_res["checksum"] = (int(g_res["checksum"]) * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
-		if _run_gdscript and b_res["checksum"] != g_res["checksum"]:
-			push_error("packed_array_upload checksum mismatch: blood=%d gd=%d" % [b_res["checksum"], g_res["checksum"]])
-			quit(1)
-			return
+		var res: Dictionary = _measure_sync(func() -> int: return _call_packed_upload(runner, mm))
+		res["checksum"] = (int(res["checksum"]) * 31 + _buffer_checksum(mm)) % CHECKSUM_MOD
 		results.append({
 			"name": "packed_array_upload",
 			"label": "Packed-array upload (20 x 10k MultiMesh3D transforms)",
-			"blood": b_res,
-			"gdscript": g_res,
+			"result": res,
 		})
 
 	var payload := {
+		"lang": _lang,
 		"mode": _mode_label,
 		"godot_version": Engine.get_version_info().get("string", "unknown"),
 		"runs": _runs,
@@ -375,6 +431,5 @@ func _run_all() -> void:
 		"results": results,
 	}
 	print("BENCH_JSON:" + JSON.stringify(payload))
-	blood_runner.queue_free()
-	gd_runner.queue_free()
+	runner.queue_free()
 	quit(0)
