@@ -50,14 +50,30 @@ test "install_skill_bundle copies, upgrades idempotently, and refuses symlink ta
         assert std.sys.Fs.read_text(std.path.join(target, "SKILL.md"))? == "# gdblood skill v2\n"
         assert !exists(std.path.join(target, "stale.md"))
 
-        // Symlink target must be refused.
+        // Symlinked target, parent (.agents/skills), and grandparent (.agents) must all be refused.
         if !std.os.windows() {
+            let escape = std.path.join(root, "escape_dir")
+            std.sys.Fs.make_dir_all(escape)?
+
             let link_parent = std.path.join(root, "sym_proj/.agents/skills")
             std.sys.Fs.make_dir_all(link_parent)?
             let link_target = std.path.join(link_parent, "gdblood")
             std.sys.Fs.symlink(src, link_target)?
             let res: Option<Vec<str>> = try install_skill_bundle(src, link_target)
             assert res.is_none()
+
+            let sym_skills_root = std.path.join(root, "sym_parent/.agents")
+            std.sys.Fs.make_dir_all(sym_skills_root)?
+            std.sys.Fs.symlink(escape, std.path.join(sym_skills_root, "skills"))?
+            let res_parent: Option<Vec<str>> = try install_skill_bundle(src, std.path.join(sym_skills_root, "skills/gdblood"))
+            assert res_parent.is_none()
+
+            let sym_agents_proj = std.path.join(root, "sym_agents")
+            std.sys.Fs.make_dir_all(sym_agents_proj)?
+            std.sys.Fs.symlink(escape, std.path.join(sym_agents_proj, ".agents"))?
+            let res_agents: Option<Vec<str>> = try install_skill_bundle(src, std.path.join(sym_agents_proj, ".agents/skills/gdblood"))
+            assert res_agents.is_none()
+            assert !exists(std.path.join(escape, "skills/gdblood/SKILL.md"))
         }
     }
 }

@@ -143,19 +143,22 @@ pub fn install_skill_bundle(source: str, target: str) -> Vec<str> needs { std.sy
         fail Stopped { reason: "skill source `$source` is missing SKILL.md" }
     }
     let real_source = (try resolved(source)).ok() ?? with_slashes(source)
+    let parent = parent_folder(target)
+    let grandparent = parent_folder(parent)
+    if is_link(grandparent) {
+        fail Stopped { reason: "$grandparent is a symlink; refuse to install skill through a symlinked directory" }
+    }
+    if is_link(parent) {
+        fail Stopped { reason: "$parent is a symlink; refuse to install skill through a symlinked parent directory" }
+    }
+    if is_link(target) {
+        fail Stopped { reason: "$target is a symlink; remove it first if you want `gdblood skill install` to install a copy there" }
+    }
     if exists(target) {
-        if is_link(target) {
-            fail Stopped { reason: "$target is a symlink; remove it first if you want `gdblood skill install` to install a copy there" }
-        }
         let real_target = (try resolved(target)).ok() ?? with_slashes(target)
         if real_target == real_source {
             return collect_relative_files(source, "")?
         }
-    }
-
-    let parent = parent_folder(target)
-    if exists(parent) && is_link(parent) {
-        fail Stopped { reason: "$parent is a symlink; refuse to install skill through a symlinked parent directory" }
     }
     std.sys.Fs.make_dir_all(parent)?
 

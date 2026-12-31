@@ -294,7 +294,8 @@ pub fn parse_tar_entries(tar: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
         let header_size = parse_tar_octal(hdr[124..136])?
         let mode = parse_tar_octal(hdr[100..108])?
         let typeflag = hdr[156]
-        let size = pax_size ?? header_size
+        let is_meta = typeflag == 'x' || typeflag == 'g' || typeflag == 'L'
+        let size = if is_meta { header_size } else { pax_size ?? header_size }
         let data_blocks = (size + 511) / 512
         let padded = data_blocks * 512
         if size > MAX_ARCHIVE_BYTES || padded > tar.len() - pos {
@@ -413,21 +414,32 @@ priv fn apply_pax_header(data: [u8], mut pax_path: Option<str>, mut pax_size: Op
     }
     let pos: u64 = 0
     while pos < text.len() {
-        let sp = (try text.find_from(" ", pos)).ok() ?? break
-        let rec_len = (try std.num.parse_u64(text[pos..sp])).ok() ?? break
-        if rec_len == 0 || pos + rec_len > text.len() { break }
-        let rec = text[sp + 1..pos + rec_len].clone()
-        if rec.ends_with("\n") { rec = rec[0..rec.len() - 1].clone() }
-        if (try rec.find("=")) is .Ok(eq) {
-            let key = rec[0..eq].clone()
-            let val = rec[eq + 1..rec.len()].clone()
-            if key == "path" {
-                pax_path = .Some(val)
-            } else if key == "size" {
-                if (try std.num.parse_u64(val)).ok() is .Some(n) { pax_size = .Some(n) }
-            }
+        let sp = (try text.find_from(" ", pos)).ok()
+            ?? fail Stopped { reason: "malformed PAX header record (missing space delimiter)" }
+        let rec_len = (try std.num.parse_u64(text[pos..sp])).ok()
+            ?? fail Stopped { reason: "malformed PAX header record length" }
+        let min_len = (sp - pos) + 2
+        if rec_len < min_len || rec_len > text.len() - pos {
+            fail Stopped { reason: "malformed PAX header record length ($rec_len)" }
         }
-        pos += rec_len
+        let rec_end = pos + rec_len
+        let rec = text[sp + 1..rec_end].clone()
+        if !rec.ends_with("\n") {
+            fail Stopped { reason: "malformed PAX header record (missing trailing newline)" }
+        }
+        rec = rec[0..rec.len() - 1].clone()
+        let eq = (try rec.find("=")).ok()
+            ?? fail Stopped { reason: "malformed PAX header record (missing `=`)" }
+        let key = rec[0..eq].clone()
+        let val = rec[eq + 1..rec.len()].clone()
+        if key == "path" {
+            pax_path = .Some(val)
+        } else if key == "size" {
+            let parsed = (try std.num.parse_u64(val)).ok()
+                ?? fail Stopped { reason: "malformed PAX `size` value `$val`" }
+            pax_size = .Some(parsed)
+        }
+        pos = rec_end
     }
 }
 
@@ -490,9 +502,10 @@ pub fn parse_zip_entries(zip: [u8]) -> Vec<ArchiveEntry> fails { Stopped } {
         }
         pos = header_end
 
+        let host_os = made_by >> 8
         let unix_mode = (ext_attr >> 16) & 0o170000
-        if (made_by >> 8) == 3 && unix_mode == 0o120000 {
-            fail Stopped { reason: "refusing symlink entry in release .zip archive: `$raw_name`" }
+        if (host_os == 3 || host_os == 19) && unix_mode != 0 && unix_mode != 0o100000 && unix_mode != 0o040000 {
+            fail Stopped { reason: "refusing non-regular entry in release .zip archive: `$raw_name`" }
         }
 
         let is_dir = raw_name.ends_with("/") || raw_name.ends_with("\\")
@@ -577,6 +590,23 @@ pub fn is_allowed_release_file(rel: str) -> bool {
     }
 }
 
+/// Walks every directory component from `install_dir` down to `parent(rel_path)` and refuses any symlink.
+priv fn ensure_no_symlink_components(install_dir: str, rel_path: str) needs { std.sys.Fs } fails { Stopped } {
+    if is_link(install_dir) {
+        fail Stopped { reason: "$install_dir is a symlink; refusing to update through a symlinked install directory" }
+    }
+    let parts = rel_path.split("/")
+    if parts.len() <= 1 { return }
+    let cur = install_dir.clone()
+    for i in 0..parts.len() - 1 {
+        if parts[i] == "" { continue }
+        cur = std.path.join(cur, parts[i])
+        if is_link(cur) {
+            fail Stopped { reason: "$cur is a symlink; refusing to update through a symlinked directory" }
+        }
+    }
+}
+
 /// Atomically installs verified release entries into `install_dir`. Returns relative installed paths.
 pub fn install_release_entries(
     entries: Vec<ArchiveEntry>,
@@ -589,28 +619,23 @@ pub fn install_release_entries(
     if !has_cli {
         fail Stopped { reason: "release archive is missing expected binary `$cli_name`" }
     }
-    if exists(install_dir) && is_link(install_dir) {
+    if is_link(install_dir) {
         fail Stopped { reason: "$install_dir is a symlink; refusing to overwrite through a symlinked install directory" }
     }
-    std.sys.Fs.make_dir_all(install_dir)?
-
-    // Refuse symlinked subdirectories under install_dir before writing anything.
-    for sub in ["addons", "addons/gdblood", "addons/gdblood/bin", "skills", "skills/gdblood", "skills/gdblood/references"] {
-        let p = std.path.join(install_dir, sub)
-        if exists(p) && is_link(p) {
-            fail Stopped { reason: "$p is a symlink; refusing to update through a symlinked directory" }
-        }
+    // Validate every directory component of every target path before writing a single byte.
+    for entry in stripped {
+        if !is_allowed_release_file(entry.path) { continue }
+        ensure_no_symlink_components(install_dir, entry.path)?
     }
+    std.sys.Fs.make_dir_all(install_dir)?
 
     let nonce = random_hex_nonce()
     let installed: Vec<str> = []
     for entry in stripped {
         if !is_allowed_release_file(entry.path) { continue }
+        ensure_no_symlink_components(install_dir, entry.path)?
         let dest = std.path.join(install_dir, entry.path)
         let dest_parent = parent_folder(dest)
-        if exists(dest_parent) && is_link(dest_parent) {
-            fail Stopped { reason: "$dest_parent is a symlink; refusing to update through a symlinked directory" }
-        }
         std.sys.Fs.make_dir_all(dest_parent)?
         let make_exec = entry.is_exec || entry.path == "gdblood" || entry.path.ends_with(".so") || entry.path.ends_with(".dylib")
         atomic_replace_file(dest, entry.bytes.view_of(), make_exec, nonce)?
@@ -679,8 +704,13 @@ priv struct DownloadRequest {
     cwd: str
 }
 
+priv fn curl_proto_arg(url: str) -> str {
+    if url.starts_with("http://") { "=https,http" } else { "=https" }
+}
+
 priv fn curl_download_to(curl: str, req: DownloadRequest) needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
-    let cmd = command_in(req.cwd, curl, ["-fsSL", "--retry", "3", "--retry-all-errors", "-o", req.dest.clone(), req.url.clone()])
+    let proto = curl_proto_arg(req.url)
+    let cmd = command_in(req.cwd, curl, ["-fsSL", "--proto", proto, "--connect-timeout", "30", "--retry", "3", "--retry-all-errors", "-o", req.dest.clone(), req.url.clone()])
     let out = std.sys.Process.run_status(cmd) catch {
         std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
     }
@@ -692,7 +722,8 @@ priv fn curl_download_to(curl: str, req: DownloadRequest) needs { std.sys.Env, s
 
 priv fn resolve_latest_release_tag(curl: str, base_url: str, target: ReleaseTarget, scratch_dir: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     let null_dev = if std.os.windows() { "NUL" } else { "/dev/null" }
-    let cmd = command_in(scratch_dir, curl, ["-fsSL", "-o", null_dev, "-w", "%{url_effective}", "$base_url/latest"])
+    let proto = curl_proto_arg(base_url)
+    let cmd = command_in(scratch_dir, curl, ["-fsSL", "--proto", proto, "--connect-timeout", "30", "-o", null_dev, "-w", "%{url_effective}", "$base_url/latest"])
     if (try std.sys.Process.run_status(cmd)).ok() is .Some(out) {
         if out.status is .Code { code: 0 } {
             if tag_from_effective_url(out.stdout) is .Some(tag) {
@@ -710,15 +741,27 @@ priv fn resolve_latest_release_tag(curl: str, base_url: str, target: ReleaseTarg
 
 priv fn update_install_dir() -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } fails { Stopped } {
     if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) {
-        if tools.trim() != "" {
-            return (try resolved(tools)).ok() ?? with_slashes(tools)
+        let trimmed: str = with_slashes(tools.trim())
+        if trimmed != "" {
+            while trimmed.len() > 1 && trimmed.ends_with("/") {
+                trimmed = trimmed[0..trimmed.len() - 1].clone()
+            }
+            if is_link(trimmed) {
+                fail Stopped { reason: "$trimmed is a symlink; refusing to update through a symlinked GDBLOOD_TOOLS directory" }
+            }
+            return trimmed
         }
     }
     let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
     if own == "" {
         fail Stopped { reason: "could not determine gdblood install folder; set `GDBLOOD_TOOLS` explicitly" }
     }
-    let dir = parent_folder(own)
+    // Resolve symlinked executable path (e.g. macOS `~/.local/bin/gdblood -> ~/.local/share/gdblood/tools/gdblood`).
+    let real_own = (try resolved(own)).ok() ?? own
+    let dir = parent_folder(real_own)
+    if is_link(dir) {
+        fail Stopped { reason: "$dir is a symlink; refusing to update through a symlinked install directory" }
+    }
     if exists(std.path.join(dir, "pkg/gdblood_cli/main.blood")) && exists(std.path.join(dir, ".git")) {
         fail Stopped { reason: "this `gdblood` is running from a git source checkout ($dir); update it with `git pull` or set `GDBLOOD_TOOLS` to your installed tools folder" }
     }
@@ -743,6 +786,9 @@ pub fn run_update(gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Env, std.
     let current = gdblood_version(gdblood)
     let install_dir = if opts.is_check { "" } else { update_install_dir()? }
     let scratch_parent = if install_dir != "" {
+        if is_link(install_dir) {
+            fail Stopped { reason: "$install_dir is a symlink; refusing to update through a symlinked install directory" }
+        }
         std.sys.Fs.make_dir_all(install_dir)?
         install_dir.clone()
     } else {

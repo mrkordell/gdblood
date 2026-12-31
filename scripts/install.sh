@@ -458,6 +458,15 @@ if [ -d "$GDBLOOD_SRC/addons" ]; then
   remove_tree "$TMP_DIR/addons-old"
 fi
 
+if [ -d "$GDBLOOD_SRC/skills" ]; then
+  cp -R "$GDBLOOD_SRC/skills" "$TMP_DIR/skills-stage"
+  if [ -e "$TOOLS_DIR/skills" ] || [ -L "$TOOLS_DIR/skills" ]; then
+    mv "$TOOLS_DIR/skills" "$TMP_DIR/skills-old"
+  fi
+  mv "$TMP_DIR/skills-stage" "$TOOLS_DIR/skills"
+  remove_tree "$TMP_DIR/skills-old"
+fi
+
 # ---- 4. Create symlinks in ~/.local/bin (and macOS Godot plugin cache path) ----
 
 if [ "$MAKE_SYMLINKS" -eq 1 ]; then

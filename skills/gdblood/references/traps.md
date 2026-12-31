@@ -9,7 +9,7 @@
 | Type error mixing `u64` and `i64` in loops/Godot calls | Blood `Vec.len()` and indexing use `u64`; Godot APIs use `i64` | Convert explicitly: `items[i.to_u64()]`, `items.len().to_i64()`. |
 | Type error passing `f64` to `Vector2.new`, `Color.rgb`, `rotate` | Godot vectors/colors store `f32`; Blood float literals default to `f64` | Suffix `1.0f32` or call `.to_f32()`. |
 | Runtime trap: `Frozen` value cannot be bound with `Handler.with` | Bound signal arguments are stored as Godot `Variant`s that cannot keep `Frozen<T>` alive across frames/reloads | Store `gdblood.Frozen<T>` in a `State` field or pass it as a direct call argument. |
-| `LineEdit` caret jumps to end while typing | `set_text` resets Godot's caret every time `changed` runs | Call `line.show_text(s.text)` instead of `line.set_text(s.text)`. |
+| `LineEdit` caret jumps to start while typing | `set_text` resets Godot's caret to index 0 every time `changed` runs | Call `line.show_text(s.text)` instead of `line.set_text(s.text)`. |
 | `/// @handler`, `/// @method`, `/// @script`, or `/// @background` silently ignored | A blank line or non-doc `//` comment broke attachment | Put `/// @...` directly above the function or `@derive(...)` with zero blank lines between. |
 | `gdblood check` warns about a silent copy or slow clone in a loop | Passing a large struct or `Vec` by value/clone inside a hot loop | Borrow parameters (bare param mode), use `get_view`, or `move` ownership when transferring. |
 | Scene loses exported values or class bindings after rename | Hand-editing class or field names leaves `.tscn`/`.tres` referencing old names | Run `gdblood rename Old New` or `gdblood rename Class.old Class.new` (with `--dry-run` first). |

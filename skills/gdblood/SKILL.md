@@ -50,7 +50,6 @@ Use `gdblood` (when installed via `scripts/install.sh` / `scripts/install.ps1`) 
 | `gdblood play start \| COMMAND \| run FILE \| again \| stop` | Headless/offscreen UI & scene driver (`look`, `places`, `press`, `click`, `drag`, `step`, `wait`, `shot`, `expect`) |
 | `gdblood game [run\|compare\|profile\|clean]` | Run, diff against commits, and line-profile `/// @command` pure rules in release mode without Godot |
 | `gdblood docs NAME \| --find WORD \| guides` | Offline signature, description, and verified example lookup |
-| `gdblood doctor` | Diagnose toolchain setup (Blood version, C compiler/linker, Godot, host binaries) |
 | `gdblood generate [--clean] [--godot 4.7\|4.8]` | Regenerate bindings; `--godot 4.8` opts the workspace into Godot 4.8 APIs (`// @godot 4.8`) |
 | `gdblood rename Old New [--dry-run]` | Rename a class or exported field (`Class.old Class.new`) across Blood, `.tscn`, `.tres`, and scripts |
 | `gdblood upgrade [--dry-run]` | Upgrade a project's vendored `gdblood/`, manifests, plugin, and migrated APIs |
@@ -84,7 +83,7 @@ See [references/idioms.md](references/idioms.md) for copy-paste examples of ever
 | `i64` vs `u64` mismatch on `len()` or indexing | Blood `len()`/indices are `u64`, Godot uses `i64` -> `xs[i.to_u64()]`, `xs.len().to_i64()`. |
 | `f64` vs `f32` mismatch on `Vector2`/`Vector3`/`Color` | Godot math structs hold `f32` -> use `x.to_f32()` or `1.0f32`. |
 | `Handler.with(frozen)` traps at runtime | `Frozen<T>` cannot be bound into signal connections -> store in a `State` field or pass directly. |
-| `LineEdit` cursor jumps to end on every keystroke | Use `line.show_text(s.name)` instead of `line.set_text(s.name)`. |
+| `LineEdit` cursor jumps to start on every keystroke | Use `line.show_text(s.name)` instead of `line.set_text(s.name)`. |
 | `/// @handler` / `/// @script` / `/// @method` ignored | Remove blank lines or `//` comments between `///` and the item/`@derive`. |
 | Hand-renaming a class or exported field drops scene data | Always run `gdblood rename Old New` or `gdblood rename Class.old Class.new`. |
 | Need `await` or Blood-to-Blood class inheritance | Neither exists -> use `me.after(sec, Foo.DONE)` / `/// @steps` / `me.tween()`, and compose structs + traits + `Callback<A, R>`. |

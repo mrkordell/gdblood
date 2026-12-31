@@ -466,6 +466,13 @@ param(
             Replace-Directory -StageDir $addonsStage -TargetDir (Join-Path $ToolsDir 'addons') -BackupDir (Join-Path $tmpDir 'addons-old')
         }
 
+        $skillsSrc = Join-Path $gdbloodSrc 'skills'
+        if (Test-Path -LiteralPath $skillsSrc) {
+            $skillsStage = Join-Path $tmpDir 'skills-stage'
+            Copy-Item -LiteralPath $skillsSrc -Destination $skillsStage -Recurse -Force
+            Replace-Directory -StageDir $skillsStage -TargetDir (Join-Path $ToolsDir 'skills') -BackupDir (Join-Path $tmpDir 'skills-old')
+        }
+
         # ---- 5. Update User PATH (unless -NoPath) ----
         $bloodExe = if (Test-Path -LiteralPath $bloodBinCandidate) { $bloodBinCandidate } else { $bloodRootCandidate }
         $bloodBinDir = Split-Path -Parent $bloodExe

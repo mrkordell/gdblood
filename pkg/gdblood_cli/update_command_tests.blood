@@ -236,4 +236,68 @@ test "parse_zip_entries handles stored, deflate, traversal, and symlink rejectio
         ("gdblood-v0.3.0-windows-x64/gdblood.exe", std.bytes.of_str("/etc/passwd"), 0, (0o120777u32 << 16))
     ])
     assert (try parse_zip_entries(sym_zip.view_of())).is_err()
+
+    // Unix FIFO entry must be refused.
+    let fifo_zip = make_test_zip([
+        ("gdblood-v0.3.0-windows-x64/gdblood.exe", std.bytes.of_str(""), 0, (0o010644u32 << 16))
+    ])
+    assert (try parse_zip_entries(fifo_zip.view_of())).is_err()
+}
+
+test "PAX malformed records fail cleanly and pax_size does not corrupt metadata headers" {
+    // Malformed short rec_len (`1 path=x\n`) must return Stopped instead of panicking on slice bounds.
+    for bad_pax in ["1 path=x\n", "0 path=x\n", "99 path=x\n", "9 path=x", "8 noeq\n", "12 size=abc\n"] {
+        let gz = finish_test_tar_gz([
+            make_test_tar_entry("PaxHeaders.0/file", 'x', 0o644, std.bytes.of_str(bad_pax).view_of())
+            make_test_tar_entry("gdblood-v0.3.0-linux-x86_64/gdblood", '0', 0o755, std.bytes.of_str("x").view_of())
+        ])
+        assert (try parse_tar_gz_entries(gz.view_of())).is_err()
+    }
+
+    // PAX `size` on an `x` header followed by a second `x` header (`path=...`) must not override
+    // the second `x` header's own header_size; it applies only to the following regular file.
+    let pax_size_rec = "10 size=5\n"
+    let pax_path_rec = "44 path=gdblood-v0.3.0-linux-x86_64/gdblood\n"
+    let gz_chained = finish_test_tar_gz([
+        make_test_tar_entry("PaxHeaders.0/s", 'x', 0o644, std.bytes.of_str(pax_size_rec).view_of())
+        make_test_tar_entry("PaxHeaders.0/p", 'x', 0o644, std.bytes.of_str(pax_path_rec).view_of())
+        make_test_tar_entry("ignored", '0', 0o755, std.bytes.of_str("hello").view_of())
+    ])
+    let parsed = parse_tar_gz_entries(gz_chained.view_of())?
+    assert parsed.len() == 1
+    assert parsed[0].path == "gdblood-v0.3.0-linux-x86_64/gdblood"
+    assert parsed[0].bytes == std.bytes.of_str("hello")
+}
+
+test "install_release_entries rejects symlinked install_dir and intermediate subdirectories" {
+    if std.os.windows() { return }
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-upd-sym-")?
+        defer { let _ = try tmp.close() }
+        let root = with_slashes(tmp.path())
+
+        let victim = std.path.join(root, "victim")
+        std.sys.Fs.make_dir_all(victim)?
+
+        let entries: Vec<ArchiveEntry> = [
+            ArchiveEntry { path: "gdblood-v0.3.0-linux-x86_64/gdblood", bytes: std.bytes.of_str("bin"), is_exec: true }
+            ArchiveEntry { path: "gdblood-v0.3.0-linux-x86_64/addons/gdblood/sub/deep/pwn.gd", bytes: std.bytes.of_str("bad"), is_exec: false }
+        ]
+
+        // Symlinked install_dir itself must be refused.
+        let sym_tools = std.path.join(root, "sym-tools")
+        std.sys.Fs.symlink(victim, sym_tools)?
+        let res_root: Option<Vec<str>> = try install_release_entries(entries, sym_tools, "gdblood-v0.3.0-linux-x86_64", "gdblood")
+        assert res_root.is_none()
+        assert !exists(std.path.join(victim, "gdblood"))
+
+        // Symlinked intermediate subdirectory (`addons/gdblood/sub -> victim`) must be refused before any write.
+        let tools = std.path.join(root, "real-tools")
+        std.sys.Fs.make_dir_all(std.path.join(tools, "addons/gdblood"))?
+        std.sys.Fs.symlink(victim, std.path.join(tools, "addons/gdblood/sub"))?
+        let res_sub: Option<Vec<str>> = try install_release_entries(entries, tools, "gdblood-v0.3.0-linux-x86_64", "gdblood")
+        assert res_sub.is_none()
+        assert !exists(std.path.join(victim, "deep/pwn.gd"))
+        assert !exists(std.path.join(tools, "gdblood"))
+    }
 }

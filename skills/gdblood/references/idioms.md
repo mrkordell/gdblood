@@ -50,7 +50,7 @@ pub fn Badge.set_image(me: Badge, img: gdblood.Image) needs { gdblood.Godot } {
 
 - `owned.keep()` converts `Ref<T>` -> `Keep<T>`.
 - `gdblood.Keep.from_option(move maybe)` converts `Option<Ref<T>>` -> `Keep<T>`.
-- `kept.get()` returns `Option<T>`; `kept.to_variant()` passes cleanly to `Variant` APIs; `kept.retain()` takes a new `Option<Ref<T>>`.
+- `kept.get()` returns `Option<T>`; `kept.to_variant()` passes cleanly to `Variant` APIs; `kept.retain()` returns a newly retained owned `Option<Ref<T>>`.
 
 ## 3. Fluent zero-leak tweens (`gdblood.TweenBuilder`)
 
