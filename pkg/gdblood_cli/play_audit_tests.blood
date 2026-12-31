@@ -1,15 +1,22 @@
 namespace gdblood_cli
 
-test "play_command accepts ui-audit, scene-audit, filmstrip, and diff-shot verbs" {
+test "play_command accepts audit, ui-audit, scene-audit, filmstrip, diff-shot, zoom, and filtered look/tree" {
+    check_command("audit")?
+    check_command("audit Main --ui --scene --errors --max-nodes 500 --fail-on error")?
     check_command("ui-audit")?
     check_command("ui-audit Main")?
     check_command("scene-audit")?
     check_command("scene-audit --max-nodes 500")?
+    check_command("look --interactive --filter Play --max-depth 2")?
+    check_command("tree Main --interactive --filter Button --max-depth 3")?
     check_command("filmstrip out.png")?
     check_command("filmstrip out.png --frames 30 --shots 6")?
     check_command("diff-shot a.png b.png --out diff.png --expect-same")?
+    check_command("zoom a.png 60x40+10+20 --scale 3 --out out.png")?
+    check_command("zoom --from-diff a.png b.png --pad 8 --out out.png")?
     assert (try check_command("filmstrip")).is_err()
     assert (try check_command("diff-shot")).is_err()
+    assert (try check_command("zoom")).is_err()
 }
 
 test "parse_filmstrip_args defaults, overrides, and validation" {
@@ -110,4 +117,77 @@ test "script_needs_screen enables non-headless mode for shot, filmstrip, and sce
 
     let with_scene_audit = read_script("audit.play", "start\nscene-audit\nexpect $$Main.ok == true\n")?
     assert script_needs_screen(with_scene_audit)
+
+    let with_unified_audit = read_script("unified.play", "start\naudit\nexpect $$Main.ok == true\n")?
+    assert script_needs_screen(with_unified_audit)
+}
+
+test "parse_crop_geometry parses valid geometries and rejects bad forms" {
+    let g1 = parse_crop_geometry("120x48+640+300")?
+    assert g1.0 == 120 && g1.1 == 48 && g1.2 == 640 && g1.3 == 300
+
+    let g2 = parse_crop_geometry("10X20+0+0")?
+    assert g2.0 == 10 && g2.1 == 20 && g2.2 == 0 && g2.3 == 0
+
+    let g3 = parse_crop_geometry("40x30-5+12")?
+    assert g3.0 == 40 && g3.1 == 30 && g3.2 == -5 && g3.3 == 12
+
+    assert (try parse_crop_geometry("0x10+0+0")).is_err()
+    assert (try parse_crop_geometry("10x0+0+0")).is_err()
+    assert (try parse_crop_geometry("10x20")).is_err()
+    assert (try parse_crop_geometry("10x20+5")).is_err()
+    assert (try parse_crop_geometry("abc")).is_err()
+    assert (try parse_crop_geometry("10x20+a+0")).is_err()
+}
+
+test "parse_zoom_args handles crop, from-diff, defaults, and validation" {
+    let crop = parse_zoom_args(["shot.png", "80x40+10+20", "--out", "z.png"], "/work")?
+    assert !crop.is_from_diff
+    assert crop.in_path == "/work/shot.png"
+    assert crop.out == "/work/z.png"
+    assert crop.w == 80 && crop.h == 40 && crop.x == 10 && crop.y == 20
+    assert crop.scale == 3
+
+    let scaled = parse_zoom_args(["/abs/shot.png", "32x16+0+0", "--scale", "4", "--out", "/abs/out.png"], "/work")?
+    assert scaled.in_path == "/abs/shot.png"
+    assert scaled.out == "/abs/out.png"
+    assert scaled.scale == 4
+
+    let diff = parse_zoom_args(["--from-diff", "a.png", "b.png", "--pad", "8", "--scale", "2", "--threshold", "4", "--out", "d.png"], "/work")?
+    assert diff.is_from_diff
+    assert diff.a == "/work/a.png" && diff.b == "/work/b.png" && diff.out == "/work/d.png"
+    assert diff.pad == 8 && diff.scale == 2 && diff.threshold == 4
+
+    let diff_def = parse_zoom_args(["--from-diff", "a.png", "b.png", "--out", "d.png"], "")?
+    assert diff_def.pad == 16 && diff_def.scale == 3 && diff_def.threshold == 0
+
+    assert (try parse_zoom_args(["a.png", "10x10+0+0"], "")).is_err()
+    assert (try parse_zoom_args(["a.png", "10x10+0+0", "--scale", "0", "--out", "o.png"], "")).is_err()
+    assert (try parse_zoom_args(["a.png", "10x10+0+0", "--scale", "9", "--out", "o.png"], "")).is_err()
+    assert (try parse_zoom_args(["a.png", "10x10+0+0", "--pad", "4", "--out", "o.png"], "")).is_err()
+    assert (try parse_zoom_args(["--from-diff", "a.png", "--out", "o.png"], "")).is_err()
+    assert (try parse_zoom_args(["a.png", "10x10+0+0", "--bad", "--out", "o.png"], "")).is_err()
+}
+
+test "normalize_single_zoom, zoom_godot_args, zoom_request_extra_json, and build_zoom_answer" {
+    let split = normalize_single_zoom(["zoom a.png 60x40+10+20 --scale 2 --out \"my zoom.png\""])
+    assert split == ["zoom", "a.png", "60x40+10+20", "--scale", "2", "--out", "my zoom.png"]
+    assert normalize_single_zoom(["zoom"]) == ["zoom"]
+    assert normalize_single_zoom(["shot a.png"]) == ["shot a.png"]
+
+    let crop = parse_zoom_args(["a.png", "60x40+10+20", "--scale", "2", "--out", "z.png"], "")?
+    let cargs = zoom_godot_args("/helper.gd", crop)
+    assert cargs == ["--headless", "--script", "/helper.gd", "--", "--crop", "a.png", "--x", "10", "--y", "20", "--w", "60", "--h", "40", "--scale", "2", "--out", "z.png"]
+    assert zoom_request_extra_json(crop).contains("\"mode\":\"crop\"")
+
+    let diff = parse_zoom_args(["--from-diff", "a.png", "b.png", "--pad", "12", "--threshold", "3", "--out", "dz.png"], "")?
+    let dargs = zoom_godot_args("/helper.gd", diff)
+    assert dargs == ["--headless", "--script", "/helper.gd", "--", "--from-diff", "a.png", "b.png", "--pad", "12", "--threshold", "3", "--scale", "3", "--out", "dz.png"]
+    assert zoom_request_extra_json(diff).contains("\"mode\":\"from_diff\"")
+
+    let ok_ans = build_zoom_answer("zoom a.png 10x10+0+0 --out z.png", "{\"text\":\"z.png, 30x30\",\"value\":{\"mode\":\"crop\",\"width\":30}}")?
+    assert ok_ans.error == "" && ok_ans.text == "z.png, 30x30" && ok_ans.value.contains("\"width\":30")
+
+    let err_ans = build_zoom_answer("zoom a.png 10x10+0+0 --out z.png", "{\"error\":\"file not found\"}")?
+    assert err_ans.error == "file not found"
 }
