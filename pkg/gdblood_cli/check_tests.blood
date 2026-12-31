@@ -300,3 +300,24 @@ test "unbound_name for an ungenerated Godot class or enum hints to run gdblood g
         assert typo_fix.contains("did you mean `gdblood.ImageTexture`") && !typo_fix.contains("gdblood generate")
     }
 }
+
+test "tested_packages and other_workspace_packages scope to packages_of(game) when extra workspace packages exist" {
+    let game = Game { package: "my_game", project_folder: "godot", extension: "res://my_game.gdextension", libraries: [] }
+    let game_pkg = Package { name: "my_game", folder: "my_game", dependencies: ["gdblood", "my_rules"] }
+    let rules_pkg = Package { name: "my_rules", folder: "my_rules", dependencies: ["gdblood_state"] }
+    let tool_pkg = Package { name: "map_tool", folder: "map_tool", dependencies: [] }
+
+    // Single-game workspace where every package belongs to the game: empty target list runs whole workspace.
+    let tight = GameWorkspace { root: "/w", packages: [game_pkg.clone(), rules_pkg.clone()], games: [game.clone()] }
+    assert tested_packages(tight, game).is_empty()
+    assert other_workspace_packages(tight, game).is_empty()
+
+    // Single-game workspace with an extra non-game package: scope to packages_of(game) and note the excluded package.
+    let with_extra = GameWorkspace { root: "/w", packages: [game_pkg, rules_pkg, tool_pkg], games: [game.clone()] }
+    assert tested_packages(with_extra, game) == ["my_game", "my_rules"]
+    assert other_workspace_packages(with_extra, game) == ["map_tool"]
+
+    let note = other_packages_note("my_game", ["map_tool"])
+    assert note.contains("other workspace packages outside my_game: map_tool")
+    assert note.contains("blood check")
+}

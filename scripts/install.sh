@@ -1,6 +1,6 @@
 #!/bin/sh
 # One-step macOS (arm64) and Linux (x86_64) installer for the gdblood toolchain.
-# Downloads and SHA-256-verifies the gdblood release archive and pinned Blood 0.0.28
+# Downloads and SHA-256-verifies the gdblood release archive and pinned Blood 0.0.29
 # into ~/.local/share/gdblood/tools, symlinks ~/.local/bin/gdblood and ~/.local/bin/blood,
 # checks the platform C toolchain, and runs a --version smoke test.
 #
@@ -14,10 +14,10 @@ set -eu
 
 # Pinned toolchain versions and SHA-256 checksums.
 # Must stay in sync with .github/toolchain.env and .github/workflows/release.yml.
-BLOOD_VERSION="0.0.28"
-BLOOD_LINUX_SHA256="6722f48ec0407017595c0539682077132385607710f1657e3766884a6483365b"
-BLOOD_MACOS_SHA256="67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1"
-BLOOD_MACOS_INSTALLER_SHA256="29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251"
+BLOOD_VERSION="0.0.29"
+BLOOD_LINUX_SHA256="9b79537d6096747979ea1d63d92a14aacd4a041ab8e1b4c6e8e74329ab421083"
+BLOOD_MACOS_SHA256="f9d08c66232ecf20ac9b57653e9556fd1f21e956e72cae2ba7cf829e303e7e86"
+BLOOD_MACOS_INSTALLER_SHA256="aa370ee4ec5204e7c76273840e27af55ca55a72f8171f29de323aae0ad6a2a6e"
 
 DEFAULT_RELEASE_BASE_URL="https://github.com/mrkordell/gdblood/releases"
 DEFAULT_BLOOD_BASE_URL="https://github.com/anomalyco/blood/releases/download"
@@ -40,7 +40,7 @@ usage() {
   cat <<'EOF'
 Usage: install.sh [OPTIONS]
 
-Install the gdblood CLI and pinned Blood 0.0.28 toolchain on macOS (arm64) or Linux (x86_64).
+Install the gdblood CLI and pinned Blood 0.0.29 toolchain on macOS (arm64) or Linux (x86_64).
 
 Options:
   --version VERSION           gdblood release tag to install (default: latest, e.g. v0.2.0)
@@ -376,7 +376,7 @@ if [ ! -f "$GDBLOOD_SRC/gdblood" ]; then
 fi
 chmod +x "$GDBLOOD_SRC/gdblood"
 
-# ---- 2. Download, verify, and unpack pinned Blood 0.0.28 ----
+# ---- 2. Download, verify, and unpack pinned Blood 0.0.29 ----
 
 BLOOD_DIR="$TOOLS_DIR/blood"
 BLOOD_MARKER="$BLOOD_DIR/.gdblood-installed"
@@ -399,7 +399,7 @@ else
   say "Verified $BLOOD_ARCHIVE SHA-256."
 
   BLOOD_STAGE="$TMP_DIR/blood-stage"
-  mkdir -p "$BLOOD_STAGE"
+  mkdir -m 0755 -p "$BLOOD_STAGE"
   if [ "$OS" = "Darwin" ]; then
     say "Installing Blood $BLOOD_VERSION for macOS using Blood's verified installer..."
     BLOOD_INSTALLER="$DOWNLOADS_DIR/blood-install.sh"
@@ -416,6 +416,7 @@ else
     say "Unpacking $BLOOD_ARCHIVE..."
     tar -xzf "$BLOOD_FILE" -C "$BLOOD_STAGE"
   fi
+  chmod -R go-w "$BLOOD_STAGE" 2>/dev/null || true
 
   if [ ! -x "$BLOOD_STAGE/bin/blood" ] && [ ! -x "$BLOOD_STAGE/blood" ]; then
     die "blood executable not found after unpacking $BLOOD_ARCHIVE"

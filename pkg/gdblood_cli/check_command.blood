@@ -60,7 +60,10 @@ pub fn chosen_test_timeout(text: str) -> Option<u64> fails { Stopped } {
 
 /// What is known so far.
 priv struct CheckState {
+    game: str = ""
     done: Vec<str> = []
+    /// Workspace packages outside this game's dependency closure, not checked or tested.
+    other_packages: Vec<str> = []
     test_count: u64 = 0
     tests_ran: u64 = 0
     tests_cached: u64 = 0
@@ -261,6 +264,9 @@ priv fn some_of(names: Vec<str>) -> str {
 /// What a good result does not cover, so that nobody takes it for more than it is.
 priv fn CheckState.not_checked(state: CheckState) -> Vec<str> {
     let left: Vec<str> = []
+    if !state.other_packages.is_empty() {
+        left.push(other_packages_note(state.game, state.other_packages))
+    }
     if !state.skipped.is_empty() {
         left.push(show_skipped(state.skipped, state.test_count))
     } else if state.test_count == 0 {
@@ -328,7 +334,9 @@ priv struct CheckedCode {
 }
 
 /// The steps before the build. With `is_quick`, stops before the edit-safety pass once code errors are already found.
-priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_code(workspace: GameWorkspace, gdblood: str, game: Game, is_quick: bool, test_timeout: Option<u64>, mut state: CheckState) -> CheckedCode needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+    state.game = game.package.clone()
+    state.other_packages = other_workspace_packages(workspace, game)
     let generated_dir = ensure_generated_bindings(gdblood, workspace.root, workspace.godot_api)?
     let plan = GeneratedPlan {}
     let found = check_markers(workspace, gdblood, game, mut plan)?
@@ -433,22 +441,16 @@ priv fn unexpected(what: str, text: str) -> Stopped {
 }
 
 /// What Blood says about the game's code. With mistakes in the markers, the generated files may be older than the code.
-priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckState) -> Vec<Problem> needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+priv fn check_types(mut k: GameKnowledge, has_old_files: bool, mut state: CheckState) -> Vec<Problem> needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let errors = BloodErrors {}
     if has_old_files {
         k.find_hidden(mut errors, true)?
     } else {
-        // Everything, and not only the packages of the game: after a new field Blood then looks at what uses the class. A
-        // check that names packages may start from the beginning, or do that work again after each later change.
-        let checked = k.blood_check(false)?
+        // Blood 0.0.29 stages each package closure onto its own named store head, so scoping `blood check` to
+        // `packages_of(game)` keeps caches warm without pulling in unrelated workspace packages.
+        let checked = k.blood_check(true)?
         if checked.is_right { return [] }
-        errors.texts = split_rejections(checked.said).filter() { text => k.is_in_game(text) }
-        // The others may have hidden what is wrong here.
-        if errors.texts.is_empty() && k.workspace.packages.len() > 1 {
-            checked = k.blood_check(true)?
-            if checked.is_right { return [] }
-            errors.texts = split_rejections(checked.said)
-        }
+        errors.texts = split_rejections(checked.said)
         if errors.texts.is_empty() { return [Problem { message: checked.said.trim(), stage: "types" }] }
         if errors.texts.any({ text => hides_others(text) }) { k.find_hidden(mut errors, false)? }
     }
@@ -484,7 +486,7 @@ pub struct CheckedByBlood {
 }
 
 /// What Blood says about the whole workspace, or about the packages of the game only.
-pub fn GameKnowledge.blood_check(k: GameKnowledge, is_only_game: bool) -> CheckedByBlood needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
+pub fn GameKnowledge.blood_check(k: GameKnowledge, is_only_game: bool) -> CheckedByBlood needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { Stopped } {
     let words: Vec<str> = ["check"]
     let packages = k.workspace.packages_of(k.game)
     if is_only_game && packages.len() < k.workspace.packages.len() { for package in packages { words.push(package.clone()) } }
@@ -583,9 +585,23 @@ priv fn check_tests(mut k: GameKnowledge, test_timeout: Option<u64>, mut state: 
     found
 }
 
-/// What to name to Blood for the tests of `game`. Without names it reuses what it knows of the whole workspace, which is
-/// much faster. With several games the others' mistakes are not this one's.
-pub fn tested_packages(workspace: GameWorkspace, game: Game) -> Vec<str> { if workspace.games.len() == 1 { [] } else { workspace.packages_of(game) } }
+/// What to name to Blood for the tests of `game`. In Blood 0.0.29 each package closure uses its own named store head,
+/// so scoping to `packages_of(game)` keeps caches warm without pulling in unrelated workspace packages.
+pub fn tested_packages(workspace: GameWorkspace, game: Game) -> Vec<str> {
+    let packages = workspace.packages_of(game)
+    if packages.len() < workspace.packages.len() { packages } else { [] }
+}
+
+/// Workspace packages outside `game`'s dependency closure (not checked or tested when checking `game`).
+pub fn other_workspace_packages(workspace: GameWorkspace, game: Game) -> Vec<str> {
+    let included = workspace.packages_of(game)
+    [pkg.name.clone() for pkg in workspace.packages if !included.contains(pkg.name)]
+}
+
+/// Note shown in `NOT CHECKED` when a workspace has packages outside `game`'s dependency closure.
+pub fn other_packages_note(game: str, others: Vec<str>) -> str {
+    "other workspace packages outside $game: ${some_of(others)} (run `blood check` / `blood test` for them)"
+}
 
 /// How many tests a package has.
 priv fn AuthorSource.count_tests(source: AuthorSource, package: str) -> u64 {

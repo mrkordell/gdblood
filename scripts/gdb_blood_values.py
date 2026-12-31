@@ -4,7 +4,7 @@
 fields. Without it, gdb has no name for the parts of a `str`, and `me` is two numbers.
 
 It only reads the memory of the stopped game and never runs any of its code. Where Blood keeps values another way than
-0.0.27, a value is shown as gdb would without this file, and scripts/gdb_blood_values_test.sh fails.
+0.0.29, a value is shown as gdb would without this file, and scripts/gdb_blood_values_test.sh fails.
 """
 
 import re
@@ -17,14 +17,57 @@ INLINE_MARK = 0x80
 LONGEST_INLINE = 23
 LONGEST_SHOWN = 4096
 
-# Blood's table of boxed values: where its address is in `__blood_rt_root`, and one entry of it.
+# Blood's table of boxed values: where its address and bump count are in `__blood_rt_root`, and one entry of it.
 TABLE_ADDRESS = 264
 TABLE_LENGTH = 272
+TABLE_TAG = 0x484F54534C4F5432  # `HOT_TABLE_TAG` ("HOTSLOT2"): Blood 0.0.29 keyed handle table
 ENTRY = struct.Struct("<8Q")  # generation and state, address, size, two tags, owner, alignment, mark
 SHARED_BOX = 0x424C4F4F44534852
 BOX_HEADER = 32
+MASK32 = 0xFFFFFFFF
 
 STATE_TYPES = {}  # by class, as finding one takes a while
+
+
+def _ror32(value, shift):
+    return ((value >> shift) | ((value << (32 - shift)) & MASK32)) & MASK32
+
+
+def _rol32(value, shift):
+    return (((value << shift) & MASK32) | (value >> (32 - shift))) & MASK32
+
+
+def _speck64_128_dec(block, k0, k1):
+    """Inverse of Blood's `std.rt.hot_speck_enc` (Speck64/128, 27 rounds, alpha=8, beta=3)."""
+    b = k0 & MASK32
+    a0 = (k0 >> 32) & MASK32
+    a1 = k1 & MASK32
+    a2 = (k1 >> 32) & MASK32
+    rk = [b]
+    for i in range(26):
+        a = ((_ror32(a0, 8) + b) & MASK32) ^ i
+        b = _rol32(b, 3) ^ a
+        rk.append(b)
+        a0, a1, a2 = a1, a2, a
+    x = (block >> 32) & MASK32
+    y = block & MASK32
+    for step in range(27):
+        k = rk[26 - step]
+        y = _ror32(x ^ y, 3)
+        x = _rol32(((x ^ k) - y) & MASK32, 8)
+    return (x << 32) | y
+
+
+def decode_handle(table, raw):
+    """Decodes a `std.hot` handle under Blood 0.0.29's per-table Speck64/128 key."""
+    if raw == 0:
+        return 0
+    (tag,) = words(table + 56, 1)
+    if tag != TABLE_TAG:
+        return raw
+    k0, k1 = words(table + 16, 2)
+    plain = _speck64_128_dec(raw, k0, k1)
+    return _speck64_128_dec(0, k0, k1) if plain == 0 else plain
 
 
 def read(address, size):
@@ -131,15 +174,19 @@ def state_of(place, state_type):
     handle = int(place["block"])
     root = int(gdb.parse_and_eval("(unsigned long) &__blood_rt_root"))
     (table,), (length,) = words(root + TABLE_ADDRESS, 1), words(root + TABLE_LENGTH, 1)
-    slot = handle & 0xFFFF
+    if table == 0:
+        return None
+    plain = decode_handle(table, handle)
+    slot = plain & 0xFFFF
+    gen = plain >> 16
     if slot == 0 or slot >= length:
         return None
-    state, address, size, _, _, _, _, mark = ENTRY.unpack(read(table + slot * ENTRY.size, ENTRY.size))
+    state, address, size, _, _, _, align, mark = ENTRY.unpack(read(table + slot * ENTRY.size, ENTRY.size))
     # Each class has a type of this name, and they are laid out alike: a cell only points to the state.
     block = gdb.lookup_type("struct StateBlock_State")
-    if state >> 16 != handle >> 16 or mark != SHARED_BOX or size != block.sizeof:
+    if state >> 16 != gen or mark != SHARED_BOX or size != block.sizeof:
         return None
-    cells = gdb.Value(address + BOX_HEADER).cast(block.pointer())["cells"]["items"]
+    cells = gdb.Value(address + max(BOX_HEADER, align)).cast(block.pointer())["cells"]["items"]
     index = int(place["cell"]) & 0xFFFF
     if index >= int(cells["len"]):
         return None
