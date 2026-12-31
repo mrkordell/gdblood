@@ -14,7 +14,8 @@ const REOPEN_ANYWAY := "gdblood:reopen-anyway"
 const TOOLS := "gdblood:tools"
 const COPY_COMMAND := "gdblood:copy-command"
 const RELEASES_URL := "https://github.com/mrkordell/gdblood/releases/latest"
-const BLOOD_RELEASES_URL := "https://github.com/anomalyco/blood/releases"
+const WINDOWS_INSTALL_COMMAND := "irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex"
+const UNIX_INSTALL_COMMAND := "curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh"
 # Programs that open a file at a line, if the editor's settings name none.
 const EDITORS: Array[String] = ["code", "codium", "cursor", "zed", "subl"]
 
@@ -135,25 +136,25 @@ func say_built() -> void:
 	add_text("Your code is built. Press Play.")
 
 
-## Returns OS-specific developer installation instructions and a copyable install command.
+## Returns OS-specific developer installation instructions and a copyable one-step install command.
 static func install_guide(os_name: String, wanted_blood: String) -> Dictionary:
 	var os := os_name.to_lower()
 	if os == "windows":
 		return {
 			"summary": "Install GDBlood + Blood %s on Windows to edit and build .blood files:" % wanted_blood,
-			"steps": "1. Download the Windows release from %s and unpack it into %%LOCALAPPDATA%%\\gdblood\\tools (or set GDBLOOD_TOOLS).\n2. Install Blood %s (or download from %s):" % [RELEASES_URL, wanted_blood, BLOOD_RELEASES_URL],
-			"command": "powershell -ExecutionPolicy Bypass -Command \"irm https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.ps1 | iex\"",
+			"steps": "1. Run the one-step installer below in PowerShell (installs gdblood, Blood %s, and llvm-mingw into %%LOCALAPPDATA%%\\gdblood\\tools).\n   Manual download: %s (unpack into %%LOCALAPPDATA%%\\gdblood\\tools or set GDBLOOD_TOOLS)." % [wanted_blood, RELEASES_URL],
+			"command": WINDOWS_INSTALL_COMMAND,
 		}
 	if os == "macos":
 		return {
 			"summary": "Install GDBlood + Blood %s on macOS to edit and build .blood files:" % wanted_blood,
-			"steps": "1. Install Apple's Command Line Tools (`xcode-select --install`) if needed.\n2. Download the macOS release from %s and unpack it into ~/Library/Caches/gdblood/tools (or set GDBLOOD_TOOLS).\n3. Install Blood %s (or download from %s):" % [RELEASES_URL, wanted_blood, BLOOD_RELEASES_URL],
-			"command": "curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh",
+			"steps": "1. Install Apple's Command Line Tools (`xcode-select --install`) if needed.\n2. Run the one-step installer below (installs gdblood and Blood %s into ~/Library/Caches/gdblood/tools).\n   Manual download: %s (unpack into ~/Library/Caches/gdblood/tools or set GDBLOOD_TOOLS)." % [wanted_blood, RELEASES_URL],
+			"command": UNIX_INSTALL_COMMAND,
 		}
 	return {
-		"summary": "Install Blood %s on Linux to edit and build .blood files:" % wanted_blood,
-		"steps": "1. Download the Linux release from %s or install Blood %s (%s) and put it on your PATH (or set BLOOD):" % [RELEASES_URL, wanted_blood, BLOOD_RELEASES_URL],
-		"command": "curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/HEAD/tools/install/install.sh | sh",
+		"summary": "Install GDBlood + Blood %s on Linux to edit and build .blood files:" % wanted_blood,
+		"steps": "1. Run the one-step installer below (installs gdblood and Blood %s into ~/.local/share/gdblood/tools and ~/.local/bin).\n   Manual download: %s (or set GDBLOOD_TOOLS / BLOOD)." % [wanted_blood, RELEASES_URL],
+		"command": UNIX_INSTALL_COMMAND,
 	}
 
 

@@ -1162,21 +1162,32 @@ class LibraryBuilder:
 		return true
 
 	## The words that start gdblood, or none if nothing here can. On Linux that is its script if present,
-	## or a prebuilt `gdblood` binary in `GDBLOOD_TOOLS` / `~/.cache/gdblood/tools`. Elsewhere the program
-	## lies ready in one folder with Blood and a compiler.
+	## or a prebuilt `gdblood` binary in `GDBLOOD_TOOLS`, `~/.local/share/gdblood/tools`, `~/.cache/gdblood/tools`,
+	## or `~/.local/bin`. Elsewhere the program lies ready in one folder with Blood and a compiler.
 	func find_command(gdblood: String) -> PackedStringArray:
 		if OS.has_feature("linux"):
 			var launcher := gdblood.path_join("gdblood")
 			if FileAccess.file_exists(launcher):
 				return [launcher]
 			var linux_tools := OS.get_environment("GDBLOOD_TOOLS")
-			if linux_tools.is_empty():
-				var xdg := OS.get_environment("XDG_CACHE_HOME")
-				if xdg.is_empty():
-					xdg = OS.get_environment("HOME").path_join(".cache")
-				linux_tools = xdg.path_join("gdblood/tools")
-			var linux_bin := linux_tools.path_join("gdblood")
-			return [linux_bin, "--gdblood", gdblood, "--while", str(OS.get_process_id())] if FileAccess.file_exists(linux_bin) else []
+			var candidates: Array[String] = []
+			if not linux_tools.is_empty():
+				candidates.append(linux_tools.path_join("gdblood"))
+			else:
+				var home := OS.get_environment("HOME")
+				var xdg_data := OS.get_environment("XDG_DATA_HOME")
+				if xdg_data.is_empty():
+					xdg_data = home.path_join(".local/share")
+				var xdg_cache := OS.get_environment("XDG_CACHE_HOME")
+				if xdg_cache.is_empty():
+					xdg_cache = home.path_join(".cache")
+				candidates.append(xdg_data.path_join("gdblood/tools/gdblood"))
+				candidates.append(xdg_cache.path_join("gdblood/tools/gdblood"))
+				candidates.append(home.path_join(".local/bin/gdblood"))
+			for linux_bin in candidates:
+				if FileAccess.file_exists(linux_bin):
+					return [linux_bin, "--gdblood", gdblood, "--while", str(OS.get_process_id())]
+			return []
 		var folder := OS.get_environment("GDBLOOD_TOOLS")
 		if folder.is_empty():
 			folder = OS.get_environment("LOCALAPPDATA") if OS.has_feature("windows") else OS.get_environment("HOME").path_join("Library/Caches")
