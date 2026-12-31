@@ -488,7 +488,7 @@ def check_only_looks() -> None:
     """`expect` calls nothing that may change the game, however it is written."""
     ask("keep", "stage = $Stage")
     before = value("$Stage.bought"), value("$Stage.many.size()")
-    for condition in ("($Stage).buy(1) == 1", "stage.buy(1) == 1", "[$Stage][0].buy(1) == 1", "$Buy.get_parent().buy(1) == 1", "$Stage.many.pop_back() == 1999",
+    for condition in ("($Stage).buy(1) == 1", "$.buy(1) == 1", "stage.buy(1) == 1", "[$Stage][0].buy(1) == 1", "$Buy.get_parent().buy(1) == 1", "$Stage.many.pop_back() == 1999",
                       "$Stage.many.slice(0, $Stage.buy(1)).size() == 1", "Input.action_press('ui_left') == null", "$Stage.buy.call(1) == 1", "randi() >= 0", '{"a": $Stage}["a"].buy(1) == 1',
                       "[$Stage] [0] . buy (1) == 1", "$Stage.many.map(stage.buy) == []", "Callable($Stage, 'buy').call(1) == 1", "print(1) == null"):
         refuses("`expect` only looks", "expect", condition)
@@ -531,6 +531,15 @@ def check_looking() -> None:
     expect("a long list", len(value("$Stage.many")), 1000)
     expect("a freed object", value("$Stage.gone"), {"freed": True})
     expect("a node", value("$Left/More.get_parent()"), {"node": "Left", "class": "VBoxContainer"})
+    expect("scene root shorthand `$.field`", value("$.total"), value("$Stage.total"))
+    expect("scene root nested shorthand `$.odd.place.x`", value("$.odd.place.x"), 1)
+    expect("scene root shorthand in `expect`", ask("expect", "$.total == $Stage.total").get("error"), None)
+    expect("scene root shorthand in `wait`", ask("wait", "$.total == $Stage.total", frames=2).get("error"), None)
+    refuses("Stage has no `missing`", "get", "$.missing")
+    prev_total = value("$.total")
+    ask("set", "$.total = 42")
+    expect("scene root shorthand in `set`", value("$.total"), 42)
+    ask("set", f"$.total = {prev_total}")
     expect("a name with a dot and no $", value("Buy.text"), "Buy one")
     expect("a list of places", value("[$Buy.position.x, $Paint.position.x]"), [10, 120])
     expect("a sum without a $ in front", value("1 + $Buy.position.x"), 11)

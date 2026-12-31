@@ -1116,3 +1116,14 @@ test "State._process and State._physics_process generate direct plain-state tick
     assert problems_of(shown_plan) == ""
     assert shown_plan.files[0].text.contains("gdblood.run_plain_shown_tick<Counter.State>(instance, object, cell, delta, Counter.State._process)")
 }
+
+test "a class in any file Blood treats as a test is rejected during planning" {
+    let class_src = "namespace shop\n@derive(gdblood.Class)\npub struct Bench.State { pub node: gdblood.Node, pub count: i64 = 0 }\n"
+    for path in ["shop/bench_test.blood", "shop/bench_tests.blood", "shop/bench_spec.blood", "shop/tests.blood", "shop/tests/bench.blood"] {
+        let plan = plan_files([(path.clone(), "shop", class_src.clone())])
+        assert only_says(plan, "Blood leaves test files out of a build, so `Bench` would be missing from the game. Move it to another file.")
+    }
+    for path in ["shop/bench_demo.blood", "shop/test.blood"] {
+        assert problems_of(plan_files([(path.clone(), "shop", class_src.clone())])) == ""
+    }
+}

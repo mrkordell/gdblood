@@ -31,7 +31,29 @@ pub fn GameKnowledge.own_words(mut k: GameKnowledge, r: Rejection) -> Option<Own
         if kind == "" || kind == "()" { kind = k.type_at(r.path, words.line, words.column)? }
         if give_back(words.call, kind) is .Some(code) { words.fix = "it has to be given back: write `$code`" }
     }
+    if (r.code == "convention_mismatch" || r.code == "trait_impl") && words.fix.contains("Vec<...>") {
+        let elem = k.array_literal_elem_type(r.path, words.line, words.column)?
+        if elem != "" { words.fix = words.fix.replace("Vec<...>", "Vec<$elem>") }
+    }
     .Some(words)
+}
+
+/// Resolves the type of the first element inside a `let xs = [elem, ...]` or `[elem, ...]` at `line:column`.
+priv fn GameKnowledge.array_literal_elem_type(mut k: GameKnowledge, path: str, line: u64, column: u64) -> str needs { std.sys.Fs } fails { Stopped } {
+    let index = k.source.find_file(path) ?? return ""
+    let file = k.source.files[index].clone()
+    let at = file.token_at(line, column) ?? return ""
+    let open = if file.token_is(at, "let") && file.token_is(at + 2, "=") && file.token_is(at + 3, "[") {
+        at + 3
+    } else if file.token_is(at, "[") {
+        at
+    } else {
+        return ""
+    }
+    let elem_at = open + 1
+    if elem_at >= file.tokens.len() || file.token_is(elem_at, "]") { return "" }
+    let tok = file.tokens[elem_at]
+    k.type_at(path, tok.line, column_of(file, tok.start))?
 }
 
 /// How to do without the result of `call`, if Blood lets nobody forget it. `let _ =` is not enough for these.
@@ -47,6 +69,7 @@ pub fn AuthorSource.own_words(source: AuthorSource, r: Rejection) -> Option<OwnW
     let file = source.files[index].clone()
     if file.fault != "" { return .None }
     match r.code {
+        "convention_mismatch" | "trait_impl" => source.explain_array_push(r)
         "untyped_literal" => file.explain_number(file.token_at(r.line, r.column) ?? return .None)
         "type_mismatch" if r.message.contains("this expression's type is still open") => file.explain_number(file.first_value(r) ?? return .None)
         "type_mismatch" => {
@@ -236,7 +259,7 @@ priv fn SourceFile.last_of_if(file: SourceFile, first: u64, end: u64) -> Option<
 }
 
 /// The code from token `first` to `last`, or nothing if it goes over several lines.
-priv fn SourceFile.code_on_one_line(file: SourceFile, first: u64, last: u64) -> str {
+pub fn SourceFile.code_on_one_line(file: SourceFile, first: u64, last: u64) -> str {
     let code: str = file.text[file.tokens[first].start..file.tokens[last].end].clone()
     if code.contains("\n") { "" } else { code }
 }
