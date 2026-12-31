@@ -9,6 +9,7 @@ extends RefCounted
 
 const OWN_MARK := "Written by gdblood."
 const FALLBACK_WANTED_BLOOD := "0.0.28"
+const FALLBACK_GDBLOOD_VERSION := "0.4.0"
 const OWN_SOURCE: Array[String] = ["pkg", "scripts/author_lines_table.sh", "scripts/lines-clang"]
 
 const UP_TO_DATE := 0
@@ -43,6 +44,37 @@ static func read_wanted_blood(gdblood: String) -> String:
 				if end > from:
 					return text.substr(from, end - from)
 	return FALLBACK_WANTED_BLOOD
+
+
+## Reads the gdblood release version from `<gdblood>/VERSION` or `<gdblood>/pkg/gdblood_cli/version.blood`,
+## falling back to `FALLBACK_GDBLOOD_VERSION`. Returns a validated semver string without leading `"v"`.
+static func read_gdblood_version(gdblood: String) -> String:
+	var ver_re := RegEx.create_from_string("^v?(\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9._-]+)?)$")
+	if not gdblood.is_empty():
+		var version_file := gdblood.path_join("VERSION")
+		if FileAccess.file_exists(version_file):
+			var first := FileAccess.get_file_as_string(version_file).replace("\r\n", "\n").strip_edges().get_slice("\n", 0).strip_edges()
+			var m := ver_re.search(first)
+			if m != null:
+				return m.get_string(1)
+		var blood_ver := gdblood.path_join("pkg/gdblood_cli/version.blood")
+		if FileAccess.file_exists(blood_ver):
+			var text := FileAccess.get_file_as_string(blood_ver)
+			var marker := "pub const GDBLOOD_VERSION: str = \""
+			var start := text.find(marker)
+			if start >= 0:
+				var from := start + marker.length()
+				var end := text.find("\"", from)
+				if end > from:
+					var m := ver_re.search(text.substr(from, end - from).strip_edges())
+					if m != null:
+						return m.get_string(1)
+	return FALLBACK_GDBLOOD_VERSION
+
+
+## Returns the release tag matching `<gdblood>` (e.g. `"v0.4.0"`), safe to interpolate into GitHub URLs.
+static func release_tag(gdblood: String) -> String:
+	return "v" + read_gdblood_version(gdblood)
 
 
 ## Extracts member folder paths from `workspace.blood`, excluding `.gdblood/` entries.

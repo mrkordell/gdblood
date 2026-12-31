@@ -195,6 +195,19 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
 \t\t\tOS.execute("/bin/chmod", ["+x", tools_dir.path_join("gdblood")])
 \t\t\tOS.execute("/bin/ln", ["-sf", step[2], tools_dir.path_join("blood/bin/blood")])
 \t\t\tprint("PLAY_TEST installed tools into ", tools_dir)
+\t\t"check_open_scene":
+\t\t\tvar opened := EditorInterface.get_edited_scene_root()
+\t\t\tvar cls := opened.get_class() if opened != null else "<none>"
+\t\t\tvar has_missing := false
+\t\t\tif opened != null:
+\t\t\t\tvar stack: Array[Node] = [opened]
+\t\t\t\twhile not stack.is_empty():
+\t\t\t\t\tvar cur: Node = stack.pop_back()
+\t\t\t\t\tif cur.get_class() == "MissingNode":
+\t\t\t\t\t\thas_missing = true
+\t\t\t\t\tfor ch in cur.get_children():
+\t\t\t\t\t\tstack.append(ch)
+\t\t\tprint("PLAY_TEST open_scene: class=", cls, " missing=", has_missing)
 '''
     if '\t\t"change":' not in base_pt:
         fail("could not extend play_test_plugin.gd")
@@ -216,16 +229,19 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
     project_godot.write_text(pg, encoding="utf-8")
 
     # Launch Godot editor with NO blood/gdblood on PATH, NO GDBLOOD_TOOLS, NO BLOOD, and EMPTY XDG_DATA_HOME.
-    # Step 1: Play fails (no library, no tools).
+    # Step 1: Play fails (no library, no tools) while main.tscn is open with a MissingNode placeholder.
     # Step 2: Check panel shows Open Setup Guide + Check Again & Build and NO "Play with prebuilt library".
     # Step 3: While Godot stays open (NO restart!), install gdblood + blood into XDG_DATA_HOME/gdblood/tools.
-    # Step 4: Trigger `gdblood:check-and-build` -> discovers tools live, builds locally, loads GDExtension!
-    # Step 5: Press Play immediately -> succeeds and prints `guided-live-ok` with ZERO restart!
+    # Step 4: Trigger `gdblood:check-and-build` -> discovers tools live, builds locally, loads GDExtension,
+    #         AND reloads the open scene so MissingNode placeholders become real Blood nodes!
+    # Step 5: Verify open scene has class=Main and missing=false, then press Play immediately!
     steps = "\n".join([
         "play",
         "choose gdblood:noop",
+        "check_open_scene",
         f"install_fake_tools {compiled_gdblood} {blood_real}",
         "choose gdblood:check-and-build",
+        "check_open_scene",
         "play",
     ])
     env = os.environ.copy()
@@ -278,6 +294,10 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
         fail("should NOT ask to reopen project after fresh local build loaded cleanly", log)
     if "guided-live-ok" not in log:
         fail("freshly built Blood library did not run on Play after Check Again & Build", log)
+    if "PLAY_TEST open_scene: class=Main missing=false" not in log:
+        fail("open scene was not reloaded into live Blood nodes after Check Again & Build", log)
+    if "MissingNode" in (game / "godot/main.tscn").read_text(encoding="utf-8"):
+        fail("main.tscn on disk was damaged with MissingNode after Check Again & Build", log)
 
     # Part 3: Fresh prebuilt library (just built above!) with WRONG Blood version (0.0.26) and no installed gdblood ->
     # Play MUST start immediately with ZERO modal interruption and show the quiet prebuilt info line in the Blood panel!

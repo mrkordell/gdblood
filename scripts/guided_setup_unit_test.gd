@@ -348,6 +348,42 @@ func _initialize() -> void:
 		var ok_err: String = plugin_script.move_library_aside(real_target)
 		_expect(ok_err.is_empty() and not FileAccess.file_exists(real_target) and not FileAccess.file_exists(real_target + ".made-from"), "move_library_aside removes regular library and .made-from")
 
+	# Pinned release tag: Install Now & copyable command must point at the project's gdblood/ release tag (never dev).
+	var ver_dir: String = str(fixtures["empty_tools"]).path_join("ver_tag_probe")
+	DirAccess.make_dir_recursive_absolute(ver_dir.path_join("pkg/gdblood_cli"))
+	var vf := FileAccess.open(ver_dir.path_join("VERSION"), FileAccess.WRITE)
+	vf.store_string("0.4.7\n")
+	vf.close()
+	_expect(source_hash_script.release_tag(ver_dir) == "v0.4.7", "release_tag reads VERSION file")
+	DirAccess.remove_absolute(ver_dir.path_join("VERSION"))
+	var bvf := FileAccess.open(ver_dir.path_join("pkg/gdblood_cli/version.blood"), FileAccess.WRITE)
+	bvf.store_string("pub const GDBLOOD_VERSION: str = \"0.4.2\"\n")
+	bvf.close()
+	_expect(source_hash_script.release_tag(ver_dir) == "v0.4.2", "release_tag reads version.blood fallback")
+	var bad_vf := FileAccess.open(ver_dir.path_join("VERSION"), FileAccess.WRITE)
+	bad_vf.store_string("dev; rm -rf /\n")
+	bad_vf.close()
+	_expect(source_hash_script.release_tag(ver_dir) == "v0.4.2", "release_tag rejects unsafe VERSION and falls back cleanly")
+	var win_pinned: Dictionary = dialog_script.installer_launch_args("windows", "v0.4.7")
+	var win_cmd: String = str(win_pinned["args"][-1])
+	_expect(win_cmd.contains("/v0.4.7/scripts/install.ps1") and win_cmd.contains("GDBLOOD_VERSION='v0.4.7'") and not win_cmd.contains("/dev/"), "Windows Install Now pins exact release tag")
+	var unix_pinned: Dictionary = dialog_script.installer_launch_args("macos", "v0.4.7")
+	var unix_cmd: String = str(unix_pinned["args"][-1])
+	_expect(unix_cmd.contains("/v0.4.7/scripts/install.sh") and unix_cmd.contains("--version v0.4.7") and not unix_cmd.contains("/dev/"), "Unix Install Now pins exact release tag")
+	_expect(not dialog.get_install_command().contains("/dev/scripts/"), "dialog install command never points at mutable dev branch")
+
+	# SceneGuard missing-placeholder detection (protects saving stale scenes after extension loads).
+	var scene_guard_script: GDScript = load(gdblood_root.path_join("starter/godot/addons/gdblood/scene_guard.gd"))
+	var clean_root := Node.new()
+	_expect(not scene_guard_script.has_missing_nodes(clean_root), "clean Node has no MissingNode")
+	var missing_node := MissingNode.new()
+	clean_root.add_child(missing_node)
+	missing_node.owner = clean_root
+	_expect(scene_guard_script.has_missing_nodes(clean_root), "has_missing_nodes detects MissingNode child")
+	_expect(scene_guard_script.resource_has_missing(MissingResource.new()), "resource_has_missing detects MissingResource")
+	_expect(not scene_guard_script.resource_has_missing(Resource.new()), "resource_has_missing ignores normal Resource")
+	clean_root.free()
+
 	dialog.queue_free()
 
 	if _failures == 0:

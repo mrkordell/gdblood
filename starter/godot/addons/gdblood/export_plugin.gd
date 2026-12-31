@@ -199,10 +199,39 @@ func _prepare_editor() -> bool:
 	if _began_behind:
 		return all_ready
 	var repaired := _guard.read_again(unknown)
+	_reload_open_blood_scenes()
 	if is_shown:
 		_clear_output.call_deferred()
 		_close_popups.call_deferred(repaired)
 	return all_ready
+
+
+## Reloads any clean open scene tabs that had MissingNode placeholders (or use Blood classes) right
+## after GDExtensionManager.load_extension() succeeds, clearing red crosses and warnings without
+## restarting Godot. Unsaved scenes are left untouched (and protected by SceneGuard._save).
+func _reload_open_blood_scenes() -> void:
+	var open_scenes := EditorInterface.get_open_scenes()
+	if open_scenes.is_empty():
+		return
+	var unsaved := EditorInterface.get_unsaved_scenes()
+	var missing_paths := {}
+	for root: Node in EditorInterface.get_open_scene_roots():
+		if root != null and not root.scene_file_path.is_empty() and SceneGuard.has_missing_nodes(root):
+			missing_paths[root.scene_file_path] = true
+	var active_root := EditorInterface.get_edited_scene_root()
+	var active_path := active_root.scene_file_path if active_root != null else ""
+	for scene_path: String in open_scenes:
+		if not (missing_paths.has(scene_path) or _guard.uses_blood(scene_path)):
+			continue
+		if scene_path in unsaved:
+			if missing_paths.has(scene_path):
+				_began_behind = true
+			continue
+		EditorInterface.reload_scene_from_path(scene_path)
+	if not active_path.is_empty() and active_path in open_scenes:
+		var now_root := EditorInterface.get_edited_scene_root()
+		if now_root == null or now_root.scene_file_path != active_path:
+			EditorInterface.open_scene_from_path(active_path)
 
 
 # Godot has written an error for each class that it did not know until now. What is still wrong shows up again as soon as
@@ -292,7 +321,7 @@ func _make_ready(extension: String) -> bool:
 					_using_prebuilt = true
 					_missing_blood_status = ""
 					_last_setup_context = {"status": "prebuilt", "has_library": true}
-					_panel.show_prebuilt_info(wanted)
+					_panel.show_prebuilt_info(wanted, str(probe.get("gdblood_tag", BuildPanel.DEFAULT_RELEASE_TAG)))
 					return true
 				if code == NO_BLOOD:
 					var status := "outdated" if check["code"] == SourceHash.OUTDATED else "unverified"
@@ -1474,6 +1503,7 @@ class LibraryBuilder:
 	static func probe_toolchain(gdblood: String, platform_override := "") -> Dictionary:
 		var os_name := platform_override.to_lower() if not platform_override.is_empty() else BuildPanel.current_os()
 		var wanted := SourceHash.read_wanted_blood(gdblood)
+		var gdblood_tag := SourceHash.release_tag(gdblood)
 		var g_info := _probe_gdblood(gdblood, os_name)
 		var b_info := _probe_blood(os_name, wanted)
 		var c_info := _probe_compiler(os_name)
@@ -1486,6 +1516,7 @@ class LibraryBuilder:
 		return {
 			"os": os_name,
 			"wanted_blood": wanted,
+			"gdblood_tag": gdblood_tag,
 			"gdblood_source": gdblood,
 			"ready": ready,
 			"tools_dir": tools_dir,
