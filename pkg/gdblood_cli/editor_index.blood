@@ -34,7 +34,7 @@ pub fn EditorIndex.description(index: EditorIndex, bindings: Bindings, key: str)
     if index.docs.get_cloned(key) is .Some(text) { return text }
     let (owner, name) = split_owner(key)
     // `on_pressed` connects the signal `pressed`.
-    let member = if name.starts_with("on_") { "@${name[3..name.len()]}" } else { name }
+    let member = if name.starts_with("on_") { "@${name[3..]}" } else { name }
     for _step in 0..64 {
         if index.docs.get_cloned("$owner.$member") is .Some(text) { return text }
         owner = bindings.parents.get_cloned(owner) ?? return ""
@@ -152,7 +152,7 @@ pub fn add_newer(index: str, newer: str, version: str) -> str {
             // The older one may have members that are gone since.
             if line.starts_with("unbound\t") { lines[place] = with_members(lines[place], line) }
         } else {
-            lines.push(if line.starts_with("doc\t") { "$key\tSince Godot $version. ${line[key.len() + 1..line.len()]}" } else { line.clone() })
+            lines.push(if line.starts_with("doc\t") { "$key\tSince Godot $version. ${line[key.len() + 1..]}" } else { line.clone() })
         }
     }
     "${std.text.join(lines, "\n")}\n"

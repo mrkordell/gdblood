@@ -73,7 +73,7 @@ pub fn GameKnowledge.singleton_line(mut k: GameKnowledge, r: Rejection) -> Optio
     k.ensure_api()?
     if !k.api.is_singleton(k.workspace, class)? { return .None }
     let object = k.api.object_for(k.workspace, class, name)? ?? return .None
-    short_line("${line[0..r.column - 1]}gdblood.$class$object${line[end - 1..line.len()]}")
+    short_line("${line[0..r.column - 1]}gdblood.$class$object${line[end - 1..]}")
 }
 
 /// For `let m = Map.new()` and the like, where nothing says what is in it. Only the author knows.
@@ -85,7 +85,7 @@ pub fn AuthorSource.advise_open_type(source: AuthorSource, r: Rejection) -> str 
     if equals < start + 4 { return "" }
     let name: str = line[start + 4..equals].trim().clone()
     for i in 0..name.len() { if !is_name_start(name.byte(i)) && !is_digit(name.byte(i)) { return "" } }
-    let value: str = line[equals + 3..line.len()].clone()
+    let value: str = line[equals + 3..].clone()
     if value.starts_with("Map.new()") { return "say what the map holds, as in `let $name: Map<str, i64> = Map.new()`" }
     if value.starts_with("Set.new()") { return "say what the set holds, as in `let $name: Set<str> = Set.new()`" }
     if value.starts_with("[]") { return "say what the list holds, as in `let $name: Vec<i64> = []`" }
@@ -109,7 +109,7 @@ priv fn with_typed_number(line: str, start: u64) -> Option<str> {
     }
     // Not `0xff` or `1e5`, and not a number that has its type.
     if end == first || is_name_start(byte_at(line, end)) { return .None }
-    .Some("${line[0..end]}${if is_fraction { "f64" } else { "i64" }}${line[end..line.len()]}")
+    .Some("${line[0..end]}${if is_fraction { "f64" } else { "i64" }}${line[end..]}")
 }
 
 priv fn with_other_field(line: str, r: Rejection) -> Option<str> {
@@ -118,7 +118,7 @@ priv fn with_other_field(line: str, r: Rejection) -> Option<str> {
     let places = places_of(line, ".$wrong", r.column - 1)
     if places.len() != 1 { return .None }
     let at = places[0]
-    .Some("${line[0..at]}.$right${line[at + wrong.len() + 1..line.len()]}")
+    .Some("${line[0..at]}.$right${line[at + wrong.len() + 1..]}")
 }
 
 priv fn with_other_method(line: str, r: Rejection, receiver: str) -> Option<str> {
@@ -155,7 +155,7 @@ priv fn with_other_method(line: str, r: Rejection, receiver: str) -> Option<str>
     // A length is a `u64`, and most that is written down is an `i64`.
     let before: str = line[0..begin].trim().clone()
     if form == "@r.len()" && (before.ends_with(": i64 =") || before.ends_with("-> i64 {")) { written = "$written.to_i64()" }
-    .Some("${line[0..begin]}$written${line[close + 1..line.len()]}")
+    .Some("${line[0..begin]}$written${line[close + 1..]}")
 }
 
 /// `"$n"`, or `"${a.b}"` for more than a name.
@@ -174,9 +174,9 @@ priv fn AuthorSource.with_other_name(source: AuthorSource, line: str, r: Rejecti
         let close = closing_bracket(line, end) ?? return .None
         let given: str = line[end + 1..close].trim().clone()
         let written = with_value(name, given, given_type, before.ends_with(" in "), source.may_call_engine(r.path, r.line)) ?? return .None
-        return .Some("$before$written${line[close + 1..line.len()]}")
+        return .Some("$before$written${line[close + 1..]}")
     }
-    let after: str = line[end..line.len()].clone()
+    let after: str = line[end..].clone()
     let parts = name.split(".")
     let last = parts[parts.len() - 1].clone()
     let meant = r.message.split("did you mean ")

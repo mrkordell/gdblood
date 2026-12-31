@@ -107,14 +107,14 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
         }
 
         /// Looks at the state, without copying it. The engine may be called inside.
-        pub fn $name.read<R>(me: $name, body: |$state| -> R) -> R needs { gdblood.Godot } {
+        pub fn $name.read<R>(me: $name, body: ($state) -> R) -> R needs { gdblood.Godot } {
             gdblood.read_state<$state, R>(me.place, body)
         }
 
         /// Changes the state. Call the engine and emit signals after the closure, not in it: Godot may call this object
         /// back. If the closure traps, the object keeps the values it had.
         @inline(always)
-        pub fn $name.edit<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
+        pub fn $name.edit<R>(me: $name, body: (mut $state) -> R) -> R needs { gdblood.Godot } {
             let (state, found) = gdblood.begin_edit<$state>(me.place, false)
             let result = body(mut state)
             gdblood.${end_edit}<$state>(me.place, move state, found)
@@ -123,7 +123,7 @@ pub fn Source.write_object_type(source: Source, class: ClassLines, mut file: Gen
 
         /// `edit` without a copy, for a large state. If the closure traps, the object goes back to its defaults.
         @inline(always)
-        pub fn $name.edit_in_place<R>(me: $name, body: |mut $state| -> R) -> R needs { gdblood.Godot } {
+        pub fn $name.edit_in_place<R>(me: $name, body: (mut $state) -> R) -> R needs { gdblood.Godot } {
             let (state, found) = gdblood.begin_edit<$state>(me.place, true)
             let result = body(mut state)
             gdblood.${end_edit_in_place}<$state>(me.place, move state, found)

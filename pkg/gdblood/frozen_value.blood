@@ -20,6 +20,7 @@
 /// The C layer puts that right before it has the box dropped, when nobody reads the value any more. A live reload keeps the value, but fields that shared one have a copy each afterwards.
 namespace gdblood
 
+@sealed
 @derive(Copy, Eq)
 pub struct Frozen<T> {
     /// The handle of the box, or 0.
@@ -53,7 +54,7 @@ pub fn Frozen.new<T: std.Portable + std.Shareable + std.Storable>(move value: T)
 
 /// Looks at the value, without copying it, on any thread. `Frozen.none()`, or one that no field kept, ends the call with an
 /// error.
-pub fn Frozen.read<T: std.Portable + std.Shareable + std.Storable, R>(frozen: Frozen<T>, body: |T| -> R) -> R {
+pub fn Frozen.read<T: std.Portable + std.Shareable + std.Storable, R>(frozen: Frozen<T>, body: (T) -> R) -> R {
     let shared = share_frozen<T>(frozen)
     let result = look_at<T, R>(shared, body)
     Shared.release(move shared)
@@ -72,7 +73,7 @@ pub fn Frozen.read_with<
     T: std.Portable + std.Shareable + std.Storable,
     U: std.Storable,
     R: std.Storable,
->(frozen: Frozen<T>, mut target: U, body: |T, mut U| -> R) -> R {
+>(frozen: Frozen<T>, mut target: U, body: (T, mut U) -> R) -> R {
     let shared = share_frozen<T>(frozen)
     let result = Shared.with(shared) { counted => body(counted.value, mut target) }
     Shared.release(move shared)
@@ -115,7 +116,7 @@ impl<T: std.Portable + std.Shareable + std.Storable> GodotType for Frozen<T> {
         if !is_valid_frozen<T>(box) { return .None }
         .Some(Frozen { box })
     }
-    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+    fn misfit(move value: Variant, _find: (Object, str, ObjectKind) -> u64) -> str {
         ": expected a live `Frozen` of this type, got ${value.describe_part()}"
     }
 }
@@ -204,7 +205,7 @@ pub fn drop_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_droppe
 /// give it back later. So this puts the number right where Blood keeps it, if that is where the C layer looks for it.
 /// `is_right` says whether the box was of this type and its number is right now.
 @cold
-pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_right: bool, box: u64, place_of: |[u64]| -> u64, counter: |u64, u64, u64| -> u64) {
+pub fn mend_frozen<T: std.Portable + std.Shareable + std.Storable>(mut is_right: bool, box: u64, place_of: ([u64]) -> u64, counter: (u64, u64, u64) -> u64) {
     for handle in [box, box | HIGHEST_BIT] {
         if is_right { return }
         let .Claimed(ticket) = std.hot.try_box_ticket<Shared<CountedValue<T>>>(handle, std.hot.box_key<Shared<CountedValue<T>>>()) else { continue }

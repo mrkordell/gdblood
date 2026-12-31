@@ -35,7 +35,7 @@ priv fn only_says(plan: GeneratedPlan, text: str) -> bool { plan.problems.len() 
 
 /// Whether one line has all of these. How the line is written is up to the command.
 priv fn has_line(text: str, parts: Vec<str>) -> bool {
-    text.lines().any() { line => parts.all() { part => line.contains(part) } }
+    text.lines().any { line => parts.all { part => line.contains(part) } }
 }
 
 test "each marker becomes a line of the list" {
@@ -262,7 +262,7 @@ test "a background job gets a constant, and a line in the export without an engi
     let entry = entry_of(plan, "shop")
     assert entry.contains("gdblood.refuse_objects_in<shop.CountUpJobValues>()")
     let start = entry.find("@export(\"gdblood_background\")") ?? 0
-    let export = entry[start..entry.len()].clone()
+    let export = entry[start..].clone()
     assert export.contains("call.job(shop.COUNT_UP, { move input => shop.count_up(input) })")
     assert export.contains("call.job(shop.Counter.REST, { move input => shop.Counter.rest() })")
     // This is what keeps every job away from the scene.
@@ -617,7 +617,7 @@ test "a library learns where every function of its game is" {
     assert !places.contains("declared double shop/lamp.blood:6")
 }
 
-priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till", "bank"].any() { package => plan.has_errors_in(package) } }
+priv fn GeneratedPlan.has_errors(plan: GeneratedPlan) -> bool { ["shop", "till", "bank"].any { package => plan.has_errors_in(package) } }
 
 priv fn list_named(plan: GeneratedPlan, file_name: str) -> str {
     for list in plan.files { if list.file_name == file_name { return list.text.clone() } }
@@ -645,7 +645,7 @@ test "a class with more members than Blood takes in one function has its list in
     // Each part goes on with the number after the last, and a property has none.
     for i in 0..calls.len() { assert calls[i] == "${i + 1} => ${listed[i]}" }
     for function in text.split("\n}") {
-        assert function.lines().filter() { line => line.starts_with("    m.") }.len() <= MAX_LISTED
+        assert function.lines().filter { line => line.starts_with("    m.") }.len() <= MAX_LISTED
     }
 }
 
@@ -656,10 +656,10 @@ test "a game with many classes has its library in short parts" {
     let parts = entry.split("priv fn classes")
     assert !parts[0].contains("ext.class<")
     let listed: Vec<str> = []
-    for part in parts[1..parts.len()] {
+    for part in parts[1..] {
         let lines = part.split("    ext.class<")
         assert lines.len() <= MAX_CLASSES_LISTED + 1
-        for line in lines[1..lines.len()] { listed.push(line.split(",")[0].clone()) }
+        for line in lines[1..] { listed.push(line.split(",")[0].clone()) }
     }
     assert listed.len() == 450
     // Every class has the number of its place in the whole list.

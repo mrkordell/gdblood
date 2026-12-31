@@ -150,14 +150,14 @@ pub fn is_editor_ready(here: str, name: str) -> bool needs { std.sys.Env, std.sy
 
 /// Which libraries of the game this computer builds.
 pub fn Game.find_libraries(game: Game) -> ChosenLibraries needs { std.sys.Env } fails { Stopped } {
-    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
     choose_libraries(game.libraries, this_system(), this_processor()?, game.project_folder, file)?
 }
 
 /// Which libraries of the game are configured for `target` in its `.gdextension` file.
 pub fn Game.find_libraries_for(game: Game, root: str, target: BuildTarget, is_cross: bool) -> ChosenLibraries needs { std.sys.Env, std.sys.Fs } fails { Stopped } {
     if !is_cross { return game.find_libraries()? }
-    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
     let text = read_file(std.path.join(root, file))?
     let libs = read_libraries(text, target.system()) catch { Stopped { reason } => fail Stopped { reason: "$file:$reason" } }
     choose_libraries(libs, target.system(), target.processor(), game.project_folder, file, true)?
@@ -257,13 +257,13 @@ priv fn compile_game(wanted: WantedGame, root: str, source: str, mut stamp: Tool
     let builds = libraries.plan(wanted.builds)
     for build in builds {
         if build.paths.is_empty() {
-            let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+            let file = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
             let kind = build.kind_name()
             fail Stopped { reason: "$file names no $kind library for ${target.name()}. Add a `${target.system()}.$kind.${target.processor()}` line, pass `--release`, or pass `--to FILE`" }
         }
     }
     if libraries.shared is .Some(_) && (wanted.builds is .Every || wanted.builds is .Editor) {
-        let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+        let file = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
         tell("gdblood: making a release build because $file names one library for debug and release. Pass --debug, enable the export plugin, or give each its own library for faster debug builds")
     }
     // Before the long part.
@@ -438,7 +438,7 @@ priv fn ClangChoice.find(build_kind: BuildKind, root: str) -> ClangChoice needs 
     let linker: str = std.sys.Process.run_status(asked)?.stdout.trim()
     // The build would fail. Who asks for it in BLOOD_LTO sees that.
     if linker.starts_with("old ") && (std.sys.Env.var("BLOOD_LTO") ?? "") == "" {
-        environment.retain() { entry => !entry.starts_with("BLOOD_LTO=") }
+        environment.retain { entry => !entry.starts_with("BLOOD_LTO=") }
         environment.push("BLOOD_LTO=off")
     }
     ClangChoice { environment, is_ours: true, linker }
@@ -661,7 +661,7 @@ pub fn build_all_targets(
     let root = find_workspace(here)?
     let workspace = GameWorkspace.open(root)?
     let game = workspace.choose_game(name, here)?
-    let file = std.path.join(game.project_folder, game.extension["res://".len()..game.extension.len()].clone())
+    let file = std.path.join(game.project_folder, game.extension["res://".len()..].clone())
     let text = read_file(std.path.join(root, file))?
     let targets = targets_in_extension(text, game.project_folder, file, .Some(BuildTarget.host()?))?
     if targets.is_empty() {
@@ -705,11 +705,11 @@ priv fn list_extensions(root: str, project: str, built: str) needs { std.sys.Env
     for line in listed.lines() {
         let extension = line.trim()
         if extension == "" || extensions.contains(extension) { continue }
-        if extension.starts_with("res://") && !exists(std.path.join(at, extension["res://".len()..extension.len()].clone())) { continue }
+        if extension.starts_with("res://") && !exists(std.path.join(at, extension["res://".len()..].clone())) { continue }
         extensions.push(extension.clone())
     }
     for file in project_files(root, project, [".gdextension"])? {
-        let extension = "res://${if project == "" { file.clone() } else { file[project.len() + 1..file.len()].clone() }}"
+        let extension = "res://${if project == "" { file.clone() } else { file[project.len() + 1..].clone() }}"
         if extension != built { warn_if_unloadable(at, std.path.join(root, file), extension)? }
         if !extensions.contains(extension) { extensions.push(extension) }
     }

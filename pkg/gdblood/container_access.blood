@@ -25,6 +25,7 @@ pub fn entry<K: GodotType, V: GodotType>(move key: K, move value: V) -> Dictiona
 
 /// What a `Dictionary` read from Godot can be asked. As in GDScript, a `String` and a `StringName` key are
 /// the same.
+@sealed
 pub trait Entries {
     fn has_key(me: Self, name: str) -> bool
     /// The value with this name, or `.Nil`: `entries.value_of("speed").to<f64>() ?? 1.0`.
@@ -64,10 +65,10 @@ impl<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone> God
         .Dictionary(move entries)
     }
     fn from_variant(move value: Variant) -> Option<Map<K, V>> { read_map<K, V>(move value, cannot_check) }
-    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Map<K, V>> { read_map<K, V>(move value, find) }
+    fn from_godot(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<Map<K, V>> { read_map<K, V>(move value, find) }
     fn wanted(mut parts: WantedParts) -> u64 { wanted_items<V>(mut parts) }
     fn holds_frozen() -> bool { GodotType.holds_frozen<K>() || GodotType.holds_frozen<V>() }
-    fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
+    fn misfit(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> str {
         if value is .Dictionary(entries) {
             for i in 0..entries.len() {
                 let place = key_text(entries[i].key)
@@ -93,7 +94,7 @@ priv fn key_text(key: Variant) -> str {
 
 priv fn read_map<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + std.Clone>(
     move value: Variant,
-    find: |Object, str, ObjectKind| -> u64,
+    find: (Object, str, ObjectKind) -> u64,
 ) -> Option<Map<K, V>> {
     let .Dictionary(entries) = move value else { return .None }
     let out: Map<K, V> = Map.new()
@@ -106,7 +107,7 @@ priv fn read_map<K: GodotType + std.Eq + std.Hash + std.Clone, V: GodotType + st
     if out.len() == count { .Some(move out) } else { .None }
 }
 
-priv fn read_key<K: GodotType>(key: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<K> {
+priv fn read_key<K: GodotType>(key: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<K> {
     if GodotType.from_godot<K>(key.clone(), find) is .Some(own) { return .Some(move own) }
     match key {
         .StringName(name) => GodotType.from_variant<K>(.String(name.clone()))

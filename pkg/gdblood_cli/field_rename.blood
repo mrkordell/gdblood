@@ -66,7 +66,7 @@ pub struct NameChange {
 pub fn find_refused_name(text: str, place: RefusedPlace, class: str, names: Vec<(str, str)>) -> Option<NameChange> {
     let from = offset_of(text, place.line, place.column)
     // Read from there, it is code even inside a text: `"${me.bag()}"`.
-    let rest = SourceFile.read("", "", text[from..text.len()].clone())
+    let rest = SourceFile.read("", "", text[from..].clone())
     // If another class has a method of that name, Blood only says that this class lacks the other one's methods.
     let is_unnamed = place.message.contains("no impl of ") && place.message.contains("for `$class`")
     let found: Vec<NameChange> = []
@@ -144,7 +144,7 @@ pub fn change_names(text: str, move changes: Vec<NameChange>) -> str {
         out.push(if change.is_shorthand { "${change.new}: ${change.old}" } else { change.new.clone() })
         from = change.at + change.old.len()
     }
-    out.push(text[from..text.len()])
+    out.push(text[from..])
     out
 }
 
@@ -174,7 +174,7 @@ pub fn rename_property(text: str, objects: ObjectLines, old: str, new: str) -> R
             may_be_ours = objects.unsure.contains(number)
         }
         let is_property = !in_text && !is_header && line.starts_with("$old = ")
-        if is_property && is_ours { changed = "$new${line[old.len()..line.len()]}" }
+        if is_property && is_ours { changed = "$new${line[old.len()..]}" }
         // The fields that hold a node are listed in its header too.
         let node_paths = text_between(line, "node_paths=PackedStringArray(", ")") ?? ""
         if is_header && is_ours && node_paths.contains("\"$old\"") {

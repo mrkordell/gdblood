@@ -317,16 +317,16 @@ priv fn DocsReader.describe_class(mut docs: DocsReader, class_name: str, shows_a
         let name = function.name
         if is_signal(function) {
             let kinds = signal_kinds(function)
-            signals.push("  signal ${name[3..name.len()]}: ${if kinds.is_empty() { "gives nothing" } else { std.text.join(kinds, ", ") }}")
+            signals.push("  signal ${name[3..]}: ${if kinds.is_empty() { "gives nothing" } else { std.text.join(kinds, ", ") }}")
             continue
         }
         // `get_text` and `set_text` are one property to the reader.
-        let property = if name.starts_with("get_") { name[4..name.len()].clone() } else if name.starts_with("is_") { name[3..name.len()].clone() } else { "" }
+        let property = if name.starts_with("get_") { name[4..].clone() } else if name.starts_with("is_") { name[3..].clone() } else { "" }
         if property != "" && function.parameters.len() == object && names.contains("set_$property") {
             pairs.push("$name/set_$property: ${function.result}")
             continue
         }
-        let is_paired = name.starts_with("set_") && function.parameters.len() == object + 1 && (names.contains("get_${name[4..name.len()]}") || names.contains("is_${name[4..name.len()]}"))
+        let is_paired = name.starts_with("set_") && function.parameters.len() == object + 1 && (names.contains("get_${name[4..]}") || names.contains("is_${name[4..]}"))
         if is_paired { continue }
         methods.push("  $name${called_signature(function)}")
     }
@@ -425,7 +425,7 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
     let answer: Option<DocsAnswer> = .None
     let kind = ""
     // Godot lists `_set_position` for `Control.position`, and has `set_position` for others to call.
-    if setter.starts_with("_set_") { setter = setter[1..setter.len()].clone() }
+    if setter.starts_with("_set_") { setter = setter[1..].clone() }
     for way in [setter.clone(), getter.clone()] {
         if way == "" { continue }
         let found = docs.find_method(owner, way)? ?? continue
@@ -445,7 +445,7 @@ priv fn DocsReader.describe_property(mut docs: DocsReader, name: str, owner: str
         let constant = if docs.api.path_with_number(kind, index) is .Some(path) { ", `gdblood.$path`" } else { "" }
         lines.push("`$member` is the one whose first argument is $index$constant")
     }
-    let changes = if setter.starts_with("set_") { docs.api.list_changes(docs.workspace, owner, setter[4..setter.len()])? } else { "" }
+    let changes = if setter.starts_with("set_") { docs.api.list_changes(docs.workspace, owner, setter[4..])? } else { "" }
     if changes != "" { lines.push(changes) }
     described.signature = std.text.join(lines, "\n")
     .Some(described)
@@ -551,7 +551,7 @@ priv fn DocsReader.describe_method(mut docs: DocsReader, name: str, owner: str, 
         answer.example = example_of_method(owner, function, values)
         return answer
     }
-    let signal: str = function.name["on_".len()..function.name.len()].clone()
+    let signal: str = function.name["on_".len()..].clone()
     let kinds = signal_kinds(function)
     answer.signature = "signal $owner.$signal, connected with `on_$signal(me, Game.HANDLER)`. The handler gets ${if kinds.is_empty() { "nothing" } else { std.text.join(kinds, ", ") }}"
     answer.values = []

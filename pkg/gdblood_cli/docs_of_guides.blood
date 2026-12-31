@@ -36,7 +36,7 @@ pub fn guide_sections(guide: str, text: str) -> Vec<GuideSection> {
         let level = if is_code { 0 } else { heading_level(line) }
         if level > 0 {
             if current is .Some(done) { sections.push(done.clone()) }
-            current = .Some(GuideSection { guide: guide.clone(), title: line[level + 1..line.len()].trim().clone(), level })
+            current = .Some(GuideSection { guide: guide.clone(), title: line[level + 1..].trim().clone(), level })
         } else if current is .Some(open) {
             current = .Some(GuideSection { guide: open.guide.clone(), title: open.title.clone(), level: open.level, text: "${open.text}$line\n" })
         }
@@ -89,7 +89,7 @@ pub fn describe_topic(sections: Vec<GuideSection>, asked: str) -> Option<DocsAns
         if text != "" { text.push("\n") }
         text.push("${section.title} (${section.guide})\n\n${section.text.trim()}\n")
         let below = ""
-        for other in sections[i + 1..sections.len()] {
+        for other in sections[i + 1..] {
             if other.level <= section.level || other.guide != section.guide { break }
             below.push(other.list_line())
         }

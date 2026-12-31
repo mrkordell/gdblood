@@ -94,20 +94,20 @@ pub trait GodotType {
     fn from_variant(move value: Variant) -> Option<Self>
     /// The value as it comes from Godot, whose objects can be of any class. A type of your own that holds
     /// objects needs this function too, and hands `find` on: `GodotType.from_godot<gdblood.Texture2D>(value, find)`.
-    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
+    fn from_godot(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<Self> { GodotType.from_variant<Self>(move value) }
     /// Whether a struct that Godot sees by its names may come without this field.
     fn may_be_missing() -> bool { false }
     /// Whether it is a `float`, for which GDScript also writes a whole number.
     fn is_float() -> bool { GodotType.variant_type<Self>() is .Some(.Float) }
     /// Where in `value` the first thing is that `from_godot` refused, and what is wrong with it: `[3].turn: ..`.
-    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+    fn misfit(move value: Variant, _find: (Object, str, ObjectKind) -> u64) -> str {
         ": expected ${GodotType.shape<Self>().describe()}, got ${value.describe_part()}"
     }
     /// What of a value it needs. The rest is not read at all, which is most of the time for large records.
     fn wanted(mut _parts: WantedParts) -> u64 { 0 }
     /// Hands the value to `give` in steps, so that no list has to be made of it first: the parts of an array one after the
     /// other, and then how many there were and the type of all of them, or `.Nil`. With a value the number is -1.
-    fn give_to_godot(move x: Self, give: |Variant, i64, VariantType| -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
+    fn give_to_godot(move x: Self, give: (Variant, i64, VariantType) -> ()) { give(GodotType.to_variant<Self>(move x), -1, .Nil) }
     /// Whether `give_to_godot` always gives the parts of an array. What does not, reaches Godot as `to_variant` makes it.
     fn gives_parts() -> bool { false }
     /// Whether the type holds a `Frozen`, which cannot be stored in `Handler.with` bound arguments.
@@ -158,7 +158,7 @@ pub enum ObjectKind { Engine, Blood, Cell }
 /// Every engine handle that is made from a value comes from here. Godot calls a method of the class on
 /// whatever the handle names, so one of another class would read and write the wrong memory. This cannot ask
 /// Godot itself, because a trait function may not, so `find` does.
-priv fn checked_object(value: Variant, class_name: str, find: |Object, str, ObjectKind| -> u64) -> Option<u64> {
+priv fn checked_object(value: Variant, class_name: str, find: (Object, str, ObjectKind) -> u64) -> Option<u64> {
     let .Some(object) = GodotType.from_variant<Object>(value.clone()) else { return .None }
     if object.is_null() || find(object, class_name, .Engine) != 0 { .Some(object.id) } else { .None }
 }
@@ -239,7 +239,7 @@ pub fn is_enum_value(value: Variant, number: u64) -> bool {
 
 pub fn variant_tag_value(name: str) -> Variant { .String(name.clone()) }
 
-pub fn give_variant_tag(name: str, give: |Variant, i64, VariantType| -> ()) {
+pub fn give_variant_tag(name: str, give: (Variant, i64, VariantType) -> ()) {
     give(.String(name.clone()), -1, .Nil)
 }
 
@@ -261,7 +261,7 @@ pub fn variant_field_misfit<T: GodotType>(
     variant: str,
     count: u64,
     index: u64,
-    find: |Object, str, ObjectKind| -> u64,
+    find: (Object, str, ObjectKind) -> u64,
 ) -> str {
     if said != "" || !variant_is(value, variant, count) { return move said }
     let .Array(values) = value else { return move said }
@@ -305,7 +305,7 @@ pub fn append_value(move values: Vec<Variant>, move value: Variant) -> Vec<Varia
 
 pub fn array_of(move values: Vec<Variant>) -> Variant { .Array(move values) }
 
-pub fn end_array(give: |Variant, i64, VariantType| -> (), count: u64) { give(.Nil, count.to_i64(), .Nil) }
+pub fn end_array(give: (Variant, i64, VariantType) -> (), count: u64) { give(.Nil, count.to_i64(), .Nil) }
 
 /// Takes the value numbered `index` out of an array of exactly `count`.
 pub fn value_in_array(mut value: Variant, count: u64, index: u64) -> Option<Variant> {
@@ -318,7 +318,7 @@ pub fn value_in_array(mut value: Variant, count: u64, index: u64) -> Option<Vari
 
 /// What is wrong with the field numbered `index` of a struct that Godot sees as an `Array`, unless `said` is the answer already.
 @cold
-pub fn placed_misfit<T: GodotType>(move said: str, value: Variant, count: u64, index: u64, find: |Object, str, ObjectKind| -> u64) -> str {
+pub fn placed_misfit<T: GodotType>(move said: str, value: Variant, count: u64, index: u64, find: (Object, str, ObjectKind) -> u64) -> str {
     let .Array(values) = value else { return move said }
     if said != "" || values.len() != count { return move said }
     if GodotType.from_godot<T>(values[index].clone(), find) is .Some(_) { return move said }
@@ -364,7 +364,7 @@ impl GodotType for i32 {
     fn from_variant(move value: Variant) -> Option<i32> {
         if value is .Int(v) && v.to_i32().to_i64() == v { .Some(v.to_i32()) } else { .None }
     }
-    fn misfit(move value: Variant, _find: |Object, str, ObjectKind| -> u64) -> str {
+    fn misfit(move value: Variant, _find: (Object, str, ObjectKind) -> u64) -> str {
         ": expected an int from ${std.i32.MIN} to ${std.i32.MAX}, got ${value.describe_part()}"
     }
     fn packed_type() -> Option<VariantType> { .Some(.PackedInt32Array) }
@@ -603,7 +603,7 @@ priv fn is_packed<T: GodotType>() -> bool {
     }
 }
 
-priv fn read_plain_list<T: GodotType>(value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Vec<T>> {
+priv fn read_plain_list<T: GodotType>(value: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<Vec<T>> {
     let .Array(values) = value else { return .None }
     let items: Vec<T> = Vec.with_capacity(values.len())
     for one in values {
@@ -623,7 +623,7 @@ impl<T: GodotType> GodotType for Vec<T> {
         TypeShape { variant_type: GodotType.variant_type<Vec<T>>(), parts: [GodotType.shape<T>()] }
     }
     fn to_variant(move x: Vec<T>) -> Variant { GodotType.pack<T>(move x) }
-    fn give_to_godot(move x: Vec<T>, give: |Variant, i64, VariantType| -> ()) {
+    fn give_to_godot(move x: Vec<T>, give: (Variant, i64, VariantType) -> ()) {
         if GodotType.packed_type<T>() is .Some(_) { give(GodotType.pack<T>(move x), -1, .Nil); return }
         let count = x.len()
         for item in move x { GodotType.give_to_godot<T>(move item, give) }
@@ -643,7 +643,7 @@ impl<T: GodotType> GodotType for Vec<T> {
         }
         .Some(move items)
     }
-    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Vec<T>> {
+    fn from_godot(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<Vec<T>> {
         if is_packed<T>() && value is .Array(_) { return read_plain_list<T>(value, find) }
         if GodotType.packed_type<T>() is .Some(_) { return GodotType.unpack<T>(move value) }
         let .Array(values) = move value else { return .None }
@@ -654,7 +654,7 @@ impl<T: GodotType> GodotType for Vec<T> {
         }
         .Some(move items)
     }
-    fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str {
+    fn misfit(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> str {
         let is_plain = is_packed<T>()
         if (is_plain || GodotType.packed_type<T>() is .None) && value is .Array(values) {
             for i in 0..values.len() {
@@ -687,7 +687,7 @@ impl<T: GodotType> GodotType for Option<T> {
             .None => .None
         }
     }
-    fn from_godot(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> Option<Option<T>> {
+    fn from_godot(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> Option<Option<T>> {
         if is_nothing(value) { return .Some(.None) }
         match GodotType.from_godot<T>(move value, find) {
             .Some(found) => .Some(.Some(move found))
@@ -697,7 +697,7 @@ impl<T: GodotType> GodotType for Option<T> {
     fn may_be_missing() -> bool { true }
     fn is_float() -> bool { GodotType.is_float<T>() }
     fn wanted(mut parts: WantedParts) -> u64 { GodotType.wanted<T>(mut parts) }
-    fn misfit(move value: Variant, find: |Object, str, ObjectKind| -> u64) -> str { GodotType.misfit<T>(move value, find) }
+    fn misfit(move value: Variant, find: (Object, str, ObjectKind) -> u64) -> str { GodotType.misfit<T>(move value, find) }
     fn holds_frozen() -> bool { GodotType.holds_frozen<T>() }
 }
 
@@ -785,7 +785,7 @@ priv fn report_misfit_text(text: str, shape: TypeShape) needs { Godot } {
     let is_number = shape.variant_type is .Some(.Int) && shape.range == "" && !shape.is_unsigned
     if text.is_empty() || (text.starts_with(": expected") && !is_number) { return }
     let start: u64 = if text.starts_with(": ") { 2 } else { 0 }
-    print_error(text[start..text.len()].clone(), "gdblood", "gdblood", 0)
+    print_error(text[start..].clone(), "gdblood", "gdblood", 0)
 }
 
 /// The first object in a value that is of another class than the one wanted there.

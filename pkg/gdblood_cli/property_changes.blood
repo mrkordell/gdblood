@@ -37,10 +37,10 @@ pub fn changes_named(name: str) -> Vec<PropertyChange> {
     let reads = name.starts_with("get_")
     if name.len() < 5 || (!adds && !reads && !name.starts_with("set_")) { return [] }
     let out: Vec<PropertyChange> = []
-    if adds { out.push(PropertyChange { name: name.clone(), property: name[4..name.len()].clone(), adds }) }
+    if adds { out.push(PropertyChange { name: name.clone(), property: name[4..].clone(), adds }) }
     let end = name.len() - 2
-    if end > 4 && name.byte(end) == '_' && "xyzrgba".contains(name[end + 1..name.len()]) {
-        out.push(PropertyChange { name: name.clone(), property: name[4..end].clone(), part: name[end + 1..name.len()].clone(), adds, reads })
+    if end > 4 && name.byte(end) == '_' && "xyzrgba".contains(name[end + 1..]) {
+        out.push(PropertyChange { name: name.clone(), property: name[4..end].clone(), part: name[end + 1..].clone(), adds, reads })
     }
     out
 }
@@ -67,7 +67,7 @@ pub fn add_change_calls(mut calls: Set<str>, text: str) {
 pub fn property_changes(calls: Set<str>) -> Vec<PropertyChange> {
     let out: Vec<PropertyChange> = []
     for word in calls.items_view() { for change in changes_named(word) { out.push(change.clone()) } }
-    out.sort_by() { a, b => std.text.cmp(a.name, b.name) }
+    out.sort_by { a, b => std.text.cmp(a.name, b.name) }
     out
 }
 
@@ -92,7 +92,7 @@ pub fn PropertyChange.write(change: PropertyChange, class: str, text: str) -> Op
     // `Control.set_position` has another parameter, with a default. One without could only be guessed.
     let parameters = taken.split(", ")
     if !parameters[0].ends_with(": $kind") { return .None }
-    for other in parameters[1..parameters.len()] { if !other.contains(" = ") { return .None } }
+    for other in parameters[1..] { if !other.contains(" = ") { return .None } }
     let (parts, number) = parts_of(kind) ?? return .None
     // GDScript's whole numbers begin again below their smallest, and so do gdblood's own functions of vectors.
     let around = if change.adds && (kind == "i64" || number == "i32") { "@overflow(wrap)\n" } else { "" }

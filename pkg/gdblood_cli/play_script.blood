@@ -88,7 +88,7 @@ pub fn parse_command_line(number: u64, raw: str) -> ScriptLine {
         }
     }
     let is_still = command.starts_with("expect still ")
-    if is_still { command = "expect ${command["expect still ".len()..command.len()].trim()}" }
+    if is_still { command = "expect ${command["expect still ".len()..].trim()}" }
     ScriptLine { number, text, verb: command.split(" ")[0].clone(), command, is_anywhere, is_quiet, is_still }
 }
 
@@ -207,6 +207,7 @@ priv fn is_joined(c: u8) -> bool { c == '.' || c == '$' || c == '/' || c == '%' 
 priv fn is_name_byte(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' }
 
 /// What a session has shown so far.
+@derive(Copy)
 pub struct ScriptScore {
     pub checks: u64 = 0
     pub still: u64 = 0
@@ -227,7 +228,7 @@ pub fn ScriptLine.doubt(line: ScriptLine, before: Option<bool>, input: str) -> s
     if uses_perf_metric(line.command) { return "" }
     if input == "" { return if line.is_still { "" } else { "no input came before it, so it only says how the game starts. If that is meant: `expect still ..`" } }
     let was = before ?? return ""
-    let condition = line.command["expect ".len()..line.command.len()].trim()
+    let condition = line.command["expect ".len()..].trim()
     if line.is_still && !was { return "`$condition` is true now, and was not before `$input`. If that is meant, leave out `still`" }
     if !line.is_still && was { return "`$condition` was true before `$input` too, so it does not show that this did anything. If it is meant to stay true: `expect still ..`" }
     ""
@@ -249,7 +250,7 @@ pub fn split_reason(command: str) -> (str, str) {
     // Otherwise the text belongs to the condition: `look "Build it"`, `$$A.name == "x"`.
     let ends_here = is_name_byte(last) || last == ')' || last == ']' || last == '}' || last == '"' || last == '\''
     if !ends_here || JOINING.contains(words[words.len() - 1]) { return (command.clone(), "") }
-    (condition.clone(), inner[at..inner.len()].clone())
+    (condition.clone(), inner[at..].clone())
 }
 
 /// `Counter.total` for each function that Godot can call and that can only read: it borrows everything, and has no

@@ -108,7 +108,7 @@ priv fn Source.kind_of_type(source: Source, namespace_name: str, type_text: str,
         let kind = source.kind_of_type(namespace_name, inner[0], depth + 1)
         return if kind == .Some(.Object) { kind } else { .None }
     }
-    if type_text.starts_with("gdblood.") { return value_kind(type_text["gdblood.".len()..type_text.len()]) }
+    if type_text.starts_with("gdblood.") { return value_kind(type_text["gdblood.".len()..]) }
     let declared = source.declared.types[source.find_type(namespace_name, type_text) ?? return .None]
     if declared.is_alias { return if declared.mentions.is_empty() { .None } else { source.kind_of_type(declared.namespace_name, declared.mentions[0], depth + 1) } }
     // An enum that converts itself may be saved as anything.
@@ -162,7 +162,7 @@ pub fn lost_values(text: str, objects: Vec<SavedObject>, classes: Map<str, Class
             }
             let value = LostValue { line: number, class_name: object.class_name.clone(), field: name.clone() }
             if class.saved_named(name) is .Some(field) {
-                if field.kind is .Some(wanted) && kind_of_value(line[name.len() + 3..line.len()]) is .Some(kind) && !takes(wanted, kind) {
+                if field.kind is .Some(wanted) && kind_of_value(line[name.len() + 3..]) is .Some(kind) && !takes(wanted, kind) {
                     value.type_text = field.type_text.clone()
                     lost.push(value)
                 }

@@ -338,7 +338,7 @@ pub fn plan_generated(move files: Vec<SourceFile>, move bindings: Bindings, game
         for file in source.files { if file.path == problem.file { plan.packages.insert(file.path.clone(), file.package.clone()) } }
         plan.problems.push(problem.clone())
     }
-    plan.problems.sort_by() { a, b => compare_places(a, b) }
+    plan.problems.sort_by { a, b => compare_places(a, b) }
     plan.enums = move source.bindings.enums
     plan.source_files = move source.files
     plan
@@ -486,7 +486,7 @@ priv fn Source.non_counted_in_keep(source: Source, type_text: str) -> Option<str
         if source.engine_class(args[0]) is .Some(cls) && !source.bindings.is_counted(cls) { return .Some(cls) }
         return .None
     }
-    for container in ["Option", "Vec", "Map", "Set", "OrderedMap"] {
+    for container in ["Option", "Vec", "Map", "Set", "OrderedMap", "BTreeMap"] {
         if type_arguments(type_text, container) is .Some(args) {
             for arg in args {
                 if source.non_counted_in_keep(arg) is .Some(found) { return .Some(found) }
@@ -621,7 +621,7 @@ priv fn marker_form(marker: Marker) -> str {
 /// Whether a package can have classes for Godot. A file of rules for a class of another file need not say so itself.
 priv fn Source.uses_gdblood(source: Source, package: str) -> bool {
     if source.plain.any({ one => one.name == package }) { return false }
-    source.files.any() { file => file.package == package && file.text.contains("gdblood.") }
+    source.files.any { file => file.package == package && file.text.contains("gdblood.") }
 }
 
 priv const FUNCTION_MARKERS: Vec<str> = ["handler", "method", "property", "static", "steps", "background", "pointed", "places", "load_save", "command"]
@@ -959,7 +959,7 @@ priv fn Source.unsigned_in(source: Source, namespace_name: str, type_text: str, 
         seen.push(index)
         let declared = source.declared.types[index]
         if !has_derive(declared, "GodotType") && !declared.is_alias { continue }
-        let types = declared.fields.map() { field => field.type_text.clone() }
+        let types = declared.fields.map { field => field.type_text.clone() }
         for mention in declared.mentions { types.push(mention.clone()) }
         for text in types {
             // Blood itself refuses the field for an alias of `u64`.
@@ -1139,7 +1139,7 @@ priv fn Source.find_jobs(source: Source, mut plan: GeneratedPlan) -> Vec<JobLine
             if marker.word == "background" && !source.refuses_job(function, marker, mut plan) { jobs.push(source.job_line(i)) }
         }
     }
-    jobs.sort_by() { a, b => std.text.cmp(a.call.sort_key, b.call.sort_key) }
+    jobs.sort_by { a, b => std.text.cmp(a.call.sort_key, b.call.sort_key) }
     jobs
 }
 
@@ -1346,7 +1346,7 @@ priv fn Source.job_line(source: Source, index: u64) -> JobLine {
 priv fn values_name(function: FunctionDeclaration) -> str {
     let name = if function.owner.is_empty() { "" } else { "${function.owner}." }
     for word in plain_name(function.name).split("_") {
-        if !word.is_empty() { name.push("${std.text.upper(word[0..1])}${word[1..word.len()]}") }
+        if !word.is_empty() { name.push("${std.text.upper(word[0..1])}${word[1..]}") }
     }
     "${name}JobValues"
 }
@@ -1455,7 +1455,7 @@ priv fn without_frozen_inner(type_text: str) -> str {
     let out = ""
     let at: u64 = 0
     while at < type_text.len() {
-        let rest = type_text[at..type_text.len()]
+        let rest = type_text[at..]
         if rest.starts_with(prefix) {
             out.push("gdblood.Frozen")
             at += prefix.len()
@@ -1700,7 +1700,7 @@ priv fn Source.bound_values(source: Source, function: FunctionDeclaration, marke
         return .None
     }
     let names: Vec<str> = []
-    let listed: str = marker.rest[5..marker.rest.len()].clone()
+    let listed: str = marker.rest[5..].clone()
     for part in listed.split(",") { names.push(part.trim()) }
     if names.len() > MAX_BOUND_VALUES {
         plan.report(file, marker.line, "a signal can be connected with $MAX_BOUND_VALUES values at most. Put more in a struct with `@derive(gdblood.GodotType)`.")
@@ -1850,7 +1850,7 @@ pub fn Source.engine_base(source: Source, lines: ClassLines) -> str {
     let declared = source.declared.types[lines.class]
     if declared.fields.is_empty() { return "" }
     let base = declared.fields[0].type_text.clone()
-    if base.starts_with("gdblood.") { base["gdblood.".len()..base.len()].clone() } else { "" }
+    if base.starts_with("gdblood.") { base["gdblood.".len()..].clone() } else { "" }
 }
 
 /// A type as the bindings write it, where everything is in the namespace `gdblood`.
@@ -1932,7 +1932,7 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
     let file = source.files[getter.file]
     let range = ""
     if marker.rest.starts_with("range ") {
-        range = marker.rest[6..marker.rest.len()].trim()
+        range = marker.rest[6..].trim()
         for i in 0..range.len() {
             let c = range.byte(i)
             if c == '"' || c == '\\' || c == '$' {
@@ -1948,7 +1948,7 @@ priv fn Source.list_property(source: Source, index: u64, marker: Marker, name: s
         plan.report(file, getter.line, "`@property` belongs above the function that returns the value, such as `get_fill(me) -> f64` with `set_fill(me, value: f64)` beside it")
         return
     }
-    let property = getter.name[4..getter.name.len()].clone()
+    let property = getter.name[4..].clone()
     let setter_index: Option<u64> = .None
     for i in 0..source.declared.functions.len() {
         let other = source.declared.functions[i]
@@ -2100,7 +2100,7 @@ priv fn Source.check_trait_names(source: Source, classes: Vec<ClassLines>, mut p
             if functions.get_cloned(path) is .Some(found) {
                 let function = source.declared.functions[found]
                 plan.report(source.files[function.file], function.line, "`$owner` also has `$name` from the trait `${written.name}`. Blood would take this function for every `.$name(..)` without a word, also in the function itself, which then never ends. Rename one of the two.")
-            } else if written_ones.get_cloned(path) is .Some(reason) {
+            } else if written_ones.get_view(path) is .Some(reason) {
                 plan.report(source.files[written.file], written.line, "`$owner` already has a `.$name(..)`, which gdblood writes for $reason. Blood would take that one every time, and never `$name` of the trait `${written.name}`. Give the trait's method another name.")
             }
         }
@@ -2248,7 +2248,7 @@ pub fn Source.order_classes(source: Source, classes: Vec<ClassLines>) -> Vec<u64
         let declared = source.declared.types[classes[i].class]
         keyed.push(("${source.files[declared.file].package} ${declared.namespace_name} ${declared.name}", i))
     }
-    keyed.sort_by() { a, b => std.text.cmp(a.0, b.0) }
+    keyed.sort_by { a, b => std.text.cmp(a.0, b.0) }
     let order: Vec<u64> = []
     for entry in keyed { order.push(entry.1) }
     order
@@ -2301,16 +2301,16 @@ priv fn Source.needs_system(source: Source, namespace_name: str, services: Vec<s
 
 priv fn Source.write_class(source: Source, lines: ClassLines, class_name: str, mut list: GeneratedFile) {
     let constants = lines.constants.clone()
-    constants.sort_by() { a, b => std.text.cmp(a.sort_key, b.sort_key) }
+    constants.sort_by { a, b => std.text.cmp(a.sort_key, b.sort_key) }
     list.push_line("")
     for line in constants { source.write_line(line, "", mut list) }
     if !constants.is_empty() { list.push_line("") }
     let rules = lines.rules.clone()
-    rules.sort_by() { a, b => std.text.cmp(source.declared.functions[a].name, source.declared.functions[b].name) }
+    rules.sort_by { a, b => std.text.cmp(source.declared.functions[a].name, source.declared.functions[b].name) }
     for index in rules { source.write_rule(index, mut list) }
 
     let members = lines.members.clone()
-    members.sort_by() { a, b => std.text.cmp(a.sort_key, b.sort_key) }
+    members.sort_by { a, b => std.text.cmp(a.sort_key, b.sort_key) }
     let signals: Vec<str> = []
     for declared in source.declared.types {
         if !has_derive(declared, "Signal") { continue }

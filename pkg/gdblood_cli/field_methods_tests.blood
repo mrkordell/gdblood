@@ -296,6 +296,18 @@ test "a longer body leaves the methods alone" {
     assert fields_of(before) == fields_of(after)
 }
 
+test "BTreeMap and OrderedMap fields are treated as containers with defaults and resource tracking" {
+    let fields = "pub scores: std.BTreeMap<str, i64> = std.BTreeMap.new()\npub order: std.OrderedMap<str, i64> = std.OrderedMap.new()\npub icons: std.BTreeMap<str, gdblood.StyleBox> = std.BTreeMap.new()"
+    let plan = plan_fields(fields)
+    assert problems_in(plan) == ""
+    let text = fields_of(plan)
+    assert text.contains("pub fn Panel.take_scores(me: Panel) -> std.BTreeMap<str, i64> needs")
+    assert text.contains("pub fn Panel.take_order(me: Panel) -> std.OrderedMap<str, i64> needs")
+    assert text.contains("pub fn Panel.take_icons(me: Panel) -> std.BTreeMap<str, gdblood.StyleBox> needs")
+    assert is_container("std.BTreeMap<str, i64>") && is_container("BTreeMap<i64, str>")
+    assert text.split("gdblood.take_kept(").len() == 2
+}
+
 test "each type in a state gets code of its own, once" {
     let plan = plan_source("""
         namespace game
@@ -317,7 +329,7 @@ test "each type in a state gets code of its own, once" {
     assert problems_in(plan) == ""
     let files: Vec<str> = []
     for file in plan.files { if file.file_name.ends_with("_state.blood") { files.push(file.file_name.clone()) } }
-    files.sort_by() { a, b => std.text.cmp(a, b) }
+    files.sort_by { a, b => std.text.cmp(a, b) }
     assert files == ["game.Item_state.blood", "game.Mood_state.blood", "game.Player_state.blood"]
     let text = ""
     for file in plan.files { text.push(file.text) }

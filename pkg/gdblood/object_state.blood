@@ -86,6 +86,7 @@ pub linear struct OpenedCell<T> {
 priv const EDIT_IS_RUNNING: str = "this object's `edit` closure is still running further up. Call the engine, emit signals and use the object itself after the closure, not in it."
 
 /// Where the state of an object is. It is what the type that `gdblood` writes for each class holds.
+@sealed
 @derive(Copy)
 pub struct ObjectPlace {
     /// The box with the object's block.
@@ -119,7 +120,7 @@ pub trait ClassHandle {
 ///
 /// Once the object is freed, this and `edit` log an error and run the closure on a blank state, so a caller
 /// gets the class's default values and carries on, as it does after a call on a freed engine object.
-pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: |T| -> R) -> R needs { Godot } {
+pub fn read_state<T: Class + std.Storable + std.Portable + std.Shareable, R>(me: ObjectPlace, body: (T) -> R) -> R needs { Godot } {
     let opened_opt = open_state<T>(me, Class.class_name<T>())
     if keeps_plain<T>() {
         let state = match move opened_opt {
@@ -169,7 +170,7 @@ pub fn run_plain_tick<T: Class + std.Storable + std.Portable + std.Shareable>(
     object: u64,
     cell: u64,
     delta: f64,
-    body: |mut T, f64| -> (),
+    body: (mut T, f64) -> (),
 ) -> i64 {
     if !keeps_plain<T>() { return -1 }
     let me = ObjectPlace { block, cell, object: Object.from_id(object) }
@@ -205,7 +206,7 @@ pub fn run_plain_shown_tick<T: Class + ComparedState + std.Storable + std.Portab
     object: u64,
     cell: u64,
     delta: f64,
-    body: |mut T, f64| -> (),
+    body: (mut T, f64) -> (),
 ) -> i64 {
     if !keeps_plain<T>() { return -1 }
     let me = ObjectPlace { block, cell, object: Object.from_id(object) }
@@ -390,7 +391,7 @@ priv fn close_state<T: Class + std.Storable + std.Portable + std.Shareable>(move
 
 /// Looks at the state while its box is open, so `body` must do no more than read a number.
 @inline(always)
-pub fn look_inside<T: Class + std.Storable + std.Portable + std.Shareable, R>(opened: OpenedState<T>, body: |T| -> R) -> R {
+pub fn look_inside<T: Class + std.Storable + std.Portable + std.Shareable, R>(opened: OpenedState<T>, body: (T) -> R) -> R {
     match opened.state {
         .Some(state) => look_at<T, R>(state, body)
         .None => body(opened.cell.block.cells[opened.cell.index].plain[0])

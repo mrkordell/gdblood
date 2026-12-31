@@ -45,7 +45,7 @@ priv enum NameMeaning {
 }
 
 /// What copies when it is cloned however short it is, unlike a text.
-priv const LISTS: Vec<str> = ["Vec", "Map", "Set", "OrderedMap", "VecDeque", "SecureMap", "bytes.Bytes"]
+priv const LISTS: Vec<str> = ["Vec", "Map", "Set", "OrderedMap", "BTreeMap", "VecDeque", "SecureMap", "bytes.Bytes"]
 
 /// Methods of lists, maps and `Option` that only read them, as `[T]` or `view T` can. Another one may need a value of its own.
 priv const READING: Vec<str> = ["all", "any", "clone", "contains", "get_view", "is_empty", "is_none", "is_some", "keys_view", "len", "to_owned", "view_of"]
@@ -757,7 +757,7 @@ priv fn SourceFile.is_in_pattern(file: SourceFile, at: u64) -> bool {
 
 // Types, as the author wrote them.
 
-priv fn without_view(type_text: str) -> str { if type_text.starts_with("view ") { type_text[5..type_text.len()].trim() } else { type_text.clone() } }
+priv fn without_view(type_text: str) -> str { if type_text.starts_with("view ") { type_text[5..].trim() } else { type_text.clone() } }
 
 /// Whether a value of this type is only a view of something, which costs nothing to hand on.
 priv fn is_lent_type(type_text: str) -> bool { type_text.starts_with("view ") || type_text.starts_with("[") }
@@ -765,7 +765,7 @@ priv fn is_lent_type(type_text: str) -> bool { type_text.starts_with("view ") ||
 /// Whether a value of this type has a list in it, as far as the author's types say.
 priv fn Source.holds_list(source: Source, space: str, type_text: str, depth: u64) -> bool {
     if depth > MOST_NAMES || is_lent_type(type_text) || type_text.starts_with("fn(") { return false }
-    let plain: str = if type_text.starts_with("std.") { type_text[4..type_text.len()].clone() } else { type_text.clone() }
+    let plain: str = if type_text.starts_with("std.") { type_text[4..].clone() } else { type_text.clone() }
     if plain.starts_with("(") && plain.ends_with(")") { return type_parts(plain[1..plain.len() - 1].clone()).any({ part => source.holds_list(space, part, depth + 1) }) }
     let outer = plain.split("<")[0].clone()
     if LISTS.contains(outer) { return true }
@@ -795,7 +795,7 @@ priv fn type_parts(text: str) -> Vec<str> {
             start = at + 1
         }
     }
-    parts.push(text[start..text.len()].trim())
+    parts.push(text[start..].trim())
     parts
 }
 

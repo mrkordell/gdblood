@@ -57,7 +57,7 @@ pub fn read_libraries(text: str, system: str = this_system()) -> Vec<NamedLibrar
             if section == "libraries" && !is_for_other_system(key, system) {
                 let value = path ?? fail Stopped { reason: "$line: gdblood cannot read the value of `$key`. It has to be a path in quotes" }
                 if value.contains("\\") { fail Stopped { reason: "$line: gdblood cannot read the path of `$key`, which has a `\\` in it" } }
-                libraries.retain() { library => library.key != key }
+                libraries.retain { library => library.key != key }
                 libraries.push(NamedLibrary { key: key.clone(), path: value, line })
             }
             key = ""
@@ -188,7 +188,7 @@ pub fn no_library_loads(libraries: Vec<NamedLibrary>, processor: str, project: s
 
 /// Godot takes a path without `res://` from the folder of the `.gdextension` file.
 pub fn path_of(library: NamedLibrary, project: str, file: str) -> str {
-    if library.path.starts_with("res://") { return std.path.join(project, library.path["res://".len()..library.path.len()].clone()) }
+    if library.path.starts_with("res://") { return std.path.join(project, library.path["res://".len()..].clone()) }
     std.path.normalize(std.path.join(file, "../${library.path}"))
 }
 
@@ -293,14 +293,14 @@ pub fn set_compatibility_minimum(text: str, version: str) -> Option<str> {
         if !in_config { continue }
         let no_comment: str = trimmed.split(";")[0].trim()
         if no_comment.starts_with("compatibility_minimum") {
-            let rest: str = no_comment["compatibility_minimum".len()..no_comment.len()].trim()
+            let rest: str = no_comment["compatibility_minimum".len()..].trim()
             if rest.starts_with("=") {
                 lines[i] = "compatibility_minimum = \"$version\"$line_cr"
                 return .Some(std.text.join(lines, "\n"))
             }
         }
         if no_comment.starts_with("entry_symbol") {
-            let rest: str = no_comment["entry_symbol".len()..no_comment.len()].trim()
+            let rest: str = no_comment["entry_symbol".len()..].trim()
             if rest.starts_with("=") { entry_line = .Some(i) }
         }
     }

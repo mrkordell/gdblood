@@ -135,14 +135,14 @@ pub fn read_run_options(words: Vec<str>) -> RunOptions fails { Stopped } {
             continue
         }
         if word.starts_with("--jobs=") {
-            let raw = word["--jobs=".len()..word.len()].clone()
+            let raw = word["--jobs=".len()..].clone()
             let count = number_in(raw) ?? 0
             if count == 0 { fail Stopped { reason: "--jobs needs a positive number" } }
             options.jobs = .Some(count)
             continue
         }
         if word.starts_with("-j") && word.len() > 2 {
-            let raw = word[2..word.len()].clone()
+            let raw = word[2..].clone()
             let count = number_in(raw) ?? 0
             if count == 0 { fail Stopped { reason: "-j needs a positive number" } }
             options.jobs = .Some(count)
@@ -191,7 +191,7 @@ pub fn resolve_play_jobs(cli_jobs: Option<u64>, env_jobs: Option<str>, script_co
 /// Extracts the owning PID from a directory name shaped `<prefix><pid>-<rand>`.
 pub fn parse_pid_dir(name: str, prefix: str) -> Option<u64> {
     if !name.starts_with(prefix) { return .None }
-    let rest = name[prefix.len()..name.len()]
+    let rest = name[prefix.len()..]
     let dash = (try rest.find("-")).ok() ?? return .None
     let pid = number_in(rest[0..dash]) ?? return .None
     if pid == 0 { return .None }
@@ -318,8 +318,15 @@ pub fn run_script_worker(spec_path: str) -> u8 needs { std.sys.Clock, std.sys.En
     0
 }
 
+@derive(Copy)
+pub struct PlayRunFlags {
+    pub is_json: bool = false
+    pub global_ui_only: bool = false
+}
+
 /// Returns the exit status: 0 if every session passed.
-pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, is_json: bool, global_ui_only: bool, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+pub fn run_scripts(workspace: GameWorkspace, plain: Option<str>, here: str, gdblood: str, flags: PlayRunFlags, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Signals, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let (is_json, global_ui_only) = (flags.is_json, flags.global_ui_only)
     let options = read_run_options(words)?
     if global_ui_only { options.is_ui_only = true }
     if options.shots != "" {

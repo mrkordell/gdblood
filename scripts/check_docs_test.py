@@ -212,7 +212,7 @@ def main() -> int:
     own = run("docs", "Main").stdout
     if "Main extends " not in own or f"{package.name}/main.blood:" not in own:
         sys.exit(f"`gdblood docs Main` does not describe the game's class:\n{own}")
-    if "from gdblood: " not in own or "body: |mut Main.State| -> R" not in run("docs", "Main.edit_in_place").stdout or run("docs", "Main.set_clicks", "start_job").returncode != 0:
+    if "from gdblood: " not in own or "body: (mut Main.State) -> R" not in run("docs", "Main.edit_in_place").stdout or run("docs", "Main.set_clicks", "start_job").returncode != 0:
         sys.exit(f"`gdblood docs` does not know what gdblood adds to a class:\n{own}")
     if "me.after(" not in run("docs", "await").stdout or "gdblood.Handler<Main" not in run("docs", "Main.CLICKED").stdout:
         sys.exit("`gdblood docs` does not know `me.after`, or the constant of a handler")

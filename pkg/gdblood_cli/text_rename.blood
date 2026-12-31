@@ -28,7 +28,7 @@ priv struct WordChanges {
 
 /// Whether the word stands at `at`, and is not a part of a longer one.
 priv fn is_word_at(text: str, word: str, at: u64) -> bool {
-    text[at..text.len()].starts_with(word) && (at == 0 || !is_word_byte(text.byte(at - 1))) && !is_word_byte(byte_at(text, at + word.len()))
+    text[at..].starts_with(word) && (at == 0 || !is_word_byte(text.byte(at - 1))) && !is_word_byte(byte_at(text, at + word.len()))
 }
 
 priv fn is_word_byte(c: u8) -> bool { is_name_start(c) || is_digit(c) }
@@ -41,7 +41,7 @@ priv fn WordChanges.finish(w: WordChanges) -> RenamedText {
         renamed.text.push(w.new)
         from = at + w.old.len()
     }
-    renamed.text.push(w.text[from..w.text.len()])
+    renamed.text.push(w.text[from..])
     renamed.left = lines_at(w.text, w.left)
     renamed
 }
@@ -177,8 +177,8 @@ pub fn rename_in_gdscript(text: str, old: str, new: str) -> RenamedText {
         if c == '"' || c == '\'' {
             let mark: str = text[at..at + 1].clone()
             let end = after_quoted(text, at)
-            if text[at..text.len()].starts_with("$mark$mark$mark") {
-                let rest: str = text[at + 3..text.len()].clone()
+            if text[at..].starts_with("$mark$mark$mark") {
+                let rest: str = text[at + 3..].clone()
                 end = at + 3 + ((try rest.find("$mark$mark$mark")).ok() ?? rest.len()) + 3
                 end = std.num.min(end, text.len())
             }
@@ -235,7 +235,7 @@ pub fn rename_in_extension_file(text: str, old: str, new: str) -> RenamedText {
     let start: u64 = 0
     for line in text.split("\n") {
         if line.starts_with("[") { in_icons = line.starts_with("[icons]") }
-        if in_icons && is_word_at("$line ", old, 0) && line[old.len()..line.len()].trim().starts_with("=") { w.changed.push(start) }
+        if in_icons && is_word_at("$line ", old, 0) && line[old.len()..].trim().starts_with("=") { w.changed.push(start) }
         start += line.len() + 1
     }
     w.finish()

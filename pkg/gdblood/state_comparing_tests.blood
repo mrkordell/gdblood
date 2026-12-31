@@ -17,6 +17,7 @@ priv enum Mood {
 }
 
 /// A generic struct, whose field types are only known where it is used.
+@derive(Copy)
 priv struct Pair<A, B> {
     pub first: A
     pub second: B
@@ -101,7 +102,7 @@ priv fn full_state() -> Everything {
 }
 
 /// Whether a copy counts as the same, and as different after `change`.
-priv fn is_noticed(change: |mut Everything| -> ()) -> bool {
+priv fn is_noticed(change: (mut Everything) -> ()) -> bool {
     let before = full_state()
     let after = before.clone()
     if !Everything.Comparison.same(before, after, ALL_FIELDS) { return false }
@@ -110,55 +111,55 @@ priv fn is_noticed(change: |mut Everything| -> ()) -> bool {
 }
 
 test "a copy of a state is the same, and so is a state with a NaN" {
-    assert !is_noticed() { mut _s => {} }
+    assert !is_noticed { mut _s => {} }
     let a = full_state()
     a.share = 0.0 / 0.0
     a.anything = .Float(0.0 / 0.0)
-    assert Everything.Comparison.same(a, a.clone(), ALL_FIELDS)
+    assert Everything.Comparison.same(a, a, ALL_FIELDS)
 }
 
 test "a change of a plain field is noticed" {
-    assert is_noticed() { mut s => s.count = 5 }
-    assert is_noticed() { mut s => s.small = 1 }
-    assert is_noticed() { mut s => s.is_open = true }
-    assert is_noticed() { mut s => s.name = "Anna" }
-    assert is_noticed() { mut s => s.share = 0.0 / 0.0 }
-    assert is_noticed() { mut s => s.part = -0.0 }
+    assert is_noticed { mut s => s.count = 5 }
+    assert is_noticed { mut s => s.small = 1 }
+    assert is_noticed { mut s => s.is_open = true }
+    assert is_noticed { mut s => s.name = "Anna" }
+    assert is_noticed { mut s => s.share = 0.0 / 0.0 }
+    assert is_noticed { mut s => s.part = -0.0 }
 }
 
 test "a change deep in a struct, enum, list, map, set, option, tuple or array is noticed" {
-    assert is_noticed() { mut s => s.wound.depth = 1.0 }
-    assert is_noticed() { mut s => s.wounds[0].place = "leg" }
-    assert is_noticed() { mut s => s.wounds.push(Wound {}) }
-    assert is_noticed() { mut s => s.mood = .Calm }
-    assert is_noticed() { mut s => s.mood = .Angry { at: ["Bob"], wounds: [Wound { place: "leg", depth: 2.5 }] } }
-    assert is_noticed() { mut s => s.mood = .Named("Bob", 1) }
-    assert is_noticed() { mut s => s.grid[0][1] = 2.5 }
-    assert is_noticed() { mut s => s.grid[1].push(0.0) }
-    assert is_noticed() { mut s => s.scores.insert("b", [0.0]) }
-    assert is_noticed() { mut s => s.scores.insert("c", []) }
-    assert is_noticed() { mut s => let _ = s.seen.insert(4) }
-    assert is_noticed() { mut s => s.maybe = .Some(.None) }
-    assert is_noticed() { mut s => s.maybe = .Some(.Some(Wound { depth: 4.0 })) }
-    assert is_noticed() { mut s => s.both = (1, ("x", 2.5)) }
-    assert is_noticed() { mut s => s.corners[2] = 1.0 }
-    assert is_noticed() { mut s => s.pair.second = .None }
+    assert is_noticed { mut s => s.wound.depth = 1.0 }
+    assert is_noticed { mut s => s.wounds[0].place = "leg" }
+    assert is_noticed { mut s => s.wounds.push(Wound {}) }
+    assert is_noticed { mut s => s.mood = .Calm }
+    assert is_noticed { mut s => s.mood = .Angry { at: ["Bob"], wounds: [Wound { place: "leg", depth: 2.5 }] } }
+    assert is_noticed { mut s => s.mood = .Named("Bob", 1) }
+    assert is_noticed { mut s => s.grid[0][1] = 2.5 }
+    assert is_noticed { mut s => s.grid[1].push(0.0) }
+    assert is_noticed { mut s => s.scores.insert("b", [0.0]) }
+    assert is_noticed { mut s => s.scores.insert("c", []) }
+    assert is_noticed { mut s => let _ = s.seen.insert(4) }
+    assert is_noticed { mut s => s.maybe = .Some(.None) }
+    assert is_noticed { mut s => s.maybe = .Some(.Some(Wound { depth: 4.0 })) }
+    assert is_noticed { mut s => s.both = (1, ("x", 2.5)) }
+    assert is_noticed { mut s => s.corners[2] = 1.0 }
+    assert is_noticed { mut s => s.pair.second = .None }
 }
 
 test "a change of an engine value, a resource or an object is noticed" {
-    assert is_noticed() { mut s => s.place.y = 1.0 }
-    assert is_noticed() { mut s => s.label = Label.none() }
-    assert is_noticed() { mut s => s.icon = .Some(Texture2D.from_id((1 << 63) + 2)) }
-    assert is_noticed() { mut s => s.door = gate(10) }
-    assert is_noticed() { mut s => s.doors.insert(1, gate(0)) }
-    assert is_noticed() { mut s =>
+    assert is_noticed { mut s => s.place.y = 1.0 }
+    assert is_noticed { mut s => s.label = Label.none() }
+    assert is_noticed { mut s => s.icon = .Some(Texture2D.from_id((1 << 63) + 2)) }
+    assert is_noticed { mut s => s.door = gate(10) }
+    assert is_noticed { mut s => s.doors.insert(1, gate(0)) }
+    assert is_noticed { mut s =>
         s.anything = .Dictionary([DictionaryEntry { key: .String("k"), value: .Array([.Float(1.5), .Object(Object.from_id(9))]) }])
     }
-    assert is_noticed() { mut s => s.action.bound = [.Int(2)] }
+    assert is_noticed { mut s => s.action.bound = [.Int(2)] }
 }
 
 test "a type that contains itself is compared as deep as it goes" {
-    assert is_noticed() { mut s => s.root.leaves[1].leaves[0].leaves.push(Branch {}) }
+    assert is_noticed { mut s => s.root.leaves[1].leaves[0].leaves.push(Branch {}) }
 }
 
 test "one field is compared on its own" {

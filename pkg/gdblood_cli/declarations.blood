@@ -334,14 +334,14 @@ priv fn marker_on_line(file: SourceFile, at: u64) -> Option<Marker> {
     let end: u64 = 1
     while end < text.len() && text.byte(end) != ' ' && text.byte(end) != '\t' { end += 1 }
     let word = text[1..end].clone()
-    let rest = text[end..text.len()].trim()
+    let rest = text[end..].trim()
     // A marker that was commented out, and no slip of the finger.
     if line.starts_with("/////") { return .None }
     let is_doc = line.starts_with("///") && !line.starts_with("////") && line.byte(std.num.min(3, line.len() - 1)) != '!'
     if is_doc && MARKER_WORDS.contains(word) { return .Some(Marker { word, rest, line: token.line }) }
     // `@ tool` has its word after the space.
     // `@gdblood.handler` and `@handler(with: id)` are how attributes are written.
-    let plain: str = if word.starts_with("gdblood.") { word[8..word.len()].clone() } else { word.clone() }
+    let plain: str = if word.starts_with("gdblood.") { word[8..].clone() } else { word.clone() }
     let meant = meant_marker(if word == "" { rest } else { plain })
     // `@handler(with: id)`, and not `@tool(x) does this (see above)`.
     let is_call = word.contains("(") && !word.contains(")") && rest.split(")").len() == 2 && rest.ends_with(")")
@@ -828,7 +828,7 @@ priv fn Declarations.read_trait(
 }
 
 /// `match` for `r#match`, which is how Blood writes a name that is also a keyword.
-priv fn plain_name(name: str) -> str { if name.starts_with("r#") { name[2..name.len()].clone() } else { name.clone() } }
+priv fn plain_name(name: str) -> str { if name.starts_with("r#") { name[2..].clone() } else { name.clone() } }
 
 /// Whether a name is written as constants are: `CUT_PLAYER`.
 pub fn is_constant_name(name: str) -> bool {

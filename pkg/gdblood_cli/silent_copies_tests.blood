@@ -59,7 +59,7 @@ priv const QUEUES: str = """
 priv fn copies_in(line: str, convention: str = "") -> Vec<Problem> {
     let text = QUEUES.replace("CONVENTION", convention).replace("LINE", line)
     let plan = plan_generated([SourceFile.read("mill/queue.blood", "mill", text)], Bindings.parse("class\tNode\tObject\n"), [])
-    plan.problems.filter() { problem => problem.message.contains("with everything in it") }
+    plan.problems.filter { problem => problem.message.contains("with everything in it") }
 }
 
 test "a choice that copies a list gets a warning, with the line that lends it" {
@@ -181,4 +181,11 @@ test "a type of another package gets its name" {
     let drawing = SourceFile.read("draw/draw.blood", "draw", "namespace draw\n\npub fn next(m: map.Maker, asked: bool) -> u64 {\n    let from = if asked { m.parts } else { m.rough }\n    from.len()\n}\n")
     let plan = plan_generated([parts, drawing], Bindings.parse("class\tNode\tObject\n"), [])
     assert plan.problems.any({ problem => problem.fix.contains("let from: view Vec<map.Part> = if asked") })
+}
+
+test "BTreeMap is warned on silent copy just like Map and OrderedMap" {
+    let code = "namespace shop\n\npub struct Shelf { pub left: std.BTreeMap<str, i64> = std.BTreeMap.new(), pub right: std.BTreeMap<str, i64> = std.BTreeMap.new() }\n\npub fn count(s: Shelf, asked: bool) -> u64 {\n    let chosen = if asked { s.left } else { s.right }\n    chosen.len()\n}\n"
+    let file = SourceFile.read("shop/shelf.blood", "shop", code)
+    let plan = plan_generated([file], Bindings.parse("class\tNode\tObject\n"), [])
+    assert plan.problems.any({ problem => problem.message.contains("copies all of") && problem.fix.contains("let chosen: view std.BTreeMap<str, i64>") })
 }
