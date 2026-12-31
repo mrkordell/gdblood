@@ -29,7 +29,16 @@ pub struct TurnLab.State {
     pub noop_ticks: i64 = 0
     pub steps: i64 = 0
     pub label: str = "3 × 13 tiles · ok"
+    pub tags: Vec<i64> = []
     pub big: Vec<i64> = []
+}
+
+pub fn TurnLab._ready(me: TurnLab) needs { gdblood.Godot } {
+    me.edit_in_place() { mut s =>
+        for i in 0i64..12i64 {
+            s.tags.push(i)
+        }
+    }
 }
 
 /// @method
@@ -320,6 +329,14 @@ def main() -> int:
         rc, answers, err = run_play("start", "--scene", "res://turn_lab.tscn")
         expect(rc == 0 and answers and not answers[0].get("error"), "failed to start turn_lab.tscn", (rc, answers, err))
 
+        # Regression: `diff --since start` and `diff --since -1` on unchanged >8-item array must emit zero false diffs & zero __gdblood_summary!
+        for diff_cmd in (("diff", "--since", "start"), ("diff", "--since", "-1")):
+            rc_d, answers_d, _ = run_play(*diff_cmd)
+            raw_d = json.dumps(answers_d)
+            expect(rc_d == 0 and answers_d[0].get("value", {}).get("changes") == []
+                   and "__gdblood_summary" not in raw_d,
+                   f"`{' '.join(diff_cmd)}` emitted false diff or leaked __gdblood_summary on unchanged node", (rc_d, answers_d))
+
         # 1. Blocked click & hover return structured `blocker` + `target` diagnostics (with live `@N` handles).
         rc, answers, _ = run_play("click", "Blocked")
         ans = answers[0]
@@ -502,6 +519,18 @@ def main() -> int:
         expect(rc == 0 and not answers[0].get("error")
                and answers[0].get("turn", {}).get("state_changes") == [],
                "untouched-version click reported spurious state_changes", (rc, answers, err))
+
+        # `diff --since -1` and `diff --since start` after 50k mutation never leak __gdblood_summary and report zero false diffs on unchanged turns.
+        rc_d1, answers_d1, _ = run_play("diff", "--since", "-1")
+        raw_d1 = json.dumps(answers_d1)
+        expect(rc_d1 == 0 and answers_d1[0].get("value", {}).get("changes") == []
+               and "__gdblood_summary" not in raw_d1,
+               "`diff --since -1` emitted false diff or leaked __gdblood_summary after Noop", (rc_d1, answers_d1))
+        rc_ds, answers_ds, _ = run_play("diff", "--since", "start")
+        raw_ds = json.dumps(answers_ds)
+        expect(rc_ds == 0 and "__gdblood_summary" not in raw_ds
+               and any(c.get("field") == "big" and c.get("after") == "50000 items" for c in answers_ds[0].get("value", {}).get("changes", [])),
+               "`diff --since start` leaked __gdblood_summary or failed to format 50k summary cleanly", (rc_ds, answers_ds))
 
         # `gdblood play run` on a `.play` script with multi-byte UTF-8 (`×`, `·`) and 50k-element mutation!
         play_script = GAME / "big_utf8.play"

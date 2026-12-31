@@ -194,13 +194,16 @@ func _collect_state_changes() -> Array[String]:
 	var deadline_us := start_us + MAX_TURN_US
 	var byte_acc: Array[int] = [0]
 	var truncated := false
+	var any_budget_hit := false
 	var live_ids := {}
 	var nodes: Array = play.dvr._blood_nodes()
+	for n in nodes:
+		var live_node: Node = n
+		live_ids[live_node.get_instance_id()] = true
 
 	for n in nodes:
 		var node: Node = n
 		var id: int = node.get_instance_id()
-		live_ids[id] = true
 		var path: String = play.short_path(node)
 		var ver: Variant = node.get("gdblood_state_version")
 		if not _before_versions.has(id):
@@ -231,7 +234,7 @@ func _collect_state_changes() -> Array[String]:
 		for fname in sorted_names:
 			var key := str(fname)
 			if play.dvr.is_heavy_field(id, key):
-				new_fields[key] = {"__gdblood_summary": "large field"}
+				new_fields[key] = {"__gdblood_summary": play.dvr.heavy_field_summary(id, key)}
 				skipped_heavy.append(key)
 				continue
 			if Time.get_ticks_usec() >= deadline_us:
@@ -244,7 +247,7 @@ func _collect_state_changes() -> Array[String]:
 				continue
 			var info: Dictionary = play.dvr.summarize_field_value(got[key], f_us)
 			if bool(info.is_heavy) or f_us > MAX_FIELD_US:
-				play.dvr.mark_heavy_field(id, key)
+				play.dvr.mark_heavy_field(id, key, str(info.summary))
 			var cur_val: Variant = info.value
 			new_fields[key] = cur_val
 			if prev_fields.has(key):
@@ -280,17 +283,19 @@ func _collect_state_changes() -> Array[String]:
 			else:
 				if not _append_bounded(lines, byte_acc, "%s: state changed" % path):
 					truncated = true
+		if budget_hit:
+			any_budget_hit = true
 		if truncated or budget_hit:
 			break
 
-	if not truncated:
+	if not truncated and not any_budget_hit:
 		for old_id in _before_versions:
 			if not live_ids.has(old_id):
 				var old_path: String = _before_versions[old_id].path
 				if not _append_bounded(lines, byte_acc, "- %s (removed)" % old_path):
 					truncated = true
 					break
-	if truncated and lines.size() < MAX_TURN_STATE_CHANGES + 1:
+	if (truncated or any_budget_hit) and lines.size() < MAX_TURN_STATE_CHANGES + 1:
 		lines.append(".. (truncated)")
 	return lines
 
