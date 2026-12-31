@@ -1,14 +1,14 @@
 # Platforms
 
-What a `gdblood` extension can build and run on, with Blood `0.0.28` and Godot 4.7.2. Play in the editor builds and runs
+What a `gdblood` extension can build and run on, with Blood `0.0.29` and Godot 4.7.2. Play in the editor builds and runs
 natively on Linux `x86_64`, Windows `x86_64` (headless, with `llvm-mingw`), and macOS 15 `arm64` (headless and Metal window,
 with Apple's Command Line Tools). The Linux-cross-compiled examples (`windows.yml`, `macos.yml`) last ran on Blood `0.0.26`.
 
 | Platform | Builds | Loads and runs | Missing |
 |---|---|---|---|
 | Linux `x86_64` | Yes | Yes, in the editor and in an exported release build | An old-glibc sysroot for public releases, see below |
-| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS) and from Linux | Play in the headless editor (debug, Blood `0.0.28`) and cross-compiled release examples | A native window and an exported game are not yet tested in CI |
-| macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.28`), and cross-compiled examples | An exported app, signing, and notarization |
+| Windows `x86_64` | Yes, natively with `llvm-mingw` (no Bash/VS) and from Linux | Play in the headless editor (debug, Blood `0.0.29`) and cross-compiled release examples | A native window and an exported game are not yet tested in CI |
+| macOS `arm64` | Yes, natively with Apple's Command Line Tools and from Linux | Play in the editor, headless and in a Metal window (debug, Blood `0.0.29`), and cross-compiled examples | An exported app, signing, and notarization |
 | macOS `x86_64` | Yes, on Linux | `hello_gdblood` as a release build, in Rosetta (Blood `0.0.26`) | Native builds and an Intel Mac |
 
 ## One-step toolchain installer
@@ -21,7 +21,7 @@ one-click **Install Now**, and **Check Again & Build** (detecting the fresh inst
 Godot).
 
 The installers fetch and SHA-256-verify the latest release archive from GitHub Releases together with the pinned Blood
-`0.0.28` toolchain (and `llvm-mingw` on Windows), put them where Godot's editor plugin searches automatically, and run a
+`0.0.29` toolchain (and `llvm-mingw` on Windows), put them where Godot's editor plugin searches automatically, and run a
 `--version` smoke test. Both scripts are idempotent and safe to re-run.
 
 **Windows 10/11 (PowerShell, x64 — zero Bash, zero Visual Studio):**
@@ -30,7 +30,7 @@ The installers fetch and SHA-256-verify the latest release archive from GitHub R
 irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 | iex
 ```
 
-- Installs `gdblood.exe`, `gdblood-clang.exe`, Blood `0.0.28` (with restored `std-store` proof timestamps), and
+- Installs `gdblood.exe`, `gdblood-clang.exe`, Blood `0.0.29` (with restored `std-store` proof timestamps), and
   `llvm-mingw` into `%LOCALAPPDATA%\gdblood\tools` (or `-ToolsDir` / `GDBLOOD_TOOLS`).
 - Adds the tools and Blood directories to User `PATH` without duplicates (pass `-NoPath` or `GDBLOOD_NO_PATH=1` to skip).
 - Pin a release with `.\scripts\install.ps1 -Version v0.5.0` (or `$env:GDBLOOD_VERSION = 'v0.5.0'`).
@@ -41,7 +41,7 @@ irm https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.ps1 
 curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
 ```
 
-- Installs `gdblood` and Blood `0.0.28` into `~/.local/share/gdblood/tools` (or `--tools-dir` / `GDBLOOD_TOOLS`), and
+- Installs `gdblood` and Blood `0.0.29` into `~/.local/share/gdblood/tools` (or `--tools-dir` / `GDBLOOD_TOOLS`), and
   symlinks `~/.local/bin/gdblood` and `~/.local/bin/blood` (or `--bin-dir`; pass `--no-symlinks` to skip).
 - On macOS, links `~/Library/Caches/gdblood/tools` to the tools directory so Godot's editor plugin finds `gdblood` with
   no extra environment variables, and checks for Apple's Command Line Tools (`xcode-select --install`).
@@ -239,7 +239,7 @@ on a Mac can also join `macos-arm64` and `macos-x86_64` into a universal library
 if you invoke `blood build` directly.)
 
 On a Mac (`arm64`), `gdblood build`, Play in the editor, and the export plugin build natively with only Apple's Command Line
-Tools — no Homebrew, Xcode, or Bash required. Install `gdblood` and Blood `0.0.28` in one step:
+Tools — no Homebrew, Xcode, or Bash required. Install `gdblood` and Blood `0.0.29` in one step:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mrkordell/gdblood/dev/scripts/install.sh | sh
@@ -268,7 +268,7 @@ runs natively on macOS 15 `arm64`.
 
 ## Releases
 
-Tagged releases (`v*.*.*`, built by `.github/workflows/release.yml` with Blood `0.0.28`) publish four archives and a checksum
+Tagged releases (`v*.*.*`, built by `.github/workflows/release.yml` with Blood `0.0.29`) publish four archives and a checksum
 file:
 
 | File | Contents |
@@ -279,7 +279,7 @@ file:
 | `gdblood-addon-v<version>.zip` | Pure GDScript editor plugin (`addons/gdblood/`), licenses, and `VERSION`, with no compiled binaries (for dropping into a Godot project or the Godot Asset Library) |
 | `SHA256SUMS.txt` | SHA-256 checksums for all four archives |
 
-These archives do not bundle Blood `0.0.28`, `llvm-mingw`, or Apple's Command Line Tools; use the
+These archives do not bundle Blood `0.0.29`, `llvm-mingw`, or Apple's Command Line Tools; use the
 [one-step toolchain installer](#one-step-toolchain-installer) (`scripts/install.ps1` on Windows, `scripts/install.sh` on
 macOS/Linux) to fetch and verify both gdblood and its pinned dependencies automatically. macOS binaries are ad-hoc
 signed, not notarized; if downloaded with a browser, remove quarantine with `xattr -dr com.apple.quarantine` before
@@ -301,31 +301,66 @@ line in `SHA256SUMS.txt`.
 ## Blood toolchain pin
 
 `gdblood` pins a single Blood release across CI, release builds, the editor plugin, and both one-step installers, with
-`.github/toolchain.env` and `.github/workflows/release.yml` as the canonical sources. `gdblood` manifests already accept
-both legacy `Ffi { common/linux/macos/windows: Link { ... } }` blocks and Blood `0.0.29` target-filtered
-`Ffi { links: [Link { target: ..., ... }] }` blocks without clobbering user `ffi:` blocks during `check`, `generate`,
-`build`, or `upgrade`, and repository invariants check every package's `@export` and `extern service` C symbols against
-its `package.blood` `ffi.symbols` allowlist (including `test_deps`).
+`.github/toolchain.env` and `.github/workflows/release.yml` as the canonical sources. `gdblood` manifests use Blood
+`0.0.29` target-filtered `Ffi { links: [Link { target: ..., ... }] }` blocks while continuing to accept legacy
+`Ffi { common/linux/macos/windows: Link { ... } }` blocks without clobbering user `ffi:` blocks during `check`,
+`generate`, `build`, or `upgrade`, and repository invariants check every package's `@export` and `extern service` C
+symbols against its `package.blood` `ffi.symbols` allowlist (including `test_deps`).
 
-When bumping the Blood toolchain pin (for example from `0.0.28` to `0.0.29`), update all synchronized pin files together:
+### Blood upgrade & idiom adoption checklist
+
+Every Blood release upgrade (`0.0.29` -> `0.0.30`, ...) follows two mandatory passes: **1. Compatibility & pin bump**
+so nothing breaks, and **2. Idiom & stdlib adoption** so `gdblood` stays idiomatic and benefits from new Blood
+features instead of carrying old workarounds forward.
+
+#### 1. Compatibility & pin bump
+
+Update all synchronized pin files together:
 
 1. `.github/toolchain.env` — `BLOOD_VERSION` and Linux `BLOOD_SHA256`.
 2. `.github/workflows/release.yml` — `BLOOD_VERSION`, `BLOOD_WINDOWS_SHA256`, `BLOOD_MACOS_SHA256`, and
    `BLOOD_MACOS_INSTALLER_SHA256`.
-3. `pkg/gdblood_cli/library_source.blood` — `WANTED_BLOOD` (read by `doctor`, `upgrade`, `version`, and the Godot editor
-   plugin).
-4. `scripts/library_source.sh` — `BLOOD_VERSION`.
-5. `starter/godot/addons/gdblood/source_hash.gd` — `FALLBACK_WANTED_BLOOD`.
-6. `scripts/install.sh` — `BLOOD_VERSION`, `BLOOD_LINUX_SHA256`, `BLOOD_MACOS_SHA256`, and
-   `BLOOD_MACOS_INSTALLER_SHA256`.
-7. `scripts/install.ps1` — `$BloodVersion` and `$BloodWindowsSha256`.
-8. `scripts/windows_native/build_on_pc.ps1` and `scripts/windows_native/play_on_pc.ps1` — Blood Windows archive URL,
+3. `.github/workflows/installer-test.yml` — expected Blood version assertions in Windows and macOS E2E steps.
+4. `pkg/gdblood_cli/library_source.blood` — `WANTED_BLOOD` (read by `doctor`, `upgrade`, `version`, and the Godot editor
+   plugin), plus `pkg/gdblood_cli/without_launcher_tests.blood` (`is_newer` test case).
+5. `scripts/library_source.sh` — `BLOOD_VERSION`.
+6. `starter/godot/addons/gdblood/source_hash.gd` (`FALLBACK_WANTED_BLOOD`) and
+   `starter/godot/addons/gdblood/setup_dialog.gd` (fallback `wanted_blood`).
+7. `scripts/install.sh` — `BLOOD_VERSION`, `BLOOD_LINUX_SHA256`, `BLOOD_MACOS_SHA256`, and
+   `BLOOD_MACOS_INSTALLER_SHA256` (keeping `chmod -R go-w` on unpacked toolchains).
+8. `scripts/install.ps1` — `$BloodVersion` and `$BloodWindowsSha256`.
+9. `scripts/windows_native/build_on_pc.ps1` and `scripts/windows_native/play_on_pc.ps1` — Blood Windows archive URL,
    installer URL/SHA-256, and archive SHA-256.
-9. `scripts/macos_native/downloads.sh` — `blood_archive`, `blood_sum`, download URLs, installer SHA-256, and `--version`.
-10. `benchmarks/workspace.blood` — `toolchain`.
+10. `scripts/macos_native/downloads.sh` — `blood_archive`, `blood_sum`, download URLs, installer SHA-256, and `--version`.
+11. `benchmarks/workspace.blood` — `toolchain`.
 
-Run `python3 scripts/check_invariants.py` right after editing: it verifies every file in the checklist above agrees on
-the pinned version and SHA-256 checksums, and confirms all package C symbols remain declared in `ffi.symbols`.
+Then run the compatibility verification gate:
+
+- Run `python3 scripts/check_invariants.py` — confirms every synchronized pin file agrees on version and SHA-256s and
+  that all `@export` and `extern service` C symbols remain declared in `ffi.symbols`.
+- Run `blood rewrite --to <NEW> --from <OLD>` across the root workspace and `pkg/gdblood_cli`, and with `--in <pkg>`
+  on game workspaces (bare `blood rewrite` refuses `.gdblood/` hidden directories).
+- Run `gdblood new` in a temp directory and verify `blood lint` reports **0 findings** (catching new lints on generated
+  engine/game files).
+- Run `scripts/verify.sh repository c blood blood-command` plus `reload` (verifying `live_reload` and `Frozen<T>` across
+  any `hot_state_abi` / `hot_box_tag` bump) and `stress-tsan`.
+
+#### 2. Idiom & stdlib adoption pass
+
+After the pin bump is green, audit the new Blood release notes, `api-diff.txt`, and `blood guide` for features that
+simplify `gdblood`, tighten compile-time guarantees, or speed up workflows:
+
+- **Language & type-system idioms:** adopt new attributes/syntax (e.g., `@sealed` traits/services/handles, updated
+  closure and slice syntax, visibility rules) in `pkg/gdblood*`, `pkg/gdblood_cli`, and emitted `gdblood_generated/`
+  code while keeping user-code parsers compatible with older syntax where helpful.
+- **Manifest & CLI improvements:** adopt new manifest formats (e.g., `Ffi.links`) and compiler/store-head wins (e.g.,
+  scoped `blood check` / `blood test` / `edit_check` via `packages_of(game)`).
+- **New `blood lint` rules:** clean up new advice/warnings across `pkg/gdblood*`, `pkg/gdblood_cli`, and generated code,
+  and re-check stale compiler workaround comments tied to older Blood versions.
+- **Standard library additions:** wire useful new `std.*` collections and services (e.g., `std.OrderedMap`,
+  `std.BTreeMap`, `std.Log.Sim`) into `gdblood_state` derives/comparisons, docs, and `skills/gdblood/`.
+- **Docs & agent skill sync:** update `README.md`, `docs/GETTING_STARTED.md`, `docs/PLATFORMS.md`, `docs/COMPARISON.md`,
+  `AGENTS.md`, and `skills/gdblood/` (leaving historical benchmark prose honest about the Blood version measured).
 
 ## Reloading in the editor
 

@@ -318,3 +318,34 @@ test "in the copy the fields of an object ask for no engine, and `edit` only for
     let text = "@inline(always)\npub fn Till.edit<R>(me: Till, body: |mut Till.State| -> R) -> R needs { gdblood.Godot } {\n    a()\n}\npub fn Till.node(me: Till) -> gdblood.Node needs { gdblood.Godot } { b() }\npub fn Till.emit(me: Till) needs { gdblood.Godot } { c() }\n"
     assert free_state(text) == "///\npub fn Till.edit<R>(me: Till, body: |mut Till.State| -> R) -> R needs { std.tasks.Tasks } { gdblood.never_runs<R>() }\n//\n//\npub fn Till.node(me: Till) -> gdblood.Node { gdblood.never_runs<gdblood.Node>() }\npub fn Till.emit(me: Till) needs { gdblood.Godot } { c() }\n"
 }
+
+test "parse_edit_check_output recognizes all non-shareable engine services in Godot bundle" {
+    for service in ["gdblood_sys.GdExtensionDispatch", "gdblood.GodotCalls", "gdblood_sys.Values", "gdblood.VectorValues"] {
+        let par = "[check] rejected service_wiring: `$service` cannot be captured by a `par_map` / parallel task closure (shop.f) at shop/till.blood:12:5 (expr 1)\n  --> shop/till.blood:12:5\n"
+        let parsed_par = parse_edit_check_output(par)
+        assert parsed_par.calls.len() == 1 && parsed_par.other == ""
+        let need = "[check] rejected service_wiring: requires `$service`, which the enclosing definition does not hold (shop.g) at shop/till.blood:15:5 (expr 2)\n  --> shop/till.blood:15:5\n"
+        let parsed_need = parse_edit_check_output(need)
+        assert parsed_need.needing.len() == 1 && parsed_need.other == ""
+    }
+}
+
+test "consuming dot-calls on captured outer variables inside `edit` are borrowed via take_for_edit" {
+    let code = """
+        pub fn f(me: Till) needs { gdblood.Godot } {
+            let style = gdblood.StyleBoxFlat.new()
+            me.edit() { mut s =>
+                let local = gdblood.StyleBoxFlat.new()
+                let _ = style.until_return()
+                let _ = local.until_return()
+                let _ = Ref.until_return(move style)
+                let _ = s.style.until_return()
+            }
+        }
+        """
+    let copy = for_edit_check(SourceFile.read("a.blood", "a", code), [], [])
+    assert copy.contains("let _ = gdblood.take_for_edit(style).until_return()")
+    assert copy.contains("let _ = local.until_return()")
+    assert copy.contains("let _ = Ref.until_return(gdblood.take_for_edit(style))")
+    assert copy.contains("let _ = s.style.until_return()")
+}
