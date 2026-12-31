@@ -269,29 +269,33 @@ def main() -> int:
         rc, answers, err = run_play("start", "--scene", "res://turn_lab.tscn")
         expect(rc == 0 and answers and not answers[0].get("error"), "failed to start turn_lab.tscn", (rc, answers, err))
 
-        # 1. Blocked click & hover return structured `blocker` + `target` diagnostics.
+        # 1. Blocked click & hover return structured `blocker` + `target` diagnostics (with live `@N` handles).
         rc, answers, _ = run_play("click", "Blocked")
         ans = answers[0]
+        blocker_handle = ans.get("blocker", {}).get("handle", "")
+        target_handle = ans.get("target", {}).get("handle", "")
         expect(rc == 1 and ans.get("error_kind") == "blocked"
                and ans.get("value", {}).get("error") == "blocked"
                and ans.get("target", {}).get("name") == "BlockedBtn"
+               and target_handle.startswith("@")
                and ans.get("blocker", {}).get("name") == "ModalBackdrop"
                and ans.get("blocker", {}).get("type") == "ColorRect"
                and ans.get("blocker", {}).get("path") == "ModalBackdrop"
-               and isinstance(ans.get("blocker", {}).get("handle"), str)
+               and blocker_handle.startswith("@")
                and len(ans.get("blocker", {}).get("rect", [])) == 4,
                "blocked click did not return rich structured blocker diagnostic", (rc, ans))
 
         rc_h, answers_h, _ = run_play("hover", "Blocked")
         expect(rc_h == 1 and answers_h[0].get("error_kind") == "blocked"
-               and answers_h[0].get("blocker", {}).get("name") == "ModalBackdrop",
+               and answers_h[0].get("blocker", {}).get("name") == "ModalBackdrop"
+               and answers_h[0].get("blocker", {}).get("handle") == blocker_handle,
                "blocked hover did not return structured blocker diagnostic", (rc_h, answers_h))
 
         rc_txt, human_out, _ = run_play("click", "Blocked", as_json=False)
-        expect(rc_txt == 1 and "blocker: ModalBackdrop (ColorRect)" in human_out,
+        expect(rc_txt == 1 and f"blocker: {blocker_handle} ModalBackdrop (ColorRect)" in human_out,
                "human blocked click output missing blocker summary", (rc_txt, human_out))
 
-        # 2. Ambiguous click returns indexed `candidates` AND `--index 1` selects the second button.
+        # 2. Ambiguous click returns indexed `candidates` (with live `@N` handles) AND `--index 1` selects the second button.
         rc, answers, _ = run_play("click", "Buy")
         ans = answers[0]
         cands = ans.get("candidates", [])
@@ -300,6 +304,7 @@ def main() -> int:
                and len(cands) == 2
                and [c["index"] for c in cands] == [0, 1]
                and [c["name"] for c in cands] == ["BuyFirst", "BuySecond"]
+               and all(c["handle"].startswith("@") for c in cands)
                and all(set(c.keys()) >= {"index", "handle", "path", "type", "name", "text", "disabled", "rect"} for c in cands),
                "ambiguous click did not return indexed candidates", (rc, ans))
 
