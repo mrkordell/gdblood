@@ -35,6 +35,7 @@ var proofs: RefCounted
 var places: RefCounted
 var audit: RefCounted
 var dvr: RefCounted
+var pins: RefCounted
 var turn: RefCounted
 var reply := {}
 var errors: Array[Dictionary] = []
@@ -110,6 +111,9 @@ func _initialize() -> void:
 	audit.play = self
 	dvr = load(get_script().resource_path.get_base_dir().path_join("play_dvr.gd")).new()
 	dvr.play = self
+	pins = load(get_script().resource_path.get_base_dir().path_join("play_pins.gd")).new()
+	pins.play = self
+	root.window_input.connect(pins.on_window_input)
 	turn = load(get_script().resource_path.get_base_dir().path_join("play_turn.gd")).new()
 	turn.play = self
 	# A dialog in a window of its own would be in no picture, and out of reach.
@@ -191,6 +195,12 @@ func _process(_delta: float) -> bool:
 
 
 func _finalize() -> void:
+	if pins != null and root != null and is_instance_valid(root) and root.window_input.is_connected(pins.on_window_input):
+		root.window_input.disconnect(pins.on_window_input)
+	if pins != null:
+		pins._clear_pin_ui()
+	if dvr != null:
+		dvr._clear_overlay()
 	if peer:
 		reply.ended = true
 		answer()
@@ -435,6 +445,10 @@ func run(ask: Dictionary) -> void:
 			dvr.cmd_say(rest)
 		"trace":
 			dvr.cmd_trace(rest)
+		"pin":
+			pins.cmd_pin(rest)
+		"pins":
+			pins.cmd_pins(rest)
 		_:
 			reply.error = "there is no command `%s`" % words[0]
 

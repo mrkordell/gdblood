@@ -434,6 +434,42 @@ def check_dvr_and_loop(has_screen: bool) -> None:
         status, answers, _ = play("get /root/_GdBloodPlayOverlay")
         expect(status == 1, "overlay node still present after `say --clear`", answers)
 
+        # 5b. Target-aware `say`: `--at TARGET` and `--arrow TARGET` resolve live control rect center (by text & node path).
+        status, answers, said = play("say", "Button note", "--at", "Clicked once")
+        expect(status == 0 and answers[0]["value"]["active"] is True
+               and answers[0]["value"].get("target", "") != ""
+               and isinstance(answers[0]["value"].get("rect"), list)
+               and len(answers[0]["value"]["rect"]) == 4,
+               "`play say --at TARGET` did not resolve control target", (answers, said))
+        btn_rect = answers[0]["value"]["rect"]
+        expected_cx = round(btn_rect[0] + btn_rect[2] / 2.0, 1)
+        expected_cy = round(btn_rect[1] + btn_rect[3] / 2.0, 1)
+        expect(abs(answers[0]["value"]["at"]["x"] - expected_cx) <= 1.0
+               and abs(answers[0]["value"]["at"]["y"] - expected_cy) <= 1.0,
+               "`play say --at TARGET` did not center on target rect", answers[0]["value"])
+        status, answers, said = play("say", "Point here", "--arrow", "Clicked once")
+        expect(status == 0 and answers[0]["value"]["active"] is True
+               and answers[0]["value"].get("arrow_target", "") != ""
+               and abs(answers[0]["value"]["arrow"]["to"]["x"] - expected_cx) <= 1.0
+               and abs(answers[0]["value"]["arrow"]["to"]["y"] - expected_cy) <= 1.0,
+               "`play say --arrow TARGET` did not aim arrow at target center", (answers, said))
+        status, answers, said = play("say", "HUD path note", "--at", "Hud")
+        expect(status == 0 and answers[0]["value"]["active"] is True
+               and answers[0]["value"].get("target", "") == "Hud",
+               "`play say --at NodePath` did not resolve node path target", (answers, said))
+        # Hidden controls must be rejected cleanly by `say --at`.
+        status, _, _ = play("set Hud.visible = false")
+        expect(status == 0, "could not hide Hud for visibility test", "")
+        status, hidden_ans, _ = play("say", "Hidden note", "--at", "Hud")
+        expect(status == 1 and "hidden" in hidden_ans[0].get("error", "").lower(),
+               "`play say --at` should reject hidden control", hidden_ans)
+        status, _, _ = play("set Hud.visible = true")
+        expect(status == 0, "could not restore Hud visibility", "")
+        status, answers, _ = play("say", "--clear")
+        expect(status == 0 and answers[0]["value"]["active"] is False, "`play say --clear` failed after target say", answers)
+        status, answers, _ = play("get /root/_GdBloodPlayOverlay")
+        expect(status == 1, "overlay node still present after target `say --clear`", answers)
+
         # 6. Debug-only structured `gdblood.trace` & `gdblood.trace_decision` ring buffer.
         slate_node = "$Counter.get_child(-1)"
         status, answers, said = play(
@@ -469,6 +505,109 @@ def check_dvr_and_loop(has_screen: bool) -> None:
                "`play state SlateTrace.mark.label` did not read nested struct field", answers[11])
         expect(answers[13]["value"]["entries"] == [], "`play trace --clear` did not clear trace buffer", answers[13])
         play(f"get {slate_node}.free()")
+
+        # 7. Bidirectional Human-to-Agent Pins (`pin`, `pins --json`, `pins --clear`) + overlay invisibility.
+        pins_dir = GAME / ".gdblood/pins"
+        shutil.rmtree(pins_dir, ignore_errors=True)
+        try:
+            status, look_before, _ = play("look")
+            expect(status == 0, "`look` before pin failed", look_before)
+            status, answers, said = play("pin", "Button padding looks tight", "--at", "Clicked once")
+            expect(status == 0 and answers and answers[0]["value"]["note"] == "Button padding looks tight"
+                   and answers[0]["value"]["node_type"] == "Button"
+                   and answers[0]["value"]["node_text"] == "Clicked once"
+                   and answers[0]["value"].get("handle", "").startswith("@")
+                   and "Counter" in answers[0]["value"]["state_snapshot"],
+                   "`play pin` did not save pin record with node info, @N handle, and state snapshot", (answers, said))
+            pin_handle = answers[0]["value"]["handle"]
+            status, handle_say, said = play("say", "Point via handle", "--arrow", pin_handle)
+            expect(status == 0 and handle_say[0]["value"]["active"] is True
+                   and handle_say[0]["value"].get("arrow_target", "") != "",
+                   "`play say --arrow @N` did not resolve live session handle", (handle_say, said))
+            play("say", "--clear")
+            pin_id = answers[0]["value"]["id"]
+            expect((pins_dir / f"{pin_id}.json").is_file(), "pin JSON file missing on disk", os.listdir(pins_dir) if pins_dir.exists() else "missing")
+            if has_screen:
+                expect(answers[0]["value"]["shot_path"].endswith(f"{pin_id}.png")
+                       and (pins_dir / f"{pin_id}.png").read_bytes().startswith(b"\x89PNG"),
+                       "pin screenshot missing or invalid PNG", answers[0]["value"])
+
+            # Overlay pin markers must NOT pollute `look`, `changed`, or `ui-audit`.
+            status, after_pin, said = play("look", "step 1", "ui-audit")
+            expect(status == 0 and len(after_pin) == 3, "look/step/ui-audit after pin failed", (after_pin, said))
+            expect(not any("_GdBloodPlayOverlay" in line or "PinsCanvas" in line for line in after_pin[0]["value"]),
+                   "pin overlay leaked into `look`", after_pin[0])
+            expect(not any("_GdBloodPlayOverlay" in line or "PinsCanvas" in line for line in after_pin[1].get("changed", [])),
+                   "pin overlay leaked into `changed`", after_pin[1])
+            audit_findings = after_pin[2]["value"].get("findings", [])
+            expect(not any("_GdBloodPlayOverlay" in str(f) or "PinsCanvas" in str(f) for f in audit_findings),
+                   "pin overlay leaked into `ui-audit`", audit_findings)
+
+            # Standalone CLI `gdblood play pins --json` and `pins --clear --json`.
+            status, listed, said = play("pins")
+            expect(status == 0 and listed and listed[0]["count"] == 1
+                   and listed[0]["pins"][0]["id"] == pin_id
+                   and listed[0]["pins"][0]["note"] == "Button padding looks tight",
+                   "`play pins --json` did not list saved pin", (listed, said))
+            status, cleared, said = play("pins", "--clear")
+            expect(status == 0 and cleared and cleared[0]["cleared"] is True and cleared[0]["removed"] == 1,
+                   "`play pins --clear` did not remove pin", (cleared, said))
+            expect(not (pins_dir / f"{pin_id}.json").exists(), "pin JSON still exists after `pins --clear`", pin_id)
+            status, overlay_gone, _ = play("get /root/_GdBloodPlayOverlay")
+            expect(status == 1, "overlay node still present after `pins --clear`", overlay_gone)
+            status, empty_pins, _ = play("pins")
+            expect(status == 0 and empty_pins and empty_pins[0]["count"] == 0, "`play pins` not empty after clear", empty_pins)
+        finally:
+            shutil.rmtree(pins_dir, ignore_errors=True)
+
+        # 8. Visual checkpoints in Takes (`record NAME --shots` + `replay --diff` pass & visual-only regression).
+        if has_screen:
+            status, answers, said = play("start", "record visual_take --shots", "press Click me", "step 2", "record-stop")
+            expect(status == 0 and len(answers) == 5, "`record --shots` sequence failed", (answers, said))
+            vrec = answers[4]["value"]
+            expect(vrec["name"] == "visual_take" and vrec["steps"] == 2 and vrec["shots"] == 2,
+                   "`record --shots` did not record 2 visual checkpoints", vrec)
+            visual_dir = takes_dir / "visual_take"
+            expect((visual_dir / "shots/step_000.png").read_bytes().startswith(b"\x89PNG")
+                   and (visual_dir / "shots/step_001.png").read_bytes().startswith(b"\x89PNG"),
+                   "`record --shots` did not save baseline PNGs", list((visual_dir / "shots").glob("*")))
+            vtake_json = json.loads((visual_dir / "take.json").read_text())
+            expect(vtake_json["steps"][0]["shot"] == "shots/step_000.png"
+                   and vtake_json["steps"][1]["shot"] == "shots/step_001.png",
+                   "take.json missing relative shot checkpoint paths", vtake_json)
+
+            # Unchanged game: visual + logic replay passes (automatically boots non-headless).
+            status, answers, said = play("replay", str(visual_dir), "--diff", "--max-fps", os.environ.get("MAX_FPS", "10"))
+            expect(status == 0 and answers and answers[0]["is_matched"] is True
+                   and answers[0]["steps_replayed"] == 2 and answers[0]["shots_checked"] == 2,
+                   "visual checkpoint `play replay` failed when unchanged", (status, answers, said))
+
+            # Visual-only regression: change UI label text & Counter tint while keeping Blood state 100% identical.
+            main_tscn = GAME / "godot/main.tscn"
+            orig_tscn = main_tscn.read_text()
+            try:
+                expect('[node name="Counter" type="ClickCounter" parent="."]' in orig_tscn, "expected Counter node in main.tscn", orig_tscn)
+                mutated = orig_tscn.replace(
+                    '[node name="Counter" type="ClickCounter" parent="."]',
+                    '[node name="Counter" type="ClickCounter" parent="."]\nmodulate = Color(1, 0.15, 0.15, 1)',
+                    1,
+                ).replace('text = "?"', 'text = "VISUAL_REGRESSION"', 1)
+                main_tscn.write_text(mutated)
+                status, answers, said = play("replay", str(visual_dir), "--diff", "--max-fps", os.environ.get("MAX_FPS", "10"))
+                expect(status == 1 and answers and not answers[0]["is_matched"]
+                       and answers[0].get("first_node", "") == ""
+                       and answers[0].get("visual_diverged_step") == 1
+                       and answers[0]["visual_mismatch"]["changed_pixels"] > 0
+                       and answers[0]["visual_mismatch"]["changed_percent"] > 0.0
+                       and isinstance(answers[0]["visual_mismatch"].get("bbox"), dict)
+                       and answers[0]["visual_mismatch"]["bbox"].get("width", 0) > 0
+                       and answers[0]["visual_mismatch"]["bbox"].get("height", 0) > 0,
+                       "`play replay --diff` did not catch visual-only regression", (status, answers, said))
+                diff_png = visual_dir / "replay-diff-step-000.png"
+                expect(diff_png.is_file() and diff_png.read_bytes().startswith(b"\x89PNG"),
+                       "`play replay` did not save replay-diff-step-000.png", answers[0])
+            finally:
+                main_tscn.write_text(orig_tscn)
     finally:
         shutil.rmtree(takes_dir, ignore_errors=True)
 

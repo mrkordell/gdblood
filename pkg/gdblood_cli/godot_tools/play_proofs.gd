@@ -62,7 +62,7 @@ func states() -> Dictionary:
 	budget = MOST_VALUES
 	play.is_peeking = true
 	for node in play.root.find_children("*", "", true, false):
-		if node is Eye or node is Ear:
+		if node is Eye or node is Ear or (play.dvr != null and play.dvr._in_overlay_tree(node)):
 			continue
 		if ClassDB.class_get_api_type(node.get_class()) == ClassDB.API_EXTENSION:
 			var version: Variant = node.get("gdblood_state_version")

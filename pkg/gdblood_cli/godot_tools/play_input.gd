@@ -40,6 +40,7 @@ var kept := {}                   # What `hold` keeps down: {"left": {"button"}, 
 var outlet_now: Viewport = null  # The viewport that got the last movement.
 var held := 0                    # The mask of the mouse buttons that are down.
 var modifiers := 0               # The mask of the keys such as Shift that are down.
+var is_injecting := false        # True while `play` itself pushes a synthetic input event.
 
 
 # Events. `outlet` is the viewport that gets them, or null for the game's window.
@@ -92,8 +93,10 @@ func send(event: InputEventMouse, at: Vector2, outlet: Viewport) -> void:
 
 
 func give(event: InputEvent) -> void:
+	is_injecting = true
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+	is_injecting = false
 
 
 func send_key(code: int, is_down: bool, unicode := 0) -> void:
