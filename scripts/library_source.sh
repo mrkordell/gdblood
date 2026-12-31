@@ -81,7 +81,7 @@ list_files() {
     -o \( -type f -o -type l \) -print0 | sort -zu
 }
 
-field() { sed -n "s/^$2 //p" "$1" | head -n 1; }
+field() { tr -d '\r' <"$1" | sed -n "s/^$2 //p" | head -n 1; }
 
 check() {
   local root="$1" library="$2" kind="$3" source="${4:-}" notes="$2.made-from" blood
@@ -207,7 +207,7 @@ case "${1:-}" in
     is_own_library "$2" || exit 1
     {
       echo "$OWN_MARK"
-      if [[ -f "$2.made-from" ]]; then grep -vF -e "$OWN_MARK" "$2.made-from" | grep -v '^next ' || true; fi
+      if [[ -f "$2.made-from" ]]; then tr -d '\r' <"$2.made-from" | grep -vF -e "$OWN_MARK" | grep -v '^next ' || true; fi
       echo "next $3"
     } >"$2.made-from.$$"
     mv "$2.made-from.$$" "$2.made-from"

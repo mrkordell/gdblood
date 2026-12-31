@@ -311,7 +311,67 @@ def run_part2_live_no_restart_build(work: pathlib.Path, godot: str) -> None:
     if "Open the project again" in log_wrong:
         fail("unexpected reopen banner with matching prebuilt library", log_wrong)
 
-    print("ok: Guided local install & zero-restart Check Again & Build verified")
+    # Part 4: Windows CRLF `.made-from` compatibility in `scripts/library_source.sh` + in-Godot
+    # "Replace existing library and rebuild" recovery when an unrecognized library sits in `bin/`.
+    print("=== Part 4: CRLF .made-from shell compatibility & in-Godot Replace & Rebuild ===")
+    so_path = game / "godot/bin/libguided_game.debug.so"
+    notes_path = pathlib.Path(str(so_path) + ".made-from")
+    orig_notes = notes_path.read_bytes()
+    crlf_notes = orig_notes.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    notes_path.write_bytes(crlf_notes)
+    sh_own = subprocess.run(
+        [str(ROOT / "scripts/library_source.sh"), "own", str(so_path)],
+        capture_output=True,
+        text=True,
+    )
+    if sh_own.returncode != 0:
+        fail(f"library_source.sh own rejected CRLF .made-from (exit {sh_own.returncode})", sh_own.stdout + sh_own.stderr)
+    sh_check = subprocess.run(
+        [str(ROOT / "scripts/library_source.sh"), "check", str(game), str(so_path), "any"],
+        capture_output=True,
+        text=True,
+        env={**os.environ, "BLOOD": blood_real},
+    )
+    if sh_check.returncode != 0:
+        fail(f"library_source.sh check rejected CRLF .made-from (exit {sh_check.returncode})", sh_check.stdout + sh_check.stderr)
+
+    # Tamper with the binary so `gdblood` refuses to overwrite it -> Godot shows "Replace existing library and rebuild".
+    so_path.write_bytes(b"not-a-gdblood-binary")
+    part4_tools = work / "part4_tools"
+    if part4_tools.exists():
+        shutil.rmtree(part4_tools)
+    (part4_tools / "blood/bin").mkdir(parents=True)
+    shutil.copy2(compiled_gdblood, part4_tools / "gdblood")
+    (part4_tools / "gdblood").chmod(0o755)
+    (part4_tools / "blood/bin/blood").symlink_to(blood_real)
+    env_replace = env.copy()
+    env_replace["GDBLOOD_TOOLS"] = str(part4_tools)
+    env_replace["BLOOD"] = str(part4_tools / "blood/bin/blood")
+    env_replace["PLAY_TEST"] = "\n".join([
+        "play",
+        "choose gdblood:replace-and-rebuild",
+        "play",
+    ])
+    proc_replace = subprocess.run(
+        [godot, "--headless", "--path", str(game / "godot"), "--editor"],
+        env=env_replace,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    log_replace = proc_replace.stdout + proc_replace.stderr
+    if proc_replace.returncode != 0:
+        fail(f"Godot editor failed in Replace & Rebuild test (exit {proc_replace.returncode})", log_replace)
+    if "Replace existing library and rebuild" not in log_replace:
+        fail("Blood panel missing 'Replace existing library and rebuild' action on unrecognized library", log_replace)
+    rep_false = len(re.findall(r"^PLAY_TEST plays: false$", log_replace, re.MULTILINE))
+    rep_true = len(re.findall(r"^PLAY_TEST plays: true$", log_replace, re.MULTILINE))
+    if rep_false != 1 or rep_true != 1:
+        fail(f"expected 1 failed Play then 1 successful Play after Replace & Rebuild (got false={rep_false}, true={rep_true})", log_replace)
+    if "guided-live-ok" not in log_replace:
+        fail("rebuilt library did not execute after Replace & Rebuild", log_replace)
+
+    print("ok: Guided local install, CRLF .made-from, and Replace & Rebuild verified")
 
 
 def main() -> int:

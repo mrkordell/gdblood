@@ -1,0 +1,47 @@
+namespace gdblood_cli
+
+test "CRLF .made-from files pass stop_unless_own, check_library, claim_library, and note_library" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-crlf-madefrom-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let lib = std.path.join(root, "libgame.dll")
+        let content = std.bytes.of_str("fake-windows-dll-bytes")
+        let lib_hash = sha256_of(content.view_of())
+        let source = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+        std.sys.Fs.write_atomic(lib, content.view_of())?
+        let crlf_notes = "$OWN_MARK\r\nlibrary $lib_hash\r\nsource $source\r\nkind debug\r\nblood blood $WANTED_BLOOD (#test)\r\ncompiler \r\n"
+        write_file("$lib.made-from", crlf_notes)?
+
+        stop_unless_own(lib)?
+        provide { std.sys.Env.With([("BLOOD", ""), ("BLOOD_CC", "")]) } {
+            assert check_library(lib, "debug", source, true)? is .UpToDate
+        }
+
+        // Also accept `next <hash>\r\n` when a previous build was interrupted.
+        let crlf_next = "$OWN_MARK\r\nnext $lib_hash\r\n"
+        write_file("$lib.made-from", crlf_next)?
+        stop_unless_own(lib)?
+
+        // Claiming and re-noting over a CRLF .made-from succeeds cleanly.
+        let next_bytes = std.bytes.of_str("fresh-windows-dll-bytes")
+        let next_hash = sha256_of(next_bytes.view_of())
+        claim_library(lib, next_hash)?
+        std.sys.Fs.write_atomic(lib, next_bytes.view_of())?
+        note_library(lib, "debug", source, next_hash, true)?
+        stop_unless_own(lib)?
+    }
+}
+
+test "CRLF .made-by-gdblood list strips carriage returns" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("gdblood-crlf-ownlist-")?
+        defer { let _ = try tmp.close() }
+        let root = resolved(tmp.path())?
+        let list_path = std.path.join(root, OWN_LIST)
+        write_file(list_path, "$OWN_MARK\r\nfile alpha.blood\r\nfile beta.blood\r\n")?
+        let files = read_own_list(root)?
+        assert files.contains("alpha.blood") && files.contains("beta.blood") && !files.contains("alpha.blood\r")
+    }
+}

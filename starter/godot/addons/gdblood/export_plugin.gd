@@ -48,6 +48,8 @@ var _missing_blood_status := ""
 var _using_prebuilt := false
 # Runs while somebody installs Apple's tools.
 var _tools_timer: Timer
+# Declared `.gdextension` editor library that failed ownership check, offered for explicit in-Godot replace & rebuild.
+var _unowned_library_path := ""
 
 
 static func strip_blood_script(source: String) -> String:
@@ -81,6 +83,7 @@ func _enter_tree() -> void:
 	_panel.tools_chosen.connect(_install_tools)
 	_panel.setup_guide_chosen.connect(_open_setup_dialog)
 	_panel.check_and_build_chosen.connect(_check_again_and_build)
+	_panel.replace_library_chosen.connect(_replace_and_rebuild)
 	add_control_to_bottom_panel(_panel, "Blood")
 	_guard.copied.connect(_say_copied)
 	_guard.saved.connect(_forget_copy)
@@ -307,6 +310,7 @@ func _make_ready(extension: String) -> bool:
 			return _show_missing_blood("missing_compiler", is_there, build.output, wanted, probe)
 	_using_prebuilt = false
 	_missing_blood_status = ""
+	_unowned_library_path = ""
 	if code == 0:
 		if build.output.is_empty():
 			return true
@@ -315,7 +319,10 @@ func _make_ready(extension: String) -> bool:
 		return true
 	if code == RunningBuild.STOPPED:
 		return _fail("The build was stopped, so the game did not start.", build.output, workspace)
-	return _fail(_panel.headline_of(build.output, workspace), build.output, workspace)
+	var is_unowned := is_there and (build.output.contains("is not the library that gdblood put there") or build.output.contains("is not a file of gdblood's"))
+	if is_unowned:
+		_unowned_library_path = library
+	return _fail(_panel.headline_of(build.output, workspace), build.output, workspace, false, is_unowned)
 
 
 # Apple's installer asks the person, fetches the tools and says nothing to us. macOS names their folder once they are there.
@@ -337,14 +344,86 @@ func _look_for_tools() -> void:
 	_check_again_and_build()
 
 
-func _fail(headline: String, said: String, folder: String, has_old_build := false) -> bool:
+func _fail(headline: String, said: String, folder: String, has_old_build := false, can_replace_library := false) -> bool:
 	_using_prebuilt = false
 	_missing_blood_status = ""
-	_panel.show_failure(headline, said, folder, has_old_build)
+	_panel.show_failure(headline, said, folder, has_old_build, can_replace_library)
 	# While Godot opens the project it still arranges its panels.
 	make_bottom_panel_item_visible.call_deferred(_panel)
 	print("gdblood: %s\n%s" % [headline, said.strip_edges()])
 	return false
+
+
+## Moves an unrecognized library declared in `.gdextension` aside (safe even when Windows holds a
+## loaded DLL open via `rename_absolute`), removes its stale `.made-from`, and triggers a fresh build.
+static func move_library_aside(library: String) -> String:
+	if library.is_empty() or not library.is_absolute_path():
+		return "No library path to replace."
+	var folder := library.get_base_dir()
+	var file_name := library.get_file()
+	var notes_name := file_name + ".made-from"
+	var dir := DirAccess.open(folder)
+	if dir == null:
+		return "Cannot open %s to replace %s." % [folder, file_name]
+	if dir.is_link(file_name) or dir.is_link(notes_name):
+		return "%s or %s is a symbolic link, so gdblood will not remove or replace it." % [file_name, notes_name]
+	var notes_path := library + ".made-from"
+	if FileAccess.file_exists(notes_path):
+		var rm_notes := DirAccess.remove_absolute(notes_path)
+		if rm_notes != OK:
+			return "Could not remove %s (error %d)." % [notes_path, rm_notes]
+	if not FileAccess.file_exists(library):
+		return ""
+	# Clean up any stale `.old-N` backups left from earlier Windows locked-DLL replacements.
+	for i: int in range(1, 21):
+		var stale := "%s.old-%d" % [library, i]
+		if FileAccess.file_exists(stale) and not dir.is_link(stale.get_file()):
+			DirAccess.remove_absolute(stale)
+	if DirAccess.remove_absolute(library) == OK:
+		return ""
+	# Windows refuses to delete a loaded DLL, but NTFS allows renaming it aside while mapped.
+	var aside := ""
+	for i: int in range(1, 100):
+		var candidate := "%s.old-%d" % [library, i]
+		if not FileAccess.file_exists(candidate):
+			aside = candidate
+			break
+	if aside.is_empty():
+		return "Could not find a free backup name beside %s." % library
+	var mv_err := DirAccess.rename_absolute(library, aside)
+	if mv_err != OK:
+		return "Could not remove or move %s aside (error %d). Close any running game using it and try again." % [library, mv_err]
+	return ""
+
+
+func _replace_and_rebuild() -> void:
+	if _is_building:
+		return
+	var target := _unowned_library_path
+	var declared := PackedStringArray()
+	for extension: String in _builder.find_extensions():
+		var lib := _builder.find_editor_library(extension)
+		if not lib.is_empty():
+			declared.append(lib)
+	if target.is_empty() or not (target in declared):
+		_fail("No unrecognized project library to replace.", "", _builder.find_workspace())
+		return
+	var err := move_library_aside(target)
+	if not err.is_empty():
+		_fail(err, "", _builder.find_workspace())
+		return
+	_unowned_library_path = ""
+	_skipped_source = ""
+	_is_building = true
+	var built_ok := _prepare_editor()
+	_is_building = false
+	if built_ok and not _began_behind and _copies.is_empty():
+		_panel.say_built()
+		print("gdblood: Your code is built. Press Play.")
+	if built_ok and _setup_from_play:
+		_setup_from_play = false
+		if DisplayServer.get_name() != "headless":
+			EditorInterface.play_main_scene.call_deferred()
 
 
 func _show_missing_blood(status: String, has_library: bool, detail: String, wanted_blood: String, probe := {}) -> bool:
@@ -1298,7 +1377,7 @@ class LibraryBuilder:
 		if workspace == folder or not _is_without_links(workspace, folder.trim_prefix(workspace + "/")) or not _is_marked(list):
 			print("gdblood leaves %s, since nothing shows that gdblood made it." % folder)
 			return
-		for line in FileAccess.get_file_as_string(list).split("\n"):
+		for line in FileAccess.get_file_as_string(list).replace("\r\n", "\n").replace("\r", "").split("\n"):
 			var file := line.trim_prefix("file ")
 			if file != line and not file.is_empty() and file == file.get_file() and FileAccess.file_exists(folder.path_join(file)):
 				DirAccess.remove_absolute(folder.path_join(file))
