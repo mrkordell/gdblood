@@ -9,6 +9,7 @@ pub const PLAY_USAGE: str = """
            gdblood play COMMAND [COMMAND ..]
            gdblood play again | log [LINES] | stop
            gdblood play run [--shot-on-fail DIR] [--max-fps 10] FILE ..
+           gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]
            gdblood play replay <take-dir> [--diff] [--max-fps 60] [--json]
 
     Plays a Godot game with nobody at the screen. Run it in the folder of the game's project.godot, or name that folder:
@@ -27,6 +28,12 @@ pub const PLAY_USAGE: str = """
                                     points, "places 400,300 800,600" a part of the window. "places hover" moves the mouse
                                     over them, and says what the game answers there with the tool in hand
       "shot name.png"               a picture. What is in the 2D or 3D world has no words, so read its place, x,y, off this
+      "filmstrip out.png [--frames 60] [--shots 6]"
+                                    steps the game, captures N frames, and writes one labeled contact-sheet PNG
+      "diff-shot a.png b.png [--out diff.png] [--expect-same]"
+                                    compares two PNGs (changed pixels, percent, bbox, optional highlighted diff PNG)
+      "ui-audit [NODE]"             walks visible Controls for overlaps, clipped text, out-of-bounds, zero-size, bad focus
+      "scene-audit [--max-nodes N]" walks Node3D/Node2D for NaN/Inf transforms, missing mesh/material, z-fighting, blank frame
       "tree [NODE]"                 every node with class, text and place, down to what is hidden
       "get NODE"                    its properties, its own fields, and its signal connections
       "get $$Player.position.x"      any value or expression. A node needs its `$$` there
@@ -91,7 +98,7 @@ pub const PLAY_USAGE: str = """
     with `file`, `line`, `message` and `fix`. `play` changes nothing in the project but its own folder `.gdblood`.
     """
 
-priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
+priv const VERBS: Vec<str> = ["look", "places", "hover", "tree", "get", "set", "press", "action", "key", "type", "click", "drag", "hold", "release", "wheel", "step", "wait", "shot", "filmstrip", "diff-shot", "ui-audit", "scene-audit", "status", "log", "keep", "expect", "state", "diff", "record", "record-stop", "say", "trace"]
 
 pub const MILLISECOND: u64 = 1000000
 
@@ -195,9 +202,13 @@ pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys
     let is_json = false
     for word in words { if word == "--json" { is_json = true } else { left.push(word.clone()) } }
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
+    left = normalize_single_diff_shot(left)
     if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
         std.sys.Stdio.write_out("$PLAY_USAGE\n")?
         return 0
+    }
+    if left[0] == "diff-shot" {
+        return run_diff_shot_command(here, gdblood, is_json, left.slice(1, left.len()))?
     }
     let plain = project_without_blood(here)?
     let workspace = if plain is .Some(project) { GameWorkspace { root: project.clone() } } else { GameWorkspace.open(find_workspace(here)?)? }
@@ -398,8 +409,420 @@ pub fn check_command(command: str) fails { Stopped } {
         fail Stopped { reason: "`play` has no command `$verb`. Each command is one argument in quotes, such as \"step 60\". See `gdblood play help`." }
     }
     if verb == "log" && command.trim() != "log" && number_in(command.trim()[3..].trim()) is .None { fail Stopped { reason: "`log` takes a number of lines, such as \"log 20\"" } }
-    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "record" || verb == "say"
+    let needs_more = verb == "wait" || verb == "get" || verb == "set" || verb == "type" || verb == "press" || verb == "keep" || verb == "expect" || verb == "action" || verb == "key" || verb == "click" || verb == "hover" || verb == "drag" || verb == "hold" || verb == "wheel" || verb == "filmstrip" || verb == "diff-shot" || verb == "record" || verb == "say"
     if needs_more && command.trim() == verb { fail Stopped { reason: "`$verb` needs more. See `gdblood play help`." } }
+}
+
+pub struct FilmstripArgs {
+    pub out: str
+    pub frames: u64 = 60
+    pub shots: u64 = 6
+}
+
+pub struct DiffShotArgs {
+    pub a: str
+    pub b: str
+    pub out: str = ""
+    pub threshold: u64 = 0
+    pub expect_same: bool = false
+}
+
+pub fn parse_filmstrip_args(tokens: Vec<str>, cwd: str) -> FilmstripArgs fails { Stopped } {
+    let out = ""
+    let frames: u64 = 60
+    let shots: u64 = 6
+    let i: u64 = 0
+    while i < tokens.len() {
+        let tok = tokens[i].clone()
+        if tok == "--frames" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`filmstrip --frames` needs a number" } }
+            frames = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`filmstrip --frames` needs a non-negative integer" }
+            i += 2
+        } else if tok == "--shots" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`filmstrip --shots` needs a number" } }
+            shots = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`filmstrip --shots` needs a positive integer" }
+            if shots < 1 || shots > 36 { fail Stopped { reason: "`filmstrip --shots` must be between 1 and 36" } }
+            i += 2
+        } else if tok.starts_with("--") {
+            fail Stopped { reason: "`filmstrip` has no option `$tok`" }
+        } else if out == "" {
+            out = tok
+            i += 1
+        } else {
+            fail Stopped { reason: "`filmstrip` takes one output PNG path, got unexpected `$tok`" }
+        }
+    }
+    if out == "" { fail Stopped { reason: "`filmstrip` needs an output PNG path, e.g. `gdblood play filmstrip out.png --frames 60 --shots 6`" } }
+    let resolved_out = if cwd == "" { out } else { path_from(cwd, out) }
+    FilmstripArgs { out: resolved_out, frames, shots }
+}
+
+pub fn parse_diff_shot_args(tokens: Vec<str>, cwd: str) -> DiffShotArgs fails { Stopped } {
+    let positional: Vec<str> = []
+    let out = ""
+    let threshold: u64 = 0
+    let expect_same = false
+    let i: u64 = 0
+    while i < tokens.len() {
+        let tok = tokens[i].clone()
+        if tok == "--out" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shot --out` needs a PNG path" } }
+            out = tokens[i + 1].clone()
+            i += 2
+        } else if tok == "--expect-same" {
+            expect_same = true
+            i += 1
+        } else if tok == "--threshold" {
+            if i + 1 >= tokens.len() { fail Stopped { reason: "`diff-shot --threshold` needs a number (0..255)" } }
+            threshold = number_in(tokens[i + 1]) ?? fail Stopped { reason: "`diff-shot --threshold` needs an integer from 0 to 255" }
+            if threshold > 255 { fail Stopped { reason: "`diff-shot --threshold` must be between 0 and 255" } }
+            i += 2
+        } else if tok.starts_with("--") {
+            fail Stopped { reason: "`diff-shot` has no option `$tok`" }
+        } else {
+            positional.push(tok)
+            i += 1
+        }
+    }
+    if positional.len() != 2 {
+        fail Stopped { reason: "`diff-shot` needs two PNG paths: `gdblood play diff-shot A.png B.png [--out DIFF.png] [--expect-same]`" }
+    }
+    let a = if cwd == "" { positional[0].clone() } else { path_from(cwd, positional[0]) }
+    let b = if cwd == "" { positional[1].clone() } else { path_from(cwd, positional[1]) }
+    let out_resolved = if out == "" || cwd == "" { out } else { path_from(cwd, out) }
+    DiffShotArgs { a, b, out: out_resolved, threshold, expect_same }
+}
+
+priv fn find_running_endpoint(here: str) -> Option<PlayEndpoint> needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let root = if (try project_without_blood(here)).ok() is .Some(plain) {
+        if plain is .Some(project) { project } else { (try find_workspace(here)).ok() ?? return .None }
+    } else {
+        (try find_workspace(here)).ok() ?? return .None
+    }
+    let session = ((try read_session(root, PLAYED)).ok() ?? .None) ?? return .None
+    if session.folder == "" || !exists("${session.folder}/play") { return .None }
+    (try read_play_endpoint(session.folder)).ok()
+}
+
+/// Normalizes a quoted single-argument `"diff-shot ..."` invocation into tokens.
+pub fn normalize_single_diff_shot(left: Vec<str>) -> Vec<str> {
+    if left.len() == 1 {
+        let trimmed = left[0].trim()
+        if trimmed == "diff-shot" || trimmed.starts_with("diff-shot ") {
+            return split_quoted(trimmed)
+        }
+    }
+    left.clone()
+}
+
+/// Builds Godot CLI arguments for standalone `diff-shot` using named flags (never an empty positional arg).
+pub fn diff_shot_godot_args(script: str, parsed: DiffShotArgs) -> Vec<str> {
+    let args: Vec<str> = ["--headless", "--script", script.clone(), "--", parsed.a.clone(), parsed.b.clone()]
+    if parsed.out != "" {
+        args.push("--out")
+        args.push(parsed.out.clone())
+    }
+    if parsed.threshold > 0 {
+        args.push("--threshold")
+        args.push("${parsed.threshold}")
+    }
+    args
+}
+
+priv const STANDALONE_DIFF_SHOT_SCRIPT: str = """
+    extends SceneTree
+    @warning_ignore_start('untyped_declaration', 'inferred_declaration', 'unsafe_property_access', 'unsafe_method_access')
+    @warning_ignore_start('unsafe_cast', 'unsafe_call_argument', 'return_value_discarded', 'missing_await', 'integer_division')
+    @warning_ignore_start('narrowing_conversion', 'unused_parameter', 'unused_signal', 'unused_variable', 'standalone_ternary')
+    @warning_ignore_start('shadowed_variable', 'shadowed_variable_base_class', 'shadowed_global_identifier')
+    @warning_ignore_start('int_as_enum_without_cast', 'int_as_enum_without_match', 'incompatible_ternary')
+    const MARKER := 'GDBLOOD_DIFF_SHOT_JSON:'
+    var _exit_code := 1
+
+    func _initialize() -> void:
+        var args := OS.get_cmdline_user_args()
+        var pos: Array[String] = []
+        var out_path := ''
+        var threshold := 0
+        var i := 0
+        while i < args.size():
+            var tok := args[i]
+            if tok == '--out' and i + 1 < args.size():
+                out_path = args[i + 1]
+                i += 2
+            elif tok == '--threshold' and i + 1 < args.size() and args[i + 1].is_valid_int():
+                threshold = int(args[i + 1])
+                i += 2
+            else:
+                pos.append(tok)
+                i += 1
+        if pos.size() < 2:
+            print(MARKER + JSON.stringify({'error': '`diff-shot` needs two PNG paths: A.png B.png'}))
+            _exit_code = 1
+            quit(_exit_code)
+            return
+        var res := _diff_images(pos[0], pos[1], out_path, threshold)
+        if res.has('error'):
+            print(MARKER + JSON.stringify({'error': str(res['error'])}))
+            _exit_code = 1
+        else:
+            print(MARKER + JSON.stringify({'value': res, 'text': _format_diff(res), 'same': bool(res['same'])}))
+            _exit_code = 0
+        quit(_exit_code)
+
+    func _process(_delta: float) -> bool:
+        quit(_exit_code)
+        return true
+
+    func _diff_images(path_a: String, path_b: String, out_path: String, threshold: int) -> Dictionary:
+        if not FileAccess.file_exists(path_a):
+            return {'error': 'cannot read %s: file not found' % path_a}
+        if not FileAccess.file_exists(path_b):
+            return {'error': 'cannot read %s: file not found' % path_b}
+        var img_a := Image.load_from_file(path_a)
+        if img_a == null or img_a.is_empty():
+            return {'error': 'cannot decode PNG %s' % path_a}
+        var img_b := Image.load_from_file(path_b)
+        if img_b == null or img_b.is_empty():
+            return {'error': 'cannot decode PNG %s' % path_b}
+        if img_a.get_format() != Image.FORMAT_RGBA8:
+            img_a.convert(Image.FORMAT_RGBA8)
+        if img_b.get_format() != Image.FORMAT_RGBA8:
+            img_b.convert(Image.FORMAT_RGBA8)
+        var wa := img_a.get_width()
+        var ha := img_a.get_height()
+        var wb := img_b.get_width()
+        var hb := img_b.get_height()
+        var w := maxi(wa, wb)
+        var h := maxi(ha, hb)
+        var total := w * h
+        var size_mismatch := wa != wb or ha != hb
+        var bytes_a := img_a.get_data()
+        var bytes_b := img_b.get_data()
+        var want_out := not out_path.is_empty()
+        if not size_mismatch and bytes_a == bytes_b:
+            if want_out:
+                var dim := _dim_image(bytes_b, w, h)
+                var err := dim.save_png(out_path)
+                if err != OK:
+                    return {'error': 'cannot write %s: %s' % [out_path, error_string(err)]}
+            var same_out := {'same': true, 'size_mismatch': false, 'size_a': [wa, ha], 'size_b': [wb, hb], 'total_pixels': total, 'changed_pixels': 0, 'changed_percent': 0.0, 'max_channel_delta': 0, 'bbox': null}
+            if want_out:
+                same_out['out'] = out_path
+            return same_out
+        var out_bytes := PackedByteArray()
+        if want_out:
+            out_bytes.resize(total * 4)
+        var changed := 0
+        var max_delta := 0
+        var min_x := w
+        var min_y := h
+        var max_x := -1
+        var max_y := -1
+        for y in range(h):
+            var in_a_y := y < ha
+            var in_b_y := y < hb
+            var row_a := y * wa
+            var row_b := y * wb
+            var row_out := y * w
+            for x in range(w):
+                var in_a := in_a_y and x < wa
+                var in_b := in_b_y and x < wb
+                var is_diff := false
+                var br := 0
+                var bg := 0
+                var bb := 0
+                if in_a and in_b:
+                    var ia := (row_a + x) * 4
+                    var ib := (row_b + x) * 4
+                    var ar := bytes_a[ia]
+                    var ag := bytes_a[ia + 1]
+                    var ab := bytes_a[ia + 2]
+                    var aa := bytes_a[ia + 3]
+                    br = bytes_b[ib]
+                    bg = bytes_b[ib + 1]
+                    bb = bytes_b[ib + 2]
+                    var ba := bytes_b[ib + 3]
+                    if ar != br or ag != bg or ab != bb or aa != ba:
+                        var d := maxi(maxi(absi(ar - br), absi(ag - bg)), maxi(absi(ab - bb), absi(aa - ba)))
+                        if d > threshold:
+                            is_diff = true
+                            if d > max_delta:
+                                max_delta = d
+                else:
+                    is_diff = true
+                    max_delta = 255
+                    if in_b:
+                        var ib2 := (row_b + x) * 4
+                        br = bytes_b[ib2]
+                        bg = bytes_b[ib2 + 1]
+                        bb = bytes_b[ib2 + 2]
+                if is_diff:
+                    changed += 1
+                    if x < min_x: min_x = x
+                    if x > max_x: max_x = x
+                    if y < min_y: min_y = y
+                    if y > max_y: max_y = y
+                    if want_out:
+                        var io := (row_out + x) * 4
+                        out_bytes[io] = 255
+                        out_bytes[io + 1] = 48 if (in_a and in_b) else 220
+                        out_bytes[io + 2] = 96 if (in_a and in_b) else 255
+                        out_bytes[io + 3] = 255
+                elif want_out:
+                    var lum := int((br * 77 + bg * 150 + bb * 29) >> 8)
+                    var dim_v := int(lum * 35 / 100)
+                    var io2 := (row_out + x) * 4
+                    out_bytes[io2] = dim_v
+                    out_bytes[io2 + 1] = dim_v
+                    out_bytes[io2 + 2] = dim_v
+                    out_bytes[io2 + 3] = 255
+        var bbox: Variant = null
+        if changed > 0:
+            bbox = {'x': min_x, 'y': min_y, 'width': max_x - min_x + 1, 'height': max_y - min_y + 1}
+        if want_out:
+            var diff_img := Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out_bytes)
+            if changed > 0:
+                _draw_box(diff_img, min_x, min_y, max_x - min_x + 1, max_y - min_y + 1, Color(1.0, 0.92, 0.15, 1.0), 2)
+            var save_err := diff_img.save_png(out_path)
+            if save_err != OK:
+                return {'error': 'cannot write %s: %s' % [out_path, error_string(save_err)]}
+        var pct := snappedf((float(changed) / float(total)) * 100.0, 0.0001) if total > 0 else 0.0
+        var res := {'same': changed == 0 and not size_mismatch, 'size_mismatch': size_mismatch, 'size_a': [wa, ha], 'size_b': [wb, hb], 'total_pixels': total, 'changed_pixels': changed, 'changed_percent': pct, 'max_channel_delta': max_delta, 'bbox': bbox}
+        if want_out:
+            res['out'] = out_path
+        return res
+
+    func _dim_image(bytes: PackedByteArray, w: int, h: int) -> Image:
+        var n := w * h
+        var out := PackedByteArray()
+        out.resize(n * 4)
+        for i in range(n):
+            var o := i * 4
+            var lum := int((bytes[o] * 77 + bytes[o + 1] * 150 + bytes[o + 2] * 29) >> 8)
+            var v := int(lum * 35 / 100)
+            out[o] = v
+            out[o + 1] = v
+            out[o + 2] = v
+            out[o + 3] = 255
+        return Image.create_from_data(w, h, false, Image.FORMAT_RGBA8, out)
+
+    func _draw_box(img: Image, rx: int, ry: int, rw: int, rh: int, color: Color, t: int) -> void:
+        var w := img.get_width()
+        var h := img.get_height()
+        var x0 := clampi(rx, 0, w - 1)
+        var y0 := clampi(ry, 0, h - 1)
+        var x1 := clampi(rx + rw - 1, 0, w - 1)
+        var y1 := clampi(ry + rh - 1, 0, h - 1)
+        var bw := maxi(1, x1 - x0 + 1)
+        var bh := maxi(1, y1 - y0 + 1)
+        img.fill_rect(Rect2i(x0, y0, bw, mini(t, bh)), color)
+        img.fill_rect(Rect2i(x0, maxi(y0, y1 - t + 1), bw, mini(t, bh)), color)
+        img.fill_rect(Rect2i(x0, y0, mini(t, bw), bh), color)
+        img.fill_rect(Rect2i(maxi(x0, x1 - t + 1), y0, mini(t, bw), bh), color)
+
+    func _format_diff(res: Dictionary) -> String:
+        var changed := int(res['changed_pixels'])
+        var total := int(res['total_pixels'])
+        var pct := float(res['changed_percent'])
+        var out_note := ', diff written to %s' % str(res['out']) if res.has('out') else ''
+        if bool(res['same']):
+            return 'identical (%dx%d, 0 changed pixels%s)' % [int(res['size_a'][0]), int(res['size_a'][1]), out_note]
+        var size_note := ''
+        if bool(res['size_mismatch']):
+            size_note = ' (size mismatch: %dx%d vs %dx%d)' % [int(res['size_a'][0]), int(res['size_a'][1]), int(res['size_b'][0]), int(res['size_b'][1])]
+        var bbox_note := ''
+        if res['bbox'] is Dictionary:
+            var bb: Dictionary = res['bbox']
+            bbox_note = ', bbox (%d,%d %dx%d)' % [int(bb['x']), int(bb['y']), int(bb['width']), int(bb['height'])]
+        return '%d of %d pixels changed (%.2f%%)%s%s%s' % [changed, total, pct, size_note, bbox_note, out_note]
+    """
+
+priv fn run_diff_shot_command(here: str, gdblood: str, is_json: bool, args: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
+    let cwd = resolved(".")?
+    let parsed = parse_diff_shot_args(args, cwd)?
+    let command_text = if args.is_empty() { "diff-shot" } else { "diff-shot ${std.text.join(args, " ")}" }
+    // Fast path: reuse an active play session in this project when one is already running.
+    if find_running_endpoint(here) is .Some(endpoint) {
+        let payload = "{\"words\":[\"diff-shot\"],\"token\":${std.json.encode<str>(endpoint.token)},\"a\":${std.json.encode<str>(parsed.a)},\"b\":${std.json.encode<str>(parsed.b)},\"out\":${std.json.encode<str>(parsed.out)},\"threshold\":${parsed.threshold},\"expect_same\":${parsed.expect_same}}\n"
+        if (try send_to(endpoint, payload, ANSWER_TIMEOUT_MS)).ok() is .Some(received) && received != "" {
+            if ((try parse_standalone_diff_reply(command_text, received)).ok() ?? .None) is .Some(answer) {
+                show_answer(is_json, answer)?
+                return if answer.error != "" { 1 } else { 0 }
+            }
+        }
+    }
+    // Standalone headless Godot path (zero bash, zero ImageMagick; works from a single release binary anywhere).
+    let godot = program_from("GODOT", "godot", "Put Godot 4.7 or newer on your PATH as `godot`")?
+    let repo_script = if gdblood != "" { std.path.join(std.path.join(gdblood, GODOT_TOOLS), "play_diff_shot.gd") } else { "" }
+    let temp_script = ""
+    let script = if repo_script != "" && exists(repo_script) {
+        repo_script
+    } else {
+        let candidate = std.path.join(session_base_dir(), "gdblood-diff-shot-${random_hex(6)?}.gd")
+        write_file(candidate, "$STANDALONE_DIFF_SHOT_SCRIPT\n")?
+        temp_script = candidate.clone()
+        candidate
+    }
+    defer {
+        if temp_script != "" {
+            let _ = try std.sys.Fs.remove(temp_script)
+        }
+    }
+    if !exists(script) {
+        fail Stopped { reason: "diff-shot helper script is missing: $script" }
+    }
+    let cmd = quiet_godot(here, godot, diff_shot_godot_args(script, parsed), [])
+    let output = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { output, .. } => output
+        std.sys.IoError { kind, path } => fail stop_on_io(std.sys.IoError { kind, path })
+    }
+    let stdout = output.stdout
+    let marker = "GDBLOOD_DIFF_SHOT_JSON:"
+    let json_line = ""
+    for line in stdout.lines() {
+        let trimmed = line.trim()
+        if trimmed.starts_with(marker) {
+            json_line = trimmed[marker.len()..trimmed.len()].clone()
+            break
+        }
+    }
+    if json_line == "" {
+        let stderr = output.stderr.trim()
+        fail Stopped { reason: "diff-shot did not produce a result. Godot output:\n${if stderr != "" { stderr } else { stdout.trim() }}" }
+    }
+    let answer = build_diff_shot_answer(command_text, json_line, parsed.expect_same) catch {
+        std.json.Bad { .. } => fail Stopped { reason: "diff-shot produced unreadable JSON: $json_line" }
+    }
+    show_answer(is_json, answer)?
+    if answer.error != "" { 1 } else { 0 }
+}
+
+priv fn parse_standalone_diff_reply(command: str, text: str) -> Option<PlayAnswer> fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(text)
+    let c = std.json.Cursor.new(bytes.view_of())
+    let answer = PlayAnswer {
+        command: command.clone()
+        frame: whole(c, "frame")?
+        text: c.str_or("text", "")?
+        error: c.str_or("error", "")?
+    }
+    if c.get_field("value")? is .Some(value) { answer.value = std.text.from_utf8_lossy(value.raw()?) }
+    .Some(answer)
+}
+
+pub fn build_diff_shot_answer(command: str, json_line: str, expect_same: bool) -> PlayAnswer fails { std.json.Bad } {
+    let bytes = std.bytes.of_str(json_line)
+    let c = std.json.Cursor.new(bytes.view_of())
+    let err = c.str_or("error", "")?
+    if err != "" {
+        return PlayAnswer { command: command.clone(), error: err }
+    }
+    let text = c.str_or("text", "")?
+    let same = if c.get_field("same")? is .Some(s) { s.as_bool()? } else { false }
+    let value = if c.get_field("value")? is .Some(v) { std.text.from_utf8_lossy(v.raw()?) } else { "" }
+    let final_err = if expect_same && !same { "images differ: $text" } else { "" }
+    PlayAnswer { command: command.clone(), text, value, error: final_err }
 }
 
 /// Changes when a file of the game does: its Blood code, scenes and scripts.
@@ -621,7 +1044,14 @@ pub struct Proving {
 }
 
 pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>) -> PlayAnswer needs { std.sys.Clock, std.sys.Fs, std.sys.Net, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let (text, frames) = split_frames(command)?
+    let trimmed_cmd = command.trim().clone()
+    let raw_verb = trimmed_cmd.split(" ")[0].clone()
+    let extra_json = ""
+    let (text, frames) = if raw_verb == "filmstrip" || raw_verb == "diff-shot" {
+        (trimmed_cmd.clone(), 0u64)
+    } else {
+        split_frames(command)?
+    }
     let reason = ""
     if text.trim().starts_with("wait ") {
         let split = split_reason(text.trim())
@@ -635,6 +1065,17 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     if verb == "shot" {
         let name = if words.len() > 1 { text.trim()["shot".len()..text.trim().len()].trim().clone() } else { p.file("shot.png") }
         words = [verb.clone(), path_from(resolved(".")?, name)]
+    } else if verb == "filmstrip" {
+        let rest_str = if trimmed_cmd.len() > "filmstrip".len() { trimmed_cmd["filmstrip".len()..trimmed_cmd.len()].trim() } else { "" }
+        let parsed = parse_filmstrip_args(split_quoted(rest_str), resolved(".")?)?
+        words = ["filmstrip"]
+        frames = parsed.frames
+        extra_json = ",\"out\":${std.json.encode<str>(parsed.out)},\"shots\":${parsed.shots}"
+    } else if verb == "diff-shot" {
+        let rest_str = if trimmed_cmd.len() > "diff-shot".len() { trimmed_cmd["diff-shot".len()..trimmed_cmd.len()].trim() } else { "" }
+        let parsed = parse_diff_shot_args(split_quoted(rest_str), resolved(".")?)?
+        words = ["diff-shot"]
+        extra_json = ",\"a\":${std.json.encode<str>(parsed.a)},\"b\":${std.json.encode<str>(parsed.b)},\"out\":${std.json.encode<str>(parsed.out)},\"threshold\":${parsed.threshold},\"expect_same\":${parsed.expect_same}"
     } else if verb != "step" && verb != "status" && text.trim() != verb {
         // Spaces count in what follows.
         words = [verb.clone(), text.trim()[verb.len()..text.trim().len()].trim()]
@@ -651,7 +1092,7 @@ pub fn Player.ask_proving(mut p: Player, command: str, proving: Option<Proving>)
     let proves = proving is .Some(_)
     let asked = proving ?? Proving { input_line: 0 }
     let endpoint = read_play_endpoint(p.session.folder)?
-    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
+    let received = send_to(endpoint, "{\"words\":${std.json.encode<Vec<str>>(words)},\"token\":${std.json.encode<str>(endpoint.token)},\"frames\":$frames$extra_json,\"line\":${asked.input_line},\"proves\":$proves,\"anywhere\":${asked.is_anywhere},\"expects\":${std.json.encode<Vec<str>>(asked.expects)},\"pure\":${std.json.encode<Vec<str>>(pure_functions(p.knowledge.source.declared.functions))}}\n", ANSWER_TIMEOUT_MS + std.num.max(seconds, measured) * 1000)?
     if received == "" {
         if p.saved_folder()? != p.session.folder { fail Stopped { reason: REPLACED } }
         if p.knowledge.explain_hang(p.log(400)?, "play")? is .Some(problem) {
@@ -740,7 +1181,11 @@ priv fn Player.read_answer(p: Player, command: str, text: str) -> PlayAnswer nee
 priv const MAX_PRINTED: u64 = 20
 
 priv fn Player.show(p: Player, answer: PlayAnswer) needs { std.sys.Stdio } fails { std.sys.IoError } {
-    if p.is_json {
+    show_answer(p.is_json, answer)?
+}
+
+priv fn show_answer(is_json: bool, answer: PlayAnswer) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if is_json {
         let shown = answer.clone()
         // It says the same, for people.
         if shown.value != "" { shown.text = "" }

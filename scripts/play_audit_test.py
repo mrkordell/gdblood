@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""End-to-end tests for `gdblood play` visual/UI audits, filmstrip contact sheets, and diff-shot.
+
+Usage: python3 scripts/play_audit_test.py WORK_FOLDER
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+WORK = Path(sys.argv[1]).resolve()
+GDBLOOD = ROOT / "gdblood"
+
+UI_SCENE = """[gd_scene format=3]
+
+[sub_resource type="GDScript" id="1"]
+script/source = "extends Control
+var _ticks := 0
+func _process(_delta):
+	_ticks += 1
+	$Mover.position.x = 20.0 + float((_ticks * 10) % 600)
+"
+
+[sub_resource type="LabelSettings" id="2"]
+font_size = 48
+
+[sub_resource type="LabelSettings" id="3"]
+font_size = 8
+
+[node name="UiStage" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = SubResource("1")
+
+[node name="Bg" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.14, 0.16, 0.2, 1)
+
+[node name="GoodButton" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 140.0
+offset_bottom = 60.0
+text = "Play"
+
+[node name="GoodLabel" type="Label" parent="."]
+offset_left = 20.0
+offset_top = 70.0
+offset_right = 180.0
+offset_bottom = 100.0
+text = "Score: 0"
+
+[node name="OverlapA" type="Button" parent="."]
+offset_left = 200.0
+offset_top = 20.0
+offset_right = 320.0
+offset_bottom = 60.0
+text = "Accept"
+
+[node name="OverlapB" type="LineEdit" parent="."]
+offset_left = 260.0
+offset_top = 30.0
+offset_right = 380.0
+offset_bottom = 70.0
+text = "Hero"
+
+[node name="ClippedLabel" type="Label" parent="."]
+offset_left = 20.0
+offset_top = 120.0
+offset_right = 80.0
+offset_bottom = 140.0
+text = "This label text is definitely far too wide for its tiny box"
+clip_text = true
+
+[node name="ClippedButton" type="Button" parent="."]
+offset_left = 20.0
+offset_top = 160.0
+offset_right = 65.0
+offset_bottom = 184.0
+text = "Super Long Action Button Name"
+clip_text = true
+
+[node name="ClippedRich" type="RichTextLabel" parent="."]
+offset_left = 20.0
+offset_top = 200.0
+offset_right = 140.0
+offset_bottom = 225.0
+text = "Line 1\\nLine 2\\nLine 3\\nLine 4\\nLine 5\\nLine 6\\nLine 7"
+scroll_active = false
+
+[node name="ScrollableRich" type="RichTextLabel" parent="."]
+offset_left = 200.0
+offset_top = 200.0
+offset_right = 320.0
+offset_bottom = 225.0
+text = "Line 1\\nLine 2\\nLine 3\\nLine 4\\nLine 5\\nLine 6\\nLine 7"
+scroll_active = true
+
+[node name="OffscreenBtn" type="Button" parent="."]
+offset_left = 2000.0
+offset_top = 50.0
+offset_right = 2100.0
+offset_bottom = 90.0
+text = "Far"
+
+[node name="PartialBtn" type="Button" parent="."]
+offset_left = 1100.0
+offset_top = 620.0
+offset_right = 1200.0
+offset_bottom = 660.0
+text = "Edge"
+
+[node name="ZeroPanel" type="ColorRect" parent="."]
+offset_left = 420.0
+offset_top = 20.0
+offset_right = 420.0
+offset_bottom = 20.0
+
+[node name="BadFocusBtn" type="Button" parent="."]
+offset_left = 440.0
+offset_top = 20.0
+offset_right = 560.0
+offset_bottom = 60.0
+focus_neighbor_right = NodePath("../DoesNotExist")
+focus_neighbor_bottom = NodePath("../GoodLabel")
+text = "Focus"
+
+[node name="Scroll" type="ScrollContainer" parent="."]
+offset_left = 440.0
+offset_top = 120.0
+offset_right = 640.0
+offset_bottom = 220.0
+
+[node name="Rows" type="VBoxContainer" parent="Scroll"]
+layout_mode = 2
+
+[node name="Row1" type="Button" parent="Scroll/Rows"]
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+text = "Row 1"
+
+[node name="Spacer" type="Control" parent="Scroll/Rows"]
+custom_minimum_size = Vector2(120, 800)
+layout_mode = 2
+
+[node name="OffscreenRow" type="Button" parent="Scroll/Rows"]
+custom_minimum_size = Vector2(120, 40)
+layout_mode = 2
+text = "Row Far"
+
+[node name="Mover" type="ColorRect" parent="."]
+offset_left = 20.0
+offset_top = 420.0
+offset_right = 100.0
+offset_bottom = 500.0
+color = Color(0.95, 0.35, 0.2, 1)
+
+[node name="BigSettingsLabel" type="Label" parent="."]
+offset_left = 700.0
+offset_top = 120.0
+offset_right = 820.0
+offset_bottom = 150.0
+text = "BIG TITLE"
+label_settings = SubResource("2")
+clip_text = true
+
+[node name="TinySettingsLabel" type="Label" parent="."]
+offset_left = 700.0
+offset_top = 170.0
+offset_right = 820.0
+offset_bottom = 194.0
+text = "Small fine text"
+label_settings = SubResource("3")
+
+[node name="HudLayer" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="HudBtn" type="Button" parent="HudLayer"]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 820.0
+offset_bottom = 60.0
+text = "HUD"
+
+[node name="ModalLayer" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="ModalBtn" type="Button" parent="ModalLayer"]
+offset_left = 700.0
+offset_top = 20.0
+offset_right = 820.0
+offset_bottom = 60.0
+text = "Modal"
+"""
+
+SCENE_3D = """[gd_scene format=3]
+
+[sub_resource type="GDScript" id="1"]
+script/source = "extends Node3D
+func _ready():
+	$NanNode3D.position = Vector3(NAN, 0.0, 0.0)
+	$FlatNode3D.scale = Vector3(1.0, 0.0, 1.0)
+	$InfNode2D.position = Vector2(INF, 0.0)
+"
+
+[sub_resource type="StandardMaterial3D" id="2"]
+albedo_color = Color(0.2, 0.6, 0.9, 1)
+
+[sub_resource type="BoxMesh" id="3"]
+material = SubResource("2")
+
+[sub_resource type="BoxMesh" id="4"]
+
+[sub_resource type="PlaneMesh" id="5"]
+material = SubResource("2")
+size = Vector2(2, 2)
+
+[node name="WorldStage" type="Node3D"]
+script = SubResource("1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, 6)
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 4, 4)
+
+[node name="GoodBox" type="MeshInstance3D" parent="."]
+mesh = SubResource("3")
+
+[node name="AdjacentBox" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+mesh = SubResource("3")
+
+[node name="NoMesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2, 0, 0)
+
+[node name="NoMat" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)
+mesh = SubResource("4")
+
+[node name="DecalA" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+mesh = SubResource("5")
+
+[node name="DecalB" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.001, 0)
+mesh = SubResource("5")
+
+[node name="NanNode3D" type="Node3D" parent="."]
+
+[node name="FlatNode3D" type="Node3D" parent="."]
+
+[node name="InfNode2D" type="Node2D" parent="."]
+
+[node name="My Props" type="Node3D" parent="."]
+
+[node name="PropNoMesh" type="MeshInstance3D" parent="My Props"]
+"""
+
+BLANK_SCENE = """[gd_scene format=3]
+
+[node name="Blank" type="ColorRect"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 1)
+"""
+
+
+def run_play(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [str(GDBLOOD), "play", *args],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+
+
+def parse_last_json(proc: subprocess.CompletedProcess[str]) -> dict:
+    lines = [ln for ln in proc.stdout.splitlines() if ln.strip()]
+    assert lines, f"expected JSON stdout, got empty output; stderr={proc.stderr!r}"
+    return json.loads(lines[-1])
+
+
+def png_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", f"{path} is not a valid PNG"
+    w, h = struct.unpack(">II", data[16:24])
+    return w, h
+
+
+def setup_project(project: Path) -> None:
+    project.mkdir(parents=True, exist_ok=True)
+    (project / "project.godot").write_text(
+        'config_version=5\n\n[application]\nconfig/name="AuditFixture"\nrun/main_scene="res://ui_audit_scene.tscn"\n'
+        '[display]\nwindow/size/viewport_width=1152\nwindow/size/viewport_height=648\n',
+        encoding="utf-8",
+    )
+    (project / "ui_audit_scene.tscn").write_text(UI_SCENE, encoding="utf-8")
+    (project / "scene_audit_scene.tscn").write_text(SCENE_3D, encoding="utf-8")
+    (project / "blank_scene.tscn").write_text(BLANK_SCENE, encoding="utf-8")
+
+
+def main() -> int:
+    project = WORK / "audit-fixture"
+    setup_project(project)
+
+    try:
+        # ------------------------------------------------------------------
+        # 1. UI audit + Filmstrip + Live-session Diff-shot
+        # ------------------------------------------------------------------
+        start = run_play(project, "start", "--max-fps", "30", "--size", "1152x648", "--scene", "res://ui_audit_scene.tscn")
+        assert start.returncode == 0, f"play start failed:\n{start.stdout}\n{start.stderr}"
+
+        # 1a. Plain text `ui-audit`
+        ui_plain = run_play(project, "ui-audit")
+        assert ui_plain.returncode == 0, f"ui-audit failed:\n{ui_plain.stdout}\n{ui_plain.stderr}"
+        assert "overlapping_interactive" in ui_plain.stdout, ui_plain.stdout
+        assert "text_clipped" in ui_plain.stdout, ui_plain.stdout
+        assert "outside_viewport" in ui_plain.stdout, ui_plain.stdout
+        assert "zero_size" in ui_plain.stdout, ui_plain.stdout
+        assert "broken_focus_neighbor" in ui_plain.stdout, ui_plain.stdout
+
+        # 1b. Structured JSON `ui-audit --json`
+        ui_json_proc = run_play(project, "ui-audit", "--json")
+        assert ui_json_proc.returncode == 0, ui_json_proc.stderr
+        ui_ans = parse_last_json(ui_json_proc)
+        ui_val = ui_ans["value"]
+        findings = ui_val["findings"]
+        assert ui_val["ok"] is False
+        assert ui_val["viewport"] == [1152, 648]
+
+        def has_finding(kind: str, node: str, **extra: object) -> bool:
+            for f in findings:
+                if f.get("kind") != kind or f.get("node") != node:
+                    continue
+                if all(f.get(k) == v for k, v in extra.items()):
+                    return True
+            return False
+
+        assert has_finding("overlapping_interactive", "OverlapA", other="OverlapB") or has_finding("overlapping_interactive", "OverlapB", other="OverlapA"), findings
+        assert has_finding("text_clipped", "ClippedLabel"), findings
+        assert has_finding("text_clipped", "ClippedButton"), findings
+        assert has_finding("text_clipped", "ClippedRich"), findings
+        assert has_finding("text_clipped", "BigSettingsLabel"), f"LabelSettings font_size=48 must trigger text_clipped: {findings}"
+        assert not has_finding("text_clipped", "TinySettingsLabel"), f"LabelSettings font_size=8 must not false-positive: {findings}"
+        assert not has_finding("text_clipped", "ScrollableRich"), "ScrollableRich must not be flagged as clipped"
+        assert not any(
+            f.get("kind") == "overlapping_interactive" and {f.get("node"), f.get("other")} == {"HudLayer/HudBtn", "ModalLayer/ModalBtn"}
+            for f in findings
+        ), f"overlapping buttons on separate CanvasLayers must not false-positive: {findings}"
+        assert has_finding("outside_viewport", "OffscreenBtn", completely=True, severity="error"), findings
+        assert has_finding("outside_viewport", "PartialBtn", completely=False, severity="warning"), findings
+        assert not any(f.get("node", "").endswith("OffscreenRow") for f in findings), "ScrollContainer child must not trigger outside_viewport"
+        assert has_finding("zero_size", "ZeroPanel"), findings
+        assert has_finding("broken_focus_neighbor", "BadFocusBtn", property="focus_neighbor_right", severity="error"), findings
+        assert has_finding("broken_focus_neighbor", "BadFocusBtn", property="focus_neighbor_bottom", severity="warning"), findings
+        assert not any(f.get("node") == "GoodButton" for f in findings), f"GoodButton false positive: {findings}"
+        assert not any(f.get("node") == "GoodLabel" for f in findings), f"GoodLabel false positive: {findings}"
+        print("ok: ui-audit (overlaps, clipped text, out-of-bounds, zero-size, focus neighbors, zero false positives)")
+
+        # 1c. Filmstrip contact sheet (3x2 grid for 6 shots over 30 frames)
+        strip6 = project / "strip6.png"
+        fs_proc = run_play(project, "filmstrip", "strip6.png", "--frames", "30", "--shots", "6", "--json")
+        assert fs_proc.returncode == 0, f"filmstrip failed:\n{fs_proc.stdout}\n{fs_proc.stderr}"
+        fs_val = parse_last_json(fs_proc)["value"]
+        assert strip6.is_file() and strip6.stat().st_size > 1000
+        sw, sh = png_size(strip6)
+        assert sw == fs_val["width"] and sh == fs_val["height"]
+        assert fs_val["cols"] == 3 and fs_val["rows"] == 2
+        assert fs_val["frames_stepped"] == 30
+        assert len(fs_val["shots"]) == 6
+        assert fs_val["shots"][0]["offset_frames"] == 0 and fs_val["shots"][-1]["offset_frames"] == 30
+
+        # Filmstrip 2x2 grid for 4 shots
+        strip4 = project / "strip4.png"
+        fs4_proc = run_play(project, "filmstrip", "strip4.png", "--frames", "12", "--shots", "4", "--json")
+        assert fs4_proc.returncode == 0, fs4_proc.stderr
+        fs4_val = parse_last_json(fs4_proc)["value"]
+        assert strip4.is_file()
+        assert fs4_val["cols"] == 2 and fs4_val["rows"] == 2
+        assert fs4_val["frames_stepped"] == 12
+        print(f"ok: filmstrip ({sw}x{sh} 3x2 sheet + 2x2 sheet)")
+
+        # 1d. Live-session diff-shot (identical + moved + --out + --expect-same)
+        shot_a = project / "shot_a.png"
+        shot_a2 = project / "shot_a2.png"
+        shot_b = project / "shot_b.png"
+        diff_live = project / "diff_live.png"
+        assert run_play(project, "shot shot_a.png", "shot shot_a2.png", "step 15", "shot shot_b.png").returncode == 0
+        assert shot_a.is_file() and shot_a2.is_file() and shot_b.is_file()
+
+        same_proc = run_play(project, "diff-shot", "shot_a.png", "shot_a2.png", "--expect-same", "--json")
+        assert same_proc.returncode == 0, f"identical diff-shot failed:\n{same_proc.stdout}\n{same_proc.stderr}"
+        same_val = parse_last_json(same_proc)["value"]
+        assert same_val["same"] is True and same_val["changed_pixels"] == 0 and same_val["bbox"] is None
+
+        diff_proc = run_play(project, "diff-shot", "shot_a.png", "shot_b.png", "--out", "diff_live.png", "--json")
+        assert diff_proc.returncode == 0, f"diff-shot failed:\n{diff_proc.stdout}\n{diff_proc.stderr}"
+        diff_val = parse_last_json(diff_proc)["value"]
+        assert diff_val["same"] is False
+        assert diff_val["changed_pixels"] > 500, diff_val
+        assert diff_val["changed_percent"] > 0.0
+        assert isinstance(diff_val["bbox"], dict) and diff_val["bbox"]["width"] > 0 and diff_val["bbox"]["height"] > 0
+        assert diff_live.is_file() and png_size(diff_live) == (1152, 648)
+
+        expect_fail = run_play(project, "diff-shot", "shot_a.png", "shot_b.png", "--expect-same", "--json")
+        assert expect_fail.returncode == 1, f"expected exit 1 with --expect-same on different PNGs: {expect_fail.stdout}"
+        fail_ans = parse_last_json(expect_fail)
+        assert "images differ" in fail_ans.get("error", ""), fail_ans
+        assert fail_ans["value"]["changed_pixels"] == diff_val["changed_pixels"]
+        print(f"ok: live diff-shot ({diff_val['changed_pixels']} changed px, bbox={diff_val['bbox']})")
+
+        # Stop game so standalone diff-shot exercises the no-session headless Godot path!
+        assert run_play(project, "stop").returncode == 0
+
+        # ------------------------------------------------------------------
+        # 2. Standalone diff-shot (no running game, works outside project too)
+        # ------------------------------------------------------------------
+        outside_dir = WORK / "outside-project"
+        outside_dir.mkdir(parents=True, exist_ok=True)
+        diff_standalone = outside_dir / "diff_standalone.png"
+
+        st_diff = run_play(outside_dir, "diff-shot", str(shot_a), str(shot_b), "--out", str(diff_standalone), "--json")
+        assert st_diff.returncode == 0, f"standalone diff-shot failed:\n{st_diff.stdout}\n{st_diff.stderr}"
+        st_val = parse_last_json(st_diff)["value"]
+        assert st_val["changed_pixels"] == diff_val["changed_pixels"]
+        assert st_val["bbox"] == diff_val["bbox"]
+        assert diff_standalone.is_file() and png_size(diff_standalone) == (1152, 648)
+
+        st_expect_fail = run_play(outside_dir, "diff-shot", str(shot_a), str(shot_b), "--expect-same", "--json")
+        assert st_expect_fail.returncode == 1
+        assert "images differ" in parse_last_json(st_expect_fail).get("error", "")
+
+        st_expect_ok = run_play(outside_dir, "diff-shot", str(shot_a), str(shot_a2), "--expect-same", "--json")
+        assert st_expect_ok.returncode == 0
+        assert parse_last_json(st_expect_ok)["value"]["same"] is True
+
+        # Quoted single-arg `"diff-shot ..."` outside a project must also work without booting a game!
+        st_quoted = run_play(outside_dir, f'diff-shot "{shot_a}" "{shot_b}" --expect-same', "--json")
+        assert st_quoted.returncode == 1, f"quoted diff-shot failed unexpectedly: {st_quoted.stdout}\n{st_quoted.stderr}"
+        assert "images differ" in parse_last_json(st_quoted).get("error", "")
+
+        # Isolated standalone binary (no repo checkout, GDBLOOD_FOLDER unset) exercises embedded fallback script!
+        cli_bin = ROOT / "pkg/gdblood_cli/.gdblood/gdblood"
+        if cli_bin.is_file():
+            import shutil
+            iso_dir = WORK / "isolated-release-bin"
+            iso_dir.mkdir(parents=True, exist_ok=True)
+            iso_bin = iso_dir / "gdblood"
+            shutil.copy2(cli_bin, iso_bin)
+            iso_env = {k: v for k, v in os.environ.items() if k != "GDBLOOD_FOLDER"}
+            iso_diff_png = iso_dir / "iso_diff.png"
+            iso_run = subprocess.run(
+                [str(iso_bin), "play", "diff-shot", str(shot_a), str(shot_b), "--out", str(iso_diff_png), "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_run.returncode == 0, f"isolated binary diff-shot failed:\n{iso_run.stdout}\n{iso_run.stderr}"
+            iso_val = parse_last_json(iso_run)["value"]
+            assert iso_val["changed_pixels"] == diff_val["changed_pixels"]
+            assert iso_val["bbox"] == diff_val["bbox"]
+            assert iso_diff_png.is_file() and png_size(iso_diff_png) == (1152, 648)
+
+            iso_quoted = subprocess.run(
+                [str(iso_bin), "play", f'diff-shot "{shot_a}" "{shot_a2}" --expect-same', "--json"],
+                cwd=outside_dir,
+                env=iso_env,
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            assert iso_quoted.returncode == 0, f"isolated binary quoted diff-shot failed:\n{iso_quoted.stdout}\n{iso_quoted.stderr}"
+            assert parse_last_json(iso_quoted)["value"]["same"] is True
+        print("ok: standalone + quoted + isolated-binary diff-shot (identical, diff + PNG, --expect-same exit 0/1)")
+
+        # ------------------------------------------------------------------
+        # 3. Scene audit (3D/2D transforms, missing mesh/material, z-fighting, runaway count)
+        # ------------------------------------------------------------------
+        start3d = run_play(project, "start", "--max-fps", "30", "--size", "1152x648", "--scene", "res://scene_audit_scene.tscn")
+        assert start3d.returncode == 0, f"3D play start failed:\n{start3d.stdout}\n{start3d.stderr}"
+
+        sa_proc = run_play(project, "scene-audit --max-nodes 5", "--json")
+        assert sa_proc.returncode == 0, f"scene-audit failed:\n{sa_proc.stdout}\n{sa_proc.stderr}"
+        sa_val = parse_last_json(sa_proc)["value"]
+        sfindings = sa_val["findings"]
+
+        def has_sfinding(kind: str, node: str | None = None, **extra: object) -> bool:
+            for f in sfindings:
+                if f.get("kind") != kind:
+                    continue
+                if node is not None and f.get("node") != node:
+                    continue
+                if all(f.get(k) == v for k, v in extra.items()):
+                    return True
+            return False
+
+        assert has_sfinding("invalid_transform", "NanNode3D", severity="error"), sfindings
+        assert has_sfinding("invalid_transform", "InfNode2D", severity="error"), sfindings
+        assert has_sfinding("invalid_transform", "FlatNode3D", severity="warning"), sfindings
+        assert has_sfinding("missing_mesh", "NoMesh", severity="error"), sfindings
+        assert has_sfinding("missing_material", "NoMat", severity="warning"), sfindings
+        assert has_sfinding("z_fighting_candidate", "DecalA", other="DecalB") or has_sfinding("z_fighting_candidate", "DecalB", other="DecalA"), sfindings
+        assert not (has_sfinding("z_fighting_candidate", "GoodBox", other="AdjacentBox") or has_sfinding("z_fighting_candidate", "AdjacentBox", other="GoodBox")), "adjacent cubes must not false-positive as z-fighting"
+        assert has_sfinding("runaway_node_count"), sfindings
+        assert not has_sfinding("blank_viewport"), f"lit 3D scene must not trigger blank_viewport: {sfindings}"
+
+        # Node name with space in `scene-audit`
+        space_proc = run_play(project, 'scene-audit "My Props" --max-nodes 50', "--json")
+        assert space_proc.returncode == 0, f"scene-audit with spaced node name failed:\n{space_proc.stdout}\n{space_proc.stderr}"
+        space_val = parse_last_json(space_proc)["value"]
+        assert any(f.get("kind") == "missing_mesh" and f.get("node") == "My Props/PropNoMesh" for f in space_val["findings"]), space_val
+        print("ok: scene-audit (NaN/Inf 3D+2D, zero scale, missing mesh/material, z-fighting, runaway node count, spaced node name)")
+
+        # ------------------------------------------------------------------
+        # 4. Scene audit blank/all-black viewport detection
+        # ------------------------------------------------------------------
+        start_blank = run_play(project, "start", "--max-fps", "30", "--size", "640x360", "--scene", "res://blank_scene.tscn")
+        assert start_blank.returncode == 0, f"blank play start failed:\n{start_blank.stdout}\n{start_blank.stderr}"
+
+        blank_proc = run_play(project, "scene-audit", "--json")
+        assert blank_proc.returncode == 0, blank_proc.stderr
+        blank_val = parse_last_json(blank_proc)["value"]
+        assert any(f.get("kind") == "blank_viewport" for f in blank_val["findings"]), blank_val
+        print("ok: scene-audit blank_viewport detection")
+    finally:
+        run_play(project, "stop")
+
+    print("ok: play visual audit, filmstrip, and diff-shot")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
