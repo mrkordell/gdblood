@@ -5,8 +5,8 @@
 ## Interactive session
 
 ```sh
-gdblood play start "look"                                # build, boot, list visible UI
-gdblood play "press Play" "step 60" "look"               # click button, advance 1s (60 frames), inspect
+gdblood play start "look --interactive"                  # build, boot, list interactive UI with [@N] handles
+gdblood play "click @1" "step 60" "look"                 # act via stable @N handle; returns automatic Turn Delta
 gdblood play "get Main"                                  # fields, properties, signal connections
 gdblood play "get \$Player.position.x"                   # evaluate expression on node (use $Node)
 gdblood play "places"                                    # 12x8 spatial map of clickable/drawn things
@@ -16,42 +16,59 @@ gdblood play log 40                                      # last 40 lines of Godo
 gdblood play stop                                        # ALWAYS call when finished
 ```
 
-Useful `start` flags: `--scene res://other.tscn`, `--headless` (faster, no `shot`), `--size 1280x720`, `--max-fps 60`, `--seed 1`, `--patience 10`, `--save file.json`, `--json`.
+Useful `start` flags: `--scene res://other.tscn`, `--headless` (faster, no `shot`), `--size 1280x720`, `--max-fps 60`, `--seed 1`, `--patience 10`, `--save file.json`, `--json`, `--quiet`.
 
 ## Core command vocabulary
 
 | Category | Commands |
 |---|---|
-| Inspect | `look [NODE]`, `places [24x16\|hover]`, `tree [NODE]`, `get NODE`, `get $Node.prop`, `shot file.png`, `log [N]` |
-| Visual audits | `ui-audit [NODE]` (`--json`), `scene-audit [--max-nodes N]` (`--json`), `filmstrip OUT.png [--frames 60] [--shots 6]`, `diff-shot A.png B.png [--out DIFF.png] [--expect-same] [--json]` |
-| Live DVR & trace | `state [Node.field]`, `diff [--since LABEL] [--save LABEL]`, `record NAME` / `record-stop`, `say "MSG" [--at x,y] [--arrow x1,y1,x2,y2] [--clear]`, `trace [--tag TAG] [--actor ID] [--clear]` (`--json`) |
-| UI & mouse | `press "Button"`, `click 320,200`, `click Node`, `drag A B`, `hold ...` / `release`, `wheel Node down 3`, `hover "Label"` |
-| Keyboard & state | `key Space`, `key Ctrl+S`, `type "hello"`, `action jump`, `set Player.hp = 5` |
-| Time | `step 60` (frames), `wait $Player.score >= 3 [--frames 600]`, `wait look "Victory"` |
+| Inspect | `look [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `tree [NODE] [--interactive] [--filter TEXT] [--max-depth N]`, `places [24x16\|hover]`, `get NODE`, `get $Node.prop`, `shot file.png`, `log [N]` |
+| Visual audits & zoom | `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--fail-on error\|warning]` (`--json`), `ui-audit [NODE]`, `scene-audit [NODE] [--max-nodes N]`, `filmstrip OUT.png [--frames 60] [--shots 6]`, `diff-shot A.png B.png [--out DIFF.png] [--threshold N] [--expect-same] [--json]`, `zoom IN.png WxH+X+Y [--scale 3] --out OUT.png [--json]`, `zoom --from-diff A.png B.png [--pad 16] [--scale 3] [--threshold 0] --out OUT.png [--json]` |
+| Live DVR & trace | `state [Node.field]`, `diff [--since LABEL] [--save LABEL]`, `record NAME [--shots]` / `record-stop`, `replay <take-dir> [--diff] [--visual-threshold N] [--max-fps 60] [--json]`, `trace [--tag TAG] [--actor ID] [--clear]` (`--json`) |
+| Whiteboard & pins | `say "MSG" [--at TARGET\|x,y] [--arrow TARGET\|x1,y1,x2,y2] [--clear]`, `pin "NOTE" [--at TARGET\|x,y]`, `pins [--clear] [--json]` (live window: `F9` or `Ctrl+Shift+Click`) |
+| UI & mouse | `press TARGET [--index N]`, `click TARGET\|x,y [--index N]`, `hover TARGET [--index N]`, `drag A B`, `hold ...` / `release`, `wheel TARGET down 3` (alias `scroll`) |
+| Keyboard & state | `key Space`, `key Ctrl+S`, `type [@N] "hello"`, `action jump`, `set Player.hp = 5` |
+| Time | `step 60` (alias `frames`), `wait $Player.score >= 3 [--frames 600]`, `wait look "Victory"` |
 
 Modifiers after `click`/`drag`: `right`, `middle`, `shift`, `ctrl`, `alt`, `meta`; `--frames N` holds input for `N` frames.
 
-## Visual audits, filmstrips, and screenshot diffs
+## Stable `@N` handles, Turn Deltas, and rich diagnostics
+
+- **Session handles (`@N`):** `look` assigns each visible node a stable `@N` handle for the session (and returns `handles` under `--json`). Use `@N` anywhere a target is accepted: `click @3`, `press @3`, `hover @3`, `drag @4 @7`, `hold @3`, `wheel @3 down 3`, `type @4 "hello"` (focuses and types), `say "Here" --at @3`, `pin "Bug" --at @3`. Freed or detached handles report why they are gone. `LineEdit.secret` fields mask text as `*`.
+- **Smart ambient settle:** Persistent ambient motion (clocks, spinners, pulsing widgets) is tracked automatically so future settles do not stall. When an action only observes known ambient motion, `--json` sets `"only_by_itself": true` with `ambient_note`.
+- **Automatic Turn Deltas:** Every mutating action (`click`, `press`, `hover`, `type`, `key`, `action`, `wheel`/`scroll`, `drag`, `hold`, `release`, `step`/`frames`, `set`) automatically returns a `turn` summary (`visible_modals`, Blood `Node.field` `state_changes`, `new_errors`, `new_traces`). Pass `--quiet` (`gdblood play --quiet ...`) to opt out.
+- **Blocker & ambiguity diagnostics:** Occluded clicks return `error_kind: "blocked"` with `target` and occluding `blocker` details. Ambiguous text matches return `error_kind: "ambiguous"` with indexed `candidates` — disambiguate directly with `--index N` (e.g. `gdblood play click "Buy" --index 1`) or by `@N` handle.
+
+## Unified audits, filmstrips, diffs, and pure-Godot zoom
 
 ```sh
-gdblood play "ui-audit" --json                           # overlapping controls, clipped text, out-of-bounds, zero-size, focus
+gdblood play "audit --fail-on error" --json              # UI hygiene + 3D/2D scene + recent runtime errors in one pass
+gdblood play "audit Main --ui --fail-on warning" --json  # scope to a subtree or section (--ui / --scene / --errors)
+gdblood play "ui-audit" --json                           # clip-rect & modulate.a aware: overlaps, clipped text, out-of-bounds, zero-size, empty_textures, focus, visible_modals
 gdblood play "scene-audit --max-nodes 500" --json        # NaN/Inf transforms, missing mesh/material, z-fighting, blank frame
 gdblood play "filmstrip walk.png --frames 60 --shots 6"  # step 60 frames and write one labeled 6-frame contact sheet
 gdblood play diff-shot before.png after.png --out diff.png --expect-same --json
                                                          # works standalone (no running session) or inside a session
+gdblood play zoom shot.png 120x48+640+300 --scale 3 --out crop.png --json
+gdblood play zoom --from-diff before.png after.png --pad 16 --scale 3 --threshold 0 --out pair.png --json
+                                                         # pure-Godot crop & side-by-side BEFORE/AFTER diff zoom (zero ImageMagick)
 ```
 
-## Live state diffing, DVR takes, callouts, and debug traces
+## Live state diffing, visual takes, callouts, pins, and traces
 
 ```sh
 gdblood play "state"                                     # dump all Blood nodes' state (or `state Player.hp`)
 gdblood play "diff --save before"                        # save a named Blood state snapshot
 gdblood play "press Buy" "diff --since before"           # print exact `before -> after` Blood field changes
-gdblood play "record shop_buy" "press Buy" "step 30" "record-stop"
-                                                         # writes .gdblood/takes/shop_buy/take.json + .play
-gdblood play replay shop_buy --diff --json               # headless regression replay; reports first divergent step
-gdblood play 'say "Watch here" --at 240,120 --arrow 240,120,400,260'
-gdblood play "say --clear"                               # draw / clear temporary visual callout & arrow overlay
+gdblood play "record shop_buy --shots" "press Buy" "step 30" "record-stop"
+                                                         # saves .gdblood/takes/shop_buy/take.json, take.play, and shots/step_NNN.png
+gdblood play replay shop_buy --diff --visual-threshold 0 --json
+                                                         # auto-boots non-headless for --shots takes; writes replay-diff-step-NNN.png on visual divergence
+gdblood play 'say "Check this price" --at @4 --arrow @4' # target-aware callout & arrow (`@N`, node path, text, or x,y / x1,y1,x2,y2)
+gdblood play "say --clear"                               # clear callout overlay
+gdblood play 'pin "Button clipped" --at @4'              # drop visual pin + save .gdblood/pins/<id>.json (+ .png + Blood state)
+gdblood play pins --json                                 # list saved pins (live or offline, including F9 / Ctrl+Shift+Click pins)
+gdblood play pins --clear                                # clear saved pins on disk and markers in any live session
 gdblood play "trace --tag ai --actor 1" --json           # query debug-only gdblood.trace / trace_decision ring buffer
 gdblood play "trace --clear"                             # reset ring buffer
 ```

@@ -88,7 +88,7 @@ default, because it can crash the editor when scripts call scene objects from th
 | `gdblood/gdblood check` | Say whether the game is good: [code, tests, scenes, `.tres` / `[sub_resource]` properties, and a short run](#is-it-good) |
 | `gdblood doctor [--json]` | Check Blood version, C compiler/linker, Godot version, `libblood_host`, project imports, and cross-compile SDKs |
 | `gdblood/gdblood docs Button.pressed` | Signature, description and an example of [any name](#finding-the-engines-methods). `docs building-a-list` shows a section of these guides, and `docs small-game` a whole game, and `docs guides` lists them |
-| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen), plus visual audits (`ui-audit`, `scene-audit`, `filmstrip`, `diff-shot`) and live DVR (`state`, `diff`, `record`/`replay`, `say`, `trace`) |
+| `gdblood/gdblood play "press Start"` | Use the game [without a screen](#playing-without-a-screen): `@N` handles, automatic Turn Deltas, unified `audit`, pure-Godot `zoom`, `filmstrip`/`diff-shot`, visual `record --shots`/`replay`, target-aware `say`, Human Pins (`F9`/`Ctrl+Shift+Click`, `pin`/`pins`), and live `state`/`diff`/`trace` |
 | `gdblood/gdblood rename Old New` | Rename a class in the code, the scenes, the resources and the scripts, or a field: `rename Hero.health Hero.life`. `--dry-run` only shows the changes. Commit to git first. If it is interrupted, run it again |
 | `gdblood/gdblood upgrade` | Change what [a newer gdblood](#moving-to-a-newer-gdblood) needs changed. `--dry-run` only shows it |
 | `gdblood update [--check]` | Self-update an installed `gdblood` binary and `libblood_host` from SHA-256-verified GitHub Releases (`--version vX.Y.Z` pins a release) |
@@ -733,11 +733,12 @@ gdblood/gdblood play again            # build, start over, and repeat all of tha
 gdblood/gdblood play stop
 ```
 
-`press` finds a button, menu item, tab or row of an `ItemList` by its text, scrolls to it, and clicks it as a player
-would, or says why the button did not fire: something covers it, the tree is paused, or a dialog takes all input. Every
-input is answered with what `changed` during it, words first, or that nothing did. What also changes without input, such as a
-clock, is listed apart, under `meanwhile`. `look` lists what is on the screen, a line for each thing to read or press, and
-`tree` every node. `hover` says a tooltip. `again` goes on after a command that failed.
+`press` finds a button, menu item, tab or row of an `ItemList` by its text (or stable `@N` session handle from `look`), scrolls to it, and clicks it as a player
+would, or reports structured `blocked` / `ambiguous` diagnostics (with the occluding blocker or `--index N` candidates). Every
+mutating action automatically returns what `changed` during it plus a per-turn delta (`visible_modals`, Blood `Node.field` state changes, new errors, and debug traces; pass `--quiet` to opt out). What also changes without input, such as a
+clock, is listed apart, under `meanwhile` (and smart settle skips known ambient movers). `look` and `tree` accept `--interactive`, `--filter TEXT`, and `--max-depth N`. `hover` says a tooltip. `again` goes on after a command that failed.
+
+For visual inspection and human-agent collaboration, `play` also includes unified `audit [NODE] [--ui] [--scene] [--errors] [--max-nodes N] [--fail-on error|warning]` (alongside `ui-audit` and `scene-audit`), `filmstrip`, `diff-shot`, pure-Godot `zoom` (`IN.png WxH+X+Y --out OUT.png` or `--from-diff A.png B.png --out OUT.png`), visual checkpoints in `record NAME --shots` + `replay <take> [--diff] [--visual-threshold N]`, target-aware callouts (`say "MSG" --at @N --arrow @N`), and Human Pins (`F9` or `Ctrl+Shift+Click` in a live window, or `pin "NOTE" [--at ...]` and `pins [--clear] [--json]`).
 
 A button that the game draws itself has no text. `play` calls it by its `accessibility_name` or its tooltip, so set one:
 a screen reader needs it too. `click`, `drag` and `wheel` take a node, anything by its words, or a place, and at the end the
@@ -814,7 +815,7 @@ may still be in the file, so write no secret there. What you name `_play_..` you
 
 Any other Godot project can be played too, without a line of Blood in it: run `gdblood play` in its folder, or from
 elsewhere with `gdblood play --in FOLDER start`.
-`gdblood/gdblood play help` lists all commands. Linux only, and pictures need `Xvfb`.
+`gdblood/gdblood play help` lists all commands. Runs natively on Linux, Windows, and macOS over loopback TCP (on Linux, non-headless pictures use `Xvfb`).
 
 ## Game commands
 
