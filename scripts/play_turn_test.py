@@ -37,6 +37,12 @@ pub fn TurnLab.on_trace_click(me: TurnLab) needs { gdblood.Godot } {
 }
 
 /// @method
+pub fn TurnLab.on_reset_trace_click(me: TurnLab) needs { gdblood.Godot } {
+    gdblood.trace_clear()
+    gdblood.trace("reset", 99, "fresh after clear")
+}
+
+/// @method
 pub fn TurnLab.on_buy_first(me: TurnLab) needs { gdblood.Godot } {
     me.set_first_buys(me.first_buys() + 1)
 }
@@ -78,6 +84,7 @@ func _ready() -> void:
 	$"../ErrorBtn".pressed.connect(func():
 		push_error("synthetic turn error")
 	)
+	$"../ResetTraceBtn".pressed.connect(func(): lab.on_reset_trace_click())
 	$"../VpContainer/InnerVp/ContainerVpBtn".pressed.connect(func(): lab.on_container_vp_hit())
 	$"../StandaloneVp/StandaloneVpBtn".pressed.connect(func(): lab.on_standalone_vp_hit())
 """
@@ -154,6 +161,35 @@ offset_top = 120.0
 offset_right = 540.0
 offset_bottom = 160.0
 text = "Trigger Error"
+
+[node name="ResetTraceBtn" type="Button" parent="."]
+offset_left = 560.0
+offset_top = 120.0
+offset_right = 700.0
+offset_bottom = 160.0
+text = "Reset Trace"
+
+[node name="InputField" type="LineEdit" parent="."]
+offset_left = 560.0
+offset_top = 40.0
+offset_right = 720.0
+offset_bottom = 80.0
+
+[node name="OffscreenBtn" type="Button" parent="."]
+offset_left = 2000.0
+offset_top = 40.0
+offset_right = 2120.0
+offset_bottom = 80.0
+text = "Offscreen"
+
+[node name="DupList" type="ItemList" parent="."]
+offset_left = 560.0
+offset_top = 220.0
+offset_right = 720.0
+offset_bottom = 320.0
+item_count = 2
+item_0/text = "DupRow"
+item_1/text = "DupRow"
 
 [node name="TestModal" type="ConfirmationDialog" parent="."]
 title = "Confirm Action"
@@ -324,6 +360,43 @@ def main() -> int:
         new_errs = answers[0].get("turn", {}).get("new_errors", [])
         expect(rc == 0 and any("synthetic turn error" in e.get("message", "") for e in new_errs),
                "Turn Delta did not capture new runtime error", (rc, answers))
+
+        # Mid-turn gdblood.trace_clear() still returns fresh post-clear traces in turn.new_traces!
+        rc, answers, _ = run_play("click", "Reset Trace")
+        fresh_traces = answers[0].get("turn", {}).get("new_traces", [])
+        expect(rc == 0 and any(t.get("tag") == "reset" and t.get("actor") == 99 and t.get("msg") == "fresh after clear" for t in fresh_traces),
+               "Turn Delta dropped traces logged after mid-turn trace_clear()", (rc, answers))
+
+        # Single play.find(text) match rejects out-of-range --index instead of silently clicking.
+        rc_idx, answers_idx, _ = run_play("click", "InputField", "--index", "5")
+        expect(rc_idx == 1 and answers_idx[0].get("error_kind") == "ambiguous"
+               and len(answers_idx[0].get("candidates", [])) == 1,
+               "single play.find() match silently ignored out-of-range --index 5", (rc_idx, answers_idx))
+
+        # Ambiguous ItemList rows populate non-empty candidates AND --index 1 resolves row 1.
+        rc_row, answers_row, _ = run_play("click", "DupRow")
+        row_cands = answers_row[0].get("candidates", [])
+        expect(rc_row == 1 and answers_row[0].get("error_kind") == "ambiguous"
+               and len(row_cands) == 2 and [c["index"] for c in row_cands] == [0, 1]
+               and all(c["type"] == "ItemList" and c["text"] == "DupRow" for c in row_cands),
+               "ambiguous ItemList rows emitted empty or wrong candidates", (rc_row, answers_row))
+        rc_row1, answers_row1, _ = run_play("click", "DupRow", "--index", "1")
+        expect(rc_row1 == 0 and not answers_row1[0].get("error"),
+               "`click DupRow --index 1` failed", (rc_row1, answers_row1))
+
+        # Offscreen control does NOT falsely blame an unrelated blocker.
+        rc_off, answers_off, _ = run_play("press", "Offscreen")
+        expect(rc_off == 1 and "blocker" not in answers_off[0] and answers_off[0].get("error_kind", "") == "",
+               "offscreen control falsely emitted blocker diagnostic", (rc_off, answers_off))
+
+        # `type --quiet` preserves literal `--quiet` text into the focused LineEdit!
+        rc_f, _, _ = run_play("click", "InputField")
+        expect(rc_f == 0, "failed to focus InputField", rc_f)
+        rc_t, answers_t, _ = run_play("type", "--quiet")
+        expect(rc_t == 0 and not answers_t[0].get("error"), "`type --quiet` failed", (rc_t, answers_t))
+        rc_g, answers_g, _ = run_play("get", "$InputField.text")
+        expect(rc_g == 0 and answers_g[0].get("value") == "--quiet",
+               "`type --quiet` did not type literal '--quiet'", (rc_g, answers_g))
 
         # 6. `frames` and `scroll` aliases + `--quiet` omits Turn Delta.
         rc, answers, _ = run_play("frames", "2")

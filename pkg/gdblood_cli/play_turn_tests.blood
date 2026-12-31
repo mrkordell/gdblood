@@ -1,10 +1,27 @@
 namespace gdblood_cli
 
-test "split_quiet_flag strips unquoted --quiet and ignores quoted --quiet" {
+test "extract_global_play_flags preserves --quiet in type, say, and after --" {
+    let (w1, j1, q1) = extract_global_play_flags(["--quiet", "click", "Buy"])
+    assert w1 == ["click", "Buy"] && !j1 && q1
+
+    let (w2, j2, q2) = extract_global_play_flags(["type", "--quiet"])
+    assert w2 == ["type", "--quiet"] && !j2 && !q2
+
+    let (w3, j3, q3) = extract_global_play_flags(["type", "hello", "--quiet"])
+    assert w3 == ["type", "hello", "--quiet"] && !j3 && !q3
+
+    let (w4, j4, q4) = extract_global_play_flags(["say", "--", "--quiet"])
+    assert w4 == ["say", "--", "--quiet"] && !j4 && !q4
+
+    let (w5, j5, q5) = extract_global_play_flags(["click Buy", "--quiet", "--json"])
+    assert w5 == ["click Buy"] && j5 && q5
+}
+
+test "split_quiet_flag strips unquoted --quiet including duplicates and ignores quoted --quiet" {
     let (cmd1, q1) = split_quiet_flag("click Buy --quiet")
     assert cmd1 == "click Buy" && q1
 
-    let (cmd2, q2) = split_quiet_flag("click --quiet Buy --index 1")
+    let (cmd2, q2) = split_quiet_flag("click --quiet Buy --index 1 --quiet")
     assert cmd2 == "click Buy --index 1" && q2
 
     let (cmd3, q3) = split_quiet_flag("click \"--quiet\" --index 0")

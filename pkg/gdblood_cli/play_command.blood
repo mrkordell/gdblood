@@ -210,14 +210,7 @@ priv fn Player.file(p: Player, name: str) -> str { std.path.join(p.root(), "${p.
 
 /// Returns the exit status.
 pub fn play_game(here: str, gdblood: str, words: Vec<str>) -> u8 needs { std.sys.Clock, std.sys.Env, std.sys.Fs, std.sys.Net, std.sys.Process, std.sys.Random, std.sys.Stdio } fails { Stopped, std.sys.IoError } {
-    let left: Vec<str> = []
-    let is_json = false
-    let is_quiet = false
-    for word in words {
-        if word == "--json" { is_json = true }
-        else if word == "--quiet" { is_quiet = true }
-        else { left.push(word.clone()) }
-    }
+    let (left, is_json, is_quiet) = extract_global_play_flags(words)
     if left.len() == 1 && left[0].starts_with("log ") { left = ["log", left[0][4..].trim().clone()] }
     left = normalize_single_diff_shot(left)
     if left.is_empty() || left[0] == "help" || left.contains("--help") || left.contains("-h") {
@@ -1174,8 +1167,46 @@ priv fn split_frames(command: str) -> (str, u64) fails { Stopped } {
     ("${command[0..at]}${after[number.len()..after.len()]}", frames)
 }
 
-/// Takes `--quiet` out of a single command string when present outside quotes.
+/// Extracts global `--json` and `--quiet` flags without stripping `--quiet` from `type`, `say`, or after `--`.
+pub fn extract_global_play_flags(words: Vec<str>) -> (Vec<str>, bool, bool) {
+    let left: Vec<str> = []
+    let is_json = false
+    let is_quiet = false
+    let after_sep = false
+    for word in words {
+        if word == "--" {
+            after_sep = true
+            left.push(word.clone())
+            continue
+        }
+        let is_literal_verb = !left.is_empty() && (left[0] == "type" || left[0] == "say" || left[0].starts_with("type ") || left[0].starts_with("say "))
+        if !after_sep && !is_literal_verb && word == "--json" {
+            is_json = true
+            continue
+        }
+        let allow_global_quiet = !after_sep && !is_literal_verb && (left.is_empty() || left[0].contains(" "))
+        if allow_global_quiet && word == "--quiet" {
+            is_quiet = true
+            continue
+        }
+        left.push(word.clone())
+    }
+    (left, is_json, is_quiet)
+}
+
+/// Takes `--quiet` out of a single command string when present outside quotes (handles duplicates).
 pub fn split_quiet_flag(command: str) -> (str, bool) {
+    let current = command.clone()
+    let found_any = false
+    loop {
+        let (next, stripped) = strip_one_quiet_flag(current)
+        if !stripped { return (current, found_any) }
+        current = next
+        found_any = true
+    }
+}
+
+priv fn strip_one_quiet_flag(command: str) -> (str, bool) {
     let quote: u8 = 0
     let escaped = false
     let i: u64 = 0

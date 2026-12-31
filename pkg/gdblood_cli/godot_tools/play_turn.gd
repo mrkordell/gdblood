@@ -122,9 +122,15 @@ func _latest_trace_seq() -> int:
 
 func _new_traces_since(since_seq: int) -> Array:
 	var entries := _read_traces()
+	if entries.is_empty():
+		return []
+	var effective_since := since_seq
+	var last: Variant = entries[-1]
+	if last is Dictionary and int(last.get("seq", 0)) < since_seq:
+		effective_since = 0
 	var fresh := []
 	for entry in entries:
-		if entry is Dictionary and int(entry.get("seq", 0)) > since_seq:
+		if entry is Dictionary and int(entry.get("seq", 0)) > effective_since:
 			var item := {
 				"seq": int(entry.get("seq", 0)),
 				"tag": str(entry.get("tag", "")),

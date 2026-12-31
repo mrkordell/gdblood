@@ -438,10 +438,18 @@ func node_diag(node: Node, idx := -1) -> Dictionary:
 	return info
 
 
-func blocker_of(control: Control, hit: Control) -> Node:
+func blocker_of(control: Control, way: Dictionary, hit: Control) -> Node:
 	var exclusive := taker()
 	if exclusive and not exclusive.is_ancestor_of(control):
 		return exclusive
+	if not control.can_process():
+		return null
+	var size: Vector2 = way.outlet.get_visible_rect().size if way.outlet else play.root.get_visible_rect().size
+	if not Rect2(Vector2.ZERO, size).has_point(way.at):
+		return null
+	for scroll in scrolls_around(control):
+		if not scroll.get_global_rect().intersects(control.get_global_rect()):
+			return null
 	if hit and is_instance_valid(hit) and hit != control and not control.is_ancestor_of(hit) and hit.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		return hit
 	return null
@@ -459,11 +467,39 @@ func set_blocked_error(target: Node, way: Dictionary, fmt := "a player cannot cl
 		play.reply.value = {"error": "blocked", "target": target_info, "blocker": blocker_info}
 
 
-func candidates_of(nodes: Array) -> Array:
+func row_diag(row: Array, idx: int) -> Dictionary:
+	var owner: Node = row[0]
+	var item_idx: int = int(row[1])
+	var text_val := ""
+	var is_off := false
+	if owner is PopupMenu:
+		text_val = owner.get_item_text(item_idx)
+		is_off = owner.is_item_disabled(item_idx)
+	elif owner is TabBar:
+		text_val = owner.get_tab_title(item_idx)
+		is_off = owner.is_tab_disabled(item_idx)
+	elif owner is ItemList:
+		text_val = owner.get_item_text(item_idx)
+		is_off = owner.is_item_disabled(item_idx)
+	return {
+		"index": idx,
+		"handle": handle_for(owner),
+		"path": str(row[2]),
+		"type": owner.get_class(),
+		"name": str(owner.name),
+		"text": text_val,
+		"disabled": is_off,
+		"rect": rect_array(owner),
+	}
+
+
+func candidates_of(entries: Array) -> Array:
 	var out := []
-	for i in nodes.size():
-		if nodes[i] is Node:
-			out.append(node_diag(nodes[i], i))
+	for i in entries.size():
+		if entries[i] is Node:
+			out.append(node_diag(entries[i], i))
+		elif entries[i] is Array and entries[i].size() >= 3 and entries[i][0] is Node:
+			out.append(row_diag(entries[i], i))
 	return out
 
 
@@ -532,7 +568,7 @@ func aim(control: Control, area := Rect2()) -> Dictionary:
 			return way
 		if not first:
 			first = {"way": way, "hit": hit}
-	return {"why": why_out_of_reach(control, first.way, first.hit), "blocker": blocker_of(control, first.hit)}
+	return {"why": why_out_of_reach(control, first.way, first.hit), "blocker": blocker_of(control, first.way, first.hit)}
 
 
 func why_out_of_reach(control: Control, way: Dictionary, hit: Control) -> String:
@@ -628,24 +664,33 @@ func place_of(text: String, pick_index := -1, check_blocked := false) -> Diction
 		node = buttons[0]
 	else:
 		node = play.find(text)
+		if node and pick_index > 0:
+			set_ambiguous_error([node], "--index %d is out of range for 1 node matching \"%s\" (0..0)" % [pick_index, text])
+			return {}
 	if not node:
 		var unknown: String = play.reply.error
 		play.reply.erase("error")
 		var rows := parts_called(text)
 		var others := shown_called(text)
-		if others.size() > 1 and rows.is_empty():
+		if others.size() + rows.size() > 1:
+			var combined := []
+			combined.append_array(others)
+			combined.append_array(rows)
 			if pick_index >= 0:
-				if pick_index >= others.size():
-					set_ambiguous_error(others, "--index %d is out of range for %d controls called \"%s\" (0..%d)" % [pick_index, others.size(), text, others.size() - 1])
+				if pick_index >= combined.size():
+					set_ambiguous_error(combined, "--index %d is out of range for %d things called \"%s\" (0..%d)" % [pick_index, combined.size(), text, combined.size() - 1])
 					return {}
-				node = others[pick_index]
+				var chosen: Variant = combined[pick_index]
+				if chosen is Array:
+					return await place_of_part(chosen[0], chosen[1])
+				node = chosen
 			else:
-				set_ambiguous_error(others, "%d things are called \"%s\". Use a path: %s" % [others.size(), text, ", ".join(others.map(name_of))])
+				set_ambiguous_error(combined, "%d things are called \"%s\". Use a path: %s" % [combined.size(), text, ", ".join(others.map(name_of) + rows.map(func(row): return row[2]))])
 				return {}
-		elif others.size() + rows.size() > 1:
-			set_ambiguous_error(others, "%d things are called \"%s\". Use a path: %s" % [others.size() + rows.size(), text, ", ".join(others.map(name_of) + rows.map(func(row): return row[2]))])
-			return {}
 		elif rows:
+			if pick_index > 0:
+				set_ambiguous_error(rows, "--index %d is out of range for 1 item called \"%s\" (0..0)" % [pick_index, text])
+				return {}
 			return await place_of_part(rows[0][0], rows[0][1])
 		elif not others:
 			var thing: Dictionary = things.place_of(text)
