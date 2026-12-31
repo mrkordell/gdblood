@@ -1,0 +1,92 @@
+namespace gdblood_cli
+
+test "workspace_blood_pin reads Workspace.toolchain when present" {
+    let pinned = "Workspace {\n    toolchain: \"0.0.28\"\n    members: [\"my_game\"]\n}\n"
+    assert workspace_blood_pin(pinned) == .Some("0.0.28")
+    let unpinned = "Workspace {\n    members: [\"my_game\"]\n}\n"
+    assert workspace_blood_pin(unpinned) is .None
+    assert workspace_blood_pin("") is .None
+}
+
+test "parse_blood_semver and compare_semver handle Blood version lines" {
+    assert parse_blood_semver("blood 0.0.28 (#de7e0ab5, store vintage #b6a0044a)") == "0.0.28"
+    assert parse_blood_semver("blood 0.1.0") == "0.1.0"
+    assert parse_blood_semver("not blood") == ""
+    assert compare_semver("0.0.28", "0.0.28") == 0
+    assert compare_semver("0.0.27", "0.0.28") < 0
+    assert compare_semver("0.0.29", "0.0.28") > 0
+    assert compare_semver("0.1.0", "0.0.28") > 0
+}
+
+test "evaluate_blood_version enforces wanted and workspace pin" {
+    let ok = evaluate_blood_version("blood 0.0.28 (#abc)", "/bin/blood", "0.0.28", .Some("0.0.28"))
+    assert ok.status == "ok" && ok.detail.contains("matches workspace pin 0.0.28")
+
+    let old = evaluate_blood_version("blood 0.0.26 (#abc)", "/bin/blood", "0.0.28", .None)
+    assert old.status == "fail" && old.fix.contains("blood toolchain install 0.0.28")
+
+    let newer = evaluate_blood_version("blood 0.0.29 (#abc)", "/bin/blood", "0.0.28", .None)
+    assert newer.status == "warn" && newer.fix.contains("blood toolchain install 0.0.28")
+
+    let older_than_pin = evaluate_blood_version("blood 0.0.28 (#abc)", "/bin/blood", "0.0.28", .Some("0.0.29"))
+    assert older_than_pin.status == "fail" && older_than_pin.fix.contains("blood toolchain install 0.0.29")
+
+    let stale_pin = evaluate_blood_version("blood 0.0.28 (#abc)", "/bin/blood", "0.0.28", .Some("0.0.27"))
+    assert stale_pin.status == "warn" && stale_pin.fix == "gdblood upgrade"
+}
+
+test "format_doctor_report prints concise status and actionable fixes" {
+    let report = DoctorReport {
+        ok: false
+        target: "linux-x86_64"
+        in_workspace: true
+        workspace: "/game"
+        godot_api: "4.8"
+        checks: [
+            DoctorCheck { name: "gdblood", status: "ok", detail: "gdblood 0.2.0 (abc1234, linux-x86_64)" }
+            DoctorCheck { name: "godot", status: "fail", detail: "Godot 4.7.2 is older than workspace target 4.8", fix: "Set GODOT=/path/to/godot-4.8" }
+            DoctorCheck { name: "cross_windows", status: "info", detail: "not configured", fix: "set GDBLOOD_LLVM_MINGW" }
+        ]
+    }
+    let text = format_doctor_report(report)
+    assert text.contains("gdblood doctor (linux-x86_64)")
+    assert text.contains("workspace: /game (Godot API 4.8)")
+    assert text.contains("[ok]")
+    assert text.contains("[fail] godot")
+    assert text.contains("fix: Set GODOT=/path/to/godot-4.8")
+    // Info checks do not spam `fix:` lines in terminal summary (fix stays in JSON).
+    assert !text.contains("fix: set GDBLOOD_LLVM_MINGW")
+    assert text.contains("one or more required checks failed")
+
+    let encoded = std.json.encode<DoctorReport>(report)
+    assert encoded.contains("\"ok\":false") && encoded.contains("\"godot_api\":\"4.8\"") && encoded.contains("\"cross_windows\"")
+}
+
+test "doctor checks project imports and blood_host cleanly in MemFs" {
+    provide { std.sys.Host } {
+        provide { std.sys.MemFs, std.sys.Env.With([("GDBLOOD_LLVM_MINGW", ""), ("GDBLOOD_ZIG", ""), ("GDBLOOD_TOOLS", "")]) } {
+            std.sys.Fs.make_dir_all("/game/my_game")?
+            std.sys.Fs.make_dir_all("/game/godot")?
+            std.sys.write_text("/game/workspace.blood", "Workspace {\n    toolchain: \"0.0.28\"\n    members: [\n        \".gdblood/engine/gdblood_sys\"\n        \".gdblood/engine/gdblood_state\"\n        \".gdblood/engine/gdblood\"\n        \"my_game\"\n    ]\n}\n")?
+            std.sys.write_text("/game/my_game/package.blood", "Package {\n    name: \"my_game\"\n    deps: [Dep { name: \"gdblood\", allow_ffi: true }]\n    ffi: Ffi { symbols: [\"gdblood_*\"] }\n}\n")?
+            std.sys.write_text("/game/godot/project.godot", "config_version=5\n")?
+            std.sys.write_text("/game/godot/my_game.gdextension", "[configuration]\nentry_symbol = \"gdblood_library_init\"\ncompatibility_minimum = \"4.7\"\n\n[libraries]\nlinux.debug.x86_64 = \"res://bin/libmy_game.so\"\n")?
+            // Unimported PNG triggers an imports failure with copy-paste fix.
+            std.sys.write_text("/game/godot/icon.png", "png")?
+
+            let ws = GameWorkspace.open("/game")?
+            let imports_bad = check_project_imports(ws)
+            assert imports_bad.status == "fail" && imports_bad.detail.contains("icon.png.import") && imports_bad.fix == "gdblood setup"
+
+            // Missing blood_host binary when blood_host.gdextension is present fails with `gdblood build`.
+            std.sys.Fs.make_dir_all("/game/godot/addons/gdblood")?
+            std.sys.write_text("/game/godot/addons/gdblood/blood_host.gdextension", "[configuration]\n")?
+            let host_bad = check_blood_host_health("/gdblood", ws)
+            assert host_bad.status == "fail" && host_bad.fix == "gdblood build"
+
+            // Cross SDKs are informational when unconfigured.
+            let win_info = check_cross_windows_sdk()
+            assert win_info.status == "info"
+        }
+    }
+}

@@ -1,0 +1,678 @@
+namespace gdblood_cli
+
+// `gdblood doctor [--json]`: single cross-platform environment & project diagnostic command.
+// Works both inside and outside a gdblood workspace. Exit 0 when all required checks pass, 1 when any fails.
+
+pub const DOCTOR_USAGE: str = """
+    Usage: gdblood doctor [--json] [--in FOLDER]
+
+    Checks this machine and (when inside a game workspace) the project for everything gdblood needs:
+      gdblood        version, commit, and host target
+      blood          Blood binary and version against gdblood and workspace.blood pin
+      compiler       C compiler (Clang / llvm-mingw / Apple Command Line Tools) and linker
+      godot          Godot binary and version against the workspace `// @godot` target
+      blood_host     libblood_host presence and freshness (inside a workspace)
+      imports        .godot/imported/ and script class cache health (inside a workspace)
+      cross_windows  llvm-mingw SDK for `--target windows-x86_64` (informational when absent)
+      cross_macos    Zig macOS SDK + ld64.lld for `--target macos-arm64/x86_64` (informational when absent)
+
+    Exit code is 0 when all required checks pass, and 1 when one or more checks fail.
+    """
+
+/// One item in `gdblood doctor` output.
+@derive(std.Json, Eq)
+pub struct DoctorCheck {
+    pub name: str
+    /// `"ok"`, `"warn"`, `"fail"`, or `"info"`.
+    pub status: str
+    pub detail: str
+    @std.Json(omit_empty) pub path: str = ""
+    @std.Json(omit_empty) pub fix: str = ""
+}
+
+/// Complete machine + workspace diagnostic report returned by `gdblood doctor --json`.
+@derive(std.Json)
+pub struct DoctorReport {
+    pub ok: bool
+    pub target: str
+    pub in_workspace: bool
+    @std.Json(omit_empty) pub workspace: str = ""
+    @std.Json(omit_empty) pub godot_api: str = ""
+    pub checks: Vec<DoctorCheck> = []
+}
+
+/// Entry point for `gdblood doctor [--json]`.
+pub fn run_doctor(gdblood: str, here: str, words: Vec<str>) -> u8 needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} fails { Stopped, std.sys.IoError } {
+    let is_json = false
+    for word in words {
+        if word == "--json" {
+            is_json = true
+        } else if word == "--help" || word == "-h" || word == "help" {
+            std.sys.Stdio.write_out("$DOCTOR_USAGE\n")?
+            return 0
+        } else {
+            fail Stopped { reason: "`doctor` does not know `$word`\n$DOCTOR_USAGE" }
+        }
+    }
+    let report = collect_doctor_report(gdblood, here)
+    if is_json {
+        std.sys.Stdio.write_out("${std.json.encode<DoctorReport>(report)}\n")?
+    } else {
+        std.sys.Stdio.write_out(format_doctor_report(report))?
+    }
+    if report.ok { 0 } else { 1 }
+}
+
+/// Runs every environment and (when inside a game workspace) project diagnostic check.
+pub fn collect_doctor_report(gdblood: str, here: str) -> DoctorReport needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} {
+    let target = host_target()
+    let resolved_gdblood = resolve_gdblood_root(gdblood, here)
+    let checks: Vec<DoctorCheck> = []
+    checks.push(check_gdblood_install(resolved_gdblood, target))
+
+    // Detect workspace cleanly without failing when outside a project or in a non-game repo.
+    let ws_root_opt: Option<str> = (try find_workspace(here)).ok()
+    let manifest_text = ""
+    let ws_pin: Option<str> = .None
+    let workspace_opt: Option<GameWorkspace> = .None
+    let godot_api_error = ""
+    let godot_api = DEFAULT_GODOT_API.clone()
+    if ws_root_opt is .Some(root) {
+        manifest_text = (try read_file(std.path.join(root, "workspace.blood"))).ok() ?? ""
+        ws_pin = workspace_blood_pin(manifest_text)
+        match try GameWorkspace.open(root) {
+            .Ok(ws) => {
+                godot_api = ws.godot_api.clone()
+                workspace_opt = .Some(ws)
+            }
+            .Err(_) => {
+                match try godot_api_in_workspace(manifest_text) {
+                    .Ok(api) => { godot_api = api }
+                    .Err(Stopped { reason }) => {
+                        if manifest_text.contains(ENGINE_FOLDER) { godot_api_error = reason }
+                    }
+                }
+            }
+        }
+    }
+
+    checks.push(check_blood_toolchain(resolved_gdblood, ws_pin))
+    checks.push(check_c_compiler())
+    if godot_api_error != "" {
+        checks.push(DoctorCheck {
+            name: "godot"
+            status: "fail"
+            detail: godot_api_error
+            fix: "Set `// @godot 4.7` or `// @godot 4.8` in workspace.blood, or run `gdblood generate --godot 4.7`"
+        })
+    } else {
+        checks.push(check_godot_binary(godot_api))
+    }
+
+    if workspace_opt is .Some(ws) {
+        checks.push(check_blood_host_health(resolved_gdblood, ws))
+        checks.push(check_project_imports(ws))
+    }
+
+    checks.push(check_cross_windows_sdk())
+    checks.push(check_cross_macos_sdk())
+
+    let ok = !checks.any({ c => c.status == "fail" })
+    DoctorReport {
+        ok
+        target
+        in_workspace: workspace_opt is .Some(_)
+        workspace: if workspace_opt is .Some(ws) { ws.root.clone() } else { "" }
+        godot_api: if workspace_opt is .Some(ws) { ws.godot_api.clone() } else { "" }
+        checks
+    }
+}
+
+/// Extracts the pinned Blood toolchain version from `workspace.blood` (`toolchain: "0.0.28"`), if present.
+pub fn workspace_blood_pin(text: str) -> Option<str> {
+    if text == "" { return .None }
+    let file = SourceFile.read("workspace.blood", "", text)
+    let at = field_of(file, "Workspace", "toolchain")?
+    if !(file.kind_at(at) is .Some(.Text)) { return .None }
+    let raw = file.token_text(at)
+    if raw.len() < 2 { return .None }
+    let value: str = raw[1..raw.len() - 1].trim()
+    if value == "" { .None } else { .Some(value) }
+}
+
+/// Compares a detected `blood --version` line against `wanted` (gdblood's target) and optional `workspace_pin`.
+pub fn evaluate_blood_version(found_line: str, path: str, wanted: str, workspace_pin: Option<str>) -> DoctorCheck {
+    let found_ver = parse_blood_semver(found_line)
+    if found_ver == "" {
+        return DoctorCheck {
+            name: "blood"
+            status: "fail"
+            detail: "could not parse version from `$found_line`"
+            path: path.clone()
+            fix: "Install Blood $wanted (https://github.com/anomalyco/blood#get-started) or set BLOOD=/path/to/blood"
+        }
+    }
+    let cmp_wanted = compare_semver(found_ver, wanted)
+    if cmp_wanted < 0 {
+        return DoctorCheck {
+            name: "blood"
+            status: "fail"
+            detail: "$found_line is older than gdblood's required $wanted"
+            path: path.clone()
+            fix: "blood toolchain install $wanted"
+        }
+    }
+    if workspace_pin is .Some(pin) {
+        let cmp_pin = compare_semver(found_ver, pin)
+        if cmp_pin < 0 {
+            return DoctorCheck {
+                name: "blood"
+                status: "fail"
+                detail: "$found_line is older than workspace.blood pin $pin"
+                path: path.clone()
+                fix: "blood toolchain install $pin"
+            }
+        }
+        if cmp_pin != 0 {
+            return DoctorCheck {
+                name: "blood"
+                status: "warn"
+                detail: "$found_line differs from workspace.blood pin $pin"
+                path: path.clone()
+                fix: if compare_semver(pin, wanted) < 0 { "gdblood upgrade" } else { "blood toolchain install $pin" }
+            }
+        }
+    }
+    if cmp_wanted > 0 {
+        return DoctorCheck {
+            name: "blood"
+            status: "warn"
+            detail: "$found_line (gdblood targets $wanted)"
+            path: path.clone()
+            fix: "blood toolchain install $wanted"
+        }
+    }
+    let note = if workspace_pin is .Some(pin) { " (matches workspace pin $pin)" } else { "" }
+    DoctorCheck {
+        name: "blood"
+        status: "ok"
+        detail: "$found_line$note"
+        path: path.clone()
+    }
+}
+
+/// Extracts `"0.0.28"` from `"blood 0.0.28 (#de7e0ab5, ...)"`.
+pub fn parse_blood_semver(version_line: str) -> str {
+    let words = version_line.trim().split(" ")
+    if words.len() < 2 || words[0] != "blood" { return "" }
+    let raw = words[1].trim()
+    let parts = raw.split(".")
+    if parts.len() < 2 { return "" }
+    for part in parts {
+        if part == "" { return "" }
+        let parsed: Option<u64> = try std.num.parse_u64(part)
+        if parsed is .None { return "" }
+    }
+    raw
+}
+
+/// Compares dotted numeric version strings (`-1`, `0`, `1`).
+pub fn compare_semver(a: str, b: str) -> i64 {
+    let ap = a.split(".")
+    let bp = b.split(".")
+    let n = std.num.max(ap.len(), bp.len())
+    for i in 0..n {
+        let av_opt: Option<u64> = if i < ap.len() { try std.num.parse_u64(ap[i]) } else { .Some(0) }
+        let bv_opt: Option<u64> = if i < bp.len() { try std.num.parse_u64(bp[i]) } else { .Some(0) }
+        let av: u64 = av_opt ?? 0
+        let bv: u64 = bv_opt ?? 0
+        if av < bv { return -1 }
+        if av > bv { return 1 }
+    }
+    0
+}
+
+priv fn resolve_gdblood_root(gdblood: str, here: str) -> str needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let candidates: Vec<str> = []
+    if gdblood != "" { candidates.push(with_slashes(gdblood)) }
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    if own != "" { candidates.push(parent_folder(own)) }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) && tools.trim() != "" {
+        candidates.push(with_slashes(tools.trim()))
+    }
+    if here != "" { candidates.push(with_slashes(here)) }
+    for dir in candidates {
+        if dir != "" && exists(std.path.join(dir, "pkg/gdblood/package.blood")) { return dir.clone() }
+    }
+    gdblood.clone()
+}
+
+priv fn check_gdblood_install(gdblood: str, target: str) -> DoctorCheck needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let ver = gdblood_version(gdblood)
+    let commit = gdblood_commit(gdblood)
+    let label = if commit == "" { "gdblood $ver ($target)" } else { "gdblood $ver ($commit, $target)" }
+    if gdblood == "" || !exists(std.path.join(gdblood, "pkg/gdblood/package.blood")) {
+        return DoctorCheck {
+            name: "gdblood"
+            status: "warn"
+            detail: "$label — gdblood runtime sources not found beside binary"
+            path: gdblood.clone()
+            fix: "Run inside a project created with `gdblood new` or from a gdblood checkout"
+        }
+    }
+    DoctorCheck {
+        name: "gdblood"
+        status: "ok"
+        detail: label
+        path: gdblood.clone()
+    }
+}
+
+priv fn check_blood_toolchain(gdblood: str, workspace_pin: Option<str>) -> DoctorCheck needs {
+    std.sys.Env
+    std.sys.Fs
+    std.sys.Process
+    std.sys.Stdio
+} {
+    let wanted = (try wanted_blood(gdblood)).ok() ?? WANTED_BLOOD.clone()
+    let own = with_slashes((try std.sys.Process.self_path()).ok() ?? "")
+    let tools = with_slashes(std.sys.Env.var("GDBLOOD_TOOLS") ?? parent_folder(own))
+    let program: Option<str> = if std.sys.Env.var("BLOOD") is .Some(named) && named.trim() != "" {
+        std.sys.which(named, .AllowScripts)
+    } else if choose_blood(tools) is .Some(found) {
+        .Some(found)
+    } else {
+        std.sys.which("blood", .AllowScripts)
+    }
+    let chosen = program ?? return DoctorCheck {
+        name: "blood"
+        status: "fail"
+        detail: "Blood not found (requires $wanted)"
+        fix: "Install Blood $wanted (https://github.com/anomalyco/blood#get-started) and put `blood` on PATH, or set BLOOD=/path/to/blood"
+    }
+    let version_line = (try version_among(tools, chosen)).ok() ?? ""
+    if version_line == "" {
+        return DoctorCheck {
+            name: "blood"
+            status: "fail"
+            detail: "`$chosen --version` failed"
+            path: with_slashes(chosen)
+            fix: "Reinstall Blood $wanted (https://github.com/anomalyco/blood#get-started)"
+        }
+    }
+    evaluate_blood_version(version_line, with_slashes(chosen), wanted, workspace_pin)
+}
+
+priv fn check_c_compiler() -> DoctorCheck needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let system = this_system()
+    if system == "macos" && !has_compiler() {
+        return DoctorCheck {
+            name: "compiler"
+            status: "fail"
+            detail: "Apple Command Line Tools not installed"
+            fix: "xcode-select --install"
+        }
+    }
+    let cc_opt: Option<str> = if std.sys.Env.var("BLOOD_CC") is .Some(named) && named.trim() != "" {
+        std.sys.which(named, .AllowScripts)
+    } else if system == "windows" {
+        let found = own_clang()
+        if found is .Some(_) {
+            found
+        } else if std.sys.Env.var("GDBLOOD_LLVM_MINGW") is .Some(mingw) && mingw.trim() != "" {
+            let base = with_slashes(mingw.trim())
+            if std.sys.which("$base/bin/x86_64-w64-mingw32-clang.exe", .AllowScripts) is .Some(w) {
+                .Some(w)
+            } else if std.sys.which("$base/bin/clang.exe", .AllowScripts) is .Some(w) {
+                .Some(w)
+            } else {
+                std.sys.which("clang", .AllowScripts)
+            }
+        } else {
+            std.sys.which("clang", .AllowScripts)
+        }
+    } else if system == "macos" {
+        if exists("/usr/bin/clang") { .Some("/usr/bin/clang") } else { std.sys.which("clang", .AllowScripts) }
+    } else {
+        if find_linux_clang() is .Some(c) { .Some(c) } else { std.sys.which("cc", .AllowScripts) }
+    }
+    let cc = cc_opt ?? return DoctorCheck {
+        name: "compiler"
+        status: "fail"
+        detail: "no C compiler found"
+        fix: if system == "windows" {
+            "Unpack llvm-mingw (ucrt) and set GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw, or set BLOOD_CC to clang"
+        } else if system == "macos" {
+            "xcode-select --install"
+        } else {
+            "sudo apt install clang lld"
+        }
+    }
+    let out = (try std.sys.Process.run_status(command_in(".", cc, ["--version"]))).ok()
+    let line = if out is .Some(o) && o.status is .Code { code: 0 } {
+        let first: str = o.stdout.trim().split("\n")[0].trim()
+        if first != "" { first } else { file_name(cc) }
+    } else {
+        return DoctorCheck {
+            name: "compiler"
+            status: "fail"
+            detail: "`$cc --version` failed"
+            path: with_slashes(cc)
+            fix: if system == "macos" { "xcode-select --install" } else { "Install Clang 16+ or fix BLOOD_CC" }
+        }
+    }
+    let lld_note = if system == "linux" {
+        if find_linux_lld() is .Some(_) { " (+ ld.lld)" } else { " (ld.lld missing; release LTO slower)" }
+    } else { "" }
+    let fix = if system == "linux" && find_linux_lld() is .None { "sudo apt install lld" } else { "" }
+    DoctorCheck {
+        name: "compiler"
+        status: "ok"
+        detail: "$line$lld_note"
+        path: with_slashes(cc)
+        fix
+    }
+}
+
+priv fn find_linux_clang() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.which("clang", .AllowScripts) is .Some(found) { return .Some(found) }
+    let path_env = std.sys.Env.var("PATH") ?? return .None
+    for dir in path_env.split(":") {
+        if dir == "" { continue }
+        let entries = (try std.sys.Fs.list(dir)).ok() ?? continue
+        let names: Vec<str> = [entry.name.clone() for entry in entries]
+        if newest_versioned_tool(names, "clang-") is .Some(name) {
+            if std.sys.which(std.path.join(dir, name), .AllowScripts) is .Some(exec_path) { return .Some(exec_path) }
+        }
+    }
+    .None
+}
+
+priv fn find_linux_lld() -> Option<str> needs { std.sys.Env, std.sys.Fs } {
+    if std.sys.which("ld.lld", .AllowScripts) is .Some(found) { return .Some(found) }
+    let path_env = std.sys.Env.var("PATH") ?? return .None
+    for dir in path_env.split(":") {
+        if dir == "" { continue }
+        let entries = (try std.sys.Fs.list(dir)).ok() ?? continue
+        let names: Vec<str> = [entry.name.clone() for entry in entries]
+        if newest_versioned_tool(names, "ld.lld-") is .Some(name) {
+            if std.sys.which(std.path.join(dir, name), .AllowScripts) is .Some(exec_path) { return .Some(exec_path) }
+        }
+    }
+    .None
+}
+
+priv fn check_godot_binary(required: str) -> DoctorCheck needs { std.sys.Env, std.sys.Fs, std.sys.Process } {
+    let raw = std.sys.Env.var("GODOT") ?? "godot"
+    let godot = std.sys.which(raw, .AllowScripts) ?? return DoctorCheck {
+        name: "godot"
+        status: "fail"
+        detail: "`$raw` not found (needs Godot $required+)"
+        fix: "Install Godot $required+ and put `godot` on PATH, or set GODOT=/path/to/godot"
+    }
+    let command = command_in(".", godot, ["--version"])
+    command.env = .Some(godot_environment(godot, []))
+    let out = (try std.sys.Process.run_status(command)).ok() ?? return DoctorCheck {
+        name: "godot"
+        status: "fail"
+        detail: "could not run `$godot --version`"
+        path: with_slashes(godot)
+        fix: "Check permissions on `$godot` or set GODOT=/path/to/godot"
+    }
+    let combined = "${out.stdout}\n${out.stderr}"
+    if !(out.status is .Code { code: 0 }) {
+        return DoctorCheck {
+            name: "godot"
+            status: "fail"
+            detail: "`$godot --version` failed: ${combined.trim()}"
+            path: with_slashes(godot)
+            fix: "Set GODOT=/path/to/godot-$required"
+        }
+    }
+    let found = parse_godot_version_line(combined) ?? return DoctorCheck {
+        name: "godot"
+        status: "warn"
+        detail: "could not parse Godot version from `$godot --version`"
+        path: with_slashes(godot)
+        fix: "Verify `$godot --version` outputs a Godot 4.x version"
+    }
+    if !is_godot_version_at_least(found, required) {
+        return DoctorCheck {
+            name: "godot"
+            status: "fail"
+            detail: "Godot $found is older than workspace target $required"
+            path: with_slashes(godot)
+            fix: "Set GODOT=/path/to/godot-$required or switch back with `gdblood generate --godot $DEFAULT_GODOT_API`"
+        }
+    }
+    DoctorCheck {
+        name: "godot"
+        status: "ok"
+        detail: "Godot $found (target: $required)"
+        path: with_slashes(godot)
+    }
+}
+
+priv fn check_blood_host_health(gdblood: str, workspace: GameWorkspace) -> DoctorCheck needs { std.sys.Env, std.sys.Fs } {
+    if workspace.games.is_empty() {
+        return DoctorCheck { name: "blood_host", status: "info", detail: "no game project found in workspace" }
+    }
+    let system = this_system()
+    let arch = (try this_processor()).ok() ?? "x86_64"
+    let ext = if system == "windows" { "dll" } else if system == "macos" { "dylib" } else { "so" }
+    let lib_name = "libblood_host.$system.$arch.$ext"
+    let checked: u64 = 0
+    let missing: Vec<str> = []
+    let stale: Vec<str> = []
+    let seen_projects: Set<str> = Set.new()
+    for game in workspace.games {
+        if !seen_projects.insert(game.project_folder.clone()) { continue }
+        let project = std.path.join(workspace.root, game.project_folder)
+        let ext_path = std.path.join(project, "$PLUGIN_FOLDER/blood_host.gdextension")
+        let lib_path = std.path.join(project, "$PLUGIN_FOLDER/bin/$lib_name")
+        let has_script_files = project_has_blood_scripts(workspace.root, game.project_folder)
+        if !exists(ext_path) && !exists(lib_path) && !has_script_files { continue }
+        checked += 1
+        if !exists(lib_path) {
+            missing.push(std.path.join(game.project_folder, "$PLUGIN_FOLDER/bin/$lib_name"))
+        } else if (try needs_blood_host_update(gdblood, workspace.root, game.project_folder)).ok() == .Some(true) {
+            stale.push(std.path.join(game.project_folder, "$PLUGIN_FOLDER/bin/$lib_name"))
+        }
+    }
+    if !missing.is_empty() {
+        return DoctorCheck {
+            name: "blood_host"
+            status: "fail"
+            detail: "missing $lib_name (${std.text.join(missing, ", ")})"
+            fix: "gdblood build"
+        }
+    }
+    if !stale.is_empty() {
+        return DoctorCheck {
+            name: "blood_host"
+            status: "warn"
+            detail: "outdated $lib_name (${std.text.join(stale, ", ")})"
+            fix: "gdblood build"
+        }
+    }
+    if checked == 0 {
+        return DoctorCheck { name: "blood_host", status: "ok", detail: "not required (no .blood scripts in project)" }
+    }
+    DoctorCheck { name: "blood_host", status: "ok", detail: "$lib_name present and up to date" }
+}
+
+priv fn project_has_blood_scripts(root: str, project_folder: str) -> bool needs { std.sys.Fs } {
+    let files = (try project_files(root, project_folder, [".blood"])).ok() ?? return false
+    !files.is_empty()
+}
+
+priv fn check_project_imports(workspace: GameWorkspace) -> DoctorCheck needs { std.sys.Fs } {
+    if workspace.games.is_empty() {
+        return DoctorCheck { name: "imports", status: "info", detail: "no game project found in workspace" }
+    }
+    let all_missing: Vec<str> = []
+    let seen_projects: Set<str> = Set.new()
+    for game in workspace.games {
+        if !seen_projects.insert(game.project_folder.clone()) { continue }
+        match try missing_imports(workspace.root, game.project_folder) {
+            .Ok(items) => {
+                for item in items { all_missing.push(item.made.clone()) }
+            }
+            .Err(Stopped { reason }) => {
+                return DoctorCheck {
+                    name: "imports"
+                    status: "fail"
+                    detail: "could not inspect project imports: $reason"
+                    fix: "gdblood setup"
+                }
+            }
+        }
+    }
+    if all_missing.is_empty() {
+        return DoctorCheck { name: "imports", status: "ok", detail: "all project assets and script caches are imported" }
+    }
+    let more = if all_missing.len() > 1 { ", and ${all_missing.len() - 1} more" } else { "" }
+    DoctorCheck {
+        name: "imports"
+        status: "fail"
+        detail: "${all_missing.len()} unimported item(s) (first: ${all_missing[0]}$more)"
+        fix: "gdblood setup"
+    }
+}
+
+priv fn check_cross_windows_sdk() -> DoctorCheck needs { std.sys.Env, std.sys.Fs } {
+    let clang_rel = if std.os.windows() { "bin/clang.exe" } else { "bin/clang" }
+    if std.sys.Env.var("GDBLOOD_LLVM_MINGW") is .Some(raw) {
+        let trimmed: str = raw.trim()
+        if trimmed != "" {
+            let dir = (try resolved(trimmed)).ok() ?? with_slashes(trimmed)
+            if exists("$dir/$clang_rel") {
+                return DoctorCheck {
+                    name: "cross_windows"
+                    status: "ok"
+                    detail: "llvm-mingw ready for --target windows-x86_64"
+                    path: dir
+                }
+            }
+            return DoctorCheck {
+                name: "cross_windows"
+                status: "warn"
+                detail: "GDBLOOD_LLVM_MINGW=$trimmed is missing `$clang_rel`"
+                path: dir
+                fix: "Point GDBLOOD_LLVM_MINGW at an unpacked ucrt llvm-mingw release (https://github.com/mstorsjo/llvm-mingw/releases)"
+            }
+        }
+    }
+    if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) && tools.trim() != "" {
+        let candidate = "${with_slashes(tools.trim())}/llvm-mingw"
+        if exists("$candidate/$clang_rel") {
+            return DoctorCheck {
+                name: "cross_windows"
+                status: "ok"
+                detail: "llvm-mingw ready in GDBLOOD_TOOLS for --target windows-x86_64"
+                path: candidate
+            }
+        }
+    }
+    DoctorCheck {
+        name: "cross_windows"
+        status: "info"
+        detail: "not configured (optional; needed only for --target windows-x86_64)"
+        fix: "Unpack ucrt llvm-mingw and set GDBLOOD_LLVM_MINGW=/path/to/llvm-mingw"
+    }
+}
+
+priv fn check_cross_macos_sdk() -> DoctorCheck needs { std.sys.Env, std.sys.Fs } {
+    let zig_dir = ""
+    let zig_bad = ""
+    if std.sys.Env.var("GDBLOOD_ZIG") is .Some(raw) {
+        let trimmed: str = raw.trim()
+        if trimmed != "" {
+            let dir = (try resolved(trimmed)).ok() ?? with_slashes(trimmed)
+            if exists("$dir/lib/libc/darwin/libSystem.tbd") && exists("$dir/lib/libc/include/any-macos-any") {
+                zig_dir = dir
+            } else {
+                zig_bad = trimmed
+            }
+        }
+    }
+    if zig_dir == "" && zig_bad == "" {
+        if std.sys.Env.var("GDBLOOD_TOOLS") is .Some(tools) && tools.trim() != "" {
+            let candidate = "${with_slashes(tools.trim())}/zig"
+            if exists("$candidate/lib/libc/darwin/libSystem.tbd") && exists("$candidate/lib/libc/include/any-macos-any") {
+                zig_dir = candidate
+            }
+        }
+    }
+    let lld = find_ld64_lld()
+    if zig_bad != "" {
+        return DoctorCheck {
+            name: "cross_macos"
+            status: "warn"
+            detail: "GDBLOOD_ZIG=$zig_bad is missing macOS libc headers or libSystem.tbd"
+            path: zig_bad
+            fix: "Point GDBLOOD_ZIG at an unpacked Zig 0.15.2 archive (https://ziglang.org/download/)"
+        }
+    }
+    if zig_dir != "" && lld is .Some(lld_path) {
+        return DoctorCheck {
+            name: "cross_macos"
+            status: "ok"
+            detail: "Zig macOS SDK + ld64.lld ready for --target macos-arm64/x86_64"
+            path: "$zig_dir; $lld_path"
+        }
+    }
+    if zig_dir != "" {
+        return DoctorCheck {
+            name: "cross_macos"
+            status: "warn"
+            detail: "GDBLOOD_ZIG is configured, but ld64.lld is missing"
+            path: zig_dir
+            fix: "sudo apt install lld"
+        }
+    }
+    let lld_hint = if lld is .Some(lld_path) { " (ld64.lld found at $lld_path; GDBLOOD_ZIG unset)" } else { "" }
+    DoctorCheck {
+        name: "cross_macos"
+        status: "info"
+        detail: "not configured (optional; needed only for --target macos-arm64/macos-x86_64)$lld_hint"
+        fix: "Unpack Zig 0.15.2 (set GDBLOOD_ZIG) and install lld (`ld64.lld`)"
+    }
+}
+
+/// Formats `DoctorReport` for human terminal reading.
+pub fn format_doctor_report(report: DoctorReport) -> str {
+    let out = "gdblood doctor (${report.target})\n"
+    if report.in_workspace {
+        out.push("workspace: ${report.workspace} (Godot API ${report.godot_api})\n")
+    }
+    for check in report.checks {
+        let tag = match check.status {
+            "ok" => "[ok]  "
+            "warn" => "[warn]"
+            "fail" => "[fail]"
+            _ => "[info]"
+        }
+        let pad = if check.name.len() < 14 { " ".repeat(14 - check.name.len()) } else { " " }
+        out.push("  $tag ${check.name}$pad${check.detail}\n")
+        if check.fix != "" && (check.status == "fail" || check.status == "warn") {
+            out.push("         fix: ${check.fix}\n")
+        }
+    }
+    if report.ok {
+        out.push("\nDoctor: all required checks passed.\n")
+    } else {
+        out.push("\nDoctor: one or more required checks failed.\n")
+    }
+    out
+}
